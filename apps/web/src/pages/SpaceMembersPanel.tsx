@@ -119,6 +119,7 @@ export function SpaceMembersPanel({
     "space.member.removed": t`Removed a member`,
     "space.member.role_changed": t`Changed a member's role`,
     "space.mico.shared": t`Changed Mico sharing`,
+    "space.exported": t`Exported the Space`,
   };
   const activityEntries = [...new Map(
     [...(activity.data ?? []), ...(earlierActivity?.entries ?? [])].map((entry) => [entry.id, entry]),

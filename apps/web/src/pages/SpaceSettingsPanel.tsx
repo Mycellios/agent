@@ -3,6 +3,7 @@ import { Button, Field, FieldLabel, Input } from "@mycellios/ui-web";
 import { useId, useState } from "react";
 import { SettingsGroup, SettingsRow } from "../components/SettingsRows";
 import { spaceLabel } from "../lib/space-label";
+import { SpaceExportSection } from "./SpaceExportSection";
 import type { SettingsSpace } from "./shell/dialogs";
 import { DeleteSpaceDialog } from "./shell/dialogs";
 
@@ -129,6 +130,8 @@ export function SpaceSettingsPanel({
           />
         )}
       </SettingsGroup>
+      {/* canRename is the owner's flag (owner and not being deleted); the server checks again. */}
+      {space.canRename ? <SpaceExportSection spaceId={space.id} spaceName={space.name} /> : null}
       {space.canDelete ? (
         <Button
           variant="destructive"

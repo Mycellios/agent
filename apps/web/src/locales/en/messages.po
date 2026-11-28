@@ -16402,6 +16402,46 @@ msgstr "Want your Mico to do this by itself? With a free account it builds and p
 msgid "Get it running · Create free account"
 msgstr "Get it running · Create free account"
 
+#: src/pages/SpaceMembersPanel.tsx
+msgid "Exported the Space"
+msgstr "Exported the Space"
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Export space"
+msgstr "Export space"
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Exporting…"
+msgstr "Exporting…"
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Could not export this space. Try again."
+msgstr "Could not export this space. Try again."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Download this space's Micos, skills, routines, workflows, memory notes and conversations as a file. Keys, sign-ins and connections are never included. To copy the space to another server, import its Micos there from this file."
+msgstr "Download this space's Micos, skills, routines, workflows, memory notes and conversations as a file. Keys, sign-ins and connections are never included. To copy the space to another server, import its Micos there from this file."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "The export is downloaded."
+msgstr "The export is downloaded."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "The export is downloaded, but it hit a size or time limit, so some older messages or large files were left out. The file lists what is missing."
+msgstr "The export is downloaded, but it hit a size or time limit, so some older messages or large files were left out. The file lists what is missing."
+
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a space export with Micos."
+msgstr "This file is not a space export with Micos."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this space export."
+msgstr "Choose the Mico to bring from this space export."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Some memory notes or skills did not fit in one import and were left out."
+msgstr "Some memory notes or skills did not fit in one import and were left out."
+
 #: src/components/MediaApprovalCard.tsx
 msgid "Generate a video with your Credits?"
 msgstr "Generate a video with your Credits?"

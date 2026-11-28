@@ -29,6 +29,8 @@ export const SECURITY_EVENT_TYPES = [
   "space.member.removed",
   "space.member.role_changed",
   "space.mico.shared",
+  // The owner exported the Space (counts only, never content).
+  "space.exported",
 ] as const;
 
 export const SecurityEventTypeSchema = z.enum(SECURITY_EVENT_TYPES);

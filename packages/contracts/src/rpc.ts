@@ -192,6 +192,7 @@ import {
 } from "./memory-mcp.js";
 import { ComputerCommandSchema, ProductEventSchema } from "./events.js";
 import { Id, IsoDate } from "./ids.js";
+import { SpaceArchiveSchema, SpaceExportInputSchema } from "./space-archive.js";
 import {
   IntegrationProviderConfigSchema,
   IntegrationSetupStateSchema,
@@ -456,6 +457,12 @@ export const appContract = {
     remove: oc
       .input(z.object({ spaceId: Id }))
       .output(z.object({ ok: z.literal(true), activeSpaceId: Id })),
+    /**
+     * The whole Space as a versioned archive (specs/agent-space-export), for its owner only:
+     * Micos, skills, routines, workflows, memory and conversation text, bounded and without
+     * credentials. Recorded as a `space.exported` security event without content.
+     */
+    export: oc.input(SpaceExportInputSchema).output(SpaceArchiveSchema),
     /**
      * People in the request's Space (specs/space-members). Only while the deployment enables
      * Space members; otherwise every procedure here answers NOT_FOUND.

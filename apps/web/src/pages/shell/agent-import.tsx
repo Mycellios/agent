@@ -8,6 +8,7 @@ import type {
   AgentImportWarning,
   Bot,
   ComputerMode,
+  SpaceArchive,
 } from "@mycellios/contracts";
 import {
   BOT_DESCRIPTION_MAX_LENGTH,
@@ -27,6 +28,10 @@ import {
   hasAgentImportSecrets,
   looksLikeCredential,
   openAgentImportArchive,
+  readSpaceArchive,
+  SPACE_ARCHIVE_MAX_FILE_BYTES,
+  spaceArchiveMicoDocument,
+  spaceArchiveMicos,
 } from "@mycellios/core";
 import {
   Button,
@@ -124,6 +129,9 @@ export function AgentImportForm({
   const [description, setDescription] = useState("");
   const [computerMode, setComputerMode] = useState<ComputerMode>("isolated");
   const [reply, setReply] = useState("");
+  // A Space export with several Micos waits here until the person picks one.
+  const [spaceArchive, setSpaceArchive] = useState<SpaceArchive | null>(null);
+  const [archiveOmitted, setArchiveOmitted] = useState(0);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   // Bumped by every new read, so a slower earlier one never lands over it.
@@ -319,10 +327,44 @@ export function AgentImportForm({
     await preview(read, [{ path: "agent.md", content }], { siblings: {} });
   }
 
+  /** One Mico of a Space export comes in as an agent document (specs/agent-space-export). */
+  async function importArchiveMico(archive: SpaceArchive, micoId: string) {
+    const document = spaceArchiveMicoDocument(archive, micoId);
+    if (!document) {
+      setError(t`These files are too large to import.`);
+      return;
+    }
+    setSpaceArchive(null);
+    setArchiveOmitted(document.omitted);
+    await previewDocument(document.text);
+  }
+
+  async function pickSpaceArchive(file: File) {
+    if (file.size > SPACE_ARCHIVE_MAX_FILE_BYTES) {
+      setError(t`These files are too large to import.`);
+      return;
+    }
+    const read = readSpaceArchive(await file.text());
+    if (read.kind !== "archive" || !read.archive.micos.length) {
+      setError(t`This file is not a space export with Micos.`);
+      return;
+    }
+    const micos = spaceArchiveMicos(read.archive);
+    if (micos.length === 1) await importArchiveMico(read.archive, micos[0]!.id);
+    else setSpaceArchive(read.archive);
+  }
+
   async function pickDocument(list: FileList | null) {
     const file = list?.[0];
     if (!file) return;
+    setError(null);
+    setSpaceArchive(null);
+    setArchiveOmitted(0);
     try {
+      if (/.json$/i.test(file.name)) {
+        await pickSpaceArchive(file);
+        return;
+      }
       const text = await readAgentDocument(file);
       if (text === null) {
         setError(t`These files are too large to import.`);
@@ -553,6 +595,11 @@ export function AgentImportForm({
           className={page ? "mt-3 text-sm text-destructive" : "mb-3 text-[13px] text-destructive"}
         >
           {error}
+        </p>
+      ) : null}
+      {plan && archiveOmitted > 0 ? (
+        <p role="status" className="mb-3 text-[12.5px] text-muted-foreground">
+          <Trans>Some memory notes or skills did not fit in one import and were left out.</Trans>
         </p>
       ) : null}
       {plan ? (
@@ -1011,7 +1058,7 @@ export function AgentImportForm({
             <input
               ref={fileInput}
               type="file"
-              accept=".md,text/markdown"
+              accept=".md,text/markdown,.json,application/json"
               data-testid="agent-import-document"
               className="hidden"
               onChange={(event) => {
@@ -1027,6 +1074,26 @@ export function AgentImportForm({
                 <Trans>Choose file</Trans>
               </Button>
             </div>
+            {spaceArchive ? (
+              <div className="mt-3 space-y-2" data-testid="space-archive-micos">
+                <p className="text-[12.5px] text-muted-foreground">
+                  <Trans>Choose the Mico to bring from this space export.</Trans>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {spaceArchiveMicos(spaceArchive).map((mico) => (
+                    <Button
+                      key={mico.id}
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void importArchiveMico(spaceArchive, mico.id)}
+                    >
+                      {mico.name}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </section>
           {page ? (
             <Button variant="outline" className="mt-8" onClick={onBack}>

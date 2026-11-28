@@ -89,6 +89,7 @@ export const SPACE_AUDIT_EVENT_TYPES = [
   "space.member.removed",
   "space.member.role_changed",
   "space.mico.shared",
+  "space.exported",
 ] as const;
 export const SpaceAuditEventTypeSchema = z.enum(SPACE_AUDIT_EVENT_TYPES);
 export type SpaceAuditEventType = z.infer<typeof SpaceAuditEventTypeSchema>;

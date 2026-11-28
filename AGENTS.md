@@ -634,6 +634,21 @@
   against AccountPlanLimitSchema on the server. Without a Mico it keeps the
   server's own Codex under the operator grant. The rail passes the open Mico.
 
+- Space export follows specs/agent-space-export/spec.md (the reference app's workspace export
+  is a behavior reference only). `spaces.export` is for the owner only: the route guard
+  refuses non-owners of the request's Space and `exportSpaceForOwner` requires the `owner` role
+  on the target. It reads the owner's own rows as that Space's tenant through the encrypting
+  client (never raw ciphertext), maps an explicit column allowlist into the versioned
+  `SpaceArchiveSchema` (contracts) and never reads connections, OAuth, MCP/channel/webhook/
+  script secrets, push subscriptions, computers, native CLI settings, members' threads or
+  uploads. Credential-shaped text becomes `[redacted credential]`. SPACE_ARCHIVE_LIMITS bound
+  rows, messages, text, embedded attachment bytes and time; anything left out is counted in
+  `omitted` and `complete` turns false. One `space.exported` security event carries counts
+  only. Another server imports one Mico at a time through the agent import's document path
+  (`spaceArchiveMicoDocument`); there is no server-to-server credential flow. Ownership
+  transfer is specified, not built. Verify space-export (API), space-archive (core and
+  contracts) tests; a large real export and an encrypted PostgreSQL run are NOT RUN.
+
 - Ask aside lives in a resizable side pane, with transient state pinned to user,
   Space, Mico and task. Hiding or switching panes preserves pending exchanges;
   closing deletes them and aborts only the aside request. Move a plain text draft

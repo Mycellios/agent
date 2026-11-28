@@ -42,3 +42,26 @@ export function looksLikeCredential(text: string): boolean {
   }
   return false;
 }
+
+/**
+ * Replaces every credential-shaped match with `replacement` (Space archives). The same shapes as
+ * looksLikeCredential; the generic ones are replaced only when they look random. Returns how
+ * many were replaced, never what.
+ */
+export function redactCredentials(
+  text: string,
+  replacement: string,
+): { text: string; redacted: number } {
+  let redacted = 0;
+  let out = text;
+  for (const { pattern, random: needsRandom } of SHAPES) {
+    pattern.lastIndex = 0;
+    out = out.replace(pattern, (match: string, group?: unknown) => {
+      const value = typeof group === "string" ? group : match;
+      if (needsRandom && !random(value)) return match;
+      redacted += 1;
+      return replacement;
+    });
+  }
+  return { text: out, redacted };
+}

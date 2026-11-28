@@ -25,6 +25,11 @@ import {
 import type { RouterDeps } from "../router.js";
 import { listRoutinesDto } from "../routines.js";
 import { deleteSpaceWithContent } from "../space-deletion.js";
+import {
+  exportSpaceForOwner,
+  SpaceExportForbiddenError,
+  SpaceExportNotFoundError,
+} from "../space-export.js";
 import { resolveThreadTarget, threadSnapshot } from "../thread-target.js";
 import type { RouterContext } from "./context.js";
 import { meDto } from "./shared.js";
@@ -154,6 +159,27 @@ export function spacesRoutes(ctx: RouterContext) {
           }
         }),
       ),
+      // Owner only: the role is read for the Space being exported, not the current one.
+      export: authed.spaces.export.handler(async ({ context, input }) => {
+        const user = await deps.prisma.user.findUnique({
+          where: { id: context.actor.userId },
+          select: { name: true },
+        });
+        try {
+          return await exportSpaceForOwner(deps, context.actor, input.spaceId, {
+            signal: context.signal,
+            actorName: user?.name ?? null,
+          });
+        } catch (error) {
+          if (error instanceof SpaceExportNotFoundError) {
+            throw new ORPCError("NOT_FOUND", { message: new SpaceNotFoundError().message });
+          }
+          if (error instanceof SpaceExportForbiddenError) {
+            throw new ORPCError("FORBIDDEN", { message: error.message });
+          }
+          throw error;
+        }
+      }),
       members,
       invites,
       shares,

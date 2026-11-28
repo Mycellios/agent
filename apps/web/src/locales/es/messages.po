@@ -16818,6 +16818,46 @@ msgstr "¿Quieres que tu Mico lo haga solo? Con una cuenta gratis lo construye y
 msgid "Get it running · Create free account"
 msgstr "Ponlo en marcha · Crear cuenta gratis"
 
+#: src/pages/SpaceMembersPanel.tsx
+msgid "Exported the Space"
+msgstr "Exportó el Espacio"
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Export space"
+msgstr "Exportar espacio"
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Exporting…"
+msgstr "Exportando…"
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Could not export this space. Try again."
+msgstr "No se pudo exportar este espacio. Inténtalo de nuevo."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Download this space's Micos, skills, routines, workflows, memory notes and conversations as a file. Keys, sign-ins and connections are never included. To copy the space to another server, import its Micos there from this file."
+msgstr "Descarga en un archivo los Micos, habilidades, rutinas, flujos de trabajo, notas de memoria y conversaciones de este espacio. Nunca incluye claves, inicios de sesión ni conexiones. Para copiar el espacio a otro servidor, importa allí sus Micos desde este archivo."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "The export is downloaded."
+msgstr "La exportación se ha descargado."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "The export is downloaded, but it hit a size or time limit, so some older messages or large files were left out. The file lists what is missing."
+msgstr "La exportación se ha descargado, pero alcanzó un límite de tamaño o de tiempo, así que se quedaron fuera algunos mensajes antiguos o archivos grandes. El archivo indica qué falta."
+
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a space export with Micos."
+msgstr "Este archivo no es una exportación de espacio con Micos."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this space export."
+msgstr "Elige el Mico que quieres traer de esta exportación de espacio."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Some memory notes or skills did not fit in one import and were left out."
+msgstr "Algunas notas de memoria o habilidades no cabían en una sola importación y se quedaron fuera."
+
 #: src/components/MediaApprovalCard.tsx
 msgid "Generate a video with your Credits?"
 msgstr "¿Generar un vídeo con tus Créditos?"

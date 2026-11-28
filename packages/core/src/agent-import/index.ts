@@ -53,7 +53,7 @@ export {
   readAgentImportConfig,
   stripAgentImportSecrets,
 } from "./config.js";
-export { looksLikeCredential } from "./credentials.js";
+export { looksLikeCredential, redactCredentials } from "./credentials.js";
 export { AGENT_IMPORT_PROMPT } from "./document.js";
 export { bundledSkillNames } from "./hermes.js";
 export type { AgentImportReader, SkillFiles } from "./shared.js";

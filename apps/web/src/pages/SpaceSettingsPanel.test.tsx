@@ -42,7 +42,18 @@ vi.mock("@mycellios/ui-web", () => {
   };
 });
 
+const spaces = vi.hoisted(() => ({ export: vi.fn() }));
+vi.mock("../lib/rpc", () => {
+  const client = { spaces };
+  return {
+    rpc: client,
+    rpcForSpace: () => client,
+    createSpaceRpc: () => client,
+    selectedSpaceId: () => null,
+  };
+});
 
+import { spaceArchiveFileName } from "./SpaceExportSection";
 import { SpaceSettingsPanel } from "./SpaceSettingsPanel";
 
 let container: HTMLDivElement;
@@ -142,6 +153,44 @@ describe("SpaceSettingsPanel", () => {
     expect(container.textContent).toContain("Personal");
     expect(button("Rename space")).toBeUndefined();
     expect(button("Delete space")).toBeUndefined();
+    expect(button("Export space")).toBeUndefined();
+  });
+
+  it("lets the owner download the space export and says when it is incomplete", async () => {
+    spaces.export.mockResolvedValueOnce({
+      exportedAt: "2026-11-28T10:00:00.000Z",
+      complete: false,
+    });
+    const createObjectURL = vi.fn(() => "blob:export");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const anchorClick = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    await render({});
+    await click("Export space");
+    expect(spaces.export).toHaveBeenCalledWith({ spaceId: "space-a" });
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(anchorClick).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("some older");
+    anchorClick.mockRestore();
+  });
+
+  it("shows the server's refusal instead of downloading", async () => {
+    spaces.export.mockRejectedValueOnce(new Error("Only the Space's owner can export it."));
+    await render({});
+    await click("Export space");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      "Only the Space's owner can export it.",
+    );
+  });
+
+  it("names the file after the space and the day", () => {
+    expect(spaceArchiveFileName("Équipe / Ventas 2026", "2026-11-28T10:00:00.000Z")).toBe(
+      "mycellios-space-equipe-ventas-2026-2026-11-28.json",
+    );
+    expect(spaceArchiveFileName("???", "2026-11-28T10:00:00.000Z")).toBe(
+      "mycellios-space-space-2026-11-28.json",
+    );
   });
 
   it("names the bots that go with the space before deleting it", async () => {

@@ -4,6 +4,7 @@ export * from "./sidebar-folders.js";
 export * from "./run-health.js";
 export * from "./agent-import/index.js";
 export * from "./agent-skill.js";
+export * from "./space-archive.js";
 export * from "./ai-consent.js";
 export * from "./answerable-ask.js";
 export * from "./app-connect.js";

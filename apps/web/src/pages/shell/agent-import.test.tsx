@@ -214,3 +214,124 @@ describe("choosing another agent while the first is still being read", () => {
     expect(names).not.toContain("First");
   });
 });
+
+describe("a space export", () => {
+  const mico = (id: string, name: string) => ({
+    id,
+    name,
+    title: "",
+    description: "",
+    instructions: `You are ${name}.`,
+    color: "#336699",
+    archived: false,
+    parentId: null,
+    model: null,
+    engine: "pi",
+    taskConcurrency: 4,
+    notifyOnFinish: true,
+    autoSpeak: false,
+    voiceId: null,
+    selfUpdateInstructions: false,
+    disabledBuiltinTools: [],
+    teamChatRules: "",
+    memoryScope: null,
+    skills: [],
+  });
+  const exportFile = JSON.stringify({
+    format: "mycellios.space-archive",
+    version: 1,
+    exportedAt: "2026-11-28T10:00:00.000Z",
+    space: { id: "space-1", name: "Work" },
+    complete: true,
+    omitted: {
+      micos: 0,
+      skills: 0,
+      routines: 0,
+      workflows: 0,
+      memoryNotes: 0,
+      conversations: 0,
+      messages: 0,
+      attachments: 0,
+      attachmentBytes: 0,
+      timedOut: false,
+    },
+    redactedCredentials: 0,
+    notExported: [],
+    micos: [mico("bot-1", "Ada"), mico("bot-2", "Grace")],
+    skills: [],
+    routines: [],
+    workflows: [],
+    memory: [],
+    groups: [],
+    conversations: [],
+    attachments: [],
+  });
+
+  it("asks which Mico to bring, then previews it as an agent document", async () => {
+    importPreview.mockReset();
+    importPreview.mockResolvedValue({ ...plan, suggestedName: "Grace", memory: [] });
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <AgentImportForm
+          onBack={() => undefined}
+          onCancel={() => undefined}
+          onCreated={() => undefined}
+        />,
+      );
+    });
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="agent-import-document"]',
+    )!;
+    expect(input.accept).toContain(".json");
+    const file = new File([exportFile], "mycellios-space-work.json", { type: "application/json" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const picker = container.querySelector('[data-testid="space-archive-micos"]')!;
+    const grace = [...picker.querySelectorAll("button")].find(
+      (button) => button.textContent === "Grace",
+    )!;
+    await act(async () => {
+      grace.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(importPreview).toHaveBeenCalledTimes(1);
+    const sent = importPreview.mock.calls[0]![0] as { files: { path: string; content: string }[] };
+    expect(sent.files).toHaveLength(1);
+    expect(sent.files[0]!.content).toContain("# Name\nGrace");
+    expect(sent.files[0]!.content).toContain("You are Grace.");
+    expect(sent.files[0]!.content).not.toContain("You are Ada.");
+  });
+
+  it("explains a JSON file that is not a space export", async () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <AgentImportForm
+          onBack={() => undefined}
+          onCancel={() => undefined}
+          onCreated={() => undefined}
+        />,
+      );
+    });
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="agent-import-document"]',
+    )!;
+    const file = new File(['{"hello":1}'], "other.json", { type: "application/json" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.querySelector('[data-testid="agent-import-error"]')?.textContent).toBe(
+      "This file is not a space export with Micos.",
+    );
+  });
+});
