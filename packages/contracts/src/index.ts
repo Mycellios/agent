@@ -78,6 +78,7 @@ export * from "./notification-settings.js";
 
 export * from "./questionnaire.js";
 export * from "./location-request.js";
+export * from "./media-approval.js";
 export * from "./app-covers.js";
 
 export * from "./video-edit.js";

@@ -16818,6 +16818,58 @@ msgstr "¿Quieres que tu Mico lo haga solo? Con una cuenta gratis lo construye y
 msgid "Get it running · Create free account"
 msgstr "Ponlo en marcha · Crear cuenta gratis"
 
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate a video with your Credits?"
+msgstr "¿Generar un vídeo con tus Créditos?"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate an image with your Credits?"
+msgstr "¿Generar una imagen con tus Créditos?"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Checking the price…"
+msgstr "Consultando el precio…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Price unavailable right now. Nothing will be charged until you approve a price."
+msgstr "El precio no está disponible ahora. No se cobrará nada hasta que apruebes un precio."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Up to {price} Credits"
+msgstr "Hasta {price} Créditos"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Not enough Credits: {balance} available. The Mico waits here until you add Credits."
+msgstr "No tienes Créditos suficientes: {balance} disponibles. El Mico espera aquí hasta que añadas Créditos."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Add 5 Credits · 5 USD"
+msgstr "Añadir 5 Créditos · 5 USD"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Continue to payment"
+msgstr "Continuar al pago"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Only the person who started this chat can approve spending their Credits."
+msgstr "Solo la persona que inició este chat puede aprobar el gasto de sus Créditos."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Could not open the payment page. Nothing was charged."
+msgstr "No se pudo abrir la página de pago. No se ha cobrado nada."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, free"
+msgstr "Permitido: {approvedName}, gratis"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, up to {approvedPrice} Credits"
+msgstr "Permitido: {approvedName}, hasta {approvedPrice} Créditos"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "{seconds} seconds"
+msgstr "{seconds} segundos"
+
 #: src/components/LearnedSkillCard.tsx
 msgid "Give the skill a one-line name and description, and steps without --- lines."
 msgstr "Pon al skill un nombre y una descripción de una línea, y pasos sin líneas ---."

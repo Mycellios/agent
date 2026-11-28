@@ -3,6 +3,7 @@ import { AgentImportSetupItemSchema } from "./agent-import-setup.js";
 import { botSecretDestinationSchema } from "./bot-secrets.js";
 import { AgentQuestions } from "./questionnaire.js";
 import { LocationAskOutcome } from "./location-request.js";
+import { MediaApprovalCard } from "./media-approval.js";
 import { Id } from "./ids.js";
 import { LearnedSkillBlockSchema } from "./learned-skills.js";
 import { McpTransportSchema } from "./mcp.js";
@@ -163,6 +164,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     credential: botSecretDestinationSchema({ allowPrivateHttpOrigin: true }).optional(),
     /** On a fetch approval, the site an "always" answer allows. */
     site: z.string().optional(),
+    /** On a Credit-funded generate_image/generate_video approval: model, real quote and options. */
+    media: MediaApprovalCard.optional(),
     status: z.enum(["pending", "answered"]).optional(),
     answer: z.string().optional(),
     /** A secret request the user dismissed instead of answering. */

@@ -6,6 +6,7 @@ import type {
 } from "@mycellios/adapter-kit";
 import { MediaGenerationError } from "@mycellios/adapter-kit";
 import type { ImageAspectRatio, MessageBlock } from "@mycellios/contracts";
+import { MediaApprovalChoice } from "@mycellios/contracts";
 import { messageBlockForArtifact } from "@mycellios/core";
 import type { ExternalEffect, PrismaClient } from "@mycellios/db";
 import { z } from "zod";
@@ -29,6 +30,34 @@ const savedRequest = z.object({
   prompt: z.string().optional(),
   aspectRatio: z.enum(["square", "portrait", "landscape"]).optional(),
 });
+
+/** Errors where the service confirmed nothing was submitted, so nothing was charged. */
+const NOT_SUBMITTED: Partial<Record<MediaGenerationError["code"], string>> = {
+  price_changed:
+    "The live price is now above what the person approved. Nothing was submitted or charged. Tell the person; do not retry automatically.",
+  insufficient_credits:
+    "Not enough Credits for this generation. Nothing was submitted or charged. Ask the person to add Credits; do not retry automatically.",
+  price_unavailable:
+    "No verifiable price is available right now. Nothing was submitted or charged. Tell the person; do not retry automatically.",
+};
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
+
+/**
+ * The approval a Credit-priced provider runs: only what the person chose on the price card
+ * (stored on the approved request), for this tool kind.
+ */
+export function approvedMediaChoice(
+  args: Record<string, unknown>,
+  video: boolean,
+): MediaApprovalChoice | null {
+  const parsed = MediaApprovalChoice.safeParse(args.mediaApproval);
+  if (!parsed.success || video !== (parsed.data.duration !== undefined)) return null;
+  return parsed.data;
+}
 
 /** A provider error worth showing on the card; generic codes stay localized in the client. */
 function cardError(error: unknown): string | undefined {
@@ -68,6 +97,14 @@ export async function generateMediaFromTool(options: {
   const video = options.name === "generate_video";
   if (!(video ? provider.capabilities.video : provider.capabilities.images))
     return { error: "Media generation is unavailable." };
+  // A Credit-priced submission runs only with the price the person approved on its card.
+  const approval =
+    provider.pricing && args.jobId === undefined ? approvedMediaChoice(args, video) : null;
+  if (provider.pricing && args.jobId === undefined && !approval && !options.recoverOnly)
+    return {
+      error:
+        "This generation spends Credits and needs the person to approve its price first. Nothing was submitted or charged.",
+    };
   // The image card: shown once a submission is reserved, then settled exactly once here.
   let card: { messageId: string; prompt?: string; aspectRatio: ImageAspectRatio } | undefined;
   const settleCard = async (
@@ -187,6 +224,7 @@ export async function generateMediaFromTool(options: {
                   tool: options.name,
                   prompt: input.data.prompt,
                   ...(video ? {} : { aspectRatio: input.data.aspectRatio ?? "square" }),
+                  ...(approval ? { approval } : {}),
                   executionId: options.executionId,
                 },
                 result: { provider: provider.id },
@@ -259,16 +297,23 @@ export async function generateMediaFromTool(options: {
       polling = true;
     }
     let output: MediaVideoJob | { status: "completed"; output: GeneratedMedia };
+    // One stable purchase key per reservation: a recovered call can only read the same purchase.
+    const paid = approval ? { approval: { ...approval, idempotencyKey: `mico-media-${reservation.id}` } } : {};
     try {
       output = video
         ? saved.jobId
           ? await provider.pollVideo(saved.jobId, context)
-          : await provider.generateVideo(mediaPromptSchema.parse(args), context)
+          : await provider.generateVideo({ ...mediaPromptSchema.parse(args), ...paid }, context)
         : {
             status: "completed" as const,
-            output: await provider.generateImage(mediaToolInputSchema.parse(args), context),
+            output: await provider.generateImage({ ...mediaToolInputSchema.parse(args), ...paid }, context),
           };
     } catch (error) {
+      if (error instanceof MediaGenerationError && NOT_SUBMITTED[error.code])
+        await prisma.externalEffect.updateMany({
+          where: { id: reservation.id, status: "media_submitting" },
+          data: { status: "media_failed" },
+        });
       if (polling)
         await prisma.externalEffect.updateMany({
           where: { id: reservation.id, status: { not: "media_completed" } },
@@ -300,11 +345,13 @@ export async function generateMediaFromTool(options: {
         status: output.status,
         ...("progress" in output ? { progress: output.progress } : {}),
       };
-    validateGeneratedMedia(output.output, video ? "video/mp4" : "image/png");
+    const extension = video ? "mp4" : IMAGE_EXTENSIONS[output.output.mimeType];
+    if (!extension) throw new MediaGenerationError("provider_failure");
+    validateGeneratedMedia(output.output, video ? "video/mp4" : output.output.mimeType);
     context.signal.throwIfAborted();
     const attached = await options.attach(
       output.output,
-      `generated-${reservation.id}.${video ? "mp4" : "png"}`,
+      `generated-${reservation.id}.${extension}`,
       {
         id: reservation.id,
         result: {
@@ -340,6 +387,8 @@ export async function generateMediaFromTool(options: {
       context.signal.throwIfAborted();
     }
     await settleCard("failed", cardError(error));
+    const notSubmitted = error instanceof MediaGenerationError ? NOT_SUBMITTED[error.code] : undefined;
+    if (notSubmitted) return { error: notSubmitted };
     return {
       error:
         error instanceof MediaGenerationError

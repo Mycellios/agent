@@ -9,7 +9,9 @@ import {
   LoginSecretValue,
   locationAskOutcome,
   MessageBlock as MessageBlockSchema,
+  type MediaApprovalChoice,
   parseLocationAnswer,
+  resolveMediaApprovalAnswer,
 } from "@mycellios/contracts";
 import {
   ACTIVE_RUN_STATUSES,
@@ -905,6 +907,14 @@ async function commitAnswerRunInput(
       return null;
     }
   }
+  // A media price card approves exactly the model, options and Credit ceiling the person chose.
+  let mediaApproval: MediaApprovalChoice | undefined;
+  if (approvalAsk && pendingAsk.media && input.answer !== "deny") {
+    const choice = resolveMediaApprovalAnswer(pendingAsk.media, input.answer);
+    if (!choice) return null;
+    mediaApproval = choice;
+    approvalAnswer = "allow";
+  }
   let approvalUserId: string | null = null;
 
   if (approvalAsk) {
@@ -918,6 +928,15 @@ async function commitAnswerRunInput(
       },
     });
     if (!approvalEffect) return null;
+    if (pendingAsk.media) {
+      // Generation spends the run user's own Credits, so only they can approve it.
+      if (
+        approvalEffect.kind !== (pendingAsk.media.kind === "video" ? "generate_video" : "generate_image") ||
+        (approvalAnswer !== "allow" && approvalAnswer !== "deny") ||
+        (mediaApproval && run.userId !== input.answeredByUserId)
+      )
+        return null;
+    }
     if (pendingAsk.instructionUpdate) {
       if (
         approvalEffect.kind !== "propose_instructions_update" ||
@@ -1001,6 +1020,22 @@ async function commitAnswerRunInput(
           where: { id: run.botId, pendingInstructionsRunId: input.runId },
           data: { pendingInstructionsRunId: null },
         });
+    }
+    if (mediaApproval) {
+      const stored = await tx.externalEffect.findUniqueOrThrow({
+        where: { id: approvalEffect!.id },
+      });
+      const request = {
+        ...(stored.request as Record<string, Prisma.InputJsonValue>),
+        mediaApproval,
+      };
+      await tx.externalEffect.update({
+        where: { id: approvalEffect!.id },
+        data: {
+          request,
+          idempotencyKey: approvalEffectKey(input.runId, approvalEffect!.kind, request),
+        },
+      });
     }
     const allowed = approvalAnswer === "allow" || approvalAnswer === "always";
     await tx.externalEffect.update({
@@ -1103,6 +1138,9 @@ async function commitAnswerRunInput(
           ...(locationAnswer ? { location: { outcome: locationAskOutcome(locationAnswer) } } : {}),
           ...(input.autoStart && block.kind === "ask" && block.plan
             ? { plan: { ...block.plan, autoStarted: true as const } }
+            : {}),
+          ...(mediaApproval && pendingAsk.media
+            ? { media: { ...pendingAsk.media, approved: mediaApproval } }
             : {}),
           ...(editedInstructions !== undefined && pendingAsk.instructionUpdate
             ? {

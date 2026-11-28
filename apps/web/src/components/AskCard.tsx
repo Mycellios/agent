@@ -9,6 +9,7 @@ import { useState } from "react";
 import { AnsweredQuestion } from "./AnsweredQuestion";
 import { rpc } from "../lib/rpc";
 import { LocationAskCard } from "./LocationAskCard";
+import { MediaApprovalCard } from "./MediaApprovalCard";
 import { PlanCard } from "./PlanCard";
 import { QuestionnaireCard } from "./QuestionnaireCard";
 import { QuestionOption } from "./QuestionOption";
@@ -28,6 +29,7 @@ export function isPersonAnsweredAsk(block: AskBlock): boolean {
     !block.location &&
     !block.plan &&
     !block.instructionUpdate &&
+    !block.media &&
     !isSecretAskBlock(block) &&
     !isApprovalAskBlock(block)
   );
@@ -165,6 +167,9 @@ export function AskCard({
 
   if (block.location) {
     return <LocationAskCard block={block} canAnswer={canAnswer} isRunUser={isRunUser} onAnswer={text => onAnswer(text, undefined)} />;
+  }
+  if (block.media && block.approvalEffectId) {
+    return <MediaApprovalCard block={block} media={block.media} canAnswer={canAnswer} isRunUser={isRunUser} onAnswer={text => onAnswer(text, undefined)} />;
   }
   if (block.plan) {
     return <PlanCard block={block} canAnswer={canAnswer} onAnswer={text => onAnswer(text, undefined)} />;

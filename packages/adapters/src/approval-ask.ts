@@ -1,4 +1,4 @@
-import type { MessageBlock } from "@mycellios/contracts";
+import type { MediaApprovalCard, MessageBlock } from "@mycellios/contracts";
 import { BOT_INSTRUCTIONS_MAX_LENGTH } from "@mycellios/contracts";
 import {
   CARD_TITLE_ESCAPED_CHARACTERS,
@@ -10,6 +10,7 @@ import {
   toolRequiresExplicitApproval,
 } from "@mycellios/core";
 import { isSiteFetchTool, urlSite } from "@mycellios/core/egress";
+import { mediaApprovalDetail } from "./media-approval-card.js";
 
 export const MAX_APPROVAL_SUMMARY_LENGTH = 500;
 export const MAX_APPROVAL_DETAIL_LENGTH = 4_000;
@@ -34,8 +35,31 @@ export function buildApprovalAskBlock(
   toolName: string,
   args: Record<string, unknown>,
   secrets: string[],
-  options?: { reviewReason?: string; summary?: FleetCardSummary; requireOnce?: boolean },
+  options?: {
+    reviewReason?: string;
+    summary?: FleetCardSummary;
+    requireOnce?: boolean;
+    /** A Credit-funded generation: its price card, approved once and never always. */
+    media?: MediaApprovalCard;
+  },
 ): MessageBlock {
+  if (options?.media) {
+    const media = { ...options.media, prompt: redactSecrets(options.media.prompt, secrets) };
+    return {
+      kind: "ask",
+      approvalEffectId: effectId,
+      text:
+        media.kind === "video" ? "Generate a video with your Credits?" : "Generate an image with your Credits?",
+      detail: truncate(mediaApprovalDetail(media), MAX_APPROVAL_DETAIL_LENGTH),
+      detailFormat: "text",
+      media,
+      status: "pending",
+      actions: [
+        { id: "allow", label: "Allow once" },
+        { id: "deny", label: "Deny" },
+      ],
+    };
+  }
   if (options?.summary) {
     // Built from what was resolved before the effect was recorded, not from what the model typed.
     return {

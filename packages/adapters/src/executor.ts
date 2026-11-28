@@ -65,7 +65,7 @@ import {
   SandboxRateLimitError,
   TransientModelError,
 } from "@mycellios/adapter-kit";
-import type { ComputerCommand, ComputerMode, MessageBlock, ModelRoleChoice, NotificationKind, RunStatus } from "@mycellios/contracts";
+import type { ComputerCommand, ComputerMode, MediaApprovalCard, MessageBlock, ModelRoleChoice, NotificationKind, RunStatus } from "@mycellios/contracts";
 import {
   ATTACHMENT_MAX_BYTES,
   BOT_MESSAGE_MAX_FILES,
@@ -391,6 +391,12 @@ import {
 import { createMediaGenerationProvider } from "./media-generation-factory.js";
 import { generateMediaFromTool } from "./media-generation-tools.js";
 import { selectRunMediaGeneration } from "./native-image-generation.js";
+import { buildMediaApprovalCard } from "./media-approval-card.js";
+import {
+  MycelliosCreditMediaProvider,
+  mycelliosCreditMediaEnabled,
+  ownedMycelliosApiKey,
+} from "./mycellios-media-provider.js";
 import { loadAgentMemoryContext, memoryRecallShadowFields, recordRunMemoryRecall, resolveLocalMemoryScope } from "./memory-context.js";
 import type { MemoryProviderResolver } from "./memory-provider-factory.js";
 import type { PersonalMemoryResolver } from "./personal-memory.js";
@@ -4883,13 +4889,26 @@ export function createRunExecutor(deps: ExecutorDeps) {
             },
           );
         };
-        const mediaGeneration = selectRunMediaGeneration({
-          configured: configuredMediaGeneration,
-          computerAvailable,
-          computerKind,
-          sandbox: deps.sandbox,
-          computer: () => getRunComputer("tool", "generate_image"),
-        });
+        // Without an operator or local provider, a Mico can spend its user's own Credits on media
+        // through their saved Mycellios connection, always behind a price card.
+        const mediaGeneration =
+          selectRunMediaGeneration({
+            configured: configuredMediaGeneration,
+            computerAvailable,
+            computerKind,
+            sandbox: deps.sandbox,
+            computer: () => getRunComputer("tool", "generate_image"),
+          }) ??
+          (mycelliosCreditMediaEnabled() && !isBackgroundRunTrigger(run.trigger)
+            ? await ownedMycelliosApiKey(deps, run.userId)
+                .then((apiKey) => (apiKey ? new MycelliosCreditMediaProvider({ apiKey }) : undefined))
+                .catch((error: unknown) => {
+                  getLogger().warn("credit media connection unavailable", {
+                    reason: error instanceof Error ? error.name : "unknown",
+                  });
+                  return undefined;
+                })
+            : undefined);
         let currentTurnFiles: Awaited<ReturnType<typeof listCurrentTurnFiles>> = [];
         let recentThreadFiles: Awaited<ReturnType<typeof listRecentThreadFiles>> = [];
         try {
@@ -5685,6 +5704,12 @@ export function createRunExecutor(deps: ExecutorDeps) {
           observer?: AgentToolExecutionObserver,
         ) => {
           context.signal.throwIfAborted();
+          // An approved media model and Credit ceiling come only from the person's answer to the
+          // price card (restored with the approved request below), never from the model.
+          if ((name === "generate_image" || name === "generate_video") && "mediaApproval" in args) {
+            const { mediaApproval: _modelSupplied, ...modelArgs } = args;
+            args = modelArgs;
+          }
           // Whatever the model asks for, a member's turn runs only the tools offered to it.
           if (memberRun && !MEMBER_RUN_TOOL_NAMES.has(name))
             return { error: "This tool is not available in a conversation shared with you." };
@@ -6077,12 +6102,19 @@ export function createRunExecutor(deps: ExecutorDeps) {
             (name === "schedule_create" || (name === "schedule_update" && Boolean(args.prompt))) &&
             (await isRunTainted()) &&
             (await routineNamesNewSite(String(args.prompt ?? "")));
+          // Spending the person's Credits on media always shows its price card first, in every
+          // approval mode. Only the answer to that card supplies the approved model and ceiling.
+          const pricedMediaSubmission =
+            (name === "generate_image" || name === "generate_video") &&
+            Boolean(mediaGeneration?.pricing) &&
+            args.jobId === undefined;
           const privateApproval = requiresPrivateApproval(
             privateApprovalTarget,
             { userId: run.userId, spaceId: run.spaceId, botId: bot.id },
             liveRoute,
           );
           const requiresApprovalByDefault =
+            pricedMediaSubmission ||
             privateApproval ||
             commandWatch ||
             requiresUnattendedApproval ||
@@ -6094,6 +6126,7 @@ export function createRunExecutor(deps: ExecutorDeps) {
           // A gated read still fails closed when its review errors, and keeps its approval key.
           const gated = requiresApprovalByDefault || connectorReadGated;
           const requiresMandatoryApproval =
+            pricedMediaSubmission ||
             privateApproval ||
             commandWatch ||
             scheduleNamesNewSite ||
@@ -6116,7 +6149,7 @@ export function createRunExecutor(deps: ExecutorDeps) {
             unidentifiedAction && resolvedRules.decision === "allow"
               ? { ...resolvedRules, decision: "ask" as const }
               : resolvedRules;
-          const mode = privateApproval
+          const mode = privateApproval || pricedMediaSubmission
             ? "ask"
             : approvalModeFromPreference(await loadAutoReviewPreference());
           const reviewable = mode === "auto" && !requiresMandatoryApproval;
@@ -6588,6 +6621,7 @@ export function createRunExecutor(deps: ExecutorDeps) {
             throw uncertainEffectError(name);
           };
 
+          let mediaCard: MediaApprovalCard | undefined;
           const showApprovalCard = async () => {
             if (!(await renewRunLease(deps, runId, workerId, fence))) {
               // Another worker owns the run now; exit without leaving a local pause card.
@@ -6611,7 +6645,12 @@ export function createRunExecutor(deps: ExecutorDeps) {
                     name,
                     name === "propose_instructions_update" ? { ...args, botId: bot.id } : args,
                     runSecrets,
-                    { reviewReason, summary: fleetSummary, requireOnce: privateApproval },
+                    {
+                      reviewReason,
+                      summary: fleetSummary,
+                      requireOnce: privateApproval,
+                      media: mediaCard,
+                    },
                   ),
                 ),
               ],
@@ -6643,6 +6682,25 @@ export function createRunExecutor(deps: ExecutorDeps) {
             if (approvalRequest) return approvalRequest.then(() => pauseForApproval());
             approvalRequest = showApprovalCard();
             return approvalRequest;
+          };
+          // A Credit-funded generation asks with its live catalog and a real quote. With no model
+          // to offer, nothing is asked, submitted or charged.
+          const askApproval = async () => {
+            if (pricedMediaSubmission && !approvalRequest) {
+              mediaCard =
+                (await buildMediaApprovalCard(
+                  mediaGeneration!.pricing!,
+                  name === "generate_video" ? "video" : "image",
+                  args,
+                  context,
+                )) ?? undefined;
+              if (!mediaCard)
+                return {
+                  error:
+                    "Credit-funded media generation has no model or price available right now. Nothing was submitted or charged. Tell the person; do not retry automatically.",
+                };
+            }
+            return requestApproval();
           };
 
           if (applied?.duplicate) {
@@ -6699,7 +6757,7 @@ export function createRunExecutor(deps: ExecutorDeps) {
                 if (current?.status === "waiting_input") {
                   return pauseForApproval();
                 }
-                return requestApproval();
+                return askApproval();
               }
             } else if (gate.action === "uncertain") {
               return settleToolUncertainty(applied.effect.id, gate.toolName);
@@ -6708,7 +6766,7 @@ export function createRunExecutor(deps: ExecutorDeps) {
               if (early !== undefined) return early;
             }
           } else if (needsApproval && applied) {
-            return requestApproval();
+            return askApproval();
           } else if (bypassApproval && applied) {
             const early = await claimOrReturn("intended");
             if (early !== undefined) return early;
