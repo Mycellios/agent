@@ -3,6 +3,7 @@ import { authClient } from "./auth";
 import { speaker } from "./tts";
 import { prepareNetworkTranscriptionAudio } from "./transcription-audio";
 import { getGeneralPreferences } from "./general-preferences";
+import { playRecordingLimitStop, playRecordingLimitWarning, RECORDING_WARNING_LEAD_MS, unlockReplySound } from "./reply-sound";
 import { readBoundedResponseBytes, speechLocaleTag } from "@mycellios/core";
 import { isAndroidHost, startAndroidDictation } from "./android-host";
 import { appPath } from "./app-path";
@@ -206,6 +207,7 @@ export class Dictation {
   private finishingSpeech = false;
   private reportBufferedTranscript = false;
   private recordingLimit?: ReturnType<typeof setTimeout>;
+  private recordingWarning?: ReturnType<typeof setTimeout>;
   /**
    * Whether the level meter of the current endpoint recording has heard speech; null when no
    * meter runs. A recording that never heard any is discarded, never sent to transcription:
@@ -239,6 +241,7 @@ export class Dictation {
     this.nativeCapture?.cancel();
     this.nativeCapture = null;
     clearTimeout(this.recordingLimit);
+    clearTimeout(this.recordingWarning);
     this.recordingHeardSpeech = null;
     this.discardRecording = false;
     this.token += 1;
@@ -581,6 +584,7 @@ export class Dictation {
         for (const track of stream.getTracks()) track.stop();
         if (this.token !== mine) return;
         clearTimeout(this.recordingLimit);
+        clearTimeout(this.recordingWarning);
         this.stopVad();
         if (this.discardRecording) {
           // Nothing but room noise reached the limit: drop it and keep listening.
@@ -604,13 +608,23 @@ export class Dictation {
       media.start(mode === "endpoint" ? 250 : undefined);
       if (mode === "hold" && (this.onRecording || this.onSpeechStart)) this.armSilence(stream, mine, null);
       if (!this.skipRecordingTranscription) this.checkReadiness(stream, mine, spaceId);
+      const limitMs = this.networkTarget ? 29_000 : 60_000;
+      // A manual recording warns with two pips before its limit and chimes when the limit stops
+      // it. Endpoint listening ends on silence by itself and keeps listening past the limit.
+      if (mode !== "endpoint") {
+        unlockReplySound();
+        this.recordingWarning = setTimeout(() => {
+          if (this.token === mine && media && media.state !== "inactive") playRecordingLimitWarning();
+        }, limitMs - RECORDING_WARNING_LEAD_MS);
+      }
       this.recordingLimit = setTimeout(() => {
         if (this.token !== mine || !media || media.state === "inactive") return;
         if (mode === "endpoint" && this.recordingHeardSpeech === false && !this.snapshot.transcript.trim()) {
           this.discardRecording = true;
         }
+        if (mode !== "endpoint") playRecordingLimitStop();
         media.stop();
-      }, this.networkTarget ? 29_000 : 60_000);
+      }, limitMs);
     } catch (error) {
       if (media) {
         media.ondataavailable = null;

@@ -148,7 +148,7 @@ import { DialogLoading, SettingsLoading } from "../components/LoadingSkeleton";
 import { PasskeyOffer } from "../components/PasskeyOffer";
 import { setLiveThreadConnection } from "../lib/live-thread-connection";
 import { notificationPreferences } from "../lib/notification-preferences";
-import { createReplySoundGate, playReplySound, unlockReplySound } from "../lib/reply-sound";
+import { createReplySoundGate, createRunCueGate, playActionSound, playReplySound, unlockReplySound } from "../lib/reply-sound";
 import { createGroupNoticeGate, createTeammateRunTracker, groupWorkStillRunning } from "../lib/notification-gates";
 import { ReleaseNotes } from "../components/ReleaseNotes";
 import { SidebarFooter } from "../components/SidebarFooter";
@@ -1306,6 +1306,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }, [readInOrder, updateBotUnread]);
   useEffect(() => userId ? watchNotificationFocus(userId) : undefined, [userId]);
   const replySoundGate = useMemo(() => createReplySoundGate(), [userId, currentSpaceId]);
+  const runCueGate = useMemo(() => createRunCueGate(), [userId, currentSpaceId]);
   useEffect(() => {
     if (!userId) return;
     const unlock = () => {
@@ -1391,18 +1392,17 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         void closeRequestNotification(`mycellios:${userId}:${event.threadId}`, event.runId);
       }
       const completedReply = streamReady && replySoundGate(event, subscribedThreadId, initialCursor);
+      const runCue = streamReady ? runCueGate(event, subscribedThreadId, initialCursor) : null;
       // Teammate-started completions and held group replies stay silent; unread still counts.
       if (options.quiet) return;
       const preferences = notificationPreferences(userId);
       if (!preferences.enabled || preferences.mutedUntil > Date.now() ||
         !accountNotificationAllowed(userId, botId, event, Date.now(), { taskConversation: options.taskConversation })) return;
       if (typeof botId !== "string" && !notificationGroupId) return;
-      if (
-        enabled && preferences.sound && !preferences.attentionOnly &&
-        document.visibilityState === "visible" && document.hasFocus() &&
-        completedReply
-      ) {
-        playReplySound();
+      if (enabled && preferences.sound && document.visibilityState === "visible" && document.hasFocus()) {
+        if (completedReply && !preferences.attentionOnly) playReplySound();
+        // Attention cues follow the action-sound material; "If I'm needed" keeps only them.
+        if (runCue === "attention" || (runCue && !preferences.attentionOnly)) playActionSound(runCue);
       }
       const eligible = shouldNotifyBrowser(event, {
         subscribedThreadId: subscribedThreadId ?? "",
@@ -1433,7 +1433,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         pendingBrowserNotifications.current.set(event.threadId, pending);
       }
     },
-    [deliverBrowserNotification, replySoundGate, userId],
+    [deliverBrowserNotification, replySoundGate, runCueGate, userId],
   );
   useEffect(() => {
     if (!userId || !currentSpaceId || typeof Notification === "undefined") return;
@@ -3345,6 +3345,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       }
       if (next.length) setPendingAttachments((current) => [...current, ...next]);
       setAttachmentNotice(skipped.length ? t`Skipped ${skipped.join(", ")}` : null);
+      if (skipped.length) playActionSound("error");
+      else if (next.length) playActionSound("success", { emphasis: "subtle" });
       if (fileInputRef.current) fileInputRef.current.value = "";
       return next.length > 0;
     },
