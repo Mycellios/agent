@@ -7,6 +7,36 @@ import { webDarkTokens } from "@mycellios/ui-tokens";
 import type { Plugin, Rolldown } from "vite";
 import { build } from "esbuild";
 import { CACHE_PREFIX } from "./service-worker.js";
+import { SHARE_TARGET_PATH } from "./share-target.js";
+
+/**
+ * The attachment types the composer admits (ATTACHMENT_ALLOWED_MIME_TYPES, checked by
+ * plugin.test.ts), plus extensions for apps that omit a type. Kept literal so the
+ * Vite config does not load the whole contracts barrel.
+ */
+export const SHARE_TARGET_ACCEPT = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "audio/mpeg",
+  "audio/wav",
+  "audio/ogg",
+  "audio/mp4",
+  "video/mp4",
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "text/csv",
+  "text/html",
+  "application/json",
+  "application/zip",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".md",
+  ".csv",
+  ".json",
+  ".docx",
+] as const;
 
 const SERVICE_WORKER_FILE = "sw.js";
 const MANIFEST_FILE = "site.webmanifest";
@@ -55,6 +85,19 @@ export function webManifest(base = "/") {
       url: `${base}app?dictate=1`,
       icons,
     }],
+    // The service worker answers this POST inside the deployment base; the app then
+    // asks which Mico receives it and leaves it as an editable draft.
+    share_target: {
+      action: `${base}${SHARE_TARGET_PATH}`,
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: "title",
+        text: "text",
+        url: "url",
+        files: [{ name: "files", accept: [...SHARE_TARGET_ACCEPT] }],
+      },
+    },
     scope: base,
     display: "standalone",
     background_color: webDarkTokens.background,

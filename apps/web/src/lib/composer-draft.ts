@@ -161,3 +161,35 @@ export function flushComposerDrafts(): boolean {
   }
   return true;
 }
+
+const replacedListeners = new Map<string, Set<(text: string) => void>>();
+
+/**
+ * Adds outside text (a phone share) after the saved draft, never replacing typed text,
+ * and tells a composer already showing that draft. It never submits anything.
+ */
+export function appendComposerDraft(threadKey: string, text: string): string {
+  const addition = text.trim();
+  const current = readComposerDraft(threadKey);
+  if (!threadKey || !addition) return current;
+  const next = current.trim() ? `${current.replace(/\s+$/, "")}\n\n${addition}` : addition;
+  writeComposerDraft(threadKey, next);
+  for (const listener of replacedListeners.get(threadKey) ?? []) listener(next);
+  return next;
+}
+
+export function subscribeComposerDraftReplaced(
+  threadKey: string,
+  listener: (text: string) => void,
+): () => void {
+  let listeners = replacedListeners.get(threadKey);
+  if (!listeners) {
+    listeners = new Set();
+    replacedListeners.set(threadKey, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) replacedListeners.delete(threadKey);
+  };
+}

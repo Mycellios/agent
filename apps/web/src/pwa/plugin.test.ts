@@ -2,7 +2,8 @@ import { webDarkTokens } from "@mycellios/ui-tokens";
 import { Script } from "node:vm";
 import type { Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
-import { buildClassicServiceWorker, injectShell, shellFiles, webManifest } from "./plugin.js";
+import { ATTACHMENT_ALLOWED_MIME_TYPES } from "@mycellios/contracts";
+import { buildClassicServiceWorker, injectShell, SHARE_TARGET_ACCEPT, shellFiles, webManifest } from "./plugin.js";
 
 function chunk(fileName: string, imports: string[], css: string[] = [], isEntry = false) {
   return {
@@ -90,5 +91,24 @@ it("limits an embedded product manifest to its deployment namespace", () => {
   expect(manifest.id).toBe("/agent/");
   expect(manifest.start_url).toBe("/agent/app");
   expect(manifest.shortcuts[0]?.url).toBe("/agent/app?dictate=1");
+  expect(manifest.share_target.action).toBe("/agent/share-target");
   expect(manifest.icons[0]?.src).toBe("/agent/mycellios/app-icon-v2-192.png?brand=3");
+});
+
+it("declares a POST multipart share target the service worker answers inside the base", () => {
+  const manifest = webManifest();
+  expect(manifest.share_target).toEqual({
+    action: "/share-target",
+    method: "POST",
+    enctype: "multipart/form-data",
+    params: {
+      title: "title",
+      text: "text",
+      url: "url",
+      files: [{ name: "files", accept: [...SHARE_TARGET_ACCEPT] }],
+    },
+  });
+  expect(manifest.id).toBe("/");
+  expect(manifest.scope).toBe("/");
+  expect(SHARE_TARGET_ACCEPT.filter((type) => type.includes("/"))).toEqual([...ATTACHMENT_ALLOWED_MIME_TYPES]);
 });

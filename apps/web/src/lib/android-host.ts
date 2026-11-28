@@ -39,6 +39,33 @@ export function androidNotificationRequest(type: "status" | "enable" | "refresh"
     catch { finish(); reject(new Error("Android notifications are unavailable.")); }
   });
 }
+let shareOffer: { id: string; meta: string } | undefined;
+/** The latest share the host offered (metadata only); bytes are pulled with androidHostRequest. */
+export function takeAndroidShareOffer() { const offer = shareOffer; shareOffer = undefined; return offer; }
+/** One bounded request/answer over the validated native channel; native answers with replyType or error. */
+export function androidHostRequest(type: string, values: Record<string, string | number>, replyType: string, timeoutMs = 5000): Promise<string> {
+  if (!isAndroidHost()) return Promise.reject(new Error("Open the native Android app to continue."));
+  installAndroidHost();
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    const finish = () => { window.clearTimeout(timer); sessions.delete(id); };
+    const timer = window.setTimeout(() => { finish(); reject(new Error("Android did not answer. Try again.")); }, timeoutMs);
+    sessions.set(id, message => {
+      if (message.type !== replyType && message.type !== "error") return;
+      finish();
+      if (message.type === "error" || typeof message.text !== "string") reject(new Error((message.error ?? "Android could not finish the request.").slice(0, 300)));
+      else resolve(message.text);
+    });
+    try { installed!.postMessage(JSON.stringify({ ...values, type, id })); }
+    catch { finish(); reject(new Error("Android is unavailable.")); }
+  });
+}
+/** Fire-and-forget notice to native code (no reply expected). */
+export function androidHostNotice(type: string, values: Record<string, string | number> = {}) {
+  if (!isAndroidHost()) return;
+  installAndroidHost();
+  try { installed!.postMessage(JSON.stringify({ ...values, type })); } catch { /* the host is gone */ }
+}
 export function installAndroidHost() {
   if (!isAndroidHost() || installed === window.MycelliosNative) return;
   installed = window.MycelliosNative;
@@ -48,6 +75,9 @@ export function installAndroidHost() {
     try { message = JSON.parse(event.data); } catch { return; }
     if (!message || typeof message.type !== "string") return;
     if (message.type === "dictate") { shortcutRequested = true; window.dispatchEvent(new Event("mycellios:dictate")); }
+    else if (message.type === "share" && typeof message.id === "string" && typeof message.text === "string") {
+      shareOffer = { id: message.id, meta: message.text }; window.dispatchEvent(new Event("mycellios:share"));
+    }
     else if (typeof message.id === "string") sessions.get(message.id)?.(message);
   };
   installed!.postMessage(JSON.stringify({ type: "ready" }));

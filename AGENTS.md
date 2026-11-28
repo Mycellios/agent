@@ -1100,6 +1100,18 @@
   Verify voice-shortcut, composer, dictation and PWA manifest tests; physical
   microphone/gesture acceptance remains separate from synthetic browser tests.
 
+- Phone sharing (specs/agent-mobile-share/spec.md at the repository root) never sends:
+  the installed PWA's manifest share_target posts to <base>share-target, the service
+  worker bounds the form into its own mycellios-share-inbox cache (never the shell cache)
+  and redirects to app?share=<id>, which the page reads once; the Android host takes
+  ACTION_SEND/SEND_MULTIPLE through SharePolicy (content: URIs of other apps only, 10 MiB
+  per file, 50 MiB, 20 items) and offers it only to the packaged chat route, which pulls
+  bounded chunks and ends with share-done. "Share to…" lists the current Space's Micos
+  (last used first) and appends to that Mico's main-chat draft and pending attachments
+  through the ordinary attachment admission. Keep the manifest id/scope. Verify
+  share-target, shared-content, android-share, share-to-mico, PWA manifest tests and
+  SharePolicyTest; physical phone share sheets are separate acceptance. iOS is phase 2.
+
 - Windows updates check the official HTTPS catalog and stage verified packages in
   the background. Eligible new Windows installations enable automatic idle updates;
   preserve saved opt-outs and leave development/system-installer channels manual.

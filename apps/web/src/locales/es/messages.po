@@ -16817,3 +16817,31 @@ msgstr "¿Quieres que tu Mico lo haga solo? Con una cuenta gratis lo construye y
 #: src/pages/guest/GuestNotice.tsx
 msgid "Get it running · Create free account"
 msgstr "Ponlo en marcha · Crear cuenta gratis"
+
+#: src/pages/shell/share-to-mico.tsx
+msgid "Share to…"
+msgstr "Compartir con…"
+
+#: src/pages/shell/share-to-mico.tsx
+msgid "It opens as a draft. Nothing is sent until you choose Send."
+msgstr "Se abre como borrador. No se envía nada hasta que eliges Enviar."
+
+#: src/pages/shell/share-to-mico.tsx
+msgid "{fileCount, plural, one {# file} other {# files}}"
+msgstr "{fileCount, plural, one {# archivo} other {# archivos}}"
+
+#: src/pages/shell/share-to-mico.tsx
+msgid "Last used"
+msgstr "Último usado"
+
+#: src/pages/shell/share-to-mico.tsx
+msgid "Create a Mico in this Space first, then share again."
+msgstr "Primero crea un Mico en este espacio y vuelve a compartir."
+
+#: src/pages/shell/use-shared-content.ts
+msgid "Could not open what you shared. Try sharing it again."
+msgstr "No se pudo abrir lo que compartiste. Prueba a compartirlo otra vez."
+
+#: src/pages/shell/use-shared-content.ts
+msgid "Could not read {names}."
+msgstr "No se pudo leer {names}."

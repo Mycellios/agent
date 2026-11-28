@@ -1,4 +1,5 @@
 import { notificationTarget } from "./notification-target.js";
+import { isShareTargetRequest, storeSharedForm } from "./share-target.js";
 
 export const SKIP_WAITING = "rakazo:skip-waiting";
 export const CACHE_PREFIX = "rakazo-shell-";
@@ -110,6 +111,10 @@ export function installServiceWorker(
 
   scope.addEventListener("fetch", (event) => {
     const { request } = event;
+    if (isShareTargetRequest(request, scope.location.origin, prefix)) {
+      event.respondWith(storeSharedForm(scope.caches, request, scope.location.origin, prefix));
+      return;
+    }
     if (request.method !== "GET") return;
     const url = new URL(request.url);
     if (

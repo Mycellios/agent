@@ -38,6 +38,7 @@ import {
   readComposerDraft,
   settleComposerDraftSubmission,
   subscribeComposerDraftAccepted,
+  subscribeComposerDraftReplaced,
   writeComposerDraft,
   scheduleComposerDraft,
   flushComposerDrafts,
@@ -251,6 +252,8 @@ export const Composer = memo(function Composer({
       }),
     [draftKey],
   );
+  // Shared content from the phone lands here as editable text; Send stays explicit.
+  useEffect(() => subscribeComposerDraftReplaced(draftKey, setDraft), [draftKey]);
   const retryNonce = useRef<string | null>(null);
   const replyId = replyTarget?.id ?? null;
   const quote = replyTarget ? (replyQuote ?? null) : null;

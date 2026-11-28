@@ -48,6 +48,10 @@ public class MainActivity extends Activity {
   private String pushRequest,pushAccount,pendingNotification,pendingNotificationOwner;
   private long pushEpoch;
   private final java.util.concurrent.ExecutorService pushExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
+  // One share from the share sheet, held in memory until the chat page pulls it or it expires.
+  private static final class PendingShare { String id,title="",text="";final List<String> names=new ArrayList<>(),types=new ArrayList<>();final List<byte[]> bytes=new ArrayList<>();long until;boolean offered; }
+  private PendingShare share;
+  private final java.util.concurrent.ExecutorService shareExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -90,10 +94,13 @@ public class MainActivity extends Activity {
       try {
         JSONObject msg=new JSONObject(data);String type=msg.optString("type"),id=msg.optString("id");
         if(type.equals("ready")){page=reply;dispatchNotification();return;}
-        if(type.equals("chat-ready")){page=reply;chatReady=true;dispatchShortcut();return;}
+        if(type.equals("chat-ready")){page=reply;chatReady=true;dispatchShortcut();dispatchShare();return;}
         if(type.equals("chat-not-ready")){chatReady=false;finishSpeech();return;}
         if(type.startsWith("notification-") && id.matches("[a-zA-Z0-9-]{1,64}")){
           page=reply;if((foreground || type.equals("notification-clear") || type.equals("notification-status") || type.equals("notification-preferences")) && web.getUrl()!=null && URIpath(web.getUrl()).startsWith("/agent/app"))handlePush(type,id,msg);return;
+        }
+        if(type.equals("share-read") || type.equals("share-done")){
+          if(NavigationPolicy.mayRecord(web.getUrl())){page=reply;handleShare(type,id,msg);}return;
         }
         if(!NavigationPolicy.mayRecord(web.getUrl()) || !id.matches("[a-zA-Z0-9-]{1,64}"))return;
         page=reply;
@@ -110,7 +117,7 @@ public class MainActivity extends Activity {
       }catch(JSONException ignored){}
     });
     web.setWebViewClient(new WebViewClient(){
-      @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){page=null;chatReady=false;stopSpeech();}
+      @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){page=null;chatReady=false;stopSpeech();if(share!=null)share.offered=false;}
       @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
         if(!request.isForMainFrame())return false;
         String url=request.getUrl().toString();
@@ -188,7 +195,71 @@ public class MainActivity extends Activity {
       if((intent.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0 && owner!=null && owner.equals(NativePush.owner(this)) && NotificationPolicy.clickTarget(url)){pendingNotification=url;pendingNotificationOwner=owner;dispatchNotification();}
       intent.setAction(Intent.ACTION_MAIN);intent.removeExtra(NativePush.URL);intent.removeExtra(NativePush.OWNER);return;
     }
+    if(SharePolicy.shareAction(intent.getAction())){
+      if((intent.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0)readShare(intent);
+      intent.setAction(Intent.ACTION_MAIN);intent.replaceExtras(new Bundle());intent.setClipData(null);return;
+    }
     if(ACTION.equals(intent.getAction()) && (intent.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0){shortcutUntil=android.os.SystemClock.elapsedRealtime()+30000;intent.setAction(Intent.ACTION_MAIN);dispatchShortcut();}
+  }
+  @SuppressWarnings("deprecation")
+  private void readShare(Intent intent){
+    final String title=SharePolicy.boundText(intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT),SharePolicy.TITLE_MAX),text=SharePolicy.boundText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT));
+    final List<Uri> uris=new ArrayList<>();
+    if(Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())){ArrayList<Uri> list=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);if(list!=null)uris.addAll(list);}
+    else{Uri one=intent.getParcelableExtra(Intent.EXTRA_STREAM);if(one!=null)uris.add(one);}
+    android.content.ClipData clip=intent.getClipData();
+    if(uris.isEmpty() && clip!=null)for(int i=0;i<clip.getItemCount();i++)if(clip.getItemAt(i).getUri()!=null)uris.add(clip.getItemAt(i).getUri());
+    final PendingShare next=new PendingShare();next.id=UUID.randomUUID().toString();next.title=title;next.text=text;
+    final android.content.ContentResolver resolver=getContentResolver();final String own=getPackageName();
+    shareExecutor.execute(()->{
+      long total=0;
+      for(Uri uri:uris){
+        if(next.bytes.size()>=SharePolicy.MAX_FILES)break;
+        if(!SharePolicy.readableUri(uri.getScheme(),uri.getAuthority(),own))continue;
+        try{
+          String name=null;
+          try(android.database.Cursor cursor=resolver.query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(cursor!=null && cursor.moveToFirst())name=cursor.getString(0);}
+          name=SharePolicy.fileName(name);
+          String mime=SharePolicy.mimeType(resolver.getType(uri),name);if(mime==null)continue;
+          long room=Math.min(SharePolicy.FILE_MAX_BYTES,SharePolicy.TOTAL_MAX_BYTES-total);
+          byte[] data;
+          try(InputStream input=resolver.openInputStream(uri);ByteArrayOutputStream output=new ByteArrayOutputStream()){
+            if(input==null)continue;byte[] buffer=new byte[8192];int count;long read=0;
+            while((count=input.read(buffer))!=-1){read+=count;if(read>room)break;output.write(buffer,0,count);}
+            if(read>room)continue;data=output.toByteArray();
+          }
+          total+=data.length;next.names.add(name);next.types.add(mime);next.bytes.add(data);
+        }catch(Exception ignored){}
+      }
+      if(next.title.isEmpty() && next.text.isEmpty() && next.bytes.isEmpty())return;
+      handler.post(()->{share=next;share.until=android.os.SystemClock.elapsedRealtime()+SharePolicy.TTL_MS;dispatchShare();});
+    });
+  }
+  private void dispatchShare(){
+    if(share!=null && share.until<android.os.SystemClock.elapsedRealtime())share=null;
+    if(share==null || share.offered || !foreground || !chatReady || page==null || !NavigationPolicy.mayRecord(web.getUrl()))return;
+    try{
+      JSONArray files=new JSONArray();
+      for(int i=0;i<share.bytes.size();i++)files.put(new JSONObject().put("name",share.names.get(i)).put("type",share.types.get(i)).put("size",share.bytes.get(i).length));
+      // The page drops messages above 64 KiB: shorten unusually escaped text until the offer fits.
+      String text=share.text,meta;
+      do{meta=new JSONObject().put("title",share.title).put("text",text).put("files",files).toString();text=text.substring(0,text.length()/2);}
+      while(meta.length()>SharePolicy.MESSAGE_MAX && !text.isEmpty());
+      if(meta.length()>SharePolicy.MESSAGE_MAX)return;
+      share.offered=true;emit("share",share.id,meta,null);
+    }catch(JSONException ignored){}
+  }
+  /** The page pulls bytes in bounded chunks; only the offered share id and aligned offsets are served. */
+  private void handleShare(String type,String id,JSONObject msg){
+    String owner=msg.optString("share");
+    if(share!=null && share.until<android.os.SystemClock.elapsedRealtime())share=null;
+    boolean current=share!=null && SharePolicy.shareId(owner) && owner.equals(share.id);
+    if(type.equals("share-done")){if(current)share=null;return;}
+    if(!id.matches("[a-zA-Z0-9-]{1,64}"))return;
+    int file=msg.optInt("file",-1);
+    String chunk=current && file>=0 && file<share.bytes.size()?SharePolicy.chunk(share.bytes.get(file),msg.optLong("offset",-1)):null;
+    if(chunk==null)emit("error",id,null,"The shared file is no longer available. Share it again.");
+    else emit("share-data",id,chunk,null);
   }
   private void dispatchShortcut(){if(foreground && chatReady && page!=null && NavigationPolicy.mayRecord(web.getUrl()) && shortcutUntil>android.os.SystemClock.elapsedRealtime()){shortcutUntil=0;emit("dictate",null,null,null);}}
   private String URIpath(String url){try{return java.net.URI.create(url).getRawPath();}catch(Exception e){return "";}}
@@ -267,9 +338,9 @@ public class MainActivity extends Activity {
   private void speechError(String message){String id=captureId;stopSpeech();emit("error",id,null,message);}
   private void stopSpeech(){captureId=null;partial="";permissionReady=false;awaitingPermission=false;if(web!=null)web.setKeepScreenOn(false);if(speech!=null){speech.cancel();speech.destroy();speech=null;}}
   @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);consumeIntent(intent);}
-  @Override protected void onResume(){super.onResume();foreground=true;NativePush.foreground(true);NativePush.scheduleRefresh(this);dispatchNotification();if(web!=null){web.onResume();if(permissionReady){permissionReady=false;if(captureId!=null && captureDeadline>android.os.SystemClock.elapsedRealtime())startSpeech();else finishSpeech();}dispatchShortcut();}}
+  @Override protected void onResume(){super.onResume();foreground=true;NativePush.foreground(true);NativePush.scheduleRefresh(this);dispatchNotification();if(web!=null){web.onResume();if(permissionReady){permissionReady=false;if(captureId!=null && captureDeadline>android.os.SystemClock.elapsedRealtime())startSpeech();else finishSpeech();}dispatchShortcut();dispatchShare();}}
   @Override protected void onPause(){foreground=false;NativePush.foreground(false);if(!awaitingPermission)finishSpeech();if(webPermission!=null){webPermission.deny();webPermission=null;}if(web!=null){CookieManager.getInstance().flush();web.onPause();}super.onPause();}
-  @Override protected void onDestroy(){pushRequest=null;pushExecutor.shutdownNow();NativePush.foreground(false);stopSpeech();if(web!=null){web.removeAllViews();web.destroy();}super.onDestroy();}
+  @Override protected void onDestroy(){pushRequest=null;pushExecutor.shutdownNow();shareExecutor.shutdownNow();share=null;NativePush.foreground(false);stopSpeech();if(web!=null){web.removeAllViews();web.destroy();}super.onDestroy();}
   @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);web.saveState(state);}
   @Override public void onBackPressed(){if(captureId!=null){finishSpeech();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
   private boolean hasLocationPermission(){

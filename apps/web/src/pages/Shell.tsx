@@ -18,6 +18,9 @@ import { GitHubStarPrompt } from "../components/GitHubStarPrompt";
 import { ConversationContextMeter } from "../components/ConversationContextMeter";
 import { contextRefreshKey } from "../lib/conversation-context";
 import { useAndroidShortcut } from "./shell/use-android-shortcut";
+import { ShareToMicoDialog } from "./shell/share-to-mico";
+import { useSharedContent } from "./shell/use-shared-content";
+import { sharedDraftText } from "../lib/shared-content";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Archive, LayoutGrid } from "lucide-react";
 import { ArtifactsPage } from "./Artifacts";
@@ -200,7 +203,7 @@ import {
   useCallSession,
 } from "../lib/call-session";
 import { newClientId } from "../lib/client-id";
-import { setComposerUnsavedWork, writeComposerDraft } from "../lib/composer-draft";
+import { appendComposerDraft, setComposerUnsavedWork, writeComposerDraft } from "../lib/composer-draft";
 import {
   getComposerEnterToSend,
   subscribeComposerEnterToSend,
@@ -542,6 +545,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         }
       }
       if (searchParamsRef.current.get("dictate") === "1") search.set("dictate", "1");
+      const share = searchParamsRef.current.get("share");
+      if (share) search.set("share", share);
       return navigate(
         { pathname, search: search.toString() },
         { replace: true },
@@ -3313,8 +3318,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     [t],
   );
   const onAttachmentPick = useCallback(
-    (files: FileList | readonly File[] | null) => {
-      const threadKey = activeGroupId.current ?? activeBotId.current;
+    // `target` names another Mico's main chat, for content shared from the phone.
+    (files: FileList | readonly File[] | null, target?: string) => {
+      const threadKey = target ?? activeGroupId.current ?? activeBotId.current;
       if (!threadKey || !files?.length) return false;
       const existing = attachmentsForThread(pendingAttachments, threadKey);
       const next: PendingAttachment[] = [];
@@ -3352,6 +3358,20 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     },
     [pendingAttachments, bootstrapMe, t],
   );
+  const sharedContent = useSharedContent(searchParams, setSearchParams);
+  const shareBots = useMemo(
+    () => bots.filter((bot) => !currentSpaceId || bot.spaceId === currentSpaceId),
+    [bots, currentSpaceId],
+  );
+  const deliverSharedContent = (botId: string) => {
+    const content = sharedContent.content;
+    sharedContent.clear();
+    if (!content) return;
+    // Draft and pending files only: the person reviews them and presses Send.
+    appendComposerDraft(`bot:${botId}`, sharedDraftText(content));
+    if (content.files.length) onAttachmentPick(content.files, botId);
+    navigate(`/app/${encodeURIComponent(botId)}`);
+  };
   const removeAttachment = useCallback((attachment: PendingAttachment) => {
     revokePendingAttachmentPreviews([attachment]);
     setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id));
@@ -5930,6 +5950,16 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             navigate(`/app/${id}`);
           }}
         />
+
+        {sharedContent.content ? (
+          <ShareToMicoDialog
+            bots={shareBots}
+            initialBotId={active?.id ?? null}
+            content={sharedContent.content}
+            onCancel={sharedContent.clear}
+            onChoose={deliverSharedContent}
+          />
+        ) : null}
 
         {createBotOpen ? (
           <CreateBotDialog
