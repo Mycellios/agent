@@ -74,6 +74,7 @@ import {
 import { getLogger } from "@mycellios/logging";
 import { isToolPauseResult, uncertainEffectResult } from "./approval-effect.js";
 import { automated, withAutomatedLabels } from "./automated-messages.js";
+import { withStableSystemCache } from "./stable-system-cache.js";
 import { connectionIdArgument, credentialArgument } from "./bot-secrets.js";
 import { DELEGATION_TOOL_NAMES } from "./builtin-tools.js";
 import { withCloudflareAuth } from "./cloudflare-ai-gateway.js";
@@ -715,7 +716,7 @@ export class PiAgentRuntime implements AgentRuntime {
             fallbackAwareModelStream(
               fallbackState,
               ctx,
-              withAutomatedLabels({ ...options, fetch: this.modelFetch ?? options?.fetch }),
+              withStableSystemCache(withAutomatedLabels({ ...options, fetch: this.modelFetch ?? options?.fetch })),
             ),
           getApiKey: hasBackups
             ? async () => activeStreamTarget.credentials?.accessToken ?? activeStreamTarget.apiKey
@@ -2457,7 +2458,7 @@ async function executeSubagent(host: ToolHost, executionId: string, args: Record
       fallbackAwareModelStream(
         retryState,
         ctx,
-        withAutomatedLabels({ ...options, fetch: host.modelFetch ?? options?.fetch }),
+        withStableSystemCache(withAutomatedLabels({ ...options, fetch: host.modelFetch ?? options?.fetch })),
       ),
     getApiKey: async () =>
       hasBackups

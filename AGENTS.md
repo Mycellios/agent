@@ -1546,6 +1546,14 @@
   and API work-controls tests plus scripts/verify-resilient-work-db.ts through the
   shared scheduler. Keep production and existing user accounts out of these fixtures.
 
+- Pi requests to Anthropic keep the system prompt's stable part cacheable across turns:
+  `stable-system-cache.ts` (an onPayload hook after the automated-message relabel) moves the
+  tagged blocks that change between turns (VOLATILE_SYSTEM_BLOCKS: teammate directory,
+  memories, open scratchpad, referenced tickets and the `<routine_handoff>` the executor wraps)
+  into a second system block with its own breakpoint, leaving `<tag/>` in place, within
+  Anthropic's four breakpoints. New per-turn context in the instructions needs one of those
+  tags, or it rewrites the whole cached prompt every turn. Verify stable-system-cache tests.
+
 - Deploys roll back by image and keep the migrated schema, so every Prisma migration must
   leave the previous release working: expand first (new tables, nullable or defaulted
   columns, added enum labels), contract in a later release. Applied migrations are never
