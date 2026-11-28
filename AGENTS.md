@@ -80,6 +80,18 @@
   model call. Do not export manual summaries to semantic memory. Verify
   history-compaction, NewChatControl and the mobile conversation browser fixture.
 
+- Hosted web sharing follows specs/hosted-web-platform/spec.md phase 2: visibility
+  (private by default, space, people, public) is separate from publication and resolved as
+  system on every call (hosted-web-access.ts); only public apps use the public URL, others
+  load from the signed /api/web-view viewer address, never with cookies. Only public apps
+  carry publishedRevisionId (the previous release serves every app with it); others keep
+  their live revision in sharedRevisionId, moved with the visibility. Editors work on the
+  owner's rows but never change the slug or capabilities; sharing, withdrawal, history and
+  Mico stay owner-only. The user
+  capability never reveals account ids and answers null to public-only visitors. Verify
+  hosted-web-access, view-token, capabilities and bridge tests and
+  scripts/verify-hosted-webs-db.ts.
+
 - Team app builds follow the reference app's bot-crew preview (behavior reference only, no
   copied code) through specs/mico-team-build/spec.md. Presence is transient: the
   worker publishes it on the realtime fanout only after an authorized app_read/

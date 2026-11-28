@@ -6,6 +6,8 @@ import {
   HOSTED_WEB_USE_MESSAGE,
   type HostedWebCapability,
   HostedWebDataKey,
+  HOSTED_WEB_PROFILE_LIMIT,
+  HostedWebPersonId,
 } from "@mycellios/contracts";
 import { type RefObject, useEffect, useRef } from "react";
 import * as z from "zod";
@@ -21,6 +23,9 @@ import type { createSpaceRpc } from "../../lib/rpc";
  * - `mycellios.storage` `storage` ops: get/set/delete/list with `key`, `value`, `prefix`.
  * - `mycellios.storage` `files` ops: file.put (`name`, `mimeType`, `data` Blob/ArrayBuffer),
  *   file.get (replies `mimeType` + transferred `data` ArrayBuffer), file.delete, file.list.
+ * - `mycellios.storage` `user` ops: user.get (replies `viewer`: isOwner, role and an opaque
+ *   per-app id, or null), user.profiles (`ids`; replies display names of people with access).
+ *   `user` is available only to viewers the app knows: never to public-only visitors.
  * Raw storage/file messages keep working for existing apps without the runtime, unless the
  * viewer refused that capability during this page load.
  */
@@ -55,6 +60,14 @@ const Request = z.discriminatedUnion("op", [
   z.object({ ...base, op: z.literal("file.get"), name: HostedWebDataKey }).strict(),
   z.object({ ...base, op: z.literal("file.delete"), name: HostedWebDataKey }).strict(),
   z.object({ ...base, op: z.literal("file.list") }).strict(),
+  z.object({ ...base, op: z.literal("user.get") }).strict(),
+  z
+    .object({
+      ...base,
+      op: z.literal("user.profiles"),
+      ids: z.array(HostedWebPersonId).max(HOSTED_WEB_PROFILE_LIMIT),
+    })
+    .strict(),
 ]);
 type Request = z.infer<typeof Request>;
 const UseRequest = z
@@ -64,7 +77,10 @@ const MAX_PENDING = 32;
 /** Large payloads are held in memory while encoding; keep very few in flight. */
 const MAX_PENDING_FILES = 2;
 
-type WebsClient = Pick<ReturnType<typeof createSpaceRpc>["webs"], "data" | "files">;
+type WebsClient = Pick<
+  ReturnType<typeof createSpaceRpc>["webs"],
+  "data" | "files" | "viewer" | "profiles"
+>;
 export type StorageTarget = {
   id: string;
   preview: boolean;
@@ -72,6 +88,8 @@ export type StorageTarget = {
   files: boolean;
   /** Declared `downloads`: the iframe sandbox then carries `allow-downloads`. */
   downloads?: boolean;
+  /** Declared `user`: who is viewing, answered by the server for this viewer and app. */
+  user?: boolean;
 };
 export type ConsentCapability = (typeof HOSTED_WEB_CONSENT_CAPABILITIES)[number];
 /**
@@ -108,6 +126,7 @@ export function useAppStorageBridge(
   const storage = target?.storage ?? false;
   const files = target?.files ?? false;
   const downloads = target?.downloads ?? false;
+  const user = target?.user ?? false;
   // RPC proxies and consent callbacks may be recreated per render; keep one listener per target.
   const latest = useRef(client);
   latest.current = client;
@@ -116,7 +135,7 @@ export function useAppStorageBridge(
   const asksConsent = consent !== undefined;
   useEffect(() => {
     if (!siteId || preview === undefined) return;
-    const declared: Record<HostedWebCapability, boolean> = { storage, files, downloads };
+    const declared: Record<HostedWebCapability, boolean> = { storage, files, downloads, user };
     let pending = 0;
     let pendingFiles = 0;
     let alive = true;
@@ -136,6 +155,12 @@ export function useAppStorageBridge(
     element?.addEventListener("load", onLoad);
     let filesAvailable: Promise<boolean> | null = null;
     const offered = (name: HostedWebCapability) => {
+      // Known viewers only; the server answers null for public-only visitors.
+      if (name === "user")
+        return latest.current
+          .viewer({ id: siteId!, preview: preview! })
+          .then((viewer) => viewer !== null)
+          .catch(() => false);
       if (name !== "files") return Promise.resolve(true);
       filesAvailable ??= latest.current.files
         .status()
@@ -206,6 +231,10 @@ export function useAppStorageBridge(
           return [{ usage: await fileClient.delete({ ...where, name: request.name }) }, []];
         case "file.list":
           return [await fileClient.list(where), []];
+        case "user.get":
+          return [{ viewer: await latest.current.viewer(where) }, []];
+        case "user.profiles":
+          return [await latest.current.profiles({ ...where, ids: request.ids }), []];
       }
     }
     function onUse(source: Window, request: z.infer<typeof UseRequest>) {
@@ -226,7 +255,7 @@ export function useAppStorageBridge(
       if (!source || event.source !== source) return;
       const use = UseRequest.safeParse(event.data);
       if (use.success) return onUse(source, use.data);
-      if (!storage && !files) return;
+      if (!storage && !files && !user) return;
       const parsed = Request.safeParse(event.data);
       if (!parsed.success) return;
       const request = parsed.data;
@@ -237,9 +266,10 @@ export function useAppStorageBridge(
           source.postMessage({ type: APP_STORAGE_MESSAGE, id: request.id, ...body }, "*", transfer);
       };
       const isFile = request.op.startsWith("file.");
-      if (isFile ? !files : !storage)
+      const isUser = request.op.startsWith("user.");
+      if (isUser ? !user : isFile ? !files : !storage)
         return reply({ ok: false, error: "Esta app no tiene ese permiso." });
-      if (load.refused.has(isFile ? "files" : "storage"))
+      if (!isUser && load.refused.has(isFile ? "files" : "storage"))
         return reply({ ok: false, error: "Has rechazado este permiso para esta app." });
       if (pending >= MAX_PENDING || (isFile && pendingFiles >= MAX_PENDING_FILES))
         return reply({ ok: false, error: "Demasiadas peticiones a la vez." });
@@ -264,5 +294,5 @@ export function useAppStorageBridge(
       element?.removeEventListener("load", onLoad);
       window.removeEventListener("message", onMessage);
     };
-  }, [frame, siteId, preview, storage, files, downloads, asksConsent]);
+  }, [frame, siteId, preview, storage, files, downloads, user, asksConsent]);
 }

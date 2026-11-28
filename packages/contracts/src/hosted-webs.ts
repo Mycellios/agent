@@ -18,7 +18,10 @@ export const HostedWebSlug = z
 // opaque origin this sandbox requires, and allow-same-origin is never granted.
 // `storage` changes no header: it enables the host's per-user data bridge.
 // `files` (large per-user files) stays unavailable unless the operator enables it.
-export const HOSTED_WEB_CAPABILITIES = ["downloads", "storage", "files"] as const;
+// `user` lets the page ask who is viewing: owner or not, the viewer's role, an opaque per-app
+// id and the display names of people with access. Public-only visitors get `null`.
+// New names go last: the canonical order keeps every existing bundle's digest.
+export const HOSTED_WEB_CAPABILITIES = ["downloads", "storage", "files", "user"] as const;
 export const HostedWebCapability = z.enum(HOSTED_WEB_CAPABILITIES);
 export type HostedWebCapability = z.infer<typeof HostedWebCapability>;
 /**
@@ -52,6 +55,95 @@ export const HostedWebBundle = z
       .max(HOSTED_WEB_LIMITS.files),
   })
   .strict();
+/**
+ * Who may open an app (specs/hosted-web-platform/spec.md, Sharing and roles): only its owner
+ * (`private`, the default), everyone in its Space (`space`, at `spaceRole`), chosen Space
+ * members (`people`, each with a role) or anyone (`public`, the published revision's public
+ * URL). Publishing a revision never changes the visibility.
+ */
+export const HOSTED_WEB_VISIBILITIES = ["private", "space", "people", "public"] as const;
+export const HostedWebVisibility = z.enum(HOSTED_WEB_VISIBILITIES);
+export type HostedWebVisibility = z.infer<typeof HostedWebVisibility>;
+/** Roles a person can be given; the owner is implicit. `view` < `interact` < `edit` < `owner`. */
+export const HOSTED_WEB_MEMBER_ROLES = ["view", "interact", "edit"] as const;
+export const HostedWebMemberRole = z.enum(HOSTED_WEB_MEMBER_ROLES);
+export type HostedWebMemberRole = z.infer<typeof HostedWebMemberRole>;
+export const HOSTED_WEB_ROLES = [...HOSTED_WEB_MEMBER_ROLES, "owner"] as const;
+export const HostedWebRole = z.enum(HOSTED_WEB_ROLES);
+export type HostedWebRole = z.infer<typeof HostedWebRole>;
+/** Whether `role` reaches at least `minimum`; no role reaches nothing. */
+export function hostedWebRoleAtLeast(
+  role: HostedWebRole | null | undefined,
+  minimum: HostedWebRole,
+): boolean {
+  return role != null && HOSTED_WEB_ROLES.indexOf(role) >= HOSTED_WEB_ROLES.indexOf(minimum);
+}
+/** The higher of two roles. */
+export function hostedWebMaxRole<T extends HostedWebRole | null>(a: T, b: T): T {
+  if (a == null) return b;
+  if (b == null) return a;
+  return HOSTED_WEB_ROLES.indexOf(a) >= HOSTED_WEB_ROLES.indexOf(b) ? a : b;
+}
+/** At most this many people per app, like the Space member ceiling. */
+export const HOSTED_WEB_MEMBER_LIMIT = 100;
+export const HostedWebSharingPerson = z.object({
+  userId: z.string().min(1),
+  name: z.string(),
+  role: HostedWebMemberRole.nullable(),
+});
+export type HostedWebSharingPerson = z.infer<typeof HostedWebSharingPerson>;
+/** The owner's view of who an app is shared with, and the Space members it can be shared with. */
+export const HostedWebSharing = z.object({
+  id: z.string(),
+  visibility: HostedWebVisibility,
+  spaceRole: HostedWebMemberRole,
+  /** False in a Personal Space: only `private` and `public` apply there. */
+  spaceShared: z.boolean(),
+  /** Every other member of the app's Space; `role` is null for people it is not shared with. */
+  people: z.array(HostedWebSharingPerson).max(HOSTED_WEB_MEMBER_LIMIT),
+});
+export type HostedWebSharing = z.infer<typeof HostedWebSharing>;
+export const HostedWebSharingSet = z
+  .object({
+    id: z.string().uuid(),
+    visibility: HostedWebVisibility,
+    spaceRole: HostedWebMemberRole.default("view"),
+    members: z
+      .array(z.object({ userId: z.string().min(1), role: HostedWebMemberRole }).strict())
+      .max(HOSTED_WEB_MEMBER_LIMIT),
+  })
+  .strict()
+  .refine(
+    (input) => new Set(input.members.map((member) => member.userId)).size === input.members.length,
+    { message: "Each person appears once." },
+  );
+export type HostedWebSharingSet = z.infer<typeof HostedWebSharingSet>;
+/**
+ * What the `user` capability answers for the viewer of one app. `id` is opaque, stable per
+ * (app, person) and never the account id; the whole answer is null for public-only visitors.
+ */
+export const HostedWebViewer = z.object({
+  isOwner: z.boolean(),
+  role: HostedWebRole,
+  id: z.string(),
+});
+export type HostedWebViewer = z.infer<typeof HostedWebViewer>;
+export const HOSTED_WEB_PROFILE_LIMIT = 50;
+/** An opaque per-app person id: 32 lowercase hex characters. */
+export const HostedWebPersonId = z.string().regex(/^[0-9a-f]{32}$/);
+export const HostedWebViewerInput = z.object({ id: z.string().uuid(), preview: z.boolean() }).strict();
+export const HostedWebProfilesInput = z
+  .object({
+    id: z.string().uuid(),
+    preview: z.boolean(),
+    ids: z.array(HostedWebPersonId).max(HOSTED_WEB_PROFILE_LIMIT),
+  })
+  .strict();
+/** Display names only, and only for people who currently have access to the app. */
+export const HostedWebProfiles = z.object({
+  profiles: z.array(z.object({ id: HostedWebPersonId, name: z.string() })),
+});
+export type HostedWebProfiles = z.infer<typeof HostedWebProfiles>;
 export const HOSTED_WEB_COVER_FILES = {"image/png":"mycellios-cover.png","image/jpeg":"mycellios-cover.jpg","image/webp":"mycellios-cover.webp"} as const;
 export const HostedWebCard = z.object({
   id: z.string(),
@@ -69,6 +161,10 @@ export const HostedWebCard = z.object({
   coverPath:z.enum(["mycellios-cover.png","mycellios-cover.jpg","mycellios-cover.webp"]).nullable().optional(),
   coverRevisionId:z.string().uuid().nullable().optional(),
   capabilities: z.array(HostedWebCapability).optional(),
+  /** The viewer's role; absent from servers before sharing. */
+  role: HostedWebRole.optional(),
+  /** Who may open the app: for its owner and editors, otherwise only `public` or absent. */
+  visibility: HostedWebVisibility.optional(),
 });
 export const HostedWebDraft = z.object({
   id: z.string(),
@@ -78,6 +174,9 @@ export const HostedWebDraft = z.object({
   bundle: HostedWebBundle,
   version: z.number().int().positive(),
   published: z.boolean(),
+  /** `owner`, or `edit` for a person the owner lets edit and publish. */
+  role: HostedWebRole.optional(),
+  visibility: HostedWebVisibility.optional(),
 });
 export const HostedWebAgent = z.object({
   botId: z.string(),

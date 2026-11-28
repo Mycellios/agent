@@ -42,6 +42,7 @@ vi.mock("@mycellios/ui-web", () => ({
 vi.mock("../tasks/TaskComposer", () => ({
   TaskAgentSelect: () => <span>Mico selector</span>,
 }));
+vi.mock("./HostedWebShareDialog", () => ({ HostedWebShareDialog: () => null }));
 vi.mock("./HostedAppChat", () => ({
   HostedAppChat: () => <span>App chat</span>,
 }));

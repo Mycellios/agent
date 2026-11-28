@@ -230,14 +230,16 @@ export function HostedWebs({
             setRefresh((value) => value + 1);
           }}>
             <div className="hw-actions">
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void clone(open.id)}
-              >
-                <Copy /> Clonar
-              </Button>
-              {open.owned && (
+              {(open.owned || open.visibility === "public" || open.role === undefined) && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void clone(open.id)}
+                >
+                  <Copy /> Clonar
+                </Button>
+              )}
+              {(open.owned || open.role === "edit") && (
                 <Button
                   variant="secondary"
                   disabled={busy}
@@ -246,18 +248,21 @@ export function HostedWebs({
                   <Code2 /> Editar
                 </Button>
               )}
-              <Button
-                variant="secondary"
-                render={
-                  <a
-                    href={publishedWebPath(open.slug)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  />
-                }
-              >
-                <ArrowUpRight /> Abrir web
-              </Button>
+              {/* Only a public app has an address that opens outside the Store. */}
+              {(open.visibility === "public" || open.role === undefined) && (
+                <Button
+                  variant="secondary"
+                  render={
+                    <a
+                      href={publishedWebPath(open.slug)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  }
+                >
+                  <ArrowUpRight /> Abrir web
+                </Button>
+              )}
               <HostedAppDesktopActions desktop={desktopApps} site={open} spaceId={spaceId ?? selectedSpaceId()} />
             </div>
           </StoreAppHeader>
@@ -377,8 +382,8 @@ export function HostedWebs({
                               await client.webs.pin({ id: row.id, pinned: !row.pinned });
                               if (alive.current) setRefresh(value => value + 1);
                             })}><Pin size={15} /> {row.pinned ? "Desfijar" : "Fijar"}</DropdownMenuItem>
-                            {row.published && <DropdownMenuItem disabled={busy} onClick={() => void clone(row.id)}><Copy size={15} /> Clonar</DropdownMenuItem>}
-                            {row.owned && <DropdownMenuItem disabled={busy} onClick={() => void edit(row.id)}><Code2 size={15} /> Editar</DropdownMenuItem>}
+                            {row.published && (row.owned || row.visibility === "public" || row.role === undefined) && <DropdownMenuItem disabled={busy} onClick={() => void clone(row.id)}><Copy size={15} /> Clonar</DropdownMenuItem>}
+                            {(row.owned || row.role === "edit") && <DropdownMenuItem disabled={busy} onClick={() => void edit(row.id)}><Code2 size={15} /> Editar</DropdownMenuItem>}
                             <HostedAppDesktopMenuItems desktop={desktopApps} site={row} spaceId={spaceId ?? selectedSpaceId()} />
                           </DropdownMenuContent>
                         </DropdownMenu>}

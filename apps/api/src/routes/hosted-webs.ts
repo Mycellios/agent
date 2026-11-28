@@ -17,7 +17,11 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
   const files = hostedWebFilesService(deps.prisma, deps.artifacts, filesConfig);
   // Account deletion may finish after its own sweep; catch those objects later.
   setInterval(() => void files.sweep().catch(() => undefined), 30 * 60 * 1000).unref();
-  const service = hostedWebService(deps.prisma, { filesAvailable: filesConfig.available });
+  const service = hostedWebService(deps.prisma, {
+    filesAvailable: filesConfig.available,
+    secret: deps.env?.screenProxySecret,
+    personSecret: deps.env?.hostedWebPersonSecret,
+  });
   const data = hostedWebDataService(deps.prisma);
   return {
     webs: {
@@ -84,8 +88,26 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
       draft: authed.webs.draft.handler(({ context, input }) =>
         service.draft(context.actor, input.id),
       ),
+      // People in a Space someone else owns may edit apps shared with them, never create one.
       save: authed.webs.save.handler(({ context, input }) =>
-        service.save(context.actor, input),
+        service.save(context.actor, input, null, "manual", {
+          canCreate: !context.spaceRole || context.spaceRole === "owner",
+        }),
+      ),
+      sharing: {
+        get: authed.webs.sharing.get.handler(({ context, input }) =>
+          service.sharing(context.actor, input.id),
+        ),
+        set: authed.webs.sharing.set.handler(({ context, input }) =>
+          service.setSharing(context.actor, input),
+        ),
+      },
+      open: authed.webs.open.handler(({ context, input }) => service.open(context.actor, input.id)),
+      viewer: authed.webs.viewer.handler(({ context, input }) =>
+        service.viewer(context.actor, input),
+      ),
+      profiles: authed.webs.profiles.handler(({ context, input }) =>
+        service.profiles(context.actor, input),
       ),
       publish: authed.webs.publish.handler(({ context, input }) =>
         service.publish(context.actor, input.id, input.version),

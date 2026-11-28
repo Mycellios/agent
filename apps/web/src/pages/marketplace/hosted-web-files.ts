@@ -18,6 +18,7 @@ export const CAPABILITY_LABELS = {
   downloads: "Descargar archivos",
   storage: "Guardar datos de cada usuario",
   files: "Guardar archivos grandes (vídeos, imágenes)",
+  user: "Saber quién la usa (nombre y rol de las personas con acceso)",
 } as const;
 /**
  * The iframe sandbox intersects the server's CSP sandbox: both must allow a token.

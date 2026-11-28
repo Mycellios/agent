@@ -92,3 +92,35 @@ it("reserves the runtime folder so a bundle cannot shadow the host script", () =
   expect(staticFilePath("docs/_Mycellios/runtime.js")).toBe(false);
   expect(staticFilePath("app/runtime.js")).toBe(true);
 });
+
+it("asks the host again on every user call, so a withdrawn share shows at once", async () => {
+  const { runtime, sent, reply, settle } = page();
+  const using = runtime.use("user");
+  await settle();
+  reply({ type: HOSTED_WEB_USE_MESSAGE, id: sent[0]!.id, ok: true, available: true });
+  const user = (await using) as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  expect(Object.isFrozen(user)).toBe(true);
+  expect(Object.keys(user).sort()).toEqual(["id", "isOwner", "profiles", "role"]);
+
+  const role = user.role!();
+  await settle();
+  expect(sent[1]).toEqual({ type: "mycellios.storage", id: expect.any(String), op: "user.get" });
+  reply({
+    type: "mycellios.storage",
+    id: sent[1]!.id,
+    ok: true,
+    viewer: { isOwner: false, role: "edit", id: "a".repeat(32) },
+  });
+  expect(await role).toBe("edit");
+
+  const owner = user.isOwner!();
+  await settle();
+  reply({ type: "mycellios.storage", id: sent[2]!.id, ok: true, viewer: null });
+  expect(await owner).toBe(false);
+
+  const names = user.profiles!(["a".repeat(32), 7, "b".repeat(32)]);
+  await settle();
+  expect(sent[3]).toMatchObject({ op: "user.profiles", ids: ["a".repeat(32), "b".repeat(32)] });
+  reply({ type: "mycellios.storage", id: sent[3]!.id, ok: true, profiles: [{ id: "a".repeat(32), name: "Ada" }] });
+  expect(await names).toEqual([{ id: "a".repeat(32), name: "Ada" }]);
+});

@@ -17161,3 +17161,64 @@ msgstr "No se pudo instalar la app en este ordenador. Vuelve a intentarlo."
 #: src/pages/marketplace/DesktopHostedApps.tsx
 msgid "The app could not be removed from this computer. Try again."
 msgstr "No se pudo quitar la app de este ordenador. Vuelve a intentarlo."
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Can view"
+msgstr "Puede ver"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Can use"
+msgstr "Puede usarla"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Can edit and publish"
+msgstr "Puede editar y publicar"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Share app"
+msgstr "Compartir app"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Choose who can open the published app. Publishing a new version keeps this choice."
+msgstr "Elige quién puede abrir la app publicada. Publicar una versión nueva mantiene esta elección."
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Who can open this app"
+msgstr "Quién puede abrir esta app"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Only you"
+msgstr "Solo tú"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Anyone with the link"
+msgstr "Cualquiera con el enlace"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Anyone can open the public address without signing in, and copy its files. Do not include keys or private information."
+msgstr "Cualquiera puede abrir la dirección pública sin iniciar sesión y copiar sus archivos. No incluyas claves ni información privada."
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "People"
+msgstr "Personas"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "People with their own role"
+msgstr "Personas con su propio rol"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Nobody else is in this Space yet."
+msgstr "Todavía no hay nadie más en este Space."
+
+#. placeholder {name}: name
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Role for {name}"
+msgstr "Rol de {name}"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "No access"
+msgstr "Sin acceso"
+
+#: src/pages/marketplace/HostedAppFrame.tsx
+msgid "The app could not be opened. You may no longer have access to it."
+msgstr "No se pudo abrir la app. Puede que ya no tengas acceso."

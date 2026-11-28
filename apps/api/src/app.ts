@@ -1,6 +1,7 @@
 import { eventDemoAgentKey } from "../../../../core/event-demo-agent-ticket.js";
 import { EventDemoAgent, DEMO_AGENT_HEADER } from "./event-demo-agent.js";
 import { hostedWebHttp } from "./hosted-webs/http.js";
+import { hostedWebPersonKey } from "./hosted-webs/view-token.js";
 import { artifactShareHttp } from "./artifact-shares.js";
 import { signupInviteHttp } from "./signup-invite-http.js";
 import { modelsDevCatalog, tailnetServiceFromEnv } from "@mycellios/adapters";
@@ -796,6 +797,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       webOrigin: env.webOrigin,
       privacyPolicyUrl: env.privacyPolicyUrl,
       screenProxySecret: env.screenProxySecret,
+      hostedWebPersonSecret: hostedWebPersonKey(env.encryptionKey),
       sandboxProvider: env.sandboxProvider,
       gitSha: env.gitSha,
       integrationsCatalogUrl: env.integrationsCatalogUrl,

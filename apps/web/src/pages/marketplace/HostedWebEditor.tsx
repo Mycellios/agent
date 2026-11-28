@@ -9,7 +9,7 @@ import {
   Switch,
   Textarea,
 } from "@mycellios/ui-web";
-import { ArrowUpRight, Eye, RefreshCw, Upload, ImagePlus } from "lucide-react";
+import { ArrowUpRight, Eye, RefreshCw, Upload, ImagePlus, Users } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { appPath } from "../../lib/app-path";
 import {
@@ -29,6 +29,7 @@ import { TaskAgentSelect } from "../tasks/TaskComposer";
 import { HostedAppChat } from "./HostedAppChat";
 import { useAppStorageBridge } from "./app-storage-bridge";
 import { DraftHistory } from "./DraftHistory";
+import { HostedWebShareDialog } from "./HostedWebShareDialog";
 import { PresenceOverlay, TeamIndicator, useTeamPresence } from "./TeamPresence";
 
 type EditorProps = {
@@ -55,6 +56,11 @@ export function WebEditor({
 }: EditorProps) {
   const editorId = useId();
   const [coverOpen,setCoverOpen]=useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  // People the owner lets edit change and publish the draft; Mico assignment, history,
+  // sharing and withdrawal stay with the owner. Servers before sharing send no role.
+  const owner = (initial.role ?? "owner") === "owner";
+  const [visibility, setVisibility] = useState(initial.visibility);
   const restored = readWebEditor(scope);
   const [draft, setDraft] = useState(
     restored?.draft.id === initial.id ? restored.draft : initial,
@@ -78,7 +84,7 @@ export function WebEditor({
   latest.current = { draft, dirty, busy };
   const saved = draft.version > 0;
   useEffect(() => {
-    if (!saved || latest.current.busy) return;
+    if (!saved || !owner || latest.current.busy) return;
     let live = true;
     void client.webs
       .agent({ id: initial.id })
@@ -91,7 +97,7 @@ export function WebEditor({
     return () => {
       live = false;
     };
-  }, [client, initial.id, saved]);
+  }, [client, initial.id, saved, owner]);
   useEffect(() => {
     if (!saved) return;
     let live = true,
@@ -222,7 +228,9 @@ export function WebEditor({
       if (alive.current) {
         setDraft((value) => ({ ...value, published: true }));
         setNotice(
-          "Web publicada. Cualquier persona con su enlace puede abrirla.",
+          visibility === "public"
+            ? "Web publicada. Cualquier persona con su enlace puede abrirla."
+            : "Web publicada. Solo la abren las personas con acceso; cámbialo en Compartir.",
         );
         onPublished();
       }
@@ -286,6 +294,7 @@ export function WebEditor({
       preview: true,
       storage: granted.includes("storage"),
       files: granted.includes("files"),
+      user: granted.includes("user"),
     },
     client.webs,
   );
@@ -318,6 +327,12 @@ export function WebEditor({
         </span>
         <div className="hw-actions">
           <Button variant="secondary" disabled={busy||working||remoteChanged} onClick={()=>setCoverOpen(true)}><ImagePlus size={16}/>Carátula</Button>
+          {owner && saved && (
+            <Button variant="secondary" disabled={busy} onClick={() => setShareOpen(true)}>
+              <Users size={16} aria-hidden="true" />
+              Compartir
+            </Button>
+          )}
           <Button
             variant="secondary"
             disabled={busy || !dirty}
@@ -405,14 +420,16 @@ export function WebEditor({
         </p>
       )}
       <nav className="hw-editor-tabs" aria-label="Panel de la app">
-        <Button
-          className="hw-chat-tab"
-          variant="ghost"
-          aria-pressed={panel === "chat"}
-          onClick={() => setPanel("chat")}
-        >
-          Chat
-        </Button>
+        {owner && (
+          <Button
+            className="hw-chat-tab"
+            variant="ghost"
+            aria-pressed={panel === "chat"}
+            onClick={() => setPanel("chat")}
+          >
+            Chat
+          </Button>
+        )}
         <Button
           variant="ghost"
           aria-pressed={panel === "preview"}
@@ -430,7 +447,7 @@ export function WebEditor({
         <span className="hw-caption">Borrador privado · cambios en vivo</span>
       </nav>
       <div className="hw-editor-layout">
-        <aside
+        {owner && <aside
           className="hw-chat-pane"
           data-visible={panel === "chat"}
           aria-label="Mico de la app"
@@ -498,7 +515,7 @@ export function WebEditor({
               <p className="hw-caption">Tú decides cuándo publicar.</p>
             </div>
           )}
-        </aside>
+        </aside>}
         <div className="hw-editor-workspace" data-visible={panel !== "chat"}>
           <div className="hw-editor-source" hidden={panel !== "code"}>
             <fieldset disabled={busy || working}>
@@ -530,7 +547,8 @@ export function WebEditor({
                     value={draft.slug}
                     minLength={3}
                     maxLength={60}
-                    disabled={draft.published}
+                    // The address and the browser rights stay with the owner (the server refuses both).
+                    disabled={draft.published || !owner}
                     pattern="[a-z0-9][a-z0-9-]{1,58}[a-z0-9]"
                     onChange={(event) => change({ slug: event.target.value })}
                   />
@@ -553,7 +571,7 @@ export function WebEditor({
                       <Switch
                         id={`${editorId}-cap-${name}`}
                         checked={granted.includes(name)}
-                        disabled={unavailable}
+                        disabled={unavailable || !owner}
                         onCheckedChange={(on) => grant(name, on)}
                       />
                       {CAPABILITY_LABELS[name]}
@@ -562,8 +580,9 @@ export function WebEditor({
                   );
                 })}
                 <small>
-                  Solo para esta app. Se aplican al publicar y quien la abra los
-                  verá en la ficha.
+                  {owner
+                    ? "Solo para esta app. Se aplican al publicar y quien la abra los verá en la ficha."
+                    : "Solo quien creó la app puede cambiar sus permisos y su dirección."}
                 </small>
               </fieldset>
               <div className="hw-files-bar">
@@ -642,7 +661,7 @@ export function WebEditor({
                 </p>
               )}
             </fieldset>
-            <DraftHistory
+            {owner && <DraftHistory
               client={client}
               draft={draft}
               dirty={dirty}
@@ -656,7 +675,7 @@ export function WebEditor({
                   `Versión ${from.version} restaurada como v${next.version}. Todavía no cambia la app publicada.`,
                 );
               }}
-            />
+            />}
           </div>
           <div className="hw-editor-preview" hidden={panel === "code"}>
             <div className="hw-preview-bar">
@@ -707,11 +726,11 @@ export function WebEditor({
       </div>
       <footer className="hw-editor-footer">
         <span>
-          Al publicar, el código y los archivos serán públicos y se podrán
-          clonar. No incluyas claves ni información privada.
+          {visibility === "public"
+            ? "Esta app es pública: su código y sus archivos se pueden abrir y clonar. No incluyas claves ni información privada."
+            : "Al publicar, solo la abren las personas con acceso (Compartir). No incluyas claves ni información privada."}
         </span>
-        {draft.published && (
-          <>
+        {draft.published && visibility === "public" && (
             <Button
               variant="secondary"
               render={
@@ -724,6 +743,9 @@ export function WebEditor({
             >
               Abrir publicada <ArrowUpRight />
             </Button>
+        )}
+        {draft.published && owner && (
+          <>
             <Button
               variant="destructive"
               disabled={busy}
@@ -751,6 +773,18 @@ export function WebEditor({
           </>
         )}
       </footer>
+      {owner && (
+        <HostedWebShareDialog
+          siteId={draft.id}
+          client={client.webs}
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          onSaved={(sharing) => {
+            setVisibility(sharing.visibility);
+            onPublished();
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -85,6 +85,29 @@ export async function asTenant<T extends { output: unknown }>(
 export const SHARED_SPACE_FORBIDDEN = "Not available in a space someone else owns.";
 
 /**
+ * Hosted web procedures a person may call in a Space someone else owns
+ * (specs/hosted-web-platform, phase 2). Each one resolves that person's visibility and role for
+ * the app on every call: listing and opening shared apps, their own per-user app data and files,
+ * the `user` capability, their own pins, and the draft, preview and publication of apps they may edit. They
+ * spend no Credits. Creating apps, sharing, Mico assignment and history stay with the owner.
+ */
+const SHARED_SPACE_WEB_PROCEDURES: ReadonlySet<string> = new Set([
+  "list",
+  "card",
+  "open",
+  "viewer",
+  "profiles",
+  "data",
+  "files",
+  "draft",
+  "save",
+  "revision",
+  "preview",
+  "publish",
+  "pin",
+]);
+
+/**
  * What a person may call in a Space someone else owns (specs/space-members, phase 1): its
  * people, invitations and who its Micos are shared with, and their own conversations with the
  * Micos shared with them (`sharedMicos`, which resolves that access on every call and runs with
@@ -93,6 +116,7 @@ export const SHARED_SPACE_FORBIDDEN = "Not available in a space someone else own
  */
 export function sharedSpaceProcedure(path: readonly string[]): boolean {
   if (path[0] === "sharedMicos") return true;
+  if (path[0] === "webs" && SHARED_SPACE_WEB_PROCEDURES.has(path[1] ?? "")) return true;
   return (
     path[0] === "spaces" &&
     (path[1] === "members" || path[1] === "invites" || path[1] === "shares")

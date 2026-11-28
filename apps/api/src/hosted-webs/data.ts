@@ -1,7 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { type Actor, HOSTED_WEB_DATA_LIMITS, type HostedWebCapability } from "@mycellios/contracts";
-import { type PrismaClient, runAsSystem, runAsTenant } from "@mycellios/db";
+import {
+  type Actor,
+  HOSTED_WEB_DATA_LIMITS,
+  type HostedWebCapability,
+  type HostedWebRole,
+  hostedWebRoleAtLeast,
+} from "@mycellios/contracts";
+import {
+  type HostedWebAccess,
+  type HostedWebAccessSite,
+  type PrismaClient,
+  resolveHostedWebAccess,
+  runAsSystem,
+  runAsTenant,
+} from "@mycellios/db";
 import { bundleCapabilities } from "./bundle.js";
 
 export type AppTarget = { id: string; preview: boolean };
@@ -10,11 +23,33 @@ const DENIED: Record<HostedWebCapability, string> = {
   downloads: "Esta app no tiene permiso para descargar archivos.",
   storage: "Esta app no tiene permiso para guardar datos.",
   files: "Esta app no tiene permiso para guardar archivos.",
+  user: "Esta app no tiene permiso para saber quién la usa.",
 };
 
 /**
- * The grant comes from the exact published revision (visitors) or the caller's own
- * saved draft (owner preview); never from the request. Call inside runAsTenant.
+ * The viewer may open this app at `minimum` or above, read again on every call: the published
+ * revision for visitors (visibility and role), the saved draft only for its owner and editors
+ * (owner preview, separate namespace). Unknown or hidden apps are NOT_FOUND alike.
+ */
+export async function requireAppAccess(
+  db: PrismaClient,
+  actor: Actor,
+  target: AppTarget,
+  minimum: HostedWebRole = "view",
+): Promise<{ site: HostedWebAccessSite; access: HostedWebAccess }> {
+  const resolved = await resolveHostedWebAccess(db, actor, target.id);
+  const access = resolved?.access;
+  if (!resolved || !access) throw new ORPCError("NOT_FOUND");
+  if (target.preview ? !hostedWebRoleAtLeast(access.role, "edit") : !resolved.site.liveRevisionId)
+    throw new ORPCError("NOT_FOUND");
+  if (!hostedWebRoleAtLeast(access.role, minimum)) throw new ORPCError("FORBIDDEN");
+  return { site: resolved.site, access };
+}
+
+/**
+ * The grant comes from the exact published revision (visitors) or the saved draft (owner and
+ * editor previews); never from the request. The viewer must still be allowed to open the app.
+ * Call inside runAsTenant.
  */
 export async function requireAppCapability(
   db: PrismaClient,
@@ -22,25 +57,27 @@ export async function requireAppCapability(
   target: AppTarget,
   capability: HostedWebCapability,
 ) {
-  const granted = target.preview
-    ? await db.hostedWeb
-        .findFirst({
-          where: { id: target.id, userId: actor.userId, spaceId: actor.spaceId },
+  const allowed = await requireAppAccess(db, actor, target);
+  const granted = await runAsSystem(
+    "hosted web data: read the capabilities of the exact draft or published revision",
+    async () => {
+      if (target.preview) {
+        const row = await db.hostedWeb.findFirst({
+          where: { id: target.id },
           select: { draftBundle: true },
-        })
-        .then((row) => (row ? bundleCapabilities(row.draftBundle) : null))
-    : await runAsSystem(
-        "hosted web data: read the capabilities of the exact published revision",
-        async () => {
-          const [row] = await db.$queryRaw<Array<{ bundle: unknown }>>`
-            SELECT r.bundle FROM hosted_webs w
-            JOIN hosted_web_revisions r ON r.id=w."publishedRevisionId" AND r."siteId"=w.id
-            WHERE w.id=${target.id} LIMIT 1`;
-          return row ? bundleCapabilities(row.bundle) : null;
-        },
-      );
+        });
+        return row ? bundleCapabilities(row.draftBundle) : null;
+      }
+      const [row] = await db.$queryRaw<Array<{ bundle: unknown }>>`
+        SELECT r.bundle FROM hosted_webs w
+        JOIN hosted_web_revisions r ON r.id=COALESCE(w."publishedRevisionId",w."sharedRevisionId") AND r."siteId"=w.id
+        WHERE w.id=${target.id} LIMIT 1`;
+      return row ? bundleCapabilities(row.bundle) : null;
+    },
+  );
   if (!granted) throw new ORPCError("NOT_FOUND");
   if (!granted.includes(capability)) throw new ORPCError("FORBIDDEN", { message: DENIED[capability] });
+  return allowed;
 }
 /** Stored as `{ v }` so arrays, null and primitives seal as one encrypted value. */
 type Stored = { v: unknown };

@@ -27,6 +27,7 @@ import {
   sweepHostedWebFiles,
 } from "../apps/api/src/hosted-webs/files.js";
 import { hostedWebService } from "../apps/api/src/hosted-webs/service.js";
+import { hostedWebPersonKey } from "../apps/api/src/hosted-webs/view-token.js";
 
 process.env.RAKAZO_PROJECT_LOCAL = "1";
 const socket = createServer();
@@ -79,7 +80,7 @@ try {
   try {
     // Recreate only this feature from its actual migration, not a db-push approximation.
     await sql.query(
-      "DROP TABLE hosted_web_agents,hosted_web_pins,hosted_web_views,hosted_web_revisions,hosted_webs CASCADE",
+      "DROP TABLE hosted_web_members,hosted_web_agents,hosted_web_pins,hosted_web_views,hosted_web_revisions,hosted_webs CASCADE",
     );
     await sql.query(
       await readFile(
@@ -117,6 +118,12 @@ try {
     await sql.query(
       await readFile(
         "packages/db/prisma/migrations/20261118210000_hosted_web_files/migration.sql",
+        "utf8",
+      ),
+    );
+    await sql.query(
+      await readFile(
+        "packages/db/prisma/migrations/20261128120000_hosted_web_sharing/migration.sql",
         "utf8",
       ),
     );
@@ -180,7 +187,80 @@ try {
         createdAt: new Date(),
       },
     });
-  const service = hostedWebService(prisma);
+  // Fixtures for the sharing migration's backfill, written with the previous release's schema.
+  {
+    const legacy = { published: randomUUID(), draft: randomUUID(), revision: randomUUID() };
+    const sql = database.getPgClient();
+    await sql.connect();
+    try {
+      // Undo the sharing migration, write two apps as the previous release would, apply it again.
+      await sql.query(
+        `DROP TABLE hosted_web_members; ALTER TABLE hosted_webs DROP COLUMN "sharedRevisionId"; DROP INDEX "hosted_webs_id_spaceId_key"; ALTER TABLE hosted_webs DROP COLUMN visibility, DROP COLUMN "spaceRole"`,
+      );
+      for (const [siteId, slug] of [
+        [legacy.published, "legacy-published"],
+        [legacy.draft, "legacy-draft"],
+      ] as const)
+        await sql.query(
+          `INSERT INTO hosted_webs (id,"spaceId","userId",slug,title,summary,"draftBundle","updatedAt") VALUES ($1,$2,$3,$4,'Legacy','', '{}'::jsonb, now())`,
+          [siteId, firstSpace, owner.userId, slug],
+        );
+      await sql.query(
+        `BEGIN; INSERT INTO hosted_web_revisions (id,"siteId","spaceId","userId",number,digest,title,summary,bundle) VALUES ($1,$2,$3,$4,1,'d','Legacy','','{}'::jsonb); UPDATE hosted_webs SET "publishedRevisionId"=$1 WHERE id=$2; COMMIT`.replace(
+          /\$(\d)/g,
+          (_, n) => `'${[legacy.revision, legacy.published, firstSpace, owner.userId][Number(n) - 1]}'`,
+        ),
+      );
+      await sql.query(
+        await readFile(
+          "packages/db/prisma/migrations/20261128120000_hosted_web_sharing/migration.sql",
+          "utf8",
+        ),
+      );
+      const { rows } = await sql.query<{ id: string; visibility: string; spaceRole: string; publishedRevisionId: string | null; sharedRevisionId: string | null }>(
+        `SELECT id, visibility, "spaceRole", "publishedRevisionId", "sharedRevisionId" FROM hosted_webs WHERE id = ANY($1)`,
+        [[legacy.published, legacy.draft]],
+      );
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      assert.equal(byId.get(legacy.published)?.visibility, "public");
+      assert.equal(byId.get(legacy.draft)?.visibility, "private");
+      assert.equal(byId.get(legacy.draft)?.spaceRole, "view");
+      assert.equal(byId.get(legacy.published)?.publishedRevisionId, legacy.revision, "the backfill keeps the public pointer");
+      assert.equal(byId.get(legacy.published)?.sharedRevisionId, null);
+      await assert.rejects(
+        sql.query(`UPDATE hosted_webs SET visibility='friends' WHERE id=$1`, [legacy.draft]),
+      );
+      const { rows: forced } = await sql.query<{ relforcerowsecurity: boolean }>(
+        `SELECT relforcerowsecurity FROM pg_class WHERE relname='hosted_web_members'`,
+      );
+      assert.equal(forced[0]?.relforcerowsecurity, true);
+      await sql.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON hosted_web_members TO hosted_web_test`);
+      await sql.query(`DELETE FROM hosted_webs WHERE id = ANY($1)`, [[legacy.published, legacy.draft]]);
+    } finally {
+      await sql.end();
+    }
+    checks.push(
+      "sharing migration backfill: published apps stay public, unpublished become private, unknown visibility is rejected and the members table forces RLS",
+    );
+  }
+
+  const viewSecret = randomBytes(32).toString("hex");
+  const personSecret = hostedWebPersonKey(randomBytes(32).toString("hex"));
+  const service = hostedWebService(prisma, { secret: viewSecret, personSecret });
+  /**
+   * What the previous release treats as public (served at /api/published-webs, listed in the
+   * Store, clonable): every app with publishedRevisionId. After an image rollback it must find
+   * exactly the public apps.
+   */
+  const previousReleasePublic = async () =>
+    (
+      await asSystem(prisma, "the previous release's public-app query").$queryRaw<Array<{ id: string }>>`
+        SELECT w.id FROM hosted_webs w JOIN hosted_web_revisions r ON r.id=w."publishedRevisionId" AND r."siteId"=w.id
+        WHERE w."publishedRevisionId" IS NOT NULL`
+    ).map((row) => row.id);
+  /** Publication no longer implies public (phase 2): these fixtures choose public explicitly. */
+  const makePublic = (siteId: string) =>
+    service.setSharing(owner, { id: siteId, visibility: "public", spaceRole: "view", members: [] });
   const id = randomUUID();
   const coverPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=","base64");
   const bundle = {
@@ -245,6 +325,9 @@ try {
     "foreign account, same-user other Space and missing RLS context cannot read or mutate draft/publication; stale publish rejected",
   );
   await service.publish(owner, id, 1);
+  assert.equal((await listHostedWebs(prisma, null, "discover")).length, 0, "publishing keeps a new app private");
+  assert.equal(await service.card(foreign, id), null);
+  await makePublic(id);
   const publicRows = await listHostedWebs(prisma, null, "discover");
   assert.equal(publicRows.length, 1);
   assert.ok(!JSON.stringify(publicRows).includes(owner.userId));
@@ -259,7 +342,7 @@ try {
   checks.push("webs.card returns one published app with the public projection, never a draft");
   const app = hostedWebHttp(
     prisma,
-    randomBytes(32).toString("hex"),
+    viewSecret,
     () => "192.0.2.8",
   );
   const request = async (
@@ -482,6 +565,7 @@ try {
   assert.equal(read.version, 1);
   assert.ok("content" in read && read.content!.includes("public-v1"));
   await service.publish(owner, appDraft.id, 1);
+  await makePublic(appDraft.id);
   const editArgs = {
     path: "index.html",
     content: "<h1>Live agent draft</h1>",
@@ -748,6 +832,263 @@ try {
     "team members come from real run states and only the owner reads them; presence is published only after authorized reads/writes, with the changed selector; the preview locator never reaches published documents",
     "delegated Micos of the bound request share its draft; different files from one version are both kept, stale file hashes and versions are rejected; unrelated, foreign, cross-Space, paused, stopping, cancelled, archived and revoked access denied",
   );
+  // Private sharing and roles (specs/hosted-web-platform/spec.md, phase 2).
+  {
+    const editor = { userId: randomUUID(), spaceId: firstSpace } as Actor;
+    const outsider = { userId: randomUUID(), spaceId: secondSpace } as Actor;
+    for (const [actor, name] of [
+      [editor, "Synthetic editor"],
+      [outsider, "Synthetic outsider"],
+    ] as const) {
+      await system.user.create({
+        data: { id: actor.userId, name, email: `${actor.userId}@example.invalid` },
+      });
+      await system.member.create({
+        data: { id: randomUUID(), organizationId: org, userId: actor.userId, role: "member", createdAt: new Date() },
+      });
+      await system.spaceMember.create({
+        data: { id: randomUUID(), ...actor, organizationId: org, role: "member", createdAt: new Date() },
+      });
+    }
+    const page = (text: string) => ({
+      capabilities: ["storage", "user"] as Array<"storage" | "user">,
+      files: [{ path: "index.html", base64: Buffer.from(`<!doctype html><h1>${text}</h1>`).toString("base64") }],
+    });
+    const sharedId = randomUUID();
+    const first = await service.save(owner, {
+      id: sharedId,
+      version: 0,
+      slug: "shared-utility",
+      title: "Shared utility",
+      summary: "Synthetic",
+      bundle: page("shared-v1"),
+    });
+    await service.publish(owner, sharedId, first.version);
+    const store = hostedWebDataService(prisma);
+    const target = { id: sharedId, preview: false };
+    assert.equal((await service.card(owner, sharedId))?.visibility, "private");
+    assert.equal((await listHostedWebs(prisma, null, "discover")).some((row) => row.id === sharedId), false);
+    assert.equal(await service.card(foreign, sharedId), null);
+    assert.equal((await request("/api/published-webs/shared-utility/")).status, 404);
+    await assert.rejects(service.open(foreign, sharedId));
+    await assert.rejects(store.get(foreign, { ...target, key: "k" }));
+    assert.equal((await previousReleasePublic()).includes(sharedId), false, "the previous release must not see a private app as public");
+    const columns = async () =>
+      (
+        await asSystem(prisma, "inspect live revision columns").hostedWeb.findUniqueOrThrow({
+          where: { id: sharedId },
+          select: { publishedRevisionId: true, sharedRevisionId: true, visibility: true },
+        })
+      );
+    assert.equal((await columns()).publishedRevisionId, null);
+    assert.ok((await columns()).sharedRevisionId);
+    checks.push("a new app stays private after publication: no directory row, public URL, card, document address or data for others");
+
+    // Only members of the app's Space, never the owner, and only the owner shares.
+    for (const members of [[{ userId: outsider.userId, role: "view" as const }], [{ userId: owner.userId, role: "edit" as const }]])
+      await assert.rejects(service.setSharing(owner, { id: sharedId, visibility: "people", spaceRole: "view", members }), /Space/);
+    await assert.rejects(service.setSharing(foreign, { id: sharedId, visibility: "public", spaceRole: "view", members: [] }));
+    const shared = await service.setSharing(owner, {
+      id: sharedId,
+      visibility: "people",
+      spaceRole: "view",
+      members: [
+        { userId: foreign.userId, role: "view" },
+        { userId: editor.userId, role: "edit" },
+      ],
+    });
+    assert.deepEqual(
+      shared.people.map((person) => [person.userId, person.role]).sort(),
+      [[editor.userId, "edit"], [foreign.userId, "view"]].sort(),
+    );
+    assert.ok(!shared.people.some((person) => person.userId === owner.userId));
+    const seen = await service.card(foreign, sharedId);
+    assert.equal(seen?.role, "view");
+    assert.equal(seen?.visibility, undefined, "viewers do not learn who else may open it");
+    assert.equal(seen?.coverPath, null);
+    assert.equal(await service.card(outsider, sharedId), null);
+    assert.equal(await service.card(crossSpace, sharedId), null);
+    assert.equal((await request("/api/published-webs/shared-utility/")).status, 404);
+    checks.push("sharing accepts only other members of the app's Space; listed people see the card with their role, nobody else does");
+
+    // The viewer-bound document address serves the app without a session and rechecks access.
+    const opened = await service.open(foreign, sharedId);
+    const document = await app.request(`http://localhost${opened.path}`);
+    assert.equal(document.status, 200);
+    assert.match(await document.text(), /shared-v1/);
+    assert.match(document.headers.get("content-security-policy")!, /sandbox allow-scripts/);
+    assert.doesNotMatch(document.headers.get("content-security-policy")!, /allow-same-origin/);
+    assert.equal(document.headers.get("set-cookie"), null);
+    assert.equal((await app.request(`http://localhost${opened.path}_mycellios/runtime.js`)).status, 200);
+    assert.equal((await app.request(`http://localhost${opened.path.replace(/\.[^.]+\/$/, ".AAAA/")}`)).status, 404);
+    checks.push("shared apps load from a signed viewer address with the sandbox CSP and no cookie; a forged address is refused");
+
+    // The user capability: opaque per-app ids, names only for people with access.
+    const self = await service.viewer(foreign, target);
+    const mine = await service.viewer(owner, target);
+    assert.equal(self?.role, "view");
+    assert.equal(self?.isOwner, false);
+    assert.equal(mine?.isOwner, true);
+    assert.match(self!.id, /^[0-9a-f]{32}$/);
+    assert.ok(!self!.id.includes(foreign.userId) && self!.id !== mine!.id);
+    const names = await service.profiles(foreign, { ...target, ids: [self!.id, mine!.id, "f".repeat(32)] });
+    assert.deepEqual(names.profiles.map((row) => row.id).sort(), [self!.id, mine!.id].sort());
+    assert.ok(names.profiles.every((row) => row.name === "Synthetic"));
+    await assert.rejects(service.viewer(outsider, target));
+    await store.set(foreign, { ...target, key: "k", value: "viewer data" });
+    assert.equal((await store.get(foreign, { ...target, key: "k" })).value, "viewer data");
+    checks.push("user answers role, owner flag and an opaque per-app id; profiles name only people with access; view may keep its own data");
+
+    // view cannot edit; edit changes and publishes the owner's draft, nothing more.
+    await assert.rejects(service.draft(foreign, sharedId));
+    await assert.rejects(service.publish(foreign, sharedId, first.version));
+    const draft = await service.draft(editor, sharedId);
+    assert.equal(draft.role, "edit");
+    await assert.rejects(
+      service.save(editor, { ...draft, slug: "editor-moved-it" }),
+      /Only the owner can change the app address/,
+    );
+    await assert.rejects(
+      service.save(editor, { ...draft, bundle: { ...page("shared-v2"), capabilities: ["storage", "user", "downloads"] } }),
+      /Only the owner can change the app permissions/,
+    );
+    await assert.rejects(
+      service.save(editor, { ...draft, bundle: { ...page("shared-v2"), capabilities: ["storage"] } }),
+      /Only the owner can change the app permissions/,
+    );
+    assert.equal((await service.draft(owner, sharedId)).version, first.version, "refused saves change nothing");
+    checks.push("an editor cannot change the app address or grant or remove browser permissions; the owner can");
+    const edited = await service.save(editor, { ...draft, title: "Shared utility", bundle: page("shared-v2") });
+    assert.equal(edited.version, first.version + 1);
+    await service.publish(editor, sharedId, edited.version);
+    assert.equal((await service.card(owner, sharedId))?.revision, 2);
+    assert.equal((await service.card(owner, sharedId))?.visibility, "people", "publishing keeps the sharing");
+    assert.equal((await previousReleasePublic()).includes(sharedId), false, "an editor's publish stays out of the previous release's public set");
+    const owners = await runAsTenant(owner, () =>
+      prisma.hostedWebSnapshot.findMany({ where: { siteId: sharedId }, select: { userId: true } }),
+    );
+    assert.ok(owners.length >= 2 && owners.every((row) => row.userId === owner.userId));
+    for (const attempt of [
+      () => service.setSharing(editor, { id: sharedId, visibility: "public", spaceRole: "view", members: [] }),
+      () => service.unpublish(editor, sharedId),
+      () => service.history(editor, sharedId),
+      () => service.assignAgent(editor, sharedId, null),
+      () => service.save(editor, { ...edited, id: randomUUID(), version: 0, slug: "editor-new" }, null, "manual", { canCreate: false }),
+    ])
+      await assert.rejects(attempt);
+    const preview = createWebPreview(editor, sharedId, edited.version, edited.bundle);
+    assert.equal((await app.request(`http://localhost${preview.path}`)).status, 200);
+    checks.push("edit saves and publishes the owner's draft (owner rows, new revision, sharing kept); view cannot; sharing, withdrawal, history and Mico stay with the owner");
+
+    // Removal takes effect on the next call, documents included.
+    await service.setSharing(owner, {
+      id: sharedId,
+      visibility: "people",
+      spaceRole: "view",
+      members: [{ userId: editor.userId, role: "edit" }],
+    });
+    assert.equal(await service.card(foreign, sharedId), null);
+    assert.equal((await app.request(`http://localhost${opened.path}`)).status, 404);
+    await assert.rejects(store.get(foreign, { ...target, key: "k" }));
+    await assert.rejects(service.viewer(foreign, target));
+    await assert.rejects(service.open(foreign, sharedId));
+    checks.push("removing a person ends their card, document address, data and user answers at the next call");
+
+    // Everyone in the Space at the Space role; a personal role can only raise it.
+    await service.setSharing(owner, {
+      id: sharedId,
+      visibility: "space",
+      spaceRole: "interact",
+      members: [{ userId: editor.userId, role: "edit" }],
+    });
+    assert.equal((await service.card(foreign, sharedId))?.role, "interact");
+    assert.equal((await service.card(editor, sharedId))?.role, "edit");
+    assert.equal(await service.card(outsider, sharedId), null);
+    checks.push("space visibility gives every Space member the Space role, listed people keep a higher one, other Spaces see nothing");
+
+    // Public: anyone views, anonymously, unless listed.
+    await service.setSharing(owner, {
+      id: sharedId,
+      visibility: "public",
+      spaceRole: "view",
+      members: [{ userId: editor.userId, role: "edit" }],
+    });
+    assert.ok((await listHostedWebs(prisma, null, "discover")).some((row) => row.id === sharedId));
+    assert.equal((await request("/api/published-webs/shared-utility/")).status, 200);
+    assert.equal(await service.viewer(outsider, target), null, "public visitors stay anonymous");
+    assert.equal(await service.viewer(foreign, target), null);
+    assert.equal((await service.viewer(editor, target))?.role, "edit");
+    assert.ok((await previousReleasePublic()).includes(sharedId));
+    assert.equal((await columns()).sharedRevisionId, null, "the revision moved to the public pointer");
+    checks.push("public visibility serves the public URL and gives user null to visitors who are not listed");
+
+    // RLS second fence on hosted_web_members.
+    await service.setSharing(owner, {
+      id: sharedId,
+      visibility: "people",
+      spaceRole: "view",
+      members: [
+        { userId: editor.userId, role: "edit" },
+        { userId: foreign.userId, role: "view" },
+      ],
+    });
+    assert.equal((await previousReleasePublic()).includes(sharedId), false, "leaving public moves the revision back");
+    assert.equal((await service.card(foreign, sharedId))?.revision, 2, "the shared app stays live");
+    assert.equal((await request("/api/published-webs/shared-utility/")).status, 404);
+    checks.push("previous-release rollback: publishedRevisionId is set exactly for public apps, through publish, editor publish and every visibility change");
+    assert.equal(await runAsTenant(owner, () => prisma.hostedWebMember.count({ where: { siteId: sharedId } })), 2);
+    assert.equal(await runAsTenant(foreign, () => prisma.hostedWebMember.count({ where: { siteId: sharedId } })), 1);
+    assert.equal(await runAsTenant(crossSpace, () => prisma.hostedWebMember.count({ where: { siteId: sharedId } })), 0);
+    assert.equal(await runAsTenant(outsider, () => prisma.hostedWebMember.count()), 0);
+    assert.equal(await prisma.hostedWebMember.count(), 0, "no context reads nothing");
+    await assert.rejects(
+      runAsTenant(foreign, () =>
+        prisma.hostedWebMember.updateMany({ where: { siteId: sharedId, userId: foreign.userId }, data: { role: "edit" } }).then((result) => {
+          if (result.count === 0) throw new Error("denied");
+        }),
+      ),
+    );
+    await assert.rejects(
+      runAsTenant(outsider, () =>
+        prisma.hostedWebMember.create({ data: { siteId: sharedId, spaceId: firstSpace, userId: outsider.userId, role: "edit" } }),
+      ),
+    );
+    checks.push("hosted_web_members RLS: the owner manages rows, a person reads only their own and cannot raise it, other Spaces and no context see nothing");
+
+    // Leaving the Space removes the person's shares.
+    await system.spaceMember.deleteMany({ where: { spaceId: firstSpace, userId: editor.userId } });
+    assert.equal(await asSystem(prisma, "verify cascade").hostedWebMember.count({ where: { userId: editor.userId } }), 0);
+    await assert.rejects(service.draft(editor, sharedId));
+    checks.push("leaving the Space deletes the person's app shares and ends their editing");
+
+    // Deploy window: the previous release, already on the migrated schema, creates and publishes
+    // an app (visibility keeps its default). It stays public for the new release too.
+    const windowId = randomUUID();
+    const windowRevision = randomUUID();
+    const raw = asSystem(prisma, "write an app as the previous release would");
+    await raw.$executeRaw`INSERT INTO hosted_webs (id,"spaceId","userId",slug,title,summary,"draftBundle","updatedAt")
+      VALUES (${windowId},${firstSpace},${owner.userId},'window-published','Window','','{}'::jsonb,now())`;
+    await raw.$executeRaw`INSERT INTO hosted_web_revisions (id,"siteId","spaceId","userId",number,digest,title,summary,bundle)
+      VALUES (${windowRevision},${windowId},${firstSpace},${owner.userId},1,'d','Window','',${JSON.stringify(page("window"))}::jsonb)`;
+    await raw.$executeRaw`UPDATE hosted_webs SET "publishedRevisionId"=${windowRevision} WHERE id=${windowId}`;
+    assert.equal((await raw.hostedWeb.findUniqueOrThrow({ where: { id: windowId } })).visibility, "private");
+    assert.ok((await listHostedWebs(prisma, null, "discover")).some((row) => row.id === windowId));
+    assert.equal((await service.card(outsider, windowId))?.visibility, "public");
+    assert.equal((await service.sharing(owner, windowId)).visibility, "public");
+    assert.equal((await request("/api/published-webs/window-published/")).status, 200);
+    await service.setSharing(owner, { id: windowId, visibility: "private", spaceRole: "view", members: [] });
+    assert.equal((await previousReleasePublic()).includes(windowId), false);
+    assert.equal(await service.card(outsider, windowId), null);
+    assert.equal((await service.card(owner, windowId))?.published, true);
+    await service.unpublish(owner, windowId);
+    assert.equal((await service.list(owner, "mine", "")).find((row) => row.id === windowId)?.published, false);
+    assert.deepEqual(
+      await raw.hostedWeb.findUniqueOrThrow({ where: { id: windowId }, select: { publishedRevisionId: true, sharedRevisionId: true } }),
+      { publishedRevisionId: null, sharedRevisionId: null },
+    );
+    await raw.hostedWeb.delete({ where: { id: windowId } });
+    checks.push("deploy window: an app the previous release publishes on the migrated schema is public to the new release; making it private moves its revision off the public pointer; withdrawal clears both");
+  }
   await service.unpublish(owner, appDraft.id);
   checks.push(
     "assigned Mico/run/thread edits encrypted draft and live preview; unassigned, foreign, cross-Space, archived, stopped and revoked access denied; CAS preserves manual edits; public revision unchanged",
@@ -780,6 +1121,7 @@ try {
   await assert.rejects(data.get(foreign, { ...draftTarget, key: "p" }));
   await assert.rejects(data.get(owner, { ...live, key: "p" }), "unpublished apps have no visitor data");
   await service.publish(owner, granted.id, granted.version);
+  await makePublic(granted.id);
   const secret = "synthetic-project-secret-zoom-42";
   await data.set(foreign, { ...live, key: "projects/a", value: { secret, list: [1, 2] } });
   await data.set(owner, { ...live, key: "projects/a", value: "owner copy" });
@@ -932,6 +1274,7 @@ try {
   );
   const pub = await service.draft(owner, filesApp.id);
   await service.publish(owner, filesApp.id, pub.version);
+  await makePublic(filesApp.id);
   await filesSvc.put(foreign, { ...fileTarget, name: "clips/a.mp4", mimeType: "video/mp4", contentBase64: b64("visitor-video") });
   await filesSvc.put(owner, { ...fileTarget, name: "clips/a.mp4", mimeType: "video/mp4", contentBase64: b64("owner-video") });
   assert.equal(Buffer.from((await filesSvc.get(foreign, { ...fileTarget, name: "clips/a.mp4" })).contentBase64, "base64").toString(), "visitor-video");

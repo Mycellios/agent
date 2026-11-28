@@ -96,6 +96,28 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
           return { entries: reply.entries, usage: reply.usage };
         },
       }),
+    // Each call asks the host again, so a withdrawn share or a changed role shows at once.
+    user: () => {
+      const viewer = async () => (await call({ op: "user.get" })).viewer || null;
+      return Object.freeze({
+        isOwner: async () => {
+          const current = await viewer();
+          return current ? current.isOwner === true : false;
+        },
+        role: async () => {
+          const current = await viewer();
+          return current ? current.role : null;
+        },
+        id: async () => {
+          const current = await viewer();
+          return current ? current.id : null;
+        },
+        profiles: async (ids) => {
+          const list = Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, 50) : [];
+          return (await call({ op: "user.profiles", ids: list })).profiles;
+        },
+      });
+    },
     downloads: () =>
       Object.freeze({
         save: async (name, data, mimeType) => {

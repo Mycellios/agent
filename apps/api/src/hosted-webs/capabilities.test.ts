@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 import { admitStaticBundle, bundleCapabilities, STATIC_WEB_CSP, staticResponse } from "./bundle.js";
 import { hostedWebHttp } from "./http.js";
 import { createWebPreview } from "./preview.js";
+import { signHostedWebView } from "./view-token.js";
+
+/** One row of resolveHostedWebAccess: an app and the facts about one viewer. */
+const accessRow = (over: Record<string, unknown> = {}) => ({
+  id: "site",
+  slug: "synthetic-site",
+  userId: "owner",
+  spaceId: "space",
+  visibility: "private",
+  spaceRole: "view",
+  liveRevisionId: REVISION,
+  viewerInSpace: true,
+  ownerInSpace: true,
+  memberRole: null,
+  ...over,
+});
 
 const html = { path: "index.html", base64: Buffer.from("<!doctype html>").toString("base64") };
 const REVISION = "00000000-0000-4000-8000-000000000001";
@@ -66,7 +82,7 @@ describe("hosted web capabilities", () => {
       { capabilities: ["downloads"], files: [html] },
     );
     const db = {
-      spaceMember: { findUnique: async () => ({}) },
+      $queryRaw: async () => [accessRow({ userId: "synthetic", spaceId: "space" })],
       hostedWeb: { findFirst: async () => ({ id: "site" }) },
     };
     const response = await hostedWebHttp(db as never, "s", () => undefined).request(
@@ -74,5 +90,125 @@ describe("hosted web capabilities", () => {
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("content-security-policy")).toContain("allow-downloads");
+  });
+  it("freezes the user grant after the existing ones, so earlier digests stay the same", () => {
+    const storage = admitStaticBundle({ capabilities: ["storage"], files: [html] });
+    const withUser = admitStaticBundle({ capabilities: ["user", "storage"], files: [html] });
+    expect(withUser.bundle.capabilities).toEqual(["storage", "user"]);
+    expect(withUser.digest).not.toBe(storage.digest);
+    // A bundle that never declared user keeps its digest byte for byte.
+    expect(admitStaticBundle({ capabilities: ["storage"], files: [html] }).digest).toBe(storage.digest);
+    expect(bundleCapabilities({ capabilities: ["user", "unknown"] })).toEqual(["user"]);
+  });
+  it("refuses an editor preview once the person no longer may edit", async () => {
+    const preview = createWebPreview(
+      { userId: "member", spaceId: "space" } as never,
+      "site",
+      1,
+      { files: [html] },
+    );
+    const db = (memberRole: string | null) => ({
+      $queryRaw: async () => [accessRow({ visibility: "people", memberRole })],
+      hostedWeb: { findFirst: async () => ({ id: "site" }) },
+    });
+    const editor = await hostedWebHttp(db("edit") as never, "s", () => undefined).request(
+      `http://localhost${preview.path}`,
+    );
+    expect(editor.status).toBe(200);
+    const viewer = await hostedWebHttp(db("view") as never, "s", () => undefined).request(
+      `http://localhost${preview.path}`,
+    );
+    expect(viewer.status).toBe(404);
+  });
+});
+
+describe("viewer-bound document route", () => {
+  const token = (secret: string, over: Record<string, unknown> = {}) =>
+    signHostedWebView(secret, {
+      siteId: "site",
+      revisionId: REVISION,
+      userId: "member",
+      spaceId: "space",
+      expiresAt: Date.now() + 60_000,
+      ...over,
+    } as never);
+  const server = (row: Record<string, unknown> | null, bundle: unknown = { capabilities: ["storage"], files: [html] }) =>
+    hostedWebHttp(
+      {
+        $queryRaw: async () => (row ? [accessRow(row)] : []),
+        hostedWebRevision: { findFirst: async () => ({ bundle }) },
+      } as never,
+      "view-secret",
+      () => undefined,
+    );
+  it("serves a shared app to an admitted viewer, sandboxed, and rechecks access on every file", async () => {
+    const path = `http://localhost/api/web-view/${token("view-secret")}/`;
+    const ok = await server({ visibility: "people", memberRole: "view" }).request(path);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
+    expect(ok.headers.get("content-security-policy")).not.toContain("allow-same-origin");
+    expect(ok.headers.get("set-cookie")).toBeNull();
+    // Removing the person, making the app private or withdrawing it closes it at the next file.
+    for (const row of [
+      { visibility: "people", memberRole: null },
+      { visibility: "private", memberRole: "edit" },
+      { visibility: "people", memberRole: "view", liveRevisionId: null },
+      null,
+    ])
+      expect((await server(row).request(path)).status).toBe(404);
+  });
+  it("rejects forged, foreign and expired addresses", async () => {
+    const admitted = { visibility: "space" };
+    for (const value of [
+      token("other-secret"),
+      token("view-secret", { expiresAt: Date.now() - 1 }),
+      "not-a-token",
+    ])
+      expect(
+        (await server(admitted).request(`http://localhost/api/web-view/${value}/index.html`)).status,
+      ).toBe(404);
+  });
+  it("answers a page under an expired address with a sandboxed notice the host renews from", async () => {
+    const expired = token("view-secret", { expiresAt: Date.now() - 1 });
+    const page = await server({ visibility: "space" }).request(
+      `http://localhost/api/web-view/${expired}/notes/list.html?tab=2`,
+    );
+    expect(page.status).toBe(404);
+    expect(page.headers.get("content-type")).toContain("text/html");
+    expect(page.headers.get("content-security-policy")).toBe(STATIC_WEB_CSP);
+    expect(page.headers.get("set-cookie")).toBeNull();
+    const body = await page.text();
+    expect(body).toContain("mycellios:view-expired");
+    expect(body).not.toContain(expired);
+    // The notice script recovers the requested page from its own address.
+    const script = body.match(/<script>([\s\S]*)<\/script>/)![1]!;
+    const posted: unknown[] = [];
+    new Function("location", "parent", script)(
+      { pathname: `/agent/api/web-view/${expired}/notes/list.html`, search: "?tab=2" },
+      { postMessage: (message: unknown) => posted.push(message) },
+    );
+    expect(posted).toEqual([{ type: "mycellios:view-expired", path: "notes/list.html?tab=2" }]);
+    const asset = await server({ visibility: "space" }).request(
+      `http://localhost/api/web-view/${expired}/app.js`,
+    );
+    expect(asset.status).toBe(404);
+    expect(asset.headers.get("content-type")).toContain("text/plain");
+  });
+});
+
+describe("public document route", () => {
+  it("serves only apps whose visibility is public", async () => {
+    let sql = "";
+    const db = {
+      $queryRaw: async (strings: TemplateStringsArray) => {
+        sql = strings.join("?");
+        return [];
+      },
+    };
+    const response = await hostedWebHttp(db as never, "s", () => undefined).request(versioned);
+    expect(response.status).toBe(404);
+    // Only public apps have publishedRevisionId; shared ones keep theirs in sharedRevisionId.
+    expect(sql).toContain('w."publishedRevisionId" IS NOT NULL');
+    expect(sql).not.toContain("w.visibility");
   });
 });

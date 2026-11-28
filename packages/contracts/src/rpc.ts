@@ -16,6 +16,12 @@ import {
   HostedWebSnapshot,
   HostedWebPresence,
   HostedWebTeam,
+  HostedWebProfiles,
+  HostedWebProfilesInput,
+  HostedWebSharing,
+  HostedWebSharingSet,
+  HostedWebViewer,
+  HostedWebViewerInput,
 } from "./hosted-webs.js";
 import { MicoSettingsState, MicoSettingsUpdate } from "./mico-settings.js";
 import { LearnedSkillDecision, LearnedSkillDismissInput, LearnedSkillSaveInput } from "./learned-skills.js";
@@ -379,6 +385,20 @@ export const appContract = {
     clone: oc.input(z.object({ id: z.string(), newId: z.string().uuid() })).output(HostedWebDraft),
     antseed: oc.input(z.object({ id: z.string().uuid() })).output(HostedWebDraft),
     preview: oc.input(z.object({ id: z.string(), version: z.number().int().positive() })).output(z.object({ path: z.string(), expiresAt: z.string() })),
+    /** Who the app is shared with; the owner reads and replaces it. Takes effect on the next call. */
+    sharing: {
+      get: oc.input(z.object({ id: z.string().uuid() })).output(HostedWebSharing),
+      set: oc.input(HostedWebSharingSet).output(HostedWebSharing),
+    },
+    /**
+     * A short-lived document address for one app the viewer may open, rechecked on every file.
+     * Public apps keep their public URL; this one never carries a session.
+     */
+    open: oc.input(z.object({ id: z.string().uuid() })).output(z.object({ path: z.string(), expiresAt: z.string() })),
+    /** The `user` capability: the viewer of this app, or null for public-only visitors. */
+    viewer: oc.input(HostedWebViewerInput).output(HostedWebViewer.nullable()),
+    /** Display names for opaque per-app ids of people who have access, for `user`. */
+    profiles: oc.input(HostedWebProfilesInput).output(HostedWebProfiles),
     history: {
       list: oc.input(z.object({ id: z.string().uuid() })).output(z.array(HostedWebSnapshot)),
       restore: oc

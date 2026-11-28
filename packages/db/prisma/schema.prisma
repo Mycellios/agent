@@ -17,14 +17,25 @@ model HostedWeb {
   summary String
   draftBundle Json
   version Int @default(1)
+  /// The live revision of a public app. The previous release treats any app with this set as
+  /// public, so it is never set while visibility is not public (see sharedRevisionId).
   publishedRevisionId String?
+  /// The live revision of an app that is not public (private, space or people).
+  sharedRevisionId String?
   forkedFrom String?
+  /// private | space | people | public (specs/hosted-web-platform, Sharing and roles). An app
+  /// with publishedRevisionId set is public whatever this says (a publish by the previous release).
+  visibility String @default("private")
+  /// The role everyone in the Space gets while visibility is space.
+  spaceRole String @default("view")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  members HostedWebMember[]
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   revisions HostedWebRevision[] @relation("WebRevisions")
   publishedRevision HostedWebRevision? @relation("PublishedWeb", fields: [id, publishedRevisionId], references: [siteId, id], onDelete: NoAction, onUpdate: NoAction, map: "hosted_webs_published_revision_fk")
+  sharedRevision HostedWebRevision? @relation("SharedWeb", fields: [id, sharedRevisionId], references: [siteId, id], onDelete: NoAction, onUpdate: NoAction, map: "hosted_webs_shared_revision_fk")
   pins HostedWebPin[]
   views HostedWebView[]
   data HostedWebData[]
@@ -32,7 +43,24 @@ model HostedWeb {
   files HostedWebFile[]
   @@index([spaceId, userId])
   @@unique([id, userId, spaceId])
+  @@unique([id, spaceId])
   @@map("hosted_webs")
+}
+
+/// One Space member an app is shared with, at view, interact or edit. Leaving the Space or the
+/// app being deleted removes the row; the owner is implicit and never listed.
+model HostedWebMember {
+  siteId String
+  spaceId String
+  userId String
+  role String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  site HostedWeb @relation(fields: [siteId, spaceId], references: [id, spaceId], onDelete: Cascade, onUpdate: NoAction)
+  membership SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  @@id([siteId, userId])
+  @@index([spaceId, userId])
+  @@map("hosted_web_members")
 }
 
 model HostedWebAgent {
@@ -63,6 +91,7 @@ model HostedWebRevision {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   publishedBy HostedWeb[] @relation("PublishedWeb")
+  sharedBy HostedWeb[] @relation("SharedWeb")
   @@unique([siteId, number])
   @@unique([siteId, id])
   @@map("hosted_web_revisions")
@@ -561,6 +590,7 @@ model SpaceMember {
   desktopExecution DesktopExecutionPreference?
   desktopBotDevices DesktopBotDevice[]
   micoShares       MicoShareMember[]
+  hostedWebShares  HostedWebMember[]
   id               String                 @id
   spaceId          String
   organizationId   String

@@ -14,9 +14,11 @@ let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const data = { get: vi.fn(), set: vi.fn(), delete: vi.fn(), list: vi.fn() };
 const files = { put: vi.fn(), get: vi.fn(), delete: vi.fn(), list: vi.fn(), status: vi.fn() };
+const viewerFn = vi.fn();
+const profiles = vi.fn();
 function Frame({ target, consent }: { target: StorageTarget | null; consent?: CapabilityConsent }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  useAppStorageBridge(ref, target, { data, files } as never, consent);
+  useAppStorageBridge(ref, target, { data, files, viewer: viewerFn, profiles } as never, consent);
   return <iframe ref={ref} title="app" />;
 }
 beforeEach(() => {
@@ -24,7 +26,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  for (const fn of [...Object.values(data), ...Object.values(files)]) fn.mockReset();
+  for (const fn of [...Object.values(data), ...Object.values(files), viewerFn, profiles]) fn.mockReset();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -215,4 +217,43 @@ it("does not prompt in the owner's draft preview, which passes no consent", asyn
   const { frame, replies } = await mount(site({ preview: true }));
   await send(frame, use("storage"));
   expect(replies).toEqual([{ type: APP_USE_MESSAGE, id: "u1", ok: true, available: true }]);
+});
+
+it("answers user only when declared, from the server, for its own iframe", async () => {
+  viewerFn.mockResolvedValue({ isOwner: false, role: "interact", id: "a".repeat(32) });
+  profiles.mockResolvedValue({ profiles: [{ id: "a".repeat(32), name: "Ada" }] });
+  const { frame, replies } = await mount(site({ storage: false, user: true }));
+  await send(frame, use("user"));
+  expect(replies.at(-1)).toEqual({ type: APP_USE_MESSAGE, id: "u1", ok: true, available: true });
+  await send(frame, message({ op: "user.get" }));
+  expect(viewerFn).toHaveBeenLastCalledWith({ id: "site-a", preview: false });
+  expect(replies.at(-1)).toEqual({
+    type: APP_STORAGE_MESSAGE,
+    id: "r1",
+    ok: true,
+    viewer: { isOwner: false, role: "interact", id: "a".repeat(32) },
+  });
+  await send(frame, message({ op: "user.profiles", ids: ["a".repeat(32)], id: "r2" }));
+  expect(profiles).toHaveBeenCalledWith({ id: "site-a", preview: false, ids: ["a".repeat(32)] });
+  expect(replies.at(-1)).toMatchObject({ id: "r2", ok: true, profiles: [{ name: "Ada" }] });
+  // Ids are opaque hex only; anything else never reaches the server.
+  await send(frame, message({ op: "user.profiles", ids: ["user-1"], id: "r3" }));
+  expect(profiles).toHaveBeenCalledTimes(1);
+  await send(window, message({ op: "user.get", id: "r4" }));
+  expect(viewerFn).toHaveBeenCalledTimes(2);
+});
+it("reports user unavailable to public-only visitors and to apps that did not declare it", async () => {
+  viewerFn.mockResolvedValue(null);
+  const visitor = await mount(site({ storage: false, user: true }));
+  await send(visitor.frame, use("user"));
+  expect(visitor.replies.at(-1)).toEqual({ type: APP_USE_MESSAGE, id: "u1", ok: true, available: false });
+  viewerFn.mockReset();
+  const undeclared = await mount(site({ storage: true }));
+  await send(undeclared.frame, use("user"));
+  await send(undeclared.frame, message({ op: "user.get" }));
+  expect(undeclared.replies).toEqual([
+    { type: APP_USE_MESSAGE, id: "u1", ok: true, available: false },
+    { type: APP_STORAGE_MESSAGE, id: "r1", ok: false, error: "Esta app no tiene ese permiso." },
+  ]);
+  expect(viewerFn).not.toHaveBeenCalled();
 });

@@ -62,8 +62,31 @@ describe("people in a Space someone else owns (specs/space-members)", () => {
       ["bootstrap"],
       ["bots", "list"],
       ["me"],
+      // Hosted webs: sharing, Mico, history, withdrawal, clones and creation-only templates
+      // stay with the owner; each allowed one rechecks the person's role for the app.
+      ["webs", "sharing", "set"],
+      ["webs", "sharing", "get"],
+      ["webs", "assignAgent"],
+      ["webs", "agent"],
+      ["webs", "presence"],
+      ["webs", "history", "restore"],
+      ["webs", "unpublish"],
+      ["webs", "clone"],
+      ["webs", "antseed"],
     ])
       expect(sharedSpaceProcedure(path)).toBe(false);
+    for (const path of [
+      ["webs", "list"],
+      ["webs", "card"],
+      ["webs", "open"],
+      ["webs", "viewer"],
+      ["webs", "data", "set"],
+      ["webs", "files", "get"],
+      ["webs", "draft"],
+      ["webs", "save"],
+      ["webs", "publish"],
+    ])
+      expect(sharedSpaceProcedure(path)).toBe(true);
     for (const role of [undefined, "owner"] as const)
       expect(() => assertSpaceRoleAllows(role, ["bots", "list"])).not.toThrow();
     for (const role of ["admin", "member"] as const) {

@@ -169,6 +169,8 @@ export interface RouterDeps {
     apiUrl?: string;
     privacyPolicyUrl?: string;
     screenProxySecret: string;
+    /** Derives the opaque person ids hosted apps see (`hostedWebPersonKey`). */
+    hostedWebPersonSecret?: string;
     sandboxProvider: string;
     gitSha?: string;
     integrationsCatalogUrl?: string;
