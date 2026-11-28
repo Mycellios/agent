@@ -24,13 +24,12 @@ import {
 import { createSpaceRpc, selectedSpaceId } from "../../lib/rpc";
 import "./hosted-webs.css";
 import { StoreAppCard } from "./StoreAppCard";
-import { useAppStorageBridge } from "./app-storage-bridge";
+import { HostedAppFrame } from "./HostedAppFrame";
 import { FirstPartyApps, matchingFirstPartyApps } from "./FirstPartyApps";
 import { WebEditor } from "./HostedWebEditor";
 import {
   CAPABILITY_LABELS,
   encode,
-  hostedFrameAttributes,
   issue,
   publishedWebPath,
 } from "./hosted-web-files";
@@ -93,19 +92,6 @@ export function HostedWebs({
   const [open, setOpen] = useState<HostedWebCard | null>(null);
   const [refresh, setRefresh] = useState(0);
   const alive = useRef(true);
-  const siteFrame = useRef<HTMLIFrameElement>(null);
-  useAppStorageBridge(
-    siteFrame,
-    open
-      ? {
-          id: open.id,
-          preview: false,
-          storage: open.capabilities?.includes("storage") ?? false,
-          files: open.capabilities?.includes("files") ?? false,
-        }
-      : null,
-    client.webs,
-  );
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -270,14 +256,7 @@ export function HostedWebs({
               {error}
             </p>
           )}
-          <iframe
-            ref={siteFrame}
-            className="hw-site-frame"
-            title={open.title}
-            src={publishedWebPath(open.slug)}
-            {...hostedFrameAttributes(open.capabilities)}
-            referrerPolicy="no-referrer"
-          />
+          <HostedAppFrame key={open.id} site={open} client={client.webs} />
           {open.capabilities?.length ? (
             <p className="hw-source">
               Permisos de esta app:{" "}

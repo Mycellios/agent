@@ -10,6 +10,8 @@ export async function listHostedWebs(
   actor: Pick<Actor, "userId" | "spaceId"> | null,
   filter: "discover" | "trending" | "pinned" | "mine",
   query = "",
+  /** Restricts the result to one site, still under the filter's visibility rules. */
+  siteId: string | null = null,
 ): Promise<HostedWebCard[]> {
   const user = actor?.userId ?? "",
     space = actor?.spaceId ?? "";
@@ -50,6 +52,7 @@ export async function listHostedWebs(
     WHERE (r.id IS NOT NULL OR (${filter} IN ('mine','pinned') AND w."userId"=${user} AND w."spaceId"=${space}))
       AND (${filter}<>'mine' OR (w."userId"=${user} AND w."spaceId"=${space}))
       AND (${filter}<>'pinned' OR EXISTS(SELECT 1 FROM hosted_web_pins p WHERE p."siteId"=w.id AND p."userId"=${user} AND p."spaceId"=${space}))
+      AND (${siteId}::text IS NULL OR w.id=${siteId})
       AND (position(lower(${query}) in lower(COALESCE(r.title,w.title)||' '||COALESCE(r.summary,w.summary)))>0)
     ORDER BY CASE WHEN ${filter}='trending' THEN (SELECT count(*) FROM hosted_web_views v WHERE v."siteId"=w.id AND v."createdAt">CURRENT_TIMESTAMP-INTERVAL '7 days') ELSE 0 END DESC,
       COALESCE(r."createdAt",w."updatedAt") DESC,w.id LIMIT 100

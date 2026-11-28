@@ -78,6 +78,9 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
       list: authed.webs.list.handler(({ context, input }) =>
         service.list(context.actor, input.filter, input.query),
       ),
+      card: authed.webs.card.handler(({ context, input }) =>
+        service.card(context.actor, input.id),
+      ),
       draft: authed.webs.draft.handler(({ context, input }) =>
         service.draft(context.actor, input.id),
       ),

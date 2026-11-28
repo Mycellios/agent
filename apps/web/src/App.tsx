@@ -65,6 +65,9 @@ const ArtifactsPage = lazyComponent(() =>
   import("./pages/Artifacts").then((module) => module.ArtifactsPage),
 );
 const BoardPage = lazyComponent(() => import("./pages/Board").then((module) => module.BoardPage));
+const HostedAppRunPage = lazyComponent(() =>
+  import("./pages/marketplace/HostedAppRun").then((module) => module.HostedAppRunPage),
+);
 const SpaceInvitePage = lazyComponent(() =>
   import("./pages/SpaceInvite").then((module) => module.SpaceInvitePage),
 );
@@ -260,6 +263,7 @@ function SessionApp() {
               <Route path="/app/artifacts" element={<ArtifactsPage />} />
               <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
               {ticketBoardEnabled ? <Route path="/app/board" element={<BoardPage />} /> : null}
+              <Route path="/app/run/:siteId" element={<HostedAppRunPage />} />
               <Route path="/app/:botId" element={<ShellPage />} />
             </Route>
           </Routes>

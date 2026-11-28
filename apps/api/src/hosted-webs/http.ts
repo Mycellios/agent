@@ -5,6 +5,8 @@ import { type Context, Hono } from "hono";
 import {
   admitStaticBundle,
   bundleCapabilities,
+  HOSTED_WEB_RUNTIME_PATH,
+  HOSTED_WEB_RUNTIME_SCRIPT,
   staticFilePath,
   staticFileType,
   staticResponse,
@@ -12,6 +14,14 @@ import {
 import { readWebPreview } from "./preview.js";
 import { withPreviewLocator } from "./preview-locator.js";
 
+/** The host runtime is reachable beside any page of a site, relative to the page. */
+const isRuntime = (path: string) =>
+  path === HOSTED_WEB_RUNTIME_PATH || path.endsWith(`/${HOSTED_WEB_RUNTIME_PATH}`);
+const runtimeResponse = (method: string) =>
+  staticResponse(
+    method === "HEAD" ? null : HOSTED_WEB_RUNTIME_SCRIPT,
+    "text/javascript; charset=utf-8",
+  );
 const escapeHtml = (value: string) =>
   value.replace(
     /[&<>"']/g,
@@ -70,6 +80,7 @@ export function hostedWebHttp(
     const site = await publishedHostedWeb(db, slug.data, revisionId);
     if (!site) return staticResponse("Not found", "text/plain", 404);
     const requestedFile = versioned ? parts.slice(2).join("/") : requested;
+    if (isRuntime(requestedFile)) return runtimeResponse(c.req.method);
     const path =
       !requestedFile || requestedFile.endsWith("/") ? `${requestedFile}index.html` : requestedFile;
     if (!staticFilePath(path)) return staticResponse("Not found", "text/plain", 404);
@@ -143,6 +154,7 @@ export function hostedWebHttp(
     if (!admitted)
       return staticResponse("Preview expired. Refresh it in the editor.", "text/plain", 404);
     const path = c.req.path.split(`/web-preview/${c.req.param("token")}/`)[1] || "index.html";
+    if (isRuntime(path)) return runtimeResponse(c.req.method);
     const file = staticFilePath(path)
       ? preview.bundle.files.find((file) => file.path === path)
       : null;

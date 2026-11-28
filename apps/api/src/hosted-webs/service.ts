@@ -224,6 +224,9 @@ export function hostedWebService(
       filter: "discover" | "trending" | "pinned" | "mine",
       query: string,
     ) => scoped(actor, () => listHostedWebs(db, actor, filter, query)),
+    /** Published apps only: the same public projection and Space membership check as `list`. */
+    card: (actor: Actor, id: string) =>
+      scoped(actor, async () => (await listHostedWebs(db, actor, "discover", "", id))[0] ?? null),
     draft: (actor: Actor, id: string) => scoped(actor, () => draft(actor, id)),
     async save(
       actor: Actor,

@@ -2,15 +2,21 @@
 import { act, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { APP_STORAGE_MESSAGE, type StorageTarget, useAppStorageBridge } from "./app-storage-bridge";
+import {
+  APP_STORAGE_MESSAGE,
+  APP_USE_MESSAGE,
+  type CapabilityConsent,
+  type StorageTarget,
+  useAppStorageBridge,
+} from "./app-storage-bridge";
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const data = { get: vi.fn(), set: vi.fn(), delete: vi.fn(), list: vi.fn() };
-const files = { put: vi.fn(), get: vi.fn(), delete: vi.fn(), list: vi.fn() };
-function Frame({ target }: { target: StorageTarget | null }) {
+const files = { put: vi.fn(), get: vi.fn(), delete: vi.fn(), list: vi.fn(), status: vi.fn() };
+function Frame({ target, consent }: { target: StorageTarget | null; consent?: CapabilityConsent }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  useAppStorageBridge(ref, target, { data, files } as never);
+  useAppStorageBridge(ref, target, { data, files } as never, consent);
   return <iframe ref={ref} title="app" />;
 }
 beforeEach(() => {
@@ -25,8 +31,8 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
 });
-async function mount(target: StorageTarget | null) {
-  await act(async () => root.render(<Frame target={target} />));
+async function mount(target: StorageTarget | null, consent?: CapabilityConsent) {
+  await act(async () => root.render(<Frame target={target} consent={consent} />));
   const frame = host.querySelector("iframe")!.contentWindow!;
   const replies: unknown[] = [];
   const transfers: unknown[] = [];
@@ -135,4 +141,78 @@ it("uploads bytes as base64 and returns downloaded bytes as a transferred buffer
   expect(reply.mimeType).toBe("video/mp4");
   expect(new TextDecoder().decode(reply.data)).toBe("xyz");
   expect(transfers.at(-1)).toEqual([reply.data]);
+});
+
+const use = (name: unknown, id = "u1") => ({ type: APP_USE_MESSAGE, id, name });
+const viewer = (answer: boolean | null, remembered: string[] = []) => ({
+  remembered: vi.fn((name: string) => remembered.includes(name)),
+  ask: vi.fn(() => (answer === null ? new Promise<boolean>(() => {}) : Promise.resolve(answer))),
+});
+
+it("answers mycellios.use with the frozen revision's grants only, for its own iframe", async () => {
+  const consent = viewer(true, ["storage"]);
+  const { frame, replies } = await mount(site({ downloads: true }), consent);
+  await send(frame, use("storage"));
+  await send(frame, use("downloads", "u2"));
+  await send(frame, use("files", "u3"));
+  await send(frame, use("db", "u4"));
+  await send(window, use("storage", "u5"));
+  expect(replies).toEqual([
+    { type: APP_USE_MESSAGE, id: "u1", ok: true, available: true },
+    { type: APP_USE_MESSAGE, id: "u2", ok: true, available: true },
+    { type: APP_USE_MESSAGE, id: "u3", ok: true, available: false },
+    { type: APP_USE_MESSAGE, id: "u4", ok: true, available: false },
+  ]);
+  // Downloads need no prompt; an undeclared capability is never offered to the viewer.
+  expect(consent.ask).not.toHaveBeenCalled();
+  expect(files.status).not.toHaveBeenCalled();
+});
+
+it("offers files only when declared and enabled by the deployment", async () => {
+  files.status.mockResolvedValue({ available: false });
+  const off = await mount(site({ storage: false, files: true }), viewer(true));
+  await send(off.frame, use("files"));
+  expect(off.replies).toEqual([{ type: APP_USE_MESSAGE, id: "u1", ok: true, available: false }]);
+  files.status.mockResolvedValue({ available: true });
+  const on = await mount(site({ id: "site-b", storage: false, files: true }), viewer(true));
+  await send(on.frame, use("files"));
+  expect(on.replies.at(-1)).toEqual({ type: APP_USE_MESSAGE, id: "u1", ok: true, available: true });
+});
+
+it("asks the viewer once, reports that it is asking and honours a refusal for the page load", async () => {
+  const consent = viewer(false);
+  const { frame, replies } = await mount(site(), consent);
+  await send(frame, use("storage"));
+  await send(frame, use("storage", "u2"));
+  expect(consent.ask).toHaveBeenCalledTimes(1);
+  expect(replies).toEqual([
+    { type: APP_USE_MESSAGE, id: "u1", state: "asking" },
+    { type: APP_USE_MESSAGE, id: "u1", ok: true, available: false },
+    { type: APP_USE_MESSAGE, id: "u2", ok: true, available: false },
+  ]);
+  // Raw messages cannot bypass the refusal.
+  await send(frame, message({ op: "get", key: "k" }));
+  expect(data.get).not.toHaveBeenCalled();
+  expect(replies.at(-1)).toMatchObject({ type: APP_STORAGE_MESSAGE, id: "r1", ok: false });
+  // A new page load in the same frame asks again.
+  await act(async () => host.querySelector("iframe")!.dispatchEvent(new Event("load")));
+  await send(frame, use("storage", "u3"));
+  expect(consent.ask).toHaveBeenCalledTimes(2);
+});
+
+it("keeps old storage messages working without the runtime or a prompt", async () => {
+  const consent = viewer(null);
+  const { frame, replies } = await mount(site(), consent);
+  data.get.mockResolvedValue({ found: false, value: null });
+  await send(frame, message({ op: "get", key: "k" }));
+  expect(consent.ask).not.toHaveBeenCalled();
+  expect(replies).toEqual([
+    { type: APP_STORAGE_MESSAGE, id: "r1", ok: true, found: false, value: null },
+  ]);
+});
+
+it("does not prompt in the owner's draft preview, which passes no consent", async () => {
+  const { frame, replies } = await mount(site({ preview: true }));
+  await send(frame, use("storage"));
+  expect(replies).toEqual([{ type: APP_USE_MESSAGE, id: "u1", ok: true, available: true }]);
 });

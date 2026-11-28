@@ -21,6 +21,18 @@ export const HostedWebSlug = z
 export const HOSTED_WEB_CAPABILITIES = ["downloads", "storage", "files"] as const;
 export const HostedWebCapability = z.enum(HOSTED_WEB_CAPABILITIES);
 export type HostedWebCapability = z.infer<typeof HostedWebCapability>;
+/**
+ * Page ↔ host messages (specs/hosted-web-platform/spec.md, Page API). The host-served runtime
+ * (`_mycellios/runtime.js`, relative to the page) wraps them; raw messages stay accepted.
+ * `mycellios.use` `{ type, id, name }` is answered `{ type, id, ok, available }`, or first
+ * `{ type, id, state: "asking" }` while the host asks the viewer for consent.
+ */
+export const HOSTED_WEB_STORAGE_MESSAGE = "mycellios.storage";
+export const HOSTED_WEB_USE_MESSAGE = "mycellios.use";
+export const HOSTED_WEB_RUNTIME_DIR = "_mycellios";
+export const HOSTED_WEB_RUNTIME_PATH = `${HOSTED_WEB_RUNTIME_DIR}/runtime.js`;
+/** Capabilities the viewer must accept in the host before a page first uses them. */
+export const HOSTED_WEB_CONSENT_CAPABILITIES = ["storage", "files"] as const satisfies readonly HostedWebCapability[];
 export const HostedWebBundle = z
   .object({
     capabilities: z

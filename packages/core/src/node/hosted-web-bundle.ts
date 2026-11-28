@@ -6,6 +6,9 @@ import {
   HOSTED_WEB_COVER_FILES,
   type HostedWebCapability,
 } from "@mycellios/contracts";
+import { HOSTED_WEB_RUNTIME_DIR } from "./hosted-web-runtime.js";
+
+export * from "./hosted-web-runtime.js";
 
 const TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
@@ -31,6 +34,8 @@ export function staticFilePath(path: string): boolean {
   return (
     path.length <= 240 &&
     !path.startsWith("_versions/") &&
+    // The host serves its own runtime there; a bundle can never shadow it.
+    path.split("/").every((part) => part.toLowerCase() !== HOSTED_WEB_RUNTIME_DIR) &&
     path
       .split("/")
       .every(

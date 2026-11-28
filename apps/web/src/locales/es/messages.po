@@ -17097,3 +17097,35 @@ msgstr "No se pudo abrir lo que compartiste. Prueba a compartirlo otra vez."
 #: src/pages/shell/use-shared-content.ts
 msgid "Could not read {names}."
 msgstr "No se pudo leer {names}."
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Let {title} save files?"
+msgstr "¿Dejar que {title} guarde archivos?"
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Let {title} save data?"
+msgstr "¿Dejar que {title} guarde datos?"
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "The app keeps large files, such as videos and images, for your account. It never sees your account, your Space or other apps."
+msgstr "La app guarda archivos grandes, como vídeos e imágenes, para tu cuenta. Nunca ve tu cuenta, tu Space ni otras apps."
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "The app keeps its own data for your account. It never sees your account, your Space or other apps."
+msgstr "La app guarda sus propios datos para tu cuenta. Nunca ve tu cuenta, tu Space ni otras apps."
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "This device remembers your answer."
+msgstr "Este dispositivo recuerda tu respuesta."
+
+#: src/pages/marketplace/HostedAppRun.tsx
+msgid "Opening app…"
+msgstr "Abriendo app…"
+
+#: src/pages/marketplace/HostedAppRun.tsx
+msgid "This app is not published or you cannot open it from this Space."
+msgstr "Esta app no está publicada o no puedes abrirla desde este Space."
+
+#: src/pages/marketplace/HostedAppRun.tsx
+msgid "The app could not be opened."
+msgstr "No se pudo abrir la app."

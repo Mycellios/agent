@@ -222,6 +222,8 @@ try {
   assert.equal((await listHostedWebs(prisma, null, "discover")).length, 0);
   assert.equal((await service.list(owner, "discover", "")).length, 0);
   assert.equal((await service.list(owner, "mine", "")).length, 1);
+  // The run route reads published apps only, never the owner's unpublished draft.
+  assert.equal(await service.card(owner, id), null);
   checks.push(
     "private draft source round-trips through Space encryption and is absent from public directory",
   );
@@ -251,6 +253,10 @@ try {
   assert.equal(publicRows[0]!.revision, 1);
   assert.equal(publicRows[0]!.coverPath,"mycellios-cover.png");
   assert.ok(publicRows[0]!.coverRevisionId);
+  assert.equal((await service.card(owner, id))?.id, id);
+  assert.equal((await service.card(foreign, id))?.owned, false);
+  assert.equal(await service.card(owner, randomUUID()), null);
+  checks.push("webs.card returns one published app with the public projection, never a draft");
   const app = hostedWebHttp(
     prisma,
     randomBytes(32).toString("hex"),

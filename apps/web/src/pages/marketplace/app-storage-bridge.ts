@@ -1,17 +1,31 @@
-import { HOSTED_WEB_FILE_DEFAULTS, HostedWebDataKey } from "@mycellios/contracts";
+import {
+  HOSTED_WEB_CAPABILITIES,
+  HOSTED_WEB_CONSENT_CAPABILITIES,
+  HOSTED_WEB_FILE_DEFAULTS,
+  HOSTED_WEB_STORAGE_MESSAGE,
+  HOSTED_WEB_USE_MESSAGE,
+  type HostedWebCapability,
+  HostedWebDataKey,
+} from "@mycellios/contracts";
 import { type RefObject, useEffect, useRef } from "react";
 import * as z from "zod";
 import type { createSpaceRpc } from "../../lib/rpc";
 
 /**
- * Message protocol between a sandboxed Hifa Store app and its host page.
- * The app posts `{ type, id, op, ... }` to `parent`; the host answers
- * `{ type, id, ok, ... | error }`.
- * - `storage`: get/set/delete/list with `key`, `value`, `prefix`.
- * - `files`: file.put (`name`, `mimeType`, `data` Blob/ArrayBuffer), file.get
- *   (replies `mimeType` + transferred `data` ArrayBuffer), file.delete, file.list.
+ * Capability bridge between a sandboxed Hifa Store app and its host page
+ * (specs/hosted-web-platform/spec.md, Page API). The app posts `{ type, id, ... }` to
+ * `parent`; the host answers `{ type, id, ok, ... | error }`.
+ * - `mycellios.use` `{ name }`: whether this revision declared the capability, the
+ *   deployment offers it and the viewer accepted it. Replies `available`; while the
+ *   viewer is being asked the host first sends `state: "asking"`.
+ * - `mycellios.storage` `storage` ops: get/set/delete/list with `key`, `value`, `prefix`.
+ * - `mycellios.storage` `files` ops: file.put (`name`, `mimeType`, `data` Blob/ArrayBuffer),
+ *   file.get (replies `mimeType` + transferred `data` ArrayBuffer), file.delete, file.list.
+ * Raw storage/file messages keep working for existing apps without the runtime, unless the
+ * viewer refused that capability during this page load.
  */
-export const APP_STORAGE_MESSAGE = "mycellios.storage";
+export const APP_STORAGE_MESSAGE = HOSTED_WEB_STORAGE_MESSAGE;
+export const APP_USE_MESSAGE = HOSTED_WEB_USE_MESSAGE;
 /** Realm-independent: structured clones may come from another global object. */
 const tag = (value: unknown) => Object.prototype.toString.call(value);
 const isBlob = (value: unknown): value is Blob =>
@@ -19,9 +33,10 @@ const isBlob = (value: unknown): value is Blob =>
 function isBinary(value: unknown): value is Blob | ArrayBuffer {
   return isBlob(value) || tag(value) === "[object ArrayBuffer]";
 }
+const id = z.string().min(1).max(64);
 const base = {
   type: z.literal(APP_STORAGE_MESSAGE),
-  id: z.string().min(1).max(64),
+  id,
 };
 const Request = z.discriminatedUnion("op", [
   z.object({ ...base, op: z.literal("get"), key: HostedWebDataKey }).strict(),
@@ -42,12 +57,33 @@ const Request = z.discriminatedUnion("op", [
   z.object({ ...base, op: z.literal("file.list") }).strict(),
 ]);
 type Request = z.infer<typeof Request>;
+const UseRequest = z
+  .object({ type: z.literal(APP_USE_MESSAGE), id, name: z.string().max(40) })
+  .strict();
 const MAX_PENDING = 32;
 /** Large payloads are held in memory while encoding; keep very few in flight. */
 const MAX_PENDING_FILES = 2;
 
 type WebsClient = Pick<ReturnType<typeof createSpaceRpc>["webs"], "data" | "files">;
-export type StorageTarget = { id: string; preview: boolean; storage: boolean; files: boolean };
+export type StorageTarget = {
+  id: string;
+  preview: boolean;
+  storage: boolean;
+  files: boolean;
+  /** Declared `downloads`: the iframe sandbox then carries `allow-downloads`. */
+  downloads?: boolean;
+};
+export type ConsentCapability = (typeof HOSTED_WEB_CONSENT_CAPABILITIES)[number];
+/**
+ * The viewer's decision for one app. `remembered` answers without asking; `ask` shows the
+ * host's prompt and remembers an acceptance. Without it the bridge asks nothing (owner previews).
+ */
+export type CapabilityConsent = {
+  remembered: (name: ConsentCapability) => boolean;
+  ask: (name: ConsentCapability) => Promise<boolean>;
+};
+const needsConsent = (name: HostedWebCapability): name is ConsentCapability =>
+  (HOSTED_WEB_CONSENT_CAPABILITIES as readonly string[]).includes(name);
 
 function toBase64(bytes: Uint8Array) {
   let binary = "";
@@ -65,21 +101,76 @@ export function useAppStorageBridge(
   frame: RefObject<HTMLIFrameElement | null>,
   target: StorageTarget | null,
   client: WebsClient,
+  consent?: CapabilityConsent,
 ) {
-  const id = target?.id;
+  const siteId = target?.id;
   const preview = target?.preview;
   const storage = target?.storage ?? false;
   const files = target?.files ?? false;
-  // RPC proxies may be recreated per render; keep one listener per target.
+  const downloads = target?.downloads ?? false;
+  // RPC proxies and consent callbacks may be recreated per render; keep one listener per target.
   const latest = useRef(client);
   latest.current = client;
+  const latestConsent = useRef(consent);
+  latestConsent.current = consent;
+  const asksConsent = consent !== undefined;
   useEffect(() => {
-    if (!id || preview === undefined || (!storage && !files)) return;
+    if (!siteId || preview === undefined) return;
+    const declared: Record<HostedWebCapability, boolean> = { storage, files, downloads };
     let pending = 0;
     let pendingFiles = 0;
     let alive = true;
+    // Decisions of this page load. A refusal lasts until the frame loads again; an
+    // acceptance is also remembered by the consent store when it can save.
+    type Load = {
+      refused: Set<ConsentCapability>;
+      accepted: Set<ConsentCapability>;
+      asking: Map<ConsentCapability, Promise<boolean>>;
+    };
+    const fresh = (): Load => ({ refused: new Set(), accepted: new Set(), asking: new Map() });
+    let load = fresh();
+    const onLoad = () => {
+      load = fresh();
+    };
+    const element = frame.current;
+    element?.addEventListener("load", onLoad);
+    let filesAvailable: Promise<boolean> | null = null;
+    const offered = (name: HostedWebCapability) => {
+      if (name !== "files") return Promise.resolve(true);
+      filesAvailable ??= latest.current.files
+        .status()
+        .then((status) => status.available)
+        .catch(() => {
+          filesAvailable = null;
+          return false;
+        });
+      return filesAvailable;
+    };
+    async function available(name: string, asked: () => void): Promise<boolean> {
+      const capability = HOSTED_WEB_CAPABILITIES.find((value) => value === name);
+      if (!capability || !declared[capability] || !(await offered(capability))) return false;
+      const decide = latestConsent.current;
+      if (!asksConsent || !decide || !needsConsent(capability)) return true;
+      const current = load;
+      if (current.refused.has(capability)) return false;
+      if (current.accepted.has(capability) || decide.remembered(capability)) return true;
+      let decision = current.asking.get(capability);
+      if (!decision) {
+        decision = decide
+          .ask(capability)
+          .catch(() => false)
+          .then((accepted) => {
+            (accepted ? current.accepted : current.refused).add(capability);
+            current.asking.delete(capability);
+            return accepted;
+          });
+        current.asking.set(capability, decision);
+      }
+      asked();
+      return decision;
+    }
     async function handle(request: Request): Promise<[Record<string, unknown>, Transferable[]]> {
-      const where = { id: id!, preview: preview! };
+      const where = { id: siteId!, preview: preview! };
       const { data, files: fileClient } = latest.current;
       switch (request.op) {
         case "get":
@@ -117,9 +208,25 @@ export function useAppStorageBridge(
           return [await fileClient.list(where), []];
       }
     }
+    function onUse(source: Window, request: z.infer<typeof UseRequest>) {
+      const reply = (body: Record<string, unknown>) => {
+        if (alive) source.postMessage({ type: APP_USE_MESSAGE, id: request.id, ...body }, "*");
+      };
+      if (pending >= MAX_PENDING) return reply({ ok: true, available: false });
+      pending++;
+      available(request.name, () => reply({ state: "asking" }))
+        .catch(() => false)
+        .then((result) => reply({ ok: true, available: result }))
+        .finally(() => {
+          pending--;
+        });
+    }
     function onMessage(event: MessageEvent) {
       const source = frame.current?.contentWindow;
       if (!source || event.source !== source) return;
+      const use = UseRequest.safeParse(event.data);
+      if (use.success) return onUse(source, use.data);
+      if (!storage && !files) return;
       const parsed = Request.safeParse(event.data);
       if (!parsed.success) return;
       const request = parsed.data;
@@ -132,6 +239,8 @@ export function useAppStorageBridge(
       const isFile = request.op.startsWith("file.");
       if (isFile ? !files : !storage)
         return reply({ ok: false, error: "Esta app no tiene ese permiso." });
+      if (load.refused.has(isFile ? "files" : "storage"))
+        return reply({ ok: false, error: "Has rechazado este permiso para esta app." });
       if (pending >= MAX_PENDING || (isFile && pendingFiles >= MAX_PENDING_FILES))
         return reply({ ok: false, error: "Demasiadas peticiones a la vez." });
       pending++;
@@ -152,7 +261,8 @@ export function useAppStorageBridge(
     window.addEventListener("message", onMessage);
     return () => {
       alive = false;
+      element?.removeEventListener("load", onLoad);
       window.removeEventListener("message", onMessage);
     };
-  }, [frame, id, preview, storage, files]);
+  }, [frame, siteId, preview, storage, files, downloads, asksConsent]);
 }

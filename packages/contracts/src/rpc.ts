@@ -369,6 +369,8 @@ export const appContract = {
     team: oc.input(z.object({ id: z.string() })).output(HostedWebTeam),
     presence: oc.input(z.object({ id: z.string() })).output(eventIterator(HostedWebPresence)),
     list: oc.input(z.object({ filter: z.enum(["discover", "trending", "pinned", "mine"]), query: z.string().max(100).default("") })).output(z.array(HostedWebCard)),
+    /** One published app as the Store lists it, for the chrome-free run route; null when absent. */
+    card: oc.input(z.object({ id: z.string().uuid() })).output(HostedWebCard.nullable()),
     draft: oc.input(z.object({ id: z.string() })).output(HostedWebDraft),
     save: oc.input(HostedWebSave).output(HostedWebDraft),
     publish: oc.input(z.object({ id: z.string(), version: z.number().int().positive() })).output(HostedWebCard),
