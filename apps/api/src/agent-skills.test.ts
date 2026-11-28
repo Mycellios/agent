@@ -56,15 +56,20 @@ function setup(rows: ReturnType<typeof savedSkill>[] = []) {
   };
 }
 
+/** Other built-in skills also list; these cases are about the one named Interrogate. */
+async function interrogateRows<T extends { name: string }>(rows: Promise<T[]>): Promise<T[]> {
+  return (await rows).filter((row) => row.name.trim().toLowerCase() === "interrogate");
+}
+
 describe("built-in skill precedence in the API", () => {
   it.each(["interrogate", " Interrogate "])(
     "keeps %j listed, readable and mutable",
     async (name) => {
       const { service } = setup([savedSkill(name)]);
-      await expect(service.list(actor)).resolves.toEqual([
+      await expect(interrogateRows(service.list(actor))).resolves.toEqual([
         expect.objectContaining({ id: "saved-1", name, readOnly: false }),
       ]);
-      await expect(service.listWithContent(actor)).resolves.toEqual([
+      await expect(interrogateRows(service.listWithContent(actor))).resolves.toEqual([
         expect.objectContaining({ id: "saved-1", content: expect.stringContaining("Saved steps") }),
       ]);
       await expect(service.get(actor, { name: " INTERROGATE " })).resolves.toMatchObject({
@@ -106,7 +111,7 @@ describe("built-in skill precedence in the API", () => {
         id: "builtin:Interrogate",
         readOnly: true,
       });
-      await expect(service.list(actor)).resolves.toEqual([
+      await expect(interrogateRows(service.list(actor))).resolves.toEqual([
         expect.objectContaining({ id: "builtin:Interrogate" }),
       ]);
       await expect(service.get(actor, { skillId: "saved-1" })).rejects.toThrow();

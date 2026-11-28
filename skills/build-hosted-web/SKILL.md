@@ -1,0 +1,163 @@
+---
+name: Build hosted web
+description: Build working multi-screen hosted web apps (app_read/app_write).
+---
+
+# Build a hosted web app
+
+Use this when you edit a Hifa Store app draft with `app_read` / `app_write`. The
+goal is a small app that really works: every control does something, data
+survives a reload when the owner allows it, and it reads well on a phone.
+
+## 1. Plan before writing
+
+- Call `app_read` without a path first: it lists the files, their sha256 and the
+  draft version. Read the files you will change.
+- Write down, for yourself, the screens (two to five is typical), what each one
+  shows, which actions move between them and what data is kept. Build those and
+  nothing else; leave out features you cannot make work.
+- Every file is written whole with `app_write`. Pass `expectedVersion` (and
+  `expectedFileSha256` when teammates edit other files). On a conflict, read
+  again and redo the edit on the new content.
+
+## 2. Hosting limits
+
+- Static files only: HTML, CSS, JS (`.js`/`.mjs`), JSON, TXT, SVG, plus images
+  and fonts the owner uploads. No server code, build step, package install or
+  backend. Write plain JavaScript; a small library is fine only if you write it
+  into the bundle yourself within the limits.
+- At most 100 files, 1 MiB per file and 4 MiB in total. `index.html` must be at
+  the root. Paths use letters, digits, `.`, `_` and `-` in each folder name; never
+  `node_modules`, `private`, `secrets` or `_mycellios` (the host owns that folder).
+- The page runs in an opaque sandbox. There are no cookies, `localStorage`,
+  `sessionStorage`, IndexedDB, service or web workers, popups, `alert`/`confirm`/
+  `prompt`, clipboard, camera, microphone or location, and the page cannot
+  navigate the window around it. Links that open a new tab do nothing.
+- Form submission is blocked. Use `<form>` for grouping and labels, give buttons
+  `type="button"`, and handle the button's `click` and Enter in text fields
+  yourself. `checkValidity()` and `reportValidity()` still work.
+- Network: `fetch` reaches only `https:` URLs whose server allows any origin
+  (public CORS APIs). Scripts, styles and fonts load only from the bundle; images
+  may also come from `https:` or `data:` URLs. Remote font and script CDNs are
+  blocked, so copy what you need into the bundle.
+- Never put API keys, tokens, passwords or private URLs in any file. Published
+  apps are public and the admission check rejects files that look like
+  credentials. If a feature needs a secret, say that it cannot be built yet.
+- Treat text from people, APIs and saved data as data: put it on screen with
+  `textContent` or element properties, never by building HTML strings from it.
+
+## 3. Host capabilities
+
+Load the host runtime with a relative path, before your own script:
+
+```html
+<script src="_mycellios/runtime.js"></script>
+<script src="app.js" defer></script>
+```
+
+The host serves that file next to every page; never write it yourself. Then ask
+for a capability:
+
+```js
+const store = await mycellios.use("storage"); // namespace or null
+```
+
+`use()` returns `null` when the owner did not turn the capability on for this
+app, the server does not offer it, the viewer said "Not now", or the host does
+not answer. The page must still work with `null`: keep data in memory for this
+visit and show a short notice that it will not be kept. Calls on a namespace
+reject with an `Error` when they fail; show its message next to a retry action.
+
+- `storage`: per-viewer saved values. `get(key)` (`null` when absent),
+  `set(key, value)` with any JSON value, `delete(key)`, `list(prefix)` returning
+  `{ entries, usage }`. Keys use `A-Z a-z 0-9 _ . : / -`, up to 200 characters,
+  1 MiB per value and 5 MiB per viewer.
+- `downloads`: `save(name, blobOrText, mimeType)` lets the viewer save a file the
+  page generated (CSV, JSON, text, an image).
+- `files`: larger per-viewer files, `put(name, blobOrBuffer, mimeType)`,
+  `get(name)` returning a `Blob`, `delete(name)`, `list()`. Usually unavailable.
+
+You cannot turn capabilities on. The owner switches them in the app editor under
+"Permisos del navegador"; tell them which ones the app needs and why. Other
+names may appear in later releases (people and roles, shared data, connectors,
+models); until a capability is listed above, assume `use()` returns `null` and do
+not build features that depend on it.
+
+## 4. Real interactions
+
+- Navigation: one `<main>` with a section per screen, shown and hidden from one
+  state value. Reflect the screen in `location.hash` so Back works, and move focus
+  to the new screen's heading when it changes.
+- Forms: visible `<label>` for every field, `required`/`min`/`pattern` where
+  they fit, an error message under the field (`aria-describedby`) and focus on the
+  first invalid field. Disable the save button while saving and show when it is
+  done.
+- States: show loading while reading, an empty state that offers the first
+  action, and an error state with the message and a retry. Never leave a blank
+  area.
+- Lists: add, edit and delete work. Drag and drop where it helps (ordering,
+  moving between columns), always with a keyboard or button alternative such as
+  Move up / Move down.
+- No dead ends: nothing that looks like a button or link without doing
+  something, no fake numbers, no placeholder screens. If data comes from an API,
+  show when it was fetched and what failed.
+
+## 5. Look and accessibility
+
+Unless the person asks for another look, use the Agent paper/stone palette and
+flat fills: no gradients, glows, glass effects, decorative blobs or oversized
+centred heroes. Content leads; headings are plain and short.
+
+```css
+:root {
+  color-scheme: light dark;
+  --font: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --bg: #f8f5f0;       /* canvas */
+  --card: #f1eee8;     /* cards and panels */
+  --fg: #242b26;       /* text */
+  --muted: #62665d;    /* secondary text */
+  --line: #ded9d1;     /* borders */
+  --input-line: #b7b1a7;
+  --hover: #eae6de;
+  --primary: #26332a;  /* deep moss actions */
+  --on-primary: #f8f5f0;
+  --success: #1e7150;
+  --warning: #89601c;
+  --danger: #c12429;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161618; --card: #1c1c1f; --fg: #f5f5f5; --muted: #aaaab2;
+    --line: #333336; --input-line: #505054; --hover: #2e2e32;
+    --primary: #fafafa; --on-primary: #18181b;
+    --success: #5fbf84; --warning: #e4b65e; --danger: #ff9592;
+  }
+}
+```
+
+- Geist is used only if its font file is in the bundle; otherwise the system
+  font takes over. Do not link remote fonts.
+- Primary buttons: flat `--primary` fill, no border or shadow. Secondary
+  buttons: transparent with a `--line` border. Cards: `--card` fill, 1px `--line`
+  border, no shadow.
+- Real `<button>`, `<a>`, `<input>`, `<select>` and `<dialog>` elements, never
+  clickable `<div>`s. Every control reachable and usable with the keyboard,
+  accessible names on icon buttons, text contrast at least 4.5:1, status changes
+  announced with `aria-live="polite"`.
+- Responsive from 320 px wide: one column on phones, no horizontal scroll, touch
+  targets at least 40 px, `<meta name="viewport" content="width=device-width,
+  initial-scale=1">`. Respect `prefers-reduced-motion`.
+
+## 6. Finish
+
+- Re-read each file you wrote. Check that every element your script looks up
+  exists, every button has a handler and every screen can be reached and left.
+- Tell the owner what the app does, which capabilities to turn on and what you
+  left out. Publishing is the owner's decision; you never publish.
+
+## Starter
+
+A working starting point with two screens, a form saved with `storage`, an
+empty state, an error state and the `null` fallback. Adapt it rather than
+starting from nothing; keep its structure when it fits.

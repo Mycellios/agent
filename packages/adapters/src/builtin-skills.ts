@@ -1,4 +1,5 @@
-import { buildSkillMd } from "@mycellios/core";
+import { buildSkillMd, parseSkillMd } from "@mycellios/core";
+import hostedWebSkillFiles from "./hosted-web-skill.json" with { type: "json" };
 
 /**
  * Built-in Agent Skills (SKILL.md recipes) available to every user.
@@ -22,6 +23,35 @@ const SKILLS: Array<{ name: string; description: string; body: string }> = [
 4. Synthesize a verdict: ship, ship after fixes, or do not ship. List the confirmed findings ordered by severity, each with its location and failure scenario, then any open questions. If nothing survived verification, say so plainly instead of inventing nitpicks.`,
   },
 ];
+
+/** Name of the built-in skill that app_write points hosted-app Micos to. */
+export const HOSTED_WEB_SKILL_NAME = "Build hosted web";
+
+const STARTER_FENCES: Record<string, string> = { html: "html", css: "css", js: "js" };
+
+/**
+ * skills/build-hosted-web, copied into hosted-web-skill.json by
+ * scripts/build-hosted-web-skill.mjs (server bundles cannot read that folder). The
+ * starter files follow the instructions, since a Mico reaches the skill only through
+ * skill_read.
+ */
+function hostedWebSkill(): { name: string; description: string; body: string } {
+  const parsed = parseSkillMd(hostedWebSkillFiles.skillMd);
+  if ("error" in parsed) throw new Error(`build-hosted-web SKILL.md: ${parsed.error}`);
+  const starter = hostedWebSkillFiles.starter
+    .map(({ path, content }) => {
+      const fence = STARTER_FENCES[path.split(".").at(-1) ?? ""] ?? "";
+      return `### ${path}\n\n\`\`\`${fence}\n${content.trimEnd()}\n\`\`\``;
+    })
+    .join("\n\n");
+  return {
+    name: parsed.name,
+    description: parsed.description,
+    body: `${parsed.body.trimEnd()}\n\n${starter}\n`,
+  };
+}
+
+SKILLS.push(hostedWebSkill());
 
 export const BUILTIN_AGENT_SKILLS: Array<{
   name: string;

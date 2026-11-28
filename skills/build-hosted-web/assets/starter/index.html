@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notes</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="_mycellios/runtime.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>Notes</h1>
+      <nav aria-label="Screens">
+        <a href="#list" data-nav="list">All notes</a>
+        <a href="#new" data-nav="new">New note</a>
+      </nav>
+    </header>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <main>
+      <section id="screen-list" aria-labelledby="list-title">
+        <h2 id="list-title" tabindex="-1">All notes</h2>
+        <p id="list-loading" class="muted">Loading notes…</p>
+        <div id="list-error" class="error" role="alert" hidden>
+          <p id="list-error-text"></p>
+          <button type="button" class="secondary" id="list-retry">Try again</button>
+        </div>
+        <div id="list-empty" class="empty" hidden>
+          <p>No notes yet.</p>
+          <a class="button" href="#new">Write the first note</a>
+        </div>
+        <ul id="list" class="list"></ul>
+      </section>
+      <section id="screen-new" aria-labelledby="new-title" hidden>
+        <h2 id="new-title" tabindex="-1">New note</h2>
+        <form id="note-form" class="card" novalidate>
+          <label for="note-title">Title</label>
+          <input id="note-title" required maxlength="80" aria-describedby="note-title-error" />
+          <p id="note-title-error" class="field-error" hidden>Write a title.</p>
+          <label for="note-body">Note</label>
+          <textarea id="note-body" rows="5" maxlength="2000"></textarea>
+          <div class="actions">
+            <button type="button" id="note-save">Save note</button>
+            <a class="button secondary" href="#list">Cancel</a>
+          </div>
+          <p id="save-status" class="muted" role="status"></p>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>
