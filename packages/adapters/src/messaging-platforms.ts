@@ -7,13 +7,15 @@ import {
 import { createWhatsAppAdapter, splitMessage, WhatsAppApiError } from "@chat-adapter/whatsapp";
 import type { HttpInstance } from "@larksuiteoapi/node-sdk";
 import type { MessagingInboundMessage, MessagingOutboundStatus } from "@mycellios/adapter-kit";
-import { getLogger } from "@mycellios/logging";
 import { productAppUrl } from "@mycellios/contracts";
+import { getLogger } from "@mycellios/logging";
 import type { Adapter } from "chat";
 import { convertEmojiPlaceholders, markdownToPlainText } from "chat";
 import { createSendblueAdapter } from "chat-adapter-sendblue";
 import type { ClientOptions as SendblueClientOptions } from "sendblue";
 import type { MessagingPlatform } from "./chat-sdk-surface.js";
+import { discordOutboundParts } from "./discord/format.js";
+import { DISCORD_PROVIDER } from "./discord/surface.js";
 import { LazyLarkAdapter } from "./lark/lazy-adapter.js";
 import { Domain } from "./lark/thread-id.js";
 import { isVitestRuntime } from "./test-runtime.js";
@@ -351,6 +353,7 @@ const WHATSAPP_REENGAGEMENT_REQUIRED = 131047;
 /** Split before enqueueing so retries only resend the parts that failed. */
 export function splitOutboundBody(provider: string, body: string): string[] {
   if (provider === "whatsapp") return splitMessage(body);
+  if (provider === DISCORD_PROVIDER) return discordOutboundParts(body);
   if (provider !== "telegram" && !provider.startsWith("telegram-")) return [body];
 
   return splitTelegramPart(body);

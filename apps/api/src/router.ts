@@ -132,6 +132,8 @@ export interface RouterDeps {
   dataDir: string;
   /** Present when the external messaging surface is enabled. */
   messagingInstallations?: MessagingInstallations;
+  /** People's own Discord bots; present when DISCORD_INSTALLS_ENABLED is on. */
+  discordInstallations?: MessagingInstallations;
   messaging?: {
     enabled: boolean;
     providers: string[];
@@ -163,6 +165,8 @@ export interface RouterDeps {
     deploymentModelConfigured?: boolean;
     deploymentModelHostCredentials?: boolean;
     webOrigin: string;
+    /** Public API origin; Discord interactions are addressed below it. */
+    apiUrl?: string;
     privacyPolicyUrl?: string;
     screenProxySecret: string;
     sandboxProvider: string;

@@ -1026,6 +1026,8 @@ export interface MessagingInboundMessage {
   installationId?: string;
   installationSpaceId?: string;
   installationBotId?: string;
+  /** The installation answers only as installationBotId (a person's own Discord bot). */
+  installationBotOnly?: boolean;
   /** Stable conversation key within the workspace (channel id, DM key, …). */
   conversationKey?: string;
   /** How this message should engage the team-chat bot. */

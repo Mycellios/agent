@@ -37,6 +37,7 @@ vi.mock("../lib/rpc", () => ({
 }));
 vi.mock("./ExternalConversationSettings", () => ({ ExternalConversationSettings: () => null }));
 vi.mock("./settings/WhatsAppLinkSettings", () => ({ WhatsAppLinkSettings: () => null }));
+vi.mock("./settings/DiscordBotSettings", () => ({ DiscordBotSettings: () => null }));
 vi.mock("@lingui/react/macro", () => {
   const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
     parts.reduce(

@@ -61,9 +61,29 @@ export class InstalledMessagingSurface implements MessagingSurface {
   }
 
   handleWebhook(provider: string, request: Request): Promise<Response> | null {
+    const addressed = this.provider.installationWebhooks;
+    if (addressed && provider.startsWith(`${this.provider.provider}~`))
+      return this.addressedWebhook(provider.slice(this.provider.provider.length + 1), request);
     if (provider !== this.provider.provider)
       return this.fallback?.handleWebhook(provider, request) ?? null;
+    // Addressed providers only accept webhooks that name their installation.
+    if (addressed) return Promise.resolve(addressed.reject());
     return this.webhook(request);
+  }
+
+  /** The URL names the installation; its own credential verifies the request. */
+  private async addressedWebhook(id: string, request: Request): Promise<Response> {
+    const reject = this.provider.installationWebhooks!.reject;
+    if (!/^[a-f0-9]{32}$/.test(id)) return reject();
+    const installation = await this.store.getById(id);
+    if (!installation || installation.provider !== this.provider.provider) {
+      if (!installation) await this.evict(id);
+      return reject();
+    }
+    return this.withSurface(
+      installation,
+      async (surface) => (await surface.handleWebhook(this.provider.provider, request)) ?? reject(),
+    );
   }
 
   private async webhook(request: Request): Promise<Response> {
@@ -145,7 +165,7 @@ export class InstalledMessagingSurface implements MessagingSurface {
           { ...options, before: unScopeHandle(scoped.installation, options.before) },
           context,
         )) ?? []
-      ).map((event) => scopeMessage(scoped.installation, event)),
+      ).map((event) => scopeMessage(scoped.installation, event, this.provider.dedicatedBot)),
     );
   }
 
@@ -192,7 +212,8 @@ export class InstalledMessagingSurface implements MessagingSurface {
     if (!entry) {
       const surface = this.provider.surface(installation.credential);
       surface.onInbound(async (event) => {
-        if (event.type === "message") await this.sink?.(scopeMessage(installation, event));
+        if (event.type === "message")
+          await this.sink?.(scopeMessage(installation, event, this.provider.dedicatedBot));
       });
       entry = { workspaceId: installation.workspaceId, digest, surface, users: 0, retired: false };
       if (this.surfaces.size >= MAX_CACHED_SURFACES) {
@@ -242,6 +263,7 @@ function unScopeHandle(installation: MessagingInstallation, handle: string): str
 function scopeMessage(
   installation: MessagingInstallation,
   event: MessagingInboundMessage,
+  dedicatedBot = false,
 ): MessagingInboundMessage {
   if (event.workspaceId && event.workspaceId !== installation.workspaceId)
     throw new Error("Messaging workspace mismatch");
@@ -253,6 +275,7 @@ function scopeMessage(
     conversationKey: `${installation.id}:${event.conversationKey ?? event.threadId}`,
     installationSpaceId: installation.spaceId,
     installationBotId: installation.botId,
+    ...(dedicatedBot ? { installationBotOnly: true } : {}),
     handle: `${installation.workspaceId}:${event.handle}`,
     from: `${installation.workspaceId}:${event.from}`,
     participants: event.participants.map((id) => `${installation.workspaceId}:${id}`),

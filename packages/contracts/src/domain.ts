@@ -1323,6 +1323,25 @@ export const MessagingInstallationsStatusSchema = z.object({
 });
 export type MessagingInstallationsStatus = z.infer<typeof MessagingInstallationsStatusSchema>;
 
+/** A person's own Discord bot; the token never leaves the server. */
+export const DiscordBotConnectionSchema = z.object({
+  id: Id,
+  applicationId: z.string(),
+  /** The Discord application's name. */
+  name: z.string(),
+  botId: Id,
+  /** Paste into the application's Interactions Endpoint URL. */
+  interactionsUrl: z.string(),
+  /** Adds the bot to a server the person is in, which opens its DMs. */
+  inviteUrl: z.string(),
+});
+export type DiscordBotConnection = z.infer<typeof DiscordBotConnectionSchema>;
+export const DiscordBotsStatusSchema = z.object({
+  available: z.boolean(),
+  bots: z.array(DiscordBotConnectionSchema),
+});
+export type DiscordBotsStatus = z.infer<typeof DiscordBotsStatusSchema>;
+
 export const MessagingStatusSchema = z.object({
   enabled: z.boolean(),
   /** Messaging platforms mounted on this deployment (sendblue, slack, …). */

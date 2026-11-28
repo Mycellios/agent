@@ -233,13 +233,16 @@ export async function redeemMessagingLinkCode(
     dmThreadId: string | null;
     spaceId?: string;
     installationId?: string;
+    /** An installation that answers as one Mico only accepts codes issued for it. */
+    botId?: string;
   },
 ): Promise<RedeemedMessagingLink | null> {
   const row = await prisma.messagingLinkCode.findUnique({ where: { code: request.code } });
   if (
     !row ||
     row.expiresAt.getTime() < Date.now() ||
-    (request.spaceId && row.spaceId !== request.spaceId)
+    (request.spaceId && row.spaceId !== request.spaceId) ||
+    (request.botId && row.botId !== request.botId)
   )
     return null;
   try {

@@ -106,6 +106,12 @@ async function handleDirectEvent(
   const existing = await deps.prisma.messagingIdentity.findUnique({ where });
   if (existing && event.installationSpaceId && existing.spaceId !== event.installationSpaceId)
     return;
+  // A person's own bot (Discord) answers only as the Mico it was connected to.
+  // Only a code issued for that Mico can re-point the address.
+  if (existing && event.installationBotOnly && existing.botId !== event.installationBotId) {
+    await tryRedeemLinkCode(deps, event);
+    return;
+  }
   if (existing) {
     // Any reply — even a content-free reaction — ends the consecutive-
     // outbound streak, but only real text wakes the bot. The conversation
@@ -414,6 +420,9 @@ async function tryRedeemLinkCode(
     dmThreadId: event.threadId,
     spaceId: event.installationSpaceId,
     installationId: event.installationId,
+    ...(event.installationBotOnly && event.installationBotId
+      ? { botId: event.installationBotId }
+      : {}),
   });
   if (!redeemed) return false;
   const bot = await deps.prisma.bot.findUnique({

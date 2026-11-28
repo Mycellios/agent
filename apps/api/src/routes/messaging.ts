@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { messagingDeliverJob } from "@mycellios/adapter-kit";
+import { DiscordCredentialError, discordInteractionsUrl, discordInviteUrl } from "@mycellios/adapters";
 import { displayName } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import {
@@ -33,6 +34,46 @@ export function messagingRoutes(ctx: RouterContext) {
         remove: authed.messaging.installations.remove.handler(async ({ context, input }) => {
           if (!deps.messagingInstallations) throw new ORPCError("BAD_REQUEST");
           await deps.messagingInstallations.remove(context.actor, input.id);
+          return { ok: true as const };
+        }),
+      },
+      discord: {
+        list: authed.messaging.discord.list.handler(async ({ context }) => {
+          const store = deps.discordInstallations;
+          const apiUrl = deps.env.apiUrl;
+          if (!store || !apiUrl) return { available: false, bots: [] };
+          const installations = await store.list(context.actor);
+          return {
+            available: true,
+            bots: installations.map((installation) => discordBotDto(apiUrl, installation)),
+          };
+        }),
+        connect: authed.messaging.discord.connect.handler(async ({ context, input }) => {
+          const store = deps.discordInstallations;
+          const apiUrl = deps.env.apiUrl;
+          if (!store || !apiUrl) throw new ORPCError("BAD_REQUEST");
+          try {
+            const installation = await store.connect(context.actor, input.botId, {
+              workspaceId: input.applicationId,
+              token: input.botToken,
+            });
+            return discordBotDto(apiUrl, installation);
+          } catch (error) {
+            // Only the owner-correctable reasons are shown; nothing about the token itself.
+            if (error instanceof DiscordCredentialError)
+              throw new ORPCError("BAD_REQUEST", { message: error.message });
+            if (error instanceof Error && error.message === "Bot not found")
+              throw new ORPCError("NOT_FOUND");
+            if (error instanceof Error && error.message === "Workspace is already connected")
+              throw new ORPCError("BAD_REQUEST", {
+                message: "This Discord bot is already connected to another Mico.",
+              });
+            throw error;
+          }
+        }),
+        remove: authed.messaging.discord.remove.handler(async ({ context, input }) => {
+          if (!deps.discordInstallations) throw new ORPCError("BAD_REQUEST");
+          await deps.discordInstallations.remove(context.actor, input.id);
           return { ok: true as const };
         }),
       },
@@ -95,6 +136,12 @@ export function messagingRoutes(ctx: RouterContext) {
             }),
           );
           if (!identity) throw new ORPCError("NOT_FOUND");
+          // A person's own Discord bot answers only as the Mico it was connected to.
+          if (identity.installationId && identity.provider === "discord") {
+            throw new ORPCError("BAD_REQUEST", {
+              message: "Disconnect this Discord bot and connect it again to change which Mico answers.",
+            });
+          }
           // A workspace install delivers DMs only into its own space, so moving
           // the link elsewhere would silently drop them.
           if (identity.installationId && identity.spaceId !== context.actor.spaceId) {
@@ -330,6 +377,21 @@ export function messagingRoutes(ctx: RouterContext) {
         }),
       },
     },
+  };
+}
+
+/** What the owner needs to finish setup in Discord; the token is never part of it. */
+function discordBotDto(
+  apiUrl: string,
+  installation: { id: string; workspaceId: string; workspaceName: string; botId: string },
+) {
+  return {
+    id: installation.id,
+    applicationId: installation.workspaceId,
+    name: installation.workspaceName,
+    botId: installation.botId,
+    interactionsUrl: discordInteractionsUrl(apiUrl, installation.id),
+    inviteUrl: discordInviteUrl(installation.workspaceId),
   };
 }
 

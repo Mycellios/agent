@@ -82,6 +82,11 @@ export * from "./http-decisions.js";
 export * from "./infisical-secret-store.js";
 export * from "./installed-connectors.js";
 export * from "./installed-messaging-surface.js";
+export {
+  DiscordCredentialError,
+  discordInteractionsUrl,
+  discordInviteUrl,
+} from "./discord/install-provider.js";
 export * from "./integration-provider-settings.js";
 export * from "./jev-auto-review.js";
 export * from "./job-reconciler.js";

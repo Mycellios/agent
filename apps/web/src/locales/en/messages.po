@@ -16402,6 +16402,98 @@ msgstr "Want your Mico to do this by itself? With a free account it builds and p
 msgid "Get it running · Create free account"
 msgstr "Get it running · Create free account"
 
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Enter the application ID from the Discord Developer Portal."
+msgstr "Enter the application ID from the Discord Developer Portal."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Enter the bot token from the Discord Developer Portal."
+msgstr "Enter the bot token from the Discord Developer Portal."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord did not accept this bot token."
+msgstr "Discord did not accept this bot token."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "This bot token belongs to another application."
+msgstr "This bot token belongs to another application."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord refused the /ask command for this bot."
+msgstr "Discord refused the /ask command for this bot."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "This Discord bot is already connected to another Mico."
+msgstr "This Discord bot is already connected to another Mico."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "This Mico is already linked to a chat app. Unlink it first."
+msgstr "This Mico is already linked to a chat app. Unlink it first."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Couldn't update Discord settings"
+msgstr "Couldn't update Discord settings"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Couldn't load Discord settings"
+msgstr "Couldn't load Discord settings"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord (your own bot)"
+msgstr "Discord (your own bot)"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Finish setup in Discord"
+msgstr "Finish setup in Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "In the Discord Developer Portal, paste this address into Interactions Endpoint URL:"
+msgstr "In the Discord Developer Portal, paste this address into Interactions Endpoint URL:"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Add the bot to a server you are in, so you can open a direct message with it:"
+msgstr "Add the bot to a server you are in, so you can open a direct message with it:"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Add to a server"
+msgstr "Add to a server"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Choose Link DMs here, then send /ask with the code in a direct message to the bot."
+msgstr "Choose Link DMs here, then send /ask with the code in a direct message to the bot."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Send <0>/ask {code}</0> to <1>{name}</1> in Discord within 10 minutes."
+msgstr "Send <0>/ask {code}</0> to <1>{name}</1> in Discord within 10 minutes."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Mico that answers on Discord"
+msgstr "Mico that answers on Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord application ID"
+msgstr "Discord application ID"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Application ID"
+msgstr "Application ID"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord bot token"
+msgstr "Discord bot token"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Bot token"
+msgstr "Bot token"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Connect Discord bot"
+msgstr "Connect Discord bot"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "The token is saved encrypted and never shown again. Your Mico answers /ask in the bot's direct messages, with the same rules as your other chat apps."
+msgstr "The token is saved encrypted and never shown again. Your Mico answers /ask in the bot's direct messages, with the same rules as your other chat apps."
+
 #: src/pages/SpaceMembersPanel.tsx
 msgid "Exported the Space"
 msgstr "Exported the Space"

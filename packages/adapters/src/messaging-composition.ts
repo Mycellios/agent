@@ -1,6 +1,8 @@
 import type { JobPublisher, MessagingSurface, SecretStore } from "@mycellios/adapter-kit";
 import { productAppUrl } from "@mycellios/contracts";
 import type { PrismaClient } from "@mycellios/db";
+import { getLogger } from "@mycellios/logging";
+import { DiscordInstallProvider } from "./discord/install-provider.js";
 import { InstalledMessagingSurface } from "./installed-messaging-surface.js";
 import { MessagingInstallations } from "./messaging-installations.js";
 import { SlackInstallProvider } from "./slack-install-provider.js";
@@ -13,10 +15,17 @@ export function installedMessaging(
     slackClientSecret?: string;
     slackSigningSecret?: string;
     apiUrl?: string;
+    /** Operator opt-in for people's own Discord bots (DISCORD_INSTALLS_ENABLED=true). */
+    discordInstallsEnabled?: boolean;
   },
   fallback?: MessagingSurface,
   cleanupJobs?: Pick<JobPublisher, "enqueue">,
-): { messaging: MessagingSurface | undefined; installations: MessagingInstallations | undefined } {
+  options: { discordFetch?: typeof fetch } = {},
+): {
+  messaging: MessagingSurface | undefined;
+  installations: MessagingInstallations | undefined;
+  discordInstallations: MessagingInstallations | undefined;
+} {
   if (
     (config.slackClientId || config.slackClientSecret) &&
     (!config.slackClientId ||
@@ -27,22 +36,45 @@ export function installedMessaging(
     throw new Error(
       "Slack workspace installs require client ID, client secret, signing secret and API_URL",
     );
+  let messaging = fallback;
+  let installations: MessagingInstallations | undefined;
   if (
-    !config.slackClientId ||
-    !config.slackClientSecret ||
-    !config.slackSigningSecret ||
-    !config.apiUrl
-  )
-    return { messaging: fallback, installations: undefined };
-  const provider = new SlackInstallProvider({
-    clientId: config.slackClientId,
-    clientSecret: config.slackClientSecret,
-    signingSecret: config.slackSigningSecret,
-    redirectUri: productAppUrl(config.apiUrl, "/api/v1/messaging/install/slack/callback"),
-  });
-  const installations = new MessagingInstallations(prisma, secrets, provider, cleanupJobs);
+    config.slackClientId &&
+    config.slackClientSecret &&
+    config.slackSigningSecret &&
+    config.apiUrl
+  ) {
+    const provider = new SlackInstallProvider({
+      clientId: config.slackClientId,
+      clientSecret: config.slackClientSecret,
+      signingSecret: config.slackSigningSecret,
+      redirectUri: productAppUrl(config.apiUrl, "/api/v1/messaging/install/slack/callback"),
+    });
+    installations = new MessagingInstallations(prisma, secrets, provider, cleanupJobs);
+    messaging = new InstalledMessagingSurface(installations, provider, messaging);
+  }
+  let discordInstallations: MessagingInstallations | undefined;
+  // Discord posts interactions to a public HTTPS endpoint the owner registers;
+  // without one the option stays unavailable instead of half-working.
+  if (config.discordInstallsEnabled && !config.apiUrl?.startsWith("https://"))
+    getLogger().warn("Discord bot connections need an HTTPS API_URL; leaving them off");
+  else if (config.discordInstallsEnabled) {
+    const provider = new DiscordInstallProvider(options.discordFetch);
+    discordInstallations = new MessagingInstallations(prisma, secrets, provider, cleanupJobs);
+    messaging = new InstalledMessagingSurface(discordInstallations, provider, messaging);
+  }
+  return { messaging, installations, discordInstallations };
+}
+
+/** One remover for every installation store, so deleting a Mico disconnects all its apps. */
+export function messagingInstallationRemoval(
+  ...stores: Array<Pick<MessagingInstallations, "removeForBot"> | undefined>
+): Pick<MessagingInstallations, "removeForBot"> | undefined {
+  const present = stores.filter((store) => store !== undefined);
+  if (present.length === 0) return undefined;
   return {
-    messaging: new InstalledMessagingSurface(installations, provider, fallback),
-    installations,
+    removeForBot: async (bot) => {
+      for (const store of present) await store.removeForBot(bot);
+    },
   };
 }

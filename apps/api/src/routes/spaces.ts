@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { messagingInstallationRemoval } from "@mycellios/adapters";
 import type { Actor, SharedSpace, SpaceNavigation } from "@mycellios/contracts";
 import { spaceRoleOf } from "@mycellios/contracts";
 import type { createGroupRepos, createRepos, PrismaClient } from "@mycellios/db";
@@ -133,7 +134,13 @@ export function spacesRoutes(ctx: RouterContext) {
         asMemberOf(deps.prisma, context.actor, input.spaceId, async () => {
           try {
             const { activeSpaceId } = await deleteSpaceWithContent(
-              deps,
+              {
+                ...deps,
+                messagingInstallations: messagingInstallationRemoval(
+                  deps.messagingInstallations,
+                  deps.discordInstallations,
+                ),
+              },
               context.actor,
               input.spaceId,
               context.signal,

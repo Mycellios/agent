@@ -30,6 +30,23 @@ function post(body: string) {
 
 const payload = JSON.stringify({ content: "hi", is_outbound: false });
 
+describe("installation-addressed messaging webhooks", () => {
+  it("passes the installation from the path to the surface", async () => {
+    const handleWebhook = vi.fn((provider: string) =>
+      provider === "discord~abc" ? Promise.resolve(Response.json({ type: 1 })) : null,
+    );
+    const app = new Hono();
+    mountMessagingWebhookRoutes(app, {
+      messaging: { handleWebhook } as unknown as MessagingSurface,
+    });
+    const res = await app.request(`${MESSAGING_WEBHOOK_BASE_PATH}/discord/abc`, post("{}"));
+    expect(res.status).toBe(200);
+    expect(handleWebhook).toHaveBeenCalledWith("discord~abc", expect.any(Request));
+    const unknown = await app.request(`${MESSAGING_WEBHOOK_BASE_PATH}/other/abc`, post("{}"));
+    expect(unknown.status).toBe(404);
+  });
+});
+
 describe("messaging webhook HTTP routes", () => {
   it("forwards the raw request to the surface under the :provider param", async () => {
     const { app, handleWebhook } = mount();

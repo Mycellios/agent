@@ -65,6 +65,7 @@ import {
   InstalledConnectorProvider,
   IntegrationProviderSettings,
   installedMessaging,
+  messagingInstallationRemoval,
   isComposioEnabled,
   isMessagingSurfaceEnabled,
   isPipedreamEnabled,
@@ -451,9 +452,17 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     })
       ? new ChatSdkMessagingSurface(messagingPlatforms)
       : undefined);
-  const { messaging, installations: messagingInstallations } = messagingOverride
-    ? { messaging: messagingOverride, installations: undefined }
+  const {
+    messaging,
+    installations: messagingInstallations,
+    discordInstallations,
+  } = messagingOverride
+    ? { messaging: messagingOverride, installations: undefined, discordInstallations: undefined }
     : installedMessaging(prisma, secrets, env, legacyMessaging, jobs);
+  const installationRemoval = messagingInstallationRemoval(
+    messagingInstallations,
+    discordInstallations,
+  );
   const configuredEmail = emailOverride ?? configuredEmailProvider(env);
   const localEmailEmulator =
     !configuredEmail && env.emailEmulator
@@ -568,7 +577,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           jobs,
           artifacts,
           dataDir: env.dataDir,
-          messagingInstallations,
+          messagingInstallations: installationRemoval,
         },
         userId,
       );
@@ -755,6 +764,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     billing,
     email,
     messagingInstallations,
+    discordInstallations,
     messaging: {
       enabled: Boolean(messaging),
       providers: messaging?.platforms().map((platform) => platform.provider) ?? [],
@@ -766,6 +776,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       openSignup: env.messagingOpenSignup,
     },
     env: {
+      apiUrl: env.apiUrl,
       mycelliosSso: env.mycelliosSso,
       mycelliosIdentityIssuer: env.mycelliosSso ? env.oidc?.issuer : undefined,
       defaultModelMaxTokens: env.defaultModelMaxTokens,

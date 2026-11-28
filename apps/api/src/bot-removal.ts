@@ -1,4 +1,4 @@
-import { destroyBot } from "@mycellios/adapters";
+import { destroyBot, messagingInstallationRemoval } from "@mycellios/adapters";
 import type { Actor } from "@mycellios/contracts";
 import type { createRepos } from "@mycellios/db";
 import type { RouterDeps } from "./router.js";
@@ -18,7 +18,10 @@ export function createBotRemoval(deps: RouterDeps, repos: ReturnType<typeof crea
         jobs: deps.jobs,
         artifacts: deps.artifacts,
         dataDir: deps.dataDir,
-        messagingInstallations: deps.messagingInstallations,
+        messagingInstallations: messagingInstallationRemoval(
+          deps.messagingInstallations,
+          deps.discordInstallations,
+        ),
       },
       bot,
       {

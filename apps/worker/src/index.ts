@@ -268,6 +268,7 @@ async function main() {
       slackClientSecret: process.env.SLACK_CLIENT_SECRET,
       slackSigningSecret: process.env.SLACK_SIGNING_SECRET,
       apiUrl: process.env.API_URL,
+      discordInstallsEnabled: process.env.DISCORD_INSTALLS_ENABLED?.trim() === "true",
     },
     legacyMessaging,
     jobs,

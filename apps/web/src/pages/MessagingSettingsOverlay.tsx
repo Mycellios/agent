@@ -23,6 +23,7 @@ import { providerLabel } from "../lib/messaging";
 import { fetchFresh, useSpaceQueries, writeSaved } from "../lib/query";
 import { rpc } from "../lib/rpc";
 import { ExternalConversationSettings } from "./ExternalConversationSettings";
+import { DiscordBotSettings } from "./settings/DiscordBotSettings";
 import { WhatsAppLinkSettings } from "./settings/WhatsAppLinkSettings";
 
 const LINK_POLL_MS = 3_000;
@@ -181,7 +182,9 @@ export function MessagingSettingsOverlay({ onClose }: { onClose: () => void }) {
 
   const connectOptions = messagingConnectOptions(
     (status?.providers ?? []).filter(
-      (provider) => provider !== "slack" || installationsQuery.isSuccess,
+      // A Discord bot is connected (and linked) in its own section below.
+      (provider) =>
+        provider !== "discord" && (provider !== "slack" || installationsQuery.isSuccess),
     ),
     installationsQuery.isSuccess && installationStatus.available,
   );
@@ -435,6 +438,8 @@ export function MessagingSettingsOverlay({ onClose }: { onClose: () => void }) {
         </section>
 
         <WhatsAppLinkSettings bots={bots} />
+
+        <DiscordBotSettings bots={bots} />
 
         {hasConversations ? (
           <section className="mt-8">

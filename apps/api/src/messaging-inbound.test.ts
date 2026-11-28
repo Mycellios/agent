@@ -1707,6 +1707,55 @@ describe("createMessagingInboundHandler linking", () => {
     expect(deps.sendUserMessage).not.toHaveBeenCalled();
   });
 
+  it("lets a person's own bot link only to the Mico it was connected to", async () => {
+    const ownBot = {
+      ...dmEvent,
+      provider: "discord",
+      installationId: "inst-1",
+      installationSpaceId: "ws-web",
+      installationBotId: "bot-discord",
+      installationBotOnly: true,
+    };
+    const otherMico = createDeps({ identity: null, linkCode: { ...liveCode } });
+    (otherMico as unknown as { openSignup: boolean }).openSignup = false;
+    await createMessagingInboundHandler(otherMico)({ ...ownBot, content: "ABCD-2345" });
+    expect(otherMico.createdIdentities).toHaveLength(0);
+    expect(otherMico.outboundRows).toHaveLength(0);
+
+    const sameMico = createDeps({
+      identity: null,
+      linkCode: { ...liveCode, botId: "bot-discord" },
+    });
+    (sameMico as unknown as { openSignup: boolean }).openSignup = false;
+    await createMessagingInboundHandler(sameMico)({ ...ownBot, content: "ABCD-2345" });
+    expect(sameMico.createdIdentities).toEqual([
+      expect.objectContaining({ provider: "discord", botId: "bot-discord" }),
+    ]);
+  });
+
+  it("ignores a person's own bot when its address was moved to another Mico", async () => {
+    const deps = createDeps({
+      identity: {
+        id: "mi-1",
+        provider: "discord",
+        address: "+15551111111",
+        dmThreadId: null,
+        userId: "user-1",
+        spaceId: "ws-1",
+        botId: "bot-moved",
+      },
+    });
+    await createMessagingInboundHandler(deps)({
+      ...dmEvent,
+      provider: "discord",
+      installationId: "inst-1",
+      installationSpaceId: "ws-1",
+      installationBotId: "bot-discord",
+      installationBotOnly: true,
+    });
+    expect(deps.sendUserMessage).not.toHaveBeenCalled();
+  });
+
   it("still auto-provisions unknown senders when open signup is on", async () => {
     const deps = createDeps({ identity: null });
     const handle = createMessagingInboundHandler(deps);

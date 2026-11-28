@@ -136,6 +136,8 @@ export interface AppEnv {
   emailEmulator: boolean;
   slackClientId?: string;
   slackClientSecret?: string;
+  /** People connect their own Discord bots (specs/agent-discord-channel/spec.md). */
+  discordInstallsEnabled?: boolean;
   slackBotToken: string | undefined;
   slackSigningSecret: string | undefined;
   whatsappAccessToken: string | undefined;
@@ -335,6 +337,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     emailEmulator: source.EMAIL_EMULATOR === "true" && source.NODE_ENV !== "production",
     slackClientId: optional(source.SLACK_CLIENT_ID),
     slackClientSecret: optional(source.SLACK_CLIENT_SECRET),
+    discordInstallsEnabled: source.DISCORD_INSTALLS_ENABLED?.trim() === "true",
     slackBotToken: optional(source.SLACK_BOT_TOKEN),
     slackSigningSecret: optional(source.SLACK_SIGNING_SECRET),
     whatsappAccessToken: optional(source.WHATSAPP_ACCESS_TOKEN),

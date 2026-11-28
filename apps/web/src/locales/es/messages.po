@@ -16818,6 +16818,98 @@ msgstr "¿Quieres que tu Mico lo haga solo? Con una cuenta gratis lo construye y
 msgid "Get it running · Create free account"
 msgstr "Ponlo en marcha · Crear cuenta gratis"
 
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Enter the application ID from the Discord Developer Portal."
+msgstr "Introduce el ID de aplicación del Discord Developer Portal."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Enter the bot token from the Discord Developer Portal."
+msgstr "Introduce el token del bot del Discord Developer Portal."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord did not accept this bot token."
+msgstr "Discord no ha aceptado este token de bot."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "This bot token belongs to another application."
+msgstr "Este token de bot pertenece a otra aplicación."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord refused the /ask command for this bot."
+msgstr "Discord ha rechazado el comando /ask para este bot."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "This Discord bot is already connected to another Mico."
+msgstr "Este bot de Discord ya está conectado a otro Mico."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "This Mico is already linked to a chat app. Unlink it first."
+msgstr "Este Mico ya está vinculado a una aplicación de chat. Desvincúlalo primero."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Couldn't update Discord settings"
+msgstr "No se han podido actualizar los ajustes de Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Couldn't load Discord settings"
+msgstr "No se han podido cargar los ajustes de Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord (your own bot)"
+msgstr "Discord (tu propio bot)"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Finish setup in Discord"
+msgstr "Termina la configuración en Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "In the Discord Developer Portal, paste this address into Interactions Endpoint URL:"
+msgstr "En el Discord Developer Portal, pega esta dirección en Interactions Endpoint URL:"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Add the bot to a server you are in, so you can open a direct message with it:"
+msgstr "Añade el bot a un servidor en el que estés para poder abrirle un mensaje directo:"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Add to a server"
+msgstr "Añadir a un servidor"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Choose Link DMs here, then send /ask with the code in a direct message to the bot."
+msgstr "Elige aquí Vincular mensajes privados y después envía /ask con el código en un mensaje directo al bot."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Send <0>/ask {code}</0> to <1>{name}</1> in Discord within 10 minutes."
+msgstr "Envía <0>/ask {code}</0> a <1>{name}</1> en Discord en menos de 10 minutos."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Mico that answers on Discord"
+msgstr "Mico que responde en Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord application ID"
+msgstr "ID de aplicación de Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Application ID"
+msgstr "ID de aplicación"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Discord bot token"
+msgstr "Token del bot de Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Bot token"
+msgstr "Token del bot"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "Connect Discord bot"
+msgstr "Conectar bot de Discord"
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "The token is saved encrypted and never shown again. Your Mico answers /ask in the bot's direct messages, with the same rules as your other chat apps."
+msgstr "El token se guarda cifrado y no se vuelve a mostrar. Tu Mico responde a /ask en los mensajes directos del bot, con las mismas reglas que en tus otras aplicaciones de chat."
+
 #: src/pages/SpaceMembersPanel.tsx
 msgid "Exported the Space"
 msgstr "Exportó el Espacio"

@@ -116,6 +116,8 @@ import {
   CreateRoutineInput,
   CreateScratchpadItemInput,
   DeploymentSettingsSchema,
+  DiscordBotConnectionSchema,
+  DiscordBotsStatusSchema,
   ExportManifestSchema,
   ExternalConversationPolicySchema,
   GroupDetailSchema,
@@ -1641,6 +1643,20 @@ export const appContract = {
     installations: {
       list: oc.output(MessagingInstallationsStatusSchema),
       start: oc.input(z.object({ botId: Id })).output(z.object({ url: z.string() })),
+      remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+    },
+    /** People's own Discord bots (specs/agent-discord-channel/spec.md). */
+    discord: {
+      list: oc.output(DiscordBotsStatusSchema),
+      connect: oc
+        .input(
+          z.object({
+            botId: Id,
+            applicationId: z.string().regex(/^d{17,20}$/),
+            botToken: z.string().min(1).max(200),
+          }),
+        )
+        .output(DiscordBotConnectionSchema),
       remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
     },
     status: oc.output(MessagingStatusSchema),

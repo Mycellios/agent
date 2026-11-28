@@ -3,6 +3,7 @@ import type {
   JobPublisher,
   MessagingInstallation,
   MessagingInstallationStore,
+  MessagingInstallGrant,
   MessagingInstallProvider,
   SecretStore,
 } from "@mycellios/adapter-kit";
@@ -22,6 +23,8 @@ export class MessagingInstallations implements MessagingInstallationStore {
   ) {}
 
   async start(actor: Actor, botId: string): Promise<string> {
+    const authorizeUrl = this.provider.authorizeUrl;
+    if (!authorizeUrl) throw new Error("This messaging app connects with a token");
     const bot = await this.prisma.bot.findFirst({
       where: { id: botId, spaceId: actor.spaceId, userId: actor.userId, archivedAt: null },
       select: { id: true },
@@ -41,7 +44,38 @@ export class MessagingInstallations implements MessagingInstallationStore {
         expiresAt: new Date(Date.now() + 10 * 60_000),
       },
     });
-    return this.provider.authorizeUrl(state);
+    return authorizeUrl.call(this.provider, state);
+  }
+
+  /**
+   * Pasted-credential install (a Discord bot): the vendor confirms the token
+   * before anything is sealed, and the installation answers as `botId`.
+   */
+  async connect(
+    actor: Actor,
+    botId: string,
+    input: { workspaceId: string; token: string },
+  ): Promise<MessagingInstallationSummary & { workspaceId: string }> {
+    const verifyCredential = this.provider.verifyCredential;
+    if (!verifyCredential) throw new Error("This messaging app connects through its own sign-in");
+    const owner = { spaceId: actor.spaceId, userId: actor.userId, botId };
+    const bot = await this.prisma.bot.findFirst({
+      where: { id: botId, spaceId: actor.spaceId, userId: actor.userId, archivedAt: null },
+      select: { id: true },
+    });
+    if (!bot) throw new Error("Bot not found");
+    const external = await verifyCredential.call(this.provider, input);
+    if (external.workspaceId !== input.workspaceId) throw new Error("Credential does not match");
+    const id = await runAsSystem("connect messaging app credential", () =>
+      this.persist(owner, external),
+    );
+    return {
+      id,
+      provider: this.provider.provider,
+      workspaceId: external.workspaceId,
+      workspaceName: external.workspaceName,
+      botId,
+    };
   }
 
   async complete(state: string, code: string): Promise<void> {
@@ -74,84 +108,95 @@ export class MessagingInstallations implements MessagingInstallationStore {
         where: { spaceId: session.spaceId, userId: session.userId },
       });
       if (!bot || !member) throw new Error("Installation owner is no longer available");
-      const external = await this.provider.exchange(code);
-      const where = {
-        provider_workspaceId: { provider: session.provider, workspaceId: external.workspaceId },
-      };
-      const existing = await this.prisma.messagingInstallation.findUnique({ where });
-      if (
-        existing &&
-        (existing.spaceId !== session.spaceId ||
-          existing.userId !== session.userId ||
-          existing.botId !== session.botId)
-      ) {
-        throw new Error("Workspace is already connected");
-      }
-      const id = existing?.id ?? randomBytes(16).toString("hex");
-      const previousCiphertext = existing?.ciphertext;
-      const sealed = await this.secrets.put(
-        external.credential,
-        {
-          operationId: id,
-          traceId: id,
-          spaceId: session.spaceId,
-          userId: session.userId,
-          signal: AbortSignal.timeout(10_000),
-        },
-        { recordId: id },
-      );
-      try {
-        if (existing) {
-          // Compare owner and previous ciphertext: disconnect/reinstall must not be undone.
-          const updated = await this.prisma.messagingInstallation.updateMany({
-            where: {
-              id,
-              spaceId: session.spaceId,
-              userId: session.userId,
-              botId: session.botId,
-              ciphertext: previousCiphertext,
-            },
-            data: { ciphertext: sealed.ciphertext, workspaceName: external.workspaceName },
-          });
-          if (updated.count !== 1) throw new Error("Workspace connection changed; try again");
-        } else {
-          // The unique workspace key prevents concurrent installs claiming two tenants.
-          await this.prisma.messagingInstallation.create({
-            data: {
-              id,
-              provider: session.provider,
-              workspaceId: external.workspaceId,
-              workspaceName: external.workspaceName,
-              spaceId: session.spaceId,
-              userId: session.userId,
-              botId: session.botId,
-              ciphertext: sealed.ciphertext,
-            },
-          });
-        }
-      } catch (error) {
-        // A transport error may happen after a committed write; never remove a referenced secret.
-        try {
-          const current = await this.prisma.messagingInstallation.findUnique({
-            where: { id },
-            select: { ciphertext: true },
-          });
-          if (current?.ciphertext !== sealed.ciphertext)
-            await this.cleanupCredential(sealed.ciphertext, id);
-        } catch {
-          getLogger().warn("unused messaging credential cleanup failed");
-        }
-        throw error;
-      }
-      if (previousCiphertext && previousCiphertext !== sealed.ciphertext)
-        await this.cleanupCredential(previousCiphertext, id);
+      const exchange = this.provider.exchange;
+      if (!exchange) throw new Error("Invalid authorization");
+      const external = await exchange.call(this.provider, code);
+      await this.persist(session, external);
     });
   }
 
-  async list(actor: Actor): Promise<MessagingInstallationSummary[]> {
+  /** Seal and store a verified grant for its owner; the caller runs as system. */
+  private async persist(
+    session: { spaceId: string; userId: string; botId: string },
+    external: MessagingInstallGrant,
+  ): Promise<string> {
+    const where = {
+      provider_workspaceId: { provider: this.provider.provider, workspaceId: external.workspaceId },
+    };
+    const existing = await this.prisma.messagingInstallation.findUnique({ where });
+    if (
+      existing &&
+      (existing.spaceId !== session.spaceId ||
+        existing.userId !== session.userId ||
+        existing.botId !== session.botId)
+    ) {
+      throw new Error("Workspace is already connected");
+    }
+    const id = existing?.id ?? randomBytes(16).toString("hex");
+    const previousCiphertext = existing?.ciphertext;
+    const sealed = await this.secrets.put(
+      external.credential,
+      {
+        operationId: id,
+        traceId: id,
+        spaceId: session.spaceId,
+        userId: session.userId,
+        signal: AbortSignal.timeout(10_000),
+      },
+      { recordId: id },
+    );
+    try {
+      if (existing) {
+        // Compare owner and previous ciphertext: disconnect/reinstall must not be undone.
+        const updated = await this.prisma.messagingInstallation.updateMany({
+          where: {
+            id,
+            spaceId: session.spaceId,
+            userId: session.userId,
+            botId: session.botId,
+            ciphertext: previousCiphertext,
+          },
+          data: { ciphertext: sealed.ciphertext, workspaceName: external.workspaceName },
+        });
+        if (updated.count !== 1) throw new Error("Workspace connection changed; try again");
+      } else {
+        // The unique workspace key prevents concurrent installs claiming two tenants.
+        await this.prisma.messagingInstallation.create({
+          data: {
+            id,
+            provider: this.provider.provider,
+            workspaceId: external.workspaceId,
+            workspaceName: external.workspaceName,
+            spaceId: session.spaceId,
+            userId: session.userId,
+            botId: session.botId,
+            ciphertext: sealed.ciphertext,
+          },
+        });
+      }
+    } catch (error) {
+      // A transport error may happen after a committed write; never remove a referenced secret.
+      try {
+        const current = await this.prisma.messagingInstallation.findUnique({
+          where: { id },
+          select: { ciphertext: true },
+        });
+        if (current?.ciphertext !== sealed.ciphertext)
+          await this.cleanupCredential(sealed.ciphertext, id);
+      } catch {
+        getLogger().warn("unused messaging credential cleanup failed");
+      }
+      throw error;
+    }
+    if (previousCiphertext && previousCiphertext !== sealed.ciphertext)
+      await this.cleanupCredential(previousCiphertext, id);
+    return id;
+  }
+
+  async list(actor: Actor): Promise<Array<MessagingInstallationSummary & { workspaceId: string }>> {
     return this.prisma.messagingInstallation.findMany({
       where: { provider: this.provider.provider, spaceId: actor.spaceId, userId: actor.userId },
-      select: { id: true, provider: true, workspaceName: true, botId: true },
+      select: { id: true, provider: true, workspaceId: true, workspaceName: true, botId: true },
       orderBy: { createdAt: "asc" },
     });
   }
