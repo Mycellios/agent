@@ -194,11 +194,11 @@ export const guestCache = {
   load(): { messages: GuestMessage[]; pending: GuestPending | null } {
     try {
       const raw = sessionStorage.getItem(CHAT_KEY);
-      if (!raw || raw.length > 200_000) return { messages: [], pending: null };
+      if (!raw || raw.length > 600_000) return { messages: [], pending: null };
       const value = JSON.parse(raw) as { messages?: unknown; pending?: unknown };
       const valid = (m: unknown): m is GuestMessage => Boolean(m) && typeof m === "object"
         && ["user", "assistant"].includes((m as GuestMessage).role) && typeof (m as GuestMessage).content === "string"
-        && (m as GuestMessage).content.length <= 16_000;
+        && (m as GuestMessage).content.length <= 32_000;
       if (!Array.isArray(value.messages) || !value.messages.every(valid)) return { messages: [], pending: null };
       const pending = value.pending as GuestPending | null | undefined;
       const pendingValid = pending && typeof pending.key === "string" && /^[0-9a-f-]{36}$/i.test(pending.key)
