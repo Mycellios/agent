@@ -694,3 +694,33 @@
     transition: none;
   }
 }
+/* Apps installed on this computer (Desktop only). */
+.hw-installed {
+  margin: 14px 0 18px;
+}
+.hw-installed h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 2px;
+}
+.hw-installed ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.hw-installed li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hw-installed li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}

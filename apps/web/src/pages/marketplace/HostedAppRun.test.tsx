@@ -8,12 +8,13 @@ const api = vi.hoisted(() => ({
   card: vi.fn(),
   data: { get: vi.fn(), set: vi.fn(), delete: vi.fn(), list: vi.fn() },
   files: { status: vi.fn() },
+  spaces: [] as (string | null)[],
 }));
 const store = vi.hoisted(() => ({ enabled: true }));
 vi.mock("../../lib/rpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/rpc")>()),
   selectedSpaceId: () => "space",
-  createSpaceRpc: () => ({ webs: api }),
+  createSpaceRpc: (space: string | null) => { api.spaces.push(space); return { webs: api }; },
 }));
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }),
@@ -31,6 +32,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   api.card.mockReset();
+  api.spaces.length = 0;
   store.enabled = true;
 });
 afterEach(async () => {
@@ -94,4 +96,15 @@ it("keeps a failed read retryable instead of reporting the app as missing", asyn
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   expect(host.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts");
+});
+
+it("pins a Desktop app window to the Space it names and ignores an invalid one", async () => {
+  api.card.mockResolvedValue(null);
+  await open(`/app/run/${SITE}?space=space-b`);
+  expect(api.spaces).toEqual(["space-b"]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  api.spaces.length = 0;
+  await open(`/app/run/${SITE}?space=..%2Fother`);
+  expect(api.spaces).toEqual(["space"]);
 });

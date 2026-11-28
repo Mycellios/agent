@@ -180,6 +180,15 @@ export interface MycelliosDesktopOAuthCallback {
   state?: string;
 }
 
+/** A hosted app installed in this Desktop; a local preference, never synced. */
+export interface DesktopInstalledHostedApp {
+  account: string;
+  space: string;
+  siteId: string;
+  title: string;
+  iconDigest: string | null;
+}
+
 export interface MycelliosDesktop {
   /** Chat-only window. Native settings and execution remain in the main window. */
   chatWindow?: {
@@ -203,6 +212,21 @@ export interface MycelliosDesktop {
     onQuestion?: (listener: (request: DesktopQuestionRequest) => void) => () => void;
     questionResult?: (result: DesktopQuestionResult) => Promise<void>;
     onSelect: (listener: (target: { scope: string; botId: string; respond?: boolean }) => void) => () => void;
+  };
+  /**
+   * Hosted apps opened as Desktop windows (specs/hosted-web-platform/spec.md, phase 5). Only the
+   * main window has it; the account is always the signed-in one. Older releases lack it.
+   */
+  hostedApps?: {
+    list: () => Promise<{ apps: DesktopInstalledHostedApp[]; shortcuts: boolean }>;
+    install: (input: {
+      space: string;
+      siteId: string;
+      title: string;
+      cover: { slug: string; revisionId: string; path: string } | null;
+    }) => Promise<DesktopInstalledHostedApp>;
+    uninstall: (input: { space: string; siteId: string }) => Promise<void>;
+    open: (input: { space: string; siteId: string }) => Promise<void>;
   };
   /** Preferences of this computer. Older releases have no settings bridge. */
   localScripts?: {

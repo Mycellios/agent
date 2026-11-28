@@ -120,6 +120,16 @@ describe("desktop preload bridge", () => {
     stop();
     expect(off).toHaveBeenCalledWith("desktop.preview.changed", handler);
   });
+  it("exposes the hosted app installs as plain invokes", async () => {
+    const { invoke, exposeInMainWorld } = runPreload("preload.cjs");
+    const bridge = exposeInMainWorld.mock.calls[0]![1] as MycelliosDesktop;
+    const app = { space: "space-a", siteId: "00000000-0000-4000-8000-000000000001" };
+    await bridge.hostedApps!.list(); await bridge.hostedApps!.open(app);
+    await bridge.hostedApps!.install({ ...app, title: "Radar", cover: null }); await bridge.hostedApps!.uninstall(app);
+    expect(invoke.mock.calls).toEqual([["desktop.hostedApps.list"], ["desktop.hostedApps.open", app],
+      ["desktop.hostedApps.install", { ...app, title: "Radar", cover: null }], ["desktop.hostedApps.uninstall", app]]);
+    expect(Object.keys(bridge.hostedApps!).sort()).toEqual(["install", "list", "open", "uninstall"]);
+  });
   it("exposes the scoped desktop bridges", async () => {
     const { invoke, exposeInMainWorld } = runPreload("preload.cjs");
 
@@ -132,6 +142,7 @@ describe("desktop preload bridge", () => {
       "companions",
       "computer",
       "development",
+      "hostedApps",
       "localModels",
       "localScripts",
       "localVoice",

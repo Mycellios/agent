@@ -8,6 +8,9 @@ import { installedFonts, validDesktopIcon } from "./appearance-settings.js";
 import { installDesktopCompanions } from "./desktop-companions.js";
 import { windowIcon } from "./window-icon.js";
 import { FloatingChats } from "./floating-chats.js";
+import { HostedAppWindows, parseOpenHostedAppArgument, type HostedAppTarget } from "./app-windows.js";
+import { HostedAppsStore, iconFileStem } from "./hosted-app-installs.js";
+import { installHostedAppsIpc, readCover } from "./hosted-apps-ipc.js";
 import { installAccountComputerBackground } from "./account-computer-background.js";
 import { installWhatsApp } from "./whatsapp/whatsapp-ipc.js";
 import { installAppsStudio } from "./apps-studio-ipc.js";
@@ -24,14 +27,14 @@ import { saveUpdateResume, restoreUpdateBinding } from "./update-resume.js";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { LocalScriptsHost, type ScriptSession } from "./local-scripts.js";
-import { readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { localResourcePaths } from "./local-resource-paths.js";
 import { nativeEnvironment } from "@mycellios/adapters/native-agent-process";
 import type { DesktopMicoFolder, DesktopReachability, DesktopSetup } from "@mycellios/contracts";
 import { videoStudioEnabled } from "@mycellios/contracts";
 import type { Session } from "electron";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, utilityProcess } from "electron";
 import { startDesktopDiagnostics, recordDesktopDiagnostic, desktopDiagnosticsText, desktopExceptionFields, type DesktopDiagnostics } from "./diagnostics.js";
 import { createDesktopQuitGuard } from "./quit-with-active-work.js";
 import type { AppDocumentState } from "./app-document-state.js";
@@ -334,6 +337,10 @@ let keepRunningInBackground = false;
 let appBehavior: AppBehavior | undefined;
 let desktopCompanions: Awaited<ReturnType<typeof installDesktopCompanions>> | undefined;
 let floatingChats: FloatingChats | undefined;
+let hostedAppWindows: HostedAppWindows | undefined;
+// A shortcut launch, or a second launch that arrived before the app windows were ready.
+let launchHostedApp: HostedAppTarget | null = parseOpenHostedAppArgument(process.argv);
+let mainScopeSpace: string | null = null;
 let reopenRetainedConnection: (() => void) | undefined;
 
 async function loadBackgroundPreference(profile: string) {
@@ -609,7 +616,8 @@ function createWindow(url: string, partition: string | null, restoreCloudRendere
     popup.webContents.on("will-navigate", (details) => capture(details));
   });
   win.on("close", (event) => {
-    if (!ISOLATED_DEV && !quitting && (keepRunningInBackground || (floatingChats?.liveWindows().length ?? 0) > 0)) {
+    if (!ISOLATED_DEV && !quitting && (keepRunningInBackground || (floatingChats?.liveWindows().length ?? 0) > 0 ||
+        (hostedAppWindows?.liveWindows().length ?? 0) > 0)) {
       event.preventDefault(); win.hide(); return;
     }
     const keepMacWindowWarm = process.platform === "darwin" && process.env.RAKAZO_DISABLE_WARM_WINDOW !== "1";
@@ -1466,7 +1474,10 @@ if(ISOLATED_DEV && process.connected)process.once("disconnect",()=>app.quit());
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    const hostedApp = parseOpenHostedAppArgument(argv);
+    if (hostedApp && hostedAppWindows) { hostedAppWindows.request(hostedApp); return; }
+    if (hostedApp) launchHostedApp = hostedApp;
     const win = secondInstanceWindow(setupWindow, mainWindow);
     if (win === null) { reopenRetainedConnection?.(); return; }
     revealSecondInstanceWindow(win);
@@ -1569,6 +1580,78 @@ app.whenReady().then(async () => {
       }
     },
   });
+  const hostedAppsFile = path.join(userDataDir, "hosted-apps.json");
+  const hostedAppsStore = new HostedAppsStore({
+    read: () => readPrivateFile(hostedAppsFile, 262_144),
+    write: raw => writePrivateFile(hostedAppsFile, raw),
+  }, error => reportDesktopError(error, "desktop.hostedApps"));
+  await hostedAppsStore.load();
+  const hostedAppIcons = path.join(userDataDir, "hosted-app-icons");
+  hostedAppWindows = new HostedAppWindows({
+    main: () => mainWindow,
+    load: loadAppUrl,
+    external: destination => {
+      const safe = safeExternalUrl(destination);
+      if (safe) openExternalLink(safe);
+    },
+    revealMain: () => { if (mainWindow && !mainWindow.isDestroyed()) revealSecondInstanceWindow(mainWindow); },
+    icon: target => {
+      const installed = hostedAppsStore.get(target);
+      const file = installed?.iconDigest && process.platform !== "darwin"
+        ? path.join(hostedAppIcons, `${iconFileStem(target)}${process.platform === "win32" ? ".ico" : ".png"}`)
+        : null;
+      return file && existsSync(file)
+        ? file : windowIcon(import.meta.dirname, path.resolve(import.meta.dirname, ".."), process.platform);
+    },
+    title: target => hostedAppsStore.get(target)?.title,
+    bounds: { get: key => hostedAppsStore.bounds(key), save: (key, bounds) => hostedAppsStore.saveBounds(key, bounds) },
+    displays: () => screen.getAllDisplays().map(display => display.workArea),
+    report: error => reportDesktopError(error, "desktop.hostedApps"),
+    onEmpty: () => {
+      if (!quitting && !keepRunningInBackground && mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible() &&
+          !floatingChats?.liveWindows().length) {
+        revealSecondInstanceWindow(mainWindow);
+      }
+    },
+  });
+  installHostedAppsIpc({
+    handle: (channel, listener) => ipcMain.handle(channel, (event, ...args) => listener(event, ...args)),
+    allowed: event => fromUpdateWindow(event as Electron.IpcMainInvokeEvent),
+    windows: hostedAppWindows,
+    store: hostedAppsStore,
+    shortcuts: {
+      platform: process.platform,
+      iconDirectory: hostedAppIcons,
+      startMenu: path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs"),
+      applications: path.join(app.getPath("home"), ".local", "share", "applications"),
+      // An AppImage starts again through its own file, not its mounted executable.
+      launcher: {
+        exec: process.env.APPIMAGE ?? process.execPath,
+        args: app.isPackaged ? [] : [path.resolve(process.argv[1] ?? ".")],
+      },
+      appUserModelId: process.platform === "win32"
+        ? (app.isPackaged ? "com.mycellios.agent.desktop" : "com.mycellios.agent.desktop.dev") : undefined,
+      writeShortcutLink: (file, operation, options) => shell.writeShortcutLink(file, operation, options),
+      fs: { mkdir, writeFile: (file, data, options) => writeFile(file, data, options), rm },
+    },
+    currentSpace: () => mainScopeSpace,
+    mainUrl: () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : null,
+    coverIcon: async url => {
+      if (!mainWindow || mainWindow.isDestroyed()) throw new Error("Open the main Mycellios window first");
+      const response = await mainWindow.webContents.session.fetch(url, {
+        redirect: "error", signal: AbortSignal.timeout(15_000),
+      });
+      const image = nativeImage.createFromBuffer(await readCover(response));
+      if (image.isEmpty()) throw new Error("The app cover is not an image");
+      const { width, height } = image.getSize();
+      const side = Math.min(width, height);
+      return image
+        .crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side })
+        .resize({ width: 256, height: 256, quality: "best" })
+        .toPNG();
+    },
+    report: error => reportDesktopError(error, "desktop.hostedApps"),
+  });
   ipcMain.handle("desktop.chat.return", event => floatingChats!.returnToMain(event.sender, event.senderFrame));
   desktopCompanions = await installDesktopCompanions({
     mainWindow: () => mainWindow,
@@ -1578,8 +1661,20 @@ app.whenReady().then(async () => {
       mainWindow.webContents.send("desktop.companions.question", request);
     },
     openChat: target => floatingChats!.open(target),
-    scopeChanged: scope => floatingChats!.account(scope),
+    scopeChanged: scope => {
+      floatingChats!.account(scope);
+      try {
+        const parsed: unknown = scope ? JSON.parse(scope) : null;
+        mainScopeSpace = Array.isArray(parsed) && typeof parsed[1] === "string" ? parsed[1] : null;
+        hostedAppWindows!.account(scope);
+      } catch (error) {
+        mainScopeSpace = null;
+        hostedAppWindows!.account("");
+        reportDesktopError(error, "desktop.hostedApps");
+      }
+    },
   });
+  if (launchHostedApp) { hostedAppWindows.request(launchHostedApp); launchHostedApp = null; }
   ipcMain.handle("desktop.settings.state", event => {
     if (!fromUpdateWindow(event)) throw new Error("Settings require the main app window");
     return appBehavior!.state();
@@ -2680,6 +2775,7 @@ app.on("before-quit", (event) => {
   appBehavior?.dispose();
   desktopCompanions?.dispose();
   floatingChats?.clear();
+  hostedAppWindows?.clear();
   quitting = true;
   clearTimeout(warmWindowTimer);
   // Containers keep running; only an in-flight pull/up is cut short.

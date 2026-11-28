@@ -2,13 +2,14 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { HostedWebCard } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { hifaStoreEnabled } from "../../lib/hifa-store";
 import { createSpaceRpc, selectedSpaceId } from "../../lib/rpc";
 import { HostedAppFrame } from "./HostedAppFrame";
 import "./hosted-webs.css";
 
+const SPACE_ID = /^[a-zA-Z0-9_-]{1,160}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type State =
   | { kind: "loading" }
@@ -25,8 +26,12 @@ type State =
 export function HostedAppRunPage() {
   const { t } = useLingui();
   const { siteId = "" } = useParams();
-  // Pin every read and bridge call to the Space this page opened in.
-  const client = useMemo(() => createSpaceRpc(selectedSpaceId()), []);
+  const [params] = useSearchParams();
+  // Pin every read and bridge call to the Space this page opened in. A Desktop app window names
+  // its Space (`?space=`), so it does not follow the main window; webs.card still checks it.
+  const requestedSpace = params.get("space");
+  const spaceId = requestedSpace && SPACE_ID.test(requestedSpace) ? requestedSpace : selectedSpaceId();
+  const client = useMemo(() => createSpaceRpc(spaceId), [spaceId]);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

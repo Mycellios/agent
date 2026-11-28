@@ -116,6 +116,7 @@ export type ClientOperation =
   | "desktop.startup"
   | "desktop.settings"
   | "desktop.externalLink"
+  | "desktop.hostedApps"
   | "desktop.update"
   | "desktop.renderer"
   | "desktop.child"

@@ -11,6 +11,12 @@ const desktopBridge = {
   development: {isDevelopment: Boolean(developmentIdentity), identity:developmentIdentity, open: botId => ipcRenderer.invoke("desktop.development.open",botId), status: () => ipcRenderer.invoke("desktop.development.status"), stop: () => ipcRenderer.invoke("desktop.development.stop")},
   videoEdit: { request: input => ipcRenderer.invoke("desktop.apps.video-edit", input) },
   appsStudio: { request: input => ipcRenderer.invoke("desktop.apps.studio", input) },
+  hostedApps: {
+    list: () => ipcRenderer.invoke("desktop.hostedApps.list"),
+    install: input => ipcRenderer.invoke("desktop.hostedApps.install", input),
+    uninstall: input => ipcRenderer.invoke("desktop.hostedApps.uninstall", input),
+    open: input => ipcRenderer.invoke("desktop.hostedApps.open", input),
+  },
   servers: { list: () => ipcRenderer.invoke("desktop.servers.list"), manage: url => ipcRenderer.invoke("desktop.servers.manage", url), updateIdentity: (url, identity) => ipcRenderer.invoke("desktop.servers.updateIdentity", url, identity) },
   platform: process.platform,
   localScripts: {

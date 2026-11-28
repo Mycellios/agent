@@ -25,6 +25,13 @@ import { createSpaceRpc, selectedSpaceId } from "../../lib/rpc";
 import "./hosted-webs.css";
 import { StoreAppCard } from "./StoreAppCard";
 import { HostedAppFrame } from "./HostedAppFrame";
+import {
+  DesktopHostedAppsError,
+  HostedAppDesktopActions,
+  HostedAppDesktopMenuItems,
+  InstalledHostedApps,
+  useDesktopHostedApps,
+} from "./DesktopHostedApps";
 import { FirstPartyApps, matchingFirstPartyApps } from "./FirstPartyApps";
 import { WebEditor } from "./HostedWebEditor";
 import {
@@ -62,6 +69,8 @@ export function HostedWebs({
     [scope, spaceId],
   );
   const [filter, setFilter] = useState<Filter>("discover");
+  // Desktop only: open or install published apps as their own windows on this computer.
+  const desktopApps = useDesktopHostedApps(spaceId ?? selectedSpaceId());
   const [query, setQuery] = useState("");
   const [params, setParams] = useSearchParams();
   const cadenciaMatch =
@@ -249,8 +258,10 @@ export function HostedWebs({
               >
                 <ArrowUpRight /> Abrir web
               </Button>
+              <HostedAppDesktopActions desktop={desktopApps} site={open} spaceId={spaceId ?? selectedSpaceId()} />
             </div>
           </StoreAppHeader>
+          <DesktopHostedAppsError desktop={desktopApps} />
           {error && (
             <p className="hw-error" role="alert">
               {error}
@@ -315,6 +326,8 @@ export function HostedWebs({
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
+          <DesktopHostedAppsError desktop={desktopApps} />
+          {filter === "discover" && !query && <InstalledHostedApps desktop={desktopApps} />}
           {error && (
             <div className="hw-error" role="alert">
               {error}{" "}
@@ -366,6 +379,7 @@ export function HostedWebs({
                             })}><Pin size={15} /> {row.pinned ? "Desfijar" : "Fijar"}</DropdownMenuItem>
                             {row.published && <DropdownMenuItem disabled={busy} onClick={() => void clone(row.id)}><Copy size={15} /> Clonar</DropdownMenuItem>}
                             {row.owned && <DropdownMenuItem disabled={busy} onClick={() => void edit(row.id)}><Code2 size={15} /> Editar</DropdownMenuItem>}
+                            <HostedAppDesktopMenuItems desktop={desktopApps} site={row} spaceId={spaceId ?? selectedSpaceId()} />
                           </DropdownMenuContent>
                         </DropdownMenu>}
                         cover={row.coverPath&&row.coverRevisionId?<img className="mycellios-app-cover-image" src={`${publishedWebPath(row.slug)}_versions/${encodeURIComponent(row.coverRevisionId)}/${row.coverPath}`} alt={`Carátula de ${row.title}`} />:<div className={`hw-cover ${row.title === "Antseed Radar" ? "hw-antseed" : ""}`} aria-hidden="true">

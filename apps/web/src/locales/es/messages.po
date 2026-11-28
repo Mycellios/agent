@@ -17129,3 +17129,35 @@ msgstr "Esta app no está publicada o no puedes abrirla desde este Space."
 #: src/pages/marketplace/HostedAppRun.tsx
 msgid "The app could not be opened."
 msgstr "No se pudo abrir la app."
+
+#: src/pages/marketplace/DesktopHostedApps.tsx
+msgid "Open as app"
+msgstr "Abrir como app"
+
+#: src/pages/marketplace/DesktopHostedApps.tsx
+msgid "Remove from this computer"
+msgstr "Quitar de este ordenador"
+
+#: src/pages/marketplace/DesktopHostedApps.tsx
+msgid "Installed apps"
+msgstr "Apps instaladas"
+
+#: src/pages/marketplace/DesktopHostedApps.tsx
+msgid "Installed on this computer, with a shortcut in your apps menu."
+msgstr "Instaladas en este ordenador, con un acceso directo en tu menú de apps."
+
+#: src/pages/marketplace/DesktopHostedApps.tsx
+msgid "Installed on this computer. Open them from here."
+msgstr "Instaladas en este ordenador. Ábrelas desde aquí."
+
+#: src/pages/marketplace/DesktopHostedApps.tsx
+msgid "The app window could not be opened. Try again."
+msgstr "No se pudo abrir la ventana de la app. Vuelve a intentarlo."
+
+#: src/pages/marketplace/DesktopHostedApps.tsx
+msgid "The app could not be installed on this computer. Try again."
+msgstr "No se pudo instalar la app en este ordenador. Vuelve a intentarlo."
+
+#: src/pages/marketplace/DesktopHostedApps.tsx
+msgid "The app could not be removed from this computer. Try again."
+msgstr "No se pudo quitar la app de este ordenador. Vuelve a intentarlo."
