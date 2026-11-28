@@ -12,7 +12,7 @@ import type { HostComputerRequest } from "./host-computer-protocol.js";
 import { HOST_COMPUTER_MAX_BYTES } from "./host-computer-protocol.js";
 import { desktopModelAccess } from "./desktop-model-access.js";
 import { desktopToolModelAccess } from "./desktop-tool-model-bridge.js";
-import { ComputerUpdatingError } from "./computer-errors.js";
+import { ComputerUpdatingError, DesktopUnreachableError } from "./computer-errors.js";
 import { desktopAgentSegmentId } from "./desktop-agent-segment.js";
 import { isSubagentToolExecution } from "./pi-tool-execution.js";
 import { watchSteeringDuringTool } from "./steering-delivery.js";
@@ -296,6 +296,8 @@ export class DesktopAgentRuntime implements AgentRuntime {
       if (failure instanceof ComputerUpdatingError) {
         context.onComputerUpdate?.(failure.dispatched);
       } else if (dispatched && (!receivedFailure || callbackError) && !context.signal.aborted &&
+        // The relay says no PC took the start: nothing ran there, so it is not uncertain.
+        !(failure instanceof DesktopUnreachableError) &&
         !(failure instanceof Error && isUncertainDesktopRun(failure.message))) {
         // An unconfirmed transport or protocol failure can hide local side effects.
         throw Error(DESKTOP_RUN_INTERRUPTED_ERROR, { cause: failure });

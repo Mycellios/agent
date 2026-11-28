@@ -1,6 +1,6 @@
 import { HOST_COMPUTER_MAX_BYTES } from "./host-computer-protocol.js";
 import { getLogger } from "@mycellios/logging";
-import { ComputerUpdatingError } from "./computer-errors.js";
+import { ComputerUpdatingError, DesktopUnreachableError } from "./computer-errors.js";
 import { desktopFailureCode, desktopLegacyFailureCode, desktopDiagnosticMessage, desktopDiagnosticStage, desktopOperationId, parseDesktopDiagnostic, type DesktopFailureCode, type DesktopDiagnosticStage } from "@mycellios/contracts";
 
 const NOT_RECEIVED: ReadonlySet<DesktopFailureCode> = new Set(["desktop_disconnected", "relay_restarted"]);
@@ -19,7 +19,10 @@ export async function* desktopAgentFrames(response: Response, signal: AbortSigna
   if (!response.ok || !response.body) {
     const code = response.headers.get("x-mycellios-desktop-error");
     await response.body?.cancel();
-    if (code === "desktop_updating" || (phase === "run" && code === "desktop_disconnected")) throw new ComputerUpdatingError(false);
+    if (code === "desktop_updating") throw new ComputerUpdatingError(false);
+    // No connected PC took the start: nothing ran there. An asleep or closed PC is not an
+    // update, so the run ends now with the PC sentence instead of waiting for it forever.
+    if (phase === "run" && code === "desktop_disconnected") throw new DesktopUnreachableError();
     throw failure(desktopFailureCode(code) ?? "relay_stream_failure", "dispatch");
   }
   getLogger().info("desktop.relay.stream_started", { "desktop.phase": phase, "desktop.operation.id": operationId });
@@ -45,8 +48,9 @@ export async function* desktopAgentFrames(response: Response, signal: AbortSigna
         if (frame.error) {
           if (frame.code === "desktop_updating") throw new ComputerUpdatingError(frame.dispatched !== false);
           const reason = desktopFailureCode(frame.code) ?? (frame.code === "desktop_session_missing" ? "native_session_missing" : desktopLegacyFailureCode(frame.error));
-          // The PC went away before it received this start: nothing ran there, so
-          // the run waits for it like a restart instead of reporting an uncertain result.
+          // The start never reached the PC, so nothing ran there. A relay restart is waited out
+          // like an update; a PC that never picked it up (asleep, closed) ends the run now.
+          if (phase === "run" && frame.dispatched === false && reason === "desktop_disconnected") throw new DesktopUnreachableError();
           if (phase === "run" && frame.dispatched === false && NOT_RECEIVED.has(reason)) throw new ComputerUpdatingError(false);
           throw failure(reason, desktopDiagnosticStage(frame.stage) ?? "native_stream", frame.operationId);
         }
@@ -59,7 +63,8 @@ export async function* desktopAgentFrames(response: Response, signal: AbortSigna
     if (!done || pending.trim()) throw failure("stream_incomplete", "native_stream");
     getLogger().info("desktop.relay.stream_completed", { "desktop.phase": phase, "desktop.operation.id": operationId, "desktop.elapsed_ms": Date.now() - started });
   } catch (error) {
-    if (signal.aborted || error instanceof ComputerUpdatingError || (error instanceof Error && parseDesktopDiagnostic(error.message))) throw error;
+    if (signal.aborted || error instanceof ComputerUpdatingError || error instanceof DesktopUnreachableError ||
+      (error instanceof Error && parseDesktopDiagnostic(error.message))) throw error;
     throw failure("native_transport_interrupted", "native_stream");
   } finally { signal.removeEventListener("abort", abort); await reader.cancel().catch(() => undefined); reader.releaseLock(); }
 }

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { desktopLegacyFailureCode, parseDesktopDiagnostic } from "@mycellios/contracts";
+import { DESKTOP_UNREACHABLE_ERROR } from "@mycellios/core";
 import { desktopAgentFrames } from "./desktop-agent-stream.js";
 const id = "12345678-1234-4321-8765-123456789abc";
 const collect = async (response: Response, signal = new AbortController().signal) => {
@@ -96,9 +97,13 @@ it("waits for the PC when a start never reached it, but keeps a received start u
   const rejection = (promise: Promise<unknown>) => promise.then(() => { throw new Error("Expected the stream to reject"); }, (e: unknown) => { if (!(e instanceof Error)) throw e; return e; });
   const frame = (dispatched: boolean, error = "Desktop disconnected. Check results before retrying.") =>
     new Response(JSON.stringify({ error, code: desktopLegacyFailureCode(error), dispatched }) + "\n", { headers: { "x-mycellios-desktop-operation": id } });
-  await expect(run(frame(false))).rejects.toMatchObject({ name: "ComputerUpdatingError", dispatched: false });
+  // A PC that never picked the start up (asleep, closed) ends the run with the PC sentence;
+  // waiting for it as for an update retried routines for a quarter of an hour.
+  await expect(run(frame(false))).rejects.toMatchObject({ name: "DesktopUnreachableError", message: DESKTOP_UNREACHABLE_ERROR });
   await expect(run(frame(false, "Desktop relay restarted. Check results before retrying."))).rejects.toMatchObject({ name: "ComputerUpdatingError", dispatched: false });
   await expect(run(new Response(null, { status: 409, headers: { "x-mycellios-desktop-error": "desktop_disconnected" } })))
+    .rejects.toMatchObject({ name: "DesktopUnreachableError" });
+  await expect(run(new Response(null, { status: 503, headers: { "x-mycellios-desktop-error": "desktop_updating" } })))
     .rejects.toMatchObject({ name: "ComputerUpdatingError", dispatched: false });
   for (const response of [frame(true), frame(false, "Local computer access was revoked.")]) {
     const error = await rejection(run(response));
