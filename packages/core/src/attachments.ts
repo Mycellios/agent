@@ -155,6 +155,8 @@ export function blocksToAgentHistoryText(blocks: MessageBlock[]): string {
       // A routine run marker only links the main chat to the routine conversation; the run
       // and its answer stay there, so the main chat model never reads it.
       if (block.kind === "routine_run") return "";
+      // A learned-skill card is the person’s decision to make; the skill catalog carries saved ones.
+      if (block.kind === "learned_skill") return "";
       // Where a branch's copied history ends: the model reads that it continues from a copy.
       if (block.kind === "branch_origin") return BRANCH_ORIGIN_HISTORY_TEXT;
       if (block.kind === "handoff") {

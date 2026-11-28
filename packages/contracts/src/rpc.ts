@@ -18,6 +18,7 @@ import {
   HostedWebTeam,
 } from "./hosted-webs.js";
 import { MicoSettingsState, MicoSettingsUpdate } from "./mico-settings.js";
+import { LearnedSkillDecision, LearnedSkillDismissInput, LearnedSkillSaveInput } from "./learned-skills.js";
 import { TailnetConnectionInput, TailnetConnectionSchema, TailnetSuffix } from "./tailscale.js";
 import { ReferralOwnerInput, ReferralInviteSchema, ReferralRedemptionSchema } from "./referrals.js";
 import { AppCoverId, AppCoverWrite } from "./app-covers.js";
@@ -1458,6 +1459,10 @@ export const appContract = {
       )
       .output(AgentSkillSchema),
     remove: oc.input(z.object({ skillId: Id })).output(z.object({ ok: z.literal(true) })),
+    /** Save a learned-skill card from the main chat (optionally edited) through the skill service. */
+    saveLearned: oc.input(LearnedSkillSaveInput).output(LearnedSkillDecision),
+    /** Close a learned-skill card without saving anything. */
+    dismissLearned: oc.input(LearnedSkillDismissInput).output(LearnedSkillDecision),
   },
   capabilities: {
     list: oc.output(z.array(CapabilityInstallSchema)),

@@ -1,7 +1,7 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
-import { DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, type Bot, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
+import { DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, type Bot, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
 import { BotAvatar, Button, Input, OptionSelect, Switch } from "@mycellios/ui-web";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
@@ -113,6 +113,10 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
           control={<OptionSelect aria-label={t`Review frequency`} value={String((state.defaults.memoryReview??DEFAULT_MEMORY_REVIEW_POLICY).interval)} disabled={saving}
             options={[{value:"10",label:t`10 turns`},{value:"20",label:t`20 turns`},{value:"40",label:t`40 turns`}]}
             onValueChange={value=>void save({kind:"defaults",patch:{memoryReview:{...(state.defaults.memoryReview??DEFAULT_MEMORY_REVIEW_POLICY),interval:Number(value) as 10|20|40}}})} />} />
+        <SettingsRow label={t`Learn skills`} description={t`When you correct a Mico or a method clearly works, the same memory review can suggest a reusable skill. Ask first shows it in the chat before saving; Automatic saves new skills and still asks before changing yours. Off while the memory review is off.`}
+          control={<OptionSelect aria-label={t`Learn skills`} value={state.defaults.skillLearning??DEFAULT_SKILL_LEARNING_MODE} disabled={saving}
+            options={[{value:"automatic",label:t`Automatic`},{value:"ask",label:t`Ask first`},{value:"off",label:t`Off`}]}
+            onValueChange={value=>{if(value==="automatic"||value==="ask"||value==="off")void save({kind:"defaults",patch:{skillLearning:value}});}} />} />
       </SettingsGroup>
       <SettingsGroup title={t`Defaults`}>{settings.map(setting => {
         const count = rows.filter(bot => effectiveMicoSettings(state.defaults, state.bots.find(item => item.id === bot.id)?.preferences)[setting.key]).length;

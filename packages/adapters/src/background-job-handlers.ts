@@ -218,7 +218,7 @@ export function createBackgroundJobHandlers(deps: {
       if (result === "busy") getLogger().warn("conversation delete waits for its last run", { threadId: payload.threadId });
     }),
     "memory.review": asOwner(thread, async (payload) => {
-      if(deps.memory && deps.executor.resolveModel)await reviewLocalMemory({prisma:deps.prisma,memory:deps.memory,jobs:deps.jobs,resolveModel:deps.executor.resolveModel},payload.threadId);
+      if(deps.memory && deps.executor.resolveModel)await reviewLocalMemory({prisma:deps.prisma,memory:deps.memory,jobs:deps.jobs,events:deps.events,resolveModel:deps.executor.resolveModel},payload.threadId);
     }),
     "history.compact": asOwner(thread, async (payload) => {
       // Retrieval policies use stored context without paid message-count compaction.

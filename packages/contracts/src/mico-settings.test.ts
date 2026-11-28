@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { effectiveMicoSettings, MicoSettingsUpdate } from "./mico-settings.js";
+import { DEFAULT_SKILL_LEARNING_MODE, LearnedSkillDraft, readSkillLearningMode } from "./learned-skills.js";
 
 it("defaults to denied automation and preserves explicit overrides", () => {
   expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: false, gitCoauthor: true });
@@ -22,4 +23,24 @@ it("validates bounded memory-review policy only in owned defaults",()=>{
  for(const dailyLimitMicrounits of [0,1000,10000,50000])expect(MicoSettingsUpdate.safeParse({revision:1,kind:"defaults",patch:{memoryReview:{enabled:true,interval:20,dailyLimitMicrounits}}}).success).toBe(true);
  expect(MicoSettingsUpdate.safeParse({revision:1,kind:"defaults",patch:{memoryReview:{enabled:true,interval:20,dailyLimitMicrounits:100001}}}).success).toBe(false);
  expect(MicoSettingsUpdate.safeParse({revision:1,kind:"defaults",patch:{memoryReview:{enabled:true,interval:1,dailyLimitMicrounits:1000}}}).success).toBe(false);
+});
+
+it("accepts only the three skill-learning modes in owned defaults and keeps Ask first unset", () => {
+  for (const skillLearning of ["automatic", "ask", "off"]) {
+    expect(MicoSettingsUpdate.safeParse({ revision: 1, kind: "defaults", patch: { skillLearning } }).success).toBe(true);
+  }
+  expect(MicoSettingsUpdate.safeParse({ revision: 1, kind: "defaults", patch: { skillLearning: "always" } }).success).toBe(false);
+  expect(MicoSettingsUpdate.safeParse({ revision: 1, kind: "bot", botId: "b", key: "skillLearning", value: true }).success).toBe(false);
+  expect(effectiveMicoSettings({}, {}).skillLearning).toBeUndefined();
+  expect(readSkillLearningMode(undefined)).toBe(DEFAULT_SKILL_LEARNING_MODE);
+  expect(DEFAULT_SKILL_LEARNING_MODE).toBe("ask");
+});
+
+it("bounds a learned skill draft like untrusted input", () => {
+  const draft = { name: "Weekly Report", description: "Use for the weekly report.", body: "1. Collect.\n2. Send." };
+  expect(LearnedSkillDraft.safeParse(draft).success).toBe(true);
+  expect(LearnedSkillDraft.safeParse({ ...draft, name: "a\tb" }).success).toBe(false);
+  expect(LearnedSkillDraft.safeParse({ ...draft, body: "x".repeat(4001) }).success).toBe(false);
+  expect(LearnedSkillDraft.safeParse({ ...draft, body: "a\n---\nb" }).success).toBe(false);
+  expect(LearnedSkillDraft.safeParse({ ...draft, extra: true }).success).toBe(false);
 });

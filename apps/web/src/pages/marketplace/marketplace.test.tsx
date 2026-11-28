@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -118,9 +119,13 @@ afterEach(async () => {
 async function tick() {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 }
-async function show(node: ReactNode) {
+async function show(node: ReactNode, path = "/") {
   await act(async () =>
-    root.render(<QueryClientProvider client={cache}>{node}</QueryClientProvider>),
+    root.render(
+      <MemoryRouter initialEntries={[path]}>
+        <QueryClientProvider client={cache}>{node}</QueryClientProvider>
+      </MemoryRouter>,
+    ),
   );
   await tick();
 }
@@ -177,6 +182,13 @@ it("shows saved skills once and opens their real content and version history", a
   await click("Open");
   expect(api.get).toHaveBeenCalledWith({ skillId: "skill-a" });
   expect(api.history).toHaveBeenCalledWith({ skillId: "skill-a" });
+  expect(host.querySelector("textarea")!.value).toBe(skill.content);
+});
+it("opens the skill a learned-skill note links to", async () => {
+  await show(<SkillsMarketplace bots={[bot]} />, "/?view=marketplace&market=skills&skill=skill-a");
+  await tick();
+  expect(api.get).toHaveBeenCalledWith({ skillId: "skill-a" });
+  expect(api.get).toHaveBeenCalledTimes(1);
   expect(host.querySelector("textarea")!.value).toBe(skill.content);
 });
 it("preserves expected revision on edits and uses the composer's shared query cache", async () => {

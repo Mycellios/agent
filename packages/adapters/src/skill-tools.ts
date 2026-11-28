@@ -7,7 +7,10 @@ import {
   type SkillRecord,
   type SkillSource,
 } from "@mycellios/core";
-import type { PrismaClient } from "@mycellios/db";
+import type { Prisma } from "@mycellios/db";
+
+/** The ordinary client or a transaction: the skill rows and their per-Mico pins. */
+export type SkillDb = Pick<Prisma.TransactionClient, "agentSkill" | "botSkillPin">;
 import { BUILTIN_AGENT_SKILLS } from "./builtin-skills.js";
 
 export const SKILL_TOOL_NAMES = new Set([
@@ -86,7 +89,7 @@ function rejectInvalidSkillFields(name: string, description: string): string | u
 }
 
 export async function listAgentSkillRecords(
-  prisma: PrismaClient,
+  prisma: SkillDb,
   owner: SkillOwner,
 ): Promise<Array<SkillRecord & { id: string; revision?: number }>> {
   const rows = await prisma.agentSkill.findMany({
@@ -119,7 +122,7 @@ export async function listAgentSkillRecords(
 }
 
 async function findOwnedSkill(
-  prisma: PrismaClient,
+  prisma: SkillDb,
   owner: SkillOwner,
   input: { skillId?: string; name?: string },
 ): Promise<(SkillRecord & { id: string; revision?: number }) | null> {
@@ -132,7 +135,7 @@ async function findOwnedSkill(
 }
 
 export async function skillReadFromTool(
-  prisma: PrismaClient,
+  prisma: SkillDb,
   owner: SkillOwner,
   input: { name?: string; skillId?: string },
 ): Promise<Record<string, unknown>> {
@@ -149,7 +152,7 @@ export async function skillReadFromTool(
 }
 
 export async function skillCreateFromTool(
-  prisma: PrismaClient,
+  prisma: SkillDb,
   owner: SkillOwner,
   input: { name?: string; description?: string; body?: string; content?: string },
 ): Promise<Record<string, unknown>> {
@@ -206,7 +209,7 @@ export async function skillCreateFromTool(
 }
 
 export async function skillUpdateFromTool(
-  prisma: PrismaClient,
+  prisma: SkillDb,
   owner: SkillOwner,
   input: {
     name?: string;
@@ -294,7 +297,7 @@ export async function skillUpdateFromTool(
 }
 
 export async function skillDeleteFromTool(
-  prisma: PrismaClient,
+  prisma: SkillDb,
   owner: SkillOwner,
   input: { name?: string; skillId?: string },
 ): Promise<Record<string, unknown>> {

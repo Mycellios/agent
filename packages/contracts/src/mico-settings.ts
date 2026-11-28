@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SkillLearningMode } from "./learned-skills.js";
 
 export const MicoBehaviorKey = z.enum(["localScripts", "agentNewChat", "showPlan"]);
 export type MicoBehaviorKey = z.infer<typeof MicoBehaviorKey>;
@@ -26,6 +27,8 @@ export const MicoDefaults = z.object({
   gitCoauthor: z.boolean().default(true),
   responseStyle: ResponseStyle.optional(),
   memoryReview: LocalMemoryReviewPolicy.optional(),
+  /** Unset means DEFAULT_SKILL_LEARNING_MODE; it rides on memoryReview and stops with it. */
+  skillLearning: SkillLearningMode.optional(),
   planAutoStartSeconds: PlanAutoStartSeconds.optional(),
 }).strict();
 export type MicoDefaults = z.infer<typeof MicoDefaults>;
@@ -48,7 +51,7 @@ export const MicoSettingsState = z.object({
 });
 export type MicoSettingsState = z.infer<typeof MicoSettingsState>;
 export const MicoSettingsUpdate = z.object({ revision: z.number().int().nonnegative() }).and(z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), planAutoStartSeconds: PlanAutoStartSeconds.optional() }) }),
+  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartSeconds.optional() }) }),
   z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey, value: z.boolean().nullable() }),
   z.object({ kind: z.literal("all"), key: MicoBehaviorKey, value: z.boolean().nullable() }),
 ]));

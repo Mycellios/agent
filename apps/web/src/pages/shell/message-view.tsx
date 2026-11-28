@@ -19,6 +19,7 @@ import { TaskReportCard } from "../../components/TaskReportCard";
 import { RoutineRunMarker } from "../../components/RoutineRunMarker";
 import { SystemNoticeLine } from "../../components/SystemNoticeLine";
 import { RoutineWebhookCard } from "../../components/RoutineWebhookCard";
+import { LearnedSkillCard } from "../../components/LearnedSkillCard";
 import {
   LIVE_TOOL_STEP_WINDOW,
   StandaloneToolActivity,
@@ -449,6 +450,9 @@ export const MessageView = memo(function MessageView({
                 locale={i18n.locale || "en"}
               />
             );
+          }
+          if (block.kind === "learned_skill") {
+            return <LearnedSkillCard key={i} messageId={message.id} block={block} />;
           }
           if (block.kind === "routine_webhook") {
             return <RoutineWebhookCard key={i} routineId={block.routineId} name={block.routineName} />;

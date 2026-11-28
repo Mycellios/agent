@@ -1,6 +1,12 @@
 import { ORPCError } from "@orpc/server";
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
-import { isScratchpadStatus, listScratchpadItems, mapScratchpadItem } from "@mycellios/adapters";
+import {
+  decideLearnedSkillCard,
+  isScratchpadStatus,
+  LearnedSkillError,
+  listScratchpadItems,
+  mapScratchpadItem,
+} from "@mycellios/adapters";
 import { isDeletableMemoryDocument, memoryNotePath } from "@mycellios/contracts";
 import { findSpaceMemoryConfig, IsolationError } from "@mycellios/db";
 import {
@@ -431,6 +437,34 @@ export function memoryRoutes(ctx: RouterContext) {
       remove: authed.agentSkills.remove.handler(async ({ context, input }) =>
         agentSkills.remove(context.actor, input.skillId),
       ),
+      saveLearned: authed.agentSkills.saveLearned.handler(async ({ context, input }) =>
+        learnedSkillDecision(() =>
+          decideLearnedSkillCard(deps, context.actor, {
+            messageId: input.messageId,
+            decision: "save",
+            ...(input.edited ? { edited: input.edited } : {}),
+          }),
+        ),
+      ),
+      dismissLearned: authed.agentSkills.dismissLearned.handler(async ({ context, input }) =>
+        learnedSkillDecision(() =>
+          decideLearnedSkillCard(deps, context.actor, { messageId: input.messageId, decision: "dismiss" }),
+        ),
+      ),
     },
   };
+}
+
+/** A taken name or a refused edit is the person's to fix, so the card shows the reason. */
+async function learnedSkillDecision<T>(decide: () => Promise<T>): Promise<T> {
+  try {
+    return await decide();
+  } catch (error) {
+    if (error instanceof LearnedSkillError) {
+      throw new ORPCError(error.code === "conflict" ? "CONFLICT" : "BAD_REQUEST", {
+        message: error.message,
+      });
+    }
+    throw error;
+  }
 }

@@ -16402,6 +16402,74 @@ msgstr "Want your Mico to do this by itself? With a free account it builds and p
 msgid "Get it running · Create free account"
 msgstr "Get it running · Create free account"
 
+#: src/components/LearnedSkillCard.tsx
+msgid "Give the skill a one-line name and description, and steps without --- lines."
+msgstr "Give the skill a one-line name and description, and steps without --- lines."
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Could not save the skill. Try again."
+msgstr "Could not save the skill. Try again."
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Learned the skill {name}"
+msgstr "Learned the skill {name}"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Updated the skill {name}"
+msgstr "Updated the skill {name}"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Saved the skill {name}"
+msgstr "Saved the skill {name}"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Skill suggestion dismissed"
+msgstr "Skill suggestion dismissed"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Open skill"
+msgstr "Open skill"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Suggested skill update"
+msgstr "Suggested skill update"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Suggested skill"
+msgstr "Suggested skill"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Learned from your correction"
+msgstr "Learned from your correction"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Learned from a method that worked"
+msgstr "Learned from a method that worked"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "When to use it"
+msgstr "When to use it"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Update the skill {name}"
+msgstr "Update the skill {name}"
+
+#: src/components/LearnedSkillCard.tsx
+msgid "Save skill"
+msgstr "Save skill"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Learn skills"
+msgstr "Learn skills"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "When you correct a Mico or a method clearly works, the same memory review can suggest a reusable skill. Ask first shows it in the chat before saving; Automatic saves new skills and still asks before changing yours. Off while the memory review is off."
+msgstr "When you correct a Mico or a method clearly works, the same memory review can suggest a reusable skill. Ask first shows it in the chat before saving; Automatic saves new skills and still asks before changing yours. Off while the memory review is off."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Ask first"
+msgstr "Ask first"
+
 #: src/pages/shell/share-to-mico.tsx
 msgid "Share to…"
 msgstr "Share to…"

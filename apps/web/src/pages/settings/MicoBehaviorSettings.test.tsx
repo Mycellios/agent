@@ -90,3 +90,13 @@ it("approves and revokes the local model spend limit from Desktop settings", asy
   await act(async () => { limit.value = "0"; limit.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(updateMicos).toHaveBeenLastCalledWith({ kind: "defaults", revision: 2, patch: { desktopToolCreditLimitMicros: 0 } });
 });
+
+it("shows Ask first for an unset skill-learning mode and saves a chosen one with revision protection", async () => {
+  let state=initial();const updateMicos=vi.fn(async(input)=>{state={...state,revision:2,defaults:{...state.defaults,...input.patch}};return state;});
+  mocked.client={preferences:{micos:vi.fn(async()=>state),updateMicos}} as unknown as RpcClient;
+  await render();const select=el.querySelector<HTMLSelectElement>('[aria-label="Learn skills"]')!;
+  expect(select.value).toBe("ask");
+  await act(async()=>{select.value="automatic";select.dispatchEvent(new Event("change",{bubbles:true}));});
+  expect(updateMicos).toHaveBeenCalledWith({kind:"defaults",revision:1,patch:{skillLearning:"automatic"}});
+  expect(select.value).toBe("automatic");
+});

@@ -24,6 +24,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { fetchFresh, useSpaceQueries } from "../../lib/query";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import { errorText } from "../../lib/user-error";
@@ -54,6 +55,16 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
     [],
   );
   const saved = list.data ?? [];
+  // A learned-skill note links here with ?skill=<id>; open it once and drop the parameter.
+  const [params, setParams] = useSearchParams();
+  const linkedSkill = params.get("skill");
+  useEffect(() => {
+    if (!linkedSkill) return;
+    const next = new URLSearchParams(params);
+    next.delete("skill");
+    setParams(next, { replace: true });
+    void open({ id: linkedSkill } as AgentSkillCatalogEntry);
+  }, [linkedSkill]);
   async function refresh() {
     await fetchFresh(cache, listOptions);
   }
