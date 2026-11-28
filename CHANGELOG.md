@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-11-28
+
+### Changed
+
+- In guest mode, the latest answer always ends with a "Get it running · Create free account" offer, and an answer
+  that stopped at the length limit shows a notice with a Continue button. Guest answers describe what a Mico really does
+  instead of recommending outside services.
+- Make Micos on Anthropic models start replying sooner and cost less when their memory, notes
+  or routine history changed since the last turn. Before, the whole instructions were sent
+  uncached again; now only the part that changed is.
+
+### Fixed
+
+- Make replies start faster on servers whose Composio key is saved in Settings. Before, each reply
+  asked Composio for its tools again and waited 2 to 3 seconds; now the list is reused for half an hour.
+- End a Mico's turn right away with "Your PC did not answer in time" when its PC is asleep or
+  closed. Before, a routine waited as if the PC were updating and tried again for about a quarter
+  of an hour before failing.
+
 ## [0.42.0] - 2026-11-28
 
 ### Added
