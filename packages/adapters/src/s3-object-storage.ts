@@ -23,6 +23,7 @@ export interface S3ObjectStorageConfig {
   region: string;
   accessKeyId: string;
   secretAccessKey: string;
+  sessionToken?: string;
   /** Prepended to every key, so one bucket can hold several deployments. */
   prefix: string;
   /** Address the bucket in the path instead of the host name. */
@@ -51,6 +52,7 @@ export function objectStorageConfigFromEnv(
   const pathStyle = env.OBJECT_STORAGE_PATH_STYLE?.trim().toLowerCase();
   if (pathStyle && pathStyle !== "true" && pathStyle !== "false")
     throw new Error('OBJECT_STORAGE_PATH_STYLE must be "true" or "false"');
+  const sessionToken = env.OBJECT_STORAGE_SESSION_TOKEN?.trim();
   const prefix = (env.OBJECT_STORAGE_PREFIX?.trim() ?? "").replace(/^\/+|\/+$/g, "");
   return {
     bucket,
@@ -58,6 +60,7 @@ export function objectStorageConfigFromEnv(
     region: env.OBJECT_STORAGE_REGION?.trim() || "us-east-1",
     accessKeyId,
     secretAccessKey,
+    ...(sessionToken ? { sessionToken } : {}),
     prefix: prefix ? `${prefix}/` : "",
     pathStyle: pathStyle === "true",
   };
@@ -79,6 +82,7 @@ export class S3ObjectStorage implements ObjectStorage {
         credentials: {
           accessKeyId: config.accessKeyId,
           secretAccessKey: config.secretAccessKey,
+          ...(config.sessionToken ? { sessionToken: config.sessionToken } : {}),
         },
         // Checksums only where the protocol requires them; not every S3-compatible service
         // accepts the newer optional ones.

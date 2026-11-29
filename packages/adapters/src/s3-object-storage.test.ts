@@ -224,6 +224,15 @@ describe("objectStorageConfigFromEnv", () => {
     expect(objectStorageConfigFromEnv({})).toBeUndefined();
   });
 
+  it("uses an explicit S3 session token when configured", () => {
+    expect(objectStorageConfigFromEnv({
+      OBJECT_STORAGE_BUCKET: "media",
+      OBJECT_STORAGE_ACCESS_KEY_ID: "tenant",
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: "anon-key",
+      OBJECT_STORAGE_SESSION_TOKEN: "  scoped-token  ",
+    })).toMatchObject({ sessionToken: "scoped-token" });
+  });
+
   it("requires its own credentials", () => {
     expect(() =>
       objectStorageConfigFromEnv({ OBJECT_STORAGE_BUCKET: "b", AWS_ACCESS_KEY_ID: "x" }),
