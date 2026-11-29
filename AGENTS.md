@@ -3145,5 +3145,7 @@
   Resolve the selected authenticated relay session by account, Space and device.
   Keep the gateway at the fixed loopback address and store the key with Desktop's
   OS secret store. Hosted storage holds only the reference, device and catalog.
+  Keep unknown AntSeed context sizes absent from discovery. The paired runtime
+  uses a 32k initial budget for those entries and honors explicit catalog limits.
   Refuse a wrong-device dispatch or resume, preserve existing workspace bindings,
   and verify the scoped API, relay, OS storage and model runtime before release.

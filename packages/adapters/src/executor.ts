@@ -13092,7 +13092,9 @@ async function resolveModelKey(...args: Parameters<typeof resolveModelKeyMateria
       if (!row || !model || typeof model !== "object" || Array.isArray(model) || typeof model.id !== "string")
         throw new Error("Reconnect AntSeed on the selected Desktop to use this model.");
       pairedAntseed = { connection: { reference: selected.reference, deviceKey: row.deviceKey }, modelId: model.id };
-      if (typeof model.contextWindow === "number") contextWindow = model.contextWindow;
+      // An unreported AntSeed limit uses an execution budget, not the 16k budget
+      // of an on-device GGUF. Pi can still reduce it on a provider context error.
+      contextWindow = typeof model.contextWindow === "number" ? model.contextWindow : 32_768;
       if (typeof model.maxTokens === "number") maxTokens = model.maxTokens;
     }
     return { apiKey: undefined, redact: [], callObserver: undefined, contextWindow, maxTokens, pairedAntseed } as unknown as Awaited<ReturnType<typeof resolveModelKeyMaterial>> & { callObserver: undefined; pairedAntseed: typeof pairedAntseed };
