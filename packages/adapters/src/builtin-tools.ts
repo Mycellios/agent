@@ -1364,7 +1364,7 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "schedule_create",
     description:
-      'Create a reminder or recurring job for this bot. Use for "remind me in 10 minutes" or "every morning send a joke". Repeats: cron or every/unit (min 1 minute), optionally from startAt. One-shot: runAt, delayMinutes, or delaySeconds.',
+      'Create a reminder or recurring job for this bot. Use for recurring connector actions such as refreshing a connected spreadsheet every 15 minutes, or reminders such as "remind me in 10 minutes". When authorized, verify a first connector update and use this tool for repeats the bot can run directly. Confirm creation with schedule_list. Repeats: cron or every/unit (min 1 minute), optionally from startAt. One-shot: runAt, delayMinutes, or delaySeconds.',
     inputSchema: scheduleCreateInputSchema,
   },
   {

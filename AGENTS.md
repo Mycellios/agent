@@ -1,3 +1,13 @@
+- For authorized recurring connector updates, Micos use the exposed connector
+  to verify a first update and use a native routine when it can access that
+  connector. Keep resource IDs, duplicate prevention and verification in the
+  routine instructions. Reference approved credentials by name and preserve
+  connector write approvals. Verify the update and the routine separately.
+  When a connector action is unavailable or fails, inspect the resource before
+  using the authorized browser or desktop, and reconcile uncertain writes first.
+  Background routines use their own available tools, never the interactive
+  desktop or the user's Chrome session.
+
 - Model lists follow upstream releases at run time, as the reference app's auto-updated engines
   do (behavior reference only; its code is PolyForm Noncommercial and not copied).
   `models-dev.ts` reads the public models.dev catalog as data only (bounded, cached,
