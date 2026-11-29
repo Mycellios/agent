@@ -2,6 +2,11 @@ import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import readline from "node:readline";
 
 const engine = process.argv[2];
+if (engine === "claude" && process.argv.includes("auth") && process.argv.includes("status")) {
+  const loggedIn = !process.argv.includes("--fixture-claude-signed-out");
+  writeFileSync(1, JSON.stringify({ loggedIn }));
+  process.exit(loggedIn ? 0 : 1);
+}
 // Answers with the tool result it received, so tests can see what reached the engine.
 const loadAcpSession = process.argv.includes("--fixture-load-acp");
 const echoToolResult = process.argv.includes("--fixture-echo-tool-result");
@@ -168,6 +173,11 @@ lines.on("line", (line) => {
         ],
       } } });
     } else if (engine === "claude" && message.type === "user") {
+      if (process.argv.includes("--fixture-claude-auth-envelope")) {
+        send({ type: "assistant", error: "authentication_failed" });
+        send({ type: "result", subtype: "error_during_execution", is_error: true });
+        return;
+      }
       const launchLog = process.argv.indexOf("--claude-launch-log");
       if (launchLog >= 0) appendFileSync(process.argv[launchLog + 1], `${JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(3) })}\n`);
       send({ type: "system", subtype: "init", session_id: "fixture-session" });

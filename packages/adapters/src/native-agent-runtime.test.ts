@@ -69,6 +69,27 @@ async function setup(engine: NonNullable<AgentRunRequest["agentEngine"]>, extra:
   return { runtime, request, context, executeTool, onCheckpoint, onUsage, dataDir };
 }
 
+it("recognizes Claude Code authentication when only the assistant frame carries the error", async () => {
+  const test = await setup("claude", ["--fixture-claude-auth-envelope"]);
+  const events: AgentRuntimeEvent[] = [];
+  await expect(async () => {
+    for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
+  }).rejects.toThrow("The native agent needs you to sign in again.");
+  expect(events).toEqual([]);
+  expect(test.executeTool).not.toHaveBeenCalled();
+});
+
+it("rejects a confirmed Claude sign-out before starting a fresh turn with a backup", async () => {
+  const test = await setup("claude", ["--fixture-claude-signed-out"]);
+  test.request.fallbackModels = [{ provider: "openai", id: "gpt-4o" }];
+  const events: AgentRuntimeEvent[] = [];
+  await expect(async () => {
+    for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
+  }).rejects.toThrow("The native agent needs you to sign in again.");
+  expect(events).toEqual([]);
+  expect(test.executeTool).not.toHaveBeenCalled();
+});
+
 describe("native agent protocol integration", () => {
   it("reuses only the matching Codex process and rejects events from its previous turn", async () => {
     const root = await mkdtemp(join(tmpdir(), "mycellios-codex-process-"));

@@ -27,7 +27,7 @@ import { isToolPauseResult } from "./approval-effect.js";
 import { claudeCodeSandboxArgs, commandSandboxFeatureEnabled } from "./command-sandbox.js";
 import type { NativeCommand, WireMessage } from "./native-agent-process.js";
 import { nativeCommandAvailable, NativeAgentProcess, NativeEventQueue } from "./native-agent-process.js";
-import { nativeSignInState } from "./native-signin.js";
+import { nativeSignInState, probeNativeSignIn } from "./native-signin.js";
 import { nativeModelCatalog } from "./native-model-catalog.js";
 import { type NativeProcessSlots, nativeProcessMemoryWaitText, nativeProcessWaitText } from "./native-process-slots.js";
 import { resolveNativeEngine } from "./native-engine-resolve.js";
@@ -717,6 +717,13 @@ export class NativeAgentRuntime implements AgentRuntime {
       );
     if (!nativeCommandAvailable(command))
       throw new Error("The configured native agent executable is unavailable. Correct its path or remove the override.");
+    if (engine === "claude" && request.fallbackModels?.length &&
+        !request.turnCheckpoint && !request.resumeFromCheckpoint) {
+      context.signal?.throwIfAborted();
+      const signedIn = await probeNativeSignIn("claude", command);
+      context.signal?.throwIfAborted();
+      if (signedIn === false) throw nativeAgentProtocolError({ code: "authentication_failed" });
+    }
     const cwd = nativeConversationFolder(
       this.options.dataDir,
       { spaceId: context.spaceId, userId: context.userId, botId: request.botId, threadId: request.threadId },
@@ -1218,10 +1225,12 @@ export class NativeAgentRuntime implements AgentRuntime {
               })),
           ]);
         } else if (engine === "claude") {
+          let assistantError: string | undefined;
           const handle = (message: WireMessage) => {
             const raw = message as unknown as Record<string, unknown>;
             if (raw.type === "system" && raw.subtype === "init")
               sessionId = text(raw.session_id) || sessionId;
+            if (raw.type === "assistant") assistantError = text(raw.error) || undefined;
             const event = object(raw.event);
             const delta = object(event.delta);
             if (
@@ -1232,7 +1241,7 @@ export class NativeAgentRuntime implements AgentRuntime {
               emitText(text(delta.text));
             if (raw.type === "result") {
               if (raw.is_error || raw.subtype !== "success")
-                failure(nativeAgentProtocolError({ errors: raw.errors, message: raw.result }, "The native Claude turn did not complete"));
+                failure(nativeAgentProtocolError({ code: assistantError, errors: raw.errors, message: raw.result }, "The native Claude turn did not complete"));
               else void finish(sessionId).catch(failure);
             }
           };
