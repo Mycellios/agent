@@ -861,6 +861,28 @@ it("guides AntSeed discovery to the missing gateway before querying models", asy
   } finally { await view.unmount(); }
 });
 
+it("uses the configured AntSeed gateway with only a typed key", async () => {
+  const gatewayBaseUrl = "https://gateway.example.test/v1";
+  models.list.mockResolvedValue([compatibleEntry, {
+    ...compatibleEntry, provider: "antseed", providerName: "AntSeed", placeholder: true, gatewayBaseUrl,
+  }]);
+  models.credentials.mockResolvedValue([]);
+  models.probeOpenAiCompatible.mockResolvedValue({ models: ["antseed-chat-model"] });
+  const view = await renderSettings(true, testQueryClient(), "account", true);
+  try {
+    await click(view.container.querySelector('[data-testid="antseed-provider"] button'));
+    const detail = view.container.querySelector('[data-testid="antseed-provider-detail"]') as HTMLElement;
+    await click(buttons(detail, "Add connection")[0]);
+    expect(baseUrlField(detail).value).toBe(gatewayBaseUrl);
+    await typeInto(compatibleKeyField(detail), "fixture-antseed-key");
+    await click(buttons(detail, "Find models")[0]);
+    await vi.waitFor(() => expect(buttons(detail, "Save")[0]?.disabled).toBe(false));
+    expect(models.probeOpenAiCompatible).toHaveBeenCalledWith(expect.objectContaining({
+      baseUrl: gatewayBaseUrl, apiKey: "fixture-antseed-key",
+    }));
+  } finally { await view.unmount(); }
+});
+
 it("opens the built-in AntSeed detail, lists its gateway models, and preserves the account default", async () => {
   const gateway = { ...compatibleEntry, provider: "antseed", providerName: "AntSeed" };
   const credential = {

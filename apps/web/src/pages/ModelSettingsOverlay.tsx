@@ -217,10 +217,11 @@ export function ModelSettingsOverlay({
       return;
     }
     const open = () => {
-      const localGateway = at === "antseed:connection" && !credentialId
-        ? localAntseedGateway(window.location.hostname)
+      const defaultGateway = next.id === ANTSEED_PROVIDER_ID && !credentialId
+        ? catalog.find((entry) => entry.provider === ANTSEED_PROVIDER_ID && entry.placeholder)?.gatewayBaseUrl ??
+          localAntseedGateway(window.location.hostname)
         : undefined;
-      model.chooseProvider(next.id, next.baseUrl ?? localGateway, credentialId);
+      model.chooseProvider(next.id, next.baseUrl ?? defaultGateway, credentialId);
       if (discoveredModel) model.stageCompatibleModelId(discoveredModel);
       intentRef.current = {
         makeDefault: intent?.makeDefault ?? false,

@@ -7,6 +7,7 @@ import { ORPCError } from "@orpc/server";
 import { contributionAccount } from "../contribution-account.js";
 import { SecretStoreUnavailableError } from "@mycellios/adapter-kit";
 import {
+  assertAllowedOpenAiCompatibleUrl,
   listPiCatalog,
   modelCredentialDto,
   oauthCredentialEmail,
@@ -257,7 +258,20 @@ export function modelsRoutes(ctx: RouterContext) {
         }
       }),
 
-      list: authed.models.list.handler(async ({ context }) => chatCatalog(context.actor)),
+      list: authed.models.list.handler(async ({ context }) => {
+        const catalog = await chatCatalog(context.actor);
+        const configured = process.env.MYCELLIOS_ANTSEED_GATEWAY_URL?.trim();
+        if (!configured) return catalog;
+        try {
+          const url = assertAllowedOpenAiCompatibleUrl(configured);
+          if (url.protocol !== "https:" || productBrand.apiHosts.some((host) => host === url.hostname)) return catalog;
+          return catalog.map((entry) => entry.provider === ANTSEED_PROVIDER_ID && entry.placeholder
+            ? { ...entry, gatewayBaseUrl: url.href }
+            : entry);
+        } catch {
+          return catalog;
+        }
+      }),
       credentials: authed.models.credentials.handler(async ({ context }) => {
         const [rows, main] = await Promise.all([
           deps.prisma.userModelCredential.findMany({

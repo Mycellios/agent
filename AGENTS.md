@@ -2410,7 +2410,10 @@
   AntSeed tuning under an optional disclosure. Its settings must reject the
   first-party gateway before probing or saving a user connection.
   A new AntSeed connection in the local app may start with the editable
-  local gateway address on port 8379. Hosted apps do not guess a gateway.
+  local gateway address on port 8379. Set `MYCELLIOS_ANTSEED_GATEWAY_URL` in
+  the Agent API's Nucleus member environment only for an approved HTTPS
+  gateway reachable from Agent and issuing the intended users' AntSeed keys.
+  An unset or rejected value leaves new hosted connections unconfigured.
   AntSeed discovery uses the authenticated catalog's advertised text-model
   capabilities for new selections. Keep saved model settings, default missing
   metadata conservatively, and do not apply image-generation entries as chat.

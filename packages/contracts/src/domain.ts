@@ -1836,6 +1836,8 @@ export const ModelCatalogEntrySchema = z.object({
   images: z.boolean().optional(),
   /** Catalog stand-in so a provider appears before the user enters a real model id. */
   placeholder: z.boolean().optional(),
+  /** Deployment-configured AntSeed gateway for the provider's setup entry. */
+  gatewayBaseUrl: z.url().optional(),
   /** Models share one pinned HTTPS models-list URL that can be probed. */
   catalogProbe: z.boolean().optional(),
   /** Listed by the provider's live models list but not in the bundled catalog. */
