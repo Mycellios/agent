@@ -256,6 +256,7 @@ import {
   resolveAutoReviewProviderKind,
 } from "./auto-review.js";
 import { reviewWithBackups } from "./auto-review-backups.js";
+import { codexQuotaWakeAt } from "./provider-quota-wake.js";
 import { createAutoReviewProvider } from "./auto-review-factory.js";
 import { PARTIAL_REPLY_NOTE } from "./automated-messages.js";
 import { attachedImageArtifactIds, resolveUpdateBotAvatar } from "./bot-avatar.js";
@@ -5698,6 +5699,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         let unchangedVisualStreak: UnchangedVisualStreak = { count: 0 };
         let terminalCheckpointComplete = false;
         let approvalPausePending = false;
+        let backupApprovalUsed = false;
         let restartPausePending = false;
         let latestRestartCapture: (() => string) | undefined;
         let restartPause: Promise<ApprovalPausedToolResult> | undefined;
@@ -9891,11 +9893,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           fallbackModels.map((candidate) => fallbackKey(candidate.provider, candidate.modelId)),
         );
         // Provider kind and model id only: custom endpoints are identified by kind, never host.
+        const approvedBackup = fallbackModels.find((candidate) =>
+          run.checkpoint === `model_switch_approved:${createHash("sha256")
+            .update(fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId)).digest("hex")}`,
+        );
         const activeModel = { "model.provider": runModelProvider, "model.id": runModelId };
         const priorExecutedTurn = await priorExecutedTurnPromise;
 
         try {
           if (checkpointLoadError) throw checkpointLoadError;
+          if (run.checkpoint?.startsWith("model_switch_approved:") && (!approvedBackup || !turnCheckpoint || nativeEngine)) {
+            throw new ModelAccountError("The approved backup or saved turn is no longer available.");
+          }
           const runInstructions = [
             ...userTurnInstructions({
               botInstructions: [runIdentityInstruction(bot, run.trigger), micoBehaviorInstructions(micoOwner.micoDefaults, bot.micoPreferences),
@@ -10022,6 +10031,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 id: modelId,
                 ...(credentialId ? { connectionId: credentialId } : {}),
               })),
+              requireBackupApproval: !nativeEngine,
+              approvedBackup: approvedBackup && {
+                provider: approvedBackup.provider,
+                id: approvedBackup.modelId,
+                connectionId: approvedBackup.credentialId ?? undefined,
+              },
               resolveFallbackModel: fallbackModelKeys.size
                 ? async (provider, modelId, connectionId) => {
                     const key = fallbackKey(provider, modelId, connectionId);
@@ -10045,10 +10060,41 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     );
                   }
                 : undefined,
-              onModelChange: async (provider, modelId) => {
-                if (!fallbackModelIds.has(fallbackKey(provider, modelId))) {
-                  throw new Error("Backup model is not selected");
+              onModelChange: async (provider, modelId, connectionId, checkpoint) => {
+                const key = fallbackKey(provider, modelId, connectionId);
+                const approvedResume = Boolean(approvedBackup) && !backupApprovalUsed;
+                const selected = checkpoint || approvedResume
+                  ? fallbackModelKeys.has(key)
+                  : fallbackModelIds.has(fallbackKey(provider, modelId));
+                if (!selected) throw new Error("Backup model is not selected");
+                const approval = createHash("sha256").update(key).digest("hex");
+                if (checkpoint && (run.checkpoint !== `model_switch_approved:${approval}` || backupApprovalUsed)) {
+                  await workspaceCheckpoint.flush();
+                  await settleRunningHelpers();
+                  const saved = JSON.parse(checkpoint);
+                  saved.effectOccurrences = effectOccurrences;
+                  await saveRunTurnCheckpoint(deps.prisma, run, workerId, fence, JSON.stringify(saved));
+                  const paused = await deps.events.pauseRunForInput({
+                    spaceId: run.spaceId,
+                    threadId: run.threadId,
+                    botId: run.botId,
+                    runId,
+                    attemptId: attempt.id,
+                    leaseOwner: workerId,
+                    leaseFence: fence,
+                    modelSwitchApproval: approval,
+                    blocks: [{
+                      kind: "ask",
+                      status: "pending",
+                      text: `The current provider is unavailable. Continue with ${redactSecrets(`${provider}/${modelId}`, runSecrets)}?`,
+                      actions: [{ id: "allow-backup", label: "Continue with backup" }],
+                    }],
+                  });
+                  if (!paused) throw new Error("Could not pause this run for model approval");
+                  approvalPausePending = true;
+                  throw new Error("Waiting for backup model approval");
                 }
+                backupApprovalUsed = true;
                 const updated = await deps.prisma.run.updateMany({
                   where: {
                     id: runId,
@@ -10866,6 +10912,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           if(!restrictedRun)await scheduleLocalMemoryReview({prisma:deps.prisma,jobs:deps.jobs},thread.id).catch(error=>getLogger().error("memory.review enqueue failed",error));
         } catch (caughtError) {
+          if (approvalPausePending) return;
           if (desktopUpdateRequested || deps.shutdownSignal?.aborted) { await pauseForRestart(); return; }
           const desktopFailure = caughtError instanceof Error ? parseDesktopDiagnostic(caughtError.message) : undefined;
           // Recover one new segment from actual tool context. A cold replay could
@@ -10896,6 +10943,41 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           if (!terminalCheckpointComplete) {
             await workspaceCheckpoint.flush().catch(() => undefined);
+          }
+          // Requeue the original turn only before any user-visible reply or tool execution.
+          // Work already in progress needs a model continuation checkpoint.
+          if (
+            error instanceof ModelAccountError &&
+            runModelProvider === "openai-codex" &&
+            fallbackModels.length === 0 &&
+            !desktopRunDispatched &&
+            !turnStarted &&
+            leaseValid &&
+            !(await isRunTainted())
+          ) {
+            const wakeAt = codexQuotaWakeAt(error.message, Date.now());
+            if (wakeAt) {
+              const released = await deps.prisma.$transaction(async (tx) => {
+                const updated = await tx.run.updateMany({
+                  where: {
+                    id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
+                    firstResponseAt: null, effects: { none: {} },
+                  },
+                  data: { status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null },
+                });
+                if (updated.count !== 1) return false;
+                await tx.attempt.update({
+                  where: { id: attempt.id },
+                  data: { status: "interrupted", finishedAt: new Date() },
+                });
+                return true;
+              });
+              if (released) {
+                await deps.jobs.enqueue({ ...runContinueJob(runId), availableAt: wakeAt })
+                  .catch((error) => getLogger().error("quota wake enqueue failed", error));
+                return;
+              }
+            }
           }
           const message = redactSecrets(userRunError(error), runSecrets);
           // Reply text the user watched stream in since the last saved message stays in the

@@ -394,6 +394,26 @@ export class PiAgentRuntime implements AgentRuntime {
       let trackedBudget: ToolCallBudget | undefined;
       let resumeHost: ToolHost | undefined;
       try {
+        if (request.approvedBackup) {
+          const { provider, id, connectionId } = request.approvedBackup;
+          if (!request.turnCheckpoint || !request.resolveFallbackModel || !request.onModelChange) {
+            throw new Error("The approved backup cannot safely resume this turn.");
+          }
+          const backup = await request.resolveFallbackModel(provider, id, connectionId);
+          if (backup.provider !== provider || backup.id !== id || backup.connectionId !== connectionId) {
+            throw new Error("The approved backup connection changed.");
+          }
+          await warmModelsDevFor(backup);
+          if (!resolveRuntimeModel(backup).model) throw new Error("The approved backup is unavailable.");
+          signal.throwIfAborted();
+          await request.onModelChange(provider, id, connectionId);
+          request = { ...request, model: backup };
+          queue.push({
+            type: "progress",
+            activity: true,
+            text: `Continuing with backup model ${provider}/${id}.`,
+          });
+        }
         await warmModelsDevFor(request.model);
         const selectedModel = resolveRuntimeModel(request.model);
         if (!selectedModel.model) {
@@ -686,7 +706,32 @@ export class PiAgentRuntime implements AgentRuntime {
             contextPolicy = contextPolicyFor(target);
           },
           onSwitch: async (target) => {
-            await request.onModelChange?.(target.config.provider, target.config.id);
+            if (request.onModelChange) {
+              const messages = [...agent.state.messages];
+              const checkpoint = messages.length && !unresolvedTurnCheckpointCalls(messages).length
+                ? serializeTurnCheckpoint({
+                    version: 1,
+                    restartInterrupted: true,
+                    provider: activeStreamTarget.model.provider,
+                    model: activeStreamTarget.model.id,
+                    systemPrompt,
+                    pendingToolCallId: "",
+                    messages: withoutThinkingFrom(messages, 0),
+                    historyMessageIds: [...representedHistoryIds],
+                  })
+                : undefined;
+              if (request.requireBackupApproval && !checkpoint) {
+                throw new ModelAccountError(
+                  "The provider stopped while an action was unresolved. Check its result before continuing.",
+                );
+              }
+              await request.onModelChange(target.config.provider, target.config.id, target.config.connectionId, checkpoint);
+            }
+            queue.push({
+              type: "progress",
+              activity: true,
+              text: `Continuing with backup model ${target.config.provider}/${target.config.id}.`,
+            });
             activeStreamTarget = target;
             contextPolicy = contextPolicyFor(target);
             host.activeModel = target;

@@ -664,7 +664,10 @@ export interface AgentRunRequest {
     connectionId?: string,
   ) => Promise<AgentRunModel>;
   /** Persist the selected backup against the active run lease before requesting it. */
-  onModelChange?: (provider: string, modelId: string) => Promise<void>;
+  onModelChange?: (provider: string, modelId: string, connectionId?: string, checkpoint?: string) => Promise<void>;
+  requireBackupApproval?: boolean;
+  /** Exact target already approved for the persisted turn checkpoint. */
+  approvedBackup?: Pick<AgentRunModel, "provider" | "id" | "connectionId">;
   /** Resolve an explicitly requested helper model within the active user and space scope. */
   resolveModel?: (provider: string, modelId: string) => Promise<AgentRunModel>;
   resumeFromCheckpoint?: string;

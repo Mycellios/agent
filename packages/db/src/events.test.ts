@@ -1718,6 +1718,70 @@ describe("answerRunInput", () => {
     });
   });
 
+  it("authorizes only the exact model switch action by the run owner", async () => {
+    const digest = "a".repeat(64);
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
+      message: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: "message-1",
+          blocks: [
+            {
+              kind: "ask",
+              text: "Continue with backup?",
+              status: "pending",
+              actions: [
+                { id: "allow-backup", label: "Continue with backup" },
+              ],
+            },
+          ],
+        }),
+        update: vi.fn().mockResolvedValue({ id: "message-1" }),
+      },
+      run: {
+        findFirst: vi.fn().mockResolvedValue({
+          botId: "bot-2",
+          userId: "user-1",
+          checkpoint: `model_switch_pending:${digest}`,
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUnique: vi.fn().mockResolvedValue({
+          status: "queued",
+          createdAt: new Date("2026-08-16T12:00:00.000Z"),
+          threadId: "thread-1",
+        }),
+      },
+      task: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      thread: { update: vi.fn().mockResolvedValue({ nextEventSeq: 11 }) },
+      event: {
+        create: vi.fn(async ({ data }: { data: { seq: number; type: string } }) => ({
+          ...event(data.seq),
+          type: data.type,
+        })),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    };
+    const prisma = {
+      $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaClient;
+    const input = {
+      spaceId: "workspace-1",
+      threadId: "thread-1",
+      runId: "run-1",
+      messageId: "message-1",
+      answeredByUserId: "user-1",
+      answer: "allow-backup",
+    };
+    await expect(answerRunInput(prisma, { ...input, answeredByUserId: "another-user" })).resolves.toBe(false);
+    await expect(answerRunInput(prisma, { ...input, answer: "yes" })).resolves.toBe(false);
+    expect(tx.run.updateMany).not.toHaveBeenCalled();
+    await expect(answerRunInput(prisma, input)).resolves.toBe(true);
+    expect(tx.run.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: { status: "queued", checkpoint: `model_switch_approved:${digest}` },
+    }));
+    expect(tx.task.updateMany).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, "call:call-1:choice-1"])(
     "resumes with the full offered choice label (call nonce: %s)",
     async (clientNonce) => {

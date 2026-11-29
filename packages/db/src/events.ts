@@ -213,6 +213,7 @@ export interface PauseRunForInput {
    * (not in message blocks) so clients still see redacted labels.
    */
   offeredActions?: Array<{ id: string; label: string }>;
+  modelSwitchApproval?: string;
 }
 
 const CHOICE_ASK_CHECKPOINT_KIND = "choice_ask_v1";
@@ -855,6 +856,9 @@ async function commitAnswerRunInput(
   const secretAsk = isSecretAskBlock(pendingAsk);
   const choiceAsk = !approvalAsk && !secretAsk && Boolean(pendingAsk.actions?.length);
   const selectedChoice = choiceAsk ? resolveAskChoice(input.answer, pendingAsk.actions) : undefined;
+  const modelSwitch = /^model_switch_pending:([a-f0-9]{64})$/.exec(run.checkpoint ?? "");
+  if (modelSwitch && (run.userId !== input.answeredByUserId || input.answer !== "allow-backup"))
+    return null;
   const dismissed = Boolean(input.dismiss);
   // Only the run's user can turn down a secret request; every other card needs an answer.
   if (dismissed && (!secretAsk || run.userId !== input.answeredByUserId || input.answer))
@@ -966,7 +970,7 @@ async function commitAnswerRunInput(
     data: {
       status: "queued",
       ...(resumedTrigger !== run.trigger ? { trigger: resumedTrigger } : {}),
-      ...(choiceAsk ? { checkpoint: null } : {}),
+      ...(modelSwitch ? { checkpoint: `model_switch_approved:${modelSwitch[1]}` } : choiceAsk ? { checkpoint: null } : {}),
     },
   });
   if (queued.count !== 1) return null;
@@ -1091,7 +1095,7 @@ async function commitAnswerRunInput(
         ...(pendingAsk.credential ? { result: { credentialSaved: pendingAsk.credential } } : {}),
       },
     });
-  } else {
+  } else if (!modelSwitch) {
     if (locationAnswer && locationAnswer.kind !== "declined") {
       await runSecretWriter!.store({
         botId: run.botId,
@@ -1366,7 +1370,9 @@ export async function pauseRunForInput(
         status: "waiting_input",
         leaseOwner: null,
         leaseExpiresAt: null,
-        ...(input.offeredActions?.length
+        ...(input.modelSwitchApproval
+          ? { checkpoint: `model_switch_pending:${input.modelSwitchApproval}` }
+          : input.offeredActions?.length
           ? { checkpoint: choiceAskCheckpoint(input.offeredActions) }
           : {}),
       },

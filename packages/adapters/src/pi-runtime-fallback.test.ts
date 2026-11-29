@@ -1030,7 +1030,7 @@ describe("Pi runtime ordered model fallback", () => {
     expect(events).toContainEqual({ type: "text", text: "terminal answer" });
   });
 
-  it("continues after a long-retry 429 on a smaller backup without replaying a completed tool effect", async () => {
+  it.each([false, true])("continues after a long-retry 429 without replaying completed work (approval pause: %s)", async (pauseForApproval) => {
     const input = request([
       { provider: backupA.provider, id: backupA.id, apiKey: "fake-backup-a" },
     ]);
@@ -1068,7 +1068,26 @@ describe("Pi runtime ordered model fallback", () => {
       },
     );
 
-    const events = await run(input);
+    let resumed = input;
+    if (pauseForApproval) {
+      let checkpoint: string | undefined;
+      input.onModelChange = async (_provider, _id, _connectionId, saved) => {
+        checkpoint = saved;
+        throw new Error("Waiting for backup model approval");
+      };
+      await expect(run(input)).rejects.toThrow();
+      expect(checkpoint).toBeDefined();
+      expect(executeTool).toHaveBeenCalledTimes(1);
+      expect(providerState.stream).toHaveBeenCalledTimes(2);
+      resumed = {
+        ...input,
+        turnCheckpoint: checkpoint,
+        approvedBackup: input.fallbackModels![0],
+        resolveFallbackModel: async () => input.fallbackModels![0] as AgentRunRequest["model"],
+        onModelChange: vi.fn(async () => undefined),
+      };
+    }
+    const events = await run(resumed);
 
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(primaryCalls).toBe(2);
@@ -1077,7 +1096,10 @@ describe("Pi runtime ordered model fallback", () => {
         ([target]) => (target as Model<"openai-completions">).provider,
       ),
     ).toEqual([primary.provider, primary.provider, backupA.provider]);
-    expect(JSON.stringify(backupContext?.messages)).toContain("write-once");
+    expect(backupContext?.messages).toContainEqual(expect.objectContaining({
+      role: "toolResult",
+      toolCallId: "write-once",
+    }));
     expect(events).toContainEqual(
       expect.objectContaining({ type: "text", text: "Finished safely." }),
     );
@@ -1257,8 +1279,14 @@ describe("Pi runtime ordered model fallback", () => {
 
     const events = await run(input);
 
-    expect(input.onModelChange).toHaveBeenCalledExactlyOnceWith(backupA.provider, backupA.id);
-    expect(events.filter((event) => event.type === "progress")).toEqual([]);
+    expect(input.onModelChange).toHaveBeenCalledExactlyOnceWith(backupA.provider, backupA.id, undefined, expect.any(String));
+    expect(events.filter((event) => event.type === "progress")).toEqual([
+      {
+        type: "progress",
+        activity: true,
+        text: `Continuing with backup model ${backupA.provider}/${backupA.id}.`,
+      },
+    ]);
   });
 
   it("prunes new screenshots using the active backup image limit", async () => {

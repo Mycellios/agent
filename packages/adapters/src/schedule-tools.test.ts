@@ -989,7 +989,7 @@ describe("cancelScheduleFromTool", () => {
       threadId: "routine-thread-1",
     }));
     const deleteMany = vi.fn(async () => ({ count: 1 }));
-    const executeRaw = vi.fn(async () => 1);
+    const executeRaw = vi.fn(async (_query: TemplateStringsArray) => 1);
     const cancel = vi.fn(async () => undefined);
     const tx = { routine: { deleteMany }, $executeRaw: executeRaw };
     const deps = {
@@ -1285,7 +1285,7 @@ describe("updateScheduleFromTool", () => {
 
   describe("moving a routine", () => {
     function moveSetup(place: { botId: string | null; groupId: string | null } | null, ownThread: string | null) {
-      const updateMany = vi.fn(async () => ({ count: 1 }));
+      const updateMany = vi.fn(async (_args: { data: { threadId?: string | null } }) => ({ count: 1 }));
       const findThread = vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
         where.id ? place : where.taskKey ? (ownThread ? { id: ownThread } : null) : { id: "main-thread-1" },
       );

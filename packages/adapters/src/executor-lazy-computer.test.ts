@@ -260,11 +260,11 @@ async function runRoutine(
     sandbox.writeFile.mockRejectedValueOnce(new Error("temporary copy failure"));
   const finalizeRun = vi.fn(async () => ({ continuationRunId: null }));
   const enqueue = vi.fn(async (_job: unknown) => undefined);
-  Object.assign(prisma, {
+  const transactionalPrisma = Object.assign(prisma, {
     $transaction: vi.fn(async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma)),
   });
   const executor = createRunExecutor({
-    prisma: withEmptyModels(prisma),
+    prisma: withEmptyModels(transactionalPrisma),
     deploymentModelKey: "fake-deployment-key",
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
     sandbox,
@@ -311,7 +311,7 @@ async function runRoutine(
     enqueue,
     runtimeRun,
     steeringInputs,
-    prisma,
+    prisma: transactionalPrisma,
     run,
   };
 }
