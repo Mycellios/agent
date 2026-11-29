@@ -163,6 +163,19 @@ describe("native Mycellios streaming", () => {
     },
   );
 
+  it("says why an expected managed refusal ended the stream", async () => {
+    const r = await translated(
+      wire(frame("answer")) +
+        wire({ error: { code: "managed_free_daily_limit_reached", message: "vendor wording" } }),
+    );
+    await expect(r.text()).rejects.toThrow("renew at 00:00 UTC");
+  });
+
+  it("keeps unexpected stream errors free of provider wording", async () => {
+    const r = await translated(wire(frame("answer")) + wire({ error: { message: "failed" } }));
+    await expect(r.text()).rejects.toThrow("failed generation or settlement");
+  });
+
   it("cancels upstream when the consumer closes", async () => {
     let cancelled = false;
     let upstreamSignal!: AbortSignal;

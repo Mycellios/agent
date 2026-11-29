@@ -17936,3 +17936,23 @@ msgstr "Sin acceso"
 #: src/pages/marketplace/HostedAppFrame.tsx
 msgid "The app could not be opened. You may no longer have access to it."
 msgstr "No se pudo abrir la app. Puede que ya no tengas acceso."
+
+#: src/lib/user-error.ts
+msgid "You have used today's free Mycellios messages. They renew at 00:00 UTC, or choose another model."
+msgstr "Has usado los mensajes gratis de Mycellios de hoy. Se renuevan a las 00:00 UTC, o elige otro modelo."
+
+#: src/lib/user-error.ts
+msgid "This free model is busy right now. Try again in a few minutes or choose another model."
+msgstr "Este modelo gratis está ocupado ahora mismo. Prueba dentro de unos minutos o elige otro modelo."
+
+#: src/lib/user-error.ts
+msgid "You do not have enough Credits for this request. Add Credits or choose the free model."
+msgstr "No tienes Créditos suficientes para esta petición. Añade Créditos o elige el modelo gratis."
+
+#: src/lib/user-error.ts
+msgid "This request would cost more Credits than the limit you set for it. Choose another model or raise the limit."
+msgstr "Esta petición costaría más Créditos que el límite que fijaste. Elige otro modelo o sube el límite."
+
+#: src/lib/user-error.ts
+msgid "Another Mycellios request is still running on this account. Wait for it to finish, then try again."
+msgstr "Otra petición de Mycellios sigue en curso en esta cuenta. Espera a que termine y vuelve a intentarlo."

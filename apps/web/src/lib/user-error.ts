@@ -18,10 +18,26 @@ const SPACE_MEMBER_ERRORS: Record<string, () => string> = {
     t`Only the person who started this conversation can write in it.`,
 };
 
+/** Managed Mycellios refusals (free allowance, Credits) that the adapter reports in its own words. */
+const MANAGED_REFUSAL_ERRORS: Record<string, () => string> = {
+  "You have used today's free Mycellios messages. They renew at 00:00 UTC, or choose another model.": () =>
+    t`You have used today's free Mycellios messages. They renew at 00:00 UTC, or choose another model.`,
+  "This free model is busy right now. Try again in a few minutes or choose another model.": () =>
+    t`This free model is busy right now. Try again in a few minutes or choose another model.`,
+  "You do not have enough Credits for this request. Add Credits or choose the free model.": () =>
+    t`You do not have enough Credits for this request. Add Credits or choose the free model.`,
+  "This request would cost more Credits than the limit you set for it. Choose another model or raise the limit.": () =>
+    t`This request would cost more Credits than the limit you set for it. Choose another model or raise the limit.`,
+  "Another Mycellios request is still running on this account. Wait for it to finish, then try again.": () =>
+    t`Another Mycellios request is still running on this account. Wait for it to finish, then try again.`,
+};
+
 /** Text for a failure: human messages pass through; network and implementation detail become copy. */
 export function errorText(error: unknown, fallback = t`Something went wrong. Try again.`): string {
   const message = error instanceof Error ? error.message : undefined;
   if (message && Object.hasOwn(SPACE_MEMBER_ERRORS, message)) return SPACE_MEMBER_ERRORS[message]!();
+  if (message && Object.hasOwn(MANAGED_REFUSAL_ERRORS, message))
+    return MANAGED_REFUSAL_ERRORS[message]!();
   if (message === "You can pin up to 100 messages per conversation.") return t`You can pin up to 100 messages per conversation.`;
   if (message === "Folders support up to three levels.") return t`Folders support up to three levels.`;
   if (message === "A folder cannot be moved into itself or one of its subfolders.") return t`A folder cannot be moved into itself or one of its subfolders.`;

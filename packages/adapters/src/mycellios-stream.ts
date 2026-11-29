@@ -1,5 +1,6 @@
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { z } from "zod";
+import { managedRefusalCode, managedRefusalText } from "./managed-refusal.js";
 import { MODEL_STREAM_IDLE_TIMEOUT_MS } from "./pi-runtime-limits.js";
 import { withAbort } from "./web-ssrf.js";
 import { MycelliosStreamDeltas } from "./mycellios-stream-deltas.js";
@@ -114,7 +115,10 @@ export function mycelliosStreamResponse(
           }
           const raw: unknown = JSON.parse(part.value.data);
           if (typeof raw === "object" && raw !== null && "error" in raw)
-            throw new Error("Mycellios reported a failed generation or settlement.");
+            throw new Error(
+              managedRefusalText(managedRefusalCode(raw)) ??
+                "Mycellios reported a failed generation or settlement.",
+            );
           const frame = chunkSchema.parse(raw);
           if (frame.model !== options.model || (base && frame.id !== base.id))
             throw new Error("Mycellios stream identity changed.");

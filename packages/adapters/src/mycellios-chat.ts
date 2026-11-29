@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readBoundedResponseBytes } from "@mycellios/core";
 import { z } from "zod";
 import { mycelliosApiBaseUrl } from "./mycellios-api.js";
+import { managedResponseRefusalCode, managedRefusalText } from "./managed-refusal.js";
 import { MODEL_STREAM_IDLE_TIMEOUT_MS, MODEL_STREAM_TIMEOUT_MS } from "./pi-runtime-limits.js";
 import { mycelliosStreamResponse } from "./mycellios-stream.js";
 import { withAbort } from "./web-ssrf.js";
@@ -300,6 +301,14 @@ export function createMycelliosChatFetch(
       if (response.status === 202) {
         await response.body?.cancel();
         throw new Error("Mycellios is checking the previous paid request. Do not start another paid request.");
+      }
+      if (!response.ok) {
+        // An expected refusal answers in our own words instead of a raw HTTP body.
+        const refusal = managedRefusalText(await managedResponseRefusalCode(response));
+        if (refusal) {
+          await response.body?.cancel().catch(() => undefined);
+          throw new Error(refusal);
+        }
       }
       return response;
     }

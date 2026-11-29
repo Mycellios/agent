@@ -87,6 +87,16 @@ describe("Mycellios tool compatibility", () => {
       .rejects.toThrow("previous paid request");
     expect(transport).toHaveBeenCalledTimes(1);
   });
+  it("explains an expected managed refusal instead of handing back the HTTP body", async () => {
+    const body = JSON.stringify({ ...request, model: "mycellios/managed/vendor/text" });
+    const credits = vi.fn(async () => Response.json({ error: { code: "insufficient_contribution_credits", message: "vendor wording" } }, { status: 402 }));
+    await expect(createMycelliosChatFetch(credits)(endpoint, { method: "POST", body }))
+      .rejects.toThrow("You do not have enough Credits for this request.");
+    const unknown = vi.fn(async () => Response.json({ error: { code: "managed_something_else" } }, { status: 400 }));
+    const response = await createMycelliosChatFetch(unknown)(endpoint, { method: "POST", body });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("managed_something_else");
+  });
   it("rejects an empty native completion instead of presenting a successful reply", async () => {
     const transport = vi.fn(async () => Response.json(completion("")));
     await expect(
