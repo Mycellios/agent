@@ -25,6 +25,15 @@ const ok = () => new Response(JSON.stringify(catalog), { headers: { "content-typ
 afterEach(() => clearMycelliosModelLimits());
 
 describe("Mycellios model limits", () => {
+  it("uses qualified AntSeed aliases without overriding exact or ambiguous limits", () => {
+    const prefix = "mycellios/managed/antseed/";
+    const alias = prefix + "gemini-3-1-flash-lite";
+    const row = { id: prefix + "gemini-3.1-flash-lite", aliases: [alias], context_length: 40960 };
+    expect(parseMycelliosModelLimits({ data: [row] }).get(alias)).toEqual({ contextWindow: 40960 });
+    expect(parseMycelliosModelLimits({ data: [row, { ...row, id: alias, context_length: 32768 }] }).get(alias))
+      .toEqual({ contextWindow: 32768 });
+    expect(parseMycelliosModelLimits({ data: [row, { ...row, id: prefix + "other" }] }).has(alias)).toBe(false);
+  });
   it("waits for external discovery when the canonical catalog omits managed limits", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(Response.json({ data: [{ id: "mycellios/managed/deepseek" }] }))

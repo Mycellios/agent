@@ -32,6 +32,7 @@ const tokenCount = (value: unknown, max: number): number | undefined =>
 /** Per-model limits from the canonical catalog; models without them are omitted. */
 export function parseMycelliosModelLimits(body: unknown): Map<string, MycelliosModelLimits> {
   const limits = new Map<string, MycelliosModelLimits>();
+  const aliases = new Map<string, MycelliosModelLimits | null>();
   const data = body && typeof body === "object" ? (body as { data?: unknown }).data : undefined;
   if (!Array.isArray(data)) return limits;
   for (const item of data) {
@@ -40,11 +41,18 @@ export function parseMycelliosModelLimits(body: unknown): Map<string, MycelliosM
     const contextWindow = tokenCount(row.context_length, MAX_MODEL_CONTEXT_WINDOW);
     if (typeof row.id !== "string" || contextWindow === undefined) continue;
     const maxTokens = tokenCount(row.max_output_tokens, MAX_MODEL_MAX_TOKENS);
-    limits.set(row.id, {
+    const entry = {
       contextWindow,
       ...(maxTokens !== undefined && maxTokens < contextWindow ? { maxTokens } : {}),
-    });
+    };
+    limits.set(row.id, entry);
+    if (row.available === false || !row.id.startsWith("mycellios/managed/antseed/") || !Array.isArray(row.aliases)) continue;
+    for (const alias of row.aliases) {
+      if (typeof alias === "string" && alias.startsWith("mycellios/managed/antseed/") && alias !== row.id)
+        aliases.set(alias, aliases.has(alias) ? null : entry);
+    }
   }
+  for (const [id, entry] of aliases) if (entry && !limits.has(id)) limits.set(id, entry);
   return limits;
 }
 
@@ -139,7 +147,9 @@ function readMycelliosCatalog(
             : [],
         ),
       );
-      const read = { limits: parseMycelliosModelLimits(body), ids };
+      const limits = parseMycelliosModelLimits(body);
+      for (const id of limits.keys()) ids.add(id);
+      const read = { limits, ids };
       lastGood.set(key, { at: Date.now(), read });
       return read;
     })();
