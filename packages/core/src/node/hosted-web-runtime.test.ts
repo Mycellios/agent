@@ -220,3 +220,56 @@ it("polls a subscription while visible, skips unchanged answers and stops on uns
   await vi.advanceTimersByTimeAsync(20_000);
   expect(sent).toHaveLength(stopped);
 });
+
+it("calls connector tools and the model as data, with refusal codes and null when unavailable", async () => {
+  const { runtime, sent, reply, settle } = page();
+  const using = runtime.use("connectors");
+  await settle();
+  reply({ type: HOSTED_WEB_USE_MESSAGE, id: sent[0]!.id, ok: true, available: true });
+  const connectors = (await using) as { call: (...args: unknown[]) => Promise<unknown> };
+  expect(Object.isFrozen(connectors)).toBe(true);
+  const result = connectors.call("mcp:notes", "search", { q: "x" });
+  await settle();
+  expect(sent[1]).toEqual({
+    type: "mycellios.storage",
+    id: expect.any(String),
+    op: "connectors.call",
+    server: "mcp:notes",
+    tool: "search",
+    input: { q: "x" },
+  });
+  reply({ type: "mycellios.storage", id: sent[1]!.id, ok: true, result: { hits: [1] } });
+  expect(await result).toEqual({ hits: [1] });
+  // A non-object input goes as an empty object; the host validates the rest.
+  const refused = connectors.call("mcp:notes", "search", "oops");
+  await settle();
+  expect(sent[2]).toMatchObject({ input: {} });
+  reply({ type: "mycellios.storage", id: sent[2]!.id, ok: false, error: "Connect it.", code: "not_connected" });
+  await expect(refused).rejects.toMatchObject({ message: "Connect it.", code: "not_connected" });
+
+  const usingModel = runtime.use("model");
+  await settle();
+  reply({ type: HOSTED_WEB_USE_MESSAGE, id: sent[3]!.id, ok: true, available: true });
+  const model = (await usingModel) as { ask: (...args: unknown[]) => Promise<unknown> };
+  const seen: unknown[] = [];
+  const answer = model.ask("2+2?", { onText: (text: unknown) => seen.push(text) });
+  await settle();
+  expect(sent[4]).toMatchObject({ op: "model.ask", input: "2+2?" });
+  reply({ type: "mycellios.storage", id: sent[4]!.id, ok: true, result: { text: "4" } });
+  expect(await answer).toBe("4");
+  expect(seen).toEqual(["4"]);
+  const spent = model.ask([{ role: "user", content: "again" }]);
+  await settle();
+  reply({ type: "mycellios.storage", id: sent[5]!.id, ok: false, error: "Limit.", code: "allowance_exhausted" });
+  await expect(spent).rejects.toMatchObject({ code: "allowance_exhausted" });
+});
+
+it("resolves null for connectors and model when the host says unavailable", async () => {
+  const { runtime, sent, reply, settle } = page();
+  const connectors = runtime.use("connectors");
+  const model = runtime.use("model");
+  await settle();
+  for (const message of sent) reply({ type: HOSTED_WEB_USE_MESSAGE, id: message.id, ok: true, available: false });
+  expect(await connectors).toBeNull();
+  expect(await model).toBeNull();
+});

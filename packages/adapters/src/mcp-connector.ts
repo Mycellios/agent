@@ -761,6 +761,36 @@ export class McpConnector implements ConnectorProvider {
   }
 
   /**
+   * Names and declared read-only hints of one server's tools, for a caller that enforces its own
+   * grant (a hosted app's consent prompt, specs/hosted-web-platform phase 6). Same transport,
+   * OAuth and private-endpoint checks as callServerTool; tools whose definition carries a
+   * credential are left out.
+   */
+  async listServerTools(
+    server: McpServer,
+    context: AdapterContext,
+  ): Promise<Array<{ name: string; readOnly: boolean | null }>> {
+    const sessionKey = this.sessionKey(server, context);
+    try {
+      const listed = await this.withSession(server, context, (session) =>
+        session.listTools({ signal: context.signal }),
+      );
+      const entry = this.sessions.get(sessionKey);
+      const visible = [...oauthMaterialSecrets(entry?.material ?? {}), ...(entry?.launchSecrets ?? [])];
+      return listed.tools
+        .filter((tool) => !containsSecret({ name: tool.name }, visible))
+        .map((tool) => ({
+          name: tool.name,
+          readOnly:
+            typeof tool.annotations?.readOnlyHint === "boolean" ? tool.annotations.readOnlyHint : null,
+        }));
+    } catch (error) {
+      await this.evict(sessionKey);
+      throw new Error(sanitizeConnectorError(error));
+    }
+  }
+
+  /**
    * Launch (or reuse) a server once and list its tools, for the settings "Test connection"
    * and the check after a save. A live session in this process is reused; otherwise an
    * isolated session is started and stopped again. Concurrent probes of one server share a

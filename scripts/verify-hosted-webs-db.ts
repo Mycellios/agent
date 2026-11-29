@@ -130,6 +130,12 @@ try {
       ),
     );
     await sql.query(
+      await readFile(
+        "packages/db/prisma/migrations/20261129100000_hosted_web_model_allowance/migration.sql",
+        "utf8",
+      ),
+    );
+    await sql.query(
       `CREATE ROLE hosted_web_test LOGIN PASSWORD '${password}' NOSUPERUSER NOBYPASSRLS; GRANT USAGE ON SCHEMA public TO hosted_web_test; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO hosted_web_test`,
     );
   } finally {

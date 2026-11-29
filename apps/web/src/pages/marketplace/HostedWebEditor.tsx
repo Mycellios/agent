@@ -19,6 +19,8 @@ import {
 import type { createSpaceRpc } from "../../lib/rpc";
 import {
   CAPABILITY_LABELS,
+  connectorAllowlistText,
+  parseConnectorAllowlist,
   decode,
   encode,
   hostedFrameAttributes,
@@ -284,10 +286,20 @@ export function WebEditor({
     const next = HOSTED_WEB_CAPABILITIES.filter((value) =>
       value === name ? on : granted.includes(value),
     );
-    // db rules belong to the db grant: removing it removes them (the server refuses them alone).
-    const { capabilities: _previous, dbRules, ...rest } = draft.bundle;
-    const kept = next.includes("db") && dbRules ? { dbRules } : {};
+    // db rules and the connector allowlist belong to their grant; removing it removes them.
+    const { capabilities: _previous, connectors: grants, dbRules, ...rest } = draft.bundle;
+    const kept = {
+      ...(next.includes("db") && dbRules ? { dbRules } : {}),
+      ...(next.includes("connectors") && grants ? { connectors: grants } : {}),
+    };
     change({ bundle: next.length ? { ...rest, capabilities: next, ...kept } : rest });
+  }
+  const [allowlist, setAllowlist] = useState(() => connectorAllowlistText(draft.bundle.connectors));
+  function editAllowlist(text: string) {
+    setAllowlist(text);
+    const { connectors: _previous, ...rest } = draft.bundle;
+    const grants = parseConnectorAllowlist(text);
+    change({ bundle: grants.length ? { ...rest, connectors: grants } : rest });
   }
   // Preview data is kept apart from visitors' data; the server checks the saved draft.
   useAppStorageBridge(
@@ -299,6 +311,8 @@ export function WebEditor({
       files: granted.includes("files"),
       user: granted.includes("user"),
       db: granted.includes("db"),
+      connectors: granted.includes("connectors"),
+      model: granted.includes("model"),
     },
     client.webs,
   );
@@ -583,6 +597,25 @@ export function WebEditor({
                     </label>
                   );
                 })}
+                {granted.includes("connectors") ? (
+                  <label htmlFor={`${editorId}-connectors`} className="hw-connector-allowlist">
+                    Herramientas permitidas (una línea por servicio: mcp:nombre o composio:servicio y
+                    sus herramientas)
+                    <Textarea
+                      id={`${editorId}-connectors`}
+                      value={allowlist}
+                      disabled={!owner}
+                      rows={3}
+                      spellCheck={false}
+                      placeholder="composio:github GITHUB_LIST_REPOSITORY_ISSUES"
+                      onChange={(event) => editAllowlist(event.target.value)}
+                    />
+                    <small>
+                      Cada persona usa su propia conexión. Solo se pueden llamar las herramientas
+                      de esta lista.
+                    </small>
+                  </label>
+                ) : null}
                 <small>
                   {owner
                     ? "Solo para esta app. Se aplican al publicar y quien la abra los verá en la ficha."

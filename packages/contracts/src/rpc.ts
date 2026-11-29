@@ -11,6 +11,14 @@ import {
   HostedWebFilePut,
   HostedWebFileRef,
   HostedWebFilesStatus,
+  HostedWebCallResult,
+  HostedWebCapabilityStatus,
+  HostedWebCapabilityTarget,
+  HostedWebConnectorCall,
+  HostedWebConnectorDescribeInput,
+  HostedWebConnectorDescription,
+  HostedWebModelAsk,
+  HostedWebModelStatus,
   HostedWebFilesUsage,
   HostedWebSave,
   HostedWebSnapshot,
@@ -443,6 +451,17 @@ export const appContract = {
       list: oc
         .input(z.object({ id: z.string().uuid(), preview: z.boolean() }).strict())
         .output(z.object({ entries: z.array(HostedWebFileEntry), usage: HostedWebFilesUsage })),
+    },
+    /** Phase 6: the viewer's own connector tools on the revision's allowlist; off by default. */
+    connectors: {
+      status: oc.input(HostedWebCapabilityTarget).output(HostedWebCapabilityStatus),
+      describe: oc.input(HostedWebConnectorDescribeInput).output(HostedWebConnectorDescription),
+      call: oc.input(HostedWebConnectorCall).output(HostedWebCallResult),
+    },
+    /** Phase 6: the default model, billed in Credits to the viewer; off by default. */
+    model: {
+      status: oc.input(HostedWebCapabilityTarget).output(HostedWebModelStatus),
+      ask: oc.input(HostedWebModelAsk).output(HostedWebCallResult),
     },
     data: {
       get: oc.input(HostedWebDataGet).output(z.object({ found: z.boolean(), value: z.json().nullable() })),

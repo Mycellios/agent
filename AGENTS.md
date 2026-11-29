@@ -106,6 +106,14 @@
   bind to the conversation's app like app_read/app_write and return data, not instructions.
   Verify hosted-web-db, hosted-web-docs, api db, bridge and runtime tests and
   scripts/verify-hosted-webs-db.ts.
+  Phase 6 `connectors`/`model` stay unavailable unless MYCELLIOS_HOSTED_WEB_CONNECTORS_ENABLED /
+  MYCELLIOS_HOSTED_WEB_MODEL_ENABLED is true, and never reach public-only visitors or an
+  editor's preview. Connector calls need `interact`, the revision's frozen allowlist and the
+  viewer's own MCP server or Composio account in their own Space (never the owner's, never
+  Composio meta tools); model asks use only the default model, holds in the viewer's own wallet
+  within hosted_webs.modelDailyAllowanceMicros per UTC day (`hweb:<site>:<viewer>:` call ids),
+  no retries. The host asks before the first ask and each server's first call. Verify
+  connectors/model/connector-allowlist, bridge and runtime tests and model-credits.postgres.
 
 - Team app builds follow the reference app's bot-crew preview (behavior reference only, no
   copied code) through specs/mico-team-build/spec.md. Presence is transient: the

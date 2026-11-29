@@ -5,9 +5,11 @@ import {
   HOSTED_WEB_LIMITS,
   HostedWebBundle,
   HOSTED_WEB_COVER_FILES,
+  HostedWebConnectorAllowlist,
   type HostedWebCapability,
   type HostedWebDbRule,
   HostedWebDbRules,
+  type HostedWebConnectorGrant,
 } from "@mycellios/contracts";
 import { HOSTED_WEB_RUNTIME_DIR } from "./hosted-web-runtime.js";
 
@@ -100,11 +102,56 @@ export function admitStaticBundle(raw: unknown) {
   if (parsed.dbRules && !granted.includes("db"))
     throw new Error("Declare the db capability to add db rules.");
   const dbRules = parsed.dbRules?.length ? canonicalHostedWebDbRules(parsed.dbRules) : undefined;
+  const connectors = admitConnectorAllowlist(granted, parsed.connectors);
+  // Key order is part of the digest: capabilities, then dbRules, then connectors, then files.
   const bundle: HostedWebBundle = granted.length
-    ? { capabilities: granted, ...(dbRules ? { dbRules } : {}), files }
+    ? {
+        capabilities: granted,
+        ...(dbRules ? { dbRules } : {}),
+        ...(connectors ? { connectors } : {}),
+        files,
+      }
     : { files };
   const digest = createHash("sha256").update(JSON.stringify(bundle)).digest("hex");
   return { bundle, digest, bytes };
+}
+
+/**
+ * The connector allowlist is required with `connectors` and refused without it. Servers and
+ * their tools are sorted so the same grant always has the same digest; duplicates are refused.
+ */
+function admitConnectorAllowlist(
+  granted: readonly HostedWebCapability[],
+  raw: HostedWebBundle["connectors"],
+): HostedWebConnectorGrant[] | undefined {
+  if (!granted.includes("connectors")) {
+    if (raw) throw new Error("A connector allowlist needs the connectors capability.");
+    return undefined;
+  }
+  if (!raw?.length) throw new Error("The connectors capability needs a connector allowlist.");
+  const servers = new Set<string>();
+  return raw
+    .map((grant) => {
+      if (servers.has(grant.server)) throw new Error("Duplicate connector in the allowlist.");
+      servers.add(grant.server);
+      const tools = [...grant.tools].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      if (new Set(tools).size !== tools.length)
+        throw new Error("Duplicate connector tool in the allowlist.");
+      // Composio meta tools run other tools by name, which would escape the allowlist.
+      if (grant.server.startsWith("composio:") && tools.some((tool) => /^composio_/i.test(tool)))
+        throw new Error("Composio meta tools cannot be allowlisted.");
+      return { server: grant.server, tools };
+    })
+    .sort((a, b) => (a.server < b.server ? -1 : a.server > b.server ? 1 : 0));
+}
+
+/** The frozen connector allowlist of a bundle; anything malformed grants nothing. */
+export function bundleConnectorAllowlist(bundle: unknown): HostedWebConnectorGrant[] {
+  if (!bundleCapabilities(bundle).includes("connectors")) return [];
+  const parsed = HostedWebConnectorAllowlist.safeParse(
+    (bundle as { connectors?: unknown } | null)?.connectors,
+  );
+  return parsed.success ? parsed.data : [];
 }
 
 /** Response header is mandatory even for top-level navigation, SVG and JS assets. */

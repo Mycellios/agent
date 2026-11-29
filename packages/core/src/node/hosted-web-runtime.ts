@@ -57,9 +57,14 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
         expire();
       }
     });
-  const call = async (body) => {
-    const reply = await ask(STORAGE, body, 60000);
-    if (!reply) throw new Error("The app host did not answer.");
+  // Refusals carry a stable code (connectors and model): "not_connected", "allowance_exhausted".
+  const call = async (body, timeoutMs) => {
+    const reply = await ask(STORAGE, body, timeoutMs || 60000);
+    if (!reply) {
+      const error = new Error("The app host did not answer.");
+      error.code = "timeout";
+      throw error;
+    }
     if (reply.ok !== true) {
       const error = new Error(typeof reply.error === "string" ? reply.error : "The request failed.");
       if (typeof reply.code === "string") error.code = reply.code;
@@ -239,6 +244,30 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
       };
       return Object.freeze({ doc: docRef, collection: collectionRef, query: queryRef, subscribe });
     },
+    // Calls one allowlisted tool with the viewer's own connection; the result is plain data.
+    connectors: () =>
+      Object.freeze({
+        call: async (server, tool, input) => {
+          const args = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+          return (await call({ op: "connectors.call", server: String(server), tool: String(tool), input: args }, 60000))
+            .result;
+        },
+      }),
+    // Asks the default model (text, or [{ role, content }] ending with the user); paid by the viewer.
+    // The whole answer arrives at once; onText, when given, receives it before ask resolves.
+    model: () =>
+      Object.freeze({
+        ask: async (input, options) => {
+          const reply = await call({ op: "model.ask", input }, 150000);
+          const text = reply.result && typeof reply.result.text === "string" ? reply.result.text : "";
+          if (options && typeof options.onText === "function") {
+            try {
+              options.onText(text);
+            } catch {}
+          }
+          return text;
+        },
+      }),
     downloads: () =>
       Object.freeze({
         save: async (name, data, mimeType) => {

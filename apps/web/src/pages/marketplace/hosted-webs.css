@@ -317,6 +317,35 @@
   font-size: 11px;
   color: var(--muted-foreground);
 }
+.hw-capabilities .hw-connector-allowlist {
+  display: grid;
+  align-items: stretch;
+  gap: 6px;
+}
+.hw-connector-allowlist textarea {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.hosted-app-consent-tools {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  font-size: 13px;
+}
+.hosted-app-consent-tools code {
+  overflow-wrap: anywhere;
+}
+.hosted-app-consent-tools small {
+  color: var(--muted-foreground);
+}
+.hosted-app-consent-tools strong {
+  font-weight: 500;
+  color: var(--warning-foreground, var(--foreground));
+}
 .hw-history {
   margin-top: 22px;
   font-size: 13px;

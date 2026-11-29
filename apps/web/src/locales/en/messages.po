@@ -17540,3 +17540,26 @@ msgstr "This request would cost more Credits than the limit you set for it. Choo
 #: src/lib/user-error.ts
 msgid "Another Mycellios request is still running on this account. Wait for it to finish, then try again."
 msgstr "Another Mycellios request is still running on this account. Wait for it to finish, then try again."
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Let {title} use your Credits for AI answers?"
+msgstr "Let {title} use your Credits for AI answers?"
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Let {title} use your {connectorName} connection?"
+msgstr "Let {title} use your {connectorName} connection?"
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Each question you ask in this app goes to the Mycellios model and is paid from your own Credits, up to the app's daily limit. The app never sees your account or balance."
+msgstr "Each question you ask in this app goes to the Mycellios model and is paid from your own Credits, up to the app's daily limit. The app never sees your account or balance."
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "The app can run these tools with your own connection when you use it. It never receives your sign-in or keys, only the results."
+msgstr "The app can run these tools with your own connection when you use it. It never receives your sign-in or keys, only the results."
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Reads only"
+msgstr "Reads only"
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "May change your data"
+msgstr "May change your data"

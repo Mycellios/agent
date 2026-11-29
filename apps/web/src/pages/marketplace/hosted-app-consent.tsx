@@ -10,23 +10,26 @@ import {
   AlertDialogTitle,
 } from "@mycellios/ui-web";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { CapabilityConsent, ConsentCapability } from "./app-storage-bridge";
+import type { HostedWebConnectorDescription } from "@mycellios/contracts";
+import type { CapabilityConsent, ConsentKey } from "./app-storage-bridge";
 
 const KEY = "mycellios.hosted-app-consent.v1";
 const storageKey = (userId: string, siteId: string) => `${KEY}:${userId}:${siteId}`;
 
+/** `storage`, `files`, `model` or one connector server (`connector:mcp:<slug>`). */
+const CONSENT_KEY = /^(?:storage|files|model|connector:(?:mcp|composio):[a-z0-9][a-z0-9_-]{0,63})$/;
 /** Capabilities this person accepted for this app on this device; unreadable storage is none. */
-export function rememberedConsent(userId: string, siteId: string): ConsentCapability[] {
+export function rememberedConsent(userId: string, siteId: string): ConsentKey[] {
   try {
     const raw = JSON.parse(window.localStorage.getItem(storageKey(userId, siteId)) ?? "[]");
     return Array.isArray(raw)
-      ? (["storage", "files"] as const).filter((name) => raw.includes(name))
+      ? raw.filter((name): name is ConsentKey => typeof name === "string" && CONSENT_KEY.test(name))
       : [];
   } catch {
     return [];
   }
 }
-export function rememberConsent(userId: string, siteId: string, name: ConsentCapability) {
+export function rememberConsent(userId: string, siteId: string, name: ConsentKey) {
   try {
     const next = [...new Set([...rememberedConsent(userId, siteId), name])];
     window.localStorage.setItem(storageKey(userId, siteId), JSON.stringify(next));
@@ -35,12 +38,18 @@ export function rememberConsent(userId: string, siteId: string, name: ConsentCap
   }
 }
 
-type Pending = { name: ConsentCapability; resolve: (accepted: boolean) => void };
+type Pending = {
+  name: ConsentKey;
+  connector?: HostedWebConnectorDescription;
+  resolve: (accepted: boolean) => void;
+};
 
 /**
  * Per-capability consent for one app and viewer (specs/hosted-web-platform/spec.md, phase 1):
  * the first `mycellios.use("storage" | "files")` asks in the host, an acceptance is remembered
- * per (app, user) on this device and a refusal lasts for the page load.
+ * per (app, user) on this device and a refusal lasts for the page load. Phase 6 asks the same way
+ * before the first model question (it spends the viewer's Credits) and before the first call to
+ * each connector server, listing its allowed tools and which may change data.
  */
 export function useHostedAppConsent(
   siteId: string,
@@ -65,14 +74,15 @@ export function useHostedAppConsent(
   const consent = useMemo<CapabilityConsent>(
     () => ({
       remembered: (name) => (userId ? rememberedConsent(userId, siteId).includes(name) : false),
-      ask: (name) =>
+      ask: (name, connector) =>
         new Promise<boolean>((resolve) => {
-          update([...queued.current, { name, resolve }]);
+          update([...queued.current, { name, connector, resolve }]);
         }),
     }),
     [siteId, userId],
   );
   const current = queue[0];
+  const connectorName = current?.connector?.name ?? "";
   const decide = (accepted: boolean) => {
     // Cancel and the dialog's own close both report; only the first answer counts.
     if (!current || !queued.current.includes(current)) return;
@@ -90,14 +100,28 @@ export function useHostedAppConsent(
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {current?.name === "files" ? (
+            {current?.name === "model" ? (
+              <Trans>Let {title} use your Credits for AI answers?</Trans>
+            ) : current?.connector ? (
+              <Trans>Let {title} use your {connectorName} connection?</Trans>
+            ) : current?.name === "files" ? (
               <Trans>Let {title} save files?</Trans>
             ) : (
               <Trans>Let {title} save data?</Trans>
             )}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {current?.name === "files" ? (
+            {current?.name === "model" ? (
+              <Trans>
+                Each question you ask in this app goes to the Mycellios model and is paid from your
+                own Credits, up to the app's daily limit. The app never sees your account or balance.
+              </Trans>
+            ) : current?.connector ? (
+              <Trans>
+                The app can run these tools with your own connection when you use it. It never
+                receives your sign-in or keys, only the results.
+              </Trans>
+            ) : current?.name === "files" ? (
               <Trans>
                 The app keeps large files, such as videos and images, for your account. It never
                 sees your account, your Space or other apps.
@@ -110,6 +134,24 @@ export function useHostedAppConsent(
             )}{" "}
             <Trans>This device remembers your answer.</Trans>
           </AlertDialogDescription>
+          {current?.connector ? (
+            <ul className="hosted-app-consent-tools">
+              {current.connector.tools.map((tool) => (
+                <li key={tool.name}>
+                  <code>{tool.name}</code>{" "}
+                  {tool.readOnly === true ? (
+                    <small>
+                      <Trans>Reads only</Trans>
+                    </small>
+                  ) : (
+                    <strong>
+                      <Trans>May change your data</Trans>
+                    </strong>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => decide(false)}>

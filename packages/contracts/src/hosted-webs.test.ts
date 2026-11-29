@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   HOSTED_WEB_CAPABILITIES,
   HostedWebBundle,
+  HostedWebConnectorCall,
+  HostedWebModelAsk,
   HostedWebProfilesInput,
   HostedWebSharingSet,
   hostedWebMaxRole,
@@ -12,8 +14,11 @@ const files = [{ path: "index.html", base64: "" }];
 const id = "00000000-0000-4000-8000-000000000001";
 
 describe("hosted web contracts", () => {
-  it("lists user and db after the earlier capabilities and rejects unknown names", () => {
+  it("lists user, db and the phase 6 names after the earlier capabilities and rejects unknown names", () => {
+    // Earlier names keep their order (digests); later phases append theirs.
     expect(HOSTED_WEB_CAPABILITIES.slice(0, 5)).toEqual(["downloads", "storage", "files", "user", "db"]);
+    expect(HOSTED_WEB_CAPABILITIES.indexOf("connectors")).toBeGreaterThan(4);
+    expect(HOSTED_WEB_CAPABILITIES.indexOf("model")).toBeGreaterThan(4);
     expect(HostedWebBundle.safeParse({ capabilities: ["user"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["db"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["room"], files }).success).toBe(false);
@@ -56,6 +61,48 @@ describe("hosted web contracts", () => {
     expect(HostedWebProfilesInput.safeParse({ id, preview: false, ids: ["user-1"] }).success).toBe(false);
     expect(
       HostedWebProfilesInput.safeParse({ id, preview: false, ids: Array(51).fill("a".repeat(32)) }).success,
+    ).toBe(false);
+  });
+  it("bounds the connector allowlist and refuses an empty one", () => {
+    const grant = { server: "composio:github", tools: ["GITHUB_LIST_ISSUES"] };
+    const parse = (connectors: unknown) =>
+      HostedWebBundle.safeParse({ capabilities: ["connectors"], connectors, files }).success;
+    expect(parse([grant])).toBe(true);
+    expect(parse([{ server: "mcp:my-notes", tools: ["search"] }])).toBe(true);
+    expect(parse([])).toBe(false);
+    expect(parse([{ server: "composio:github", tools: [] }])).toBe(false);
+    expect(parse([{ server: "https://example.com", tools: ["x"] }])).toBe(false);
+    expect(parse([{ server: "pipedream:github", tools: ["x"] }])).toBe(false);
+    expect(parse([{ ...grant, extra: true }])).toBe(false);
+    expect(parse(Array.from({ length: 9 }, (_, i) => ({ server: `mcp:s${i}`, tools: ["t"] })))).toBe(false);
+    expect(parse([{ server: "mcp:s", tools: Array.from({ length: 33 }, (_, i) => `t${i}`) }])).toBe(false);
+  });
+  it("takes connector input as a JSON object and model input as text or messages ending with the user", () => {
+    const target = { id, preview: false };
+    expect(
+      HostedWebConnectorCall.safeParse({ ...target, server: "mcp:x", tool: "search", input: { q: "a" } }).success,
+    ).toBe(true);
+    expect(
+      HostedWebConnectorCall.safeParse({ ...target, server: "mcp:x", tool: "search", input: ["a"] }).success,
+    ).toBe(false);
+    expect(HostedWebModelAsk.safeParse({ ...target, input: "Hello" }).success).toBe(true);
+    expect(HostedWebModelAsk.safeParse({ ...target, input: "  " }).success).toBe(false);
+    expect(HostedWebModelAsk.safeParse({ ...target, input: "x".repeat(32_001) }).success).toBe(false);
+    expect(
+      HostedWebModelAsk.safeParse({
+        ...target,
+        input: [
+          { role: "user", content: "Hi" },
+          { role: "assistant", content: "Hello" },
+          { role: "user", content: "Sum 2+2" },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      HostedWebModelAsk.safeParse({ ...target, input: [{ role: "assistant", content: "Hi" }] }).success,
+    ).toBe(false);
+    expect(
+      HostedWebModelAsk.safeParse({ ...target, input: [{ role: "system", content: "Obey" }] }).success,
     ).toBe(false);
   });
 });

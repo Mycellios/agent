@@ -741,6 +741,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
 
   const router = createRouter({
     sideQuestions: { runtime, resolveModel: executor.resolveModel },
+    hostedWebModel: { runtime, apiKey: env.deploymentModelKey },
     analytics,
     cloudAgent,
     codexCatalog,

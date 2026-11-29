@@ -20,7 +20,22 @@ export const CAPABILITY_LABELS = {
   files: "Guardar archivos grandes (vídeos, imágenes)",
   user: "Saber quién la usa (nombre y rol de las personas con acceso)",
   db: "Datos compartidos entre las personas con acceso",
+  connectors: "Usar herramientas conectadas de quien la abre (solo las de la lista)",
+  model: "Preguntar al modelo de Mycellios (lo paga quien la usa, con límite diario)",
 } as const;
+/** One line per server: `mcp:<slug>` or `composio:<toolkit>`, then its tool names. */
+export function connectorAllowlistText(
+  grants: ReadonlyArray<{ server: string; tools: readonly string[] }> | undefined,
+): string {
+  return (grants ?? []).map((grant) => [grant.server, ...grant.tools].join(" ")).join("\n");
+}
+export function parseConnectorAllowlist(text: string): Array<{ server: string; tools: string[] }> {
+  return text
+    .split("\n")
+    .map((line) => line.trim().split(/[\s,]+/).filter(Boolean))
+    .filter((parts) => parts.length > 0)
+    .map(([server, ...tools]) => ({ server: server!, tools }));
+}
 /**
  * The iframe sandbox intersects the server's CSP sandbox: both must allow a token.
  * Without grants this stays exactly `allow-scripts`.

@@ -195,6 +195,54 @@ export async function memberSpentMicros(
   return BigInt(row?.spent ?? 0);
 }
 
+/** A hosted app viewer reached today's model allowance on that app (specs/hosted-web-platform phase 6). */
+export class HostedWebAllowanceError extends Error {
+  constructor() {
+    super("You reached today's model limit for this app.");
+    this.name = "HostedWebAllowanceError";
+  }
+}
+
+/** The payer's wallet cannot hold this call. Same message as before; callers may test the class. */
+export class InsufficientModelCreditsError extends Error {
+  constructor() {
+    super("Not enough model credits. Add credits in Billing or connect your own API key.");
+    this.name = "InsufficientModelCreditsError";
+  }
+}
+
+/**
+ * What one viewer may hold or spend on one hosted app's `model` capability since `since`. Its
+ * calls are recognized by their call id, `hostedWebModelCallPrefix(siteId, userId)`.
+ */
+export interface HostedWebModelAllowance {
+  kind: "hosted-web";
+  siteId: string;
+  userId: string;
+  limitMicros: bigint;
+  since: Date;
+}
+export const hostedWebModelCallPrefix = (siteId: string, userId: string) =>
+  `hweb:${siteId}:${userId}:`;
+
+/** Held and spent microunits of a viewer's model calls on one app in the payer's wallet. */
+export async function hostedWebModelSpentMicros(
+  db: Pick<PrismaClient, "$queryRaw">,
+  organizationId: string,
+  input: Pick<HostedWebModelAllowance, "siteId" | "userId" | "since">,
+): Promise<bigint> {
+  const prefix = hostedWebModelCallPrefix(input.siteId, input.userId);
+  const [row] = await db.$queryRaw<Array<{ spent: bigint | number | null }>>`
+    SELECT COALESCE(SUM(-e."amountMicros"), 0)::bigint AS spent
+    FROM model_credit_entries e
+    WHERE e."organizationId" = ${organizationId}
+      AND e."createdAt" >= ${input.since}
+      AND e."amountMicros" < 0
+      AND e."userId" = ${input.userId}
+      AND starts_with(e."callId", ${prefix})`;
+  return BigInt(row?.spent ?? 0);
+}
+
 /**
  * Atomic debit prevents concurrent calls from reserving the same available funds. A member's
  * call also has to fit what is left of their daily allowance; the account lock serializes that
@@ -206,7 +254,7 @@ export async function reserveModelCredits(
   maxCostUsd: number,
   attribution?: ModelCreditAttribution,
   now = new Date(),
-  allowance?: MemberAllowance,
+  allowance?: MemberAllowance | HostedWebModelAllowance,
 ) {
   if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0 || maxCostUsd > 10_000)
     throw new Error("This model has no reliable price. Connect your own API key to use it.");
@@ -224,7 +272,13 @@ export async function reserveModelCredits(
       return existing.id;
     }
     if (desktopTool && attribution) await checkDesktopToolCredits(tx, organizationId, attribution, amountMicros, now);
-    if (allowance) {
+    if (allowance && "kind" in allowance) {
+      if (!callId.startsWith(hostedWebModelCallPrefix(allowance.siteId, allowance.userId)))
+        throw new Error("Hosted app model call outside its allowance");
+      const spent = await hostedWebModelSpentMicros(tx, organizationId, allowance);
+      if (allowance.limitMicros <= 0n || spent + amountMicros > allowance.limitMicros)
+        throw new HostedWebAllowanceError();
+    } else if (allowance) {
       if (allowance.limitMicros <= 0n) throw new SharedMicoAllowanceError(true);
       const spent = await memberSpentMicros(tx, allowance);
       if (spent + amountMicros > allowance.limitMicros) throw new SharedMicoAllowanceError(false);
@@ -235,10 +289,7 @@ export async function reserveModelCredits(
       where: { organizationId, mode: "credits", balanceMicros: { gte: amountMicros } },
       data: { balanceMicros: { decrement: amountMicros } },
     });
-    if (reserved.count !== 1)
-      throw new Error(
-        "Not enough model credits. Add credits in Billing or connect your own API key.",
-      );
+    if (reserved.count !== 1) throw new InsufficientModelCreditsError();
     const allocations = await allocateCreditLots(tx, organizationId, amountMicros, now);
     return (
       await tx.modelCreditEntry.create({

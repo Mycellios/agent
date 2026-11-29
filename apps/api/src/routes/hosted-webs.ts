@@ -5,6 +5,8 @@ import { hostedWebDataService } from "../hosted-webs/data.js";
 import { hostedWebDbService } from "../hosted-webs/db.js";
 import { hostedWebFilesConfig, hostedWebFilesService } from "../hosted-webs/files.js";
 import { hostedWebService } from "../hosted-webs/service.js";
+import { hostedWebConnectorsEnabled, hostedWebConnectorsService } from "../hosted-webs/connectors.js";
+import { hostedWebModelEnabled, hostedWebModelService } from "../hosted-webs/model.js";
 import type { HostedWebPresence } from "@mycellios/contracts";
 import type { RouterContext } from "./context.js";
 import { HEARTBEAT_MS, SESSION_RECHECK_MS } from "./shared.js";
@@ -25,6 +27,23 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
   });
   const data = hostedWebDataService(deps.prisma);
   const docs = hostedWebDbService(deps.prisma, { personSecret: deps.env?.hostedWebPersonSecret });
+  const { callServerTool, listServerTools } = deps.mcp ?? {};
+  const connectors = hostedWebConnectorsService(deps.prisma, {
+    available: hostedWebConnectorsEnabled(process.env),
+    mcp:
+      callServerTool && listServerTools
+        ? { callServerTool: callServerTool.bind(deps.mcp), listServerTools: listServerTools.bind(deps.mcp) }
+        : undefined,
+    managed: (id) => deps.connectors.managed(id),
+  });
+  const model = hostedWebModelService(deps.prisma, {
+    available: hostedWebModelEnabled(process.env),
+    runtime: deps.hostedWebModel?.runtime,
+    apiKey: deps.hostedWebModel?.apiKey,
+    provider: deps.env?.defaultProvider ?? "",
+    modelId: deps.env?.defaultModel ?? "",
+  });
+
   return {
     webs: {
       agent: authed.webs.agent.handler(({ context, input }) =>
@@ -157,6 +176,25 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
           files.delete(context.actor, input),
         ),
         list: authed.webs.files.list.handler(({ context, input }) => files.list(context.actor, input)),
+      },
+      connectors: {
+        status: authed.webs.connectors.status.handler(({ context, input }) =>
+          connectors.status(context.actor, input),
+        ),
+        describe: authed.webs.connectors.describe.handler(({ context, input }) =>
+          connectors.describe(context.actor, input),
+        ),
+        call: authed.webs.connectors.call.handler(({ context, input }) =>
+          connectors.call(context.actor, input),
+        ),
+      },
+      model: {
+        status: authed.webs.model.status.handler(({ context, input }) =>
+          model.status(context.actor, input),
+        ),
+        ask: authed.webs.model.ask.handler(({ context, input }) =>
+          model.ask(context.actor, input, context.signal),
+        ),
       },
       data: {
         get: authed.webs.data.get.handler(({ context, input }) => data.get(context.actor, input)),

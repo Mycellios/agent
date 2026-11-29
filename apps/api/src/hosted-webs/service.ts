@@ -439,7 +439,9 @@ export function hostedWebService(
               if (
                 role !== "owner" &&
                 (!sameCapabilities(bundle.capabilities, before.capabilities) ||
-                  !sameDbRules(bundle.dbRules, before.dbRules))
+                  !sameDbRules(bundle.dbRules, before.dbRules) ||
+                  // The connector allowlist is a permission too; both sides are canonical.
+                  JSON.stringify(bundle.connectors ?? null) !== JSON.stringify(before.connectors ?? null))
               )
                 throw new ORPCError("FORBIDDEN", {
                   message: "Only the owner can change the app permissions.",

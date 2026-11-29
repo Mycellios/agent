@@ -17956,3 +17956,26 @@ msgstr "Esta petición costaría más Créditos que el límite que fijaste. Elig
 #: src/lib/user-error.ts
 msgid "Another Mycellios request is still running on this account. Wait for it to finish, then try again."
 msgstr "Otra petición de Mycellios sigue en curso en esta cuenta. Espera a que termine y vuelve a intentarlo."
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Let {title} use your Credits for AI answers?"
+msgstr "¿Dejar que {title} use tus Créditos para respuestas de IA?"
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Let {title} use your {connectorName} connection?"
+msgstr "¿Dejar que {title} use tu conexión de {connectorName}?"
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Each question you ask in this app goes to the Mycellios model and is paid from your own Credits, up to the app's daily limit. The app never sees your account or balance."
+msgstr "Cada pregunta que hagas en esta app va al modelo de Mycellios y se paga con tus propios Créditos, hasta el límite diario de la app. La app nunca ve tu cuenta ni tu saldo."
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "The app can run these tools with your own connection when you use it. It never receives your sign-in or keys, only the results."
+msgstr "La app puede usar estas herramientas con tu propia conexión cuando la uses. Nunca recibe tu inicio de sesión ni tus claves, solo los resultados."
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "Reads only"
+msgstr "Solo lee"
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "May change your data"
+msgstr "Puede cambiar tus datos"

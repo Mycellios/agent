@@ -13,6 +13,10 @@ import {
   HostedWebDbQueryInput,
   HostedWebDbSetInput,
   HostedWebDbUpdateInput,
+  HostedWebConnectorServer,
+  HostedWebConnectorTool,
+  type HostedWebConnectorDescription,
+  HostedWebModelInput,
 } from "@mycellios/contracts";
 import { type RefObject, useEffect, useRef } from "react";
 import * as z from "zod";
@@ -35,6 +39,11 @@ import type { createSpaceRpc } from "../../lib/rpc";
  *   `value`, `ifVersion`), db.update (`path`, `fields`, `ifVersion`), db.delete (`path`, `ifVersion`)
  *   and db.query (`path`, `where`, `orderBy`, `limit`, `etag`). Errors carry `code` (`conflict`,
  *   `forbidden`, `not_found`, `invalid`). The server rechecks the viewer's role and the rules.
+ * - `mycellios.storage` `connectors` op: connectors.call (`server`, `tool`, `input`; replies
+ *   `result`). The first call per server asks the viewer, listing its allowlisted tools.
+ * - `mycellios.storage` `model` op: model.ask (`input` text or messages; replies `result.text`).
+ *   The first ask asks the viewer, because it spends their Credits.
+ *   Refusals of those two reply `{ ok: false, error, code }` with a stable `code`.
  * Raw storage/file messages keep working for existing apps without the runtime, unless the
  * viewer refused that capability during this page load.
  */
@@ -73,6 +82,16 @@ const Request = z.discriminatedUnion("op", [
   z
     .object({
       ...base,
+      op: z.literal("connectors.call"),
+      server: HostedWebConnectorServer,
+      tool: HostedWebConnectorTool,
+      input: z.record(z.string(), z.json()),
+    })
+    .strict(),
+  z.object({ ...base, op: z.literal("model.ask"), input: HostedWebModelInput }).strict(),
+  z
+    .object({
+      ...base,
       op: z.literal("user.profiles"),
       ids: z.array(HostedWebPersonId).max(HOSTED_WEB_PROFILE_LIMIT),
     })
@@ -88,6 +107,7 @@ const Request = z.discriminatedUnion("op", [
   z.object({ ...base, op: z.literal("db.query"), ...HostedWebDbQueryInput.omit({ id: true, preview: true }).shape }).strict(),
 ]);
 type Request = z.infer<typeof Request>;
+type CallRequest = Extract<Request, { op: "connectors.call" | "model.ask" }>;
 const UseRequest = z
   .object({ type: z.literal(APP_USE_MESSAGE), id, name: z.string().max(40) })
   .strict();
@@ -97,7 +117,7 @@ const MAX_PENDING_FILES = 2;
 
 type WebsClient = Pick<
   ReturnType<typeof createSpaceRpc>["webs"],
-  "data" | "files" | "viewer" | "profiles" | "db"
+  "data" | "files" | "viewer" | "profiles" | "db" | "connectors" | "model"
 >;
 export type StorageTarget = {
   id: string;
@@ -110,15 +130,23 @@ export type StorageTarget = {
   user?: boolean;
   /** Declared `db`: shared documents, checked by the server against the role and the rules. */
   db?: boolean;
+  /** Declared `connectors`: the viewer's own connector tools on the revision's allowlist. */
+  connectors?: boolean;
+  /** Declared `model`: the default model, paid from the viewer's Credits. */
+  model?: boolean;
 };
 export type ConsentCapability = (typeof HOSTED_WEB_CONSENT_CAPABILITIES)[number];
+/** Consent asked on first use rather than at `use()`: the model, or one connector server. */
+export type CallConsent = "model" | `connector:${string}`;
+export type ConsentKey = ConsentCapability | CallConsent;
 /**
  * The viewer's decision for one app. `remembered` answers without asking; `ask` shows the
  * host's prompt and remembers an acceptance. Without it the bridge asks nothing (owner previews).
+ * A connector prompt receives the server's description (its allowlisted tools).
  */
 export type CapabilityConsent = {
-  remembered: (name: ConsentCapability) => boolean;
-  ask: (name: ConsentCapability) => Promise<boolean>;
+  remembered: (name: ConsentKey) => boolean;
+  ask: (name: ConsentKey, connector?: HostedWebConnectorDescription) => Promise<boolean>;
 };
 const needsConsent = (name: HostedWebCapability): name is ConsentCapability =>
   (HOSTED_WEB_CONSENT_CAPABILITIES as readonly string[]).includes(name);
@@ -160,6 +188,8 @@ export function useAppStorageBridge(
   const downloads = target?.downloads ?? false;
   const user = target?.user ?? false;
   const dbGranted = target?.db ?? false;
+  const connectors = target?.connectors ?? false;
+  const model = target?.model ?? false;
   // RPC proxies and consent callbacks may be recreated per render; keep one listener per target.
   const latest = useRef(client);
   latest.current = client;
@@ -168,16 +198,24 @@ export function useAppStorageBridge(
   const asksConsent = consent !== undefined;
   useEffect(() => {
     if (!siteId || preview === undefined) return;
-    const declared: Record<HostedWebCapability, boolean> = { storage, files, downloads, user, db: dbGranted };
+    const declared: Record<HostedWebCapability, boolean> = {
+      storage,
+      files,
+      downloads,
+      user,
+      db: dbGranted,
+      connectors,
+      model,
+    };
     let pending = 0;
     let pendingFiles = 0;
     let alive = true;
     // Decisions of this page load. A refusal lasts until the frame loads again; an
     // acceptance is also remembered by the consent store when it can save.
     type Load = {
-      refused: Set<ConsentCapability>;
-      accepted: Set<ConsentCapability>;
-      asking: Map<ConsentCapability, Promise<boolean>>;
+      refused: Set<ConsentKey>;
+      accepted: Set<ConsentKey>;
+      asking: Map<ConsentKey, Promise<boolean>>;
     };
     const fresh = (): Load => ({ refused: new Set(), accepted: new Set(), asking: new Map() });
     let load = fresh();
@@ -194,6 +232,11 @@ export function useAppStorageBridge(
           .viewer({ id: siteId!, preview: preview! })
           .then((viewer) => viewer !== null)
           .catch(() => false);
+      if (name === "connectors" || name === "model")
+        return latest.current[name]
+          .status({ id: siteId!, preview: preview! })
+          .then((status) => status.available)
+          .catch(() => false);
       if (name !== "files") return Promise.resolve(true);
       filesAvailable ??= latest.current.files
         .status()
@@ -209,23 +252,65 @@ export function useAppStorageBridge(
       if (!capability || !declared[capability] || !(await offered(capability))) return false;
       const decide = latestConsent.current;
       if (!asksConsent || !decide || !needsConsent(capability)) return true;
+      return decideOnce(decide, capability, asked);
+    }
+    /** One prompt per key and page load; a refusal lasts until the frame loads again. */
+    function decideOnce(
+      decide: CapabilityConsent,
+      key: ConsentKey,
+      asked: () => void,
+      detail?: HostedWebConnectorDescription,
+    ): Promise<boolean> {
       const current = load;
-      if (current.refused.has(capability)) return false;
-      if (current.accepted.has(capability) || decide.remembered(capability)) return true;
-      let decision = current.asking.get(capability);
+      if (current.refused.has(key)) return Promise.resolve(false);
+      if (current.accepted.has(key) || decide.remembered(key)) return Promise.resolve(true);
+      let decision = current.asking.get(key);
       if (!decision) {
         decision = decide
-          .ask(capability)
+          .ask(key, detail)
           .catch(() => false)
           .then((accepted) => {
-            (accepted ? current.accepted : current.refused).add(capability);
-            current.asking.delete(capability);
+            (accepted ? current.accepted : current.refused).add(key);
+            current.asking.delete(key);
             return accepted;
           });
-        current.asking.set(capability, decision);
+        current.asking.set(key, decision);
       }
       asked();
       return decision;
+    }
+    /**
+     * The viewer's answer before a paid or connector call: per server for connectors (the
+     * prompt lists its allowlisted tools; an unconnected server answers `not_connected` without
+     * asking), once per app for the model. Owner previews ask nothing.
+     */
+    async function callConsent(
+      request: CallRequest,
+      asked: () => void,
+    ): Promise<"refused" | "not_connected" | "not_allowed" | null> {
+      const decide = latestConsent.current;
+      if (!asksConsent || !decide) return null;
+      if (request.op === "model.ask")
+        return (await decideOnce(decide, "model", asked)) ? null : "refused";
+      const key: CallConsent = `connector:${request.server}`;
+      const current = load;
+      if (current.refused.has(key)) return "refused";
+      if (current.accepted.has(key) || decide.remembered(key)) return null;
+      let described: HostedWebConnectorDescription | undefined;
+      if (!current.asking.has(key)) {
+        try {
+          described = await latest.current.connectors.describe({
+            id: siteId!,
+            preview: preview!,
+            server: request.server,
+          });
+        } catch {
+          // A server outside the frozen allowlist (or no longer offered) is never asked about.
+          return "not_allowed";
+        }
+        if (!described.connected) return "not_connected";
+      }
+      return (await decideOnce(decide, key, asked, described)) ? null : "refused";
     }
     async function handle(request: Request): Promise<[Record<string, unknown>, Transferable[]]> {
       const where = { id: siteId!, preview: preview! };
@@ -288,7 +373,52 @@ export function useAppStorageBridge(
                     : await db.query(input);
           return [{ result }, []];
         }
+        case "connectors.call":
+          return [
+            await latest.current.connectors.call({
+              ...where,
+              server: request.server,
+              tool: request.tool,
+              input: request.input,
+            }),
+            [],
+          ];
+        case "model.ask":
+          return [await latest.current.model.ask({ ...where, input: request.input }), []];
       }
+    }
+    /** Connector and model calls: declared, consented, then answered by the server as data. */
+    function onCall(request: CallRequest, reply: (body: Record<string, unknown>) => void) {
+      const isModel = request.op === "model.ask";
+      if (!(isModel ? model : connectors))
+        return reply({ ok: false, error: "Esta app no tiene ese permiso.", code: "not_allowed" });
+      if (pending >= MAX_PENDING)
+        return reply({ ok: false, error: "Demasiadas peticiones a la vez.", code: "rate_limited" });
+      pending++;
+      callConsent(request, () => reply({ state: "asking" }))
+        .then(async (refusal) => {
+          if (refusal === "refused")
+            return reply({ ok: false, error: "Has rechazado este permiso.", code: "refused" });
+          if (refusal === "not_allowed")
+            return reply({ ok: false, error: "Esta app no puede usar ese servicio.", code: "not_allowed" });
+          if (refusal === "not_connected")
+            return reply({
+              ok: false,
+              error: "Conecta este servicio en Mycellios para usarlo en esta app.",
+              code: "not_connected",
+            });
+          const [answer] = (await handle(request)) as [
+            { ok: boolean; result?: unknown; error?: string; message?: string },
+            Transferable[],
+          ];
+          return answer.ok
+            ? reply({ ok: true, result: answer.result })
+            : reply({ ok: false, error: answer.message ?? "No se pudo completar.", code: answer.error });
+        })
+        .catch(() => reply({ ok: false, error: "No se pudo completar.", code: "failed" }))
+        .finally(() => {
+          pending--;
+        });
     }
     function onUse(source: Window, request: z.infer<typeof UseRequest>) {
       const reply = (body: Record<string, unknown>) => {
@@ -308,7 +438,7 @@ export function useAppStorageBridge(
       if (!source || event.source !== source) return;
       const use = UseRequest.safeParse(event.data);
       if (use.success) return onUse(source, use.data);
-      if (!storage && !files && !user && !dbGranted) return;
+      if (!storage && !files && !user && !dbGranted && !connectors && !model) return;
       const parsed = Request.safeParse(event.data);
       if (!parsed.success) return;
       const request = parsed.data;
@@ -318,6 +448,8 @@ export function useAppStorageBridge(
         if (alive)
           source.postMessage({ type: APP_STORAGE_MESSAGE, id: request.id, ...body }, "*", transfer);
       };
+      if (request.op === "connectors.call" || request.op === "model.ask")
+        return onCall(request, reply);
       const isFile = request.op.startsWith("file.");
       const isUser = request.op.startsWith("user.");
       const isDb = request.op.startsWith("db.");
@@ -349,5 +481,5 @@ export function useAppStorageBridge(
       element?.removeEventListener("load", onLoad);
       window.removeEventListener("message", onMessage);
     };
-  }, [frame, siteId, preview, storage, files, downloads, user, dbGranted, asksConsent]);
+  }, [frame, siteId, preview, storage, files, downloads, user, dbGranted, connectors, model, asksConsent]);
 }

@@ -25,6 +25,8 @@ const DENIED: Record<HostedWebCapability, string> = {
   files: "Esta app no tiene permiso para guardar archivos.",
   user: "Esta app no tiene permiso para saber quién la usa.",
   db: "Esta app no tiene permiso para guardar datos compartidos.",
+  connectors: "Esta app no tiene permiso para usar tus conexiones.",
+  model: "Esta app no tiene permiso para usar el modelo.",
 };
 
 /**
@@ -57,9 +59,10 @@ export async function requireAppCapability(
   actor: Actor,
   target: AppTarget,
   capability: HostedWebCapability,
+  minimum: HostedWebRole = "view",
 ) {
-  const allowed = await requireAppAccess(db, actor, target);
-  const granted = await runAsSystem(
+  const allowed = await requireAppAccess(db, actor, target, minimum);
+  const frozen = await runAsSystem(
     "hosted web data: read the capabilities of the exact draft or published revision",
     async () => {
       if (target.preview) {
@@ -67,20 +70,21 @@ export async function requireAppCapability(
           where: { id: target.id },
           select: { draftBundle: true },
         });
-        return row ? (row.draftBundle as unknown) : null;
+        return row ? { bundle: row.draftBundle as unknown } : null;
+
       }
       const [row] = await db.$queryRaw<Array<{ bundle: unknown }>>`
         SELECT r.bundle FROM hosted_webs w
         JOIN hosted_web_revisions r ON r.id=COALESCE(w."publishedRevisionId",w."sharedRevisionId") AND r."siteId"=w.id
         WHERE w.id=${target.id} LIMIT 1`;
-      return row ? row.bundle : null;
+      return row ? { bundle: row.bundle } : null;
     },
   );
-  if (!granted) throw new ORPCError("NOT_FOUND");
-  if (!bundleCapabilities(granted).includes(capability))
+  if (!frozen) throw new ORPCError("NOT_FOUND");
+  if (!bundleCapabilities(frozen.bundle).includes(capability))
     throw new ORPCError("FORBIDDEN", { message: DENIED[capability] });
-  // The frozen bundle, for grants that carry settings (`db` rules).
-  return { ...allowed, bundle: granted };
+  // The frozen bundle, for grants that carry settings (`db` rules, `connectors`).
+  return { ...allowed, bundle: frozen.bundle };
 }
 /** Stored as `{ v }` so arrays, null and primitives seal as one encrypted value. */
 type Stored = { v: unknown };

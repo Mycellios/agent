@@ -28,6 +28,9 @@ model HostedWeb {
   visibility String @default("private")
   /// The role everyone in the Space gets while visibility is space.
   spaceRole String @default("view")
+  /// Credit microunits each viewer may spend through the app's `model` capability per UTC day
+  /// (specs/hosted-web-platform phase 6, like MicoShare.dailyAllowanceMicros); 0 stops it.
+  modelDailyAllowanceMicros BigInt @default(1000000)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   members HostedWebMember[]

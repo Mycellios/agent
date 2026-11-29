@@ -21,9 +21,20 @@ export const HostedWebSlug = z
 // `files` (large per-user files) stays unavailable unless the operator enables it.
 // `user` lets the page ask who is viewing: owner or not, the viewer's role, an opaque per-app
 // id and the display names of people with access. Public-only visitors get `null`.
+// `connectors` calls the viewer's own connected MCP/Composio tools listed in the bundle's
+// `connectors` allowlist; `model` asks the deployment's default model, billed to the viewer.
+// Both stay unavailable unless the operator enables them (specs/hosted-web-platform phase 6).
 // New names go last: the canonical order keeps every existing bundle's digest.
 // `db` gives documents and collections shared per app and Space, guarded by the bundle's `dbRules`.
-export const HOSTED_WEB_CAPABILITIES = ["downloads", "storage", "files", "user", "db"] as const;
+export const HOSTED_WEB_CAPABILITIES = [
+  "downloads",
+  "storage",
+  "files",
+  "user",
+  "db",
+  "connectors",
+  "model",
+] as const;
 export const HostedWebCapability = z.enum(HOSTED_WEB_CAPABILITIES);
 export type HostedWebCapability = z.infer<typeof HostedWebCapability>;
 /**
@@ -38,6 +49,34 @@ export const HOSTED_WEB_RUNTIME_DIR = "_mycellios";
 export const HOSTED_WEB_RUNTIME_PATH = `${HOSTED_WEB_RUNTIME_DIR}/runtime.js`;
 /** Capabilities the viewer must accept in the host before a page first uses them. */
 export const HOSTED_WEB_CONSENT_CAPABILITIES = ["storage", "files"] as const satisfies readonly HostedWebCapability[];
+/**
+ * Connector tools an app may call (phase 6), frozen into the revision: `mcp:<slug>` names the
+ * viewer's own MCP server with that slug, `composio:<toolkit>` their Composio connection.
+ */
+export const HOSTED_WEB_CONNECTOR_LIMITS = {
+  servers: 8,
+  toolsPerServer: 32,
+  inputBytes: 64 * 1024,
+  outputBytes: 256 * 1024,
+  timeoutMs: 30_000,
+  callsPerMinute: 30,
+  concurrent: 4,
+} as const;
+export const HostedWebConnectorServer = z
+  .string()
+  .regex(/^(?:mcp|composio):[a-z0-9][a-z0-9_-]{0,63}$/);
+export const HostedWebConnectorTool = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/);
+export const HostedWebConnectorGrant = z
+  .object({
+    server: HostedWebConnectorServer,
+    tools: z.array(HostedWebConnectorTool).min(1).max(HOSTED_WEB_CONNECTOR_LIMITS.toolsPerServer),
+  })
+  .strict();
+export type HostedWebConnectorGrant = z.infer<typeof HostedWebConnectorGrant>;
+export const HostedWebConnectorAllowlist = z
+  .array(HostedWebConnectorGrant)
+  .min(1)
+  .max(HOSTED_WEB_CONNECTOR_LIMITS.servers);
 export const HostedWebBundle = z
   .object({
     capabilities: z
@@ -50,6 +89,8 @@ export const HostedWebBundle = z
      * bundle and omitted when absent, so existing bundles keep their digest.
      */
     dbRules: HostedWebDbRules.optional(),
+    /** Required with `connectors` and refused without it; never empty. */
+    connectors: HostedWebConnectorAllowlist.optional(),
     files: z
       .array(
         z
@@ -300,6 +341,82 @@ export const HostedWebFilesStatus = z.object({
 export const HostedWebFilesUsage = z.object({
   files: z.number().int().nonnegative(),
   bytes: z.number().int().nonnegative(),
+});
+const capabilityTarget = { id: z.string().uuid(), preview: z.boolean() };
+export const HostedWebCapabilityTarget = z.object(capabilityTarget).strict();
+/** Why a `connectors` or `model` call was refused; the page receives only this code. */
+export const HOSTED_WEB_CALL_ERRORS = [
+  "unavailable",
+  "not_allowed",
+  "not_connected",
+  "rate_limited",
+  "too_large",
+  "timeout",
+  "failed",
+  "allowance_exhausted",
+  "insufficient_credits",
+] as const;
+export type HostedWebCallError = (typeof HOSTED_WEB_CALL_ERRORS)[number];
+export const HostedWebCallResult = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), result: z.json() }),
+  z.object({ ok: z.literal(false), error: z.enum(HOSTED_WEB_CALL_ERRORS), message: z.string() }),
+]);
+export type HostedWebCallResult = z.infer<typeof HostedWebCallResult>;
+export const HostedWebCapabilityStatus = z.object({ available: z.boolean() });
+export const HostedWebConnectorDescribeInput = z
+  .object({ ...capabilityTarget, server: HostedWebConnectorServer })
+  .strict();
+/** One allowlisted server as the host's consent prompt shows it; `readOnly` null when unknown. */
+export const HostedWebConnectorDescription = z.object({
+  server: HostedWebConnectorServer,
+  name: z.string(),
+  connected: z.boolean(),
+  tools: z.array(z.object({ name: HostedWebConnectorTool, readOnly: z.boolean().nullable() })),
+});
+export type HostedWebConnectorDescription = z.infer<typeof HostedWebConnectorDescription>;
+export const HostedWebConnectorCall = z
+  .object({
+    ...capabilityTarget,
+    server: HostedWebConnectorServer,
+    tool: HostedWebConnectorTool,
+    input: z.record(z.string(), z.json()),
+  })
+  .strict();
+/** `model`: the default model only, bounded both ways, at most this per person and app per UTC day. */
+export const HOSTED_WEB_MODEL_LIMITS = {
+  inputChars: 32_000,
+  messages: 40,
+  outputTokens: 2048,
+  outputChars: 32_000,
+  timeoutMs: 90_000,
+  asksPerMinute: 10,
+  dailyAllowanceMicros: 1_000_000,
+} as const;
+const modelMessage = z
+  .object({
+    role: z.enum(["user", "assistant"]),
+    content: z.string().min(1).max(HOSTED_WEB_MODEL_LIMITS.inputChars),
+  })
+  .strict();
+export const HostedWebModelInput = z
+  .union([
+    z.string().trim().min(1).max(HOSTED_WEB_MODEL_LIMITS.inputChars),
+    z.array(modelMessage).min(1).max(HOSTED_WEB_MODEL_LIMITS.messages),
+  ])
+  .refine(
+    (input) =>
+      typeof input === "string" ||
+      (input.at(-1)?.role === "user" &&
+        input.reduce((total, message) => total + message.content.length, 0) <=
+          HOSTED_WEB_MODEL_LIMITS.inputChars),
+    { message: "End with a user message within the input limit." },
+  );
+export type HostedWebModelInput = z.infer<typeof HostedWebModelInput>;
+export const HostedWebModelAsk = z.object({ ...capabilityTarget, input: HostedWebModelInput }).strict();
+export const HostedWebModelStatus = z.object({
+  available: z.boolean(),
+  /** What the viewer may still spend on this app today, in Credit microunits. */
+  allowanceLeftMicros: z.number().int().nonnegative(),
 });
 /** One private draft snapshot; restoring creates a new draft version. */
 export const HostedWebSnapshot = z.object({

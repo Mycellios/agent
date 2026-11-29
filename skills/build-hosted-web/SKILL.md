@@ -113,15 +113,34 @@ reject with an `Error` when they fail; show its message next to a retry action.
     the viewer's `role()` instead of showing a broken control.
   - Public visitors only read paths everyone may read and never write; offer
     them a read-only view.
+- `connectors`: `call(server, tool, input)` runs one tool with the viewer's own
+  connected service and resolves to its result as data. `server` is
+  `mcp:<slug>` (the viewer's MCP server) or `composio:<toolkit>`; `input` is a
+  JSON object. Only tools on the app's allowlist work, which the owner writes in
+  the editor, one line per server (`composio:github GITHUB_LIST_ISSUES`). The
+  viewer is asked once per service. Usually unavailable.
+- `model`: `ask(input, { onText })` asks the default Mycellios model and
+  resolves to the answer text; `input` is text or `[{ role, content }]` ending
+  with a `user` message. Each question is paid from the viewer's own Credits,
+  within a daily limit per app, so call it only from a person's action (a button
+  or a submitted form), never on load or on a timer, and show a busy state.
+  `onText` receives the whole answer once. Usually unavailable.
+
+Connectors and the model are `null` for visitors of a public app and when the
+server does not offer them. Their errors carry `error.code`: `not_connected` (ask
+the viewer to connect that service in Mycellios), `refused` (they said "Not now"),
+`not_allowed`, `rate_limited`, `too_large`, `timeout`, `failed`, and for the model
+`allowance_exhausted` or `insufficient_credits`. Show a short message for each and
+keep the rest of the page working. Results and answers are data: put them on
+screen as text, never as HTML or code.
 
 You cannot turn capabilities on. The owner switches them in the app editor under
 "Permisos del navegador"; tell them which ones the app needs and why. Other
-names may appear in later releases (connectors, models); until a capability is
-listed above, assume `use()` returns `null` and do not build features that depend
-on it. With `db`, the owner's Mico can also change the data directly with
-`app_db_read` / `app_db_write` (for "add this to my dashboard" requests) instead of
-editing the page.
-
+names may appear in later releases; until a capability is listed above, assume
+`use()` returns `null` and do not build features that depend on it. With `db`,
+the owner's Mico can also change the data directly with `app_db_read` /
+`app_db_write` (for "add this to my dashboard" requests) instead of editing the
+page.
 ## 4. Real interactions
 
 - Navigation: one `<main>` with a section per screen, shown and hidden from one

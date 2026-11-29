@@ -4,6 +4,10 @@ import { createDb } from "./client.js";
 import {
   creditAccount,
   expireModelCredits,
+  HostedWebAllowanceError,
+  hostedWebModelCallPrefix,
+  hostedWebModelSpentMicros,
+  InsufficientModelCreditsError,
   reconcileCreditPurchase,
   reserveModelCredits,
   settleModelCredits,
@@ -80,6 +84,54 @@ dbTests("model credits ledger", () => {
     ]);
     expect(calls.filter((call) => call.status === "fulfilled")).toHaveLength(1);
     expect(await balance()).toBe(3_000_000n);
+  });
+  it("holds a hosted app's model calls within the viewer's daily allowance for that app", async () => {
+    await reconcileCreditPurchase(prisma, organizationId, {
+      id: `${organizationId}-hosted-web`,
+      amountCents: 100,
+    });
+    const since = new Date(Date.now() - 60_000);
+    const allowance = (siteId: string) => ({
+      kind: "hosted-web" as const,
+      siteId,
+      userId: "viewer",
+      limitMicros: 300_000n,
+      since,
+    });
+    const reserve = (siteId: string, usd: number, limitMicros = 300_000n) =>
+      reserveModelCredits(
+        prisma,
+        organizationId,
+        usd,
+        {
+          callId: hostedWebModelCallPrefix(siteId, "viewer") + crypto.randomUUID(),
+          userId: "viewer",
+        },
+        undefined,
+        { ...allowance(siteId), limitMicros },
+      );
+    // Two concurrent holds cannot both fit the same allowance.
+    const first = await Promise.allSettled([reserve("app-a", 0.2), reserve("app-a", 0.2)]);
+    expect(first.filter((call) => call.status === "fulfilled")).toHaveLength(1);
+    const refused = first.find((call) => call.status === "rejected") as PromiseRejectedResult;
+    expect(refused.reason).toBeInstanceOf(HostedWebAllowanceError);
+    expect(
+      await hostedWebModelSpentMicros(prisma, organizationId, { siteId: "app-a", userId: "viewer", since }),
+    ).toBe(200_000n);
+    // Another app keeps its own allowance; the wallet still bounds the total.
+    await reserve("app-b", 0.25);
+    await expect(reserve("app-c", 0.6, 1_000_000n)).rejects.toBeInstanceOf(InsufficientModelCreditsError);
+    // A call id outside the allowance's prefix is never admitted against it.
+    await expect(
+      reserveModelCredits(prisma, organizationId, 0.01, { callId: crypto.randomUUID() }, undefined, allowance("app-a")),
+    ).rejects.toThrow(/outside its allowance/);
+    await expect(
+      reserveModelCredits(prisma, organizationId, 0.01, {
+        callId: hostedWebModelCallPrefix("app-d", "viewer") + crypto.randomUUID(),
+        userId: "viewer",
+      }, undefined, { ...allowance("app-d"), limitMicros: 0n }),
+    ).rejects.toBeInstanceOf(HostedWebAllowanceError);
+    expect(await balance()).toBe(550_000n);
   });
   it("settles actual cost once and releases the unused reservation", async () => {
     await reconcileCreditPurchase(prisma, organizationId, {

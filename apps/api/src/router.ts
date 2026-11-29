@@ -72,6 +72,8 @@ export interface RouterDeps {
   androidPushProjectId?: string;
   /** True when a connected desktop host advertises agent execution for this scope. */
   desktopAgentAvailable?: (scope: { userId: string; spaceId: string }) => boolean;
+  /** The runtime and deployment key behind hosted apps' `model` capability (phase 6). */
+  hostedWebModel?: { runtime: AgentRuntime; apiKey?: string };
   sideQuestions?: {
     runtime: AgentRuntime;
     resolveModel: (scope: { userId: string; spaceId: string; botId: string }) => Promise<AgentRunModel>;
@@ -128,7 +130,7 @@ export interface RouterDeps {
    * is visible (`mcp.servers.test` and the probe after create/update/OAuth). Without it
    * servers are simply never probed from here.
    */
-  mcp?: Pick<McpConnector, "probe">;
+  mcp?: Pick<McpConnector, "probe"> & Partial<Pick<McpConnector, "callServerTool" | "listServerTools">>;
   connectors: ConnectorRegistry;
   remoteConnectors?: RemoteConnectorDependencies;
   artifacts: ArtifactStore;

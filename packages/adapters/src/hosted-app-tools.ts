@@ -182,6 +182,7 @@ export async function executeHostedAppTool(
       const { bundle: admitted, digest, bytes } = admitStaticBundle({
         ...(bundle.capabilities ? { capabilities: bundle.capabilities } : {}),
         ...(bundle.dbRules ? { dbRules: bundle.dbRules } : {}),
+        ...(bundle.connectors ? { connectors: bundle.connectors } : {}),
         files: [...bundle.files.filter((f) => f.path !== file.path), file],
       });
       if (context.signal?.aborted) throw new Error("App edit cancelled.");

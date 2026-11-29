@@ -100,6 +100,8 @@ const SHARED_SPACE_WEB_PROCEDURES: ReadonlySet<string> = new Set([
   "data",
   "db",
   "files",
+  "connectors",
+  "model",
   "draft",
   "save",
   "revision",
