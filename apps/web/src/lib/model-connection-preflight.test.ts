@@ -23,6 +23,10 @@ describe("sanitizeModelConnectionError", () => {
 });
 
 describe("classifyModelConnectionFailure", () => {
+  it("classifies the Node fetch failure as an unreachable gateway", () => {
+    expect(classifyModelConnectionFailure(new TypeError("fetch failed")).outcome).toBe("unreachable");
+  });
+
   it("detects rate limits and timeouts", () => {
     expect(classifyModelConnectionFailure(new Error("429 rate limit")).outcome).toBe("rate_limit");
     expect(classifyModelConnectionFailure(new Error("probe timed out")).outcome).toBe("timeout");

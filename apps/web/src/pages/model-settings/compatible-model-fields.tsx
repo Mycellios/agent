@@ -7,12 +7,14 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ModelPreflightFeedback } from "../../components/ModelConnectionPreflightNotice";
 import { ModelHeadersEditor } from "../../components/ModelHeadersEditor";
+import { localAntseedGateway } from "../../lib/hosted-antseed-gateway";
 import { LocalModelDiscovery } from "./local-model-discovery";
 import { ModelPicker } from "./model-picker";
 import type { ModelSettingsState } from "./use-model-settings";
 
 export function CompatibleModelFields({
   children,
+  antseedEndpointMismatch,
   connectionOnly = false,
   provider,
   apiKey,
@@ -57,6 +59,7 @@ export function CompatibleModelFields({
   ModelSettingsState,
   | "resetOpenAiCompatibleProbe"
   | "provider"
+  | "antseedEndpointMismatch"
   | "apiKey"
   | "headerRows"
   | "setHeaderRows"
@@ -98,23 +101,23 @@ export function CompatibleModelFields({
   const { t } = useLingui();
   const [query, setQuery] = useState("");
   const [enabledOnly, setEnabledOnly] = useState(false);
+  const isAntseed = provider === ANTSEED_PROVIDER_ID;
+  const localGateway = isAntseed ? localAntseedGateway(window.location.hostname) : undefined;
   const antseedReady = Boolean(
     effectiveBaseUrl && (apiKey.trim() || (credential?.hasKey && savedHeaderEndpointMatches)),
   );
   const probeRef = useRef(probeServerModels);
   probeRef.current = probeServerModels;
   useEffect(() => {
-    if (provider !== ANTSEED_PROVIDER_ID && !connectionOnly) return;
-    // Opening an unchanged saved connection is not a request to fetch its catalog.
-    // The main/approval picker discovers models independently when opened.
-    if (
-      connectionOnly &&
+    const unchangedSavedConnection = Boolean(
       credential?.hasKey &&
       !apiKey.trim() &&
       savedHeaderEndpointMatches &&
       headerRows === null
-    )
-      return;
+    );
+    // AntSeed connection management shows the saved gateway's selectable models.
+    // New AntSeed gateways use Find models; role setup retains its existing probe.
+    if (connectionOnly ? unchangedSavedConnection : provider !== ANTSEED_PROVIDER_ID || !unchangedSavedConnection) return;
     if (busy || !effectiveBaseUrl || (provider === ANTSEED_PROVIDER_ID && !antseedReady)) return;
     // Wait for typing to settle; changing the key invalidates the previous probe.
     const timer = setTimeout(() => void probeRef.current(), 500);
@@ -146,10 +149,15 @@ export function CompatibleModelFields({
       (!enabledOnly || id === modelId || enabledModelIds.includes(id)),
   );
   const enabledCount = new Set([modelId, ...enabledModelIds].filter(Boolean)).size;
+  const catalogTooLarge = preflightTarget === "compatible" &&
+    preflightFailure?.message.toLowerCase().includes("response is too large");
+  const localAntseedUnreachable = isAntseed && preflightTarget === "compatible" &&
+    preflightFailure?.outcome === "unreachable" &&
+    effectiveBaseUrl === localGateway;
   const endpointField = (
     <div className="mt-5">
       <label className="block" htmlFor="model-base-url">
-        {provider === ANTSEED_PROVIDER_ID ? <Trans>Gateway URL</Trans> : <Trans>Server URL</Trans>}
+        {isAntseed ? <Trans>Gateway URL</Trans> : <Trans>Server URL</Trans>}
         <Input
           id="model-base-url"
           value={baseUrl || effectiveBaseUrl}
@@ -159,21 +167,30 @@ export function CompatibleModelFields({
               ? t`AntSeed gateway URL`
               : t`OpenAI-compatible server URL`
           }
-          placeholder={
-            provider === ANTSEED_PROVIDER_ID
-              ? "https://gateway.example.com/v1"
-              : "http://127.0.0.1:8000/v1"
-          }
+          placeholder={isAntseed ? undefined : "http://127.0.0.1:8000/v1"}
           autoComplete="off"
+          aria-invalid={antseedEndpointMismatch || undefined}
+          aria-describedby={isAntseed ? "antseed-endpoint-help" : undefined}
           className="mt-2 h-10 text-foreground"
         />
       </label>
-      {!isOllamaCloudBaseUrl(baseUrl) ? (
-        <p className="mt-2 text-sm">
-          {provider === ANTSEED_PROVIDER_ID
-            ? t`Use the gateway URL from your AntSeed console. AntSeed manages its own balance and limits.`
-            : t`Paste your model server address. /v1 is added if needed.`}
+      {antseedEndpointMismatch ? (
+        <p id="antseed-endpoint-help" role="alert" className="mt-2 text-sm text-destructive">
+          <Trans>Paste the gateway URL from your AntSeed console.</Trans>
         </p>
+      ) : isAntseed ? (
+        <div id="antseed-endpoint-help" className="mt-2 space-y-1 text-sm">
+          {localGateway && (
+            <p>
+              <Trans>Using AntSeed on this computer? Open AntSeed Desktop, keep the suggested URL, and paste your API key below.</Trans>
+            </p>
+          )}
+          <p>
+            <Trans>Using a remote gateway? Copy its API URL in AntSeed Desktop under Settings → Gateway, or from the top of its console. Use a key issued by that gateway.</Trans>
+          </p>
+        </div>
+      ) : !isOllamaCloudBaseUrl(baseUrl) ? (
+        <p className="mt-2 text-sm"><Trans>Paste your model server address. /v1 is added if needed.</Trans></p>
       ) : null}
     </div>
   );
@@ -188,28 +205,40 @@ export function CompatibleModelFields({
           }}
         />
       ) : null}
-      {!effectiveBaseUrl ? endpointField : null}
-      {!connectionOnly && provider !== ANTSEED_PROVIDER_ID && (
+      {endpointField}
+      {children}
+      {!connectionOnly && (
         <div className="mt-3 flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={
-              busy ||
-              probing ||
-              !effectiveBaseUrl ||
-              (provider === ANTSEED_PROVIDER_ID &&
-                !apiKey.trim() &&
-                !(credential?.hasKey && savedHeaderEndpointMatches))
-            }
-            onClick={() => void probeServerModels()}
+            disabled={busy || probing || (!isAntseed && !effectiveBaseUrl)}
+            onClick={() => {
+              if (isAntseed && !antseedReady) {
+                document.getElementById(effectiveBaseUrl ? "compatible-api-key" : "model-base-url")?.focus();
+                return;
+              }
+              void probeServerModels();
+            }}
           >
             {probing ? <Trans>Finding…</Trans> : <Trans>Find models</Trans>}
           </Button>
         </div>
       )}
-      {preflightTarget === "compatible" ? (
+      {localAntseedUnreachable ? (
+        <p role="alert" className="mt-3 text-destructive">
+          <Trans>Open AntSeed Desktop on this computer or enter your remote gateway URL.</Trans>
+        </p>
+      ) : catalogTooLarge && !connectionOnly ? (
+        <p role="alert" className="mt-3 text-destructive">
+          <Trans>The model list is too large. Enter the exact model ID in the model picker.</Trans>
+        </p>
+      ) : preflightTarget === "compatible" && preflightFailure?.outcome === "unauthorized" ? (
+        <p role="alert" className="mt-3 text-destructive">
+          <Trans>Check the API key or sign-in, then test again.</Trans>
+        </p>
+      ) : preflightTarget === "compatible" ? (
         <ModelPreflightFeedback success={null} failure={preflightFailure} />
       ) : null}
       {connectionOnly && probing ? (
@@ -217,7 +246,7 @@ export function CompatibleModelFields({
           <Trans>Checking connection…</Trans>
         </p>
       ) : null}
-      {!connectionOnly && (
+      {!connectionOnly && (!isAntseed || antseedReady) && (
         <div className="mt-4 block">
           <span>
             <Trans>Model</Trans>
@@ -258,6 +287,7 @@ export function CompatibleModelFields({
         }}
         disabled={busy}
         advancedLabel={t`Advanced settings`}
+        collapsibleInSettings={provider === ANTSEED_PROVIDER_ID}
         thinkingLabel={t`Supports thinking`}
         thinkingLevel={thinkingLevel}
         onThinkingLevelChange={(value) => {
@@ -305,10 +335,6 @@ export function CompatibleModelFields({
         }}
         maxImagesLabel={t`Maximum images per request`}
       >
-        {effectiveBaseUrl ? endpointField : null}
-
-        {children}
-
         <ModelHeadersEditor
           rows={headerRows}
           savedNames={savedHeaderEndpointMatches ? credential?.headerNames : []}

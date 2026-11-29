@@ -849,7 +849,16 @@ export const appContract = {
           apiKey: z.string().optional(),
         }),
       )
-      .output(z.object({ models: z.array(z.string()) })),
+      .output(z.object({
+        models: z.array(z.string()),
+        capabilities: z.array(z.object({
+          id: z.string(),
+          reasoning: z.boolean().optional(),
+          supportsImages: z.boolean().optional(),
+          contextWindow: z.number().int().positive().optional(),
+          maxTokens: z.number().int().positive().optional(),
+        })).optional(),
+      })),
     probeCatalog: oc
       .input(
         z.object({

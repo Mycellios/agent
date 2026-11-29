@@ -2406,6 +2406,16 @@
   Use the current attempt's output ceiling for local admission. Context rejection
   logs distinguish local admission from provider overflow and contain only model,
   run and sizing metadata.
+- Show URL and key before model selection in compatible provider setup. Keep
+  AntSeed tuning under an optional disclosure. Its settings must reject the
+  first-party gateway before probing or saving a user connection.
+  A new AntSeed connection in the local app may start with the editable
+  local gateway address on port 8379. Hosted apps do not guess a gateway.
+  AntSeed discovery uses the authenticated catalog's advertised text-model
+  capabilities for new selections. Keep saved model settings, default missing
+  metadata conservatively, and do not apply image-generation entries as chat.
+  Gateway headers remain optional overrides, with Bearer authentication supplied
+  by the connection. Verify the gateway RPC and ModelSettingsOverlay tests.
 - AntSeed uses provider ID `antseed` with the shared configurable compatible
   transport. Keep its gateway key, enabled models and billing independent from
   Mycellios. Use `isOpenAiCompatibleProvider` for text connection/runtime checks;

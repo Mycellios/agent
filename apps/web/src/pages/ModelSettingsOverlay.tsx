@@ -38,7 +38,7 @@ import type { ModelRoleConnectIntent } from "./ModelRoleSettings";
 import { ModelRoleSettings } from "./ModelRoleSettings";
 import { CompatibleModelFields } from "./model-settings/compatible-model-fields";
 import { AntSeedProvider } from "./model-settings/antseed-provider";
-import { CompatibleKeyControls, ConnectionControls } from "./model-settings/connection-controls";
+import { CompatibleKeyControls, ConnectionControls, SaveCompatibleConnection } from "./model-settings/connection-controls";
 import { savedModelIds } from "./model-settings/enable-compatible-model";
 import { isMycelliosProviderConnected, MycelliosProvider } from "./model-settings/mycellios-provider";
 import { OpenCodeProvider } from "./model-settings/open-code-provider";
@@ -50,6 +50,7 @@ import { ConnectionNameField, ProvidersSection } from "./model-settings/provider
 import type { ConnectableProvider } from "./model-settings/role-model-picker";
 import { SpaceBotsModelNotice } from "./model-settings/space-bots-model";
 import { useModelSettings } from "./model-settings/use-model-settings";
+import { localAntseedGateway } from "../lib/hosted-antseed-gateway";
 
 export function ModelSettingsOverlay({
   onClose,
@@ -216,7 +217,10 @@ export function ModelSettingsOverlay({
       return;
     }
     const open = () => {
-      model.chooseProvider(next.id, next.baseUrl, credentialId);
+      const localGateway = at === "antseed:connection" && !credentialId
+        ? localAntseedGateway(window.location.hostname)
+        : undefined;
+      model.chooseProvider(next.id, next.baseUrl ?? localGateway, credentialId);
       if (discoveredModel) model.stageCompatibleModelId(discoveredModel);
       intentRef.current = {
         makeDefault: intent?.makeDefault ?? false,
@@ -276,8 +280,10 @@ export function ModelSettingsOverlay({
   const connection = selected ? (
     isOpenAiCompatible ? (
       <>
-        <CompatibleModelFields {...model} connectionOnly={connectionAt !== "antseed:connection"} />
-        <CompatibleKeyControls {...model} />
+        <CompatibleModelFields {...model} connectionOnly={connectionAt !== "antseed:connection"}>
+          <CompatibleKeyControls {...model} />
+        </CompatibleModelFields>
+        <SaveCompatibleConnection {...model} />
         {disconnectButton}
       </>
     ) : credential ? (

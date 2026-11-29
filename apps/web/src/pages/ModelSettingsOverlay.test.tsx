@@ -826,6 +826,41 @@ it("keeps Mycellios selected while opening an independent AntSeed connection", a
   } finally { await view.unmount(); }
 });
 
+it("guides AntSeed discovery to the missing gateway before querying models", async () => {
+  models.list.mockResolvedValue([compatibleEntry, { ...compatibleEntry, provider: "antseed", providerName: "AntSeed" }]);
+  models.credentials.mockResolvedValue([]);
+  models.probeOpenAiCompatible.mockResolvedValue({
+    models: ["antseed-chat-model"],
+    capabilities: [{ id: "antseed-chat-model", reasoning: true, supportsImages: true, contextWindow: 65536, maxTokens: 4096 }],
+  });
+  const view = await renderSettings(true, testQueryClient(), "account", true);
+  try {
+    const provider = view.container.querySelector('[data-testid="antseed-provider"]')!;
+    await click(provider.querySelector("button"));
+    const detail = view.container.querySelector('[data-testid="antseed-provider-detail"]') as HTMLElement;
+    await click(buttons(detail, "Add connection")[0]);
+    const url = baseUrlField(detail);
+    const find = buttons(detail, "Find models")[0]!;
+    await typeInto(url, "");
+    await typeInto(compatibleKeyField(detail), "fixture-antseed-key");
+    await click(find);
+    expect(document.activeElement).toBe(url);
+    expect(models.probeOpenAiCompatible).not.toHaveBeenCalled();
+    expect(detail.querySelector('[role="combobox"][aria-label="Model"]')).toBeNull();
+    await typeInto(url, "https://antseed.example.test/v1");
+    await click(find);
+    await vi.waitFor(() => expect(models.probeOpenAiCompatible).toHaveBeenCalledWith(expect.objectContaining({
+      provider: "antseed", baseUrl: "https://antseed.example.test/v1",
+    })));
+    await vi.waitFor(() => expect(buttons(detail, "Save")[0]?.disabled).toBe(false));
+    await click(buttons(detail, "Save")[0]);
+    expect(models.connect).toHaveBeenCalledWith(expect.objectContaining({
+      provider: "antseed", modelId: "antseed-chat-model", reasoning: true,
+      supportsImages: true, contextWindow: 65536, maxTokens: 4096,
+    }));
+  } finally { await view.unmount(); }
+});
+
 it("opens the built-in AntSeed detail, lists its gateway models, and preserves the account default", async () => {
   const gateway = { ...compatibleEntry, provider: "antseed", providerName: "AntSeed" };
   const credential = {
@@ -879,8 +914,13 @@ it("discovers AntSeed models with a key before choosing a model in the developme
     expect(view.container.textContent).not.toContain("Find models");
     expect(models.probeOpenAiCompatible.mock.calls.filter(([input]) => input.provider === "antseed")).toHaveLength(0);
     expect(view.container.querySelector('[role="combobox"][aria-label="Model"]')).toBeNull();
-    await typeInto(baseUrlField(view.container), "https://gateway.example.test/v1");
+    await typeInto(baseUrlField(view.container), "https://www.mycellios.com/agent/gateway/v1");
     await typeInto(compatibleKeyField(view.container), "unfinished-key");
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
+    expect(view.container.textContent).toContain("Paste the gateway URL from your AntSeed console.");
+    expect(buttons(view.container, "Save")[0]!.disabled).toBe(true);
+    expect(models.probeOpenAiCompatible.mock.calls.filter(([input]) => input.provider === "antseed")).toHaveLength(0);
+    await typeInto(baseUrlField(view.container), "https://gateway.example.test/v1");
     await typeInto(compatibleKeyField(view.container), "test-only-antseed-key");
 
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });

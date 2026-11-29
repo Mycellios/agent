@@ -2,6 +2,7 @@ import { readBoundedJsonResponse,readBoundedResponseBytes } from "@mycellios/cor
 import { createModelPlanLimits } from "../model-plan-limits.js";
 import { discoverLocalModels } from "../local-model-discovery.js";
 import { nativeHostAccess, refreshExpiredModelCredential } from "@mycellios/adapters";
+import type { AntseedModelCapabilities } from "@mycellios/adapters";
 import { ORPCError } from "@orpc/server";
 import { contributionAccount } from "../contribution-account.js";
 import { SecretStoreUnavailableError } from "@mycellios/adapter-kit";
@@ -444,6 +445,7 @@ export function modelsRoutes(ctx: RouterContext) {
             });
           }
           try {
+            let capabilities: AntseedModelCapabilities[] = [];
             const models = await probeOpenAiCompatibleModels(
               { ...input, apiKey, headers },
               provider === ANTSEED_PROVIDER_ID ||
@@ -452,9 +454,17 @@ export function modelsRoutes(ctx: RouterContext) {
                 ? deps.modelConnectionFetch
                 : undefined,
               context.signal,
-              { allowPrivate: mayUsePrivateEndpoint(deps) },
+              {
+                allowPrivate: mayUsePrivateEndpoint(deps),
+                ...(provider === ANTSEED_PROVIDER_ID && {
+                  catalogProbe: true,
+                  onAntseedCapabilities: (entries: AntseedModelCapabilities[]) => {
+                    capabilities = entries.filter(({ id, ...settings }) => Object.keys(settings).length > 0);
+                  },
+                }),
+              },
             );
-            return { models };
+            return capabilities.length ? { models, capabilities } : { models };
           } catch (error) {
             throw new ORPCError("BAD_REQUEST", {
               message: error instanceof Error ? error.message : "Could not list models",

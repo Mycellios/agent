@@ -16,6 +16,7 @@ export function ModelThinkingOptions({
   onMaxImagesPerPromptChange,
   disabled,
   advancedLabel,
+  collapsibleInSettings,
   thinkingLabel,
   showThinking = true,
   thinkingLevel,
@@ -42,6 +43,7 @@ export function ModelThinkingOptions({
   onMaxImagesPerPromptChange?: (maxImagesPerPrompt: string) => void;
   disabled?: boolean;
   advancedLabel: string;
+  collapsibleInSettings?: boolean;
   thinkingLabel?: string;
   showThinking?: boolean;
   thinkingLevel?: string | null;
@@ -66,7 +68,7 @@ export function ModelThinkingOptions({
   const imagesId = useId();
   const maxImagesId = useId();
   return (
-    <Disclosure className="mt-4 text-sm text-muted-foreground" summary={advancedLabel}>
+    <Disclosure className="mt-4 text-sm text-muted-foreground" summary={advancedLabel} collapsibleInSettings={collapsibleInSettings}>
       {showThinking && onReasoningChange && thinkingLabel ? (
         <label htmlFor={id} className="mt-3 flex items-center gap-2">
           <Checkbox

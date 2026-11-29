@@ -359,13 +359,10 @@ export function CompatibleKeyControls({
   busy,
   credential,
   isOpenAiCompatible,
-  openAiCompatibleReady,
-  connectKey,
-  pending,
   updateApiKey,
 }: Pick<
   ModelSettingsState,
-  "baseUrl" | "provider" | "apiKey" | "busy" | "credential" | "isOpenAiCompatible" | "updateApiKey" | "openAiCompatibleReady" | "connectKey" | "pending"
+  "baseUrl" | "provider" | "apiKey" | "busy" | "credential" | "isOpenAiCompatible" | "updateApiKey"
 >) {
   const { t } = useLingui();
   return isOpenAiCompatible ? (
@@ -383,6 +380,7 @@ export function CompatibleKeyControls({
           </p>
         ) : null}
         <Input
+          id="compatible-api-key"
           disabled={busy}
           aria-label={t`API key`}
           value={apiKey}
@@ -412,16 +410,26 @@ export function CompatibleKeyControls({
           className="mt-2 h-10 text-foreground"
         />
       </CompatibleKeyField>
-      <Button
-        type="button"
-        variant="secondary"
-        className="mt-3"
-        size="sm"
-        disabled={busy || !openAiCompatibleReady}
-        onClick={() => void connectKey()}
-      >
-        {pending === "connect" ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
-      </Button>
     </div>
   ) : null;
+}
+
+export function SaveCompatibleConnection({
+  busy,
+  openAiCompatibleReady,
+  connectKey,
+  pending,
+}: Pick<ModelSettingsState, "busy" | "openAiCompatibleReady" | "connectKey" | "pending">) {
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      className="mt-3"
+      size="sm"
+      disabled={busy || !openAiCompatibleReady}
+      onClick={() => void connectKey()}
+    >
+      {pending === "connect" ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
+    </Button>
+  );
 }

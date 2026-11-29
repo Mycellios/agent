@@ -94,6 +94,7 @@ export function classifyModelConnectionFailure(
     lower.includes("econnrefused") ||
     lower.includes("connection refused") ||
     lower.includes("failed to fetch") ||
+    lower.includes("fetch failed") ||
     lower.includes("network") ||
     lower.includes("enotfound") ||
     lower.includes("could not reach")

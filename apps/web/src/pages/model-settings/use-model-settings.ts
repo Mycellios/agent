@@ -1,4 +1,5 @@
 import { compatibleRoleCatalogKey } from "./use-compatible-role-catalog";
+import { isMycelliosAntseedEndpoint } from "../../lib/hosted-antseed-gateway";
 import { useLingui } from "@lingui/react/macro";
 import type { Me, ModelHeaderRow, SettingsScope, ThinkingLevel } from "@mycellios/contracts";
 import {
@@ -36,6 +37,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCopyText } from "../../lib/copy-text";
 import { providerDisplayName } from "../../lib/localized-provider-hint";
 import type { ModelCatalogEntry } from "../../lib/model-auth";
+import type { RpcClient } from "../../lib/rpc";
 import type { ModelPreflightFailure } from "../../lib/model-connection-preflight";
 import {
   classifyModelConnectionFailure,
@@ -123,7 +125,11 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
   const [supportsImages, setSupportsImages] = useState(false);
   const [maxImagesPerPrompt, setMaxImagesPerPrompt] = useState("");
   const [{ models: probeModels, probing }, setProbe] = useState(initialModelProbeState);
-  const [modelProbe] = useState(() => createModelProbe(setProbe));
+  const antseedCapabilities = useRef<Awaited<ReturnType<RpcClient["models"]["probeOpenAiCompatible"]>>["capabilities"]>(undefined);
+  const [modelProbe] = useState(() => createModelProbe((state) => {
+    if (!state.baseUrl) antseedCapabilities.current = undefined;
+    setProbe(state);
+  }));
   const resetOpenAiCompatibleProbe = modelProbe.reset;
   const [codeCopied, copyOAuthCode] = useCopyText();
   const [loading, setLoading] = useState(
@@ -365,7 +371,9 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
   const thinkingDirty = !isOpenAiCompatible && (thinkingLevel ?? null) !== selectedStoredLevel;
   const busy = pending !== null || oauthPending;
   const savedHeaderEndpointMatches = savedCompatibleEndpointMatches(baseUrl, credential?.baseUrl);
-  const effectiveBaseUrl = baseUrl.trim();
+  const antseedEndpointMismatch =
+    provider === ANTSEED_PROVIDER_ID && isMycelliosAntseedEndpoint(baseUrl);
+  const effectiveBaseUrl = antseedEndpointMismatch ? "" : baseUrl.trim();
   const openAiCompatibleReady = openAiCompatibleConnectReady({
     requiresKey: provider === ANTSEED_PROVIDER_ID,
     apiKey:
@@ -428,10 +436,19 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
 
   function stageCompatibleModelId(nextModelId: string) {
     setModelId(nextModelId);
+    const detected = antseedCapabilities.current?.find((model) => model.id === nextModelId);
+    const newAntseedModel = provider === ANTSEED_PROVIDER_ID && credential?.modelId !== nextModelId;
+    if (newAntseedModel) {
+      setReasoning(detected?.reasoning ?? false);
+      setSupportsImages(detected?.supportsImages ?? false);
+      setContextWindow(String(detected?.contextWindow ?? DEFAULT_MODEL_CONTEXT_WINDOW));
+      setMaxTokens(detected?.maxTokens?.toString() ?? "");
+      setMaxImagesPerPrompt("");
+    }
     setThinkingLevel(
       clampCatalogThinkingLevel(
         credential?.modelId === nextModelId ? credential.thinkingLevel : null,
-        reasoning ? COMPATIBLE_THINKING_LEVELS : [],
+        (newAntseedModel ? detected?.reasoning : reasoning) ? COMPATIBLE_THINKING_LEVELS : [],
       ) as ThinkingLevel | null,
     );
   }
@@ -525,11 +542,12 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
         }
         return request();
       },
-      onSuccess: (models) => {
+      onSuccess: (models, result) => {
         if (!preflightStillCurrent(revision)) return;
+        antseedCapabilities.current = result.capabilities;
         const current = modelIdRef.current;
         const next = current.trim() || models[0] || "";
-        if (next !== current) stageCompatibleModelId(next);
+        if (next !== current || (next && result.capabilities?.some(model => model.id === next))) stageCompatibleModelId(next);
         else setModelId(next);
         // This probes the connection, not the active role. A saved bootstrap ID
         // may have left the catalog; retain it without blocking key management.
@@ -822,6 +840,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     disconnectCredential,
     disconnectName,
     effectiveBaseUrl,
+    antseedEndpointMismatch,
     enabledModelIds,
     error,
     gatewayId,

@@ -12,6 +12,8 @@ import {
   ANTSEED_PROVIDER_ID,
   DEFAULT_MODEL_CONTEXT_WINDOW,
   DEFAULT_MODEL_MAX_TOKENS,
+  MAX_MODEL_CONTEXT_WINDOW,
+  MAX_MODEL_MAX_TOKENS,
   parseModelHeaders,
 } from "@mycellios/contracts";
 import { Agent } from "undici";
@@ -53,7 +55,7 @@ export function openAiCompatibleVisionModelIds(): ReadonlySet<string> {
 /** Custom endpoints can be aggregators; keep their discovery bounded below pinned catalogs. */
 const MAX_MODELS_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_MODEL_IDS = 4_000;
-/** Pinned catalogs (OpenRouter is ~1 MiB). Custom server URLs stay on the tight caps. */
+/** Catalogs with rich metadata need a separate bounded budget. */
 const CATALOG_MAX_MODELS_RESPONSE_BYTES = 8 * 1024 * 1024;
 const CATALOG_MAX_MODEL_IDS = 8_000;
 const MAX_MODEL_ID_LENGTH = 256;
@@ -434,11 +436,48 @@ export function prepareOpenAiCompatibleConnect(
   return apiKey ? { baseUrl: normalized, modelId, apiKey } : { baseUrl: normalized, modelId };
 }
 
+type ModelDiscoveryEntry = {
+  id?: string;
+  type?: string;
+  context_length?: number;
+  max_output_tokens?: number;
+  capabilities?: { reasoning?: boolean; inputs?: string[] };
+  architecture?: { input_modalities?: string[] };
+};
+
+export type AntseedModelCapabilities = {
+  id: string;
+  reasoning?: boolean;
+  supportsImages?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+};
+
 export type OpenAiCompatibleModelsResponse = {
   object?: string;
-  data?: Array<{ id?: string }>;
-  models?: Array<{ id?: string }>;
+  data?: ModelDiscoveryEntry[];
+  models?: ModelDiscoveryEntry[];
 };
+
+function antseedCapabilities(entry: ModelDiscoveryEntry): AntseedModelCapabilities | undefined {
+  const id = typeof entry?.id === "string" ? entry.id.trim() : "";
+  if (!id || (entry.type && entry.type !== "text")) return undefined;
+  const input = entry.capabilities?.inputs ?? entry.architecture?.input_modalities;
+  const reasoning = entry.capabilities?.reasoning;
+  const contextWindow = entry.context_length;
+  const maxTokens = entry.max_output_tokens;
+  return {
+    id,
+    ...(typeof reasoning === "boolean" && { reasoning }),
+    ...(Array.isArray(input) && input.every(item => typeof item === "string") && {
+      supportsImages: input.includes("image"),
+    }),
+    ...(typeof contextWindow === "number" && Number.isInteger(contextWindow) &&
+      contextWindow > 0 && contextWindow <= MAX_MODEL_CONTEXT_WINDOW && { contextWindow }),
+    ...(typeof maxTokens === "number" && Number.isInteger(maxTokens) &&
+      maxTokens > 0 && maxTokens <= MAX_MODEL_MAX_TOKENS && { maxTokens }),
+  };
+}
 
 /** Shared suffix: /models probe is optional when the user already knows a model id. */
 const OPENAI_COMPAT_PROBE_HAND_FILL_HINT = "You can still Connect with an explicit model id.";
@@ -540,7 +579,10 @@ export async function probeOpenAiCompatibleModels(
   input: { baseUrl: string; apiKey?: string; headers?: Record<string, string> },
   fetchImpl?: typeof fetch,
   signal?: AbortSignal,
-  opts?: OpenAiCompatibleUrlPolicy & { catalogProbe?: boolean },
+  opts?: OpenAiCompatibleUrlPolicy & {
+    catalogProbe?: boolean;
+    onAntseedCapabilities?: (capabilities: AntseedModelCapabilities[]) => void;
+  },
 ): Promise<string[]> {
   const baseUrl = assertAllowedOpenAiCompatibleUrl(input.baseUrl, opts);
   assertHttpsForKeyedOpenAiCompatibleUrl(
@@ -561,7 +603,9 @@ export async function probeOpenAiCompatibleModels(
       ...opts,
       headers: input.headers,
     });
-    const response = await safeFetch(new URL("models", `${baseUrl.href}/`).href, {
+    const catalogUrl = new URL("models", `${baseUrl.href}/`);
+    if (opts?.onAntseedCapabilities) catalogUrl.searchParams.set("type", "text");
+    const response = await safeFetch(catalogUrl.href, {
       headers,
       redirect: "error",
       signal: merged,
@@ -579,7 +623,15 @@ export async function probeOpenAiCompatibleModels(
       );
     }
     const body = await readBoundedJson(response, opts);
-    return probeModelIds(body, opts);
+    const models = probeModelIds(body, opts);
+    if (!opts?.onAntseedCapabilities) return models;
+    const entries = Array.isArray(body.data) ? body.data : body.models ?? [];
+    const capabilities = entries.flatMap(entry => {
+      const model = antseedCapabilities(entry);
+      return model ? [model] : [];
+    });
+    opts.onAntseedCapabilities(capabilities);
+    return capabilities.map(model => model.id);
   } catch (error) {
     const aborted =
       (error instanceof Error && error.name === "AbortError") ||

@@ -23,6 +23,7 @@ function Disclosure({
   className,
   children,
   alwaysVisible = false,
+  collapsibleInSettings = false,
   ...props
 }: Omit<React.ComponentProps<typeof Collapsible>, "children" | "className"> & {
   summary: React.ReactNode;
@@ -32,8 +33,10 @@ function Disclosure({
   children: React.ReactNode;
   "data-testid"?: string;
   alwaysVisible?: boolean;
+  collapsibleInSettings?: boolean;
 }) {
-  const visible = useSettingsSectionsVisible() || alwaysVisible;
+  const settingsVisible = useSettingsSectionsVisible();
+  const visible = alwaysVisible || (settingsVisible && !collapsibleInSettings);
   if (visible) return <section data-slot="settings-section" id={props.id} data-testid={props["data-testid"]} className={className}>
     <h3 className={cn("mb-2 text-sm font-medium text-start", summaryClassName)}>{summary}</h3>
     <div className={contentClassName}>{children}</div>

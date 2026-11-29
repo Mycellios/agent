@@ -17979,3 +17979,18 @@ msgstr "Solo lee"
 #: src/pages/marketplace/hosted-app-consent.tsx
 msgid "May change your data"
 msgstr "Puede cambiar tus datos"
+
+msgid "Paste the gateway URL from your AntSeed console."
+msgstr "Pega la URL del gateway que aparece en tu consola de AntSeed."
+
+msgid "The model list is too large. Enter the exact model ID in the model picker."
+msgstr "La lista de modelos es demasiado grande. Escribe el ID exacto en el selector de modelos."
+
+msgid "Open AntSeed Desktop on this computer or enter your remote gateway URL."
+msgstr "Abre AntSeed Desktop en este equipo o introduce la URL de tu gateway remoto."
+
+msgid "Using AntSeed on this computer? Open AntSeed Desktop, keep the suggested URL, and paste your API key below."
+msgstr "¿Usas AntSeed en este equipo? Abre AntSeed Desktop, deja la URL sugerida y pega tu clave de API abajo."
+
+msgid "Using a remote gateway? Copy its API URL in AntSeed Desktop under Settings → Gateway, or from the top of its console. Use a key issued by that gateway."
+msgstr "¿Usas un gateway remoto? Copia su URL de API en Ajustes → Gateway de AntSeed Desktop o en la parte superior de su consola. Usa una clave creada en ese gateway."

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hostedAntseedGateway } from "./hosted-antseed-gateway";
+import { hostedAntseedGateway, localAntseedGateway } from "./hosted-antseed-gateway";
+
+it("prefills a local AntSeed gateway only for a loopback app", () => {
+  expect(localAntseedGateway("127.0.0.1")).toBe("http://127.0.0.1:8379/v1");
+  expect(localAntseedGateway("localhost")).toBe("http://127.0.0.1:8379/v1");
+  expect(localAntseedGateway("www.mycellios.com")).toBeUndefined();
+});
 
 describe("hosted AntSeed connection preset", () => {
   it("presets only the owned local preview without configuring other local installs", () => {

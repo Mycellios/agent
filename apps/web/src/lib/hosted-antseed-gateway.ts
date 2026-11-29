@@ -1,4 +1,21 @@
-import { productBrand } from "@mycellios/contracts";
+import { isMycelliosBaseUrl, productBrand } from "@mycellios/contracts";
+
+export function localAntseedGateway(hostname: string): string | undefined {
+  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]"
+    ? "http://127.0.0.1:8379/v1"
+    : undefined;
+}
+
+export function isMycelliosAntseedEndpoint(value: string): boolean {
+  if (isMycelliosBaseUrl(value)) return true;
+  try {
+    const url = new URL(value.trim());
+    return productBrand.apiHosts.some((host) => host === url.hostname)
+      && /^\/agent\/gateway(?:\/v1)?\/?$/.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
 
 /** A first-party preset, never a credential or an override of a saved connection. */
 export function hostedAntseedGateway(

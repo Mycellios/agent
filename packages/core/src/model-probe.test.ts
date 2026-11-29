@@ -35,7 +35,7 @@ describe("model probe lifecycle", () => {
     expect(request).toHaveBeenCalledTimes(2);
     expect(request.mock.calls[0]).toEqual(request.mock.calls[1]);
     expect(onChange).toHaveBeenCalledTimes(2);
-    expect(onSuccess).toHaveBeenCalledExactlyOnceWith(["recovered-model"]);
+    expect(onSuccess).toHaveBeenCalledExactlyOnceWith(["recovered-model"], { models: ["recovered-model"] });
     expect(onError).not.toHaveBeenCalled();
   });
 
@@ -76,7 +76,7 @@ describe("model probe lifecycle", () => {
       [{ models: [], baseUrl: null, probing: true }],
       [{ models: [], baseUrl: "https://models.example.test/v1", probing: false }],
     ]);
-    expect(onSuccess).toHaveBeenCalledWith([]);
+    expect(onSuccess).toHaveBeenCalledWith([], { models: [] });
   });
 
   it.each(["provider", "key", "URL"])("ignores a result after the %s changes", async () => {
@@ -115,7 +115,7 @@ describe("model probe lifecycle", () => {
     expect(onSuccess).not.toHaveBeenCalled();
     current.resolve({ models: ["current-model"] });
     await second;
-    expect(onSuccess).toHaveBeenCalledExactlyOnceWith(["current-model"]);
+    expect(onSuccess).toHaveBeenCalledExactlyOnceWith(["current-model"], { models: ["current-model"] });
   });
 
   it("clears probing after failure and omits a blank key", async () => {

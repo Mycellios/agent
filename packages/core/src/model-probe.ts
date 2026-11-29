@@ -21,11 +21,11 @@ export function createModelProbe(onChange: (state: ModelProbeState) => void) {
       revision += 1;
       onChange(initialModelProbeState);
     },
-    async probe(options: {
+    async probe<Result extends { models: string[] }>(options: {
       baseUrl: string;
       apiKey: string;
-      request: (input: { baseUrl: string; apiKey?: string }) => Promise<{ models: string[] }>;
-      onSuccess: (models: string[]) => void;
+      request: (input: { baseUrl: string; apiKey?: string }) => Promise<Result>;
+      onSuccess: (models: string[], result: Result) => void;
       onError: (error: unknown) => void;
     }) {
       const baseUrl = options.baseUrl.trim();
@@ -36,13 +36,14 @@ export function createModelProbe(onChange: (state: ModelProbeState) => void) {
       // requiring another key edit, but never loop or retry a rejected key.
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          const { models } = await options.request({
+          const result = await options.request({
             baseUrl,
             apiKey: options.apiKey.trim() || undefined,
           });
+          const { models } = result;
           if (requestRevision !== revision) return;
           onChange({ models, baseUrl, probing: false });
-          options.onSuccess(models);
+          options.onSuccess(models, result);
           return;
         } catch (error) {
           if (requestRevision !== revision) return;

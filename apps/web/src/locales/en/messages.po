@@ -6281,6 +6281,21 @@ msgstr "Use password"
 msgid "Use the gateway URL from your AntSeed console. AntSeed manages its own balance and limits."
 msgstr "Use the gateway URL from your AntSeed console. AntSeed manages its own balance and limits."
 
+msgid "Paste the gateway URL from your AntSeed console."
+msgstr "Paste the gateway URL from your AntSeed console."
+
+msgid "The model list is too large. Enter the exact model ID in the model picker."
+msgstr "The model list is too large. Enter the exact model ID in the model picker."
+
+msgid "Open AntSeed Desktop on this computer or enter your remote gateway URL."
+msgstr "Open AntSeed Desktop on this computer or enter your remote gateway URL."
+
+msgid "Using AntSeed on this computer? Open AntSeed Desktop, keep the suggested URL, and paste your API key below."
+msgstr "Using AntSeed on this computer? Open AntSeed Desktop, keep the suggested URL, and paste your API key below."
+
+msgid "Using a remote gateway? Copy its API URL in AntSeed Desktop under Settings → Gateway, or from the top of its console. Use a key issued by that gateway."
+msgstr "Using a remote gateway? Copy its API URL in AntSeed Desktop under Settings → Gateway, or from the top of its console. Use a key issued by that gateway."
+
 #: src/pages/model-settings/connection-controls.tsx
 msgid "Use this model"
 msgstr "Use this model"

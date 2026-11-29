@@ -54,6 +54,26 @@ function fixture() {
 }
 
 describe("AntSeed gateway RPC", () => {
+  it("returns advertised chat capabilities and excludes image generation from the chat catalog", async () => {
+    const f = fixture();
+    f.transport.mockResolvedValueOnce(Response.json({ data: [
+      { id: "vision-chat", type: "text", context_length: 65536, max_output_tokens: 4096,
+        capabilities: { reasoning: true, inputs: ["text", "image"] } },
+      { id: "text-only", type: "text", architecture: { input_modalities: ["text"] } },
+      { id: "image-generator", type: "image", capabilities: { inputs: ["image"] } },
+    ] }));
+    await expect(f.client.models.probeOpenAiCompatible({ provider: "antseed", baseUrl: f.gateway }))
+      .resolves.toEqual({
+        models: ["vision-chat", "text-only"],
+        capabilities: [
+          { id: "vision-chat", contextWindow: 65536, maxTokens: 4096, reasoning: true, supportsImages: true },
+          { id: "text-only", supportsImages: false },
+        ],
+      });
+    const [url, request] = f.transport.mock.calls[0]!;
+    expect(String(url)).toBe("https://gateway.example.test/v1/models?type=text");
+    expect(request?.redirect).toBe("error");
+  });
   it("uses only the authenticated user's AntSeed key, even at the same gateway URL", async () => {
     const f = fixture();
     await expect(
