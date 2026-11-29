@@ -51,6 +51,8 @@ function needsUser(answer: string): boolean {
 }
 function nextStep(answer: string): boolean {
   if(answer.length>700) return false;
+  const partial = answer.match(/(?:^|\n|[.!]\s+)I(?:['’]ll| will) continue\b[^\n]*?\bso far:\s*(\d+)\s+out of\s+(\d+)\.?\s*$/i);
+  if (partial && Number(partial[1]) < Number(partial[2])) return true;
   return continueQuestion.test(answer.trim().split('\n').at(-1)?.trim() ?? '') ||
     /(?:^|\n|[.!]\s+)(?:ahora (?:voy a|revisar[eé]|comprobar[eé]|har[eé]|probar[eé])|voy a (?:revisar|comprobar|corregir|probar|buscar|abrir|implementar)|(?:next|now)[,:]? i(?:'ll| will)|let me now)[^\n]*[.!…]?\s*$/i.test(answer);
 }

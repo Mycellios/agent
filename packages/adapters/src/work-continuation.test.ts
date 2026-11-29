@@ -32,9 +32,15 @@ it('finishes when verified plan steps are done',()=>{
  const state=new WorkContinuation();state.update(plan('running'));state.next('Working');
  state.update(plan('done'));expect(state.next('Verified')).toBeUndefined();
 });
-it.each(['Voy a comprobar el resultado.','Ahora revisaré el archivo.','Now I will verify it.','¿Continúo?','¿Quieres que continúe?'])( 'continues a promised next step: %s',answer=>{
+it.each(['Voy a comprobar el resultado.','Ahora revisaré el archivo.','Now I will verify it.','¿Continúo?','¿Quieres que continúe?', "I'll continue fetching the remaining pages sequentially. Here's the count so far: 3 out of 22."])( 'continues a promised next step: %s',answer=>{
  const state=new WorkContinuation();expect(state.next(answer)).toContain('unfinished next step');
  expect(state.next(answer)).toBeTruthy();expect(()=>state.next(answer)).toThrow('WORK_INCOMPLETE');
+});
+
+it("ends a progress report when all work is done or access is still needed", () => {
+ const state = new WorkContinuation();
+ expect(state.next("I'll continue monitoring. Here's the count so far: 22 out of 22.")).toBeUndefined();
+ expect(state.next("I need your permission. I'll continue fetching. Here's the count so far: 3 out of 22.")).toBeUndefined();
 });
 it.each(['La traducción es: «Voy a revisar el archivo».','¿Continúo con el despliegue?','The explanation is complete.'])( 'does not reinterpret explanations or approval questions: %s',answer=>{
  expect(new WorkContinuation().next(answer)).toBeUndefined();
