@@ -92,6 +92,11 @@ export function isAcpSignInRequired(error: unknown) {
   return error instanceof Error && error.message === GENERIC_SIGN_IN;
 }
 
+export function isNativeSignInRefusal(error: unknown): error is Error {
+  return error instanceof Error && (error.message === GENERIC_SIGN_IN ||
+    Object.values(ACP_AGENT_FLAVORS).some(({ signInHint }) => error.message === signInHint));
+}
+
 /**
  * A run error with the CLI's own sign-in step instead of the generic one. ACP agents answer
  * `session/new` or `session/prompt` with "Authentication required" (-32000) when nobody signed in.

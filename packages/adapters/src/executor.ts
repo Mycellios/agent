@@ -339,6 +339,7 @@ import { nativeWorkProjectSession } from "@mycellios/core";
 import { projectExecutionLeaseKey, PROJECT_SHARED_SCREEN_TOOLS } from "./project-execution.js";
 import { delegateWork, workStatus, workReturnWillRecover, saveWorkState, settleObservedShell, openEventWait, listEventWaits, closeEventWait, IsolationError, type EventWaitView } from "@mycellios/db";
 import type { NativeCommandReceipt } from "./native-command-journal.js";
+import { isNativeSignInRefusal } from "./native-acp-agents.js";
 import { connectApp } from "./connect-app.js";
 import { connectedContext, selectRunConnections } from "./connection-context.js";
 import { redactConnectorPayload, sanitizeConnectorError } from "./connector-safety.js";
@@ -9956,7 +9957,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             "run.warm_tools": turnShape.tools,
             "run.warm_instructions": turnShape.instructions,
           });
-          const runtimeEvents = deps.runtime.run(
+          let nativeSignInBackupModel: AgentRunRequest["model"] | undefined;
+          const runtimeEvents = runWithNativeSignInBackup(
             {
               botId: bot.id,
               agentEngine,
@@ -10054,7 +10056,20 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     leaseOwner: workerId,
                     leaseFence: fence,
                   },
-                  data: { modelProvider: provider, modelId },
+                  data: {
+                    modelProvider: provider,
+                    modelId,
+                    ...(nativeSignInBackupModel && capturesTurnModel(run.trigger) ? {
+                      modelExecution: {
+                        agentEngine: "pi",
+                        nativeConfig: null,
+                        provider,
+                        modelId,
+                        credentialId: nativeSignInBackupModel.connectionId ?? null,
+                        thinkingLevel: nativeSignInBackupModel.thinkingLevel ?? null,
+                      },
+                    } : {}),
+                  },
                 });
                 if (updated.count !== 1) {
                   throw new Error("Run lease was lost before the backup model could be used");
@@ -10152,8 +10167,45 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 );
               },
             },
-            context,
           );
+          async function* runWithNativeSignInBackup(runtimeRequest: AgentRunRequest) {
+            try {
+              yield* deps.runtime.run(runtimeRequest, context);
+              return;
+            } catch (error) {
+              if (!nativeEngine || !isNativeSignInRefusal(error) ||
+                !runtimeRequest.onModelChange || !runtimeRequest.resolveFallbackModel ||
+                !runtimeRequest.fallbackModels?.length ||
+                runtimeRequest.resumeFromCheckpoint || runtimeRequest.turnCheckpoint ||
+                latestRestartCapture || turnStarted || !leaseValid ||
+                context.signal.aborted || await isRunTainted()) throw error;
+
+              const imageCount = (runtimeRequest.currentTurnImages?.length ?? 0) +
+                runtimeRequest.history.reduce((total, message) => total + (message.images?.length ?? 0), 0);
+              for (const choice of runtimeRequest.fallbackModels) {
+                context.signal.throwIfAborted();
+                const model = await runtimeRequest.resolveFallbackModel(
+                  choice.provider, choice.id, choice.connectionId,
+                ).catch(() => undefined);
+                if (!model || (imageCount > 0 && (model.acceptsImages !== true ||
+                  imageCount > (model.maxImagesPerPrompt ?? Infinity)))) continue;
+                context.signal.throwIfAborted();
+                nativeSignInBackupModel = model;
+                await runtimeRequest.onModelChange(choice.provider, choice.id);
+                context.signal.throwIfAborted();
+                yield* deps.runtime.run({
+                  ...runtimeRequest,
+                  agentEngine: "pi",
+                  nativeConfig: null,
+                  nativeSignInBackup: desktopRunDispatched ? true : undefined,
+                  model,
+                  fallbackModels: [],
+                }, context);
+                return;
+              }
+              throw error;
+            }
+          }
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController)) {
             turnStarted = true;
             if (desktopUpdateRequested) { await pauseForRestart(); return; }

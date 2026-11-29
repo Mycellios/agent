@@ -1231,6 +1231,11 @@
   replaced; with neither model it keeps the PC's offline message
   (specs/local-engine-default/spec.md). Admitted local runs never move. Verify
   relay broker/API/client, mico-folders, offline-cloud-workspace and runtime tests.
+  A native sign-in refusal before a fresh turn produces work can use a configured,
+  compatible backup on the same execution route. Resolve the backup through the
+  owner's model connections and record the switch under the current run lease.
+  On Desktop, use a separate segment for the backup so the original native
+  operation cannot be replayed.
 
 - The installed PWA Voice shortcut uses ?dictate=1 and the existing scoped chat
   recorder. Consume each request once; start only in a visible standalone app

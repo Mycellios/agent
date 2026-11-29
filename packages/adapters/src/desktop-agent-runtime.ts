@@ -172,7 +172,7 @@ export class DesktopAgentRuntime implements AgentRuntime {
       if (deviceModel) throw Error(DEVICE_MODEL_OFFLINE_ERROR);
       yield* this.options.fallback.run(request, context); return;
     }
-    const isolatedServerRun = context.isolatedWorkspace && !isNative;
+    const isolatedServerRun = context.isolatedWorkspace && !isNative && !request.nativeSignInBackup;
     const nativeServerRun = isNative && context.desktopWorkspace === false;
     if (context.cloudWorkspace || isolatedServerRun || nativeServerRun) {
       if (deviceModel) throw Error(DEVICE_MODEL_OFFLINE_ERROR);
@@ -198,7 +198,7 @@ export class DesktopAgentRuntime implements AgentRuntime {
       if ((route.preferred || context.desktopWorkspace) && (context.projectSessionId || request.resumeFromCheckpoint || request.turnCheckpoint)) {
         throw Error("This task is bound to your Desktop. Reconnect the PC to resume it.");
       }
-      if (route.preferred || context.desktopWorkspace) {
+      if (route.preferred || context.desktopWorkspace || request.nativeSignInBackup) {
         // Local-first: never move a Desktop turn to the cloud without consent.
         // The user can switch this Mico's computer explicitly from its settings.
         throw Error("Your Desktop is offline. Reconnect it to continue. This Mico did not move to the cloud; switch its computer explicitly if you want to run it there.");

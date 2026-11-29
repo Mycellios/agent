@@ -655,6 +655,8 @@ export interface AgentRunRequest {
   model: AgentRunModel;
   /** Ordered, user-selected models eligible after provider unavailability. */
   fallbackModels?: Array<Pick<AgentRunModel, "provider" | "id" | "connectionId">>;
+  /** A distinct Desktop segment after a native provider refused the fresh turn at sign-in. */
+  nativeSignInBackup?: true;
   /** Resolve one configured backup lazily so healthy primary turns do no extra auth work. */
   resolveFallbackModel?: (
     provider: string,

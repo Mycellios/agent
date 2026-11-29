@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { AdapterContext, AgentRunRequest, AgentRuntime, AgentRuntimeEvent, AgentToolExecutionObserver } from "@mycellios/adapter-kit";
 import { DESKTOP_OWNER_UNRESOLVED_ERROR, isUncertainDesktopRun } from "@mycellios/core";
 import { DesktopAgentRuntime } from "./desktop-agent-runtime.js";
+import { desktopAgentSegmentId } from "./desktop-agent-segment.js";
 import { DesktopUnreachableError } from "./computer-errors.js";
 import { desktopAgentSelection, desktopRelayKey } from "./desktop-relay.js";
 import { HostComputerSandbox } from "./host-computer-sandbox.js";
@@ -21,6 +22,30 @@ const describe = () => ({ id: "fixture", contractVersion: "1", adapterVersion: "
 const hosts: Array<Awaited<ReturnType<typeof startHostComputerServer>>> = [];
 afterEach(async () => { for (const host of hosts.splice(0)) await host.close(); });
 const request = (): AgentRunRequest => ({ botId: "mico", threadId: "thread", runId: "run", instructions: "Owned Mico", prompt: "hello", history: [], tools: [], model: { provider: "openai", id: "gpt-4o", apiKey: "must-not-reach-desktop" } });
+
+it("gives a native sign-in backup its own stable Desktop receipt", () => {
+  const backup = { nativeSignInBackup: true } as const;
+  const segment = desktopAgentSegmentId(backup);
+  expect(desktopAgentSegmentId({})).toBeUndefined();
+  expect(segment).toMatch(/^[a-f0-9]{64}$/);
+  expect(desktopAgentSegmentId({ ...backup })).toBe(segment);
+  expect(desktopAgentSegmentId({ ...backup, turnCheckpoint: "approved" }))
+    .toBe(desktopAgentSegmentId({ turnCheckpoint: "approved" }));
+});
+
+it("keeps a Desktop sign-in backup off the server if the PC disconnects", async () => {
+  const fallback = { describe, abort: vi.fn(), run: vi.fn() };
+  const transport = vi.fn();
+  const runtime = new DesktopAgentRuntime({
+    fallback,
+    transport,
+    select: async () => ({ available: false, preferred: false }),
+  });
+  const events = runtime.run({ ...request(), nativeSignInBackup: true }, context);
+  await expect(events[Symbol.asyncIterator]().next()).rejects.toThrow("Your Desktop is offline");
+  expect(fallback.run).not.toHaveBeenCalled();
+  expect(transport).not.toHaveBeenCalled();
+});
 
 it("resumes an approved tool through the real native host once without replaying the original turn", async () => {
   const profile = await mkdtemp(path.join(tmpdir(), "desktop-approval-flow-"));

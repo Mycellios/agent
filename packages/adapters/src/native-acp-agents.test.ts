@@ -13,6 +13,7 @@ import {
   ACP_AGENT_FLAVORS,
   acpAgentRunError,
   findAcpAgentCommand,
+  isNativeSignInRefusal,
   npmBinScript,
 } from "./native-acp-agents.js";
 import {
@@ -29,6 +30,14 @@ import { nativeEngineAccount, resetNativeAccountLogins } from "./native-account.
 import { probeAcpAgent, resetAcpAgentStateCache } from "./native-acp-probe.js";
 import { ScriptedAgentRuntime } from "./scripted-runtime.js";
 import { readTurnModelSelection } from "./turn-model-selection.js";
+
+it("recognizes a native sign-in refusal without treating quota and transport errors as sign-in", () => {
+  const refusal = new Error("The native agent needs you to sign in again. Check its account connection.");
+  expect(isNativeSignInRefusal(refusal)).toBe(true);
+  expect(isNativeSignInRefusal(acpAgentRunError("gemini", refusal))).toBe(true);
+  expect(isNativeSignInRefusal(new Error("The native agent account has reached its usage limit."))).toBe(false);
+  expect(isNativeSignInRefusal(new Error("Desktop agent did not finish"))).toBe(false);
+});
 
 const roots: string[] = [];
 const runtimes: NativeAgentRuntime[] = [];
