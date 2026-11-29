@@ -1,6 +1,6 @@
 import type { AdapterContext, AgentRunRequest, AgentRuntime, AgentRuntimeEvent } from "@mycellios/adapter-kit";
 import {
-  DEVICE_MODEL_MAX_TOKENS, isDeviceModelProvider, OPENAI_COMPATIBLE_PROVIDER_ID,
+  ANTSEED_PROVIDER_ID, DEVICE_MODEL_MAX_TOKENS, isDeviceModelProvider, OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@mycellios/contracts";
 
 /** Desktop's loopback server for one local model (apps/desktop/src/local-models.ts). */
@@ -19,12 +19,39 @@ export class DeviceModelRuntime implements AgentRuntime {
     /** Pi sized for small local models: fewer tool schemas sent eagerly. */
     private readonly lightRuntime: AgentRuntime,
     private readonly resolve: DeviceModelResolver | undefined,
+    private readonly resolveAntseed?: (
+      owner: NonNullable<AdapterContext["pairedAntseedOwner"]>,
+      reference: string,
+    ) => Promise<DeviceModelEndpoint>,
   ) {}
   describe() { return this.runtime.describe(); }
   async abort(runId: string) {
     await Promise.all([this.runtime.abort(runId), this.lightRuntime.abort(runId)]);
   }
   async *run(request: AgentRunRequest, context?: Partial<AdapterContext>): AsyncIterable<AgentRuntimeEvent> {
+    const paired = request.model.pairedAntseed;
+    if (paired) {
+      if (!this.resolveAntseed || !context?.pairedAntseedOwner)
+        throw new Error("The paired AntSeed connection is unavailable on this Desktop.");
+      const endpoint = await this.resolveAntseed(context.pairedAntseedOwner, paired.reference);
+      yield* this.runtime.run({
+        ...request,
+        model: {
+          provider: ANTSEED_PROVIDER_ID,
+          id: request.model.id,
+          apiKey: endpoint.apiKey,
+          baseUrl: endpoint.baseUrl,
+          allowPrivateEndpoint: true,
+          contextWindow: request.model.contextWindow ?? endpoint.contextWindow,
+          maxTokens: request.model.maxTokens,
+          reasoning: request.model.reasoning,
+          acceptsImages: request.model.acceptsImages,
+        },
+        fallbackModels: undefined,
+        resolveFallbackModel: undefined,
+      }, context);
+      return;
+    }
     if (!isDeviceModelProvider(request.model.provider)) {
       yield* this.runtime.run(request, context);
       return;

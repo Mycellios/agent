@@ -425,6 +425,7 @@ export function ModelSettingsOverlay({
           ) : null}
           {integration === "antseed" ? (
             <AntSeedProvider
+              onConnected={() => void refresh()}
               credentials={credentials.filter((entry) => entry.provider === ANTSEED_PROVIDER_ID)}
               nameOf={connectionName}
               disabled={busy}

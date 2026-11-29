@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { AcpAgentEngine, Bot, Me, ModelCatalogEntry, ModelCredential, NativeAccountEngine, ThinkingLevel } from "@mycellios/contracts";
-import { isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
+import { isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
 import { Button, OptionSelect, Popover, PopoverContent, PopoverTrigger, Spinner, Switch } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -135,7 +135,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   ];
   const general = generalChatModel(me, catalog);
   // Models on this PC (specs/local-models/spec.md): offered in Desktop for a Mico that runs here.
-  const deviceSelected = isDeviceModelChoice(bot.modelProvider) && Boolean(bot.modelId);
+  const deviceSelected = isDeviceModelChoice(bot.modelProvider) && Boolean(bot.modelId && !parsePairedAntseedModelId(bot.modelId));
   const onYourPc = t`On your PC`;
   // The Mico's own choice ("Your PC") decides; the engines report only knows a bound computer.
   const deviceOffered = Boolean(localModelsBridge()) &&
@@ -183,7 +183,11 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
       key: modelOptionKey(entry.provider, entry.id), provider: entry.provider, modelId: entry.id,
       label: entry.label, providerLabel: "Mycellios", modelLabel: entry.label, images: entry.images,
       ...(entry.contextWindow !== undefined ? { contextWindow: entry.contextWindow } : {}),
-    })) : []).map(choice => {
+    })) : []).concat(catalog.filter(entry => entry.provider === "device" && parsePairedAntseedModelId(entry.id)).map(entry => ({
+      key: modelOptionKey(entry.provider, entry.id), provider: entry.provider, modelId: entry.id,
+      label: entry.label, providerLabel: "AntSeed Desktop", modelLabel: entry.label, images: entry.images,
+      ...(entry.contextWindow !== undefined ? { contextWindow: entry.contextWindow } : {}),
+    }))).map(choice => {
     const connection = credentialForModel(namedCredentials, choice.provider, choice.modelId)
       ?? namedCredentials.find(entry => entry.provider === choice.provider && entry.label === choice.providerLabel)
       ?? namedCredentials.find(entry => entry.provider === choice.provider);

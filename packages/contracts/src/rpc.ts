@@ -806,6 +806,24 @@ export const appContract = {
     discoverLocal: oc.output(
       z.array(z.object({ name: z.string(), baseUrl: z.string(), modelIds: z.array(z.string()) })),
     ),
+    pairedAntseedDevices: oc.output(z.array(z.object({
+      deviceKey: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().min(1).max(128),
+    })).max(8)),
+    connectPairedAntseed: oc.input(z.object({
+      deviceKey: z.string().regex(/^[a-f0-9]{64}$/),
+      apiKey: z.string().regex(/^[!-~]{1,4096}$/),
+      replaceConnectionId: z.string().uuid().optional(),
+    }).strict()).output(z.object({
+      id: z.string().uuid(),
+      modelIds: z.array(z.string().min(1).max(256)).min(1).max(512),
+    })),
+    pairedAntseedConnections: oc.output(z.array(z.object({
+      id: z.string().uuid(),
+      deviceKey: z.string().regex(/^[a-f0-9]{64}$/),
+      modelIds: z.array(z.string().min(1).max(256)).min(1).max(512),
+    })).max(8)),
+    removePairedAntseed: oc.input(z.object({ id: z.string().uuid() }).strict())
+      .output(z.object({ removed: z.literal(true) })),
     mycelliosAccount: oc.input(z.object({ refresh: z.boolean().optional() }).optional()).output(MycelliosAccountSchema.nullable()),
     connectMycellios: oc.output(ModelCredentialSchema),
     mycelliosModels: oc.output(z.array(ModelCatalogEntrySchema)),

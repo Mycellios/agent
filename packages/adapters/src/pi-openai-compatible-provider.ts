@@ -582,6 +582,7 @@ export async function probeOpenAiCompatibleModels(
   opts?: OpenAiCompatibleUrlPolicy & {
     catalogProbe?: boolean;
     onAntseedCapabilities?: (capabilities: AntseedModelCapabilities[]) => void;
+    onResponseStatus?: (status: number) => void;
   },
 ): Promise<string[]> {
   const baseUrl = assertAllowedOpenAiCompatibleUrl(input.baseUrl, opts);
@@ -610,6 +611,7 @@ export async function probeOpenAiCompatibleModels(
       redirect: "error",
       signal: merged,
     });
+    opts?.onResponseStatus?.(response.status);
     if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
       await response.body?.cancel().catch(() => undefined);
       throw new Error(

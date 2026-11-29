@@ -3135,3 +3135,11 @@
   limits. Unreachable means "PC not reachable": never a cloud fallback for private content.
   Verify the direct-channel tests in packages/contracts, api, desktop and web; physical NAT,
   TURN and mobile-data runs are separate.
+# Paired AntSeed Desktop
+
+- Hosted AntSeed Desktop connections follow `specs/agent-paired-antseed/spec.md`.
+  Resolve the selected authenticated relay session by account, Space and device.
+  Keep the gateway at the fixed loopback address and store the key with Desktop's
+  OS secret store. Hosted storage holds only the reference, device and catalog.
+  Refuse a wrong-device dispatch or resume, preserve existing workspace bindings,
+  and verify the scoped API, relay, OS storage and model runtime before release.

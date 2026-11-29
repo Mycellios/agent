@@ -167,6 +167,7 @@ export class DesktopAgentRuntime implements AgentRuntime {
     const isNative = Boolean(request.agentEngine && request.agentEngine !== "pi");
     // A model on the person's PC exists only there: never hand its turn to the server.
     const deviceModel = !isNative && isDeviceModelProvider(request.model.provider);
+    const targetDesktopDeviceKey = request.model.pairedAntseed?.deviceKey;
     if (request.usageOperationKind === "setup" && !request.tools.length || request.script) {
       if (deviceModel) throw Error(DEVICE_MODEL_OFFLINE_ERROR);
       yield* this.options.fallback.run(request, context); return;
@@ -185,10 +186,11 @@ export class DesktopAgentRuntime implements AgentRuntime {
       }, context);
       return;
     }
-    const route = await this.options.select(context);
+    const route = await this.options.select(targetDesktopDeviceKey ? { ...context, targetDesktopDeviceKey } : context);
     if (!route.available) {
       // Online PCs that cannot tell which one owns this Mico are not an offline PC:
       // never guess one and never move the turn to the server.
+      if (targetDesktopDeviceKey) throw Error("The Desktop selected for AntSeed is unavailable for this Mico.");
       if (route.unresolved) throw Error(DESKTOP_OWNER_UNRESOLVED_ERROR);
       if (deviceModel) throw Error(DEVICE_MODEL_OFFLINE_ERROR);
       // The executor also supplies resumeToolResult on fresh turns. Only an
@@ -225,6 +227,7 @@ export class DesktopAgentRuntime implements AgentRuntime {
       botId: request.botId, runId: request.runId, sessionId, operationId: link.operationId!, fromSeq,
       ...(segmentId ? { segmentId } : {}), ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}),
       ...(cancel ? { cancel } : {}),
+      ...(targetDesktopDeviceKey ? { targetDesktopDeviceKey } : {}),
     });
     const resume = this.options.resume;
     const reopen = resume ? (fromSeq: number) => resume(resumeInput(fromSeq), owned) : undefined;
@@ -276,7 +279,7 @@ export class DesktopAgentRuntime implements AgentRuntime {
       const wire = encodeRequest(await fitDesktopRequest(request));
       dispatched = true;
       context.onDesktopRunDispatched?.();
-      const response = await this.options.transport({ method: "agentRun", botId: request.botId, runId: request.runId, sessionId, segmentId, request: wire, ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}), ...(reopen ? { resumable: 1 as const } : {}) }, owned);
+      const response = await this.options.transport({ method: "agentRun", botId: request.botId, runId: request.runId, sessionId, segmentId, request: wire, ...(targetDesktopDeviceKey ? { targetDesktopDeviceKey } : {}), ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}), ...(reopen ? { resumable: 1 as const } : {}) }, owned);
       // No fallback after dispatch: a lost response can conceal real local effects. A resumable
       // run reattaches to the same PC run instead; it never starts it again.
       for await (const raw of resumableAgentFrames(response, signal, { reopen, graceMs: this.options.resumeGraceMs, link, runId: request.runId })) {

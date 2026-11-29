@@ -89,6 +89,8 @@ export interface AdapterContext {
   isolatedWorkspace?: boolean;
   /** True for the selected Desktop, false for a server assignment, absent for legacy callers. */
   desktopWorkspace?: boolean;
+  pairedAntseedOwner?: { userId: string; spaceId: string; deviceId: string };
+  targetDesktopDeviceKey?: string;
   /** Opaque fence for releasing a graphical screen without tearing down its replacement. */
   screenLeaseId?: string;
   /** Retain a completed run's screen for reuse by this bot. */
@@ -569,6 +571,7 @@ export interface AgentRunModel {
   id: string;
   /** Opaque id of the stored connection serving it, so a model can fall back to another account. */
   connectionId?: string;
+  pairedAntseed?: { reference: string; deviceKey: string };
   apiKey?: string;
   /** Cloudflare account id stored with a gateway BYOK credential. */
   accountId?: string;

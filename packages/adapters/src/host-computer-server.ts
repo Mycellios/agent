@@ -421,6 +421,7 @@ export async function startHostComputerServer(options: {
         };
       yield* agentHost.run(input.sessionId, input.request, input.botId, input.runId, {
         ...context,
+        pairedAntseedOwner: input.pairedAntseedOwner,
         projectSessionId: input.projectSessionId,
         resolveOpenCodeProject: resolveProject,
         // The linked project, else this Mico's existing folder; never a newly chosen one.

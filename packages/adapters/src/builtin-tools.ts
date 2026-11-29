@@ -633,7 +633,7 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "attach_file",
     description:
-      "Attach a workspace file from this bot's home to the chat thread as an image or common file. The file stays in place; users can open it from the message and from the Artifacts tab. For a self-contained HTML page, document, or anything else meant to be opened and viewed on its own (not just downloaded) — give it name and description: a short human-readable title and a one-line summary of what it is. Skip them for an ordinary attachment like a log file or export. To UPDATE something you already made, call this again with the exact same name — it becomes a new version of that same artifact (visible in a version switcher) instead of a separate one; a different name always starts a new artifact.",
+      "Attach a workspace file to this chat without moving it. Users can open it from the message or Artifacts tab. For standalone work such as an HTML page or document, provide a short title (name) and one-line description. Omit both for ordinary attachments. Reuse the exact name to create a version of an existing artifact; use a different name for a new artifact.",
     inputSchema: {
       type: "object",
       properties: {

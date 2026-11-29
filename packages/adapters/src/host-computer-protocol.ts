@@ -60,6 +60,12 @@ const base = {
 };
 export const hostComputerRequest = z.discriminatedUnion("method", [
   z.object({ ...base, method: z.literal("agentRun"), runId: z.string().min(1).max(256), sessionId: z.string().uuid(), segmentId: z.string().regex(/^[a-f0-9]{64}$/).optional(), request: z.unknown(),
+    targetDesktopDeviceKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    pairedAntseedOwner: z.object({
+      userId: z.string().min(1).max(256),
+      spaceId: z.string().min(1).max(256),
+      deviceId: z.string().uuid(),
+    }).strict().optional(),
     /**
      * The worker can resume this run after a lost connection (specs/desktop-relay-resume/spec.md).
      * The relay keeps it only for a PC that offered agentResume and strips it otherwise, so on the

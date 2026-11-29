@@ -104,7 +104,7 @@ export function verifyDesktopRelay(secret: string, timestamp: string, body: stri
  */
 export class DesktopRelayBroker {
   /** `workspaces`: SHA-256 keys of the Mico folders this PC reported; absent from older Desktops. */
-  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; workspaces?: ReadonlySet<string>}>();
+  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; pairedAntseed?:1; pairedAntseedDeviceName?:string; workspaces?: ReadonlySet<string>}>();
   private bindings = new Map<string, Binding>();
   private operations = new Map<string, Operation>();
   private runs = new Map<string, { generation: string; until: number; agentSessions?: Record<string, string> }>();
@@ -113,6 +113,10 @@ export class DesktopRelayBroker {
   private polling = new Set<string>();
   /** Open agent channels, one per signed-in PC session (see attachChannel). */
   private channels = new Map<string, Channel>();
+  private pairedAntseedReplies = new Map<Channel, {
+    id: string;
+    finish: (reply?: unknown) => void;
+  }>();
   private handoffUntil = 0;
   private handoffSince = 0;
   private openStreams = 0;
@@ -196,7 +200,7 @@ export class DesktopRelayBroker {
   private accountKey(scope: {userId:string;spaceId:string;sessionId:string}, deviceId: string) {
     return JSON.stringify([scope.userId, scope.spaceId, deviceId, scope.sessionId]);
   }
-  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;workspaces?:readonly string[]}) {
+  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;pairedAntseed?:1;pairedAntseedDeviceName?:string;workspaces?:readonly string[]}) {
     this.assertRunning();
     this.expire();
     for (const prior of [...this.accounts.values()]) {
@@ -219,7 +223,7 @@ export class DesktopRelayBroker {
     const agentExecution = input.agentExecution ?? (samePc ? current.agentExecution : undefined);
     const agentResume = input.agentResume ?? (samePc ? current.agentResume : undefined);
     const workspaces = input.workspaces ? new Set(input.workspaces) : samePc ? current.workspaces : undefined;
-    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(workspaces ? {workspaces} : {}),seen:this.now()});
+    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(input.pairedAntseed ? {pairedAntseed:input.pairedAntseed,pairedAntseedDeviceName:input.pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {}),seen:this.now()});
     // A registration is as much proof of presence as the poll it precedes, which may be refused.
     this.touch(owner, input.deviceId);
   }
@@ -303,6 +307,77 @@ export class DesktopRelayBroker {
   }
   hasAgentDevice(scope: { userId: string; spaceId: string }) {
     return this.liveAccounts(scope).some(account => account.agentExecution === 1);
+  }
+  pairedAntseedDevices(scope: { userId: string; spaceId: string }): string[] {
+    this.expire();
+    const eligible = this.liveAccounts(scope).filter(account =>
+      account.agentExecution === 1 && account.pairedAntseed === 1 &&
+      this.channels.has(this.pollKey(account, account.deviceId)));
+    const devices = eligible.map(account => desktopDeviceKey(account.deviceId));
+    // Registration rollover can temporarily leave two sessions for one device.
+    // An ambiguous target is ineligible until there is one authenticated session.
+    return devices.filter(device => devices.indexOf(device) === devices.lastIndexOf(device));
+  }
+  pairedAntseedDeviceChoices(scope: { userId: string; spaceId: string }) {
+    const eligible = new Set(this.pairedAntseedDevices(scope));
+    return this.liveAccounts(scope).flatMap(account => {
+      const deviceKey = desktopDeviceKey(account.deviceId);
+      if (!eligible.has(deviceKey) || account.agentExecution !== 1 || !account.pairedAntseed ||
+          !this.channels.has(this.pollKey(account, account.deviceId))) return [];
+      return [{ deviceKey, name: account.pairedAntseedDeviceName ?? deviceKey.slice(0, 8) }];
+    });
+  }
+  connectPairedAntseedBot(scope: { userId: string; spaceId: string }, botId: string, deviceKey: string): boolean {
+    if (!this.pairedAntseedDevices(scope).includes(deviceKey)) return false;
+    const existing = this.bindings.get(key(scope, botId));
+    if (existing) return desktopDeviceKey(existing.deviceId) === deviceKey && this.agentAvailable(scope, botId);
+    const account = this.liveAccounts(scope).find(candidate =>
+      candidate.agentExecution === 1 && candidate.pairedAntseed === 1 &&
+      desktopDeviceKey(candidate.deviceId) === deviceKey &&
+      this.channels.has(this.pollKey(candidate, candidate.deviceId)));
+    return !!account && this.bind(account, { botId, deviceId: account.deviceId, generation: account.generation });
+  }
+  async pairedAntseedRequest(
+    scope: { userId: string; spaceId: string },
+    deviceKey: string,
+    request: { action: "connect"; reference: string; apiKey: string } | { action: "remove"; reference: string },
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    this.assertRunning();
+    signal.throwIfAborted();
+    if (!this.pairedAntseedDevices(scope).includes(deviceKey))
+      throw new DesktopRelayError("desktop_disconnected", "Open Mycellios Desktop on the selected computer.");
+    const account = this.liveAccounts(scope).find(candidate =>
+      candidate.agentExecution === 1 && candidate.pairedAntseed === 1 &&
+      desktopDeviceKey(candidate.deviceId) === deviceKey &&
+      this.channels.has(this.pollKey(candidate, candidate.deviceId)));
+    const channel = account && this.channels.get(this.pollKey(account, account.deviceId));
+    if (!channel) throw new DesktopRelayError("desktop_disconnected", "Open Mycellios Desktop on the selected computer.");
+    if (this.pairedAntseedReplies.has(channel))
+      throw new DesktopRelayError("desktop_busy", "An AntSeed request is already pending on this computer.", 429);
+    const id = randomUUID();
+    return new Promise((resolve, reject) => {
+      const cancel = () => finish();
+      const timer = setTimeout(cancel, 30_000);
+      const finish = (reply?: unknown) => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+        this.pairedAntseedReplies.delete(channel);
+        if (reply === undefined)
+          reject(new DesktopRelayError("desktop_disconnected", "The selected Desktop did not confirm the AntSeed request."));
+        else resolve(reply);
+      };
+      this.pairedAntseedReplies.set(channel, { id, finish });
+      signal.addEventListener("abort", cancel, { once: true });
+      if (!channel.write({ pairedAntseed: 1, id, ...request })) cancel();
+    });
+  }
+  pairedAntseedResult(owner: DesktopExecutorOwner, deviceId: string, id: string, reply: unknown): boolean {
+    const channel = this.channels.get(this.pollKey(owner, deviceId));
+    const pending = channel && this.pairedAntseedReplies.get(channel);
+    if (!pending || pending.id !== id) return false;
+    pending.finish(reply);
+    return true;
   }
   revoke(owner: DesktopExecutorOwner, deviceId: string) {
     const accountKey=this.accountKey(owner, deviceId);
@@ -432,6 +507,7 @@ export class DesktopRelayBroker {
     let lifetime: ReturnType<typeof setTimeout> | undefined;
     const end = () => {
       clearInterval(keepalive); clearTimeout(lifetime); signal.removeEventListener("abort", channel.close);
+      this.pairedAntseedReplies.get(channel)?.finish();
       if (this.channels.get(id) !== channel) return;
       this.channels.delete(id);
       // What it carried and the PC has not acknowledged goes back to the poll. The PC skips any
@@ -561,6 +637,10 @@ export class DesktopRelayBroker {
       getLogger().warn("desktop.agent.result_while_unavailable", { "run.id": input.runId, "desktop.method": input.method });
     }
     if (!binding) throw new DesktopRelayError("desktop_disconnected", "The paired PC is disconnected. Start Mycellios Desktop on that computer.");
+    if (input.method === "agentRun" && input.targetDesktopDeviceKey &&
+        (desktopDeviceKey(binding.deviceId) !== input.targetDesktopDeviceKey ||
+          !this.pairedAntseedDevices(context).includes(input.targetDesktopDeviceKey)))
+      throw new DesktopRelayError("desktop_disconnected", "This Mico must run on the Desktop selected for AntSeed.");
     const requestBytes = Buffer.byteLength(JSON.stringify(input));
     if (requestBytes > HOST_COMPUTER_MAX_BYTES) throw new DesktopRelayError("desktop_request_too_large", "The PC request is too large.", 413);
     const open = [...this.operations.values()].filter(op => !op.closed);
@@ -667,7 +747,8 @@ export class DesktopRelayBroker {
     const existing = this.operations.get(input.operationId);
     const same = (op: Operation) => op.method === "agentRun" && op.runId === input.runId && op.request.method === "agentRun" &&
       op.request.sessionId === input.sessionId && op.binding.botId === input.botId &&
-      op.binding.userId === context.userId && op.binding.spaceId === context.spaceId;
+      op.binding.userId === context.userId && op.binding.spaceId === context.spaceId &&
+      (!input.targetDesktopDeviceKey || desktopDeviceKey(op.binding.deviceId) === input.targetDesktopDeviceKey);
     if (input.cancel) {
       if (existing && same(existing)) this.fail(existing, "Desktop command cancelled. Check results before retrying.");
       return Response.json({ ok: true });
@@ -688,7 +769,9 @@ export class DesktopRelayBroker {
     if (this.handingOff()) throw new DesktopRelayError("desktop_updating", HANDOFF_REFUSAL, 503);
     // The PC has not reconnected to this relay yet: the worker asks again within its grace.
     const binding = this.bindings.get(key(context, input.botId));
-    if (!binding || !this.agentAvailable(context, input.botId)) throw new DesktopRelayError("desktop_resume_pending", RESUME_PENDING, 503);
+    if (!binding || !this.agentAvailable(context, input.botId) ||
+        (input.targetDesktopDeviceKey && desktopDeviceKey(binding.deviceId) !== input.targetDesktopDeviceKey))
+      throw new DesktopRelayError("desktop_resume_pending", RESUME_PENDING, 503);
     const runKey = key(context, `${input.botId}:${input.runId}`);
     const segment = input.segmentId ?? "initial";
     const previous = this.runs.get(runKey);
@@ -701,6 +784,7 @@ export class DesktopRelayBroker {
       agentSessions: { ...previous?.agentSessions, [segment]: input.sessionId } });
     const request: HostComputerRequest = { method: "agentRun", botId: input.botId, runId: input.runId, sessionId: input.sessionId,
       ...(input.segmentId ? { segmentId: input.segmentId } : {}), ...(input.projectSessionId ? { projectSessionId: input.projectSessionId } : {}),
+      ...(input.targetDesktopDeviceKey ? { targetDesktopDeviceKey: input.targetDesktopDeviceKey } : {}),
       request: null, resumable: 1 };
     const op = this.operation(input.operationId, binding, request, 0, true);
     op.claimed = true; op.seq = input.fromSeq - 1; op.awaitingPcSince = this.now();
@@ -852,7 +936,7 @@ export function desktopRelayResume(url: string, secret: string) {
  * then 429 and 5xx) is no answer at all: it throws DesktopUnreachableError, never
  * "offline". The caller's own cancellation stays a cancellation.
  */
-async function probeDesktopRelay(url: string, secret: string, context: AdapterContext, extra: { agentExecution?: 1 } = {}): Promise<unknown> {
+async function probeDesktopRelay(url: string, secret: string, context: AdapterContext, extra: { agentExecution?: 1; targetDesktopDeviceKey?: string } = {}): Promise<unknown> {
   const body = JSON.stringify({ probe: context.botId, ...extra, scope: { userId: context.userId, spaceId: context.spaceId }, nonce: randomUUID() });
   const timestamp = String(Date.now());
   let response: Response;
@@ -892,7 +976,9 @@ export function desktopRelayAvailable(url: string, secret: string) {
 export function desktopAgentSelection(url: string, secret: string) {
   return async (context: AdapterContext): Promise<{ available: boolean; preferred: boolean; unresolved?: boolean }> => {
     if (!context.botId) throw Error("Desktop execution requires an owned Mico");
-    const state = await probeDesktopRelay(url, secret, context, { agentExecution: 1 }) as { available?: unknown; preferred?: unknown; agentExecution?: unknown; unresolved?: unknown } | null;
+    const state = await probeDesktopRelay(url, secret, context, { agentExecution: 1,
+      ...(context.targetDesktopDeviceKey ? { targetDesktopDeviceKey: context.targetDesktopDeviceKey } : {}),
+    }) as { available?: unknown; preferred?: unknown; agentExecution?: unknown; unresolved?: unknown } | null;
     if (!state) throw Error("Desktop execution admission could not be checked");
     if (state.agentExecution !== 1 || typeof state.available !== "boolean" || typeof state.preferred !== "boolean") throw Error("Desktop execution protocol unavailable");
     return { available: state.available, preferred: state.preferred, ...(state.unresolved === true ? { unresolved: true } : {}) };

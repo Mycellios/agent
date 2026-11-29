@@ -6,19 +6,21 @@ import type { ReactNode } from "react";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { savedModelIds } from "./enable-compatible-model";
 import { ProviderDetail } from "./provider-detail";
+import { PairedAntseed } from "./paired-antseed";
 
 function gatewayHost(baseUrl?: string) {
   try { return baseUrl ? new URL(baseUrl).host : null; }
   catch { return null; }
 }
 
-export function AntSeedProvider({ credentials, nameOf, onBack, onManage, connectionPanel, disabled }: {
+export function AntSeedProvider({ credentials, nameOf, onBack, onManage, connectionPanel, disabled, onConnected }: {
   credentials: readonly ModelCredential[];
   nameOf: (credential: ModelCredential) => string;
   onBack: () => void;
   onManage: (credential?: ModelCredential) => void;
   connectionPanel?: ReactNode;
   disabled?: boolean;
+  onConnected(): void;
 }) {
   const { t } = useLingui();
   const connected = credentials.some((credential) => credential.hasKey);
@@ -27,6 +29,7 @@ export function AntSeedProvider({ credentials, nameOf, onBack, onManage, connect
       status={connected ? t`Connected` : t`Not connected`} connected={connected}
       icon={<Network aria-hidden className="size-5" />} onBack={onBack} disabled={disabled}>
       <SettingsGroup title={t`Connections`}>
+        <PairedAntseed disabled={disabled} onConnected={onConnected} />
         {credentials.map((credential) => {
           const gateway = gatewayHost(credential.baseUrl);
           const modelCount = savedModelIds(credential).length;

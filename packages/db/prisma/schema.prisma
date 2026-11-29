@@ -668,6 +668,7 @@ model SpaceKey {
 model SpaceMember {
   desktopExecution DesktopExecutionPreference?
   desktopBotDevices DesktopBotDevice[]
+  pairedAntseedConnections PairedAntseedConnection[]
   micoShares       MicoShareMember[]
   hostedWebShares  HostedWebMember[]
   id               String                 @id
@@ -716,6 +717,19 @@ model DesktopBotDevice {
   @@id([spaceId, userId, botId])
   @@index([botId])
   @@map("desktop_bot_devices")
+}
+
+model PairedAntseedConnection {
+  id         String @id
+  spaceId    String
+  userId     String
+  deviceKey  String
+  catalog    Json
+  createdAt  DateTime @default(now())
+  membership SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+
+  @@unique([spaceId, userId, deviceKey])
+  @@map("paired_antseed_connections")
 }
 
 model Invitation {

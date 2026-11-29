@@ -72,6 +72,8 @@ export interface RouterDeps {
   androidPushProjectId?: string;
   /** True when a connected desktop host advertises agent execution for this scope. */
   desktopAgentAvailable?: (scope: { userId: string; spaceId: string }) => boolean;
+  pairedAntseedDevices?: ReturnType<typeof import("./desktop-relay.js").mountDesktopRelay>["pairedAntseedDevices"];
+  pairedAntseedRequest?: ReturnType<typeof import("./desktop-relay.js").mountDesktopRelay>["pairedAntseedRequest"];
   /** The runtime and deployment key behind hosted apps' `model` capability (phase 6). */
   hostedWebModel?: { runtime: AgentRuntime; apiKey?: string };
   sideQuestions?: {

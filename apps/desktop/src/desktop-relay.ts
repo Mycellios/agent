@@ -1,8 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { setImmediate as deferTurn } from "node:timers/promises";
 import { recordDesktopDiagnostic, desktopExceptionFields } from "./diagnostics.js";
 import type { DesktopFailureCode } from "@mycellios/contracts";
 import type { UpdateResumeBinding } from "./update-resume.js";
+import type { PairedAntseedSecrets } from "./paired-antseed-secrets.js";
 import type {
   DesktopExecutorOperation,
   DesktopExecutorPoll,
@@ -122,6 +124,7 @@ export class DesktopRelayClient {
   private channelPausedUntil = 0;
   /** The server keeps resumable agent runs (specs/desktop-relay-resume/spec.md). */
   private resumeOffered = false;
+  private pairedAntseedOffered = false;
   /** The relay process that answered the last poll. */
   private boot?: string;
   /** Resumable agent runs: the relay that last listed each, and since when one is missing. */
@@ -136,6 +139,7 @@ export class DesktopRelayClient {
       now?: () => number;
       deviceId?:string;
       agentExecution?: 1;
+      pairedAntseed?: PairedAntseedSecrets;
       /** Keeps the OS from suspending the app while an operation runs; returns its release. */
       awake?: () => () => void;
       restoreUpdate?: (identity: {userId:string;spaceId:string;connectionId:string}, botId?: string) => Promise<UpdateResumeBinding | undefined>;
@@ -318,6 +322,7 @@ export class DesktopRelayClient {
     this.channelController?.abort();
     this.channelOps.clear();
     this.resumeOffered=false;
+    this.pairedAntseedOffered=false;
     this.boot=undefined;
     this.resumable.clear();
   }
@@ -338,14 +343,18 @@ export class DesktopRelayClient {
     const wait = Boolean(this.lastContact) && (Boolean(this.options.agentExecution) || this.serverHolds);
     // Offered only after the server said it keeps resumable runs; older servers refuse the field.
     const agentResume = Boolean(this.accountGeneration && this.options.agentExecution && this.resumeOffered);
+    const pairedAntseedDeviceName = this.pairedAntseedOffered && this.options.pairedAntseed
+      ? hostname().replace(/[\x00-\x1f\x7f]/g, "").slice(0, 128) || "Desktop"
+      : undefined;
     try {
       const state = (await (
-        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any([pollController.signal, AbortSignal.timeout(25_000)]))
+        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any([pollController.signal, AbortSignal.timeout(25_000)]))
       ).json()) as DesktopExecutorPoll & { identity?: unknown };
       if(this.stopped)return;
       // Report Mico folders only to a server that asked for them, from its next poll on.
       if (this.accountGeneration) this.reportWorkspaces = state.ownership === 1;
       if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
+      this.pairedAntseedOffered = state.pairedAntseed === 1;
       this.boot = typeof state.boot === "string" && state.boot.length <= 64 ? state.boot : undefined;
       if (!this.owner || JSON.stringify(state.identity) !== this.owner) {
         this.stop();
@@ -438,6 +447,7 @@ export class DesktopRelayClient {
       // answer) must not make the next registration forget it.
       const refused = relayStatus(error);
       if (agentResume && refused !== undefined && refused < 500) this.resumeOffered = false;
+      if (refused !== undefined && refused < 500) this.pairedAntseedOffered = false;
       // After a failure (often an API restart) poll without waiting so lost bindings are listed first.
       this.serverHolds = false;
       if (!this.stopped && !pollController.signal.aborted) {
@@ -483,7 +493,18 @@ export class DesktopRelayClient {
     // The relay marks a run resumable only for a PC that offered agentResume.
     if (input.data.method === "agentRun" && input.data.resumable === 1) this.resumable.set(operation.id, { boot: this.boot });
     const release = this.options.awake?.();
-    void this.execute(operation, controller).finally(() => {
+    const request = input.data;
+    if (request.method === "agentRun") {
+      delete request.pairedAntseedOwner;
+      if (request.targetDesktopDeviceKey) {
+        const identity = this.accountIdentity;
+        const deviceKey = createHash("sha256").update(`mycellios-desktop-device-v1\n${this.deviceId}`).digest("hex");
+        if (this.options.pairedAntseed && identity && request.targetDesktopDeviceKey === deviceKey) {
+          request.pairedAntseedOwner = { userId: identity.userId, spaceId: identity.spaceId, deviceId: this.deviceId };
+        }
+      }
+    }
+    void this.execute({ ...operation, request }, controller).finally(() => {
       release?.(); this.active.delete(operation.id); this.settled.delete(operation.id); this.channelOps.delete(operation.id); this.resumable.delete(operation.id);
     });
   }
@@ -549,8 +570,12 @@ export class DesktopRelayClient {
           const line = pending.subarray(0, end).toString("utf8");
           pending = pending.subarray(end + 1);
           if (!line.trim()) continue;
-          const message = JSON.parse(line) as { keepalive?: unknown } & Partial<DesktopExecutorOperation>;
+          const message = JSON.parse(line) as { keepalive?: unknown; pairedAntseed?: unknown } & Partial<DesktopExecutorOperation>;
           if (message.keepalive === 1) continue;
+          if (message.pairedAntseed === 1) {
+            void this.handlePairedAntseed(message, controller.signal);
+            continue;
+          }
           if (typeof message.id !== "string" || !/^[a-f0-9-]{36}$/.test(message.id)) throw Error("Invalid agent channel message");
           this.startOperation(message as DesktopExecutorOperation, true);
         }
@@ -560,6 +585,33 @@ export class DesktopRelayClient {
       clearTimeout(idle);
       await reader.cancel().catch(() => undefined);
     }
+  }
+  private async handlePairedAntseed(
+    message: { id?: unknown; action?: unknown; reference?: unknown; apiKey?: unknown },
+    channelSignal: AbortSignal,
+  ) {
+    const store = this.options.pairedAntseed;
+    const identity = this.accountIdentity;
+    const deviceId = this.deviceId;
+    if (!store || !identity || !this.pairedAntseedOffered || typeof message.id !== "string" ||
+        !/^[a-f0-9-]{36}$/.test(message.id) || typeof message.reference !== "string") return;
+    const owner = { ...identity, deviceId };
+    const signal = AbortSignal.any([channelSignal, AbortSignal.timeout(27_000)]);
+    let reply: unknown;
+    try {
+      signal.throwIfAborted();
+      if (message.action === "connect" && typeof message.apiKey === "string")
+        reply = { catalog: await store.connect(owner, message.reference, message.apiKey, signal) };
+      else if (message.action === "remove") {
+        await store.remove(owner, message.reference);
+        reply = { removed: true };
+      } else return;
+    } catch (error) {
+      reply = { error: error instanceof Error && error.message === "AntSeed rejected the gateway key."
+        ? "key_rejected" : "gateway_unavailable" };
+    }
+    if (!signal.aborted && this.accountIdentity === identity)
+      await this.post("paired-antseed-result", { deviceId, id: message.id, reply }, signal).catch(() => undefined);
   }
   private async execute(operation: DesktopExecutorOperation, controller: AbortController) {
     let seq = 0, closed = false, discarded = false;

@@ -4,6 +4,7 @@ import { discoverLocalModels } from "../local-model-discovery.js";
 import { nativeHostAccess, refreshExpiredModelCredential } from "@mycellios/adapters";
 import type { AntseedModelCapabilities } from "@mycellios/adapters";
 import { ORPCError } from "@orpc/server";
+import { connectPairedAntseed, listPairedAntseedConnections, listPairedAntseedModels, removePairedAntseed } from "../paired-antseed.js";
 import { contributionAccount } from "../contribution-account.js";
 import { SecretStoreUnavailableError } from "@mycellios/adapter-kit";
 import {
@@ -24,7 +25,7 @@ import {
   storedOpenAiCompatibleProbeKey,
   UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE,
 } from "@mycellios/adapters";
-import type { Actor, ThinkingLevel } from "@mycellios/contracts";
+import type { Actor, ModelCatalogEntry, ThinkingLevel } from "@mycellios/contracts";
 import {
   ANTSEED_PROVIDER_ID,
   backupChoiceKey,
@@ -258,8 +259,21 @@ export function modelsRoutes(ctx: RouterContext) {
         }
       }),
 
+      pairedAntseedDevices: authed.models.pairedAntseedDevices.handler(({ context }) =>
+        deps.pairedAntseedDevices?.(context.actor) ?? [],
+      ),
+      connectPairedAntseed: authed.models.connectPairedAntseed.handler(({ context, input }) =>
+        connectPairedAntseed(deps, context.actor, input, context.signal),
+      ),
+      pairedAntseedConnections: authed.models.pairedAntseedConnections.handler(({ context }) =>
+        deps.pairedAntseedRequest ? listPairedAntseedConnections(deps.prisma, context.actor) : [],
+      ),
+      removePairedAntseed: authed.models.removePairedAntseed.handler(({ context, input }) =>
+        removePairedAntseed(deps, context.actor, input.id, context.signal),
+      ),
       list: authed.models.list.handler(async ({ context }) => {
-        const catalog = await chatCatalog(context.actor);
+        const catalog: ModelCatalogEntry[] = await chatCatalog(context.actor);
+        if (deps.pairedAntseedRequest) catalog.push(...await listPairedAntseedModels(deps.prisma, context.actor));
         const configured = process.env.MYCELLIOS_ANTSEED_GATEWAY_URL?.trim();
         if (!configured) return catalog;
         try {

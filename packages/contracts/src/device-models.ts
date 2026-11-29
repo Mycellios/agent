@@ -17,6 +17,15 @@ export function isDeviceModelId(id: string | null | undefined): id is string {
   return typeof id === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(id);
 }
 
+export function pairedAntseedModelId(reference: string, modelIndex: number): string {
+  return `antseed-${reference}-${modelIndex}`;
+}
+
+export function parsePairedAntseedModelId(id: string) {
+  const match = /^antseed-([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})-(0|[1-9][0-9]{0,2})$/.exec(id);
+  return match ? { reference: match[1]!, modelIndex: Number(match[2]) } : null;
+}
+
 /**
  * Light mode: the built-in tools a local model is offered. Small models stay fast and
  * reliable with a short prompt and a handful of tools; everything else is left out.

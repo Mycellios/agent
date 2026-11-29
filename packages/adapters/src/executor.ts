@@ -10,7 +10,7 @@ import { isPersonRequestedRoutineRun, missedRoutineOccurrences, ROUTINE_FAILURE_
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
-import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider } from "@mycellios/contracts";
+import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId } from "@mycellios/contracts";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
@@ -4920,7 +4920,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         } catch (error) {
           // A dead or account-switched credential is already deleted. Retrying
           // setup would requeue the run and might fall back to another model.
-          if (!isTerminalModelSetupError(error)) throw error;
+          if (!isTerminalModelSetupError(error) && !parsePairedAntseedModelId(runModelId)) throw error;
           await failRunBeforeModel(
             error instanceof Error ? error.message : "Connect the provider again.",
             error instanceof HostedModelCreditsRequiredError ||
@@ -9990,7 +9990,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               tools,
               model: {
                 provider: runModelProvider,
-                id: runModelId,
+                id: resolved.pairedAntseed?.modelId ?? runModelId,
+                pairedAntseed: resolved.pairedAntseed?.connection,
                 ...(credential ? { connectionId: credential.id } : {}),
                 apiKey: resolved.oauth ? undefined : resolved.apiKey,
                 callObserver: resolved.callObserver,
@@ -12939,10 +12940,28 @@ function startedEarly<T>(start: () => Promise<T>): Promise<T> {
 }
 
 async function resolveModelKey(...args: Parameters<typeof resolveModelKeyMaterial>) {
-  const [deps, userId, spaceId, , provider] = args;
+  const [deps, userId, spaceId, , provider, modelId] = args;
   // Served by Desktop on the person's PC: no key, no payer, nothing to bill.
   if (isDeviceModelProvider(provider)) {
-    return { apiKey: undefined, redact: [], callObserver: undefined, contextWindow: DEVICE_MODEL_CONTEXT_WINDOW, maxTokens: DEVICE_MODEL_MAX_TOKENS } as unknown as Awaited<ReturnType<typeof resolveModelKeyMaterial>> & { callObserver: undefined };
+    const selected = parsePairedAntseedModelId(modelId);
+    let pairedAntseed: { connection: NonNullable<AgentRunRequest["model"]["pairedAntseed"]>; modelId: string } | undefined;
+    let contextWindow = DEVICE_MODEL_CONTEXT_WINDOW;
+    let maxTokens = DEVICE_MODEL_MAX_TOKENS;
+    if (selected) {
+      if (args[7]?.requester && args[7].requester.userId !== userId)
+        throw new Error("Only the owner can use this paired AntSeed connection.");
+      const row = await deps.prisma.pairedAntseedConnection.findFirst({
+        where: { id: selected.reference, userId, spaceId },
+        select: { deviceKey: true, catalog: true },
+      });
+      const model = Array.isArray(row?.catalog) ? row.catalog[selected.modelIndex] : undefined;
+      if (!row || !model || typeof model !== "object" || Array.isArray(model) || typeof model.id !== "string")
+        throw new Error("Reconnect AntSeed on the selected Desktop to use this model.");
+      pairedAntseed = { connection: { reference: selected.reference, deviceKey: row.deviceKey }, modelId: model.id };
+      if (typeof model.contextWindow === "number") contextWindow = model.contextWindow;
+      if (typeof model.maxTokens === "number") maxTokens = model.maxTokens;
+    }
+    return { apiKey: undefined, redact: [], callObserver: undefined, contextWindow, maxTokens, pairedAntseed } as unknown as Awaited<ReturnType<typeof resolveModelKeyMaterial>> & { callObserver: undefined; pairedAntseed: typeof pairedAntseed };
   }
   if (userId.startsWith("ed_") && (!(await eventDemoSessionActive(deps.prisma, userId))
     || !args[3]))
@@ -13032,6 +13051,7 @@ async function resolveModelKeyMaterial(
     requester?: ModelCallRequester;
   } = {},
 ): Promise<{
+  pairedAntseed?: { connection: NonNullable<AgentRunRequest["model"]["pairedAntseed"]>; modelId: string };
   apiKey?: string;
   accountId?: string;
   gatewayId?: string;

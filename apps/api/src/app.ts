@@ -741,6 +741,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
 
   // Filled once the desktop relay mounts; the router only needs a live probe.
   let desktopHostProbe: ((scope: { userId: string; spaceId: string }) => boolean) | undefined;
+  let pairedAntseedDevices: ReturnType<typeof mountDesktopRelay>["pairedAntseedDevices"] | undefined;
+  let pairedAntseedRequest: ReturnType<typeof mountDesktopRelay>["pairedAntseedRequest"] | undefined;
 
   const router = createRouter({
     sideQuestions: { runtime, resolveModel: executor.resolveModel },
@@ -755,6 +757,11 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     webPush,
     liveActivities,
     desktopAgentAvailable: (scope) => desktopHostProbe?.(scope) ?? false,
+    pairedAntseedDevices: (scope) => pairedAntseedDevices?.(scope) ?? [],
+    pairedAntseedRequest: (...args) => {
+      if (!pairedAntseedRequest) throw new Error("Desktop relay is unavailable.");
+      return pairedAntseedRequest(...args);
+    },
     events,
     ticketChanges,
     boardEvents,
@@ -1031,6 +1038,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       ),
   });
   desktopHostProbe = stopDesktopRelay.hasAgentDevice;
+  pairedAntseedDevices = stopDesktopRelay.pairedAntseedDevices;
+  pairedAntseedRequest = stopDesktopRelay.pairedAntseedRequest;
   // Direct device channel (specs/direct-device-channel): off unless MYCELLIOS_DIRECT_CHANNEL=true
   // and a ticket key are configured; tickets and signaling only, never session content.
   const stopDirectChannel = mountDirectChannel(app, {

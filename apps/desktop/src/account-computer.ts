@@ -63,6 +63,7 @@ export class AccountComputerConnection {
       profile: string;
       nativeVersion?: string;
       agentExecution?: 1;
+      pairedAntseed?: ConstructorParameters<typeof DesktopRelayClient>[0]["pairedAntseed"];
       awake?: () => () => void;
       host: Host;
       localUrl: string;
@@ -228,6 +229,7 @@ export class AccountComputerConnection {
             localToken: this.options.localToken,
             deviceId: this.deviceId,
             agentExecution: this.options.agentExecution,
+            pairedAntseed: this.options.pairedAntseed,
             awake: this.options.awake,
             workspaces: this.options.host.workspaceKeys ? () => this.options.host.workspaceKeys!() : undefined,
             restoreUpdate: this.options.nativeVersion ? identity => restoreUpdateBinding(this.options.profile, this.options.nativeVersion!, context.base, identity) : undefined,

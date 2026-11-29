@@ -61,6 +61,8 @@ import { ONEPASSWORD_APP_URL } from "@mycellios/adapters/password-manager-host";
 import { startDesktopExecutor } from "./executor-startup.js";
 import { ContributionRuntime, developmentContributionOrigin, developmentContributionResources, mayManageContribution } from "./contribution-runtime.js";
 import { DesktopRelayClient } from "./desktop-relay.js";
+import { createPairedAntseedSecrets } from "./paired-antseed-secrets.js";
+import { PAIRED_ANTSEED_BASE_URL } from "./paired-antseed-catalog.js";
 import { directChannelEnabled, installDirectChannel } from "./direct-channel-install.js";
 import { desktopProjectPolicy } from "./project-preview-policy.js";
 import { loadLocalDataKey, localIdentityIsProtected, osSecretStoreUsable } from "./local-data-key.js";
@@ -1726,10 +1728,20 @@ app.whenReady().then(async () => {
   // check their vendor channel and the blocklist from main at startup and daily (no account data).
   // Models that run on this PC (specs/local-models/spec.md); nothing loads until asked.
   const localModels = new LocalModels(path.join(userDataDir, "local-models"));
+  const pairedAntseed = osSecretStoreUsable(process.platform, safeStorage)
+    ? createPairedAntseedSecrets(userDataDir, process.platform, safeStorage) : undefined;
   app.once("will-quit", () => { void localModels.unload(); });
   const agentEngine = createDesktopAgentEngine(userDataDir, () => hostComputer?.executionScope(), undefined,
     { openExternal: (url) => shell.openExternal(url) }, undefined,
-    { checkUpdates: true, deviceModels: (modelId) => localModels.endpoint(modelId) });
+    {
+      checkUpdates: true,
+      deviceModels: (modelId) => localModels.endpoint(modelId),
+      pairedAntseed: pairedAntseed ? async (owner, reference) => ({
+        baseUrl: PAIRED_ANTSEED_BASE_URL,
+        apiKey: await pairedAntseed.resolve(owner, reference),
+        contextWindow: 32_768,
+      }) : undefined,
+    });
   const nativeRoot = app.isPackaged
     ? path.join(process.resourcesPath, "local-server")
     : path.join(app.getAppPath(), "local-server");
@@ -2188,6 +2200,7 @@ app.whenReady().then(async () => {
   };
   if(hostComputer) accountComputer = installAccountComputerBackground({
     agentExecution: 1,
+    pairedAntseed,
     awake: holdAwakeWhileWorking,
     profile:userDataDir,host:hostComputer,nativeVersion:app.getVersion(),
     localUrl:hostComputer.connection.url.replace("host.docker.internal","127.0.0.1"),localToken:hostComputer.connection.token,

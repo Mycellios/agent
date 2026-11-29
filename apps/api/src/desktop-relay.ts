@@ -122,11 +122,16 @@ export function mountDesktopRelay(
         const chosen = broker.needsChoice(input.scope, resume.botId)
           ? await deps.chosenDevice?.get(input.scope, resume.botId).catch(() => undefined)
           : undefined;
-        broker.connectAccountBot(input.scope, resume.botId, chosen);
+        if (resume.targetDesktopDeviceKey) {
+          if (!broker.connectPairedAntseedBot(input.scope, resume.botId, resume.targetDesktopDeviceKey))
+            throw new DesktopRelayError("desktop_disconnected", "The Desktop selected for AntSeed is unavailable.");
+        } else broker.connectAccountBot(input.scope, resume.botId, chosen);
         return broker.resume(resume, scope);
       }
       const request = input.request && !input.probe ? hostComputerRequest.parse(input.request) : undefined;
       const botId=input.probe ?? request?.botId;
+      const targetDesktopDeviceKey = request?.method === "agentRun"
+        ? request.targetDesktopDeviceKey : input.targetDesktopDeviceKey;
       // A message of an agent run already admitted here skips the ownership query: that run was
       // checked when it started, and revoking the Mico ends it. Everything else is checked.
       if (botId && !(request && broker.admittedMessage(input.scope, request))) {
@@ -138,7 +143,12 @@ export function mountDesktopRelay(
             return undefined;
           })
           : undefined;
-        broker.connectAccountBot(input.scope,botId,chosen);
+        if (targetDesktopDeviceKey) {
+          if (!broker.connectPairedAntseedBot(input.scope, botId, targetDesktopDeviceKey)) {
+            if (input.probe) return c.json({ agentExecution: 1, available: false, preferred: true });
+            throw new DesktopRelayError("desktop_disconnected", "The Desktop selected for AntSeed is unavailable.");
+          }
+        } else broker.connectAccountBot(input.scope,botId,chosen);
       }
       if (input.probe && !input.request) {
         // A PC is online but none could take this Mico: never report that as an offline PC.
@@ -318,7 +328,7 @@ export function mountDesktopRelay(
           // ownership: this server accepts the PC's Mico folder keys in later registrations.
           // agentChannel: this server carries agent messages on an agent channel (phase 3).
           // agentResume: it keeps resumable agent runs through lost connections and restarts.
-          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,boot:broker.boot});
+          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,boot:broker.boot});
         }
         case "bind": {
           const value = parseDesktopBinding(input);
@@ -364,6 +374,14 @@ export function mountDesktopRelay(
           await broker.result(owner, value.deviceId, value.id, value.seq, value.data, value.done, c.req.header("x-mycellios-desktop-resume") === "1");
           return c.json({ ok: true });
         }
+        case "paired-antseed-result": {
+          if (!input || typeof input.id !== "string" || !/^[a-f0-9-]{36}$/.test(input.id))
+            return c.json({ error: "Invalid AntSeed result" }, 400);
+          const { deviceId } = parseDesktopPoll({ deviceId: input.deviceId });
+          if (!broker.pairedAntseedResult(owner, deviceId, input.id, input.reply))
+            return c.json({ error: "AntSeed request expired" }, 409);
+          return c.json({ ok: true });
+        }
         case "release":
           // Quitting or restarting ends presence now; consent and preference stay.
           broker.release(owner, parseDesktopPoll(input).deviceId);
@@ -407,5 +425,7 @@ export function mountDesktopRelay(
   return Object.assign(() => broker.close(), {
     /** A connected desktop host that advertises agent execution for this scope. */
     hasAgentDevice: (scope: { userId: string; spaceId: string }) => broker.hasAgentDevice(scope),
+    pairedAntseedDevices: (scope: { userId: string; spaceId: string }) => broker.pairedAntseedDeviceChoices(scope),
+    pairedAntseedRequest: broker.pairedAntseedRequest.bind(broker),
   });
 }

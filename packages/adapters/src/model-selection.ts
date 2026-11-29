@@ -1,7 +1,7 @@
 import type { SecretStore } from "@mycellios/adapter-kit";
 import { SecretStoreUnavailableError } from "@mycellios/adapter-kit";
 import type { Actor } from "@mycellios/contracts";
-import { isDeviceModelId, isDeviceModelProvider } from "@mycellios/contracts";
+import { isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId } from "@mycellios/contracts";
 import {
   canonicalPiProviderId,
   isMycelliosBaseUrl,
@@ -758,7 +758,17 @@ export async function validateConnectedModelChoice(
   modelId: string,
   resolution: ConnectedModelResolution = {},
 ) {
-  if (isDeviceModelProvider(provider)) return isDeviceModelId(modelId) ? undefined : "Unknown model for that provider";
+  if (isDeviceModelProvider(provider)) {
+    if (!isDeviceModelId(modelId)) return "Unknown model for that provider";
+    const paired = parsePairedAntseedModelId(modelId);
+    if (!paired) return undefined;
+    const connection = await prisma.pairedAntseedConnection.findFirst({
+      where: { id: paired.reference, userId: actor.userId, spaceId: actor.spaceId },
+      select: { catalog: true },
+    });
+    return Array.isArray(connection?.catalog) && paired.modelIndex < connection.catalog.length
+      ? undefined : "The paired AntSeed model is unavailable in this Space.";
+  }
   if (
     resolution.hostedProvider === provider &&
     (await hasHostedModelCredits(prisma, actor, provider))
