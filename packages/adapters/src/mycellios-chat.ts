@@ -286,6 +286,20 @@ export function createMycelliosChatFetch(
     if (typeof body.model === "string" && body.model.startsWith("mycellios/managed/")) {
       // Managed models speak ordinary OpenAI tools/SSE; never add the native Qwen envelope.
       const managed = { ...body };
+      if (Array.isArray(managed.messages)) {
+        managed.messages = managed.messages.map((entry: unknown) => {
+          if (!entry || typeof entry !== "object" || !("role" in entry) || entry.role !== "assistant")
+            return entry;
+          // The text gateway accepts assistant text and tool calls. Pi may replay
+          // provider-specific reasoning fields alongside those calls.
+          const message = { ...entry } as Record<string, unknown>;
+          delete message.reasoning;
+          delete message.reasoning_content;
+          delete message.reasoning_text;
+          delete message.reasoning_details;
+          return message;
+        });
+      }
       if (body.max_completion_tokens !== undefined) {
         if (body.max_tokens !== undefined && body.max_tokens !== body.max_completion_tokens) throw new Error("Conflicting output limits.");
         managed.max_tokens = body.max_completion_tokens; delete managed.max_completion_tokens;

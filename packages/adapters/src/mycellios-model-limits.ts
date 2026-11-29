@@ -59,7 +59,9 @@ export async function readMycelliosModelLimits(
   options: { fetch?: typeof fetch; signal?: AbortSignal; now?: number } = {},
 ): Promise<MycelliosModelLimits | undefined> {
   try {
-    return (await readMycelliosCatalog(baseUrl, apiKey, options)).limits.get(modelId);
+    const limits = (await readMycelliosCatalog(baseUrl, apiKey, options)).limits.get(modelId);
+    if (limits || !modelId.startsWith("mycellios/managed/")) return limits;
+    return (await readMycelliosCatalog(baseUrl, apiKey, options, true)).limits.get(modelId);
   } catch {
     return undefined;
   }
@@ -86,9 +88,10 @@ function readMycelliosCatalog(
   baseUrl: string,
   apiKey: string,
   options: { fetch?: typeof fetch; signal?: AbortSignal; now?: number },
+  refreshManaged = false,
 ): Promise<MycelliosCatalogRead> {
   const now = options.now ?? Date.now();
-  const key = `${baseUrl}\n${createHash("sha256").update(apiKey).digest("hex")}`;
+  const key = `${baseUrl}\n${createHash("sha256").update(apiKey).digest("hex")}\n${refreshManaged}`;
   let entry = cache.get(key);
   if (!entry || entry.expiresAt <= now) {
     // An expired read with a recent good one: the turn takes the good one at once and one
@@ -103,20 +106,26 @@ function readMycelliosCatalog(
       ...(options.signal && !stale ? [options.signal] : []),
     ]);
     const limits = (async () => {
-      const response = await createOpenAiCompatibleFetch(options.fetch)(
-        `${baseUrl.replace(/\/+$/, "")}/models`,
-        {
-          method: "GET",
-          redirect: "error",
-          cache: "no-store",
-          signal,
-          headers: {
-            authorization: `Bearer ${apiKey}`,
-            accept: "application/json",
-            "x-mycellios-funding": "contribution-credits",
-          },
+      const fetcher = createOpenAiCompatibleFetch(options.fetch);
+      const base = baseUrl.replace(/\/+$/, "");
+      const init = {
+        method: "GET",
+        redirect: "error",
+        cache: "no-store",
+        signal,
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          accept: "application/json",
+          "x-mycellios-funding": "contribution-credits",
         },
-      );
+      } satisfies RequestInit;
+      if (refreshManaged) {
+        // The canonical catalog does not wait for external discovery to finish.
+        const refreshed = await fetcher(`${base}/managed/catalog`, init);
+        await refreshed.body?.cancel();
+        if (!refreshed.ok) throw new Error("Mycellios managed model catalog is temporarily unavailable.");
+      }
+      const response = await fetcher(`${base}/models`, init);
       if (!response.ok) {
         await response.body?.cancel();
         throw new Error("Mycellios model catalog is temporarily unavailable.");

@@ -45,7 +45,7 @@ describe("Mycellios tool compatibility", () => {
       const first = received.length === 1;
       if (received.length > 2) throw new Error("Unexpected extra paid-model request");
       const base = { id: `managed-result-${received.length}`, created: 1, model: String(body.model), object: "chat.completion.chunk" };
-      const delta = first ? { role: "assistant", tool_calls: [{ index: 0, id: "managed-call", type: "function",
+      const delta = first ? { role: "assistant", reasoning_content: "Check the file", tool_calls: [{ index: 0, id: "managed-call", type: "function",
         function: { name: "read_file", arguments: '{"path":"notes.txt"}' } }] } : { role: "assistant", content: "Managed final answer" };
       const events = [{ ...base, choices: [{ index: 0, delta, finish_reason: null }] },
         { ...base, choices: [{ index: 0, delta: {}, finish_reason: first ? "tool_calls" : "stop" }] },
@@ -64,6 +64,7 @@ describe("Mycellios tool compatibility", () => {
       tools: expect.arrayContaining([expect.objectContaining({ type: "function", function: expect.objectContaining({ name: "read_file" }) })]) });
     expect(received[1]?.messages).toEqual(expect.arrayContaining([expect.objectContaining({ role: "tool", tool_call_id: "managed-call",
       content: expect.stringContaining("Fixture file content") })]));
+    expect(JSON.stringify(received[1]?.messages)).not.toContain("reasoning_content");
     expect(JSON.stringify(received)).not.toContain("<tool_response>");
     expect(events.some(e => e.type === "done")).toBe(true);
   });

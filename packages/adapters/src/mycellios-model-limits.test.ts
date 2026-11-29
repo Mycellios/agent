@@ -25,6 +25,20 @@ const ok = () => new Response(JSON.stringify(catalog), { headers: { "content-typ
 afterEach(() => clearMycelliosModelLimits());
 
 describe("Mycellios model limits", () => {
+  it("waits for external discovery when the canonical catalog omits managed limits", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "mycellios/managed/deepseek" }] }))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(ok());
+    const reads = await Promise.all([
+      readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 0 }),
+      readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 0 }),
+    ]);
+    expect(reads).toEqual(Array(2).fill({ contextWindow: 41_454, maxTokens: 8_192 }));
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `${BASE}/models`, `${BASE}/managed/catalog`, `${BASE}/models`,
+    ]);
+  });
   it("reads each route's own window and output bound, omitting routes without one", () => {
     const limits = parseMycelliosModelLimits(catalog);
     expect(limits.get("mycellios/managed/deepseek")).toEqual({ contextWindow: 41_454, maxTokens: 8_192 });
