@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-11-29
+
+### Added
+
+- Apps can turn on a room for the people who have them open: who is there (only the
+  number, never names) and short messages that last an hour. People who can interact
+  with the app can write; everyone who can open it can read. It is off unless the
+  operator enables `MYCELLIOS_HOSTED_WEB_ROOM_ENABLED`.
+
+### Fixed
+
+- Micos now look for connected tools and native routines when asked to keep an external app up to date, and verify the first update and the schedule separately.
+- When a connector cannot finish an authorized task, Micos check the result before continuing with available browser or desktop tools.
+
 ## [0.46.0] - 2026-11-29
 
 ### Added
