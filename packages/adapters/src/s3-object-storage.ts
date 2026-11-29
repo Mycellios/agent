@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Readable } from "node:stream";
 import {
   AbortMultipartUploadCommand,
@@ -24,6 +25,7 @@ export interface S3ObjectStorageConfig {
   accessKeyId: string;
   secretAccessKey: string;
   sessionToken?: string;
+  sessionTokenFile?: string;
   /** Prepended to every key, so one bucket can hold several deployments. */
   prefix: string;
   /** Address the bucket in the path instead of the host name. */
@@ -53,6 +55,7 @@ export function objectStorageConfigFromEnv(
   if (pathStyle && pathStyle !== "true" && pathStyle !== "false")
     throw new Error('OBJECT_STORAGE_PATH_STYLE must be "true" or "false"');
   const sessionToken = env.OBJECT_STORAGE_SESSION_TOKEN?.trim();
+  const sessionTokenFile = env.OBJECT_STORAGE_SESSION_TOKEN_FILE?.trim();
   const prefix = (env.OBJECT_STORAGE_PREFIX?.trim() ?? "").replace(/^\/+|\/+$/g, "");
   return {
     bucket,
@@ -60,9 +63,37 @@ export function objectStorageConfigFromEnv(
     region: env.OBJECT_STORAGE_REGION?.trim() || "us-east-1",
     accessKeyId,
     secretAccessKey,
-    ...(sessionToken ? { sessionToken } : {}),
+    ...(sessionToken && !sessionTokenFile ? { sessionToken } : {}),
+    ...(sessionTokenFile ? { sessionTokenFile } : {}),
     prefix: prefix ? `${prefix}/` : "",
     pathStyle: pathStyle === "true",
+  };
+}
+
+function storageCredentials(config: S3ObjectStorageConfig) {
+  const { accessKeyId, secretAccessKey, sessionToken, sessionTokenFile } = config;
+  const base = { accessKeyId, secretAccessKey };
+
+  if (!sessionTokenFile) return { ...base, ...(sessionToken ? { sessionToken } : {}) };
+
+  return async () => {
+    const token = (await readFile(sessionTokenFile, "utf8")).trim();
+    let expires = NaN;
+    try {
+      const parts = token.split(".");
+      if (parts.length === 3 && parts.every(Boolean)) {
+        const claims: unknown = JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf8"));
+        if (claims && typeof claims === "object" && "exp" in claims && typeof claims.exp === "number")
+          expires = claims.exp * 1000;
+      }
+    } catch {
+      // The token payload is untrusted until the storage service validates it.
+    }
+    const expiration = new Date(expires);
+    if (!Number.isFinite(expiration.getTime()) || expiration.getTime() <= Date.now()) {
+      throw new Error("The S3 session token file contains an invalid or expired JWT");
+    }
+    return { ...base, sessionToken: token, expiration };
   };
 }
 
@@ -79,11 +110,7 @@ export class S3ObjectStorage implements ObjectStorage {
         region: config.region,
         endpoint: config.endpoint,
         forcePathStyle: config.pathStyle,
-        credentials: {
-          accessKeyId: config.accessKeyId,
-          secretAccessKey: config.secretAccessKey,
-          ...(config.sessionToken ? { sessionToken: config.sessionToken } : {}),
-        },
+        credentials: storageCredentials(config),
         // Checksums only where the protocol requires them; not every S3-compatible service
         // accepts the newer optional ones.
         requestChecksumCalculation: "WHEN_REQUIRED",

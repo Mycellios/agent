@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -233,6 +236,18 @@ describe("objectStorageConfigFromEnv", () => {
     })).toMatchObject({ sessionToken: "scoped-token" });
   });
 
+  it("prefers the renewable file during migration from a static credential", () => {
+    const config = objectStorageConfigFromEnv({
+      OBJECT_STORAGE_BUCKET: "media",
+      OBJECT_STORAGE_ACCESS_KEY_ID: "tenant",
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: "anon-key",
+      OBJECT_STORAGE_SESSION_TOKEN: "old-token",
+      OBJECT_STORAGE_SESSION_TOKEN_FILE: "/data/token",
+    });
+    expect(config?.sessionTokenFile).toBe("/data/token");
+    expect(config?.sessionToken).toBeUndefined();
+  });
+
   it("requires its own credentials", () => {
     expect(() =>
       objectStorageConfigFromEnv({ OBJECT_STORAGE_BUCKET: "b", AWS_ACCESS_KEY_ID: "x" }),
@@ -273,4 +288,40 @@ describe("objectStorageConfigFromEnv", () => {
       /PATH_STYLE/,
     );
   });
+});
+
+it("rereads a rotated S3 session file without recreating the client", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mycellios-s3-session-"));
+  const path = join(directory, "token");
+  const received: string[] = [];
+  const server = createServer((request, response) => {
+    received.push(String(request.headers["x-amz-security-token"]));
+    request.resume();
+    request.once("end", () => response.writeHead(200).end());
+  });
+  const makeToken = (id: string) =>
+    `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 120 })).toString("base64url")}.${id}`;
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const first = makeToken("old");
+    const second = makeToken("new");
+    await writeFile(path, first);
+    const storage = new S3ObjectStorage({
+      bucket: "test-bucket", region: "local", pathStyle: true, prefix: "",
+      endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      accessKeyId: "key", secretAccessKey: "secret", sessionTokenFile: path,
+    });
+    async function* body() { yield Buffer.from("media"); }
+    await storage.put("first", body());
+    await writeFile(path, second);
+    await storage.put("second", body());
+    expect(received).toEqual([first, second]);
+    await writeFile(path, "invalid");
+    await expect(storage.put("third", body())).rejects.toThrow("invalid or expired JWT");
+  } finally {
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+    server.closeAllConnections();
+    await closed;
+    await rm(directory, { recursive: true, force: true });
+  }
 });
