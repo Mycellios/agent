@@ -7,6 +7,7 @@
  * unknown, not declared by this revision, unavailable, refused or the host never answers.
  */
 import {
+  HOSTED_WEB_DB_LIMITS,
   HOSTED_WEB_RUNTIME_DIR,
   HOSTED_WEB_RUNTIME_PATH,
   HOSTED_WEB_STORAGE_MESSAGE,
@@ -59,9 +60,42 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
   const call = async (body) => {
     const reply = await ask(STORAGE, body, 60000);
     if (!reply) throw new Error("The app host did not answer.");
-    if (reply.ok !== true)
-      throw new Error(typeof reply.error === "string" ? reply.error : "The request failed.");
+    if (reply.ok !== true) {
+      const error = new Error(typeof reply.error === "string" ? reply.error : "The request failed.");
+      if (typeof reply.code === "string") error.code = reply.code;
+      throw error;
+    }
     return reply;
+  };
+  const version = (options) =>
+    options && typeof options.ifVersion === "number" ? { ifVersion: options.ifVersion } : {};
+  const clause = (item) =>
+    Array.isArray(item) ? { field: item[0], op: item[1], value: item[2] } : item;
+  const order = (item) =>
+    typeof item === "string"
+      ? { field: item, direction: "asc" }
+      : Array.isArray(item)
+        ? { field: item[0], direction: item[1] || "asc" }
+        : { field: item && item.field, direction: (item && item.direction) || "asc" };
+  // orderBy: "field", ["field", "desc"], { field, direction } or a list of those.
+  const orders = (value) =>
+    value == null
+      ? []
+      : typeof value === "string" || (Array.isArray(value) && typeof value[0] === "string")
+        ? [order(value)]
+        : (Array.isArray(value) ? value : [value]).map(order);
+  const queryBody = (path, options) => {
+    const body = { op: "db.query", path };
+    const o = options || {};
+    if (o.where) body.where = (Array.isArray(o.where) && !Array.isArray(o.where[0]) && typeof o.where[0] === "string" ? [o.where] : [].concat(o.where)).map(clause);
+    if (o.orderBy) body.orderBy = orders(o.orderBy);
+    if (typeof o.limit === "number") body.limit = o.limit;
+    return body;
+  };
+  const randomId = () => {
+    const bytes = new Uint8Array(10);
+    g.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => (b % 36).toString(36)).join("");
   };
   const toBlob = (data, mimeType) =>
     data instanceof g.Blob ? data : new g.Blob([data], { type: mimeType || "application/octet-stream" });
@@ -117,6 +151,93 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
           return (await call({ op: "user.profiles", ids: list })).profiles;
         },
       });
+    },
+    // Documents and collections shared with the people who can open the app; the host checks
+    // the viewer's role against the author's rules on every call.
+    db: () => {
+      const docRef = (path) =>
+        Object.freeze({
+          kind: "doc",
+          path,
+          get: async () => (await call({ op: "db.get", path })).result.doc || null,
+          set: async (value, options) =>
+            (await call(Object.assign({ op: "db.set", path, value }, version(options)))).result,
+          update: async (fields, options) =>
+            (await call(Object.assign({ op: "db.update", path, fields }, version(options)))).result,
+          delete: async (options) =>
+            (await call(Object.assign({ op: "db.delete", path }, version(options)))).result,
+        });
+      const queryRef = (path, options) =>
+        Object.freeze({
+          kind: "query",
+          path,
+          options: options || {},
+          get: async () => (await call(queryBody(path, options))).result.docs || [],
+        });
+      const collectionRef = (path) =>
+        Object.freeze({
+          kind: "query",
+          path,
+          options: {},
+          doc: (id) => docRef(path + "/" + id),
+          add: async (value) => {
+            const ref = docRef(path + "/" + randomId());
+            await ref.set(value, { ifVersion: 0 });
+            return ref;
+          },
+          query: (options) => queryRef(path, options).get(),
+          get: () => queryRef(path).get(),
+        });
+      const live = new Set();
+      // Polls while the page is visible and calls the handler only when the answer changed.
+      const subscribe = (target, handler, onError) => {
+        if (!target || (target.kind !== "doc" && target.kind !== "query") || typeof handler !== "function")
+          throw new TypeError("subscribe(docOrQuery, handler)");
+        if (live.size >= ${HOSTED_WEB_DB_LIMITS.subscriptions}) throw new Error("Too many live subscriptions.");
+        let etag;
+        let timer;
+        let busy = false;
+        let stopped = false;
+        const body = () =>
+          target.kind === "doc" ? { op: "db.get", path: target.path } : queryBody(target.path, target.options);
+        const schedule = () => {
+          if (!stopped) timer = g.setTimeout(poll, ${HOSTED_WEB_DB_LIMITS.pollMs});
+        };
+        const poll = async () => {
+          g.clearTimeout(timer);
+          if (stopped) return;
+          if (busy) return;
+          if (g.document && g.document.visibilityState === "hidden") return schedule();
+          busy = true;
+          try {
+            const reply = await call(Object.assign(body(), etag ? { etag } : {}));
+            const result = reply.result;
+            if (!stopped && !result.unchanged) {
+              etag = result.etag;
+              handler(target.kind === "doc" ? result.doc || null : result.docs || []);
+            }
+          } catch (error) {
+            if (!stopped && typeof onError === "function") onError(error);
+          } finally {
+            busy = false;
+          }
+          schedule();
+        };
+        const onVisible = () => {
+          if (!g.document || g.document.visibilityState !== "hidden") poll();
+        };
+        g.addEventListener("visibilitychange", onVisible);
+        const stop = () => {
+          stopped = true;
+          g.clearTimeout(timer);
+          g.removeEventListener("visibilitychange", onVisible);
+          live.delete(stop);
+        };
+        live.add(stop);
+        poll();
+        return stop;
+      };
+      return Object.freeze({ doc: docRef, collection: collectionRef, query: queryRef, subscribe });
     },
     downloads: () =>
       Object.freeze({

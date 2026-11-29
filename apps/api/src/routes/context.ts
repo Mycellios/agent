@@ -98,6 +98,7 @@ const SHARED_SPACE_WEB_PROCEDURES: ReadonlySet<string> = new Set([
   "viewer",
   "profiles",
   "data",
+  "db",
   "files",
   "draft",
   "save",

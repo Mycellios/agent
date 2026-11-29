@@ -29,6 +29,7 @@ import { TaskAgentSelect } from "../tasks/TaskComposer";
 import { HostedAppChat } from "./HostedAppChat";
 import { useAppStorageBridge } from "./app-storage-bridge";
 import { DraftHistory } from "./DraftHistory";
+import { HostedWebDataSummary } from "./HostedWebDataSummary";
 import { HostedWebShareDialog } from "./HostedWebShareDialog";
 import { PresenceOverlay, TeamIndicator, useTeamPresence } from "./TeamPresence";
 
@@ -283,8 +284,10 @@ export function WebEditor({
     const next = HOSTED_WEB_CAPABILITIES.filter((value) =>
       value === name ? on : granted.includes(value),
     );
-    const { capabilities: _previous, ...rest } = draft.bundle;
-    change({ bundle: next.length ? { ...rest, capabilities: next } : rest });
+    // db rules belong to the db grant: removing it removes them (the server refuses them alone).
+    const { capabilities: _previous, dbRules, ...rest } = draft.bundle;
+    const kept = next.includes("db") && dbRules ? { dbRules } : {};
+    change({ bundle: next.length ? { ...rest, capabilities: next, ...kept } : rest });
   }
   // Preview data is kept apart from visitors' data; the server checks the saved draft.
   useAppStorageBridge(
@@ -295,6 +298,7 @@ export function WebEditor({
       storage: granted.includes("storage"),
       files: granted.includes("files"),
       user: granted.includes("user"),
+      db: granted.includes("db"),
     },
     client.webs,
   );
@@ -661,6 +665,9 @@ export function WebEditor({
                 </p>
               )}
             </fieldset>
+            {granted.includes("db") && draft.version > 0 && (
+              <HostedWebDataSummary client={client} siteId={draft.id} published={draft.published} />
+            )}
             {owner && <DraftHistory
               client={client}
               draft={draft}

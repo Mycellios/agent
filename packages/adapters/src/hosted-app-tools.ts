@@ -37,7 +37,7 @@ export const hostedAppTools: ConnectorTool[] = [
   {
     name: "app_write",
     description:
-      "Save one complete UTF-8 file to the assigned app's private draft. Read its current version first and pass expectedVersion. When teammates edit other files of the same app at the same time, also pass expectedFileSha256 (the sha256 app_read returned for this file, or \"absent\" for a new file): the write then succeeds while that file is unchanged, even if other files moved the version on. Preserves other files and updates the live preview; never publishes. On conflict read again before editing. HTML/CSS/JS static apps only, no secrets or backend. Apps run in an opaque sandbox: no cookies, localStorage, IndexedDB, workers or screen capture. Host powers go through the host runtime: add <script src=\"_mycellios/runtime.js\"></script> (relative to the page; the host serves it, never write that folder), then const store = await mycellios.use('storage'). use() resolves to a frozen namespace, or null when the owner did not grant it, the deployment lacks it or the viewer refused, so the page must still work with null. 'storage': get(key) (null if absent), set(key, value), delete(key), list(prefix) -> {entries, usage}; per user, keys [A-Za-z0-9_.:/-], 1 MB per value, 5 MB per user. 'files' (separate grant, usually unavailable): put(name, blob|buffer, mimeType), get(name) -> Blob, delete(name), list(). 'downloads': save(name, blob|text, mimeType). 'user' (owner grant): isOwner(), role() (view|interact|edit|owner), id() (opaque, stable per app and person, never an account id), profiles(ids) -> [{id, name}] for people with access; null for public visitors, so never require it. Calls reject with an Error on failure; show it. Use this tool, not shell/file tools, to edit the hosted app. Before building or reworking an app, skill_read the built-in \"Build hosted web\" skill and follow it.",
+      "Save one complete UTF-8 file to the assigned app's private draft. Read it first and pass expectedVersion (plus expectedFileSha256 when teammates may edit that file); on conflict read again. Keeps other files and updates the live preview; never publishes. HTML/CSS/JS only, no secrets or backend; the sandbox has no cookies, storage, workers or screen capture. Host grants come from _mycellios/runtime.js and mycellios.use(name); the Build hosted web skill lists each grant, its API and the sandbox rules. Use this tool, not shell/file tools. Before building or reworking an app, skill_read the built-in \"Build hosted web\" skill and follow it.",
     inputSchema: z.toJSONSchema(writeInput),
     readOnly: false,
   },
@@ -178,9 +178,10 @@ export async function executeHostedAppTool(
         path: write.path,
         base64: Buffer.from(write.content, "utf8").toString("base64"),
       };
-      // A Mico edits files only; owner-granted capabilities stay as they were.
+      // A Mico edits files only; owner-granted capabilities and db rules stay as they were.
       const { bundle: admitted, digest, bytes } = admitStaticBundle({
         ...(bundle.capabilities ? { capabilities: bundle.capabilities } : {}),
+        ...(bundle.dbRules ? { dbRules: bundle.dbRules } : {}),
         files: [...bundle.files.filter((f) => f.path !== file.path), file],
       });
       if (context.signal?.aborted) throw new Error("App edit cancelled.");
@@ -261,7 +262,7 @@ type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
  * The app bound to this run's own conversation or, for delegated work, the app bound
  * to the conversation of the request that delegated it. Never from a model-supplied id.
  */
-async function resolveBinding(
+export async function resolveBinding(
   tx: Tx,
   run: { id: string; threadId: string; taskId: string },
   context: AppContext,

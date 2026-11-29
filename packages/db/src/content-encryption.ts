@@ -83,6 +83,12 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "user",
   },
+  HostedWebDoc: {
+    table: "hosted_web_docs",
+    fields: { value: { plainKeys: new Set() } },
+    space: { column: "spaceId" },
+    ownerRelation: "site",
+  },
   Message: {
     table: "messages",
     fields: { blocks: { plainKeys: MESSAGE_BLOCK_PLAIN_KEYS } },

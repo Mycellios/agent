@@ -16,6 +16,7 @@ import { readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
 import { uncachedSecretStore, withSecretLoadCache } from "./secret-load-cache.js";
 import { executeHostedAppTool } from "./hosted-app-tools.js";
+import { executeHostedAppDbTool } from "./hosted-app-db-tools.js";
 import { shouldPublishTextProgress } from "./progress-cadence.js";
 import { executeWorkflowTool, WORKFLOW_TOOL_NAMES } from "./workflow-tools.js";
 import { saveWorkflowAnswer, workflowAnswerEffect, workflowAnswerFields, workflowAnswerTool } from "./workflow-answers.js";
@@ -672,6 +673,7 @@ function eventWaitForModel(wait: EventWaitView, currentThreadId: string) {
 
 const READ_ONLY_AGENT_TOOLS = new Set([
   "app_read",
+  "app_db_read",
   "list_agents",
   "list_waits",
   "pc_windows",
@@ -7452,6 +7454,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               );
             } catch (error) {
               return finish({ error: error instanceof Error ? error.message : "App edit failed." });
+            }
+          }
+          if (name === "app_db_read" || name === "app_db_write") {
+            try {
+              return finish(
+                await executeHostedAppDbTool(deps.prisma, name, args, {
+                  userId: run.userId,
+                  spaceId: run.spaceId,
+                  botId: bot.id,
+                  runId: run.id,
+                  signal: context.signal,
+                }),
+              );
+            } catch (error) {
+              return finish({ error: error instanceof Error ? error.message : "App data change failed." });
             }
           }
           if (name === "attach_file") {

@@ -19,6 +19,8 @@ export const FLEET_WRITE_TOOL_NAMES = FLEET_TOOL_NAMES.filter(
 export const BUILTIN_TOOL_NAMES = [
   "app_read",
   "app_write",
+  "app_db_read",
+  "app_db_write",
   "computer_observe",
   "computer_act",
   "pc_windows",

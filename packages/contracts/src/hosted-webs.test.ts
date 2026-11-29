@@ -12,10 +12,11 @@ const files = [{ path: "index.html", base64: "" }];
 const id = "00000000-0000-4000-8000-000000000001";
 
 describe("hosted web contracts", () => {
-  it("lists user after the earlier capabilities and rejects unknown names", () => {
-    expect(HOSTED_WEB_CAPABILITIES).toEqual(["downloads", "storage", "files", "user"]);
+  it("lists user and db after the earlier capabilities and rejects unknown names", () => {
+    expect(HOSTED_WEB_CAPABILITIES.slice(0, 5)).toEqual(["downloads", "storage", "files", "user", "db"]);
     expect(HostedWebBundle.safeParse({ capabilities: ["user"], files }).success).toBe(true);
-    expect(HostedWebBundle.safeParse({ capabilities: ["db"], files }).success).toBe(false);
+    expect(HostedWebBundle.safeParse({ capabilities: ["db"], files }).success).toBe(true);
+    expect(HostedWebBundle.safeParse({ capabilities: ["room"], files }).success).toBe(false);
     expect(HostedWebBundle.safeParse({ capabilities: ["allow-same-origin"], files }).success).toBe(false);
   });
   it("orders roles view < interact < edit < owner", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { admitStaticBundle, STATIC_WEB_CSP, staticResponse } from "./bundle.js";
 
 const file = (path: string, text = "hello") => ({
@@ -77,5 +78,42 @@ describe("static website admission", () => {
     expect(response.headers.get("access-control-allow-credentials")).toBeNull();
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("db capability admission", () => {
+  const html = file("index.html", "<p>db</p>");
+  it("keeps the digest of bundles without db rules", () => {
+    const { bundle, digest } = admitStaticBundle({ capabilities: ["storage"], files: [html] });
+    expect(bundle).toEqual({ capabilities: ["storage"], files: [html] });
+    expect(digest).toBe(
+      createHash("sha256").update(JSON.stringify({ capabilities: ["storage"], files: [html] })).digest("hex"),
+    );
+    // An empty rule list is the default and is not stored.
+    expect(admitStaticBundle({ capabilities: ["db"], dbRules: [], files: [html] }).bundle).toEqual({
+      capabilities: ["db"],
+      files: [html],
+    });
+  });
+  it("freezes canonical rules into the digest and refuses rules without db", () => {
+    const rules = [
+      { path: "tasks", read: "view" as const, write: "interact" as const },
+      { path: "posts", read: "view" as const, write: "interact" as const, self: true },
+    ];
+    const a = admitStaticBundle({ capabilities: ["db"], dbRules: rules, files: [html] });
+    const b = admitStaticBundle({ capabilities: ["db"], dbRules: [...rules].reverse(), files: [html] });
+    expect(a.digest).toBe(b.digest);
+    expect(a.bundle.dbRules?.map((rule) => rule.path)).toEqual(["posts", "tasks"]);
+    expect(Object.keys(a.bundle)).toEqual(["capabilities", "dbRules", "files"]);
+    const looser = admitStaticBundle({
+      capabilities: ["db"],
+      dbRules: [{ path: "tasks", read: "view", write: "view" }],
+      files: [html],
+    });
+    expect(looser.digest).not.toBe(a.digest);
+    expect(() => admitStaticBundle({ capabilities: ["storage"], dbRules: rules, files: [html] })).toThrow(/db/);
+    expect(() =>
+      admitStaticBundle({ capabilities: ["db"], dbRules: [{ path: "people/x", read: "view", write: "view" }], files: [html] }),
+    ).toThrow();
   });
 });

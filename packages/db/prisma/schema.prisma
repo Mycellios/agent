@@ -39,6 +39,7 @@ model HostedWeb {
   pins HostedWebPin[]
   views HostedWebView[]
   data HostedWebData[]
+  docs HostedWebDoc[]
   snapshots HostedWebSnapshot[]
   files HostedWebFile[]
   @@index([spaceId, userId])
@@ -125,6 +126,32 @@ model HostedWebData {
   @@unique([siteId, userId, spaceId, preview, key])
   @@index([spaceId, userId])
   @@map("hosted_web_data")
+}
+
+/// A `db` document of an app (specs/hosted-web-platform/spec.md, Design → db). Shared documents
+/// (personUserId null) belong to the app and its Space; private ones (`people/{self}/…`) to one
+/// Space member. value is Space-encrypted and bound to the app. The uniqueness of
+/// (siteId, preview, personUserId, path) is an expression index in the migration; the foreign
+/// keys to space_members (private rows) and to the author (SET NULL) live in SQL only.
+model HostedWebDoc {
+  id String @id
+  siteId String
+  spaceId String
+  preview Boolean
+  personUserId String?
+  path String
+  collection String
+  docId String
+  authorUserId String?
+  value Json
+  bytes Int
+  version Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  site HostedWeb @relation(fields: [siteId, spaceId], references: [id, spaceId], onDelete: Cascade, onUpdate: NoAction)
+  @@index([siteId, preview, collection])
+  @@index([spaceId, personUserId])
+  @@map("hosted_web_docs")
 }
 
 /// Private draft history; bundle is Space-encrypted and rows are immutable.

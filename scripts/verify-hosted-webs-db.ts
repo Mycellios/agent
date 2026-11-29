@@ -1,4 +1,5 @@
 import { executeHostedAppTool } from "../packages/adapters/src/hosted-app-tools.js";
+import { executeHostedAppDbTool } from "../packages/adapters/src/hosted-app-db-tools.js";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -21,6 +22,7 @@ import { ANTSEED_RADAR_HTML } from "../apps/api/src/hosted-webs/antseed-template
 import { hostedWebHttp } from "../apps/api/src/hosted-webs/http.js";
 import { createWebPreview } from "../apps/api/src/hosted-webs/preview.js";
 import { hostedWebDataService } from "../apps/api/src/hosted-webs/data.js";
+import { hostedWebDbService } from "../apps/api/src/hosted-webs/db.js";
 import {
   hostedWebFilesConfig,
   hostedWebFilesService,
@@ -235,6 +237,16 @@ try {
       );
       assert.equal(forced[0]?.relforcerowsecurity, true);
       await sql.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON hosted_web_members TO hosted_web_test`);
+      // The db documents table, from its actual migration (it needs the sharing index above).
+      await sql.query(`DROP TABLE IF EXISTS hosted_web_docs CASCADE`);
+      await sql.query(
+        await readFile("packages/db/prisma/migrations/20261129100000_hosted_web_docs/migration.sql", "utf8"),
+      );
+      await sql.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON hosted_web_docs TO hosted_web_test`);
+      const { rows: docsForced } = await sql.query<{ relforcerowsecurity: boolean }>(
+        `SELECT relforcerowsecurity FROM pg_class WHERE relname='hosted_web_docs'`,
+      );
+      assert.equal(docsForced[0]?.relforcerowsecurity, true);
       await sql.query(`DELETE FROM hosted_webs WHERE id = ANY($1)`, [[legacy.published, legacy.draft]]);
     } finally {
       await sql.end();
@@ -1088,6 +1100,213 @@ try {
     );
     await raw.hostedWeb.delete({ where: { id: windowId } });
     checks.push("deploy window: an app the previous release publishes on the migrated schema is public to the new release; making it private moves its revision off the public pointer; withdrawal clears both");
+  }
+  // Shared db documents (specs/hosted-web-platform/spec.md, phase 3).
+  {
+    const friend = { userId: randomUUID(), spaceId: firstSpace } as Actor;
+    const bystander = { userId: randomUUID(), spaceId: firstSpace } as Actor;
+    const visitor = { userId: randomUUID(), spaceId: secondSpace } as Actor;
+    for (const [actor, name] of [
+      [friend, "Synthetic friend"],
+      [bystander, "Synthetic bystander"],
+      [visitor, "Synthetic visitor"],
+    ] as const) {
+      await system.user.create({ data: { id: actor.userId, name, email: `${actor.userId}@example.invalid` } });
+      await system.member.create({
+        data: { id: randomUUID(), organizationId: org, userId: actor.userId, role: "member", createdAt: new Date() },
+      });
+      await system.spaceMember.create({
+        data: { id: randomUUID(), ...actor, organizationId: org, role: "member", createdAt: new Date() },
+      });
+    }
+    const docs = hostedWebDbService(prisma, { personSecret });
+    const rules = [
+      { path: "board", read: "view", write: "interact" },
+      { path: "posts", read: "view", write: "interact", self: true },
+      { path: "secret", read: "interact", write: "owner" },
+      { path: "people/{self}", read: "view", write: "view" },
+    ] as const;
+    const dbPage = (text: string, dbRules: ReadonlyArray<(typeof rules)[number]> = rules) => ({
+      capabilities: ["user", "db"] as Array<"user" | "db">,
+      dbRules: dbRules.map((rule) => ({ ...rule })),
+      files: [{ path: "index.html", base64: Buffer.from(`<!doctype html><h1>${text}</h1>`).toString("base64") }],
+    });
+    const dbId = randomUUID();
+    const t = { id: dbId, preview: false };
+    const all = (path: string) => ({ ...t, path, where: [], orderBy: [], limit: 50 });
+    const v1 = await service.save(owner, { id: dbId, version: 0, slug: "shared-board", title: "Board", summary: "", bundle: dbPage("board") });
+    await assert.rejects(docs.get(owner, { ...t, path: "board/b1" }), "unpublished apps have no live data");
+    await service.publish(owner, dbId, v1.version);
+    await assert.rejects(docs.get(friend, { ...t, path: "board/b1" }), "a private app answers nobody else");
+    await service.setSharing(owner, {
+      id: dbId,
+      visibility: "people",
+      spaceRole: "view",
+      members: [
+        { userId: friend.userId, role: "interact" },
+        { userId: foreign.userId, role: "view" },
+      ],
+    });
+    await docs.set(owner, { ...t, path: "board/b1", value: { text: "from owner" } });
+    await docs.set(friend, { ...t, path: "board/b2", value: { text: "from friend" } });
+    for (const person of [owner, friend, foreign])
+      assert.deepEqual(
+        (await docs.query(person, all("board"))).docs!.map((doc) => (doc.value as { text: string }).text),
+        ["from owner", "from friend"],
+      );
+    const friendId = (await service.viewer(friend, t))!.id;
+    assert.equal((await docs.get(owner, { ...t, path: "board/b2" })).doc?.author, friendId, "authors are the user capability's opaque ids");
+    await assert.rejects(docs.set(foreign, { ...t, path: "board/b3", value: {} }), /role/);
+    await assert.rejects(docs.query(bystander, all("board")), "a Space member it is not shared with reads nothing");
+    await assert.rejects(docs.query(visitor, all("board")));
+    checks.push("db: two people with access see each other's writes per the rules; view reads but cannot write; people without access get nothing");
+
+    await docs.set(friend, { ...t, path: "posts/p1", value: { text: "mine" } });
+    await assert.rejects(docs.update(owner, { ...t, path: "posts/p1", fields: { text: "taken" } }), /author/);
+    await docs.set(owner, { ...t, path: "posts/p2", value: { text: "owner post" } });
+    await assert.rejects(docs.delete(friend, { ...t, path: "posts/p2" }), /author/);
+    await assert.rejects(docs.get(foreign, { ...t, path: "secret/s" }), /role/);
+    await assert.rejects(docs.set(friend, { ...t, path: "secret/s", value: {} }), /role/);
+    await docs.set(owner, { ...t, path: "secret/s", value: { text: "members only" } });
+    await assert.rejects(docs.set(owner, { ...t, path: "elsewhere/x", value: {} }), /rule/);
+    const stale = await docs.get(friend, { ...t, path: "board/b2" });
+    await docs.update(owner, { ...t, path: "board/b2", fields: { seen: true }, ifVersion: stale.doc!.version });
+    await assert.rejects(docs.update(friend, { ...t, path: "board/b2", fields: { text: "late" }, ifVersion: stale.doc!.version }), (error: { code?: string }) => error.code === "CONFLICT");
+    await assert.rejects(docs.set(friend, { ...t, path: "board/big", value: { s: "x".repeat(1024 * 1024) } }), /1 MB/);
+    checks.push("db rules: self keeps documents their author's, minimum roles per prefix, undeclared paths denied, stale versions conflict, 1 MB per document");
+
+    await docs.set(friend, { ...t, path: "people/{self}/notes/n", value: { text: "friend private" } });
+    await docs.set(owner, { ...t, path: "people/{self}/notes/n", value: { text: "owner private" } });
+    assert.equal(((await docs.get(owner, { ...t, path: "people/{self}/notes/n" })).doc?.value as { text: string }).text, "owner private");
+    assert.deepEqual(
+      (await docs.query(friend, all("people/{self}/notes"))).docs!.map((doc) => (doc.value as { text: string }).text),
+      ["friend private"],
+    );
+    const sealed = await asSystem(prisma, "inspect sealed db values").$queryRaw<Array<{ value: string }>>`
+      SELECT value::text AS value FROM hosted_web_docs WHERE "siteId"=${dbId}`;
+    assert.ok(sealed.length >= 6 && sealed.every((row) => !/from friend|owner private|members only/.test(row.value)));
+    checks.push("db: people/{self} is private to each viewer; values are Space-encrypted at rest");
+
+    // RLS second fence.
+    const count = (actor: Actor | null, where: Record<string, unknown> = {}) =>
+      actor
+        ? runAsTenant(actor, () => prisma.hostedWebDoc.count({ where: { siteId: dbId, ...where } }))
+        : prisma.hostedWebDoc.count({ where: { siteId: dbId, ...where } });
+    const shared = await asSystem(prisma, "count shared db rows").hostedWebDoc.count({ where: { siteId: dbId, personUserId: null } });
+    assert.equal(await count(owner), shared + 1, "the owner reads shared rows and only their own private one");
+    assert.equal(await count(friend), shared + 1);
+    assert.equal(await count(foreign), shared);
+    assert.equal(await count(bystander), 0);
+    assert.equal(await count(visitor), 0);
+    assert.equal(await count(crossSpace), 0);
+    assert.equal(await count(null), 0, "no context reads nothing");
+    const rowBase = { siteId: dbId, spaceId: firstSpace, preview: false, value: { v: {} }, bytes: 2, collection: "board", docId: "rls" };
+    await assert.rejects(
+      runAsTenant(bystander, () => prisma.hostedWebDoc.create({ data: { ...rowBase, id: randomUUID(), path: "board/rls", personUserId: null } })),
+    );
+    await assert.rejects(
+      runAsTenant(foreign, () =>
+        prisma.hostedWebDoc.create({
+          data: { ...rowBase, id: randomUUID(), path: "people/{self}/x/rls", collection: "people/{self}/x", personUserId: friend.userId },
+        }),
+      ),
+    );
+    assert.equal(
+      await runAsTenant(foreign, () =>
+        prisma.hostedWebDoc.deleteMany({ where: { siteId: dbId, personUserId: friend.userId } }).then((result) => result.count),
+      ),
+      0,
+    );
+    await docs.set(owner, { id: dbId, preview: true, path: "board/b1", value: { text: "draft data" } });
+    assert.equal(await count(foreign, { preview: true }), 0, "viewers never reach the owner's preview namespace");
+    assert.equal(((await docs.get(friend, { ...t, path: "board/b1" })).doc?.value as { text: string }).text, "from owner");
+    await assert.rejects(docs.get(foreign, { id: dbId, preview: true, path: "board/b1" }));
+    checks.push("hosted_web_docs RLS: shared rows only for people with access, private rows only for their person, preview only for owner and editors, no context or other Spaces see nothing");
+
+    // Public visitors read only view paths, anonymously, and never write.
+    await service.setSharing(owner, {
+      id: dbId,
+      visibility: "public",
+      spaceRole: "view",
+      members: [
+        { userId: friend.userId, role: "interact" },
+        { userId: foreign.userId, role: "view" },
+      ],
+    });
+    const seenByVisitor = await docs.query(visitor, all("board"));
+    assert.equal(seenByVisitor.docs!.length, 2);
+    assert.ok(seenByVisitor.docs!.every((doc) => doc.author === null));
+    await assert.rejects(docs.get(visitor, { ...t, path: "secret/s" }));
+    await assert.rejects(docs.set(visitor, { ...t, path: "board/v", value: {} }));
+    await assert.rejects(docs.get(visitor, { ...t, path: "people/{self}/notes/n" }));
+    checks.push("db: public visitors read only view paths of public apps, without author ids, and never write or reach private documents");
+
+    // Editors keep the owner's rules; the owner may change them.
+    await service.setSharing(owner, {
+      id: dbId,
+      visibility: "people",
+      spaceRole: "view",
+      members: [
+        { userId: friend.userId, role: "edit" },
+        { userId: foreign.userId, role: "view" },
+      ],
+    });
+    const forEditor = await service.draft(friend, dbId);
+    const looser = rules.map((rule) => (rule.path === "secret" ? { ...rule, read: "view" as const } : rule));
+    await assert.rejects(service.save(friend, { ...forEditor, bundle: dbPage("board", looser) }), /Only the owner can change the app permissions/);
+    await assert.rejects(service.save(friend, { ...forEditor, bundle: { ...dbPage("board"), dbRules: undefined } }), /permissions/);
+    const editorSave = await service.save(friend, { ...forEditor, title: "Board v2", bundle: dbPage("board v2") });
+    const ownerSave = await service.save(owner, { ...editorSave, bundle: dbPage("board v3", looser) });
+    assert.equal(ownerSave.bundle.dbRules?.find((rule) => rule.path === "secret")?.read, "view");
+    await assert.rejects(docs.get(foreign, { ...t, path: "secret/s" }), "rules apply from the published revision, not the draft");
+    await service.publish(owner, dbId, ownerSave.version);
+    assert.equal(((await docs.get(foreign, { ...t, path: "secret/s" })).doc?.value as { text: string }).text, "members only");
+    checks.push("db rules are frozen with the revision: editors cannot change them, the owner can, and they apply once published");
+
+    // Mico tools act as the owner on the app bound to the conversation.
+    const dataBot = await system.bot.create({ data: { ...owner, name: "Data editor", color: "#398c69" } });
+    const bound = (await service.assignAgent(owner, dbId, dataBot.id))!;
+    const micoTask = await system.task.create({
+      data: { ...owner, botId: dataBot.id, threadId: bound.threadId, prompt: "Synthetic data change", status: "running" },
+    });
+    const micoRun = await system.run.create({
+      data: { ...owner, botId: dataBot.id, threadId: bound.threadId, taskId: micoTask.id, status: "running", trigger: "user" },
+    });
+    const micoContext = { ...owner, botId: dataBot.id, runId: micoRun.id };
+    const micoRead = (await executeHostedAppDbTool(prisma, "app_db_read", { op: "query", path: "board" }, micoContext)) as {
+      docs: Array<{ id: string; author: string | null }>;
+    };
+    assert.deepEqual(micoRead.docs.map((doc) => doc.id), ["b1", "b2"]);
+    assert.deepEqual(micoRead.docs.map((doc) => doc.author), ["owner", "another person"], "the Mico never sees ids");
+    await executeHostedAppDbTool(prisma, "app_db_write", { op: "set", path: "board/b3", value: { text: "from mico" } }, micoContext);
+    assert.equal(((await docs.get(foreign, { ...t, path: "board/b3" })).doc?.value as { text: string }).text, "from mico");
+    await assert.rejects(
+      executeHostedAppDbTool(prisma, "app_db_write", { op: "update", path: "posts/p1", fields: { text: "x" } }, micoContext),
+      /author/,
+    );
+    const previewRead = (await executeHostedAppDbTool(prisma, "app_db_read", { op: "get", path: "board/b1", preview: true }, micoContext)) as {
+      doc: { value: { text: string } };
+    };
+    assert.equal(previewRead.doc.value.text, "draft data");
+    await assert.rejects(
+      executeHostedAppDbTool(prisma, "app_db_read", { op: "get", path: "board/b1", siteId: randomUUID() }, micoContext),
+      "the model cannot name another app",
+    );
+    await assert.rejects(executeHostedAppDbTool(prisma, "app_db_read", { op: "query", path: "board" }, { ...foreign, botId: dataBot.id, runId: micoRun.id }));
+    await system.run.update({ where: { id: micoRun.id }, data: { status: "cancelled" } });
+    await assert.rejects(executeHostedAppDbTool(prisma, "app_db_read", { op: "query", path: "board" }, micoContext), /denied/);
+    checks.push("app_db_read/app_db_write act as the owner on the conversation's own app under its rules (self kept, preview separate); other runs, people and stopped runs are refused");
+
+    // Leaving the Space removes the person's private documents; deleting the app removes the rest.
+    await system.spaceMember.deleteMany({ where: { spaceId: firstSpace, userId: friend.userId } });
+    const inspect = asSystem(prisma, "verify db cascades");
+    assert.equal(await inspect.hostedWebDoc.count({ where: { siteId: dbId, personUserId: friend.userId } }), 0);
+    assert.ok((await inspect.hostedWebDoc.count({ where: { siteId: dbId, authorUserId: friend.userId } })) > 0, "shared documents stay with the app");
+    await assert.rejects(docs.get(friend, { ...t, path: "board/b1" }));
+    await service.unpublish(owner, dbId);
+    await inspect.hostedWeb.delete({ where: { id: dbId } });
+    assert.equal(await inspect.hostedWebDoc.count({ where: { siteId: dbId } }), 0);
+    checks.push("db documents are deleted with the app; private ones also when their person leaves the Space");
   }
   await service.unpublish(owner, appDraft.id);
   checks.push(

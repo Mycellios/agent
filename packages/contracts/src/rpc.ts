@@ -23,6 +23,17 @@ import {
   HostedWebViewer,
   HostedWebViewerInput,
 } from "./hosted-webs.js";
+import {
+  HostedWebDbDeleteInput,
+  HostedWebDbGetInput,
+  HostedWebDbGetResult,
+  HostedWebDbQueryInput,
+  HostedWebDbQueryResult,
+  HostedWebDbSetInput,
+  HostedWebDbSummary,
+  HostedWebDbUpdateInput,
+  HostedWebDbWriteResult,
+} from "./hosted-web-db.js";
 import { MicoSettingsState, MicoSettingsUpdate } from "./mico-settings.js";
 import {
   TransferExportInputSchema,
@@ -438,6 +449,16 @@ export const appContract = {
       set: oc.input(HostedWebDataSet).output(HostedWebDataUsage),
       delete: oc.input(HostedWebDataGet).output(HostedWebDataUsage),
       list: oc.input(HostedWebDataList).output(z.object({ entries: z.array(HostedWebDataEntry), usage: HostedWebDataUsage })),
+    },
+    /** The `db` capability (hosted-web-db.ts): every call rechecks the viewer's role and the rules. */
+    db: {
+      get: oc.input(HostedWebDbGetInput).output(HostedWebDbGetResult),
+      set: oc.input(HostedWebDbSetInput).output(HostedWebDbWriteResult),
+      update: oc.input(HostedWebDbUpdateInput).output(HostedWebDbWriteResult),
+      delete: oc.input(HostedWebDbDeleteInput).output(HostedWebDbWriteResult),
+      query: oc.input(HostedWebDbQueryInput).output(HostedWebDbQueryResult),
+      /** Owner and editors: collections and counts of the app's data, never values. */
+      summary: oc.input(z.object({ id: z.string().uuid(), preview: z.boolean() }).strict()).output(HostedWebDbSummary),
     },
   },
   analytics: { screen: oc.input(AnalyticsScreenInput.extend({ installationId: z.string().uuid().optional(), linkAccount: z.boolean().optional() }).strict()).output(z.object({ ok: z.literal(true) })) },

@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { ANTSEED_RADAR_HTML } from "../hosted-webs/antseed-template.js";
 import { createWebPreview } from "../hosted-webs/preview.js";
 import { hostedWebDataService } from "../hosted-webs/data.js";
+import { hostedWebDbService } from "../hosted-webs/db.js";
 import { hostedWebFilesConfig, hostedWebFilesService } from "../hosted-webs/files.js";
 import { hostedWebService } from "../hosted-webs/service.js";
 import type { HostedWebPresence } from "@mycellios/contracts";
@@ -23,6 +24,7 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
     personSecret: deps.env?.hostedWebPersonSecret,
   });
   const data = hostedWebDataService(deps.prisma);
+  const docs = hostedWebDbService(deps.prisma, { personSecret: deps.env?.hostedWebPersonSecret });
   return {
     webs: {
       agent: authed.webs.agent.handler(({ context, input }) =>
@@ -163,6 +165,14 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
           data.delete(context.actor, input),
         ),
         list: authed.webs.data.list.handler(({ context, input }) => data.list(context.actor, input)),
+      },
+      db: {
+        get: authed.webs.db.get.handler(({ context, input }) => docs.get(context.actor, input)),
+        set: authed.webs.db.set.handler(({ context, input }) => docs.set(context.actor, input)),
+        update: authed.webs.db.update.handler(({ context, input }) => docs.update(context.actor, input)),
+        delete: authed.webs.db.delete.handler(({ context, input }) => docs.delete(context.actor, input)),
+        query: authed.webs.db.query.handler(({ context, input }) => docs.query(context.actor, input)),
+        summary: authed.webs.db.summary.handler(({ context, input }) => docs.summary(context.actor, input)),
       },
       preview: authed.webs.preview.handler(async ({ context, input }) => {
         const draft = await service.draft(context.actor, input.id);

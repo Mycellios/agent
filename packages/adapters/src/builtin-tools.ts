@@ -1,6 +1,7 @@
 import { type ConnectorTool, MAX_BROWSER_WAIT_SECONDS } from "@mycellios/adapter-kit";
 import { workflowTools } from "./workflow-tools.js";
 import { hostedAppTools } from "./hosted-app-tools.js";
+import { hostedAppDbTools } from "./hosted-app-db-tools.js";
 import {
   BOT_DESCRIPTION_MAX_LENGTH,
   BOT_INSTRUCTIONS_MAX_LENGTH,
@@ -235,6 +236,7 @@ const fleetGroupTargetProperties = {
 
 export const builtinAgentTools: ConnectorTool[] = [
   ...hostedAppTools,
+  ...hostedAppDbTools,
   ...workflowTools,
   {
     name: "generate_image",

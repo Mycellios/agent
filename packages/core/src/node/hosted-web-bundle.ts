@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import {
+  canonicalHostedWebDbRules,
   HOSTED_WEB_CAPABILITIES,
   HOSTED_WEB_LIMITS,
   HostedWebBundle,
   HOSTED_WEB_COVER_FILES,
   type HostedWebCapability,
+  type HostedWebDbRule,
+  HostedWebDbRules,
 } from "@mycellios/contracts";
 import { HOSTED_WEB_RUNTIME_DIR } from "./hosted-web-runtime.js";
 
@@ -93,7 +96,13 @@ export function admitStaticBundle(raw: unknown) {
   const granted = HOSTED_WEB_CAPABILITIES.filter((name) => parsed.capabilities?.includes(name));
   if (granted.length !== (parsed.capabilities?.length ?? 0))
     throw new Error("Duplicate app capability.");
-  const bundle: HostedWebBundle = granted.length ? { capabilities: granted, files } : { files };
+  // Rules belong to `db`; rules without it would be a grant nobody can see in the editor.
+  if (parsed.dbRules && !granted.includes("db"))
+    throw new Error("Declare the db capability to add db rules.");
+  const dbRules = parsed.dbRules?.length ? canonicalHostedWebDbRules(parsed.dbRules) : undefined;
+  const bundle: HostedWebBundle = granted.length
+    ? { capabilities: granted, ...(dbRules ? { dbRules } : {}), files }
+    : { files };
   const digest = createHash("sha256").update(JSON.stringify(bundle)).digest("hex");
   return { bundle, digest, bytes };
 }
@@ -126,6 +135,14 @@ export function bundleCapabilities(bundle: unknown): HostedWebCapability[] {
   return Array.isArray(raw)
     ? HOSTED_WEB_CAPABILITIES.filter((name) => raw.includes(name))
     : [];
+}
+
+/** The frozen bundle's `db` rules; anything malformed grants nothing (every path denied). */
+export function bundleDbRules(bundle: unknown): HostedWebDbRule[] | undefined | null {
+  const raw = (bundle as { dbRules?: unknown } | null)?.dbRules;
+  if (raw === undefined) return undefined;
+  const parsed = HostedWebDbRules.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 /**

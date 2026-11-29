@@ -60,7 +60,7 @@ it("resolves a declared capability to a frozen namespace that calls the existing
 it("resolves null for unknown names, refusals, other windows and a silent host", async () => {
   vi.useFakeTimers();
   const { runtime, sent, reply } = page();
-  expect(await runtime.use("db")).toBeNull();
+  expect(await runtime.use("room")).toBeNull();
   expect(await runtime.use({ name: "storage" })).toBeNull();
   expect(sent).toEqual([]);
 
@@ -123,4 +123,100 @@ it("asks the host again on every user call, so a withdrawn share shows at once",
   expect(sent[3]).toMatchObject({ op: "user.profiles", ids: ["a".repeat(32), "b".repeat(32)] });
   reply({ type: "mycellios.storage", id: sent[3]!.id, ok: true, profiles: [{ id: "a".repeat(32), name: "Ada" }] });
   expect(await names).toEqual([{ id: "a".repeat(32), name: "Ada" }]);
+});
+
+async function useDb() {
+  const page_ = page();
+  const using = page_.runtime.use("db");
+  await page_.settle();
+  page_.reply({ type: HOSTED_WEB_USE_MESSAGE, id: page_.sent[0]!.id, ok: true, available: true });
+  const db = (await using) as {
+    doc: (path: string) => Record<string, (...args: unknown[]) => Promise<unknown>> & { path: string };
+    collection: (path: string) => Record<string, (...args: unknown[]) => Promise<unknown>>;
+    query: (path: string, options?: unknown) => { kind: string; path: string; get: () => Promise<unknown> };
+    subscribe: (target: unknown, handler: (value: unknown) => void, onError?: (error: unknown) => void) => () => void;
+  };
+  return { ...page_, db };
+}
+const last = (sent: Message[]) => sent.at(-1)!;
+
+it("wraps db documents and queries, passing versions and the host's error codes", async () => {
+  const { db, sent, reply, settle } = await useDb();
+  expect(Object.isFrozen(db)).toBe(true);
+  expect(Object.keys(db).sort()).toEqual(["collection", "doc", "query", "subscribe"]);
+  const task = db.doc("tasks/t1");
+  const saving = task.set!({ title: "Milk" }, { ifVersion: 0 });
+  await settle();
+  expect(last(sent)).toEqual({
+    type: "mycellios.storage",
+    id: expect.any(String),
+    op: "db.set",
+    path: "tasks/t1",
+    value: { title: "Milk" },
+    ifVersion: 0,
+  });
+  reply({ type: "mycellios.storage", id: last(sent).id, ok: false, error: "Changed.", code: "conflict" });
+  await expect(saving).rejects.toMatchObject({ message: "Changed.", code: "conflict" });
+
+  const listing = db.collection("tasks").query!({ where: ["done", "==", false], orderBy: ["n", "desc"], limit: 10 });
+  await settle();
+  expect(last(sent)).toMatchObject({
+    op: "db.query",
+    path: "tasks",
+    where: [{ field: "done", op: "==", value: false }],
+    orderBy: [{ field: "n", direction: "desc" }],
+    limit: 10,
+  });
+  reply({ type: "mycellios.storage", id: last(sent).id, ok: true, result: { etag: "e", docs: [{ id: "t1" }] } });
+  expect(await listing).toEqual([{ id: "t1" }]);
+
+  const missing = task.get!();
+  await settle();
+  reply({ type: "mycellios.storage", id: last(sent).id, ok: true, result: { etag: "e", doc: null } });
+  expect(await missing).toBeNull();
+});
+
+it("polls a subscription while visible, skips unchanged answers and stops on unsubscribe", async () => {
+  // Only the timers the runtime uses; the page helper settles with setImmediate.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { g, db, sent, reply } = await useDb();
+  const visibility: Array<() => void> = [];
+  const document = { visibilityState: "visible" };
+  g.document = document;
+  g.addEventListener = (type: string, listener: () => void) => {
+    if (type === "visibilitychange") visibility.push(listener);
+  };
+  g.removeEventListener = () => undefined;
+  const seen: unknown[] = [];
+  const stop = db.subscribe(db.query("tasks", { where: [["done", "==", false]] }), (docs) => seen.push(docs));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(last(sent)).toMatchObject({ op: "db.query", path: "tasks", where: [{ field: "done", op: "==", value: false }] });
+  expect(last(sent).etag).toBeUndefined();
+  reply({ type: "mycellios.storage", id: last(sent).id, ok: true, result: { etag: "a".repeat(32), docs: [{ id: "1" }] } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(seen).toEqual([[{ id: "1" }]]);
+
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(last(sent).etag).toBe("a".repeat(32));
+  reply({ type: "mycellios.storage", id: last(sent).id, ok: true, result: { etag: "a".repeat(32), unchanged: true } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(seen).toHaveLength(1);
+
+  // Hidden pages do not ask the host; becoming visible asks at once.
+  document.visibilityState = "hidden";
+  const before = sent.length;
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(sent).toHaveLength(before);
+  document.visibilityState = "visible";
+  for (const listener of visibility) listener();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toHaveLength(before + 1);
+  reply({ type: "mycellios.storage", id: last(sent).id, ok: true, result: { etag: "b".repeat(32), docs: [] } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(seen).toEqual([[{ id: "1" }], []]);
+
+  stop();
+  const stopped = sent.length;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sent).toHaveLength(stopped);
 });

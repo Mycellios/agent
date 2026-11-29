@@ -16,9 +16,10 @@ const data = { get: vi.fn(), set: vi.fn(), delete: vi.fn(), list: vi.fn() };
 const files = { put: vi.fn(), get: vi.fn(), delete: vi.fn(), list: vi.fn(), status: vi.fn() };
 const viewerFn = vi.fn();
 const profiles = vi.fn();
+const db = { get: vi.fn(), set: vi.fn(), update: vi.fn(), delete: vi.fn(), query: vi.fn() };
 function Frame({ target, consent }: { target: StorageTarget | null; consent?: CapabilityConsent }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  useAppStorageBridge(ref, target, { data, files, viewer: viewerFn, profiles } as never, consent);
+  useAppStorageBridge(ref, target, { data, files, viewer: viewerFn, profiles, db } as never, consent);
   return <iframe ref={ref} title="app" />;
 }
 beforeEach(() => {
@@ -26,7 +27,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  for (const fn of [...Object.values(data), ...Object.values(files), viewerFn, profiles]) fn.mockReset();
+  for (const fn of [...Object.values(data), ...Object.values(files), ...Object.values(db), viewerFn, profiles]) fn.mockReset();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -256,4 +257,48 @@ it("reports user unavailable to public-only visitors and to apps that did not de
     { type: APP_STORAGE_MESSAGE, id: "r1", ok: false, error: "Esta app no tiene ese permiso." },
   ]);
   expect(viewerFn).not.toHaveBeenCalled();
+});
+
+it("forwards db ops for its own iframe with the host target, and reports error codes", async () => {
+  const { frame, replies } = await mount(site({ storage: false, db: true }));
+  db.set.mockResolvedValue({ path: "tasks/t1", version: 1 });
+  await send(frame, message({ op: "db.set", path: "tasks/t1", value: { title: "Milk" }, ifVersion: 0 }));
+  expect(db.set).toHaveBeenCalledWith({ id: "site-a", preview: false, path: "tasks/t1", value: { title: "Milk" }, ifVersion: 0 });
+  expect(replies.at(-1)).toEqual({ type: APP_STORAGE_MESSAGE, id: "r1", ok: true, result: { path: "tasks/t1", version: 1 } });
+
+  db.query.mockResolvedValue({ etag: "e", docs: [] });
+  await send(frame, message({ op: "db.query", path: "tasks", where: [{ field: "done", op: "==", value: false }], id: "r2" }));
+  expect(db.query).toHaveBeenCalledWith({
+    id: "site-a",
+    preview: false,
+    path: "tasks",
+    where: [{ field: "done", op: "==", value: false }],
+    orderBy: [],
+    limit: 50,
+  });
+
+  db.update.mockRejectedValue(Object.assign(new Error("This document changed."), { code: "CONFLICT" }));
+  await send(frame, message({ op: "db.update", path: "tasks/t1", fields: { done: true }, ifVersion: 3, id: "r3" }));
+  expect(replies.at(-1)).toEqual({ type: APP_STORAGE_MESSAGE, id: "r3", ok: false, error: "This document changed.", code: "conflict" });
+
+  // Malformed paths and a target named by the page never reach the server.
+  const before = replies.length;
+  await send(frame, message({ op: "db.get", path: "people/someone/x/y", id: "r4" }));
+  await send(frame, message({ op: "db.get", path: "tasks/t1", id: "r5", siteId: "other" }));
+  await send(window, message({ op: "db.get", path: "tasks/t1", id: "r6" }));
+  expect(db.get).not.toHaveBeenCalled();
+  expect(replies).toHaveLength(before);
+});
+it("refuses db ops and reports db unavailable when the revision did not declare it", async () => {
+  const { frame, replies } = await mount(site());
+  await send(frame, message({ op: "db.get", path: "tasks/t1" }));
+  expect(db.get).not.toHaveBeenCalled();
+  expect(replies.at(-1)).toMatchObject({ ok: false });
+  await send(frame, { type: APP_USE_MESSAGE, id: "u1", name: "db" });
+  expect(replies.at(-1)).toEqual({ type: APP_USE_MESSAGE, id: "u1", ok: true, available: false });
+});
+it("reports db available when the revision declared it", async () => {
+  const { frame, replies } = await mount(site({ db: true }));
+  await send(frame, { type: APP_USE_MESSAGE, id: "u2", name: "db" });
+  expect(replies.at(-1)).toEqual({ type: APP_USE_MESSAGE, id: "u2", ok: true, available: true });
 });

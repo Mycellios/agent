@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { HostedWebDbRules } from "./hosted-web-db.js";
 
 export const HOSTED_WEB_LIMITS = {
   files: 100,
@@ -21,7 +22,8 @@ export const HostedWebSlug = z
 // `user` lets the page ask who is viewing: owner or not, the viewer's role, an opaque per-app
 // id and the display names of people with access. Public-only visitors get `null`.
 // New names go last: the canonical order keeps every existing bundle's digest.
-export const HOSTED_WEB_CAPABILITIES = ["downloads", "storage", "files", "user"] as const;
+// `db` gives documents and collections shared per app and Space, guarded by the bundle's `dbRules`.
+export const HOSTED_WEB_CAPABILITIES = ["downloads", "storage", "files", "user", "db"] as const;
 export const HostedWebCapability = z.enum(HOSTED_WEB_CAPABILITIES);
 export type HostedWebCapability = z.infer<typeof HostedWebCapability>;
 /**
@@ -42,6 +44,12 @@ export const HostedWebBundle = z
       .array(HostedWebCapability)
       .max(HOSTED_WEB_CAPABILITIES.length)
       .optional(),
+    /**
+     * The author's `db` rules (hosted-web-db.ts), frozen with the revision like capabilities.
+     * Only with `db` declared; absent means the defaults. Kept before `files` in the canonical
+     * bundle and omitted when absent, so existing bundles keep their digest.
+     */
+    dbRules: HostedWebDbRules.optional(),
     files: z
       .array(
         z

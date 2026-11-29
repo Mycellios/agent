@@ -24,6 +24,7 @@ const DENIED: Record<HostedWebCapability, string> = {
   storage: "Esta app no tiene permiso para guardar datos.",
   files: "Esta app no tiene permiso para guardar archivos.",
   user: "Esta app no tiene permiso para saber quién la usa.",
+  db: "Esta app no tiene permiso para guardar datos compartidos.",
 };
 
 /**
@@ -66,18 +67,20 @@ export async function requireAppCapability(
           where: { id: target.id },
           select: { draftBundle: true },
         });
-        return row ? bundleCapabilities(row.draftBundle) : null;
+        return row ? (row.draftBundle as unknown) : null;
       }
       const [row] = await db.$queryRaw<Array<{ bundle: unknown }>>`
         SELECT r.bundle FROM hosted_webs w
         JOIN hosted_web_revisions r ON r.id=COALESCE(w."publishedRevisionId",w."sharedRevisionId") AND r."siteId"=w.id
         WHERE w.id=${target.id} LIMIT 1`;
-      return row ? bundleCapabilities(row.bundle) : null;
+      return row ? row.bundle : null;
     },
   );
   if (!granted) throw new ORPCError("NOT_FOUND");
-  if (!granted.includes(capability)) throw new ORPCError("FORBIDDEN", { message: DENIED[capability] });
-  return allowed;
+  if (!bundleCapabilities(granted).includes(capability))
+    throw new ORPCError("FORBIDDEN", { message: DENIED[capability] });
+  // The frozen bundle, for grants that carry settings (`db` rules).
+  return { ...allowed, bundle: granted };
 }
 /** Stored as `{ v }` so arrays, null and primitives seal as one encrypted value. */
 type Stored = { v: unknown };

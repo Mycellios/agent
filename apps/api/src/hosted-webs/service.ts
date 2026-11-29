@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import {
   type Actor,
+  canonicalHostedWebDbRules,
   HOSTED_WEB_LIMITS,
   HostedWebBundle,
   type HostedWebDraft,
@@ -55,6 +56,9 @@ const liveColumns = (visibility: string, revisionId: string | null) =>
     : { publishedRevisionId: null, sharedRevisionId: revisionId };
 const sameCapabilities = (a: readonly string[] | undefined, b: readonly string[] | undefined) =>
   [...new Set(a ?? [])].sort().join(",") === [...new Set(b ?? [])].sort().join(",");
+/** The db rules are part of the grant: compared in canonical form (admission already sorted them). */
+const sameDbRules = (a: HostedWebBundle["dbRules"], b: HostedWebBundle["dbRules"]) =>
+  JSON.stringify(canonicalHostedWebDbRules(a ?? [])) === JSON.stringify(canonicalHostedWebDbRules(b ?? []));
 const TEAM_ROOT_LIMIT = 50;
 const TEAM_RUN_LIMIT = 100;
 export function hostedWebService(
@@ -431,12 +435,11 @@ export function hostedWebService(
                 throw new ORPCError("FORBIDDEN", {
                   message: "Only the owner can change the app address.",
                 });
+              const before = HostedWebBundle.parse(previous.draftBundle);
               if (
                 role !== "owner" &&
-                !sameCapabilities(
-                  bundle.capabilities,
-                  HostedWebBundle.parse(previous.draftBundle).capabilities,
-                )
+                (!sameCapabilities(bundle.capabilities, before.capabilities) ||
+                  !sameDbRules(bundle.dbRules, before.dbRules))
               )
                 throw new ORPCError("FORBIDDEN", {
                   message: "Only the owner can change the app permissions.",

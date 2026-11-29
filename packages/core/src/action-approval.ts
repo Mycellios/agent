@@ -86,6 +86,7 @@ const EXPLICIT_APPROVAL_BUILTIN_TOOLS = new Set([
 const UNATTENDED_SAFE_BUILTIN_TOOLS = new Set([
   "workflow_answer",
   "app_read",
+  "app_db_read",
   "command_status",
   "work_status",
   "delegate_task",

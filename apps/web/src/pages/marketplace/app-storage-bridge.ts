@@ -8,6 +8,11 @@ import {
   HostedWebDataKey,
   HOSTED_WEB_PROFILE_LIMIT,
   HostedWebPersonId,
+  HostedWebDbDeleteInput,
+  HostedWebDbGetInput,
+  HostedWebDbQueryInput,
+  HostedWebDbSetInput,
+  HostedWebDbUpdateInput,
 } from "@mycellios/contracts";
 import { type RefObject, useEffect, useRef } from "react";
 import * as z from "zod";
@@ -26,6 +31,10 @@ import type { createSpaceRpc } from "../../lib/rpc";
  * - `mycellios.storage` `user` ops: user.get (replies `viewer`: isOwner, role and an opaque
  *   per-app id, or null), user.profiles (`ids`; replies display names of people with access).
  *   `user` is available only to viewers the app knows: never to public-only visitors.
+ * - `mycellios.storage` `db` ops (hosted-web-db.ts): db.get (`path`, `etag`), db.set (`path`,
+ *   `value`, `ifVersion`), db.update (`path`, `fields`, `ifVersion`), db.delete (`path`, `ifVersion`)
+ *   and db.query (`path`, `where`, `orderBy`, `limit`, `etag`). Errors carry `code` (`conflict`,
+ *   `forbidden`, `not_found`, `invalid`). The server rechecks the viewer's role and the rules.
  * Raw storage/file messages keep working for existing apps without the runtime, unless the
  * viewer refused that capability during this page load.
  */
@@ -68,6 +77,15 @@ const Request = z.discriminatedUnion("op", [
       ids: z.array(HostedWebPersonId).max(HOSTED_WEB_PROFILE_LIMIT),
     })
     .strict(),
+  z.object({ ...base, op: z.literal("db.get"), ...HostedWebDbGetInput.omit({ id: true, preview: true }).shape }).strict(),
+  z.object({ ...base, op: z.literal("db.set"), ...HostedWebDbSetInput.omit({ id: true, preview: true }).shape }).strict(),
+  z
+    .object({ ...base, op: z.literal("db.update"), ...HostedWebDbUpdateInput.omit({ id: true, preview: true }).shape })
+    .strict(),
+  z
+    .object({ ...base, op: z.literal("db.delete"), ...HostedWebDbDeleteInput.omit({ id: true, preview: true }).shape })
+    .strict(),
+  z.object({ ...base, op: z.literal("db.query"), ...HostedWebDbQueryInput.omit({ id: true, preview: true }).shape }).strict(),
 ]);
 type Request = z.infer<typeof Request>;
 const UseRequest = z
@@ -79,7 +97,7 @@ const MAX_PENDING_FILES = 2;
 
 type WebsClient = Pick<
   ReturnType<typeof createSpaceRpc>["webs"],
-  "data" | "files" | "viewer" | "profiles"
+  "data" | "files" | "viewer" | "profiles" | "db"
 >;
 export type StorageTarget = {
   id: string;
@@ -90,6 +108,8 @@ export type StorageTarget = {
   downloads?: boolean;
   /** Declared `user`: who is viewing, answered by the server for this viewer and app. */
   user?: boolean;
+  /** Declared `db`: shared documents, checked by the server against the role and the rules. */
+  db?: boolean;
 };
 export type ConsentCapability = (typeof HOSTED_WEB_CONSENT_CAPABILITIES)[number];
 /**
@@ -102,6 +122,18 @@ export type CapabilityConsent = {
 };
 const needsConsent = (name: HostedWebCapability): name is ConsentCapability =>
   (HOSTED_WEB_CONSENT_CAPABILITIES as readonly string[]).includes(name);
+
+const ERROR_CODES: Record<string, string> = {
+  CONFLICT: "conflict",
+  FORBIDDEN: "forbidden",
+  NOT_FOUND: "not_found",
+  BAD_REQUEST: "invalid",
+};
+/** A stable code for the page (`conflict` after a stale ifVersion), from the RPC error. */
+function errorCode(error: unknown): { code?: string } {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && ERROR_CODES[code] ? { code: ERROR_CODES[code] } : {};
+}
 
 function toBase64(bytes: Uint8Array) {
   let binary = "";
@@ -127,6 +159,7 @@ export function useAppStorageBridge(
   const files = target?.files ?? false;
   const downloads = target?.downloads ?? false;
   const user = target?.user ?? false;
+  const dbGranted = target?.db ?? false;
   // RPC proxies and consent callbacks may be recreated per render; keep one listener per target.
   const latest = useRef(client);
   latest.current = client;
@@ -135,7 +168,7 @@ export function useAppStorageBridge(
   const asksConsent = consent !== undefined;
   useEffect(() => {
     if (!siteId || preview === undefined) return;
-    const declared: Record<HostedWebCapability, boolean> = { storage, files, downloads, user };
+    const declared: Record<HostedWebCapability, boolean> = { storage, files, downloads, user, db: dbGranted };
     let pending = 0;
     let pendingFiles = 0;
     let alive = true;
@@ -235,6 +268,26 @@ export function useAppStorageBridge(
           return [{ viewer: await latest.current.viewer(where) }, []];
         case "user.profiles":
           return [await latest.current.profiles({ ...where, ids: request.ids }), []];
+        case "db.get":
+        case "db.set":
+        case "db.update":
+        case "db.delete":
+        case "db.query": {
+          const { type: _type, id: _id, op, ...body } = request;
+          const db = latest.current.db;
+          const input = { ...where, ...body } as never;
+          const result =
+            op === "db.get"
+              ? await db.get(input)
+              : op === "db.set"
+                ? await db.set(input)
+                : op === "db.update"
+                  ? await db.update(input)
+                  : op === "db.delete"
+                    ? await db.delete(input)
+                    : await db.query(input);
+          return [{ result }, []];
+        }
       }
     }
     function onUse(source: Window, request: z.infer<typeof UseRequest>) {
@@ -255,7 +308,7 @@ export function useAppStorageBridge(
       if (!source || event.source !== source) return;
       const use = UseRequest.safeParse(event.data);
       if (use.success) return onUse(source, use.data);
-      if (!storage && !files && !user) return;
+      if (!storage && !files && !user && !dbGranted) return;
       const parsed = Request.safeParse(event.data);
       if (!parsed.success) return;
       const request = parsed.data;
@@ -267,9 +320,10 @@ export function useAppStorageBridge(
       };
       const isFile = request.op.startsWith("file.");
       const isUser = request.op.startsWith("user.");
-      if (isUser ? !user : isFile ? !files : !storage)
+      const isDb = request.op.startsWith("db.");
+      if (isDb ? !dbGranted : isUser ? !user : isFile ? !files : !storage)
         return reply({ ok: false, error: "Esta app no tiene ese permiso." });
-      if (!isUser && load.refused.has(isFile ? "files" : "storage"))
+      if (!isUser && !isDb && load.refused.has(isFile ? "files" : "storage"))
         return reply({ ok: false, error: "Has rechazado este permiso para esta app." });
       if (pending >= MAX_PENDING || (isFile && pendingFiles >= MAX_PENDING_FILES))
         return reply({ ok: false, error: "Demasiadas peticiones a la vez." });
@@ -281,6 +335,7 @@ export function useAppStorageBridge(
           reply({
             ok: false,
             error: error instanceof Error ? error.message : "No se pudo guardar.",
+            ...errorCode(error),
           }),
         )
         .finally(() => {
@@ -294,5 +349,5 @@ export function useAppStorageBridge(
       element?.removeEventListener("load", onLoad);
       window.removeEventListener("message", onMessage);
     };
-  }, [frame, siteId, preview, storage, files, downloads, user, asksConsent]);
+  }, [frame, siteId, preview, storage, files, downloads, user, dbGranted, asksConsent]);
 }

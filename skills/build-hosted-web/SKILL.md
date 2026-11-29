@@ -1,6 +1,6 @@
 ---
 name: Build hosted web
-description: Build working multi-screen hosted web apps (app_read/app_write).
+description: Build working multi-screen hosted web apps with shared data.
 ---
 
 # Build a hosted web app
@@ -76,12 +76,51 @@ reject with an `Error` when they fail; show its message next to a retry action.
   page generated (CSV, JSON, text, an image).
 - `files`: larger per-viewer files, `put(name, blobOrBuffer, mimeType)`,
   `get(name)` returning a `Blob`, `delete(name)`, `list()`. Usually unavailable.
+- `user`: who is viewing. `isOwner()`, `role()` (`view`, `interact`, `edit` or
+  `owner`), `id()` (opaque, stable for this app and person, never an account id)
+  and `profiles(ids)` returning `[{ id, name }]` for people who have access. It is
+  `null` for public visitors, so never require it.
+- `db`: documents shared by everyone who can open the app. Paths alternate
+  collection and document: `tasks` is a collection, `tasks/t1` a document,
+  `boards/b1/cards` a collection inside a document. Documents are JSON objects up
+  to 1 MiB; an app keeps at most 10,000 documents and 50 MiB.
+  - `db.doc(path)`: `get()` returns `{ id, path, value, version, updatedAt,
+    author }` or `null`; `set(value, { ifVersion })` replaces it; `update(fields,
+    { ifVersion })` merges top-level fields; `delete({ ifVersion })`.
+  - `db.collection(path)`: `doc(id)`, `add(value)` (new random id),
+    `query({ where, orderBy, limit })` and `get()`. `where` is a list of
+    `[field, op, value]` with `==`, `!=`, `<`, `<=`, `>`, `>=` on top-level fields
+    (strings, numbers, booleans, null); `orderBy` is `"field"` or
+    `["field", "desc"]`; `limit` is at most 200. Filtered or sorted queries read
+    up to 2,000 documents of one collection; keep big lists unfiltered or split
+    them.
+  - `db.subscribe(db.doc(path) | db.collection(path) | db.query(path, options),
+    handler, onError)` calls `handler` with the current result and again whenever
+    it changes (the host checks every few seconds while the page is visible) and
+    returns a function that stops it. Use it to show other people's changes.
+  - `author` is the writer's `user` id (`null` for public visitors); show names
+    with `user.profiles([...ids])`.
+  - Concurrency: pass the `version` you read as `ifVersion` (0 means "only if it
+    does not exist"). A stale write rejects with `error.code === "conflict"`:
+    read again, merge and retry, or tell the person someone else changed it.
+  - `people/{self}/...` is private to each viewer (`{self}` is written
+    literally; the host resolves it). Use it for per-person settings and drafts.
+  - Rules: by default everyone who can open the app reads and people with
+    `interact` or more write. Different access needs rules, which only the owner
+    sets: tell them which paths need which minimum role for read and write, and
+    whether only a document's author may change it (`self`). A denied call
+    rejects with `error.code === "forbidden"`: hide or disable that action for
+    the viewer's `role()` instead of showing a broken control.
+  - Public visitors only read paths everyone may read and never write; offer
+    them a read-only view.
 
 You cannot turn capabilities on. The owner switches them in the app editor under
 "Permisos del navegador"; tell them which ones the app needs and why. Other
-names may appear in later releases (people and roles, shared data, connectors,
-models); until a capability is listed above, assume `use()` returns `null` and do
-not build features that depend on it.
+names may appear in later releases (connectors, models); until a capability is
+listed above, assume `use()` returns `null` and do not build features that depend
+on it. With `db`, the owner's Mico can also change the data directly with
+`app_db_read` / `app_db_write` (for "add this to my dashboard" requests) instead of
+editing the page.
 
 ## 4. Real interactions
 

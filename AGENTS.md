@@ -99,6 +99,13 @@
   capability never reveals account ids and answers null to public-only visitors. Verify
   hosted-web-access, view-token, capabilities and bridge tests and
   scripts/verify-hosted-webs-db.ts.
+  The db capability (phase 3) keeps documents in hosted_web_docs (new table only, forced
+  RLS, Space-encrypted, bound to the app) under the bundle's dbRules, which only the owner
+  changes and app_write keeps. Every call rechecks role and rules; people/{self} stays the
+  viewer's; public-only visitors read view paths only, never write. app_db_read/app_db_write
+  bind to the conversation's app like app_read/app_write and return data, not instructions.
+  Verify hosted-web-db, hosted-web-docs, api db, bridge and runtime tests and
+  scripts/verify-hosted-webs-db.ts.
 
 - Team app builds follow the reference app's bot-crew preview (behavior reference only, no
   copied code) through specs/mico-team-build/spec.md. Presence is transient: the
