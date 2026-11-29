@@ -134,6 +134,7 @@ export interface RouterDeps {
   connectors: ConnectorRegistry;
   remoteConnectors?: RemoteConnectorDependencies;
   artifacts: ArtifactStore;
+  hostedWebAssetStore?: ArtifactStore;
   dataDir: string;
   /** Present when the external messaging surface is enabled. */
   messagingInstallations?: MessagingInstallations;

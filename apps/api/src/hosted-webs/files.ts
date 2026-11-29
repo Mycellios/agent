@@ -1,3 +1,4 @@
+import { HOSTED_WEB_ASSET_OBJECT_PREFIX } from "./asset-store.js";
 import { createHash, randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import type { ArtifactStore } from "@mycellios/adapter-kit";
@@ -52,9 +53,16 @@ export async function sweepHostedWebFiles(
   db: PrismaClient,
   artifacts: Pick<ArtifactStore, "remove">,
   limit = 50,
+  dedicatedAssets = false,
 ) {
   const rows = await runAsSystem("hosted web files: read pending object removals", () =>
-    db.hostedWebFileTombstone.findMany({ orderBy: { createdAt: "asc" }, take: limit }),
+    db.hostedWebFileTombstone.findMany({
+      where: dedicatedAssets
+        ? { storageKey: { startsWith: HOSTED_WEB_ASSET_OBJECT_PREFIX } }
+        : { NOT: { storageKey: { startsWith: HOSTED_WEB_ASSET_OBJECT_PREFIX } } },
+      orderBy: { createdAt: "asc" },
+      take: limit,
+    }),
   );
   let removed = 0;
   for (const row of rows) {

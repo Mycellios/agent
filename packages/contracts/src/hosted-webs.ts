@@ -38,6 +38,7 @@ export const HOSTED_WEB_CAPABILITIES = [
   "model",
   "self",
   "room",
+  "assets",
 ] as const;
 export const HostedWebCapability = z.enum(HOSTED_WEB_CAPABILITIES);
 export type HostedWebCapability = z.infer<typeof HostedWebCapability>;

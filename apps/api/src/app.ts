@@ -1,3 +1,5 @@
+import { createHostedWebAssetStore } from "./hosted-webs/asset-store.js";
+import { hostedWebAssetObjects } from "./hosted-webs/asset-objects.js";
 import { eventDemoAgentKey } from "../../../../core/event-demo-agent-ticket.js";
 import { EventDemoAgent, DEMO_AGENT_HEADER } from "./event-demo-agent.js";
 import { hostedWebHttp } from "./hosted-webs/http.js";
@@ -424,6 +426,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const oauthLogins = new PiOAuthLogins(undefined, { prisma, secrets });
   const home = createAgentHomeStore(env.dataDir, prisma);
   const artifacts = createArtifactStore(env.dataDir, prisma);
+  const hostedWebAssetStore = createHostedWebAssetStore(env.dataDir, prisma, process.env);
   const memory = new MarkdownMemoryStore(prisma);
   const mcp = new McpConnector(
     prisma,
@@ -774,6 +777,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     modelConnectionFetch,
     // The scripted runtime never calls a provider, so neither does its connect.
     modelConnectionCheck: env.agentRuntime === "pi" ? verifyModelServesAgents : undefined,
+    hostedWebAssetStore,
     artifacts,
     dataDir: env.dataDir,
     billing,
@@ -835,7 +839,12 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const app = new Hono();
   app.use("*", requestLogging(logger));
   app.use("*", clientIpMiddleware(clientIp, env.clientIpHeader));
-  app.route("/", hostedWebHttp(prisma, env.screenProxySecret, requestClientIp));
+  app.route("/", hostedWebHttp(
+    prisma,
+    env.screenProxySecret,
+    requestClientIp,
+    hostedWebAssetObjects(hostedWebAssetStore ?? artifacts, { fileBytes: env.maxUploadSizeBytes }, process.env),
+  ));
   // Owner-shared artifacts: sessionless, sandboxed, before CORS and auth like published webs.
   app.route("/", artifactShareHttp(prisma, artifacts));
   app.use(

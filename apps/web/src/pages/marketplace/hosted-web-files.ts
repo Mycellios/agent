@@ -24,6 +24,7 @@ export const CAPABILITY_LABELS = {
   model: "Preguntar al modelo de Mycellios (lo paga quien la usa, con límite diario)",
   self: "Guardar una nueva versión de la propia página (solo quien puede interactuar)",
   room: "Presencia y mensajes entre las personas que tienen la app abierta",
+  assets: "Imágenes compartidas de la versión publicada",
 } as const;
 /** One line per server: `mcp:<slug>` or `composio:<toolkit>`, then its tool names. */
 export function connectorAllowlistText(

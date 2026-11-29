@@ -45,6 +45,7 @@ model HostedWeb {
   docs HostedWebDoc[]
   snapshots HostedWebSnapshot[]
   files HostedWebFile[]
+  assets HostedWebAsset[]
   roomMessages HostedWebRoomMessage[] @relation("WebRoomMessages")
   roomPresence HostedWebRoomPresence[] @relation("WebRoomPresence")
   @@index([spaceId, userId])
@@ -98,6 +99,7 @@ model HostedWebRevision {
   space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   publishedBy HostedWeb[] @relation("PublishedWeb")
   sharedBy HostedWeb[] @relation("SharedWeb")
+  assets HostedWebAsset[]
   @@unique([siteId, number])
   @@unique([siteId, id])
   @@map("hosted_web_revisions")
@@ -200,6 +202,23 @@ model HostedWebFile {
   @@unique([siteId, userId, spaceId, preview, name])
   @@index([spaceId, userId])
   @@map("hosted_web_files")
+}
+
+/// Sealed app media belonging to a single retained revision.
+model HostedWebAsset {
+  id String @id
+  siteId String
+  revisionId String
+  spaceId String
+  userId String
+  storageKey String @unique
+  bytes Int
+  sha256 String
+  createdAt DateTime @default(now())
+  site HostedWeb @relation(fields: [siteId, userId, spaceId], references: [id, userId, spaceId], onDelete: Cascade, onUpdate: NoAction)
+  revision HostedWebRevision @relation(fields: [siteId, revisionId], references: [siteId, id], onDelete: Cascade, onUpdate: NoAction)
+  @@index([siteId, revisionId])
+  @@map("hosted_web_assets")
 }
 
 /// One short-lived message in an app's room (phase 7); pruned after an hour.

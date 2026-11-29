@@ -270,6 +270,10 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
           return text;
         },
       }),
+    assets: () => Object.freeze({
+      put: async (data) => (await call({ op: "assets.put", data }, 60000)).result,
+      open: async (assetId) => (await call({ op: "assets.open", assetId: String(assetId) })).result,
+    }),
     // Presence and short text among the people viewing the app; posting needs interact.
     room: () => {
       let after;

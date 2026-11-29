@@ -1,3 +1,6 @@
+import sharp from "sharp";
+import { hostedWebAssetObjects } from "../apps/api/src/hosted-webs/asset-objects.js";
+import { hostedWebAssetService } from "../apps/api/src/hosted-webs/assets.js";
 import { executeHostedAppTool } from "../packages/adapters/src/hosted-app-tools.js";
 import { executeHostedAppDbTool } from "../packages/adapters/src/hosted-app-db-tools.js";
 import assert from "node:assert/strict";
@@ -28,6 +31,7 @@ import {
   hostedWebFilesService,
   sweepHostedWebFiles,
 } from "../apps/api/src/hosted-webs/files.js";
+import { hostedWebRoomService } from "../apps/api/src/hosted-webs/room.js";
 import { hostedWebService } from "../apps/api/src/hosted-webs/service.js";
 import { hostedWebPersonKey } from "../apps/api/src/hosted-webs/view-token.js";
 
@@ -253,6 +257,18 @@ try {
         `SELECT relforcerowsecurity FROM pg_class WHERE relname='hosted_web_docs'`,
       );
       assert.equal(docsForced[0]?.relforcerowsecurity, true);
+      await sql.query("DROP TABLE hosted_web_room_messages, hosted_web_room_presence");
+      await sql.query(
+        await readFile("packages/db/prisma/migrations/20261129120000_hosted_web_room/migration.sql", "utf8"),
+      );
+      await sql.query(
+        "GRANT SELECT,INSERT,UPDATE,DELETE ON hosted_web_room_messages, hosted_web_room_presence TO hosted_web_test",
+      );
+      await sql.query("DROP TABLE hosted_web_assets");
+      await sql.query(
+        await readFile("packages/db/prisma/migrations/20261129160000_hosted_web_assets/migration.sql", "utf8"),
+      );
+      await sql.query("GRANT SELECT,INSERT,UPDATE,DELETE ON hosted_web_assets TO hosted_web_test");
       await sql.query(`DELETE FROM hosted_webs WHERE id = ANY($1)`, [[legacy.published, legacy.draft]]);
     } finally {
       await sql.end();
@@ -850,6 +866,36 @@ try {
     "team members come from real run states and only the owner reads them; presence is published only after authorized reads/writes, with the changed selector; the preview locator never reaches published documents",
     "delegated Micos of the bound request share its draft; different files from one version are both kept, stale file hashes and versions are rejected; unrelated, foreign, cross-Space, paused, stopping, cancelled, archived and revoked access denied",
   );
+
+  // Two persisted accounts share a private room through the published revision.
+  const roomId = randomUUID();
+  const roomDraft = await service.save(owner, {
+    id: roomId, version: 0, slug: "room-qualification", title: "Room qualification",
+    summary: "", bundle: {
+      capabilities: ["room", "assets"],
+      files: [{ path: "index.html", base64: Buffer.from("<title>Room</title>").toString("base64") }],
+    },
+  });
+  await service.setSharing(owner, {
+    id: roomId, visibility: "people", spaceRole: "view",
+    members: [{ userId: foreign.userId, role: "view" }],
+  });
+  await service.publish(owner, roomId, roomDraft.version);
+  const room = hostedWebRoomService(prisma, { available: true });
+  const ownerSession = randomBytes(16).toString("hex");
+  const readerSession = randomBytes(16).toString("hex");
+  await room.post(owner, { id: roomId, session: ownerSession, text: "Room qualification" });
+  const observed = await room.poll(foreign, { id: roomId, session: readerSession });
+  assert.equal(observed.present, 2);
+  assert.equal(observed.messages[0]?.text, "Room qualification");
+  await assert.rejects(
+    room.post(foreign, { id: roomId, session: readerSession, text: "Denied" }),
+    { code: "FORBIDDEN" },
+  );
+  await service.unpublish(owner, roomId);
+  await assert.rejects(room.poll(foreign, { id: roomId, session: readerSession }));
+  checks.push("two persisted accounts share room presence and messages; view cannot post");
+
   // Private sharing and roles (specs/hosted-web-platform/spec.md, phase 2).
   {
     const editor = { userId: randomUUID(), spaceId: firstSpace } as Actor;
@@ -1542,6 +1588,34 @@ try {
   checks.push(
     "app files are off by default and never use local disk; new grants need the operator switch; scoped per user/Space, size/quota/count bounded, refused uploads store nothing, replaced/deleted/cascaded objects are removed from storage",
   );
+  await service.publish(owner, roomId, roomDraft.version);
+  const mediaRevision = await system.hostedWebRevision.findFirstOrThrow({
+    where: { siteId: roomId },
+  });
+  const mediaEnv = { MYCELLIOS_HOSTED_WEB_ASSETS_ENABLED: "true" };
+  const media = hostedWebAssetService(prisma, objectStore, tight, mediaEnv, viewSecret);
+  const png = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: "green" },
+  }).png().toBuffer();
+  const upload = { id: roomId, revision: mediaRevision.number, contentBase64: png.toString("base64") };
+  await assert.rejects(media.put(foreign, upload), { code: "FORBIDDEN" });
+  assert.equal(objects.size, 0);
+  const asset = await media.put(owner, upload);
+  const assetHttp = hostedWebHttp(prisma, viewSecret, () => undefined,
+    hostedWebAssetObjects(objectStore, tight, mediaEnv));
+  const readerAddress = await media.open(foreign, { id: roomId, assetId: asset.id });
+  const assetResponse = await assetHttp.request(readerAddress.path);
+  assert.equal(assetResponse.status, 200);
+  assert.equal(assetResponse.headers.get("content-type"), "image/webp");
+  assert.equal((await sharp(Buffer.from(await assetResponse.arrayBuffer())).metadata()).width, 2);
+  assert.equal(await runAsTenant(foreign, () => prisma.hostedWebAsset.count()), 0);
+  await service.unpublish(owner, roomId);
+  assert.equal((await assetHttp.request(asset.path)).status, 404);
+  await system.hostedWeb.delete({ where: { id: roomId } });
+  assert.equal(await sweepHostedWebFiles(prisma, objectStore), 1);
+  assert.equal(objects.size, 0);
+  checks.push("an editor uploads an image to object storage; a signed revision serves it and withdrawal revokes it");
+
   assert.equal((await listHostedWebs(prisma, null, "discover")).length, 0);
   await service.publish(owner, id, edited.version);
   await system.user.delete({ where: { id: owner.userId } });

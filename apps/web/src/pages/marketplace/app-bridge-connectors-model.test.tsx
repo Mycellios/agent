@@ -16,9 +16,10 @@ const connectors = { status: vi.fn(), describe: vi.fn(), call: vi.fn() };
 const model = { status: vi.fn(), ask: vi.fn() };
 const self = { save: vi.fn() };
 const room = { poll: vi.fn(), post: vi.fn() };
+const assets = { status: vi.fn(), open: vi.fn(), put: vi.fn() };
 function Frame({ target, consent }: { target: StorageTarget; consent?: CapabilityConsent }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  useAppStorageBridge(ref, target, { connectors, model, self, room } as never, consent);
+  useAppStorageBridge(ref, target, { connectors, model, self, room, assets } as never, consent);
   return <iframe ref={ref} title="app" />;
 }
 beforeEach(() => {
@@ -26,7 +27,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  for (const fn of [...Object.values(connectors), ...Object.values(model), ...Object.values(self), ...Object.values(room)]) fn.mockReset();
+  for (const fn of [...Object.values(connectors), ...Object.values(model), ...Object.values(self), ...Object.values(room), ...Object.values(assets)]) fn.mockReset();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -204,4 +205,20 @@ it("polls and posts in the room with a host-chosen session", async () => {
   const [posted] = room.post.mock.calls[0] as [{ id: string; session: string; text: string }];
   expect(posted).toMatchObject({ id: "site-a", text: "hi" });
   expect(posted.session).toBe(polled.session);
+});
+it("scopes media to the host revision and only accepts messages from its iframe", async () => {
+  const assetId = "00000000-0000-4000-8000-000000000001";
+  const path = "/api/web-view/opaque/_mycellios/assets/" + assetId + ".webp";
+  assets.put.mockResolvedValue({ id: assetId, path, expiresAt: "2026-11-29T13:00:00Z" });
+  assets.open.mockResolvedValue({ id: assetId, path, expiresAt: "2026-11-29T13:00:00Z" });
+  const { frame, replies } = await mount(site({ assets: true, revision: 7 }));
+  const request = { type: APP_STORAGE_MESSAGE, id: "upload", op: "assets.put",
+    data: new Uint8Array([1, 2, 3]).buffer };
+  await send(null, request);
+  expect(assets.put).not.toHaveBeenCalled();
+  await send(frame, request);
+  expect(assets.put).toHaveBeenCalledWith({ id: "site-a", revision: 7, contentBase64: "AQID" });
+  expect(replies.at(-1)).toMatchObject({ ok: true, result: { id: assetId, url: expect.stringContaining(path) } });
+  await send(frame, { type: APP_STORAGE_MESSAGE, id: "open", op: "assets.open", assetId });
+  expect(assets.open).toHaveBeenCalledWith({ id: "site-a", assetId });
 });

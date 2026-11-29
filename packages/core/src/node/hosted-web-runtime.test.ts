@@ -60,7 +60,7 @@ it("resolves a declared capability to a frozen namespace that calls the existing
 it("resolves null for unknown names, refusals, other windows and a silent host", async () => {
   vi.useFakeTimers();
   const { runtime, sent, reply } = page();
-  expect(await runtime.use("assets")).toBeNull();
+  expect(await runtime.use("unknown-capability")).toBeNull();
   expect(await runtime.use({ name: "storage" })).toBeNull();
   expect(sent).toEqual([]);
 

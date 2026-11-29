@@ -133,6 +133,9 @@
   `interact` posts, public visitors read without posting, presence expires after 15 s
   and messages after an hour. Verify hosted-web-self, hosted-web-room, bridge,
   runtime and contracts tests.
+  Hosted web media uses the gated assets RPC and signed viewer route. Keep
+  uploads editor-only, reads bound to the current revision, existing object
+  storage quotas and deletion tombstones. Qualify via verify-hosted-webs-db.ts.
 
 - Team app builds follow the reference app's bot-crew preview (behavior reference only, no
   copied code) through specs/mico-team-build/spec.md. Presence is transient: the

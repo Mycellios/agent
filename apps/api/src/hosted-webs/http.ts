@@ -1,3 +1,4 @@
+import type { hostedWebAssetObjects } from "./asset-objects.js";
 import { createHmac } from "node:crypto";
 import { HostedWebSlug } from "@mycellios/contracts";
 import { hostedWebRoleAtLeast } from "@mycellios/contracts";
@@ -51,6 +52,7 @@ export function hostedWebHttp(
   db: PrismaClient,
   secret: string,
   clientIp: (c: Context) => string | undefined,
+  assets?: ReturnType<typeof hostedWebAssetObjects>,
 ) {
   const app = new Hono();
   app.onError(() =>
@@ -215,6 +217,26 @@ export function hostedWebHttp(
     );
     if (!revision) return staticResponse("Not found", "text/plain", 404);
     const requested = c.req.path.split(`/web-view/${token}/`)[1] ?? "";
+    const assetId = /^_mycellios\/assets\/([0-9a-f-]{36})\.webp$/.exec(requested)?.[1];
+    if (assetId) {
+      if (!assets?.available || resolved.site.liveRevisionId !== claim.revisionId)
+        return staticResponse("Not found", "text/plain", 404);
+      const object = await runAsSystem("hosted web media: read one admitted revision object", () =>
+        db.hostedWebAsset.findFirst({
+          where: { id: assetId, revisionId: claim.revisionId, siteId: claim.siteId },
+        }),
+      );
+      if (!object) return staticResponse("Not found", "text/plain", 404);
+      const media = await assets.read(object, {
+        operationId: assetId,
+        traceId: assetId,
+        userId: object.userId,
+        spaceId: object.spaceId,
+        signal: c.req.raw.signal,
+      });
+      if (!media) return staticResponse("Not found", "text/plain", 404);
+      return staticResponse(c.req.method === "HEAD" ? null : Buffer.from(media.bytes), media.mimeType);
+    }
     if (isRuntime(requested)) return runtimeResponse(c.req.method);
     const path = !requested || requested.endsWith("/") ? `${requested}index.html` : requested;
     if (!staticFilePath(path)) return staticResponse("Not found", "text/plain", 404);
