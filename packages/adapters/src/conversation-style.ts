@@ -51,7 +51,10 @@ const STYLE_PLAN = {
   classic: "For work with three or more steps, keep your plan or to-do tool up to date and tick off each step as it finishes, instead of writing the plan out.",
 } as const;
 
-function currentStyle(style: "natural" | "classic"): string {
+const PREVIOUS_QUESTION_GUIDANCE = "Use ask_user forms for missing decisions; group up to three questions. Skip is no consent.";
+const QUESTION_GUIDANCE = "Use context, make reversible choices and try another route after a recoverable failure. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.";
+
+function currentStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
   return [
     "Mycellios conversation style:",
     "User/Mico language, length and format take priority, including requests for detail, tutorials, code or complete reports.",
@@ -61,13 +64,15 @@ function currentStyle(style: "natural" | "classic"): string {
     "Call something done only once you have checked it; otherwise state its real state (drafted, waiting or blocked) and why. Do not mention routine memory saves.",
     "Write everything the user reads, including short lines after tool output or teammate messages, in the language the user writes in.",
     "Lead with the outcome and flag relayed facts you could not verify. Keep routine coordination between agents to yourself. Mention a blocker only when the user has to act on it. Never claim a teammate answered or a service was checked without a tool result showing it.",
-    "Use ask_user forms for missing decisions; group up to three questions. Skip is no consent.",
+    questions,
     "Keep failures, required approvals, costs and unfinished work clear; keep reasoning private.",
   ].join("\n");
 }
 
 export const CONVERSATION_STYLE = currentStyle("natural");
 export const CLASSIC_CONVERSATION_STYLE = currentStyle("classic");
+const PREVIOUS_NATURAL_QUESTIONS_STYLE = currentStyle("natural", PREVIOUS_QUESTION_GUIDANCE);
+const PREVIOUS_CLASSIC_QUESTIONS_STYLE = currentStyle("classic", PREVIOUS_QUESTION_GUIDANCE);
 
 /**
  * The natural style's first-line rule, repeated in front of each user turn: deep in a long thread
@@ -92,8 +97,10 @@ export function conversationStyle(style: "natural" | "classic" = "natural"): str
  * Put the selected policy last so long task/tool instructions cannot bury it. */
 const KNOWN_STYLES = [LEGACY_CONVERSATION_STYLE, PREVIOUS_CONVERSATION_STYLE,
   PREVIOUS_CLASSIC_STYLE, SECOND_CONVERSATION_STYLE, SECOND_CLASSIC_STYLE,
+  PREVIOUS_NATURAL_QUESTIONS_STYLE, PREVIOUS_CLASSIC_QUESTIONS_STYLE,
   CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE];
-const CLASSIC_STYLES = new Set([PREVIOUS_CLASSIC_STYLE, SECOND_CLASSIC_STYLE, CLASSIC_CONVERSATION_STYLE]);
+const CLASSIC_STYLES = new Set([PREVIOUS_CLASSIC_STYLE, SECOND_CLASSIC_STYLE,
+  PREVIOUS_CLASSIC_QUESTIONS_STYLE, CLASSIC_CONVERSATION_STYLE]);
 
 /** The style of the last known host block in these instructions; natural when none. */
 function selectedStyle(instructions: string): "natural" | "classic" {
