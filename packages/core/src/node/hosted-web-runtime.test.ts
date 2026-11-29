@@ -273,3 +273,28 @@ it("resolves null for connectors and model when the host says unavailable", asyn
   expect(await connectors).toBeNull();
   expect(await model).toBeNull();
 });
+
+it("saves the page through self with text or base64 files", async () => {
+  const { runtime, sent, reply, settle } = page();
+  const using = runtime.use("self");
+  await settle();
+  reply({ type: HOSTED_WEB_USE_MESSAGE, id: sent[0]!.id, ok: true, available: true });
+  const self = (await using) as { save: (files: unknown) => Promise<unknown> };
+  expect(Object.isFrozen(self)).toBe(true);
+  const saving = self.save([
+    { path: "index.html", content: "<h1>x</h1>" },
+    { path: "bg.png", base64: "AAAA" },
+    { bad: true },
+  ]);
+  await settle();
+  expect(sent[1]).toMatchObject({
+    op: "self.save",
+    files: [
+      { path: "index.html", content: "<h1>x</h1>" },
+      { path: "bg.png", base64: "AAAA" },
+    ],
+  });
+  reply({ type: "mycellios.storage", id: sent[1]!.id, ok: true, result: { revision: 3 } });
+  expect(await saving).toEqual({ revision: 3 });
+  await expect(self.save([])).rejects.toThrow("self.save");
+});

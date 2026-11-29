@@ -6,6 +6,7 @@ import {
   HostedWebModelAsk,
   HostedWebProfilesInput,
   HostedWebSharingSet,
+  HostedWebSelfSave,
   hostedWebMaxRole,
   hostedWebRoleAtLeast,
 } from "./hosted-webs.js";
@@ -19,10 +20,32 @@ describe("hosted web contracts", () => {
     expect(HOSTED_WEB_CAPABILITIES.slice(0, 5)).toEqual(["downloads", "storage", "files", "user", "db"]);
     expect(HOSTED_WEB_CAPABILITIES.indexOf("connectors")).toBeGreaterThan(4);
     expect(HOSTED_WEB_CAPABILITIES.indexOf("model")).toBeGreaterThan(4);
+    expect(HOSTED_WEB_CAPABILITIES.at(-1)).toBe("self");
+    expect(HostedWebBundle.safeParse({ capabilities: ["self"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["user"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["db"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["room"], files }).success).toBe(false);
     expect(HostedWebBundle.safeParse({ capabilities: ["allow-same-origin"], files }).success).toBe(false);
+  });
+  it("bounds a self save: one of content or base64, a positive base revision", () => {
+    const base = { id, baseRevision: 1 };
+    expect(
+      HostedWebSelfSave.safeParse({ ...base, files: [{ path: "index.html", content: "<h1>hi</h1>" }] }).success,
+    ).toBe(true);
+    expect(
+      HostedWebSelfSave.safeParse({ ...base, files: [{ path: "logo.png", base64: "AAAA" }] }).success,
+    ).toBe(true);
+    expect(
+      HostedWebSelfSave.safeParse({
+        ...base,
+        files: [{ path: "index.html", content: "x", base64: "AAAA" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      HostedWebSelfSave.safeParse({ ...base, baseRevision: 0, files: [{ path: "index.html", content: "x" }] })
+        .success,
+    ).toBe(false);
+    expect(HostedWebSelfSave.safeParse({ ...base, files: [] }).success).toBe(false);
   });
   it("orders roles view < interact < edit < owner", () => {
     expect(hostedWebRoleAtLeast("edit", "interact")).toBe(true);

@@ -21,6 +21,8 @@ import {
   HostedWebModelStatus,
   HostedWebFilesUsage,
   HostedWebSave,
+  HostedWebSelfSave,
+  HostedWebSelfSaved,
   HostedWebSnapshot,
   HostedWebPresence,
   HostedWebTeam,
@@ -478,6 +480,10 @@ export const appContract = {
       query: oc.input(HostedWebDbQueryInput).output(HostedWebDbQueryResult),
       /** Owner and editors: collections and counts of the app's data, never values. */
       summary: oc.input(z.object({ id: z.string().uuid(), preview: z.boolean() }).strict()).output(HostedWebDbSummary),
+    },
+    /** The `self` capability (hosted-web-self.ts): interactors save the page as a new revision. */
+    self: {
+      save: oc.input(HostedWebSelfSave).output(HostedWebSelfSaved),
     },
   },
   analytics: { screen: oc.input(AnalyticsScreenInput.extend({ installationId: z.string().uuid().optional(), linkAccount: z.boolean().optional() }).strict()).output(z.object({ ok: z.literal(true) })) },

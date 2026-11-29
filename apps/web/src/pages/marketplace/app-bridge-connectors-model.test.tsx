@@ -14,9 +14,10 @@ let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const connectors = { status: vi.fn(), describe: vi.fn(), call: vi.fn() };
 const model = { status: vi.fn(), ask: vi.fn() };
+const self = { save: vi.fn() };
 function Frame({ target, consent }: { target: StorageTarget; consent?: CapabilityConsent }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  useAppStorageBridge(ref, target, { connectors, model } as never, consent);
+  useAppStorageBridge(ref, target, { connectors, model, self } as never, consent);
   return <iframe ref={ref} title="app" />;
 }
 beforeEach(() => {
@@ -24,7 +25,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  for (const fn of [...Object.values(connectors), ...Object.values(model)]) fn.mockReset();
+  for (const fn of [...Object.values(connectors), ...Object.values(model), ...Object.values(self)]) fn.mockReset();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -175,4 +176,16 @@ it("asks nothing in owner previews (no consent store) and calls directly", async
   await send(frame, { type: APP_STORAGE_MESSAGE, id: "m1", op: "model.ask", input: "Hi" });
   expect(model.ask).toHaveBeenCalledWith({ id: "site-a", preview: true, input: "Hi" });
   expect(replies.at(-1)).toEqual({ type: APP_STORAGE_MESSAGE, id: "m1", ok: true, result: { text: "Hello" } });
+});
+
+it("saves the page through self with the revision the host rendered", async () => {
+  const { frame, replies } = await mount({ ...site({ self: true }), revision: 7 });
+  self.save.mockResolvedValue({ revision: 8 });
+  const files = [{ path: "index.html", content: "<h1>ok</h1>" }];
+  await send(frame, { type: APP_STORAGE_MESSAGE, id: "s1", op: "self.save", files });
+  expect(self.save).toHaveBeenCalledWith({ id: "site-a", baseRevision: 7, files });
+  expect(replies.at(-1)).toMatchObject({ id: "s1", ok: true, result: { revision: 8 } });
+  // A page cannot forge the base revision: the host supplies it.
+  await send(frame, { type: APP_STORAGE_MESSAGE, id: "s2", op: "self.save", files, baseRevision: 1 });
+  expect(self.save).toHaveBeenCalledTimes(1);
 });

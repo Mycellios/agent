@@ -3,6 +3,7 @@ import { ANTSEED_RADAR_HTML } from "../hosted-webs/antseed-template.js";
 import { createWebPreview } from "../hosted-webs/preview.js";
 import { hostedWebDataService } from "../hosted-webs/data.js";
 import { hostedWebDbService } from "../hosted-webs/db.js";
+import { hostedWebSelfService } from "../hosted-webs/self.js";
 import { hostedWebFilesConfig, hostedWebFilesService } from "../hosted-webs/files.js";
 import { hostedWebService } from "../hosted-webs/service.js";
 import { hostedWebConnectorsEnabled, hostedWebConnectorsService } from "../hosted-webs/connectors.js";
@@ -27,6 +28,7 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
   });
   const data = hostedWebDataService(deps.prisma);
   const docs = hostedWebDbService(deps.prisma, { personSecret: deps.env?.hostedWebPersonSecret });
+  const self = hostedWebSelfService(deps.prisma);
   const { callServerTool, listServerTools } = deps.mcp ?? {};
   const connectors = hostedWebConnectorsService(deps.prisma, {
     available: hostedWebConnectorsEnabled(process.env),
@@ -203,6 +205,9 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
           data.delete(context.actor, input),
         ),
         list: authed.webs.data.list.handler(({ context, input }) => data.list(context.actor, input)),
+      },
+      self: {
+        save: authed.webs.self.save.handler(({ context, input }) => self.save(context.actor, input)),
       },
       db: {
         get: authed.webs.db.get.handler(({ context, input }) => docs.get(context.actor, input)),

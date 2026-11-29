@@ -99,6 +99,7 @@ const SHARED_SPACE_WEB_PROCEDURES: ReadonlySet<string> = new Set([
   "profiles",
   "data",
   "db",
+  "self",
   "files",
   "connectors",
   "model",

@@ -26,6 +26,8 @@ export const HostedWebSlug = z
 // Both stay unavailable unless the operator enables them (specs/hosted-web-platform phase 6).
 // New names go last: the canonical order keeps every existing bundle's digest.
 // `db` gives documents and collections shared per app and Space, guarded by the bundle's `dbRules`.
+// `self` lets a viewer with `interact` or more save a regenerated page as a new live revision;
+// viewers without it get `null` and render a read-only page.
 export const HOSTED_WEB_CAPABILITIES = [
   "downloads",
   "storage",
@@ -34,6 +36,7 @@ export const HOSTED_WEB_CAPABILITIES = [
   "db",
   "connectors",
   "model",
+  "self",
 ] as const;
 export const HostedWebCapability = z.enum(HOSTED_WEB_CAPABILITIES);
 export type HostedWebCapability = z.infer<typeof HostedWebCapability>;
@@ -418,6 +421,43 @@ export const HostedWebModelStatus = z.object({
   /** What the viewer may still spend on this app today, in Credit microunits. */
   allowanceLeftMicros: z.number().int().nonnegative(),
 });
+/** `self`: a viewer with `interact` or more replaces the page's files as a new live revision. */
+export const HOSTED_WEB_SELF_LIMITS = {
+  files: 100,
+  fileBytes: 1024 * 1024,
+  totalBytes: 4 * 1024 * 1024,
+  savesPerMinute: 12,
+} as const;
+const selfFile = z
+  .object({
+    path: z.string().min(1).max(240),
+    /** UTF-8 text (HTML/CSS/JS/JSON/SVG) or raw bytes for assets; exactly one of them. */
+    content: z.string().max(HOSTED_WEB_SELF_LIMITS.fileBytes).optional(),
+    base64: z
+      .string()
+      .max(Math.ceil((HOSTED_WEB_SELF_LIMITS.fileBytes * 4) / 3) + 4)
+      .optional(),
+  })
+  .strict()
+  .refine((file) => (file.content === undefined) !== (file.base64 === undefined), {
+    message: "Send content or base64, once.",
+  });
+export const HostedWebSelfFile = selfFile;
+export type HostedWebSelfFile = z.infer<typeof HostedWebSelfFile>;
+/**
+ * The page does not choose its base: the host bridge supplies the revision it rendered, so a
+ * stale page is refused with CONFLICT instead of overwriting a newer one.
+ */
+export const HostedWebSelfSave = z
+  .object({
+    id: z.string().uuid(),
+    baseRevision: z.number().int().positive(),
+    files: z.array(HostedWebSelfFile).min(1).max(HOSTED_WEB_SELF_LIMITS.files),
+  })
+  .strict();
+export type HostedWebSelfSave = z.infer<typeof HostedWebSelfSave>;
+export const HostedWebSelfSaved = z.object({ revision: z.number().int().positive() });
+export type HostedWebSelfSaved = z.infer<typeof HostedWebSelfSaved>;
 /** One private draft snapshot; restoring creates a new draft version. */
 export const HostedWebSnapshot = z.object({
   id: z.string().uuid(),

@@ -27,6 +27,7 @@ const DENIED: Record<HostedWebCapability, string> = {
   db: "Esta app no tiene permiso para guardar datos compartidos.",
   connectors: "Esta app no tiene permiso para usar tus conexiones.",
   model: "Esta app no tiene permiso para usar el modelo.",
+  self: "Esta app no puede guardar una nueva versión de sí misma.",
 };
 
 /**

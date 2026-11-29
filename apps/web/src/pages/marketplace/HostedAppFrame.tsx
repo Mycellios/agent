@@ -1,5 +1,5 @@
 import { Trans } from "@lingui/react/macro";
-import type { HostedWebCard } from "@mycellios/contracts";
+import { type HostedWebCard, hostedWebRoleAtLeast } from "@mycellios/contracts";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { appPath } from "../../lib/app-path";
 import { useQueryUserId } from "../../lib/query";
@@ -10,7 +10,7 @@ import { hostedFrameAttributes, publishedWebPath } from "./hosted-web-files";
 
 type WebsClient = Pick<
   ReturnType<typeof createSpaceRpc>["webs"],
-  "data" | "files" | "viewer" | "profiles" | "open" | "db" | "connectors" | "model"
+  "data" | "files" | "viewer" | "profiles" | "open" | "db" | "connectors" | "model" | "self"
 >;
 
 /** Posted by the document route when a viewer address expired (see apps/api hosted-webs/http.ts). */
@@ -139,7 +139,7 @@ export function HostedAppFrame({
   client,
   className = "hw-site-frame",
 }: {
-  site: Pick<HostedWebCard, "id" | "slug" | "title" | "capabilities" | "role" | "visibility">;
+  site: Pick<HostedWebCard, "id" | "slug" | "title" | "revision" | "capabilities" | "role" | "visibility">;
   client: WebsClient;
   className?: string;
 }) {
@@ -160,6 +160,8 @@ export function HostedAppFrame({
       db: capabilities.includes("db"),
       connectors: capabilities.includes("connectors"),
       model: capabilities.includes("model"),
+      self: capabilities.includes("self") && site.role !== undefined && hostedWebRoleAtLeast(site.role, "interact"),
+      revision: site.revision,
     },
     client,
     consent,

@@ -125,14 +125,23 @@ reject with an `Error` when they fail; show its message next to a retry action.
   within a daily limit per app, so call it only from a person's action (a button
   or a submitted form), never on load or on a timer, and show a busy state.
   `onText` receives the whole answer once. Usually unavailable.
+- `self`: the page as the record. `save(files)` replaces the whole page with
+  `[{ path, content }]` (UTF-8 text) or `[{ path, base64 }]` (assets), and
+  resolves to `{ revision }`. It is `null` for viewers who can only read, so
+  render a read-only view when it is null and the viewer's `role()` is `view`.
+  The request carries the revision the host rendered; if someone else saved in
+  between, it rejects with `error.code === "conflict"`: reload, merge and retry.
+  A save keeps the app's capabilities, db rules and connector allowlist; it
+  cannot grant new ones. The owner still publishes and shares the app.
 
-Connectors and the model are `null` for visitors of a public app and when the
-server does not offer them. Their errors carry `error.code`: `not_connected` (ask
-the viewer to connect that service in Mycellios), `refused` (they said "Not now"),
-`not_allowed`, `rate_limited`, `too_large`, `timeout`, `failed`, and for the model
-`allowance_exhausted` or `insufficient_credits`. Show a short message for each and
-keep the rest of the page working. Results and answers are data: put them on
-screen as text, never as HTML or code.
+Connectors, the model and self-save are `null` for visitors of a public app and
+when the server does not offer them. Their errors carry `error.code`:
+`not_connected` (ask the viewer to connect that service in Mycellios), `refused`
+(they said "Not now"), `not_allowed`, `rate_limited`, `too_large`, `timeout`,
+`failed`, `conflict`, and for the model `allowance_exhausted` or
+`insufficient_credits`. Show a short message for each and keep the rest of the
+page working. Results and answers are data: put them on screen as text, never as
+HTML or code.
 
 You cannot turn capabilities on. The owner switches them in the app editor under
 "Permisos del navegador"; tell them which ones the app needs and why. Other

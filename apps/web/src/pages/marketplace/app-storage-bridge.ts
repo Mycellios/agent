@@ -17,6 +17,7 @@ import {
   HostedWebConnectorTool,
   type HostedWebConnectorDescription,
   HostedWebModelInput,
+  HostedWebSelfFile,
 } from "@mycellios/contracts";
 import { type RefObject, useEffect, useRef } from "react";
 import * as z from "zod";
@@ -92,6 +93,13 @@ const Request = z.discriminatedUnion("op", [
   z
     .object({
       ...base,
+      op: z.literal("self.save"),
+      files: z.array(HostedWebSelfFile).min(1).max(100),
+    })
+    .strict(),
+  z
+    .object({
+      ...base,
       op: z.literal("user.profiles"),
       ids: z.array(HostedWebPersonId).max(HOSTED_WEB_PROFILE_LIMIT),
     })
@@ -117,7 +125,7 @@ const MAX_PENDING_FILES = 2;
 
 type WebsClient = Pick<
   ReturnType<typeof createSpaceRpc>["webs"],
-  "data" | "files" | "viewer" | "profiles" | "db" | "connectors" | "model"
+  "data" | "files" | "viewer" | "profiles" | "db" | "connectors" | "model" | "self"
 >;
 export type StorageTarget = {
   id: string;
@@ -134,6 +142,10 @@ export type StorageTarget = {
   connectors?: boolean;
   /** Declared `model`: the default model, paid from the viewer's Credits. */
   model?: boolean;
+  /** Declared `self`: interactors save the page as a new live revision. */
+  self?: boolean;
+  /** The live revision the frame rendered; `self.save` is refused once it changes. */
+  revision?: number;
 };
 export type ConsentCapability = (typeof HOSTED_WEB_CONSENT_CAPABILITIES)[number];
 /** Consent asked on first use rather than at `use()`: the model, or one connector server. */
@@ -190,6 +202,8 @@ export function useAppStorageBridge(
   const dbGranted = target?.db ?? false;
   const connectors = target?.connectors ?? false;
   const model = target?.model ?? false;
+  const selfGranted = target?.self ?? false;
+  const revision = target?.revision;
   // RPC proxies and consent callbacks may be recreated per render; keep one listener per target.
   const latest = useRef(client);
   latest.current = client;
@@ -206,6 +220,7 @@ export function useAppStorageBridge(
       db: dbGranted,
       connectors,
       model,
+      self: selfGranted,
     };
     let pending = 0;
     let pendingFiles = 0;
@@ -373,6 +388,18 @@ export function useAppStorageBridge(
                     : await db.query(input);
           return [{ result }, []];
         }
+        case "self.save":
+          if (!revision) throw new Error("The app revision is not available.");
+          return [
+            {
+              result: await latest.current.self.save({
+                id: siteId!,
+                baseRevision: revision,
+                files: request.files,
+              }),
+            },
+            [],
+          ];
         case "connectors.call":
           return [
             await latest.current.connectors.call({
@@ -438,7 +465,7 @@ export function useAppStorageBridge(
       if (!source || event.source !== source) return;
       const use = UseRequest.safeParse(event.data);
       if (use.success) return onUse(source, use.data);
-      if (!storage && !files && !user && !dbGranted && !connectors && !model) return;
+      if (!storage && !files && !user && !dbGranted && !connectors && !model && !selfGranted) return;
       const parsed = Request.safeParse(event.data);
       if (!parsed.success) return;
       const request = parsed.data;
@@ -453,7 +480,8 @@ export function useAppStorageBridge(
       const isFile = request.op.startsWith("file.");
       const isUser = request.op.startsWith("user.");
       const isDb = request.op.startsWith("db.");
-      if (isDb ? !dbGranted : isUser ? !user : isFile ? !files : !storage)
+      const isSelf = request.op.startsWith("self.");
+      if (isSelf ? !selfGranted : isDb ? !dbGranted : isUser ? !user : isFile ? !files : !storage)
         return reply({ ok: false, error: "Esta app no tiene ese permiso." });
       if (!isUser && !isDb && load.refused.has(isFile ? "files" : "storage"))
         return reply({ ok: false, error: "Has rechazado este permiso para esta app." });
@@ -481,5 +509,5 @@ export function useAppStorageBridge(
       element?.removeEventListener("load", onLoad);
       window.removeEventListener("message", onMessage);
     };
-  }, [frame, siteId, preview, storage, files, downloads, user, dbGranted, connectors, model, asksConsent]);
+  }, [frame, siteId, preview, revision, storage, files, downloads, user, dbGranted, connectors, model, selfGranted, asksConsent]);
 }

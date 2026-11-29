@@ -114,6 +114,11 @@
   within hosted_webs.modelDailyAllowanceMicros per UTC day (`hweb:<site>:<viewer>:` call ids),
   no retries. The host asks before the first ask and each server's first call. Verify
   connectors/model/connector-allowlist, bridge and runtime tests and model-credits.postgres.
+  Phase 4 `self` lets a viewer with `interact` or more replace the page's files as a new
+  live revision: the bridge supplies the rendered revision, a newer one is a `conflict`,
+  and the live revision's capabilities, dbRules and connector allowlist are kept so a page
+  never widens its grants. Read-only viewers get `null` and render a read-only page.
+  Verify hosted-web-self, bridge, runtime and contracts tests.
 
 - Team app builds follow the reference app's bot-crew preview (behavior reference only, no
   copied code) through specs/mico-team-build/spec.md. Presence is transient: the

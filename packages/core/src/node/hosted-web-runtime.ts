@@ -10,6 +10,7 @@ import {
   HOSTED_WEB_DB_LIMITS,
   HOSTED_WEB_RUNTIME_DIR,
   HOSTED_WEB_RUNTIME_PATH,
+  HOSTED_WEB_SELF_LIMITS,
   HOSTED_WEB_STORAGE_MESSAGE,
   HOSTED_WEB_USE_MESSAGE,
 } from "@mycellios/contracts";
@@ -266,6 +267,25 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
             } catch {}
           }
           return text;
+        },
+      }),
+    // The page as the record: interactors replace its files as a new live revision.
+    self: () =>
+      Object.freeze({
+        save: async (input) => {
+          const files = (Array.isArray(input) ? input : [])
+            .slice(0, ${HOSTED_WEB_SELF_LIMITS.files})
+            .map((file) => {
+              if (!file || typeof file !== "object") return null;
+              const path = typeof file.path === "string" ? file.path : "";
+              if (!path) return null;
+              if (typeof file.content === "string") return { path, content: file.content };
+              if (typeof file.base64 === "string") return { path, base64: file.base64 };
+              return null;
+            })
+            .filter(Boolean);
+          if (!files.length) throw new Error("self.save(files) needs at least one {path, content}.");
+          return (await call({ op: "self.save", files }, 30000)).result;
         },
       }),
     downloads: () =>
