@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-11-29
+
+### Added
+
+- Connect an AntSeed Desktop gateway from Mycellios web with its gateway key. Discover text models on your paired computer and use them in a Mico on that computer.
+
+### Fixed
+
+- Provider setup puts the server URL and API key first. AntSeed suggests the local gateway in the local app and keeps optional headers and model tuning in Advanced settings.
+- AntSeed fills model limits, image input, and reasoning from the gateway catalog when available.
+- Hosted app images can keep using object storage as the access credential renews, without restarting Agent.
+- Hosted AntSeed setup can prefill the gateway configured by the deployment so users of that gateway only enter their key.
+- Chat dictation keeps recording when you switch windows.
+- Micos make routine, reversible decisions and keep working through recoverable failures. They ask for input when a missing decision or access blocks safe progress.
+- Preview chat colors, the logo and fonts directly in Appearance, with wider settings controls and corrected system and Geist font selection.
+- Managed text models wait for their own context limits if the catalog is still loading. Follow-up tool calls send the text and tool history accepted by the managed gateway.
+- Keep the permission explanation in the Chrome side panel folded until you open Permission details.
+
 ## [0.48.0] - 2026-11-29
 
 ### Added
