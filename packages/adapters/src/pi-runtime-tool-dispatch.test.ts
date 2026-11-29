@@ -905,7 +905,11 @@ describe("Pi connector tool dispatch", () => {
     );
   });
 
-  it("runs schedule tools and remember sequentially", async () => {
+  it.each([
+    ["remind me in ten minutes", "default"],
+    ["Haz las llamadas una a una", "sequential"],
+    ["Wait for each result and call the tools one at a time", "sequential"],
+  ])("sets tool execution mode for %s", async (prompt, expectedMode) => {
     const executeTool = vi.fn(async () => ({ ok: true }));
     const runtime = new PiAgentRuntime();
 
@@ -914,7 +918,7 @@ describe("Pi connector tool dispatch", () => {
         botId: "b",
         threadId: "t",
         runId: "r",
-        prompt: "remind me in ten minutes",
+        prompt,
         instructions: "Use schedule_create then schedule_list.",
         history: [],
         tools: [
@@ -947,7 +951,7 @@ describe("Pi connector tool dispatch", () => {
     expect(modes.get("schedule_list")).toBe("sequential");
     expect(modes.get("schedule_cancel")).toBe("sequential");
     expect(modes.get("remember")).toBe("sequential");
-    expect(modes.get("destination_write")).toBe("default");
+    expect(modes.get("destination_write")).toBe(expectedMode);
   });
 
   it("does not claim a tool-only turn finished work the model never described", async () => {

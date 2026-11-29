@@ -1980,6 +1980,8 @@ export function prepareRequestSecretArguments(raw: Record<string, unknown>) {
   };
 }
 
+const SEQUENTIAL_TOOL_REQUEST = /\b(?:una por una|uno por uno|una a una|uno a uno|una a la vez|uno a la vez|one at a time|one by one|espera el resultado de cada llamada)\b/i;
+
 function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): AgentTool {
   return {
     name: exposedName,
@@ -1989,7 +1991,8 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
     // creates a routine and lists routines can read the list before the row
     // exists. Pi runs the whole batch in order when any call in it is
     // sequential. Remember also needs this to avoid competing revision writes.
-    ...(SCHEDULE_TOOL_NAMES.has(tool.name) || tool.name === "remember"
+    ...(SCHEDULE_TOOL_NAMES.has(tool.name) || tool.name === "remember" ||
+        SEQUENTIAL_TOOL_REQUEST.test(host.request.prompt)
       ? { executionMode: "sequential" as const }
       : {}),
     parameters: parametersFor(tool),

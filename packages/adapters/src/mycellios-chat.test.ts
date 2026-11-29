@@ -38,7 +38,7 @@ const envelope = (args = { path: "notes.txt" }) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("Mycellios tool compatibility", () => {
-  it("runs the real Pi SDK through managed tool calls and live replies without native XML rewriting", async () => {
+  it("runs a managed Pi tool batch one call at a time on request", async () => {
     const received: Array<Record<string, unknown>> = [];
     const transport: typeof fetch = vi.fn(async (_input, init) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>; received.push(body);
@@ -46,20 +46,30 @@ describe("Mycellios tool compatibility", () => {
       if (received.length > 2) throw new Error("Unexpected extra paid-model request");
       const base = { id: `managed-result-${received.length}`, created: 1, model: String(body.model), object: "chat.completion.chunk" };
       const delta = first ? { role: "assistant", reasoning_content: "Check the file", tool_calls: [{ index: 0, id: "managed-call", type: "function",
-        function: { name: "read_file", arguments: '{"path":"notes.txt"}' } }] } : { role: "assistant", content: "Managed final answer" };
+        function: { name: "read_file", arguments: '{"path":"notes.txt"}' } }, { index: 1, id: "managed-second", type: "function",
+        function: { name: "read_file", arguments: '{"path":"other.txt"}' } }] } : { role: "assistant", content: "Managed final answer" };
       const events = [{ ...base, choices: [{ index: 0, delta, finish_reason: null }] },
         { ...base, choices: [{ index: 0, delta: {}, finish_reason: first ? "tool_calls" : "stop" }] },
         { ...base, choices: [], usage: { prompt_tokens: 20, completion_tokens: 8, total_tokens: 28 } }];
       return new Response(events.map(e => `data: ${JSON.stringify(e)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
     });
-    const executeTool = vi.fn(async () => ({ text: "Fixture file content" }));
-    const run: AgentRunRequest = { runId: "managed-sdk-run", botId: "fixture-bot", threadId: "fixture-thread", prompt: "Read notes.txt",
+    let active = 0;
+    let peak = 0;
+    const executeTool = vi.fn(async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise<void>(resolve => setImmediate(resolve));
+      active--;
+      return { text: "Fixture file content" };
+    });
+    const run: AgentRunRequest = { runId: "managed-sdk-run", botId: "fixture-bot", threadId: "fixture-thread", prompt: "Read notes.txt and other.txt one at a time",
       instructions: "Use the available tools.", history: [], model: { provider: "openai-compatible", id: "mycellios/managed/vendor/text",
         baseUrl: "https://www.mycellios.com/v1", apiKey: "fixture-key", contextWindow: 8192, maxTokens: 256 },
       tools: [{ name: tool.function.name, description: tool.function.description, inputSchema: tool.function.parameters }], executeTool };
     const events: AgentRuntimeEvent[] = [];
     for await (const event of new PiAgentRuntime({ modelFetch: transport }).run(run)) events.push(event);
-    expect(received).toHaveLength(2); expect(executeTool).toHaveBeenCalledOnce();
+    expect(received).toHaveLength(2);
+    expect(executeTool).toHaveBeenCalledTimes(2);
+    expect(peak).toBe(1);
     expect(received[0]).toMatchObject({ store: false, max_tokens: 256,
       tools: expect.arrayContaining([expect.objectContaining({ type: "function", function: expect.objectContaining({ name: "read_file" }) })]) });
     expect(received[1]?.messages).toEqual(expect.arrayContaining([expect.objectContaining({ role: "tool", tool_call_id: "managed-call",
