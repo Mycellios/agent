@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-11-29
+
+### Added
+
+- Hosted apps can upload and display shared images when the operator enables object storage for assets.
+
+### Fixed
+
+- Hosted app assets can connect to an S3-compatible bucket with a scoped session credential.
+
 ## [0.47.0] - 2026-11-29
 
 ### Added
