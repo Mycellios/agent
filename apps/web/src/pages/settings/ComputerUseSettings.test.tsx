@@ -66,3 +66,79 @@ it("hides app control when the component is not available", async () => {
   await render();
   expect(host.textContent).not.toContain("Use apps on this PC");
 });
+it("offers the command sandbox only when Desktop reports it available, and shows only confirmed states", async () => {
+  mocks.bridge = { computer: { commandSandbox: vi.fn(async () => ({ available: false, enabled: false, network: "allow" })) } };
+  await render();
+  expect(host.textContent).not.toContain("Restrict commands");
+  await act(async () => root.unmount()); root = createRoot(host);
+  let fail = true;
+  const setCommandSandbox = vi.fn(async (value: { enabled: boolean; network: string }) => {
+    if (fail) throw Error("native detail");
+    return { available: true, networkControl: true, ...value };
+  });
+  mocks.bridge = { computer: { commandSandbox: vi.fn(async () => ({ available: true, enabled: false, network: "allow", networkControl: true })), setCommandSandbox } };
+  await render("desktop");
+  const toggle = () => host.querySelector('[aria-label="Restrict commands"]') as HTMLElement;
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  await act(async () => toggle().click());
+  expect(setCommandSandbox).toHaveBeenCalledWith({ enabled: true, network: "allow" });
+  // A failed save never shows the requested choice as selected.
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not save this setting");
+  expect(host.textContent).not.toContain("native detail");
+  fail = false;
+  await act(async () => toggle().click());
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Block network for commands"]')).not.toBeNull();
+});
+it("hides the network switch where the PC cannot block the network, unless a stored block must be turned off", async () => {
+  mocks.bridge = { computer: { commandSandbox: vi.fn(async () => ({ available: true, enabled: true, network: "allow", networkControl: false })), setCommandSandbox: vi.fn() } };
+  await render("desktop");
+  expect(host.textContent).toContain("Restrict commands");
+  expect(host.textContent).toContain("PowerShell");
+  expect(host.querySelector('[aria-label="Block network for commands"]')).toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host);
+  mocks.bridge = { computer: { commandSandbox: vi.fn(async () => ({ available: true, enabled: true, network: "deny", networkControl: false })), setCommandSandbox: vi.fn() } };
+  await render("desktop");
+  expect(host.textContent).toContain("no command runs while this is on");
+});
+it("reports a pending native save so the settings page blocks navigation", async () => {
+  let finish!: (value: unknown) => void;
+  const setPasswordManager = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+  mocks.bridge = { computer: { passwordManager: vi.fn(async () => ({ available: true, enabled: false, managers: ["bitwarden"] })), setPasswordManager } };
+  const busy = vi.fn();
+  await act(async () => root.render(<ComputerSettingsPanel sandboxProvider="desktop" onBusyChange={busy} />));
+  const toggle = () => host.querySelector('[aria-label="Passwords from your password manager"]') as HTMLElement;
+  await act(async () => toggle().click());
+  expect(setPasswordManager).toHaveBeenCalledWith(true);
+  expect(busy).toHaveBeenLastCalledWith(true);
+  expect(toggle().hasAttribute("data-disabled")).toBe(true);
+  await act(async () => finish({ available: true, enabled: true, managers: ["bitwarden"] }));
+  expect(busy).toHaveBeenLastCalledWith(false);
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
+});
+it("hides the password switch without an installed password manager", async () => {
+  mocks.bridge = { computer: { passwordManager: vi.fn(async () => ({ available: false, enabled: false, managers: [] })) } };
+  await render();
+  expect(host.textContent).not.toContain("Passwords from your password manager");
+});
+it("guides the owner to unlock Bitwarden or open 1Password and shows the state Desktop returns", async () => {
+  const passwordManagerAction = vi.fn(async (_manager: string) => ({
+    available: true, enabled: true, managers: ["1password", "bitwarden"],
+    statuses: { "1password": "signed_out", bitwarden: "ready" },
+  }));
+  mocks.bridge = { computer: {
+    passwordManager: vi.fn(async () => ({ available: true, enabled: true, managers: ["1password", "bitwarden"], statuses: { "1password": "signed_out", bitwarden: "locked" } })),
+    passwordManagerAction,
+  } };
+  await render("desktop");
+  expect(host.textContent).toContain("Integrate with 1Password CLI");
+  expect(host.textContent).toContain("Bitwarden is locked");
+  const button = (label: string) => [...host.querySelectorAll("button")].find(b => b.textContent === label);
+  await act(async () => button("Unlock Bitwarden")!.click());
+  expect(passwordManagerAction).toHaveBeenCalledWith("bitwarden");
+  expect(host.textContent).not.toContain("Bitwarden is locked");
+  await act(async () => button("Open 1Password")!.click());
+  expect(passwordManagerAction).toHaveBeenLastCalledWith("1password");
+});

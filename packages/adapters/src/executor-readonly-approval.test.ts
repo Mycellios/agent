@@ -101,12 +101,15 @@ function fixture({
   routines = [] as { name: string; prompt: string }[],
   connectedApps = [] as string[],
   pcAppControl,
+  pcPasswords,
   chromeTabs,
 }: {
   /** The browser that sent the source message (sessionKey) and whether it shares tabs now. */
   chromeTabs?: { sessionKey?: string; shared: boolean; read?: boolean; act?: boolean };
   /** A connected PC whose environment reports the owner's app control opt-in (or not). */
   pcAppControl?: boolean;
+  /** The connected PC also reports the owner's password manager opt-in (needs pcAppControl set). */
+  pcPasswords?: boolean;
   /** Apps connected through Composio. */
   connectedApps?: string[];
   /** The bot's routines, as the owner wrote them. */
@@ -241,6 +244,7 @@ function fixture({
   let outsideSteering = false;
   let offeredTools: string[] = [];
   const appControl = vi.fn(async () => ({ ok: true, confirmed: true, data: {} }));
+  const passwordManager = vi.fn(async () => ({ ok: true, env: "SITE_PASSWORD" }));
   const chromeTabsClient = {
     available: vi.fn(async () => ({
       tabs: chromeTabs?.shared === true,
@@ -279,6 +283,7 @@ function fixture({
         description: bot.description,
         disabledBuiltinTools,
         fleetManagement,
+        ...(pcPasswords !== undefined ? { userId: run.userId } : {}),
         computerId: "computer-1",
         computer:
           pcAppControl === undefined
@@ -504,8 +509,9 @@ function fixture({
       ...(pcAppControl === undefined
         ? {}
         : {
-            environment: async () => ({ platform: "win32", home: "C:/Users/test", shell: "powershell.exe", ...(pcAppControl ? { appControl: true } : {}) }),
+            environment: async () => ({ platform: "win32", home: "C:/Users/test", shell: "powershell.exe", ...(pcAppControl ? { appControl: true } : {}), ...(pcPasswords ? { passwordManager: 1 } : {}) }),
             appControl,
+            passwordManager,
           }),
     },
     memory: {
@@ -559,6 +565,7 @@ function fixture({
     },
     offeredTools: () => offeredTools,
     appControl,
+    passwordManager,
     chromeTabsClient,
     cancelAtInstructionCommit() {
       transactionalPrisma.$queryRaw.mockImplementation(async (...values: unknown[]) => {
@@ -2621,5 +2628,41 @@ describe("app control on the owner's PC", () => {
     await f.run();
     expect(f.appControl).not.toHaveBeenCalled();
     expect(f.results.some(isApprovalPausedResult)).toBe(true);
+  });
+});
+
+describe("password manager on the owner's PC", () => {
+  it("offers the password tools only when the PC reports the owner's opt-in, and sends a validated request", async () => {
+    const on = fixture({ name: "password_search", builtin: true, pcAppControl: false, pcPasswords: true });
+    on.setCalls([{ name: "password_search", args: { query: "example" }, executionId: "call-1" }]);
+    await on.run();
+    expect(on.offeredTools()).toEqual(expect.arrayContaining(["password_search", "password_use"]));
+    expect(on.passwordManager).toHaveBeenCalledWith(expect.anything(), { op: "search", query: "example" }, expect.anything());
+    const off = fixture({ name: "password_search", builtin: true, pcAppControl: false, pcPasswords: false });
+    await off.run();
+    expect(off.offeredTools()).not.toContain("password_use");
+  });
+
+  it.each(["routine", "webhook", "messaging"])("never offers the password tools to %s runs", async (trigger) => {
+    const f = fixture({ name: "password_search", builtin: true, pcAppControl: false, pcPasswords: true, trigger });
+    await f.run();
+    expect(f.offeredTools()).not.toContain("password_search");
+    expect(f.offeredTools()).not.toContain("password_use");
+  });
+
+  it("refuses an invalid use without reaching the PC, and needs no second approval in chat", async () => {
+    const f = fixture({ name: "password_use", builtin: true, readOnly: false, pcAppControl: false, pcPasswords: true });
+    f.setCalls([
+      { name: "password_use", args: { manager: "1password", item_id: "abcdefghijklmnopqrstuvwxyz", field: "password", purpose: "Sign in", env: "PATH" }, executionId: "call-1" },
+      { name: "password_use", args: { manager: "1password", item_id: "abcdefghijklmnopqrstuvwxyz", field: "password", purpose: "Sign in", env: "SITE_PASSWORD" }, executionId: "call-2" },
+    ]);
+    await f.run();
+    expect(f.passwordManager).toHaveBeenCalledTimes(1);
+    expect(f.passwordManager).toHaveBeenCalledWith(
+      expect.anything(),
+      { op: "use", manager: "1password", itemId: "abcdefghijklmnopqrstuvwxyz", field: "password", purpose: "Sign in", env: "SITE_PASSWORD" },
+      expect.anything(),
+    );
+    expect(f.results.some(isApprovalPausedResult)).toBe(false);
   });
 });

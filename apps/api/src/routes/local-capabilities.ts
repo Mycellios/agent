@@ -40,8 +40,9 @@ export function localCapabilityRoutes({ authed, deps, repos }: RouterContext) {
           throw new ORPCError("BAD_REQUEST", { message: "This Mico does not run on your PC." });
         const base = computerContext(context.actor, bot.id, "engine-account");
         const signal = AbortSignal.any([context.signal ?? base.signal, AbortSignal.timeout(45_000)]);
+        // An ACP CLI's chosen method goes along; an older Desktop ignores it.
         const request = input.action === "signIn"
-          ? { action: "signIn" as const, engine: input.engine, flow: input.flow }
+          ? { action: "signIn" as const, engine: input.engine, flow: input.flow, ...(input.method ? { method: input.method } : {}) }
           : { action: "signOut" as const, engine: input.engine };
         try {
           return await deps.sandbox.nativeEngineAccount({ ...base, signal }, request);

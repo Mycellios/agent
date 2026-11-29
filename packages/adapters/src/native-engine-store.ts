@@ -2,25 +2,29 @@ import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
-import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
+import * as zlib from "node:zlib";
 import { createGunzip } from "node:zlib";
-import type { NativeEngineInstallable, NativeEngineInstallProgress, NativeInstallEngine } from "@mycellios/contracts";
+import type { NativeEngineInstallable, NativeEngineInstallProgress, NativeInstallEngine, NativeStoreEngine } from "@mycellios/contracts";
+import { NativeStoreEngineSchema } from "@mycellios/contracts";
 import { z } from "zod";
+import { ACP_AGENT_FLAVORS } from "./native-acp-agents.js";
 import type { NativeCommand } from "./native-agent-process.js";
 import { nativeEnvironment } from "./native-agent-process.js";
 import bundledBlocklistFile from "./native-engines.blocklist.json" with { type: "json" };
 import lockFile from "./native-engines.lock.json" with { type: "json" };
 
 /**
- * The per-user store of managed CLIs (specs/native-engines/spec.md phase 3):
+ * The per-user store of managed CLIs (specs/native-engines/spec.md phases 3 and 5):
  * `provider-runtimes/<engine>/<version>`. A download comes only from npm's own tarball of a version
- * the repository's lock file pins or the engine's npm channel names, is bounded and checked against
- * the vendor's published hash before anything is unpacked, and is unpacked into a staging folder
+ * the repository's lock file pins or the engine's npm channel names, or, for an ACP CLI, from the
+ * npm tarball or archive its ACP Registry entry names with the hash it publishes. It is bounded and
+ * checked against that hash before anything is unpacked, and is unpacked into a staging folder
  * that becomes the version folder only after every file was recorded and the program reported its
  * version. Turns run the newest copy that the blocklist does not withdraw. No administrator rights,
  * no global package manager and never the CLI's own updater.
@@ -28,9 +32,23 @@ import lockFile from "./native-engines.lock.json" with { type: "json" };
 
 export const NATIVE_ENGINE_TARGETS = ["win32-x64", "win32-arm64", "darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"] as const;
 export type NativeEngineTarget = (typeof NATIVE_ENGINE_TARGETS)[number];
-const NAMES: Record<NativeInstallEngine, string> = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode" };
+const NAMES: Record<NativeStoreEngine, string> = {
+  codex: "Codex", claude: "Claude Code", opencode: "OpenCode",
+  gemini: ACP_AGENT_FLAVORS.gemini.name, cursor: ACP_AGENT_FLAVORS.cursor.name, kimi: ACP_AGENT_FLAVORS.kimi.name,
+};
 /** Arguments an engine's executable runs with; the version check leaves them out. */
-const ENGINE_ARGS: Record<NativeInstallEngine, string[]> = { codex: [], claude: [], opencode: ["acp"] };
+const ENGINE_ARGS: Record<NativeStoreEngine, readonly string[]> = {
+  codex: [], claude: [], opencode: ["acp"],
+  gemini: ACP_AGENT_FLAVORS.gemini.acpArgs, cursor: ACP_AGENT_FLAVORS.cursor.acpArgs, kimi: ACP_AGENT_FLAVORS.kimi.acpArgs,
+};
+/** A registry archive has no published size: it is bounded by these instead. */
+const BINARY_MAX_BYTES = 1024 ** 3;
+const BINARY_MAX_UNPACKED_BYTES = 4 * 1024 ** 3;
+const BINARY_MAX_FILES = 10_000;
+/** A zip entry above this size may unpack to at most this many times its compressed size. */
+const ZIP_RATIO_FLOOR = 1024 ** 2;
+const ZIP_MAX_RATIO = 100;
+const MAX_REDIRECTS = 5;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const RECORD = "mycellios-install.json";
 /** The first start after an install may wait for the system to scan a large new program. */
@@ -43,7 +61,7 @@ const DOWNLOAD_MS = 60 * 60_000;
 const FAILED_CHECK_MS = 5 * 60_000;
 const FAILURE_SHOWN_MS = 15 * 60_000;
 /** Copies installed before the store kept records, adopted when their file has the hash Mycellios pinned. */
-const LEGACY_COPIES: Partial<Record<NativeInstallEngine, { target: NativeEngineTarget; version: string; file: string; sha256: string }>> = {
+const LEGACY_COPIES: Partial<Record<NativeStoreEngine, { target: NativeEngineTarget; version: string; file: string; sha256: string }>> = {
   opencode: { target: "win32-x64", version: "1.19.5", file: "opencode.exe",
     sha256: "6f15c8f241f3df22375f174753193a71c488f6c0a6bbbae3f9fa34d112673b7b" },
 };
@@ -95,10 +113,31 @@ export type NativeEngineLock = z.infer<typeof NativeEngineLockSchema>;
 export const nativeEngineLock: NativeEngineLock = NativeEngineLockSchema.parse(lockFile);
 
 export type NativeEngineRelease = z.infer<typeof ReleaseSchema> & {
-  engine: NativeInstallEngine;
+  kind?: "npm";
+  engine: NativeStoreEngine;
   version: string;
   target: NativeEngineTarget;
+  /** A JavaScript program the store runs with Node (an ACP CLI's npm package), with these arguments. */
+  runner?: "node";
+  args?: readonly string[];
 };
+/**
+ * An archive (or a bare program) that an ACP Registry entry names for this computer, with the
+ * SHA-256 that entry publishes. It has no published size, so the store bounds it instead.
+ */
+export type NativeBinaryRelease = {
+  kind: "binary";
+  engine: NativeStoreEngine;
+  version: string;
+  target: NativeEngineTarget;
+  url: string;
+  sha256: string;
+  format: "tar.gz" | "zip" | "raw";
+  /** The program inside the archive (a store path), or the file name a bare program is saved as. */
+  executable: string;
+  args: readonly string[];
+};
+export type NativeStoreRelease = NativeEngineRelease | NativeBinaryRelease;
 export type NativeEngineStoreOptions = {
   lock?: NativeEngineLock;
   target?: NativeEngineTarget;
@@ -113,18 +152,21 @@ export type ManagedNativeEngine = {
   ready: boolean;
 };
 export type NativeEngineInstallOptions = NativeEngineStoreOptions & {
-  /** A release to install instead of the lock's: a newer version that the engine's channel names. */
-  release?: NativeEngineRelease;
+  /** A release to install instead of the lock's: a newer channel version, or an ACP Registry distribution. */
+  release?: NativeStoreRelease;
   /** Runs once the download matched its published hash, before it is unpacked, checked and started. */
   onChecking?: () => void;
 };
 
 const RecordSchema = z.object({
   schemaVersion: z.literal(1),
-  engine: z.enum(["codex", "claude", "opencode"]),
+  engine: NativeStoreEngineSchema,
   version: z.string().max(64),
   target: z.enum(NATIVE_ENGINE_TARGETS),
   executable: z.string().max(512),
+  /** ACP Registry installs: a JavaScript program run with Node, and the arguments that start its ACP server. */
+  runner: z.literal("node").optional(),
+  args: z.array(z.string().min(1).max(200)).max(16).optional(),
   files: z.record(z.string().max(512), z.object({
     bytes: z.number().int().min(0),
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -133,6 +175,21 @@ const RecordSchema = z.object({
 type InstallRecord = z.infer<typeof RecordSchema>;
 
 export class NativeEngineInstallError extends Error {}
+
+/** Engines whose first install the repository's lock file pins; the ACP CLIs install from the ACP Registry. */
+export const isLockedEngine = (engine: NativeStoreEngine): engine is NativeInstallEngine =>
+  engine === "codex" || engine === "claude" || engine === "opencode";
+
+/** Shared with the ACP Registry reader, which checks npm and archive releases the same way. */
+export const nativeStoreParts = {
+  npmTarball: (name: string, version: string) => npmTarball(name, version),
+  registryPath: (name: string) => registryPath(name),
+  isStorePath: (value: string) => storePath(value),
+  release: ReleaseSchema,
+  json: (fetcher: typeof fetch, url: string, maxBytes = METADATA_BYTES) => boundedJson(fetcher, url, maxBytes),
+  tarballBytes: (fetcher: typeof fetch, url: string) => tarballBytes(fetcher, url),
+  npmRegistry: REGISTRY,
+};
 
 export function nativeEngineTarget(platformName: string = process.platform, arch: string = process.arch) {
   return NATIVE_ENGINE_TARGETS.find(target => target === `${platformName}-${arch}`);
@@ -224,7 +281,7 @@ async function sha256(file: string) {
 }
 
 /** Writes a record for a pre-store copy whose single file has the hash Mycellios pinned for it. */
-async function adoptLegacyCopy(directory: string, engine: NativeInstallEngine, version: string,
+async function adoptLegacyCopy(directory: string, engine: NativeStoreEngine, version: string,
   target: NativeEngineTarget): Promise<InstallRecord | null> {
   const legacy = LEGACY_COPIES[engine];
   if (!legacy || legacy.target !== target || legacy.version !== version) return null;
@@ -243,7 +300,7 @@ async function adoptLegacyCopy(directory: string, engine: NativeInstallEngine, v
 type InstalledCopy = { version: string; directory: string; record: InstallRecord };
 
 /** The recorded copy of one engine version for this computer, or null. */
-async function installedCopy(root: string, engine: NativeInstallEngine, version: string,
+async function installedCopy(root: string, engine: NativeStoreEngine, version: string,
   target: NativeEngineTarget): Promise<InstalledCopy | null> {
   const directory = join(root, engine, version);
   const record = await readRecord(directory) ?? await adoptLegacyCopy(directory, engine, version, target);
@@ -252,7 +309,7 @@ async function installedCopy(root: string, engine: NativeInstallEngine, version:
 }
 
 /** Every recorded copy of an engine for this computer, newest first. Nothing is hashed or started. */
-async function installedCopies(root: string, engine: NativeInstallEngine, target: NativeEngineTarget) {
+async function installedCopies(root: string, engine: NativeStoreEngine, target: NativeEngineTarget) {
   const names = await readdir(join(root, engine)).catch(() => [] as string[]);
   const copies = await Promise.all(names.filter(name => name.length <= 64 && VERSION.test(name))
     .map(name => installedCopy(root, engine, name, target)));
@@ -261,7 +318,7 @@ async function installedCopies(root: string, engine: NativeInstallEngine, target
 }
 
 /** The versions of an engine this store holds for this computer, newest first (records only). */
-export async function nativeEngineVersions(root: string, engine: NativeInstallEngine,
+export async function nativeEngineVersions(root: string, engine: NativeStoreEngine,
   options: NativeEngineStoreOptions = {}): Promise<string[]> {
   const target = options.target ?? nativeEngineTarget();
   return target && isAbsolute(root) ? (await installedCopies(root, engine, target)).map(copy => copy.version) : [];
@@ -278,22 +335,32 @@ async function recordSignature(directory: string, record: InstallRecord) {
 
 const checks = new Map<string, { signature: string; result: Promise<boolean> }>();
 
-async function checkCopy(directory: string, record: InstallRecord, executable: string, version: string,
+async function checkCopy(directory: string, record: InstallRecord, probe: NativeCommand, version: string,
   options: NativeEngineStoreOptions) {
   try {
     for (const [name, file] of Object.entries(record.files)) {
       const actual = await sha256(join(directory, ...name.split("/")));
       if (actual.bytes !== file.bytes || actual.sha256 !== file.sha256) return false;
     }
-    return await (options.version ?? nativeCliVersion)({ command: executable }, START_CHECK_MS) === version;
+    return await (options.version ?? nativeCliVersion)(probe, START_CHECK_MS) === version;
   } catch {
     return false;
   }
 }
 
+/**
+ * How a recorded program starts: directly, or a JavaScript program with this host's Node (Desktop:
+ * its own runtime, as for a global npm install). `version: true` leaves out its ACP arguments.
+ */
+function copyCommand(directory: string, record: Pick<InstallRecord, "engine" | "executable" | "runner" | "args">,
+  version = false): NativeCommand {
+  const file = join(directory, ...record.executable.split("/"));
+  const args = version ? [] : [...(record.args ?? ENGINE_ARGS[record.engine])];
+  return record.runner === "node" ? { command: process.execPath, args: [file, ...args] } : { command: file, args };
+}
+
 const managedCopy = (copy: InstalledCopy, ready = true): ManagedNativeEngine => ({
-  command: { command: join(copy.directory, ...copy.record.executable.split("/")), args: ENGINE_ARGS[copy.record.engine] },
-  version: copy.version, ready,
+  command: copyCommand(copy.directory, copy.record), version: copy.version, ready,
 });
 
 /**
@@ -307,8 +374,8 @@ async function startCheck(copy: InstalledCopy, options: NativeEngineStoreOptions
   const { directory } = copy;
   let check = checks.get(directory);
   if (check?.signature !== signature) {
-    const executable = managedCopy(copy).command.command;
-    const current = { signature, result: checkCopy(directory, copy.record, executable, copy.version, options) };
+    const probe = copyCommand(directory, copy.record, true);
+    const current = { signature, result: checkCopy(directory, copy.record, probe, copy.version, options) };
     checks.set(directory, current);
     void current.result.then(ok => {
       if (!ok) setTimeout(() => { if (checks.get(directory) === current) checks.delete(directory); }, FAILED_CHECK_MS).unref?.();
@@ -324,7 +391,7 @@ async function startCheck(copy: InstalledCopy, options: NativeEngineStoreOptions
  * `waitMs` bounds how long discovery waits for a check: a copy still being checked comes back with
  * `ready: false`.
  */
-export async function managedNativeEngine(root: string, engine: NativeInstallEngine,
+export async function managedNativeEngine(root: string, engine: NativeStoreEngine,
   options: NativeEngineStoreOptions & { waitMs?: number } = {}): Promise<ManagedNativeEngine | null> {
   const target = options.target ?? nativeEngineTarget();
   if (!target || !isAbsolute(root)) return null;
@@ -341,7 +408,7 @@ export async function managedNativeEngine(root: string, engine: NativeInstallEng
  * is still running (Windows keeps it busy) stays whole and is tried again later; leftovers of earlier
  * removals go too. Only the store's own folders are ever removed.
  */
-export async function removeNativeEngineCopy(root: string, engine: NativeInstallEngine, version: string) {
+export async function removeNativeEngineCopy(root: string, engine: NativeStoreEngine, version: string) {
   if (!isAbsolute(root) || version.length > 64 || !VERSION.test(version)) return false;
   const parent = join(root, engine);
   const directory = join(parent, version);
@@ -357,31 +424,55 @@ export async function removeNativeEngineCopy(root: string, engine: NativeInstall
   return removed;
 }
 
-async function download(release: NativeEngineRelease, archive: string, progress: NativeEngineInstallProgress,
+/**
+ * A registry archive's answer: GitHub release assets and other hosts redirect to their storage, so
+ * redirects are followed by hand, to HTTPS only and a few times; the published hash decides anyway.
+ */
+async function binaryResponse(fetcher: typeof fetch, url: string, signal: AbortSignal) {
+  let next = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const response = await fetcher(next, { redirect: "manual", credentials: "omit", signal });
+    if (response.status < 300 || response.status >= 400) return response;
+    await response.body?.cancel().catch(() => undefined);
+    const location = response.headers.get("location");
+    const target = location ? new URL(location, next) : undefined;
+    if (!target || target.protocol !== "https:" || target.username || target.password) return null;
+    next = target.toString();
+  }
+  return null;
+}
+
+async function download(release: NativeStoreRelease, archive: string, progress: NativeEngineInstallProgress,
   fetcher: typeof fetch) {
   const name = NAMES[release.engine];
+  const binary = release.kind === "binary";
   const unreachable = () => new NativeEngineInstallError(`Could not download ${name}. Check the connection and try again.`);
   const stalled = new AbortController();
   const signal = AbortSignal.any([stalled.signal, AbortSignal.timeout(DOWNLOAD_MS)]);
   let timer = setTimeout(() => stalled.abort(), STALL_MS);
-  const response = await fetcher(release.url, { redirect: "error", signal }).catch(() => null);
+  const response = await (binary ? binaryResponse(fetcher, release.url, signal)
+    : fetcher(release.url, { redirect: "error", signal })).catch(() => null);
+  // npm publishes the exact size; a registry archive only has the store's bound.
+  const limit = binary ? BINARY_MAX_BYTES : release.bytes;
   try {
     if (!response?.ok || !response.body) {
       await response?.body?.cancel().catch(() => undefined);
       throw unreachable();
     }
     const declared = response.headers.get("content-length");
-    if (declared !== null && Number(declared) !== release.bytes) {
+    if (declared !== null && (binary ? Number(declared) > limit : Number(declared) !== release.bytes)) {
       await response.body.cancel().catch(() => undefined);
-      throw new NativeEngineInstallError(`The ${name} download does not have its published size.`);
+      throw new NativeEngineInstallError(binary ? `The ${name} download is larger than this PC accepts.`
+        : `The ${name} download does not have its published size.`);
     }
-    const hash = createHash("sha512");
+    if (binary && declared !== null && Number(declared) > 0) progress.totalBytes = Number(declared);
+    const hash = createHash(binary ? "sha256" : "sha512");
     let received = 0;
     const meter = new Transform({
       transform(chunk: Buffer, _encoding, callback) {
         received += chunk.length;
         // Stop as soon as the download is larger than published; nothing past the bound is kept.
-        if (received > release.bytes)
+        if (received > limit)
           return callback(new NativeEngineInstallError(`The ${name} download is larger than published.`));
         clearTimeout(timer);
         timer = setTimeout(() => stalled.abort(), STALL_MS);
@@ -390,9 +481,10 @@ async function download(release: NativeEngineRelease, archive: string, progress:
         callback(null, chunk);
       },
       flush(callback) {
-        if (received !== release.bytes)
+        if (binary ? received === 0 || (declared !== null && received !== Number(declared)) : received !== release.bytes)
           return callback(new NativeEngineInstallError(`The ${name} download was incomplete. Try again.`));
-        const expected = Buffer.from(release.integrity.slice("sha512-".length), "base64");
+        const expected = binary ? Buffer.from(release.sha256, "hex")
+          : Buffer.from(release.integrity.slice("sha512-".length), "base64");
         callback(hash.digest().equals(expected) ? undefined
           : new NativeEngineInstallError(`The ${name} download did not match its published hash.`));
       },
@@ -452,10 +544,17 @@ function paxPath(data: Buffer, invalid: () => Error) {
 /**
  * Unpacks a verified npm tarball into `directory`: regular files and folders under `package/`
  * only, within the file count and unpacked size npm published, each new file created exclusively.
- * Links, devices and anything outside `package/` fail the install.
+ * Links, devices and anything outside `package/` fail the install. A registry archive has no
+ * `package/` folder and no published counts: its paths only need to be store paths (a leading `./`
+ * is dropped), within the store's own bounds.
  */
-async function extractPackage(archive: string, directory: string, release: NativeEngineRelease): Promise<Extracted> {
+async function extractPackage(archive: string, directory: string, release: NativeStoreRelease): Promise<Extracted> {
   const invalid = () => new NativeEngineInstallError(`The ${NAMES[release.engine]} package has an unexpected layout.`);
+  const npm = release.kind !== "binary";
+  const limits = npm ? { files: release.files, unpackedBytes: release.unpackedBytes }
+    : { files: BINARY_MAX_FILES, unpackedBytes: BINARY_MAX_UNPACKED_BYTES };
+  const allowed = (path: string) => npm ? packagePath(path) : storePath(path);
+  const normalized = (path: string) => npm ? path : path.replace(/^(?:\.\/)+/, "");
   const files: Extracted = {};
   let total = 0;
   type Entry = { remaining: number; padding: number; write: (piece: Buffer) => Promise<void>;
@@ -478,17 +577,20 @@ async function extractPackage(archive: string, directory: string, release: Nativ
           if (header.type === "L") longPath = data.toString("utf8").replace(/\0+$/, "");
         } };
     }
-    const path = longPath ?? header.path;
+    const path = normalized(longPath ?? header.path);
     longPath = undefined;
     if (header.type === "5") {
       const folder = path.replace(/\/$/, "");
-      if (header.size !== 0 || (folder !== "package" && !packagePath(folder))) throw invalid();
+      if (header.size !== 0) throw invalid();
+      // A registry archive may name its own root (`./`); there is nothing to create for it.
+      if (!npm && (folder === "" || folder === ".")) return { remaining: 0, padding: 0, write: async () => undefined, close: async () => undefined };
+      if (!(npm && folder === "package") && !allowed(folder)) throw invalid();
       await mkdir(join(directory, ...folder.split("/")), { recursive: true, mode: 0o700 });
       return { remaining: 0, padding: 0, write: async () => undefined, close: async () => undefined };
     }
-    if (!["0", "\0", "7"].includes(header.type) || !packagePath(path) || files[path]) throw invalid();
+    if (!["0", "\0", "7"].includes(header.type) || !allowed(path) || files[path] || path === RECORD) throw invalid();
     total += header.size;
-    if (Object.keys(files).length >= release.files || total > release.unpackedBytes) throw invalid();
+    if (Object.keys(files).length >= limits.files || total > limits.unpackedBytes) throw invalid();
     const target = join(directory, ...path.split("/"));
     await mkdir(dirname(target), { recursive: true, mode: 0o700 });
     const executable = path === release.executable || (header.mode & 0o111) !== 0;
@@ -557,6 +659,132 @@ async function extractPackage(archive: string, directory: string, release: Nativ
   }
 }
 
+/** One file of a zip archive, as its central directory describes it. */
+type ZipEntry = { path: string; directory: boolean; method: number; compressed: number; size: number; crc: number;
+  offset: number; mode: number };
+
+/**
+ * The central directory of a verified zip archive: plain (stored or deflated) entries only, no
+ * encryption, no zip64, no symbolic links, within the store's file count, unpacked size and
+ * compression ratio, every name a store path (a Windows `\` becomes `/`, a leading `./` is dropped).
+ */
+async function zipEntries(handle: FileHandle, archiveBytes: number, invalid: () => Error): Promise<ZipEntry[]> {
+  const read = async (position: number, length: number) => {
+    if (position < 0 || length < 0 || position + length > archiveBytes) throw invalid();
+    const buffer = Buffer.alloc(length);
+    for (let done = 0; done < length;) {
+      const { bytesRead } = await handle.read(buffer, done, length - done, position + done);
+      if (!bytesRead) throw invalid();
+      done += bytesRead;
+    }
+    return buffer;
+  };
+  // The end record sits in the last 22 bytes plus a comment of at most 64 KiB.
+  const tailLength = Math.min(archiveBytes, 22 + 0xffff);
+  const tail = await read(archiveBytes - tailLength, tailLength);
+  let end = -1;
+  for (let index = tail.length - 22; index >= 0; index--)
+    if (tail.readUInt32LE(index) === 0x06054b50 && index + 22 + tail.readUInt16LE(index + 20) === tail.length) { end = index; break; }
+  if (end < 0) throw invalid();
+  const count = tail.readUInt16LE(end + 10), directoryBytes = tail.readUInt32LE(end + 12), directoryOffset = tail.readUInt32LE(end + 16);
+  // Split archives and zip64 (counts or offsets that do not fit) are not unpacked.
+  if (tail.readUInt16LE(end + 4) !== 0 || tail.readUInt16LE(end + 6) !== 0 || count !== tail.readUInt16LE(end + 8) ||
+    count === 0xffff || directoryOffset === 0xffffffff || count > BINARY_MAX_FILES) throw invalid();
+  const directory = await read(directoryOffset, directoryBytes);
+  const entries: ZipEntry[] = [];
+  const seen = new Set<string>();
+  let total = 0;
+  for (let offset = 0, index = 0; index < count; index++) {
+    if (offset + 46 > directory.length || directory.readUInt32LE(offset) !== 0x02014b50) throw invalid();
+    const flags = directory.readUInt16LE(offset + 8), method = directory.readUInt16LE(offset + 10);
+    const crc = directory.readUInt32LE(offset + 16);
+    const compressed = directory.readUInt32LE(offset + 20), size = directory.readUInt32LE(offset + 24);
+    const nameLength = directory.readUInt16LE(offset + 28), extraLength = directory.readUInt16LE(offset + 30);
+    const commentLength = directory.readUInt16LE(offset + 32), madeBy = directory.readUInt16LE(offset + 4) >> 8;
+    const external = directory.readUInt32LE(offset + 38), localOffset = directory.readUInt32LE(offset + 42);
+    const raw = directory.subarray(offset + 46, offset + 46 + nameLength);
+    offset += 46 + nameLength + extraLength + commentLength;
+    if (offset > directory.length || raw.length !== nameLength) throw invalid();
+    // Encrypted entries, other compression methods and zip64 sizes are refused.
+    if (flags & 0x1 || (method !== 0 && method !== 8) || compressed === 0xffffffff || size === 0xffffffff || localOffset === 0xffffffff)
+      throw invalid();
+    const mode = madeBy === 3 ? external >>> 16 : 0;
+    // A Unix symbolic link (or any other special file) never reaches the store.
+    if (mode && (mode & 0o170000) !== 0o100000 && (mode & 0o170000) !== 0o040000) throw invalid();
+    const name = raw.toString(flags & 0x800 ? "utf8" : "latin1").replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
+    const isDirectory = name.endsWith("/") || (mode & 0o170000) === 0o040000;
+    const path = name.replace(/\/$/, "");
+    if (!path && isDirectory) continue;
+    if (!storePath(path) || path === RECORD || seen.has(path) || (isDirectory && size !== 0)) throw invalid();
+    seen.add(path);
+    total += size;
+    // A small download that would unpack far larger is a compression bomb, not a program.
+    if (total > BINARY_MAX_UNPACKED_BYTES || (size > ZIP_RATIO_FLOOR && size > compressed * ZIP_MAX_RATIO)) throw invalid();
+    entries.push({ path, directory: isDirectory, method, compressed, size, crc, offset: localOffset, mode });
+  }
+  return entries;
+}
+
+/**
+ * Unpacks a verified zip archive into `directory`: each regular file created exclusively, inflated
+ * no further than the size the archive declares, its CRC checked where Node offers one and its
+ * SHA-256 recorded. Anything else in the archive fails the install.
+ */
+async function extractZip(archive: string, directory: string, release: NativeStoreRelease): Promise<Extracted> {
+  const invalid = () => new NativeEngineInstallError(`The ${NAMES[release.engine]} package has an unexpected layout.`);
+  const files: Extracted = {};
+  const archiveBytes = (await stat(archive)).size;
+  const input = await open(archive, "r");
+  try {
+    const entries = await zipEntries(input, archiveBytes, invalid);
+    for (const entry of entries) {
+      const target = join(directory, ...entry.path.split("/"));
+      if (entry.directory) {
+        await mkdir(target, { recursive: true, mode: 0o700 });
+        continue;
+      }
+      const local = Buffer.alloc(30);
+      if ((await input.read(local, 0, 30, entry.offset)).bytesRead !== 30 || local.readUInt32LE(0) !== 0x04034b50) throw invalid();
+      const start = entry.offset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
+      if (start + entry.compressed > archiveBytes) throw invalid();
+      await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+      const executable = entry.path === release.executable || (entry.mode & 0o111) !== 0;
+      const hash = createHash("sha256");
+      let written = 0, crc = 0;
+      const crc32 = (zlib as { crc32?: (data: Buffer, value?: number) => number }).crc32;
+      const meter = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          written += chunk.length;
+          if (written > entry.size) return callback(invalid());
+          hash.update(chunk);
+          if (crc32) crc = crc32(chunk, crc);
+          callback(null, chunk);
+        },
+        flush(callback) {
+          callback(written !== entry.size || (crc32 && crc >>> 0 !== entry.crc) ? invalid() : undefined);
+        },
+      });
+      const mode = executable ? 0o700 : 0o600;
+      if (entry.method === 0 && entry.compressed !== entry.size) throw invalid();
+      if (entry.compressed === 0) {
+        if (entry.size !== 0) throw invalid();
+        await writeFile(target, Buffer.alloc(0), { flag: "wx", mode });
+      } else {
+        const source = createReadStream(archive, { start, end: start + entry.compressed - 1 });
+        const output = createWriteStream(target, { flags: "wx", mode });
+        if (entry.method === 8) await pipeline(source, zlib.createInflateRaw(), meter, output);
+        else await pipeline(source, meter, output);
+      }
+      files[entry.path] = { bytes: written, sha256: hash.digest("hex") };
+    }
+    return files;
+  } catch (error) {
+    throw error instanceof NativeEngineInstallError ? error : invalid();
+  } finally {
+    await input.close().catch(() => undefined);
+  }
+}
+
 async function renameWhenFree(from: string, to: string) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -570,7 +798,7 @@ async function renameWhenFree(from: string, to: string) {
   }
 }
 
-async function install(root: string, release: NativeEngineRelease, progress: NativeEngineInstallProgress,
+async function install(root: string, release: NativeStoreRelease, progress: NativeEngineInstallProgress,
   options: NativeEngineInstallOptions): Promise<ManagedNativeEngine> {
   const existing = await installedCopy(root, release.engine, release.version, release.target);
   if (existing && await startCheck(existing, options)) return managedCopy(existing);
@@ -579,21 +807,39 @@ async function install(root: string, release: NativeEngineRelease, progress: Nat
   await mkdir(parent, { recursive: true, mode: 0o700 });
   const staging = await mkdtemp(join(parent, ".install-"));
   try {
-    const archive = join(staging, "download.tgz");
-    await download(release, archive, progress, options.fetch ?? fetch);
-    progress.state = "checking";
-    options.onChecking?.();
-    const files = await extractPackage(archive, staging, release);
-    await rm(archive, { force: true });
+    let files: Extracted;
+    if (release.kind === "binary" && release.format === "raw") {
+      // A bare program is its own download: verified as it arrives, then made executable.
+      const program = join(staging, release.executable);
+      await download(release, program, progress, options.fetch ?? fetch);
+      progress.state = "checking";
+      options.onChecking?.();
+      await chmod(program, 0o700);
+      files = { [release.executable]: await sha256(program) };
+    } else {
+      const zip = release.kind === "binary" && release.format === "zip";
+      // The download waits beside the staging folder, so no archive entry can share its name.
+      const archive = `${staging}.${zip ? "zip" : "tgz"}`;
+      try {
+        await download(release, archive, progress, options.fetch ?? fetch);
+        progress.state = "checking";
+        options.onChecking?.();
+        // Only now, with the whole download matching its published hash, is anything unpacked.
+        files = zip ? await extractZip(archive, staging, release) : await extractPackage(archive, staging, release);
+      } finally {
+        await rm(archive, { force: true }).catch(() => undefined);
+      }
+    }
     if (!files[release.executable]) throw new NativeEngineInstallError(`The ${name} package has no program for this computer.`);
     if (nativeEngineBlocked(root, release.engine, release.version, release.target))
       throw new NativeEngineInstallError(`${name} ${release.version} was withdrawn. Try again later.`);
-    // Only now, with every byte verified and recorded, is the program started, to read its version.
-    const staged = join(staging, ...release.executable.split("/"));
-    if (await (options.version ?? nativeCliVersion)({ command: staged }, INSTALL_CHECK_MS) !== release.version)
-      throw new NativeEngineInstallError(`${name} did not start on this computer.`);
     const record: InstallRecord = { schemaVersion: 1, engine: release.engine, version: release.version,
-      target: release.target, executable: release.executable, files };
+      target: release.target, executable: release.executable, files,
+      ...(release.kind !== "binary" && release.runner === "node" ? { runner: "node" as const } : {}),
+      ...(release.args ? { args: [...release.args] } : {}) };
+    // Only now, with every byte verified and recorded, is the program started, to read its version.
+    if (await (options.version ?? nativeCliVersion)(copyCommand(staging, record, true), INSTALL_CHECK_MS) !== release.version)
+      throw new NativeEngineInstallError(`${name} did not start on this computer.`);
     await writeFile(join(staging, RECORD), JSON.stringify(record), { flag: "wx", mode: 0o600 });
     const directory = join(parent, release.version);
     // A folder already there has no valid record (incomplete or damaged), so the checked copy replaces it.
@@ -601,8 +847,7 @@ async function install(root: string, release: NativeEngineRelease, progress: Nat
     await renameWhenFree(staging, directory);
     const signature = await recordSignature(directory, record);
     if (signature) checks.set(directory, { signature, result: Promise.resolve(true) });
-    return { command: { command: join(directory, ...release.executable.split("/")), args: ENGINE_ARGS[release.engine] },
-      version: release.version, ready: true };
+    return { command: copyCommand(directory, record), version: release.version, ready: true };
   } finally {
     await rm(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
   }
@@ -615,17 +860,19 @@ const installs = new Map<string, InstallState>();
  * Installs the pinned copy of an engine, or the given newer release, into the store; one install
  * or update of an engine runs at a time and concurrent requests share it.
  */
-export function installNativeEngine(root: string, engine: NativeInstallEngine,
+export function installNativeEngine(root: string, engine: NativeStoreEngine,
   options: NativeEngineInstallOptions = {}): Promise<ManagedNativeEngine> {
   const key = JSON.stringify([root, engine]);
   const running = installs.get(key)?.promise;
   if (running) return running;
-  const release = options.release ?? nativeEngineRelease(engine, options);
+  // An ACP CLI has no lock entry: only the registry release its caller read and checked installs it.
+  const release = options.release ?? (isLockedEngine(engine) ? nativeEngineRelease(engine, options) : undefined);
   if (!release || release.engine !== engine || !isAbsolute(root))
     return Promise.reject(new NativeEngineInstallError(`${NAMES[engine]} is not available for this computer.`));
   if (nativeEngineBlocked(root, engine, release.version, release.target))
     return Promise.reject(new NativeEngineInstallError(`${NAMES[engine]} ${release.version} was withdrawn. Try again later.`));
-  const progress: NativeEngineInstallProgress = { engine, state: "downloading", receivedBytes: 0, totalBytes: release.bytes };
+  const progress: NativeEngineInstallProgress = { engine, state: "downloading", receivedBytes: 0,
+    ...(release.kind === "binary" ? {} : { totalBytes: release.bytes }) };
   const state: InstallState = { root, progress, at: Date.now() };
   state.promise = install(root, release, progress, options).then(managed => {
     installs.delete(key);
@@ -650,7 +897,7 @@ export function nativeEngineInstalls(root: string, now = Date.now()): NativeEngi
 }
 
 /** Whether an install or update of an engine is running in this store. */
-export function nativeEngineInstalling(root: string, engine: NativeInstallEngine) {
+export function nativeEngineInstalling(root: string, engine: NativeStoreEngine) {
   return Boolean(installs.get(JSON.stringify([root, engine]))?.promise);
 }
 
@@ -765,7 +1012,7 @@ export async function readNativeEngineBlocklist(fetcher: typeof fetch = fetch, u
 }
 
 /** Whether a list withdraws a version of an engine on a target. */
-export function blocklistWithdraws(list: NativeEngineBlocklist, engine: NativeInstallEngine, version: string,
+export function blocklistWithdraws(list: NativeEngineBlocklist, engine: NativeStoreEngine, version: string,
   target: NativeEngineTarget) {
   return list.blocked.some(entry => entry.engine === engine && entry.version === version &&
     (!entry.targets || entry.targets.includes(target)));
@@ -779,7 +1026,7 @@ export function useNativeEngineBlocklist(root: string, list: NativeEngineBlockli
 }
 
 /** Whether the store's blocklist withdraws a version: no turn starts it and no install brings it. */
-export function nativeEngineBlocked(root: string, engine: NativeInstallEngine, version: string, target: NativeEngineTarget) {
+export function nativeEngineBlocked(root: string, engine: NativeStoreEngine, version: string, target: NativeEngineTarget) {
   const list = blocklists.get(root);
   return blocklistWithdraws(bundledBlocklist, engine, version, target) ||
     Boolean(list && blocklistWithdraws(list, engine, version, target));

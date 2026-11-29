@@ -16,6 +16,7 @@ import {
   ChartArea,
   Archive,
   ListTodo,
+  Lock,
   MoreHorizontal,
   Pin,
   Settings,
@@ -75,6 +76,8 @@ type WorkspaceRailProps = {
   onModels?: () => void;
   onWhatsNew?: () => void;
   onBoard?: () => void;
+  /** Desktop only: Private Micos kept on this PC (specs/private-mico/spec.md). */
+  onPrivate?: () => void;
 };
 
 export function WorkspaceRail(props: WorkspaceRailProps) {
@@ -175,6 +178,9 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
             extra: true,
           },
         ]
+      : []),
+    ...(props.onPrivate
+      ? [{ id: "private" as const, label: t`Private Micos`, icon: Lock, action: props.onPrivate, extra: true }]
       : []),
   ];
   const togglePin = (id: RailPage, checked: boolean) => {

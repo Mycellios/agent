@@ -2830,6 +2830,18 @@ msgstr "インポート"
 msgid "Import an agent"
 msgstr "エージェントをインポート"
 
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a space export with Micos."
+msgstr "このファイルは Micos を含むスペースのエクスポートではありません。"
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this space export."
+msgstr "このスペースのエクスポートから取り込む Mico を選択してください。"
+
+#: src/pages/shell/agent-import.tsx
+msgid "Some memory notes or skills did not fit in one import and were left out."
+msgstr "一部のメモリノートまたはスキルは 1 回のインポートに収まらず、省略されました。"
+
 #: src/pages/PluginsOverlay.tsx
 msgid "Import OpenAPI JSON"
 msgstr "OpenAPI JSONをインポート"
@@ -7552,3 +7564,233 @@ msgstr "診断レポートをコピーしました。サポートへのメッセ
 #: src/components/HelpMenu.tsx
 msgid "Could not copy the diagnostic report."
 msgstr "診断レポートをコピーできませんでした。"
+
+#: src/pages/Welcome.tsx
+msgid "Uncensored, distributed AI agents."
+msgstr "検閲なしの分散型AIエージェント。"
+
+#: src/pages/Welcome.tsx
+msgid "Get started"
+msgstr "はじめる"
+
+#: src/pages/Welcome.tsx
+msgid "Meet your Micos: assistants to think, create, and get things done."
+msgstr "Micosに会いましょう。考え、つくり、仕事を片づけるアシスタントです。"
+
+#: src/components/SidebarContribution.tsx
+msgid "Earning credits"
+msgstr "クレジットを獲得中"
+
+#: src/components/ContributionPower.tsx
+msgid "Power"
+msgstr "パワー"
+
+
+
+#: src/components/ContributionPower.tsx
+msgid "You will barely notice it. Earns slowly."
+msgstr "ほとんど気になりません。獲得はゆっくりです。"
+
+#: src/components/ContributionPower.tsx
+msgid "Earns steadily while you keep using your PC."
+msgstr "PCを使い続けながら着実に獲得します。"
+
+#: src/components/ContributionPower.tsx
+msgid "Uses almost all of your PC. It may feel slow."
+msgstr "PCのほぼすべてを使います。動作が遅くなることがあります。"
+
+#: src/components/ContributionPower.tsx
+msgid "Choose how much of your PC to share."
+msgstr "PCをどれだけ提供するか選んでください。"
+
+#: src/components/ContributionPower.tsx
+msgid "The power level could not be changed. Try again."
+msgstr "パワーを変更できませんでした。もう一度お試しください。"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying on this computer…"
+msgstr "このコンピューターに適用中…"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying…"
+msgstr "適用中…"
+
+#: src/components/ContributionPower.tsx
+msgid "Low power"
+msgstr "低"
+
+#: src/components/ContributionPower.tsx
+msgid "Medium power"
+msgstr "中"
+
+#: src/components/ContributionPower.tsx
+msgid "High power"
+msgstr "高"
+
+#: src/components/ContributionDevice.tsx
+msgid "Graphics card"
+msgstr "グラフィックカード"
+
+#: src/components/ContributionDevice.tsx
+msgid "Processor (no compatible GPU)"
+msgstr "プロセッサー（対応GPUなし）"
+
+#: src/components/ContributionDevice.tsx
+msgid "Working on your graphics card"
+msgstr "グラフィックカードで処理しています"
+
+#: src/components/ContributionDevice.tsx
+msgid "No compatible graphics card found, working on the processor"
+msgstr "対応するグラフィックカードがないため、プロセッサーで処理しています"
+
+#: src/components/composer/ComposerVoice.tsx
+msgid "Preparing dictation on this computer… {percent}%"
+msgstr "このコンピューターで音声入力を準備しています… {percent}%"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing on this computer…"
+msgstr "このコンピューターにインストール中…"
+
+#: src/components/SidebarContribution.tsx
+msgid "This takes a few minutes. Accept the Windows prompt if it appears."
+msgstr "数分かかります。Windows の確認が表示されたら許可してください。"
+
+#: src/components/SidebarContribution.tsx
+msgid "The installation did not finish. Your data was kept. Try again."
+msgstr "インストールが完了しませんでした。データは保持されています。もう一度お試しください。"
+
+msgid "{name} is thinking…"
+msgstr "{name}が考えています…"
+
+msgid "Message {name}"
+msgstr "{name}へのメッセージ"
+
+msgid "Everything you write here stays on this PC."
+msgstr "ここに書いた内容はすべてこのPCに残ります。"
+
+msgid "Stopped before it finished."
+msgstr "完了前に停止しました。"
+
+msgid "It is saved on this PC, but its cloud copy could not be deleted. Delete it from the cloud yourself."
+msgstr "このPCには保存されましたが、クラウドのコピーを削除できませんでした。クラウドからご自身で削除してください。"
+
+msgid "Moving…"
+msgstr "移動中…"
+
+msgid "Make private"
+msgstr "プライベートにする"
+
+msgid "Private: everything stays on this PC"
+msgstr "プライベート: すべてこのPCに残ります"
+
+msgid "Make {name} private?"
+msgstr "{name}をプライベートにしますか?"
+
+msgid "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup."
+msgstr "会話とメモは暗号化されてこのPCに移動し、クラウドからは削除されます。プライベートなMicoはこのPCの電源が入っている間だけ動作し、連携アプリ、共有、通知、クラウドのルーティンは使えません。このPCでサインアウトすると削除されるので、バックアップをエクスポートしてください。"
+
+msgid "Sign in to Codex or Claude Code on this PC, or install a local model, first."
+msgstr "まずこのPCでCodexまたはClaude Codeにサインインするか、ローカルモデルをインストールしてください。"
+
+msgid "Answers with"
+msgstr "応答に使うもの"
+
+msgid "Open Private Micos"
+msgstr "プライベートなMicoを開く"
+
+msgid "Private Micos need Mycellios Desktop on this PC."
+msgstr "プライベートなMicoにはこのPCのMycellios Desktopが必要です。"
+
+msgid "Sign in on this PC to use Private Micos."
+msgstr "プライベートなMicoを使うには、このPCでサインインしてください。"
+
+msgid "This version of Mycellios Desktop cannot keep Private Micos. Update it to continue."
+msgstr "このバージョンのMycellios DesktopではプライベートなMicoを保存できません。続けるには更新してください。"
+
+msgid "The private store on this PC could not be opened."
+msgstr "このPCのプライベートストアを開けませんでした。"
+
+msgid "Backup passphrase"
+msgstr "バックアップのパスフレーズ"
+
+msgid "Your own key"
+msgstr "自分のキー"
+
+msgid "Address"
+msgstr "アドレス"
+
+msgid "Saved on this PC"
+msgstr "このPCに保存済み"
+
+msgid "Key saved on this PC"
+msgstr "キーをこのPCに保存しました"
+
+msgid "Note name"
+msgstr "メモの名前"
+
+msgid "Backup saved"
+msgstr "バックアップを保存しました"
+
+msgid "Private Micos"
+msgstr "プライベートなMico"
+
+msgid "New Private Mico"
+msgstr "新しいプライベートなMico"
+
+msgid "A Private Mico keeps everything on this PC and answers with a CLI signed in here, a local model or your own key."
+msgstr "プライベートなMicoはすべてをこのPCに保存し、ここでサインインしたCLI、ローカルモデル、または自分のキーで応答します。"
+
+msgid "Restore a backup"
+msgstr "バックアップを復元"
+
+msgid "Chat"
+msgstr "チャット"
+
+msgid "Save key"
+msgstr "キーを保存"
+
+msgid "Backup"
+msgstr "バックアップ"
+
+msgid "Move to the cloud"
+msgstr "クラウドに移動"
+
+msgid "Add your own key for this provider in the Private Mico settings."
+msgstr "プライベートなMicoの設定で、このプロバイダーの自分のキーを追加してください。"
+
+msgid "This PC has no system keychain for your key."
+msgstr "このPCにはキーを保管するシステムのキーチェーンがありません。"
+
+msgid "The passphrase does not open this file."
+msgstr "このパスフレーズではファイルを開けません。"
+
+msgid "This is not a Private Mico backup."
+msgstr "これはプライベートなMicoのバックアップではありません。"
+
+msgid "This Private Mico changed since you opened it. Reopen it and try again."
+msgstr "開いた後にこのプライベートなMicoが変更されました。開き直してもう一度お試しください。"
+
+msgid "Telemetry export is on in this Desktop, so Private Micos are paused."
+msgstr "このDesktopではテレメトリーのエクスポートが有効なため、プライベートなMicoは一時停止中です。"
+
+msgid "The model did not answer."
+msgstr "モデルが応答しませんでした。"
+
+msgid "{name} on this PC"
+msgstr "このPCの{name}"
+
+msgid "{name} (local model)"
+msgstr "{name}(ローカルモデル)"
+
+msgid "{model} with your {name} key"
+msgstr "{name}のキーで{model}"
+
+msgid "Open Mycellios Desktop on this PC to keep a Private Mico."
+msgstr "プライベートなMicoを保存するには、このPCでMycellios Desktopを開いてください。"
+
+msgid "The private copy could not be saved. The Mico stays in the cloud."
+msgstr "プライベートなコピーを保存できませんでした。Micoはクラウドに残ります。"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Model set in {cliName}"
+msgstr "{cliName} で設定したモデル"

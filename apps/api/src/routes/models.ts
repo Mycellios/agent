@@ -113,6 +113,18 @@ export function modelsRoutes(ctx: RouterContext) {
         if (!token) throw new ORPCError("UNAUTHORIZED");
         return contributionAccount(token, deps.modelConnectionFetch, context.signal).control(input.nodeId, input.action);
       }),
+      contributionPower: authed.models.contributionPower.handler(async ({ context, input }) => {
+        if (!deps.env.mycelliosSso || !context.requestHeaders) throw new ORPCError("FORBIDDEN");
+        const token = await deps.auth.oidcAccessToken(context.requestHeaders, context.actor.userId);
+        if (!token) throw new ORPCError("UNAUTHORIZED");
+        return contributionAccount(token, deps.modelConnectionFetch, context.signal).power(input.nodeId, input.level);
+      }),
+      contributionAutoUpdate: authed.models.contributionAutoUpdate.handler(async ({ context, input }) => {
+        if (!deps.env.mycelliosSso || !context.requestHeaders) throw new ORPCError("FORBIDDEN");
+        const token = await deps.auth.oidcAccessToken(context.requestHeaders, context.actor.userId);
+        if (!token) throw new ORPCError("UNAUTHORIZED");
+        return contributionAccount(token, deps.modelConnectionFetch, context.signal).autoUpdate(input.nodeId, input.enabled);
+      }),
       contributionEnrollment: authed.models.contributionEnrollment.handler(async ({ context }) => {
         if (!deps.env.mycelliosSso || !context.requestHeaders) throw new ORPCError("FORBIDDEN");
         const token = await deps.auth.oidcAccessToken(context.requestHeaders, context.actor.userId);

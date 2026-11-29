@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { authClient } from "./auth";
 import { signOutMycelliosHost } from "./mycellios-sign-out";
 import { clearNotificationDevice } from "./web-push";
+import { privateMicosBridge } from "./private-micos";
 
 export async function signOut(): Promise<boolean> {
   try {
@@ -14,6 +15,8 @@ export async function signOut(): Promise<boolean> {
     if (check.error || check.data) return false;
 
     await clearNotificationDevice().catch(() => undefined);
+    // Private Micos belong to the signed-in account on this PC: signing out deletes them.
+    await privateMicosBridge()?.signedOut().catch(() => undefined);
 
     await signOutMycelliosHost();
 

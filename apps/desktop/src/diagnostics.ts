@@ -26,6 +26,8 @@ const EVENTS = [
   "operation_native_started",
   "operation_confirmed",
   "operation_failed",
+  /** A resumable agent run sent its frames again to a relay that restarted. */
+  "operation_resumed",
   "delivery_lost",
   "update_started",
 ] as const;

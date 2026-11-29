@@ -1,15 +1,22 @@
 import type {
+  AcpAgentEngine,
+  NativeRegistryEngine,
+  NativeRegistryUpdate,
+  NativeSignInMethod,
+  AgentEngine,
   AgentQuestion,
   CacheCapabilities as ConnectionCacheCapabilities,
   ConnectionCatalogItem,
   NativeEngineInstallable,
   NativeEngineInstallProgress,
   NativeEngineUpdate,
+  NativeCodingEngineId,
   NotificationKind,
   SandboxKind,
 } from "@mycellios/contracts";
 
-export type NativeCodingEngine = "codex" | "claude" | "opencode";
+/** Engines a computer reports installed; Gemini CLI, Cursor and Kimi Code run over ACP. */
+export type NativeCodingEngine = NativeCodingEngineId;
 
 /** One model the signed-in CLI account can use, as that CLI reported it. */
 export type NativeEngineModel = {
@@ -20,8 +27,8 @@ export type NativeEngineModel = {
   defaultThinkingLevel?: string;
   fast: boolean;
 };
-/** Model catalogs of the installed CLIs that can list them without a model call. */
-export type NativeEngineModels = Partial<Record<"codex" | "claude" | "opencode", NativeEngineModel[]>>;
+/** Model catalogs of the installed CLIs that can list them without a model call (ACP CLIs: their session's list). */
+export type NativeEngineModels = Partial<Record<"codex" | "claude" | "opencode" | AcpAgentEngine, NativeEngineModel[]>>;
 /** The installed engines, those whose CLI reported nobody signed in, and their catalogs. */
 export type NativeEngineState = {
   engines: NativeCodingEngine[];
@@ -39,6 +46,14 @@ export type NativeEngineState = {
   installs?: NativeEngineInstallProgress[];
   /** Newer versions of the CLIs the host runs from its store (older hosts omit it). */
   updates?: NativeEngineUpdate[];
+  /** The engines the host signs in for the person; without it, Codex and Claude Code. */
+  accountEngines?: NativeCodingEngine[];
+  /** The sign-in methods each installed ACP CLI advertised. */
+  signInMethods?: Partial<Record<AcpAgentEngine, NativeSignInMethod[]>>;
+  /** ACP Registry distributions of missing ACP CLIs, installable or blocked with a reason. */
+  registry?: NativeRegistryEngine[];
+  /** Newer verifiable registry versions of the ACP CLIs the host runs from its store. */
+  registryUpdates?: NativeRegistryUpdate[];
 };
 
 export interface AdapterContext {
@@ -179,6 +194,11 @@ export interface CommandRequest {
   timeoutMs?: number;
   /** Optional bounded search extension, driven only by new result locations. */
   searchProgress?: { maxMs: number; roots: string[] };
+  /**
+   * The turn's network policy for an OS command sandbox on a native host. "deny" wins over the
+   * owner's setting; hosts without a sandbox ignore it (specs/agent-command-sandbox/spec.md).
+   */
+  network?: "allow" | "deny";
 }
 
 export type ProcessEvent =
@@ -603,7 +623,7 @@ export interface AgentRunRequest {
   /** Request metadata only; never grants new permissions or replays tools. */
   workState?: unknown;
   saveWorkState?: (state: unknown) => Promise<void>;
-  agentEngine?: "pi" | "codex" | "claude" | "acp" | "opencode";
+  agentEngine?: AgentEngine;
   nativeConfig?: { modelId?: string | null; thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null; fastMode?: boolean; userSettings?: boolean } | null;
   /** Another engine ran this conversation since the saved native session. */
   resetNativeSession?: boolean;
@@ -847,6 +867,11 @@ export interface BackgroundJobPayloads {
   "history.compact": {
     threadId: string;
     manual?: { generation: number; nextSeq: number; cursor: number | null };
+    /**
+     * Proactive compaction of an idle thread: `manual` holds the snapshot taken when the
+     * thread went idle, and the job also requires its history to be above a token threshold.
+     */
+    idle?: boolean;
   };
   "memory.review": { threadId: string };
   /** Finish a conversation delete whose undo window has passed; a restored one is left alone. */
@@ -969,6 +994,11 @@ export interface MessagingPlatformDescriptor {
   capabilities: MessagingCapabilities;
   /** The line people message to reach this deployment (a phone number), when it has one. */
   address?: string;
+  /**
+   * Reached only through people's own bots (Discord, each connected in its own settings
+   * section); there is no deployment line to send a link code to.
+   */
+  installedOnly?: boolean;
 }
 
 /** Send into an existing conversation, addressed by its opaque thread id. */
@@ -1028,6 +1058,16 @@ export interface MessagingInboundMessage {
   installationBotId?: string;
   /** The installation answers only as installationBotId (a person's own Discord bot). */
   installationBotOnly?: boolean;
+  /**
+   * A command from the platform's own command menu (Discord /link, /new, /stop) in a direct
+   * conversation; `content` holds the /link code and is otherwise empty.
+   */
+  command?: "link" | "new" | "stop";
+  /**
+   * Answers the person privately where they ran `command`, when the platform is still waiting
+   * for that answer. Never carries anything but the reply text.
+   */
+  reply?: (text: string) => void;
   /** Stable conversation key within the workspace (channel id, DM key, …). */
   conversationKey?: string;
   /** How this message should engage the team-chat bot. */

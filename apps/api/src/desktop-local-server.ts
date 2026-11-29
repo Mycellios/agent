@@ -25,6 +25,11 @@ export interface DesktopLocalConfig {
   /** Source preview uses the same database/auth with a separate Vite origin. */
   projectPreview?: { webOrigin: string; migrationConfig: string; authOrigin?: string };
   hostComputer?: { url: string; token: string };
+  /**
+   * Light self-hosted profile (specs/light-self-host/spec.md): the same single process for one
+   * owner, without Desktop's stack token, with signups closed and an optional public origin.
+   */
+  light?: { hostname: string; publicOrigin?: string; mcpAllowPrivateEndpoint?: boolean };
 }
 
 export async function freeLocalPort(): Promise<number> {
@@ -76,7 +81,9 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
       console.log(JSON.stringify({ localServerPhase: phase }));
   };
   diagnostic("configuration");
-  if (!/^[a-f0-9]{64}$/.test(config.token)) throw new Error("Invalid local server token");
+  if (!config.light && !/^[a-f0-9]{64}$/.test(config.token))
+    throw new Error("Invalid local server token");
+  if (config.light) assertLightListen(config.light);
   if (config.projectPreview) {
     const origin = new URL(config.projectPreview.webOrigin);
     if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1" ||
@@ -213,7 +220,7 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
     diagnostic("job-migrations");
     await migrateJobQueue(migrationUrl);
     await provisionRuntimeRole(migrationUrl, runtimeUrl);
-    const origin = `http://127.0.0.1:${config.port}`;
+    const origin = config.light?.publicOrigin ?? `http://127.0.0.1:${config.port}`;
     Object.assign(process.env, {
       NODE_ENV: config.projectPreview ? "development" : "production",
       DATABASE_URL: runtimeUrl,
@@ -226,12 +233,14 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
       WEB_ORIGIN: config.projectPreview?.webOrigin ?? origin,
       BETTER_AUTH_URL: config.projectPreview?.authOrigin ?? config.projectPreview?.webOrigin ?? origin,
       API_URL: origin,
-      API_HOST: "127.0.0.1",
+      API_HOST: config.light?.hostname ?? "127.0.0.1",
       API_PORT: String(config.port),
       WAKEUP_DRIVER: config.projectPreview ? "graphile" : "memory",
       SANDBOX_PROVIDER: "none",
-      MCP_ALLOW_PRIVATE_ENDPOINT: "true",
-      RAKAZO_DESKTOP_STACK_TOKEN: config.token,
+      MCP_ALLOW_PRIVATE_ENDPOINT:
+        config.light && !config.light.mcpAllowPrivateEndpoint ? "false" : "true",
+      // The light profile has no Desktop host features and admits only its bootstrapped owner.
+      ...(config.light ? { SIGNUPS_ENABLED: "false" } : { RAKAZO_DESKTOP_STACK_TOKEN: config.token }),
       RAKAZO_IMAGE_TAG: config.build,
       ...(config.hostComputer
         ? {
@@ -257,13 +266,14 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
     const allowedHosts = localServerHosts(config.port, [
       config.projectPreview?.webOrigin,
       config.projectPreview?.authOrigin,
+      config.light?.publicOrigin,
     ]);
     const server = serve({
       fetch: (request, env) =>
         allowedHosts.has(request.headers.get("host")?.toLowerCase() ?? "")
           ? app.fetch(request, env)
           : new Response(null, { status: 421 }),
-      hostname: "127.0.0.1",
+      hostname: config.light?.hostname ?? "127.0.0.1",
       port: config.port,
     });
     server.on("connection", (socket) => {
@@ -285,6 +295,31 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
     await close().catch(() => diagnostic("database-cleanup-failed"));
     throw error;
   }
+}
+
+const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+/**
+ * A light server may listen beyond loopback (a container, a LAN). Browsers then reach it by a
+ * name that is not loopback, so that name must be its declared HTTPS public origin. Requests
+ * with any other Host are refused (421), which also blocks DNS rebinding.
+ */
+export function assertLightListen(light: { hostname: string; publicOrigin?: string }): void {
+  if (!light.hostname || /[\s/]/.test(light.hostname))
+    throw new Error("Invalid light server listen address");
+  if (!light.publicOrigin) return;
+  let url: URL;
+  try {
+    url = new URL(light.publicOrigin);
+  } catch {
+    throw new Error("The light server public origin must be a URL");
+  }
+  if (url.origin !== light.publicOrigin || url.username || url.password)
+    throw new Error(
+      "The light server public origin must be a bare origin such as https://agent.example.com",
+    );
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK_NAMES.has(url.hostname)))
+    throw new Error("The light server public origin must use HTTPS unless it is a loopback address");
 }
 
 /** Host header values that address the loopback local server. */

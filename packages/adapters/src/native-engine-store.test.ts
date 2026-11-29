@@ -512,9 +512,13 @@ describe("resolution", () => {
     await installNativeEngine(root, "codex", options);
     resetNativeEngineStore();
     let answer!: (value: string) => void;
-    version.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    // The check hashes every file before it starts the program: the answer exists only once it asked.
+    const asked = new Promise<void>(started => {
+      version.mockImplementation(() => new Promise(resolve => { answer = resolve; started(); }));
+    });
     expect(await resolveNativeEngine("codex", { ...options, storeRoot: root, env: { PATH: "" }, waitMs: 10 }))
       .toMatchObject({ source: "managed", ready: false });
+    await asked;
     answer("9.9.9");
     expect(await resolveNativeEngine("codex", { ...options, storeRoot: root, env: { PATH: "" } }))
       .toMatchObject({ source: "managed", ready: true });

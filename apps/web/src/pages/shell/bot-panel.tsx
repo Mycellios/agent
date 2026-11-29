@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { BotBrowserReset } from "../../components/BotBrowserReset";
 import { MicoPcFolder } from "../../components/MicoPcFolder";
+import { PrivateMicoSwitch } from "../../components/PrivateMicoSwitch";
 import type {
   AgentSkillCatalogEntry,
   Bot,
@@ -188,6 +189,7 @@ export function BotSettings({
   onOpenRoutines,
   onOpenUsage,
   onUseThisComputer,
+  onMovedToPrivate,
 }: {
   bot: Bot;
   threadId?: string;
@@ -198,6 +200,8 @@ export function BotSettings({
   onOpenUsage?: () => void;
   /** Present only on Desktop: bind this Mico to the running PC and repair a Docker fallback. */
   onUseThisComputer?: () => Promise<void>;
+  /** Desktop only: this Mico moved to the PC as a Private Mico (specs/private-mico/spec.md). */
+  onMovedToPrivate?: (privateId: string, cloudRemoved: boolean) => void;
   /** Unused: the skill sections read and save the shared cached skill list. */
   onSkillsChange?: (skills: AgentSkillCatalogEntry[]) => void;
   memoryProviderConfigured: boolean;
@@ -898,6 +902,7 @@ export function BotSettings({
             ) : null}
             {bot.computerMode === "dedicated" && computerMode === "dedicated" ? <MicoPcFolder botId={bot.id} /> : null}
             {bot.computerMode !== "dedicated" ? <BotBrowserReset botId={bot.id} /> : null}
+            <PrivateMicoSwitch bot={bot} onMoved={onMovedToPrivate} />
           </SettingsGroup>
           <SettingsGroup label={t`Memory`}>
             <label

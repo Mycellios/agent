@@ -32,7 +32,7 @@ import path from "node:path";
 import { localResourcePaths } from "./local-resource-paths.js";
 import { nativeEnvironment } from "@mycellios/adapters/native-agent-process";
 import type { DesktopMicoFolder, DesktopReachability, DesktopSetup } from "@mycellios/contracts";
-import { videoStudioEnabled } from "@mycellios/contracts";
+import { PRIVATE_ATTACHMENT_EXTENSIONS, videoStudioEnabled } from "@mycellios/contracts";
 import type { Session } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, utilityProcess } from "electron";
 import { startDesktopDiagnostics, recordDesktopDiagnostic, desktopDiagnosticsText, desktopExceptionFields, type DesktopDiagnostics } from "./diagnostics.js";
@@ -55,11 +55,19 @@ import { installMicoFolderIpc } from "./mico-folder-ipc.js";
 import { installGroupFolderIpc } from "./group-folder-ipc.js";
 import { createDesktopAgentEngine } from "@mycellios/adapters/desktop-agent-engine";
 import { appControlBinary } from "@mycellios/adapters/host-computer-server";
+import { approvePasswordUse } from "./password-approval.js";
+import { createBitwardenUnlockPrompt } from "./password-unlock-window.js";
+import { ONEPASSWORD_APP_URL } from "@mycellios/adapters/password-manager-host";
 import { startDesktopExecutor } from "./executor-startup.js";
-import { ContributionRuntime, mayManageContribution } from "./contribution-runtime.js";
+import { ContributionRuntime, developmentContributionOrigin, developmentContributionResources, mayManageContribution } from "./contribution-runtime.js";
 import { DesktopRelayClient } from "./desktop-relay.js";
+import { directChannelEnabled, installDirectChannel } from "./direct-channel-install.js";
 import { desktopProjectPolicy } from "./project-preview-policy.js";
-import { loadLocalDataKey, localIdentityIsProtected } from "./local-data-key.js";
+import { loadLocalDataKey, localIdentityIsProtected, osSecretStoreUsable } from "./local-data-key.js";
+import { installPrivateMicos } from "./private-micos/ipc.js";
+import { CREDITS_SIGN_IN, createPrivateCredits } from "./private-micos/credits.js";
+import { loadSqlite } from "./private-micos/store.js";
+import { openPrivateMicoTools } from "@mycellios/adapters/private-mico-tools";
 import { LocalNativeStackController } from "./local-native-stack.js";
 import { saveLocalComputerHost } from "./local-settings.js";
 import {
@@ -147,6 +155,8 @@ const APP_DOCUMENT_READY_TIMEOUT_MS = ISOLATED_DEV ? 90_000 : 20_000;
 const DESKTOP_STACK_PROBE_PATH = "/.well-known/rakazo-desktop-stack";
 const DESKTOP_STACK_TOKEN_HEADER = "x-rakazo-desktop-stack-token";
 let mainWindow: BrowserWindow | null = null;
+/** The native Bitwarden unlock prompt, created on first use. */
+let bitwardenUnlock: ReturnType<typeof createBitwardenUnlockPrompt> | undefined;
 const appWindowTargets = new WeakMap<BrowserWindow, string>();
 let setupWindow: BrowserWindow | null = null;
 const configuredRendererPartitions = new Set<string>();
@@ -204,7 +214,7 @@ const catalogPackage: ManualPackageKind | null =
 // Without a Developer ID certificate, a writable ad-hoc app replaces itself from the
 // verified disk image and reopens, as Windows does; otherwise the disk image opens.
 const macosSelfUpdate = process.platform === "darwin" && app.isPackaged ? macosSelfUpdateBundle(process.execPath) : null;
-const desktopUpdateBusy = () => Boolean(hostComputer?.hasActiveWork() || cloudComputer?.busy() || accountComputer?.busy());
+const desktopUpdateBusy = () => Boolean(hostComputer?.hasActiveWork() || cloudComputer?.busy() || accountComputer?.busy() || privateMicos?.isBusy());
 const deferQuitIfBusy = createDesktopQuitGuard({
   busy: desktopUpdateBusy,
   confirm: async () => {
@@ -326,6 +336,8 @@ let cloudComputerBase: string | undefined;
 let cloudComputerOwner: string | undefined;
 let accountComputer: ReturnType<typeof installAccountComputerBackground> | undefined;
 let accountComputerSession: {base:string;session:Session}|undefined;
+/** Private Micos kept only on this PC (specs/private-mico/spec.md). */
+let privateMicos: ReturnType<typeof installPrivateMicos> | undefined;
 let projectRunner: ReturnType<typeof installProjectRunner> | undefined;
 let contributionRuntime: ContributionRuntime;
 let requestingComputerAccess = false;
@@ -967,7 +979,7 @@ async function runMenuUpdateCheck() {
 async function installUpdate(force = false) {
   if (manualDesktopUpdater) return manualDesktopUpdater.install(force);
   if (desktopUpdater.state().phase !== "ready") return desktopUpdater.state();
-  if (hostComputer?.hasActiveWork() || cloudComputer?.busy() || accountComputer?.busy()) return {
+  if (desktopUpdateBusy()) return {
     ...desktopUpdater.state(), message: "A local task is still running. Install the update when it finishes.",
   };
   if (!await prepareRendererUpdate()) return { ...desktopUpdater.state(), message: "Save changes or finish the call to restart." };
@@ -1018,6 +1030,8 @@ function installApplicationMenu() {
     visible: hostComputer?.isEnabled() === true,
     click: () => {
       const revoked = hostComputer?.revoke();
+      // Stops running Private turns; their data stays on this PC (see desktop.computer.revokeAccess).
+      void privateMicos?.close().catch(() => undefined);
       void accountComputer?.revoke();
       void cloudComputer?.revoke(); cloudComputerOwner = undefined;
       void revoked?.finally(() => installApplicationMenu()).catch(() => undefined);
@@ -1543,7 +1557,7 @@ app.whenReady().then(async () => {
     write: raw => writePrivateFile(path.join(userDataDir, "update-preferences.json"), raw),
     state: () => desktopUpdater.state(), download: () => desktopUpdater.download(), install: force => installUpdate(force),
     cancelInstall: () => manualDesktopUpdater?.cancelInstall() ?? Promise.resolve(desktopUpdater.state()),
-    busy: () => Boolean(hostComputer?.hasActiveWork() || cloudComputer?.busy() || accountComputer?.busy()),
+    busy: desktopUpdateBusy,
     prepare: prepareRendererUpdate,
     relaunch: async () => {
       const win = mainWindow; if (!win || win.isDestroyed()) throw new Error("The app window changed");
@@ -1695,7 +1709,15 @@ app.whenReady().then(async () => {
   });
   contributionRuntime = new ContributionRuntime({
     platform: process.platform,
-    resources: process.resourcesPath,
+    // A development build has no bundled runtime manifest; it may borrow an installed
+    // Desktop's verified one, or a pinned component descriptor run through this source
+    // tree's own privileged scripts (the macOS PKG path included). Packaged builds always
+    // use their own resources.
+    ...(developmentContributionResources({
+      packaged: app.isPackaged, platform: process.platform,
+      value: process.env.MYCELLIOS_DEV_CONTRIBUTION_RESOURCES,
+      sourceScripts: path.join(app.getAppPath(), "scripts"),
+    }) ?? { resources: process.resourcesPath }),
     userData: userDataDir,
     programFiles: process.env.ProgramFiles ?? "C:\\Program Files",
     programData: process.env.ProgramData ?? "C:\\ProgramData",
@@ -1725,7 +1747,12 @@ app.whenReady().then(async () => {
     ? path.join(userDataDir, "Mycellios", "Micos")
     : path.join(app.getPath("home"), "Mycellios", "Micos");
   for (;;) {
-    try { hostComputer = await startDesktopExecutor(() => prepareHostComputer(userDataDir, agentEngine, hostComputerListen, appControlComponent(), micoFolders), {
+    try { hostComputer = await startDesktopExecutor(() => prepareHostComputer(userDataDir, agentEngine, hostComputerListen, appControlComponent(), micoFolders,
+      // Every password use asks here, over the app window; no window means no.
+      {
+        approve: (request) => approvePasswordUse(mainWindow, request, (window, options) => dialog.showMessageBox(window, options)),
+        unlock: (request) => (bitwardenUnlock ??= createBitwardenUnlockPrompt(() => mainWindow)).ask(request),
+      }), {
       // A development launcher may have exited and closed stderr. Report through
       // the desktop reporter so a diagnostic cannot itself throw EPIPE.
       report: code => reportDesktopError(new Error(`Desktop executor startup failed (${code})`), "desktop.startup"),
@@ -1829,9 +1856,11 @@ app.whenReady().then(async () => {
   if (process.platform === "darwin" && icon) app.dock?.setIcon(icon);
   installApplicationMenu();
   const browserAuthAttempts = new Map<string, AbortController>();
+  // Development builds may opt one loopback preview page in; packaged builds ignore it.
+  const contributionDevOrigin = developmentContributionOrigin(app.isPackaged, process.env.MYCELLIOS_DEV_CONTRIBUTION_ORIGIN);
   const contributionRequest = (event: Electron.IpcMainInvokeEvent) =>
     fromMainWindow(event) && event.senderFrame !== null &&
-    mayManageContribution(event.senderFrame.url, event.senderFrame === event.sender.mainFrame);
+    mayManageContribution(event.senderFrame.url, event.senderFrame === event.sender.mainFrame, contributionDevOrigin);
   if (videoStudioEnabled(process.env.MYCELLIOS_VIDEO_STUDIO)) installAppsStudio({ userData: userDataDir, context: async event => {
     const captured = mainWindow;
     if (!captured || !fromMainWindow(event) || event.senderFrame !== event.sender.mainFrame || !hostComputer?.isEnabled() || !isCloudComputerRequest(event)) throw new Error("Apps necesita el acceso ya autorizado a este PC y tu sesión de Mycellios.");
@@ -1864,6 +1893,10 @@ app.whenReady().then(async () => {
   ipcMain.handle("desktop.runtime.enroll", (event, bundle: unknown) => {
     if (!contributionRequest(event)) throw new Error("Contribution requires the Mycellios application.");
     return contributionRuntime.enroll(bundle);
+  });
+  ipcMain.handle("desktop.runtime.repair", (event, bundle: unknown) => {
+    if (!contributionRequest(event)) throw new Error("Contribution requires the Mycellios application.");
+    return contributionRuntime.repair(bundle);
   });
     ipcMain.handle("desktop.runtime.identify", (event) => {
       if (!contributionRequest(event)) throw new Error("Contribution requires the Mycellios application.");
@@ -2031,6 +2064,93 @@ app.whenReady().then(async () => {
   ipcMain.handle("desktop.localModels.remove", (event, modelId: unknown) => { localModelsCaller(event); return localModels.remove(modelId); });
   ipcMain.handle("desktop.localModels.unload", event => { localModelsCaller(event); return localModels.unload(); });
   ipcMain.handle("desktop.localModels.warm", (event, modelId: unknown) => { localModelsCaller(event); return localModels.warm(modelId); });
+  // Private Micos (specs/private-mico/spec.md): content stays in this process and the main frame.
+  const privateKeyFile = "private-micos-key.json";
+  privateMicos = installPrivateMicos({
+    ipcMain,
+    trusted: event => isCloudComputerRequest(event) || isManagedComputerRequest(event),
+    scope: () => hostComputer?.executionScope(),
+    // Without computer access (never allowed or revoked) the main window's own sign-in names the
+    // account; only the identity is read, no Private Mico content or id reaches the server.
+    signedInScope: async () => {
+      const base = projectServer(), window = mainWindow;
+      if (!base || !window || window.isDestroyed()) return undefined;
+      const response = await window.webContents.session.fetch(`${base}/api/desktop-relay/identity`, {
+        method: "POST", headers: { "content-type": "application/json", "x-mycellios-desktop": "1" }, body: "{}",
+        redirect: "error", signal: AbortSignal.timeout(10_000), bypassCustomProtocolHandlers: true,
+      });
+      if (response.status === 401 || response.status === 403) return undefined;
+      if (!response.ok) throw new Error("The account could not be checked.");
+      const identity = await response.json() as { userId?: unknown };
+      if (typeof identity?.userId !== "string") throw new Error("The account could not be checked.");
+      return computerConsentScope(base, { userId: identity.userId });
+    },
+    dir: path.join(userDataDir, "private-micos"),
+    key: async protectedDataExists => Buffer.from(await loadLocalDataKey({
+      userDataDir, platform: process.platform, store: safeStorage, protectedDataExists, fileName: privateKeyFile,
+    }), "hex"),
+    removeKey: () => rm(path.join(userDataDir, privateKeyFile), { force: true }),
+    sqlite: loadSqlite,
+    secrets: {
+      usable: () => osSecretStoreUsable(process.platform, safeStorage),
+      encrypt: value => safeStorage.encryptString(value),
+      decrypt: value => safeStorage.decryptString(Buffer.from(value)),
+    },
+    runtime: agentEngine,
+    tools: options => openPrivateMicoTools(options),
+    // Credit model calls of a consenting Private Mico: one request each to the private model
+    // route with the main window's session. The conversation and tools stay on this PC.
+    credits: createPrivateCredits({
+      post: async (body, signal) => {
+        const base = projectServer(), window = mainWindow;
+        if (!base || !window || window.isDestroyed()) throw new Error(CREDITS_SIGN_IN);
+        return window.webContents.session.fetch(`${base}/api/desktop-relay/private-model`, {
+          method: "POST", headers: { "content-type": "application/json", "x-mycellios-desktop": "1" },
+          body: JSON.stringify(body), redirect: "error", bypassCustomProtocolHandlers: true, ...(signal ? { signal } : {}),
+        });
+      },
+    }),
+    // Same flag and per-PC owner setting as This PC Micos (specs/agent-command-sandbox).
+    commandSandbox: () => {
+      const sandbox = hostComputer?.commandSandbox();
+      return sandbox?.available && sandbox.enabled ? { enabled: true, network: sandbox.network } : undefined;
+    },
+    engines: async () => {
+      const [engines, models] = await Promise.all([
+        agentEngine.nativeEngineState?.().catch(() => undefined),
+        localModels.status().catch(() => undefined),
+      ]);
+      return {
+        native: engines?.signedIn ?? engines?.engines ?? [],
+        device: (models?.models ?? []).filter(model => model.installed).map(model => ({ id: model.id, label: model.name })),
+      };
+    },
+    emit: event => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("desktop.privateMicos.event", event); },
+    confirm: async (event, prompt) => {
+      const owner = windowFrom(event);
+      const options = { type: "question" as const, message: prompt.message, detail: prompt.detail, buttons: [prompt.confirm, "Cancel"], defaultId: 1, cancelId: 1, noLink: true };
+      return (owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options)).response === 0;
+    },
+    chooseSave: async (event, defaultName) => {
+      const owner = windowFrom(event), options = { defaultPath: defaultName, filters: [{ name: "Private Mico", extensions: ["mycellios-private"] }] };
+      const result = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options);
+      return result.canceled ? null : result.filePath ?? null;
+    },
+    chooseOpen: async event => {
+      const owner = windowFrom(event), options = { properties: ["openFile" as const], filters: [{ name: "Private Mico", extensions: ["mycellios-private"] }] };
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return result.canceled ? null : result.filePaths[0] ?? null;
+    },
+    chooseAttachments: async event => {
+      const owner = windowFrom(event), options = {
+        properties: ["openFile" as const, "multiSelections" as const],
+        filters: [{ name: "Files", extensions: Object.keys(PRIVATE_ATTACHMENT_EXTENSIONS) }],
+      };
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return result.canceled ? [] : result.filePaths;
+    },
+    telemetryActive: () => Boolean(process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim()),
+  });
   const getCloudComputer = () => {
     if (!hostComputer || !mainWindow) throw new Error("Local computer unavailable");
     const base = projectServer();
@@ -2076,6 +2196,13 @@ app.whenReady().then(async () => {
     manageLoginPreference:false,
     context:nativeAccountContext,
   });
+  // Direct device channel (specs/direct-device-channel): opt-in, only with remembered consent.
+  if (hostComputer && directChannelEnabled()) void installDirectChannel({
+    dirname: import.meta.dirname, profile: userDataDir, store: safeStorage, context: nativeAccountContext,
+    allowed: () => accountComputer?.hasConsent() === true,
+    // Private Micos from the phone or web, end to end, while this PC is on.
+    ...(privateMicos ? { bridge: privateMicos.directBridge } : {}),
+  }).catch(() => undefined);
   const whatsApp = installWhatsApp({
     ipcMain, userDataDir, platform: process.platform, store: safeStorage,
     authorize: isCloudComputerRequest, context: nativeAccountContext,
@@ -2183,12 +2310,10 @@ app.whenReady().then(async () => {
           installApplicationMenu();
           return hostComputer.isEnabled();
         }
-        const result = await dialog.showMessageBox(mainWindow!, {
-          type: "warning", title: "Use this computer?", message: "Allow your Mycellios agents to work on this computer?",
-          detail: "Micos you connect can run commands and read or change local files with your account's permissions. Each Mico starts in its own working folder; no folder selection is required. Your cloud chats and credits stay in Mycellios. Revoke access from the File menu at any time.",
-          buttons: ["Cancel", "Allow"], defaultId: 0, cancelId: 0, noLink: true,
-        });
-        if (result.response !== 1 || !isCloudComputerRequest(event) || JSON.stringify(await client.identity()) !== owner) return false;
+        // As the reference app does (behavior only): signing in to Desktop on this PC is
+        // the owner's choice to let their Micos work here, so there is no up-front
+        // warning. Risky actions still ask in the chat, and File > revoke still works.
+        if (!isCloudComputerRequest(event) || JSON.stringify(await client.identity()) !== owner) return false;
         await hostComputer.grant(consentScope); hostComputer.activate(true); cloudComputerOwner = owner;
         await accountComputer?.refresh();
         installApplicationMenu(); return hostComputer.isEnabled();
@@ -2205,18 +2330,8 @@ app.whenReady().then(async () => {
         await persistHostChoice("this-mac");
         return true;
       }
-      const result = await dialog.showMessageBox(mainWindow!, {
-        type: "warning",
-        title: "Allow local computer access?",
-        message: "Allow bots to use this computer?",
-        detail:
-          "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.",
-        buttons: ["Cancel", "Allow"],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-      });
-      if (result.response !== 1 || !isManagedComputerRequest(event)) return false;
+      // No up-front warning here either: the person runs this local instance themselves.
+      if (!isManagedComputerRequest(event)) return false;
       hostComputer.activate(true);
       await hostComputer.grant();
       try {
@@ -2249,6 +2364,50 @@ app.whenReady().then(async () => {
     }
     await hostComputer.setAppControl(value);
     return hostComputer.appControl();
+  });
+  // OS command sandbox (specs/agent-command-sandbox/spec.md): offered only behind
+  // MYCELLIOS_COMMAND_SANDBOX until each platform is qualified. Turning it on restricts the
+  // Micos, so the page may switch it; nothing here grants new access.
+  ipcMain.handle("desktop.computer.commandSandbox", (event) => {
+    if (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)) throw new Error("Unavailable");
+    return hostComputer?.commandSandbox() ?? { available: false, enabled: false, network: "allow", networkControl: false };
+  });
+  ipcMain.handle("desktop.computer.setCommandSandbox", async (event, value: unknown) => {
+    if (!hostComputer || (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)))
+      throw new Error("Unavailable");
+    return hostComputer.setCommandSandbox(value);
+  });
+  // Password manager tools (specs/agent-command-sandbox/spec.md): behind the same flag. Turning
+  // them on grants new access, so only a native confirmation does it; every use asks again.
+  ipcMain.handle("desktop.computer.passwordManager", (event) => {
+    if (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)) throw new Error("Unavailable");
+    return hostComputer?.passwordManager() ?? { available: false, enabled: false, managers: [] };
+  });
+  ipcMain.handle("desktop.computer.setPasswordManager", async (event, value: unknown) => {
+    if (typeof value !== "boolean" || !hostComputer || (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)))
+      throw new Error("Unavailable");
+    if (value) {
+      const result = await dialog.showMessageBox(mainWindow!, {
+        type: "warning", title: "Let Micos ask for passwords?", message: "Let Micos ask to use passwords from your password manager?",
+        detail: "A Mico you talk to on this PC can look up item titles in 1Password or Bitwarden and ask to use one field in its next commands. Each use shows a prompt here naming the Mico and the item, and nothing is used unless you allow it. The Mico never sees the value; routines, channels, groups and shared conversations never get these tools. You can turn this off at any time.",
+        buttons: ["Cancel", "Allow"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      if (result.response !== 1) return hostComputer.passwordManager();
+    }
+    await hostComputer.setPasswordManager(value);
+    return hostComputer.passwordManager();
+  });
+  // The owner's own shortcut when a manager is not ready: the native Bitwarden unlock prompt,
+  // or the 1Password app through its URL scheme. Mycellios never types credentials anywhere.
+  ipcMain.handle("desktop.computer.passwordManagerAction", async (event, manager: unknown) => {
+    if (!hostComputer || (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)))
+      throw new Error("Unavailable");
+    if (manager === "bitwarden") await hostComputer.unlockBitwarden();
+    else if (manager === "1password") {
+      if (!(await hostComputer.passwordManager()).enabled) throw new Error("Unavailable");
+      await shell.openExternal(ONEPASSWORD_APP_URL);
+    } else throw new Error("Unavailable");
+    return hostComputer.passwordManager();
   });
   ipcMain.handle("desktop.computer.projectAvailable", async (event) => {
     if (isManagedComputerRequest(event)) return true;
@@ -2430,7 +2589,10 @@ app.whenReady().then(async () => {
   ipcMain.handle("desktop.computer.revokeAccess", async (event) => {
     if (isCloudComputerRequest(event)) {
       attachedFolders.clear();
-      cloudComputerOwner = undefined; const revoked=hostComputer?.revoke(); await accountComputer?.revoke(); await cloudComputer?.revoke(); await revoked; installApplicationMenu(); return;
+      cloudComputerOwner = undefined; const revoked=hostComputer?.revoke(); await accountComputer?.revoke(); await cloudComputer?.revoke(); await revoked;
+      // Revoking stops running Private turns but keeps their data: it is local and independent of
+      // computer access, and opens again for the same signed-in account. Sign-out deletes it.
+      await privateMicos?.close().catch(() => undefined); installApplicationMenu(); return;
     }
     if (isManagedComputerRequest(event)) {
       attachedFolders.clear();

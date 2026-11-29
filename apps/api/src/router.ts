@@ -1,4 +1,4 @@
-import type { WebPushService } from "@mycellios/adapters";
+import type { LiveActivityService, WebPushService } from "@mycellios/adapters";
 import type {
   AgentHomeStore,
   AgentRuntime,
@@ -44,6 +44,7 @@ import { micoScriptsRoutes } from "./routes/mico-scripts.js";
 import { computerRoutes } from "./routes/computer.js";
 import { connectionsRoutes } from "./routes/connections.js";
 import { contentRoutes } from "./routes/content.js";
+import { transferRoutes } from "./routes/transfer.js";
 import { createRouterContext } from "./routes/context.js";
 import { localCapabilityRoutes } from "./routes/local-capabilities.js";
 import { tailscaleRoutes } from "./routes/tailscale.js";
@@ -78,6 +79,8 @@ export interface RouterDeps {
 
   pushTokens: PushTokenStore;
   webPush?: WebPushService;
+  /** iOS Live Activity tokens; present only with MYCELLIOS_APPLE_COMPANIONS=1. */
+  liveActivities?: Pick<LiveActivityService, "configured" | "register" | "unregister">;
   analytics?: ProductAnalytics;
   cloudAgent?: CloudAgentConnection | null;
   prisma: PrismaClient;
@@ -213,5 +216,6 @@ export function createRouter(deps: RouterDeps) {
     ...messagingRoutes(ctx),
     ...whatsappRoutes(ctx),
     ...contentRoutes(ctx),
+    ...transferRoutes(ctx),
   });
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createRouterClient } from "@orpc/server";
+import { LiveActivityForbiddenError, LiveActivitySessionEndedError, LiveActivityUnavailableError } from "@mycellios/adapters";
 import type { Actor } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createRouter } from "./router.js";
@@ -14,6 +15,11 @@ function fixture(
   },
   sessionId: string | undefined = "owned-session",
   androidConfigured = true,
+  liveActivities: unknown = {
+    configured: true,
+    register: vi.fn(async () => undefined),
+    unregister: vi.fn(async () => undefined),
+  },
 ) {
   const webPush = {
     config: { publicKey: "public" },
@@ -38,6 +44,7 @@ function fixture(
     androidPushConfigured: androidConfigured,
     androidPushProjectId: "mycellios-test",
     pushTokens: { save: vi.fn(async () => undefined) },
+    liveActivities: liveActivities ?? undefined,
     env: {
       defaultProvider: "fake",
       defaultModel: "fake-model",
@@ -47,7 +54,12 @@ function fixture(
     },
   } as unknown as RouterDeps;
   const client = createRouterClient(createRouter(deps), { context: { actor, sessionId } as never });
-  return { client, webPush, pushTokens: deps.pushTokens };
+  return {
+    client,
+    webPush,
+    pushTokens: deps.pushTokens,
+    liveActivities: liveActivities as { register: ReturnType<typeof vi.fn>; unregister: ReturnType<typeof vi.fn> },
+  };
 }
 describe("notification account RPC", () => {
   it("binds FCM enrollment to the current account, session and Firebase project", async () => {
@@ -127,5 +139,55 @@ describe("notification account RPC", () => {
     // An older client without the task-replies field keeps today's behavior.
     await f.client.notifications.saveSettings({ level: "all", previews: false, mutedUntil: null, bots: {} } as never);
     expect(f.webPush.saveSettings).toHaveBeenLastCalledWith("owner", expect.objectContaining({ taskReplies: true }));
+  });
+
+  describe("Live Activity tokens", () => {
+    const token = "ab".repeat(32);
+    it("binds an activity token to the signed-in account and session", async () => {
+      const f = fixture();
+      const input = { kind: "activity" as const, token, botId: "bot", threadId: "thread" };
+      await expect(f.client.notifications.registerLiveActivity(input)).resolves.toEqual({ ok: true });
+      expect(f.liveActivities.register).toHaveBeenCalledWith("owner", "owned-session", input);
+      await f.client.notifications.registerLiveActivity({ kind: "start", token });
+      expect(f.liveActivities.register).toHaveBeenLastCalledWith("owner", "owned-session", { kind: "start", token });
+      await f.client.notifications.unregisterLiveActivity({ kind: "start" });
+      expect(f.liveActivities.unregister).toHaveBeenCalledWith("owner", "owned-session", { kind: "start" });
+    });
+    it("rejects malformed tokens before they reach storage", async () => {
+      const f = fixture();
+      for (const bad of ["not-hex-token-value", "ab", `${token}
+session`])
+        await expect(f.client.notifications.registerLiveActivity({ kind: "start", token: bad })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(f.liveActivities.register).not.toHaveBeenCalled();
+    });
+    it("is unavailable without the build flag, an APNs key or its tables", async () => {
+      await expect(
+        fixture(undefined, "owned-session", true, null).client.notifications.registerLiveActivity({ kind: "start", token }),
+      ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+      await expect(
+        fixture(undefined, "owned-session", true, { configured: false, register: vi.fn() }).client.notifications.registerLiveActivity({ kind: "start", token }),
+      ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+      const missing = fixture(undefined, "owned-session", true, {
+        configured: true,
+        register: vi.fn(async () => { throw new LiveActivityUnavailableError(); }),
+      });
+      await expect(missing.client.notifications.registerLiveActivity({ kind: "start", token })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+      // Unregistering stays harmless on servers without the feature.
+      await expect(fixture(undefined, "owned-session", true, null).client.notifications.unregisterLiveActivity({})).resolves.toEqual({ ok: true });
+    });
+    it("maps an ended session and a foreign conversation without revealing which", async () => {
+      const ended = fixture(undefined, "owned-session", true, {
+        configured: true,
+        register: vi.fn(async () => { throw new LiveActivitySessionEndedError(); }),
+      });
+      await expect(ended.client.notifications.registerLiveActivity({ kind: "start", token })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      const foreign = fixture(undefined, "owned-session", true, {
+        configured: true,
+        register: vi.fn(async () => { throw new LiveActivityForbiddenError(); }),
+      });
+      await expect(
+        foreign.client.notifications.registerLiveActivity({ kind: "activity", token, botId: "other-bot", threadId: "other-thread" }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
   });
 });

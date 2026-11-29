@@ -10,6 +10,7 @@ import type { Prisma, PrismaClient } from "@mycellios/db";
 import { isTooManyDatabaseConnections, micoRunsLanes, nativeConcurrencyEnabled, runAsSystem } from "@mycellios/db";
 import { getLogger, runCorrelatedJob } from "@mycellios/logging";
 import { RunExecutionHost } from "./run-execution.js";
+import { accountRunShare, contendingAccounts, fairDispatchOrder } from "./run-fair-share.js";
 import { projectTaskLeaseKey } from "./project-execution.js";
 
 const RUN_READY_TOPIC = "runs:ready";
@@ -70,12 +71,16 @@ export class RunWorkerHost implements JobWorkerHost {
   private queueCheck: Promise<void> | undefined;
   private queueDelayed = false;
   private stopping = true;
+  private readonly fairShareHolding = { interactive: false, background: false };
+  private readonly accountShare: number;
 
   constructor(
     private readonly prisma: PrismaClient,
     private readonly realtime: RealtimeFanout,
-    private readonly options: { intervalMs?: number; batchSize?: number } = {},
-  ) {}
+    private readonly options: { intervalMs?: number; batchSize?: number; accountShare?: number } = {},
+  ) {
+    this.accountShare = options.accountShare ?? accountRunShare();
+  }
 
   async start(handlers: BackgroundJobHandlers): Promise<void> {
     if (!this.stopping) return;
@@ -219,7 +224,7 @@ export class RunWorkerHost implements JobWorkerHost {
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: batchSize,
-      select: { id: true, createdAt: true, botId: true, threadId: true, thread: { select: { projectKey: true, taskBotId: true } }, bot: { select: { computerId: true, agentEngine: true } } },
+      select: { id: true, createdAt: true, botId: true, threadId: true, userId: true, status: true, thread: { select: { projectKey: true, taskBotId: true } }, bot: { select: { computerId: true, agentEngine: true } } },
     });
     // Leave resource waits queued. Reclaiming them on every scan changes their
     // age, hides stuck-work reminders, and produces false execution starts.
@@ -235,7 +240,7 @@ export class RunWorkerHost implements JobWorkerHost {
     // A side conversation of a Mico with lanes reserves the computer only when a tool needs it,
     // so a lease another conversation holds never keeps it waiting here.
     const nativeConcurrency = nativeConcurrencyEnabled();
-    const runnable = rows.filter(
+    const unblocked = rows.filter(
       (row) =>
         (micoRunsLanes(row.bot, nativeConcurrency) && row.thread.taskBotId === row.botId && !row.thread.projectKey?.startsWith("project:")) || !leases.some(
           (lease) =>
@@ -244,6 +249,7 @@ export class RunWorkerHost implements JobWorkerHost {
             lease.runId !== row.id,
         ),
     );
+    const runnable = await this.fairShare(lane, unblocked, now);
     const dispatch = async (id: string) => {
       if (this.stopping) return;
       this.inFlight.add(id);
@@ -290,6 +296,57 @@ export class RunWorkerHost implements JobWorkerHost {
     } else {
       this.cursors[lane] = undefined;
       this.laneDone[lane] = true;
+    }
+  }
+
+  /**
+   * Per-account fairness (run-fair-share.ts). Costs one grouped count only when two or more
+   * accounts have runnable turns in the batch; a failed count dispatches in the plain order.
+   */
+  private async fairShare<Row extends { userId: string; status: string }>(
+    lane: "interactive" | "background",
+    rows: Row[],
+    now: Date,
+  ): Promise<Row[]> {
+    const accounts = contendingAccounts(rows);
+    if (this.accountShare <= 0 || accounts.length < 2) {
+      this.noteFairShare(lane, 0, accounts.length);
+      return rows;
+    }
+    try {
+      const live = await this.prisma.run.groupBy({
+        by: ["userId"],
+        where: { userId: { in: accounts }, status: { in: ["leased", "running"] }, leaseExpiresAt: { gt: now } },
+        _count: { _all: true },
+      });
+      const fair = fairDispatchOrder(
+        rows,
+        new Map(live.map((entry) => [entry.userId, entry._count._all])),
+        this.accountShare,
+        // Hold turns back only while capacity is short; with room to spare the order is enough.
+        this.executions.underPressure,
+      );
+      this.noteFairShare(lane, fair.deferred, accounts.length);
+      return fair.rows;
+    } catch (error) {
+      if (!this.stopping) getLogger().error("run fair share count", error);
+      return rows;
+    }
+  }
+
+  /** Logs the start and end of a fairness hold once, not on every scan. */
+  private noteFairShare(lane: "interactive" | "background", deferred: number, accounts: number): void {
+    if (deferred > 0 && !this.fairShareHolding[lane]) {
+      this.fairShareHolding[lane] = true;
+      getLogger().info("run.fair_share_hold", {
+        "queue.lane": lane,
+        "queue.deferred_runs": deferred,
+        "queue.contending_accounts": accounts,
+        "queue.account_share": this.accountShare,
+      });
+    } else if (deferred === 0 && this.fairShareHolding[lane]) {
+      this.fairShareHolding[lane] = false;
+      getLogger().info("run.fair_share_released", { "queue.lane": lane });
     }
   }
 }

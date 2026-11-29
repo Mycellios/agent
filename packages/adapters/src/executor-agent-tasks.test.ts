@@ -12,8 +12,10 @@ import type { AppendEventInput, Prisma } from "@mycellios/db";
 import { appendEventInTransaction } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
+import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { createRunExecutor } from "./executor.js";
 import { AGENT_TASK_GUIDANCE, TASK_CONVERSATION_INSTRUCTIONS } from "./mico-behavior.js";
+import { WarmTurnContext } from "./warm-turn-context.js";
 
 vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   ...(await importOriginal<typeof ComputerLifecycleModule>()),
@@ -49,6 +51,8 @@ async function turn(
     taskReport?: { runId: string; threadId: string; seq: number };
     /** Rows the wait list reads. */
     waits?: unknown[];
+    /** Shared between turns to see what the previous turn left warm. */
+    warmTurnContext?: WarmTurnContext;
   } = {},
 ) {
   const run = {
@@ -205,12 +209,36 @@ async function turn(
     },
     jobs: { enqueue, cancel: vi.fn(async () => undefined) },
     secrets: [],
+    ...(options.warmTurnContext ? { warmTurnContext: options.warmTurnContext } : {}),
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
   expect(runtimeRun).toHaveBeenCalled();
   const toolNames = (offered?.tools ?? []).map((tool) => tool.name);
   return { offered: offered!, toolNames, results, enqueue, finalizeRun, prisma };
 }
+
+describe("warm turn shape", () => {
+  it("logs whether a turn's tools and stable instructions match the conversation's previous turn", async () => {
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "test", sinks: [sink] }));
+    try {
+      const warmTurnContext = new WarmTurnContext();
+      const first = await turn(MAIN, { warmTurnContext });
+      const second = await turn(MAIN, { warmTurnContext });
+      // Built for each turn: the second turn gets its own tool objects, equal to the first's.
+      expect(second.toolNames).toEqual(first.toolNames);
+      expect(second.offered.tools).not.toBe(first.offered.tools);
+      const prepared = sink.events.filter((event) => event.message === "run.prepared");
+      expect(prepared.map((event) => [event["run.warm_tools"], event["run.warm_instructions"]]))
+        .toEqual([["cold", "cold"], ["same", "same"]]);
+      // A different conversation starts cold.
+      await turn(AGENT_TASK, { warmTurnContext });
+      expect(sink.events.filter((event) => event.message === "run.prepared").at(-1)?.["run.warm_tools"]).toBe("cold");
+    } finally {
+      installLogger(createLogger({ service: "test", level: "off", sinks: [] }));
+    }
+  });
+});
 
 describe("tasks a Mico opens itself", () => {
   it("offers start_task, message_task and close_task with their guidance in the Mico's main chat", async () => {

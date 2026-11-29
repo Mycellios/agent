@@ -42,6 +42,39 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     result = { ...result, android: { ...result.android, googleServicesFile } };
   }
 
+  // Live Activities and the watch companion (specs/apple-live-activities/spec.md) add two iOS
+  // targets that need their own provisioning, so they stay out of builds unless asked for.
+  if (process.env.MYCELLIOS_APPLE_COMPANIONS === "1") {
+    const bundleId = result.ios?.bundleIdentifier;
+    if (!bundleId) throw new Error("MYCELLIOS_APPLE_COMPANIONS needs ios.bundleIdentifier.");
+    const extra = (result.extra ?? {}) as Record<string, unknown>;
+    const eas = (extra.eas ?? {}) as Record<string, any>;
+    result = {
+      ...result,
+      plugins: [...(result.plugins ?? []), "./plugins/with-apple-companions"],
+      extra: {
+        ...extra,
+        appleCompanions: true,
+        eas: {
+          ...eas,
+          build: {
+            ...eas.build,
+            experimental: {
+              ...eas.build?.experimental,
+              ios: {
+                ...eas.build?.experimental?.ios,
+                appExtensions: [
+                  { targetName: "MycelliosTurnActivity", bundleIdentifier: `${bundleId}.TurnActivity`, entitlements: {} },
+                  { targetName: "MycelliosWatch", bundleIdentifier: `${bundleId}.watchkitapp`, entitlements: {} },
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+  }
+
   // Native crash handling autolinks; upload build hooks are optional and require credentials.
   if (process.env.SENTRY_AUTH_TOKEN) {
     result = {

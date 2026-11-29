@@ -1,12 +1,80 @@
 /* The warm edge represents a confirmed, connected contribution setting. */
 body[data-mycellios-contributing="true"]::after { content:""; position:fixed; pointer-events:none; z-index:70; bottom:-8px; inset-inline:-3%; height:14px; background:linear-gradient(90deg,transparent 0%,#e8b84e 16%,#ffe29a 50%,#e8b84e 84%,transparent 100%); filter:blur(6px); opacity:.65; }
 body[data-mycellios-contributing="true"]::before { content:""; position:fixed; pointer-events:none; z-index:69; bottom:-26px; inset-inline:-5%; height:48px; background:radial-gradient(ellipse at 50% 100%,rgb(238 180 61 / 45%),rgb(238 180 61 / 16%) 40%,transparent 74%); filter:blur(8px); animation:contribution-breathe 4s ease-in-out infinite alternate; }
+/* Credits and Earn credits share one card at the foot of the sidebar: the balance
+   leads, and earning is a single pill action. Flat fills only. */
+.rk-wallet-card { gap:10px; padding:12px 10px 10px; border:1px solid var(--border); border-radius:16px; background:var(--background); }
+.rk-wallet-label { font-size:10px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--muted-foreground); }
+.rk-wallet-amount { line-height:1; }
+.rk-wallet-amount-lead { font-size:21px; font-weight:600; letter-spacing:-.03em; }
+.rk-wallet-amount-tail { margin-inline-start:2px; font-size:11px; font-weight:500; color:var(--muted-foreground); }
 .rk-contribution-control { width:100%; }
 .rk-contribution-button { display:flex; align-items:center; width:100%; height:auto; min-height:56px; padding-block:8px; border:0; border-radius:8px; background:transparent; color:var(--foreground); font-weight:400; }
-.rk-contribution-button > span:not(.rk-contribution-play) { display:flex; flex-direction:column; justify-content:center; gap:2px; line-height:1.25; }
+.rk-contribution-button > span:not(.rk-contribution-play):not(.rk-wallet-live) { display:flex; flex-direction:column; justify-content:center; gap:2px; line-height:1.25; }
 .rk-contribution-play { display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; flex-shrink:0; border-radius:50%; border:1px solid var(--border); background:transparent; color:var(--foreground); }
 .rk-contribution-play-mini { width:30px; height:30px; }
 [data-active="true"] .rk-contribution-play { background:var(--muted); color:var(--foreground); }
+/* Inside the card: one pill. Icon first, then the label; the subtitle stays for screen readers. */
+.rk-wallet-card .rk-contribution-button { flex-direction:row-reverse; justify-content:center; gap:7px; min-height:34px; padding:0 14px; border-radius:999px; background:var(--primary); color:var(--primary-foreground); }
+.rk-wallet-card .rk-contribution-button:hover:not(:disabled) { background:color-mix(in srgb, var(--primary) 88%, var(--background)); }
+.rk-wallet-card .rk-contribution-button > span:not(.rk-contribution-play):not(.rk-wallet-live) { flex:none; }
+.rk-wallet-card .rk-contribution-button > span:not(.rk-contribution-play):not(.rk-wallet-live) > span:first-child { font-size:12.5px; font-weight:600; }
+.rk-wallet-card .rk-contribution-button > span:not(.rk-contribution-play):not(.rk-wallet-live) > span + span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.rk-wallet-card .rk-contribution-play { width:auto; height:auto; border:0; background:transparent; color:inherit; }
+.rk-wallet-card .rk-contribution-play svg { width:13px; height:13px; }
+.rk-wallet-live { display:none; }
+/* Power: one slim row. Three short steps light up to the chosen level; the name sits beside them. */
+.rk-power { display:flex; align-items:center; gap:8px; margin-top:10px; padding:0 2px; }
+.rk-power .rk-wallet-label { flex:none; }
+.rk-power-steps { display:flex; flex:1; gap:3px; min-width:0; }
+.rk-power-step { position:relative; flex:1; height:16px; padding:0; border:0; background:transparent; cursor:pointer; }
+.rk-power-step::before { content:""; position:absolute; inset-inline:0; top:6px; height:4px; border-radius:2px; background:color-mix(in srgb, var(--foreground) 12%, transparent); transition:background-color .3s ease; }
+.rk-power-step:hover:not(:disabled)::before { background:color-mix(in srgb, var(--foreground) 22%, transparent); }
+.rk-power-step[data-on]::before { background:color-mix(in srgb, var(--primary) 70%, var(--background)); }
+.rk-power[data-level="max"] .rk-power-step[data-on]::before { background:color-mix(in srgb, #c2410c 65%, var(--background)); }
+.rk-power-step:disabled { cursor:wait; }
+.rk-power-name { flex:none; min-width:3.6em; text-align:end; font-size:11px; color:var(--muted-foreground); }
+/* Owner consent for verified runtime updates: one quiet row under the power bar. */
+.rk-updates { display:flex; flex-direction:column; gap:2px; margin-top:8px; padding:0 2px; }
+.rk-updates-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+/* The stage of a running setup; the bar appears only for a measured percent. */
+.rk-setup-stage { display:flex; align-items:baseline; gap:8px; min-width:0; color:var(--foreground); }
+.rk-setup-stage-name { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rk-setup-stage-percent { flex:none; color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
+.rk-setup-bar { height:4px; margin:4px 0 2px; overflow:hidden; border-radius:2px; background:color-mix(in srgb, var(--foreground) 12%, transparent); }
+.rk-setup-bar > span { display:block; height:100%; border-radius:inherit; background:color-mix(in srgb, var(--primary) 70%, var(--background)); transition:width .4s ease; }
+@media (prefers-reduced-motion:reduce) { .rk-setup-bar > span { transition:none; } }
+/* What does the work while contributing: a quiet line under the pill, GPU preferred. */
+.rk-wallet-device { display:flex; align-items:center; gap:6px; min-width:0; margin:8px 2px 0; font-size:11px; color:var(--muted-foreground); }
+.rk-wallet-device-dot { width:6px; height:6px; flex:none; border-radius:50%; background:#10b981; animation:contribution-breathe 1.6s ease-in-out infinite alternate; }
+.rk-wallet-device[data-kind="cpu"] .rk-wallet-device-dot { background:#d97706; }
+.rk-wallet-device-kind { flex:none; font-weight:600; letter-spacing:.04em; color:var(--foreground); }
+.rk-wallet-device-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (prefers-reduced-motion:reduce) { .rk-wallet-device-dot { animation:none; } }
+/* Pill states and motion. Flat fills; reduced motion keeps only the state colours. */
+.rk-wallet-card .rk-contribution-control { position:relative; }
+.rk-wallet-card .rk-contribution-button { position:relative; overflow:visible; isolation:isolate; transition:background-color .35s ease, color .35s ease, transform .18s cubic-bezier(.16,1,.3,1); }
+.rk-wallet-card .rk-contribution-button:active:not(:disabled) { transform:scale(.97); }
+/* The "Checking connection" line moves into the pill; it stays for screen readers. */
+.rk-wallet-card .rk-wallet-status-quiet { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+/* Connecting: a calm pill, a light scanning across its foot and typing dots. */
+.rk-wallet-card [data-state="connecting"] .rk-contribution-button { background:color-mix(in srgb, var(--primary) 10%, var(--background)); color:var(--foreground); overflow:hidden; }
+.rk-wallet-card [data-state="connecting"] .rk-contribution-button::after { content:""; position:absolute; bottom:0; left:0; width:38%; height:2px; border-radius:2px; background:#10b981; animation:rk-wallet-scan 1.25s cubic-bezier(.65,0,.35,1) infinite; }
+@keyframes rk-wallet-scan { 0% { transform:translateX(-100%); } 100% { transform:translateX(270%); } }
+/* Press: two pill-shaped shock waves leave the button. */
+.rk-wallet-card [data-burst] .rk-contribution-button::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; border:2px solid #10b981; pointer-events:none; animation:rk-wallet-wave .9s cubic-bezier(.16,1,.3,1) both; }
+.rk-wallet-card [data-burst]::after { content:""; position:absolute; inset:0; border-radius:999px; border:1px solid #10b981; pointer-events:none; animation:rk-wallet-wave 1.1s .12s cubic-bezier(.16,1,.3,1) both; }
+@keyframes rk-wallet-wave { 0% { opacity:.85; transform:scale(1); } 100% { opacity:0; transform:scale(1.16, 1.9); } }
+/* Live: green sweeps in from the left, then a dot pulses. */
+.rk-wallet-card [data-state="live"] .rk-contribution-button { background:color-mix(in srgb, #10b981 13%, var(--background)); color:var(--foreground); overflow:hidden; }
+.rk-wallet-card [data-state="live"] .rk-contribution-button::after { content:""; position:absolute; inset:0; z-index:-1; background:#10b981; opacity:0; animation:rk-wallet-bloom 1s cubic-bezier(.22,1,.36,1) both; }
+@keyframes rk-wallet-bloom { 0% { opacity:.55; clip-path:inset(0 100% 0 0); } 55% { opacity:.4; clip-path:inset(0 0 0 0); } 100% { opacity:0; clip-path:inset(0 0 0 0); } }
+.rk-wallet-card [data-state="live"] .rk-wallet-live { display:block; order:-1; width:7px; height:7px; border-radius:50%; background:#10b981; animation:rk-wallet-pulse 2s ease-out infinite; }
+@keyframes rk-wallet-pulse { 0% { box-shadow:0 0 0 0 rgb(16 185 129 / 55%); } 70% { box-shadow:0 0 0 7px rgb(16 185 129 / 0%); } 100% { box-shadow:0 0 0 0 rgb(16 185 129 / 0%); } }
+.rk-wallet-card [data-state="failed"] .rk-contribution-button { background:color-mix(in srgb, var(--destructive) 10%, var(--background)); color:var(--foreground); }
+@media (prefers-reduced-motion:reduce) {
+  .rk-wallet-card .rk-contribution-button, .rk-wallet-card .rk-contribution-button::before, .rk-wallet-card .rk-contribution-button::after, .rk-wallet-card [data-burst]::after, .rk-wallet-card .rk-wallet-live { animation:none !important; transition:none; }
+}
 .rk-contribution-status { display:flex; align-items:center; gap:6px; padding:7px 8px 2px; font-size:11px; color:var(--muted-foreground); }
 .rk-contribution-status > span { width:5px; height:5px; border-radius:50%; background:#d48b43; }
 .rk-credit-gain { font-size:11px; color:var(--foreground); font-variant-numeric:tabular-nums; animation:credit-arrival .5s ease-out; }

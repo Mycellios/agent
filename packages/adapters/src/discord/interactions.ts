@@ -9,6 +9,10 @@ export const DISCORD_ASK_COMMAND = "ask";
 export const DISCORD_ASK_OPTION = "message";
 /** Discord caps a string option at 6,000 characters. */
 export const DISCORD_ASK_MAX_LENGTH = 6000;
+/** Commands beside /ask: link this Discord account, start a new conversation, stop the turn. */
+export const DISCORD_CONTROL_COMMANDS = ["link", "new", "stop"] as const;
+export type DiscordControlCommand = (typeof DISCORD_CONTROL_COMMANDS)[number];
+export const DISCORD_LINK_OPTION = "code";
 
 /** Interaction types and contexts this adapter understands. */
 export const DISCORD_INTERACTION_PING = 1;
@@ -88,6 +92,17 @@ export type DiscordInteraction =
       userLabel: string | null;
       text: string;
     }
+  /** /link, /new or /stop in a bot DM; `text` is the /link code, empty otherwise. */
+  | {
+      kind: "control";
+      command: DiscordControlCommand;
+      id: string;
+      applicationId: string;
+      channelId: string;
+      userId: string;
+      userLabel: string | null;
+      text: string;
+    }
   /** A command outside a bot DM (a server channel, a group DM). */
   | { kind: "outside_dm"; applicationId: string }
   | { kind: "unsupported"; applicationId: string | null };
@@ -109,7 +124,8 @@ export function parseDiscordInteraction(body: Buffer): DiscordInteraction | null
   if (root.type !== DISCORD_INTERACTION_COMMAND || !applicationId)
     return { kind: "unsupported", applicationId };
   const data = record(root.data);
-  if (data?.name !== DISCORD_ASK_COMMAND) return { kind: "unsupported", applicationId };
+  const control = DISCORD_CONTROL_COMMANDS.find((name) => name === data?.name);
+  if (data?.name !== DISCORD_ASK_COMMAND && !control) return { kind: "unsupported", applicationId };
   // A bot DM carries `user` and no guild; server use carries `member` and a guild id.
   if (
     root.guild_id !== undefined ||
@@ -122,15 +138,29 @@ export function parseDiscordInteraction(body: Buffer): DiscordInteraction | null
   const userId = snowflake(user?.id);
   if (!id || !channelId || !userId || user?.bot === true)
     return { kind: "unsupported", applicationId };
-  const option = (Array.isArray(data.options) ? data.options : [])
-    .map(record)
-    .find((entry) => entry?.name === DISCORD_ASK_OPTION);
-  const text =
-    typeof option?.value === "string" ? option.value.slice(0, DISCORD_ASK_MAX_LENGTH).trim() : "";
-  if (!text) return { kind: "unsupported", applicationId };
+  const options = (Array.isArray(data?.options) ? data.options : []).map(record);
   const label = [user?.global_name, user?.username].find(
     (value): value is string => typeof value === "string" && value.trim().length > 0,
   );
+  if (control) {
+    const code = options.find((entry) => entry?.name === DISCORD_LINK_OPTION)?.value;
+    const text = control === "link" && typeof code === "string" ? code.slice(0, 64).trim() : "";
+    if (control === "link" && !text) return { kind: "unsupported", applicationId };
+    return {
+      kind: "control",
+      command: control,
+      id,
+      applicationId,
+      channelId,
+      userId,
+      userLabel: label?.slice(0, 100) ?? null,
+      text,
+    };
+  }
+  const option = options.find((entry) => entry?.name === DISCORD_ASK_OPTION);
+  const text =
+    typeof option?.value === "string" ? option.value.slice(0, DISCORD_ASK_MAX_LENGTH).trim() : "";
+  if (!text) return { kind: "unsupported", applicationId };
   return {
     kind: "ask",
     id,
@@ -161,6 +191,36 @@ export function discordCommandDefinitions() {
           max_length: DISCORD_ASK_MAX_LENGTH,
         },
       ],
+    },
+    {
+      name: "link",
+      type: 1,
+      description: "Link your Discord account with a code from Mycellios settings",
+      integration_types: [0],
+      contexts: [DISCORD_CONTEXT_BOT_DM],
+      options: [
+        {
+          type: 3,
+          name: DISCORD_LINK_OPTION,
+          description: "The link code shown in Mycellios",
+          required: true,
+          max_length: 32,
+        },
+      ],
+    },
+    {
+      name: "new",
+      type: 1,
+      description: "Start a new conversation with the Mico",
+      integration_types: [0],
+      contexts: [DISCORD_CONTEXT_BOT_DM],
+    },
+    {
+      name: "stop",
+      type: 1,
+      description: "Stop what the Mico is doing now",
+      integration_types: [0],
+      contexts: [DISCORD_CONTEXT_BOT_DM],
     },
   ];
 }

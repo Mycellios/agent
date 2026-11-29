@@ -25,7 +25,7 @@ import { scheduleComputerSleep, sleepComputerIfIdle } from "./computer-idle.js";
 import { performComputerUpdate } from "./computer-update.js";
 import type { createRunExecutor } from "./executor.js";
 import type { ExpoPushProvider } from "./expo-push.js";
-import { compactHistory } from "./history-compaction.js";
+import { compactHistory, compactIdleHistory } from "./history-compaction.js";
 import type { MemoryProviderResolver } from "./memory-provider-factory.js";
 import { deliverMessagingOutbound, mirrorMessagingOutbound } from "./messaging-delivery.js";
 import { wakeQueuedMicoRuns } from "./mico-queue-wake.js";
@@ -223,17 +223,24 @@ export function createBackgroundJobHandlers(deps: {
     "history.compact": asOwner(thread, async (payload) => {
       // Retrieval policies use stored context without paid message-count compaction.
       // Skip legacy backlog work after a policy change.
+      // Idle compaction is the manual path started by the worker: like a manual summary it
+      // serves every context policy and is never exported to semantic memory.
       if (!payload.manual && deps.executor.contextStrategy && deps.executor.contextStrategy !== "current") return;
+      const compaction = {
+        prisma: deps.prisma,
+        runtime: deps.runtime,
+        jobs: deps.jobs,
+        memoryProviders: deps.memoryProviders,
+        deploymentModelKey: deps.deploymentModelKey,
+        deploymentModelConfigured: deps.deploymentModelConfigured,
+        ...(deps.executor.resolveModel ? { resolveModel: deps.executor.resolveModel } : {}),
+      };
+      if (payload.idle) {
+        if (payload.manual) await compactIdleHistory(compaction, payload.threadId, payload.manual);
+        return;
+      }
       await compactHistory(
-        {
-          prisma: deps.prisma,
-          runtime: deps.runtime,
-          jobs: deps.jobs,
-          memoryProviders: deps.memoryProviders,
-          deploymentModelKey: deps.deploymentModelKey,
-          deploymentModelConfigured: deps.deploymentModelConfigured,
-          ...(deps.executor.resolveModel ? { resolveModel: deps.executor.resolveModel } : {}),
-        },
+        compaction,
         payload.threadId,
         ...(payload.manual ? [payload.manual] as const : []),
       );

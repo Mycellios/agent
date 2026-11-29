@@ -2,6 +2,8 @@ import type { JobPublisher, MessagingSurface, SecretStore } from "@mycellios/ada
 import { productAppUrl } from "@mycellios/contracts";
 import type { PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import type { DiscordGatewayConnect } from "./discord/discord-gateway.js";
+import { DiscordInstalledGateways } from "./discord/gateway-runtime.js";
 import { DiscordInstallProvider } from "./discord/install-provider.js";
 import { InstalledMessagingSurface } from "./installed-messaging-surface.js";
 import { MessagingInstallations } from "./messaging-installations.js";
@@ -17,10 +19,21 @@ export function installedMessaging(
     apiUrl?: string;
     /** Operator opt-in for people's own Discord bots (DISCORD_INSTALLS_ENABLED=true). */
     discordInstallsEnabled?: boolean;
+    /** The deployment's own Discord bot, which owners may not connect again. */
+    discordBotToken?: string;
   },
   fallback?: MessagingSurface,
   cleanupJobs?: Pick<JobPublisher, "enqueue">,
-  options: { discordFetch?: typeof fetch } = {},
+  options: {
+    discordFetch?: typeof fetch;
+    /**
+     * Opens a gateway per connected Discord bot (DMs and @-mentions). Only the process that
+     * registers the inbound sink (the API) may: a second connection would deliver twice.
+     */
+    discordGateway?: boolean;
+    /** Test seam: the gateway through the emulator. */
+    discordConnect?: DiscordGatewayConnect;
+  } = {},
 ): {
   messaging: MessagingSurface | undefined;
   installations: MessagingInstallations | undefined;
@@ -59,9 +72,17 @@ export function installedMessaging(
   if (config.discordInstallsEnabled && !config.apiUrl?.startsWith("https://"))
     getLogger().warn("Discord bot connections need an HTTPS API_URL; leaving them off");
   else if (config.discordInstallsEnabled) {
-    const provider = new DiscordInstallProvider(options.discordFetch);
+    const provider = new DiscordInstallProvider(options.discordFetch, {
+      reservedTokens: [config.discordBotToken],
+    });
     discordInstallations = new MessagingInstallations(prisma, secrets, provider, cleanupJobs);
     messaging = new InstalledMessagingSurface(discordInstallations, provider, messaging);
+    if (options.discordGateway)
+      messaging = new DiscordInstalledGateways(discordInstallations, messaging, {
+        ...(options.discordFetch ? { fetch: options.discordFetch } : {}),
+        ...(options.discordConnect ? { connect: options.discordConnect } : {}),
+        reservedTokens: [config.discordBotToken],
+      });
   }
   return { messaging, installations, discordInstallations };
 }

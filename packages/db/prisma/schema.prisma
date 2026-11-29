@@ -269,6 +269,8 @@ model User {
   webPushDevices WebPushDevice[]
   webPushPresence WebPushPresence[]
   notificationRequests NotificationRequest[]
+  liveActivityTokens LiveActivityToken[]
+  liveActivityDeliveries LiveActivityDelivery[]
 }
 
 /// A row with no answers means the user skipped the survey.
@@ -2959,6 +2961,53 @@ model NotificationRequest {
   resolvedAt DateTime? @db.Timestamptz(6)
   @@unique([runId, eventId])
   @@map("notification_requests")
+}
+
+/// iOS Live Activity push tokens (specs/apple-live-activities/spec.md); raw SQL, system context.
+model LiveActivityToken {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String
+  /// "activity" (one Mico conversation's activity) or "start" (a device's push-to-start token).
+  kind String
+  digest String @unique
+  ciphertext String
+  botId String?
+  threadId String?
+  lastPhase String?
+  lastSentAt DateTime? @db.Timestamptz(6)
+  expiresAt DateTime @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @db.Timestamptz(6)
+  deliveries LiveActivityDelivery[]
+  @@index([userId, threadId], map: "live_activity_tokens_user_thread")
+  @@index([expiresAt], map: "live_activity_tokens_expires")
+  @@map("live_activity_tokens")
+}
+/// Live Activity APNs outbox; the payload is encrypted and rows carry only ids.
+model LiveActivityDelivery {
+  id String @id
+  tokenId String
+  token LiveActivityToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  spaceId String
+  botId String
+  threadId String
+  runId String
+  event String
+  eventKey String
+  ciphertext String
+  dueAt DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt DateTime @db.Timestamptz(6)
+  leaseUntil DateTime? @db.Timestamptz(6)
+  attempts Int @default(0)
+  finishedAt DateTime? @db.Timestamptz(6)
+  sentAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([tokenId, eventKey])
+  @@index([expiresAt], map: "live_activity_deliveries_expires")
+  @@map("live_activity_deliveries")
 }
 
 // Durable admission/receipt record: a submitted review is only reconciled, never replayed.

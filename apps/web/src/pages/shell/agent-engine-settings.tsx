@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot } from "@mycellios/contracts";
+import { isAcpAgentEngine } from "@mycellios/contracts";
 import { Spinner } from "@mycellios/ui-web";
 import { useEffect, useState } from "react";
 import { ChoiceList, ChoiceRow } from "../onboarding/onboarding-ui";
@@ -27,7 +28,8 @@ export function InstalledAgentOnboarding({
         setEngines(
           list.filter(
             (engine): engine is typeof engine & { id: InstalledEngine } =>
-              (engine.id === "codex" || engine.id === "claude" || engine.id === "opencode") && engine.available,
+              (engine.id === "codex" || engine.id === "claude" || engine.id === "opencode" ||
+                isAcpAgentEngine(engine.id)) && engine.available,
           ),
         );
       })

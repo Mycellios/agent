@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { CREDIT_MICROUNITS } from "@mycellios/contracts";
 import type { MycelliosAccount } from "@mycellios/contracts";
-import { Coins, Gift, RefreshCw } from "lucide-react";
+import { Gift, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { rpc } from "../lib/rpc";
 
@@ -148,20 +148,17 @@ export function MycelliosCredits({ ownerId, onConnect }: { ownerId: string; onCo
   return (
     <div
       data-testid="mycellios-micos"
-      className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground"
+      className="flex w-full min-w-0 items-start gap-2 text-xs text-muted-foreground"
       aria-live="polite"
       aria-busy={loading}
       data-balance-status={loading ? "loading" : unavailable ? (account ? "stale" : "unavailable") : account ? "ready" : "unavailable"}
       title={accessDenied ? t`Sign in again to see your credits.` : unavailable ? (account ? t`Last verified balance. Retrying automatically.` : t`Balance temporarily unavailable. Retrying automatically.`) : (!loading && !account) ? t`Credits are not enabled in this installation.` : t`Credits are your internal Mycellios balance. Adding 10 USD gives you 10 credits. Spore is a separate token.`}
     >
-      <div className="flex min-h-7 min-w-0 flex-1 items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2">
-          <Coins aria-hidden className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span className="truncate">{account?.environment === "sandbox" ? t`Test credits` : t`Credits`}</span>
-        </span>
-        {!loading && !unavailable && !account ? <button type="button" className="text-xs text-foreground hover:underline" onClick={onConnect} disabled={!onConnect} title={t`Credits are not enabled in this installation.`}>{t`Not enabled`}</button>
-          : amount ? <span className="min-w-0 truncate tabular-nums text-foreground" title={statusLabel}>
-            <span className="text-sm font-semibold">{amount.lead}</span>{amount.tail ? <span className="text-[10px] text-muted-foreground">{amount.tail}</span> : null}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="rk-wallet-label truncate">{account?.environment === "sandbox" ? t`Test credits` : t`Credits`}</span>
+        {!loading && !unavailable && !account ? <button type="button" className="self-start text-xs text-foreground hover:underline" onClick={onConnect} disabled={!onConnect} title={t`Credits are not enabled in this installation.`}>{t`Not enabled`}</button>
+          : amount ? <span className="rk-wallet-amount min-w-0 truncate tabular-nums text-foreground" title={statusLabel}>
+            <span className="rk-wallet-amount-lead">{amount.lead}</span>{amount.tail ? <span className="rk-wallet-amount-tail">{amount.tail}</span> : null}
           </span>
           : <span className="min-w-0 truncate tabular-nums text-muted-foreground">{statusLabel}</span>}
       </div>

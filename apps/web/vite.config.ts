@@ -641,6 +641,11 @@ export default defineConfig(async ({ command, mode }) => {
       strictPort: true,
       allowedHosts,
       proxy: apiProxy,
+      // The production-API preview proxy refuses WebSockets, so its page reaches
+      // this server's HMR socket directly on loopback.
+      ...(process.env.MYCELLIOS_DEV_HMR_CLIENT_PORT
+        ? { hmr: { protocol: "ws", host: "127.0.0.1", clientPort: Number(process.env.MYCELLIOS_DEV_HMR_CLIENT_PORT) } }
+        : {}),
     },
     preview: {
       host: "0.0.0.0",

@@ -1,7 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import type { AgentRuntime } from "@mycellios/adapter-kit";
+import type { DesktopPasswordManagerState } from "@mycellios/contracts";
 import { startHostComputerServer } from "@mycellios/adapters/host-computer-server";
+import { parseCommandSandboxSettings } from "@mycellios/adapters/command-sandbox";
+import {
+  type BitwardenUnlockRequest,
+  PasswordManagerHost,
+  type PasswordUseApproval,
+} from "@mycellios/adapters/password-manager-host";
 import { readPrivateFile, writePrivateFile } from "./setup-store.js";
 
 /** Remember the account and server, independently of sessions, Spaces and host credentials. */
@@ -23,11 +30,30 @@ export async function prepareHostComputer(
   appControlComponent?: { binary: string; sha256: string },
   /** Visible parent of new Mico folders (from the OS home in native main); absent keeps them private. */
   micoFolders?: string,
+  /**
+   * The native prompt for each password a Mico asks to use; absent (tests, older callers)
+   * means no password tools at all.
+   */
+  passwordPrompts?: {
+    approve: (request: PasswordUseApproval) => Promise<boolean>;
+    /** The native Bitwarden unlock prompt; the session it opens stays in this process. */
+    unlock?: (request: BitwardenUnlockRequest) => Promise<boolean>;
+  },
 ) {
   const configFile = path.join(userDataDir, "host-computer.json");
   const consentFile = path.join(userDataDir, "host-computer-consent");
   const accountConsentFile = path.join(userDataDir, "host-computer-account-consent");
   const appControlConsentFile = path.join(userDataDir, "app-control-consent");
+  // Separate opt-in for the password manager tools, bound to the host consent like app control.
+  const passwordConsentFile = path.join(userDataDir, "password-manager-consent");
+  // Per-PC owner choice for the OS command sandbox (specs/agent-command-sandbox/spec.md).
+  const commandSandboxFile = path.join(userDataDir, "command-sandbox.json");
+  let storedCommandSandbox = parseCommandSandboxSettings(undefined);
+  try {
+    storedCommandSandbox = parseCommandSandboxSettings(JSON.parse((await readPrivateFile(commandSandboxFile, 256)) ?? "null"));
+  } catch {
+    /* An unreadable choice keeps the sandbox off. */
+  }
   let rememberedAccount = await readPrivateFile(accountConsentFile, 128);
   const raw = await readPrivateFile(configFile, 1024);
   let token = randomBytes(32).toString("hex");
@@ -47,6 +73,8 @@ export async function prepareHostComputer(
     agentRuntime,
     ...listen,
     ...(micoFolders ? { micoFolders } : {}),
+    commandSandbox: storedCommandSandbox,
+    ...(passwordPrompts ? { passwordManager: new PasswordManagerHost(passwordPrompts) } : {}),
     ...(appControlComponent
       ? { appControl: { ...appControlComponent, stateDir: path.join(userDataDir, "app-control") } }
       : {}),
@@ -82,6 +110,15 @@ export async function prepareHostComputer(
   // A separate opt-in, bound to the current host consent: revoking PC access also ends it.
   let appControlOn = allowed && (await readPrivateFile(appControlConsentFile, 128)) === token;
   server.setAppControlAllowed(appControlOn);
+  let passwordsOn = allowed && (await readPrivateFile(passwordConsentFile, 128)) === token;
+  server.setPasswordManagerAllowed(passwordsOn);
+  function setPasswords(value: boolean) {
+    passwordsOn = value;
+    server.setPasswordManagerAllowed(value);
+    const write = consentWrites.then(() => writePrivateFile(passwordConsentFile, value ? token : ""));
+    consentWrites = write.catch(() => undefined);
+    return write;
+  }
   function setAppControl(value: boolean) {
     appControlOn = value;
     server.setAppControlAllowed(value);
@@ -152,14 +189,44 @@ export async function prepareHostComputer(
       server.clearProjects();
       appControlOn = false;
       server.setAppControlAllowed(false);
+      passwordsOn = false;
+      server.setPasswordManagerAllowed(false);
       await persistConsent("", "");
       await setAppControl(false);
+      await setPasswords(false);
     },
     appControl: () => ({ available: server.appControlAvailable(), enabled: appControlOn && allowed }),
     async setAppControl(value: boolean) {
       if (value && (!allowed || !server.appControlAvailable()))
         throw new Error("Allow access to this PC first.");
       await setAppControl(value);
+    },
+    /** Installed password manager CLIs and the owner's opt-in; unavailable behind the flag. */
+    async passwordManager(): Promise<DesktopPasswordManagerState> {
+      const managers = server.passwordManagers();
+      const enabled = passwordsOn && allowed && managers.length > 0;
+      // Each manager's state is read only while the tools are on; reading never prompts.
+      const statuses = enabled ? await server.passwordManagerStatuses().catch(() => ({})) : {};
+      return { available: managers.length > 0, enabled, managers, ...(enabled ? { statuses } : {}) };
+    },
+    /** Opens the native Bitwarden unlock prompt for the owner. */
+    async unlockBitwarden() {
+      if (!passwordsOn || !allowed) throw new Error("Turn on passwords from your password manager first.");
+      return server.unlockBitwarden();
+    },
+    async setPasswordManager(value: boolean) {
+      if (value && (!allowed || !server.passwordManagers().length))
+        throw new Error("Allow access to this PC first.");
+      await setPasswords(value);
+    },
+    commandSandbox: server.commandSandbox,
+    async setCommandSandbox(value: unknown) {
+      const next = parseCommandSandboxSettings(value);
+      await server.setCommandSandbox(next);
+      const write = consentWrites.then(() => writePrivateFile(commandSandboxFile, JSON.stringify(next)));
+      consentWrites = write.catch(() => undefined);
+      await write;
+      return server.commandSandbox();
     },
     close: server.close,
   };

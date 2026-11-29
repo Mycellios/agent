@@ -11,8 +11,17 @@ import { AppControlRunner } from "./app-control-runner.js";
 import { DesktopAgentHost } from "./desktop-agent-host.js";
 import { safeNativeCommandError } from "./native-command-journal.js";
 import { DesktopSandboxProvider } from "./desktop-sandbox.js";
+import {
+  type CommandSandboxSettings,
+  commandSandboxFeatureEnabled,
+  commandSandboxNetworkControl,
+  DEFAULT_COMMAND_SANDBOX_SETTINGS,
+  parseCommandSandboxSettings,
+} from "./command-sandbox.js";
+import { lowIntegrityLabels } from "./desktop-command-sandbox.js";
 import type { DesktopWorkspaceFile } from "./desktop-sandbox.js";
 import { MicoFolders } from "./mico-folders.js";
+import type { PasswordManagerHost } from "./password-manager-host.js";
 import type { HostComputerExportFrame, HostComputerRequest } from "./host-computer-protocol.js";
 import {
   HOST_COMPUTER_MAX_BYTES,
@@ -31,6 +40,9 @@ import {
 
 /** A shared group folder refusal the Mico should read as is. */
 class SharedFolderError extends Error {}
+/** A file that holds a password manager value this Mico was allowed: it is never read back. */
+const PASSWORD_FILE_REFUSAL =
+  "This file contains a password the owner allowed for your commands, so it cannot be read back. Remove the password from the file.";
 
 export { appControlBinary } from "./app-control-runner.js";
 
@@ -43,6 +55,8 @@ const isFileWrite = (method: string | undefined) => method === "writeFile" || me
  */
 export async function* exportWorkspaceFrames(
   files: AsyncIterable<DesktopWorkspaceFile>,
+  /** Files whose content must stay on this PC, such as one holding an allowed password. */
+  withheld: (content: Uint8Array) => boolean = () => false,
 ): AsyncIterable<HostComputerExportFrame> {
   for await (const file of files) {
     if (file.size > HOST_COMPUTER_MAX_WORKSPACE_FILE_BYTES) {
@@ -50,6 +64,10 @@ export async function* exportWorkspaceFrames(
       continue;
     }
     const content = await file.read();
+    if (withheld(content)) {
+      yield { skipped: { size: content.byteLength } };
+      continue;
+    }
     const executable = file.executable ? { executable: true } : {};
     if (content.byteLength > HOST_COMPUTER_MAX_WORKSPACE_FILE_BYTES) {
       yield { skipped: { size: content.byteLength } };
@@ -83,11 +101,28 @@ export async function startHostComputerServer(options: {
   appControl?: { binary: string; sha256: string; stateDir: string };
   /** Visible parent of new Mico folders, chosen by native main; absent keeps homes private. */
   micoFolders?: string;
+  /** The owner's stored command sandbox choice; honored only behind MYCELLIOS_COMMAND_SANDBOX. */
+  commandSandbox?: CommandSandboxSettings;
+  /**
+   * Password manager tools with Desktop's native prompt; offered behind the same flag, only
+   * while the owner's separate opt-in is on and a password manager CLI is installed.
+   */
+  passwordManager?: PasswordManagerHost;
 }) {
   if (!/^[a-f0-9]{64}$/.test(options.token)) throw new Error("Invalid local computer credential");
   let enabled = false;
   let appControlAllowed = false;
+  const commandSandboxAvailable = commandSandboxFeatureEnabled();
+  let commandSandbox = parseCommandSandboxSettings(options.commandSandbox ?? DEFAULT_COMMAND_SANDBOX_SETTINGS);
+  /** Read at each command: a change applies to the next command, never to a running one. */
+  const activeCommandSandbox = () => (commandSandboxAvailable && commandSandbox.enabled ? commandSandbox : undefined);
   const appControl = options.appControl ? new AppControlRunner(options.appControl) : undefined;
+  const passwords = commandSandboxAvailable ? options.passwordManager : undefined;
+  let passwordManagerAllowed = false;
+  /** The owner's own Mico turn on this PC: never a task worktree or a group thread. */
+  const passwordManagerOffered = (input: Pick<HostComputerRequest, "projectSessionId" | "groupId">) =>
+    Boolean(passwords) && passwordManagerAllowed && !input.projectSessionId && !input.groupId &&
+    passwords!.managers().length > 0;
   let updating = false;
   const agentHost = options.agentRuntime ? new DesktopAgentHost(options.agentRuntime) : undefined;
   // Only the native folder picker can grant projects; this map has no HTTP write method.
@@ -183,6 +218,7 @@ export async function startHostComputerServer(options: {
         home: (key) => folders.resolve(key, undefined, true),
         hostRoots: () => [projects.get(botId) ?? homedir()],
         maxFileBytes: HOST_COMPUTER_MAX_FILE_BYTES,
+        commandSandbox: activeCommandSandbox,
       });
       providers.set(botId, provider);
     }
@@ -311,6 +347,7 @@ export async function startHostComputerServer(options: {
           error.message === "Project binding changed" ||
           error.message === "Link this task on this computer before continuing." ||
           error.message.startsWith("This Mico has an isolated task running") ||
+          error.message === PASSWORD_FILE_REFUSAL ||
           error instanceof SharedFolderError)
       ) {
         message = error.message;
@@ -389,6 +426,13 @@ export async function startHostComputerServer(options: {
         // The linked project, else this Mico's existing folder; never a newly chosen one.
         resolveNativeWorkspace: async () => (await resolveProject()) ?? existingMicoFolder(input.botId),
       });
+      return;
+    }
+    if (input.method === "agentWarm") {
+      // Before any workspace step: a warm-up never creates or opens a Mico's folder. Best
+      // effort; a failed or missing warm-up only means the turn starts cold.
+      if (agentHost) await options.agentRuntime?.warm?.({ agentEngine: input.agentEngine }).catch(() => undefined);
+      yield { ok: true };
       return;
     }
     if (
@@ -490,22 +534,30 @@ export async function startHostComputerServer(options: {
           ...(await provider.environment()),
           chunkedWrites: true,
           ...(agentHost ? { desktopToolModels: 1 as const } : {}),
+          ...(agentHost && options.agentRuntime?.warm ? { agentWarm: 1 as const } : {}),
           ...(wantsEngines ? { nativeEngines: engineState?.engines ?? await options.agentRuntime?.nativeEngines?.() } : {}),
           ...(engineState?.signedOut.length ? { signedOutEngines: engineState.signedOut } : {}),
           ...(engineState?.signedIn?.length ? { signedInEngines: engineState.signedIn } : {}),
           ...(engineState?.models && Object.keys(engineState.models).length ? { nativeModels: engineState.models } : {}),
-          ...(engineState?.account && options.agentRuntime?.nativeEngineAccount ? { engineAccount: 1 as const } : {}),
+          ...(engineState?.account && options.agentRuntime?.nativeEngineAccount ? {
+            engineAccount: 1 as const,
+            ...(engineState.accountEngines ? { accountEngines: engineState.accountEngines } : {}),
+            ...(engineState.signInMethods && Object.keys(engineState.signInMethods).length ? { signInMethods: engineState.signInMethods } : {}),
+          } : {}),
           ...(engineState?.install && options.agentRuntime?.nativeEngineInstall ? {
             engineInstall: 1 as const,
             installableEngines: engineState.installable ?? [],
             engineInstalls: engineState.installs ?? [],
             engineUpdates: engineState.updates ?? [],
+            ...(engineState.registry?.length ? { registryEngines: engineState.registry } : {}),
+            ...(engineState.registryUpdates?.length ? { registryUpdates: engineState.registryUpdates } : {}),
           } : {}),
           projectPath: projects.get(input.botId),
           projectRoot: projectGuards.has(input.botId),
           projectSessionId: input.projectSessionId,
           ...(input.projectSessionId ? { taskIsolation: "worktree-v1" } : {}),
           ...(appControlOffered(input.projectSessionId) ? { appControl: true } : {}),
+          ...(passwordManagerOffered(input) ? { passwordManager: 1 as const } : {}),
           ...(input.groupId && !input.projectSessionId ? { groupFolders: groupGrants(input) } : {}),
         };
         break;
@@ -531,6 +583,11 @@ export async function startHostComputerServer(options: {
         yield appControlOffered(input.projectSessionId)
           ? await appControl!.run(input.request, context.signal)
           : { ok: false, code: "APP_CONTROL_OFF", error: "Using apps on this PC is turned off. The owner can turn it on in Mycellios Desktop settings." };
+        break;
+      case "passwordManager":
+        yield passwordManagerOffered(input)
+          ? await passwords!.handle({ botId: input.botId, runId: input.runId, botName: input.botName }, input.request, context.signal)
+          : { ok: false, code: "PASSWORD_MANAGER_OFF", error: "Passwords from a password manager are turned off on this PC. The owner can turn them on in Mycellios Desktop settings." };
         break;
       case "provision": {
         const result = await provider.provision({ botId: computer.botId, homePath: "" }, context);
@@ -626,7 +683,18 @@ export async function startHostComputerServer(options: {
           context,
           // A shared folder may live outside the OS home (another drive, /srv, /tmp): this
           // command may start in the one granted folder it named, and nowhere else new.
-          { ...(sharedRoot ? { grantedRoots: [sharedRoot] } : {}), localModelEnvironment },
+          // With the command sandbox on, only the Mico's folder, the linked project and that
+          // shared folder are writable; the OS home fallback stays read-only.
+          {
+            ...(sharedRoot ? { grantedRoots: [sharedRoot] } : {}),
+            ...(projectRoot ? { writableRoots: [projectRoot] } : {}),
+            localModelEnvironment,
+            // Allowed passwords reach only this Mico's own run, never a task or group turn, and
+            // only journaled commands, whose output is redacted.
+            ...(passwords && !input.projectSessionId && !input.groupId && input.command.commandId
+              ? { secretEnvironment: passwords.commandSecrets(input.botId, input.runId) }
+              : {}),
+          },
         );
         break;
       }
@@ -637,6 +705,7 @@ export async function startHostComputerServer(options: {
         yield await provider.workspaceDirectories(computer, input.directories, context);
         break;
       case "cancelRunWork":
+        passwords?.forgetRun(input.botId, input.targetRunId);
         await provider.cancelRunWork(computer, computer.id, input.targetRunId, context);
         for (const [controller, work] of active) {
           if (
@@ -661,11 +730,11 @@ export async function startHostComputerServer(options: {
       }
       case "readFile": {
         const target = await fileTarget(input.path);
-        yield Buffer.from(
-          await target.provider.readFile(target.computer, target.path, context, {
-            maxBytes: input.maxBytes ?? HOST_COMPUTER_MAX_FILE_BYTES,
-          }),
-        ).toString("base64");
+        const bytes = await target.provider.readFile(target.computer, target.path, context, {
+          maxBytes: input.maxBytes ?? HOST_COMPUTER_MAX_FILE_BYTES,
+        });
+        if (passwords?.contains(input.botId, bytes)) throw new Error(PASSWORD_FILE_REFUSAL);
+        yield Buffer.from(bytes).toString("base64");
         break;
       }
       case "writeFile": {
@@ -719,19 +788,21 @@ export async function startHostComputerServer(options: {
       case "exportWorkspace":
         if (!input.pieces) {
           for await (const file of provider.exportWorkspace(computer)) {
+            if (passwords?.contains(input.botId, file.content)) continue;
             if (file.content.byteLength > HOST_COMPUTER_MAX_FILE_BYTES)
               throw new Error(`computer file exceeds ${HOST_COMPUTER_MAX_FILE_BYTES} bytes`);
             yield { ...file, content: Buffer.from(file.content).toString("base64") };
           }
           break;
         }
-        yield* exportWorkspaceFrames(provider.workspaceFiles(computer));
+        yield* exportWorkspaceFrames(provider.workspaceFiles(computer), (content) => Boolean(passwords?.contains(input.botId, content)));
         break;
       case "snapshot":
         yield await provider.snapshot(computer, context);
         break;
       case "stop":
       case "destroy":
+        passwords?.forgetBot(input.botId);
         for (const [controller, work] of active) {
           if (work?.botId === input.botId && controller.signal !== context.signal)
             controller.abort();
@@ -902,6 +973,44 @@ export async function startHostComputerServer(options: {
       appControlAllowed = value;
     },
     appControlAvailable: () => Boolean(appControl),
+    /** Installed password manager CLIs; none while the feature flag is off. */
+    passwordManagers: () => passwords?.managers() ?? [],
+    /** Each installed manager's state for Settings; never prompts. */
+    passwordManagerStatuses: async () => (passwords ? await passwords.statuses() : {}),
+    /** The owner's own Bitwarden unlock from Settings, through the native prompt. */
+    async unlockBitwarden() {
+      if (!passwords || !passwordManagerAllowed) throw new Error("Turn on passwords from your password manager first.");
+      return passwords.unlockBitwarden();
+    },
+    setPasswordManagerAllowed(value: boolean) {
+      passwordManagerAllowed = value;
+      if (!value) passwords?.forgetAll();
+    },
+    /**
+     * The owner's command sandbox state; unavailable until the platform is qualified.
+     * networkControl says whether this platform can take network access from a command.
+     */
+    commandSandbox: () => ({
+      available: commandSandboxAvailable,
+      ...commandSandbox,
+      enabled: commandSandboxAvailable && commandSandbox.enabled,
+      networkControl: commandSandboxNetworkControl(),
+    }),
+    /**
+     * Applies to the next command. Turning it off on Windows restores the folders Desktop
+     * labeled for low-integrity writes.
+     */
+    async setCommandSandbox(value: CommandSandboxSettings) {
+      if (!commandSandboxAvailable && value.enabled) throw new Error("The command sandbox is not available on this PC yet.");
+      const next = parseCommandSandboxSettings(value);
+      // A choice this PC cannot enforce is refused rather than saved and silently ignored.
+      if (next.network === "deny" && commandSandbox.network !== "deny" && !commandSandboxNetworkControl())
+        throw new Error("This PC cannot block network access for commands.");
+      commandSandbox = next;
+      // Idempotent, so labels left by an earlier session are restored too.
+      if (process.platform === "win32" && !next.enabled)
+        await lowIntegrityLabels(options.root).restoreAll();
+    },
     async prepareUpdate() {
       updating = true;
       for (const [controller, notice] of updateNotices)
@@ -929,6 +1038,7 @@ export async function startHostComputerServer(options: {
       projectGuards.clear();
       providers.clear();
       groupFolders.clear();
+      passwords?.forgetAll();
     },
     hasActiveWork: () =>
       [...providers.values()].some(provider => provider.hasActiveCommands()) ||
@@ -938,6 +1048,7 @@ export async function startHostComputerServer(options: {
     setEnabled(value: boolean, interrupt = true) {
       enabled = value;
       if (!value) void options.agentRuntime?.releaseIdleNativeProcesses?.();
+      if (!value) passwords?.forgetAll();
       if (!value && interrupt) {
         for (const controller of active.keys()) controller.abort();
         for (const provider of providers.values()) provider.cancelAllCommands();
@@ -945,6 +1056,7 @@ export async function startHostComputerServer(options: {
     },
     async close() {
       enabled = false;
+      passwords?.forgetAll();
       await options.agentRuntime?.releaseIdleNativeProcesses?.();
       for (const provider of providers.values()) provider.cancelAllCommands();
       await Promise.all([...providers.values()].map(provider => provider.settleCommands()));

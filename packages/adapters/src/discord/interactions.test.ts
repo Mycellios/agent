@@ -109,9 +109,29 @@ describe("Discord interaction parsing", () => {
     expect(parsed?.kind === "ask" && parsed.text.length).toBe(6_000);
   });
 
-  it("registers one bot-DM-only command", () => {
-    const [command, ...rest] = discordCommandDefinitions();
-    expect(rest).toEqual([]);
-    expect(command).toMatchObject({ name: "ask", contexts: [1], integration_types: [0] });
+  it("registers /ask, /link, /new and /stop, all bot-DM-only", () => {
+    const commands = discordCommandDefinitions();
+    expect(commands.map((command) => command.name)).toEqual(["ask", "link", "new", "stop"]);
+    for (const command of commands)
+      expect(command).toMatchObject({ contexts: [1], integration_types: [0] });
+  });
+
+  it("parses /link with its code and /new and /stop without text", () => {
+    const control = (name: string, options?: unknown[]) =>
+      parse(askInteraction({ data: { name, ...(options ? { options } : {}) } }));
+    expect(control("link", [{ name: "code", type: 3, value: " ABCD-2345 " }])).toMatchObject({
+      kind: "control",
+      command: "link",
+      text: "ABCD-2345",
+      userId: "444444444444444444",
+      channelId: "555555555555555555",
+    });
+    expect(control("new")).toMatchObject({ kind: "control", command: "new", text: "" });
+    expect(control("stop")).toMatchObject({ kind: "control", command: "stop", text: "" });
+    expect(control("link")).toEqual({ kind: "unsupported", applicationId: TEST_APPLICATION_ID });
+    expect(parse(askInteraction({ guild_id: "1", data: { name: "stop" } }))).toEqual({
+      kind: "outside_dm",
+      applicationId: TEST_APPLICATION_ID,
+    });
   });
 });

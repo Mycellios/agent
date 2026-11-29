@@ -32,7 +32,11 @@ export async function pushModelBatches(read: () => Promise<Awaited<ReturnType<ty
 export function desktopModelAccess(config: AgentRunModel, signal: AbortSignal, cleanup: Set<() => void>, accounting: {
   runId: string; userId: string; operationKind: AgentRunRequest["usageOperationKind"];
   onUsage: AgentRunRequest["onUsage"]; push(event: AgentRuntimeEvent): void;
-}, mode?: "local-tool"): AgentRunModel {
+  /**
+   * "local-tool" (a Desktop tool) and "private" (a Private Mico's Credit call) hold for the full
+   * context window and never retry: each one is a single paid request.
+   */
+}, mode?: "local-tool" | "private"): AgentRunModel {
   const target = resolveRuntimeModel(config);
   const model = target.model;
   if (!model) throw Error("The selected account model is unavailable");

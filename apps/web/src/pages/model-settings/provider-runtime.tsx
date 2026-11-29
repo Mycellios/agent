@@ -91,6 +91,12 @@ export function ProviderDiscovery({ host, onSelect, disabled }: {
           {matches.map((agent) => <li key={agent.id} className="px-3 py-2">
             <p className="text-sm font-medium">{agent.name} <span className="text-xs text-muted-foreground">{agent.version}</span></p>
             {agent.description ? <p className="break-words text-xs text-muted-foreground">{agent.description}</p> : null}
+            {/* Older servers send neither field and keep the plain listing. */}
+            {agent.install ? <p className="mt-1 text-xs text-muted-foreground" data-testid={`registry-install-${agent.id}`}>
+              {!agent.engine ? t`Mycellios can't run this agent as a Mico engine yet.`
+                : agent.install === "verified" ? t`Install it on your PC from the model menu of a Mico that runs there.`
+                  : t`Can't be installed automatically: its entry publishes no download to check. Install it yourself on your PC and Mycellios finds it there.`}
+            </p> : null}
           </li>)}
         </ul> : matches ? <p role="status" className="text-sm text-muted-foreground">{t`No results`}</p> : null}
         <a href="https://agentclientprotocol.com/registry" target="_blank" rel="noopener noreferrer"

@@ -4,6 +4,9 @@ import {
   effectiveModelRole,
   hasHostedModelCredits,
   isAutoReviewCheckerConfigured,
+  LiveActivityForbiddenError,
+  LiveActivitySessionEndedError,
+  LiveActivityUnavailableError,
   PushSessionEndedError,
 } from "@mycellios/adapters";
 import type { ActionApprovalRule, Actor, Me, SettingsScope } from "@mycellios/contracts";
@@ -238,6 +241,25 @@ export function accountRoutes(ctx: RouterContext) {
       unregisterPush: authed.notifications.unregisterPush.handler(async ({ context }) => {
         if (!context.sessionId) throw new ORPCError("UNAUTHORIZED");
         await deps.pushTokens.endSession(context.actor.userId, context.sessionId);
+        return { ok: true as const };
+      }),
+      // iOS Live Activities (specs/apple-live-activities/spec.md), session-bound like devices.
+      registerLiveActivity: authed.notifications.registerLiveActivity.handler(async ({ context, input }) => {
+        if (!deps.liveActivities?.configured) throw new ORPCError("PRECONDITION_FAILED", { message: "Live Activities are not configured on this server." });
+        if (!context.sessionId) throw new ORPCError("UNAUTHORIZED");
+        try {
+          await deps.liveActivities.register(context.actor.userId, context.sessionId, input);
+        } catch (error) {
+          if (error instanceof LiveActivitySessionEndedError) throw new ORPCError("UNAUTHORIZED");
+          if (error instanceof LiveActivityForbiddenError) throw new ORPCError("NOT_FOUND");
+          if (error instanceof LiveActivityUnavailableError) throw new ORPCError("PRECONDITION_FAILED", { message: "Live Activities are not available on this server yet." });
+          throw error;
+        }
+        return { ok: true as const };
+      }),
+      unregisterLiveActivity: authed.notifications.unregisterLiveActivity.handler(async ({ context, input }) => {
+        if (!context.sessionId) throw new ORPCError("UNAUTHORIZED");
+        await deps.liveActivities?.unregister(context.actor.userId, context.sessionId, input);
         return { ok: true as const };
       }),
     },

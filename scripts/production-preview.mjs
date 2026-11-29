@@ -33,7 +33,8 @@ export function translateResponse(status,contentType,path) {
   return status>=200 && status<300 && status!==204 && contentType?.includes('application/json') && !path.startsWith('/rpc');
 }
 export function isPreviewUiPath(path, development=false) {
-  return /^\/(?:$|\?|app(?:\/|\?|$)|sign-in(?:\?|$)|sign-up(?:\?|$)|onboarding(?:\/|\?|$)|assets\/|mycellios\/|favicon|manifest|sw\.js|registerSW|workbox-)/.test(path) ||
+  // Every folder and icon in apps/web/public is UI too (provider logos, app covers, licenses).
+  return /^\/(?:$|\?|app(?:\/|\?|$)|sign-in(?:\?|$)|sign-up(?:\?|$)|onboarding(?:\/|\?|$)|assets\/|mycellios\/|providers\/|cadencia\/|licenses\/|apple-touch-icon|icon-(?:192|512)\.png|favicon|manifest|sw\.js|registerSW|workbox-)/.test(path) ||
     (development && /^\/(?:@vite\/|@react-refresh(?:\?|$)|@id\/|@fs\/|src\/|node_modules\/|theme\.js(?:\?|$)|html-viewer\.html(?:\?|$)|preview-bridge\.js(?:\?|$))/.test(path));
 }
 export function createPreview({port=5191, hostname='localhost', preview='http://127.0.0.1:5187', development=false}={}) {
@@ -88,7 +89,9 @@ export function createPreview({port=5191, hostname='localhost', preview='http://
       if(!ui && req.url.startsWith('/api/auth/callback/')) {
         let destination;
         try{const u=new URL(responseHeaders.location,origin);destination={path:u.pathname,error:u.searchParams.get('error')};}catch{}
-        console.log('OAuth callback transport',JSON.stringify({status:incoming.statusCode,destination,cookies:(responseHeaders['set-cookie']||[]).map(c=>({name:c.split('=',1)[0],path:c.match(/;\s*Path=([^;]*)/i)?.[1],secure:/;\s*Secure(?:;|$)/i.test(c)}))}));
+        // Cookie names only: a missing state cookie explains a state_mismatch without exposing values.
+        const sent=String(req.headers.cookie||'').split(';').map(c=>c.split('=',1)[0].trim()).filter(Boolean);
+        console.log('OAuth callback transport',JSON.stringify({at:new Date().toISOString(),requestCookies:sent,status:incoming.statusCode,destination,cookies:(responseHeaders['set-cookie']||[]).map(c=>({name:c.split('=',1)[0],path:c.match(/;\s*Path=([^;]*)/i)?.[1],secure:/;\s*Secure(?:;|$)/i.test(c)}))}));
       }
       // SSE and file downloads remain streamed. Only small JSON auth/config responses need URL translation.
       const translate=!ui && translateResponse(incoming.statusCode,incoming.headers['content-type'],req.url);

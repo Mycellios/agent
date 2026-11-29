@@ -170,6 +170,31 @@ describe("createPersonalMemoryResolver", () => {
       resetPersonalMemoryAutoRecallBackoff();
     }
   });
+
+  it("doubles the pause while automatic searches keep failing", async () => {
+    resetPersonalMemoryAutoRecallBackoff();
+    vi.useFakeTimers();
+    try {
+      const { resolver, callServerTool } = setup([grant("slow", "Slow")], async () => {
+        throw new Error("timed out");
+      });
+      const memory = (await resolver.resolve(scope))!;
+      await memory.search("question", { limit: 5, automatic: true });
+      vi.advanceTimersByTime(PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MS + 1);
+      await memory.search("question", { limit: 5, automatic: true });
+      expect(callServerTool).toHaveBeenCalledTimes(2);
+      // The second failure paused it for twice as long.
+      vi.advanceTimersByTime(PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MS + 1);
+      await memory.search("question", { limit: 5, automatic: true });
+      expect(callServerTool).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MS);
+      await memory.search("question", { limit: 5, automatic: true });
+      expect(callServerTool).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+      resetPersonalMemoryAutoRecallBackoff();
+    }
+  });
 });
 
 describe("personal memory writes", () => {

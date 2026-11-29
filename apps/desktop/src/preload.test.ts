@@ -152,6 +152,7 @@ describe("desktop preload bridge", () => {
       "passkeys",
       "platform",
       "preview",
+      "privateMicos",
       "projectRunner",
       "runtime",
       "servers",
@@ -169,7 +170,7 @@ describe("desktop preload bridge", () => {
       "toggleMaximize",
     ]);
     expect(Object.keys(bridge.update).sort()).toEqual(["cancelInstall", "cancelRestart", "check", "download", "forceInstall", "install", "onPrepare", "preferences", "restartWhenIdle", "savePreferences", "state"]);
-    expect(Object.keys(bridge.runtime!).sort()).toEqual(["enroll", "identify", "status", "upgrade"]);
+    expect(Object.keys(bridge.runtime!).sort()).toEqual(["enroll", "identify", "repair", "status", "upgrade"]);
 
     expect(Object.keys(bridge.localVoice!).sort()).toEqual(["prepare", "prepareModel", "removeModel", "speak", "status", "stop", "transcribe"]);
     await bridge.localVoice!.status();
@@ -191,6 +192,18 @@ describe("desktop preload bridge", () => {
     await bridge.localModels!.remove("qwen3.5-2b");
     expect(invoke).toHaveBeenCalledWith("desktop.localModels.install", "qwen3.5-2b");
     expect(invoke).toHaveBeenCalledWith("desktop.localModels.remove", "qwen3.5-2b");
+
+    expect(Object.keys(bridge.privateMicos!).sort()).toEqual([
+      "addMcpServer", "attach", "conversations", "create", "createConversation", "creditModels", "engines", "exportFile", "finishCloudMove",
+      "importFile", "importFromCloud", "list", "mcpServers", "messages", "notes", "onEvent", "prepareCloudMove", "remove",
+      "removeKey", "removeMcpServer", "removeNote", "saveNote", "send", "setCredits", "setKey", "signedOut", "status", "stop",
+      "update",
+    ]);
+    const send = { conversationId: `pconv_${"a".repeat(32)}`, text: "Hola", clientId: "00000000-0000-4000-8000-000000000000" };
+    await bridge.privateMicos!.send(send);
+    await bridge.privateMicos!.stop(send.conversationId);
+    expect(invoke).toHaveBeenCalledWith("desktop.privateMicos.send", send);
+    expect(invoke).toHaveBeenCalledWith("desktop.privateMicos.stop", send.conversationId);
 
     expect(Object.keys(bridge.badge!)).toEqual(["set"]);
     await bridge.badge!.set(7);
@@ -218,6 +231,8 @@ describe("desktop preload bridge", () => {
       "desktop.localVoice.stop",
       "desktop.localModels.install",
       "desktop.localModels.remove",
+      "desktop.privateMicos.send",
+      "desktop.privateMicos.stop",
       "desktop.badge.set",
       "desktop.oauth.open",
       "desktop.oauth.cancel",

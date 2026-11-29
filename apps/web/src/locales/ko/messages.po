@@ -2829,6 +2829,18 @@ msgstr "가져오기"
 msgid "Import an agent"
 msgstr "에이전트 가져오기"
 
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a space export with Micos."
+msgstr "이 파일은 Micos가 포함된 스페이스 내보내기가 아닙니다."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this space export."
+msgstr "이 스페이스 내보내기에서 가져올 Mico를 선택하세요."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Some memory notes or skills did not fit in one import and were left out."
+msgstr "일부 메모리 노트나 스킬이 한 번의 가져오기에 들어가지 않아 제외되었습니다."
+
 #: src/pages/PluginsOverlay.tsx
 msgid "Import OpenAPI JSON"
 msgstr "OpenAPI JSON 가져오기"
@@ -7551,3 +7563,233 @@ msgstr "진단 보고서를 복사했습니다. 지원팀에 보낼 메시지에
 #: src/components/HelpMenu.tsx
 msgid "Could not copy the diagnostic report."
 msgstr "진단 보고서를 복사하지 못했습니다."
+
+#: src/pages/Welcome.tsx
+msgid "Uncensored, distributed AI agents."
+msgstr "검열 없는 분산형 AI 에이전트."
+
+#: src/pages/Welcome.tsx
+msgid "Get started"
+msgstr "시작하기"
+
+#: src/pages/Welcome.tsx
+msgid "Meet your Micos: assistants to think, create, and get things done."
+msgstr "Micos를 만나 보세요. 생각하고, 만들고, 일을 끝내 주는 어시스턴트입니다."
+
+#: src/components/SidebarContribution.tsx
+msgid "Earning credits"
+msgstr "크레딧 획득 중"
+
+#: src/components/ContributionPower.tsx
+msgid "Power"
+msgstr "성능"
+
+
+
+#: src/components/ContributionPower.tsx
+msgid "You will barely notice it. Earns slowly."
+msgstr "거의 느껴지지 않아요. 천천히 적립돼요."
+
+#: src/components/ContributionPower.tsx
+msgid "Earns steadily while you keep using your PC."
+msgstr "PC를 계속 쓰면서도 꾸준히 적립돼요."
+
+#: src/components/ContributionPower.tsx
+msgid "Uses almost all of your PC. It may feel slow."
+msgstr "PC를 거의 전부 사용해요. 느려질 수 있어요."
+
+#: src/components/ContributionPower.tsx
+msgid "Choose how much of your PC to share."
+msgstr "PC를 얼마나 공유할지 선택하세요."
+
+#: src/components/ContributionPower.tsx
+msgid "The power level could not be changed. Try again."
+msgstr "성능을 바꾸지 못했어요. 다시 시도하세요."
+
+#: src/components/ContributionPower.tsx
+msgid "Applying on this computer…"
+msgstr "이 컴퓨터에 적용 중…"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying…"
+msgstr "적용 중…"
+
+#: src/components/ContributionPower.tsx
+msgid "Low power"
+msgstr "낮음"
+
+#: src/components/ContributionPower.tsx
+msgid "Medium power"
+msgstr "보통"
+
+#: src/components/ContributionPower.tsx
+msgid "High power"
+msgstr "높음"
+
+#: src/components/ContributionDevice.tsx
+msgid "Graphics card"
+msgstr "그래픽 카드"
+
+#: src/components/ContributionDevice.tsx
+msgid "Processor (no compatible GPU)"
+msgstr "프로세서 (호환 GPU 없음)"
+
+#: src/components/ContributionDevice.tsx
+msgid "Working on your graphics card"
+msgstr "그래픽 카드로 작업 중"
+
+#: src/components/ContributionDevice.tsx
+msgid "No compatible graphics card found, working on the processor"
+msgstr "호환되는 그래픽 카드가 없어 프로세서로 작업 중"
+
+#: src/components/composer/ComposerVoice.tsx
+msgid "Preparing dictation on this computer… {percent}%"
+msgstr "이 컴퓨터에서 받아쓰기를 준비하는 중… {percent}%"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing on this computer…"
+msgstr "이 컴퓨터에 설치 중…"
+
+#: src/components/SidebarContribution.tsx
+msgid "This takes a few minutes. Accept the Windows prompt if it appears."
+msgstr "몇 분 정도 걸립니다. Windows 확인 창이 나타나면 허용하세요."
+
+#: src/components/SidebarContribution.tsx
+msgid "The installation did not finish. Your data was kept. Try again."
+msgstr "설치가 완료되지 않았습니다. 데이터는 그대로 유지됩니다. 다시 시도하세요."
+
+msgid "{name} is thinking…"
+msgstr "{name}이(가) 생각하는 중…"
+
+msgid "Message {name}"
+msgstr "{name}에게 메시지"
+
+msgid "Everything you write here stays on this PC."
+msgstr "여기에 쓰는 모든 내용은 이 PC에만 남습니다."
+
+msgid "Stopped before it finished."
+msgstr "끝나기 전에 중지되었습니다."
+
+msgid "It is saved on this PC, but its cloud copy could not be deleted. Delete it from the cloud yourself."
+msgstr "이 PC에 저장되었지만 클라우드 사본을 삭제하지 못했습니다. 클라우드에서 직접 삭제하세요."
+
+msgid "Moving…"
+msgstr "이동 중…"
+
+msgid "Make private"
+msgstr "비공개로 전환"
+
+msgid "Private: everything stays on this PC"
+msgstr "비공개: 모든 것이 이 PC에 남습니다"
+
+msgid "Make {name} private?"
+msgstr "{name}을(를) 비공개로 전환할까요?"
+
+msgid "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup."
+msgstr "대화와 메모가 암호화되어 이 PC로 옮겨지고 클라우드에서는 삭제됩니다. 비공개 Mico는 이 PC가 켜져 있을 때만 작동하며 연결된 앱, 공유, 알림, 클라우드 루틴을 쓸 수 없습니다. 이 PC에서 로그아웃하면 삭제되므로 백업을 내보내세요."
+
+msgid "Sign in to Codex or Claude Code on this PC, or install a local model, first."
+msgstr "먼저 이 PC에서 Codex나 Claude Code에 로그인하거나 로컬 모델을 설치하세요."
+
+msgid "Answers with"
+msgstr "응답에 사용"
+
+msgid "Open Private Micos"
+msgstr "비공개 Mico 열기"
+
+msgid "Private Micos need Mycellios Desktop on this PC."
+msgstr "비공개 Mico를 쓰려면 이 PC에 Mycellios Desktop이 필요합니다."
+
+msgid "Sign in on this PC to use Private Micos."
+msgstr "비공개 Mico를 사용하려면 이 PC에서 로그인하세요."
+
+msgid "This version of Mycellios Desktop cannot keep Private Micos. Update it to continue."
+msgstr "이 버전의 Mycellios Desktop은 비공개 Mico를 보관할 수 없습니다. 계속하려면 업데이트하세요."
+
+msgid "The private store on this PC could not be opened."
+msgstr "이 PC의 비공개 저장소를 열 수 없습니다."
+
+msgid "Backup passphrase"
+msgstr "백업 암호 문구"
+
+msgid "Your own key"
+msgstr "내 키"
+
+msgid "Address"
+msgstr "주소"
+
+msgid "Saved on this PC"
+msgstr "이 PC에 저장됨"
+
+msgid "Key saved on this PC"
+msgstr "키를 이 PC에 저장했습니다"
+
+msgid "Note name"
+msgstr "메모 이름"
+
+msgid "Backup saved"
+msgstr "백업을 저장했습니다"
+
+msgid "Private Micos"
+msgstr "비공개 Mico"
+
+msgid "New Private Mico"
+msgstr "새 비공개 Mico"
+
+msgid "A Private Mico keeps everything on this PC and answers with a CLI signed in here, a local model or your own key."
+msgstr "비공개 Mico는 모든 것을 이 PC에 보관하며 여기서 로그인한 CLI, 로컬 모델 또는 내 키로 응답합니다."
+
+msgid "Restore a backup"
+msgstr "백업 복원"
+
+msgid "Chat"
+msgstr "채팅"
+
+msgid "Save key"
+msgstr "키 저장"
+
+msgid "Backup"
+msgstr "백업"
+
+msgid "Move to the cloud"
+msgstr "클라우드로 이동"
+
+msgid "Add your own key for this provider in the Private Mico settings."
+msgstr "비공개 Mico 설정에서 이 제공자의 내 키를 추가하세요."
+
+msgid "This PC has no system keychain for your key."
+msgstr "이 PC에는 키를 보관할 시스템 키체인이 없습니다."
+
+msgid "The passphrase does not open this file."
+msgstr "이 암호 문구로는 파일을 열 수 없습니다."
+
+msgid "This is not a Private Mico backup."
+msgstr "비공개 Mico 백업이 아닙니다."
+
+msgid "This Private Mico changed since you opened it. Reopen it and try again."
+msgstr "연 뒤에 이 비공개 Mico가 바뀌었습니다. 다시 열고 다시 시도하세요."
+
+msgid "Telemetry export is on in this Desktop, so Private Micos are paused."
+msgstr "이 Desktop에서 원격 분석 내보내기가 켜져 있어 비공개 Mico가 일시 중지되었습니다."
+
+msgid "The model did not answer."
+msgstr "모델이 응답하지 않았습니다."
+
+msgid "{name} on this PC"
+msgstr "이 PC의 {name}"
+
+msgid "{name} (local model)"
+msgstr "{name} (로컬 모델)"
+
+msgid "{model} with your {name} key"
+msgstr "내 {name} 키로 {model}"
+
+msgid "Open Mycellios Desktop on this PC to keep a Private Mico."
+msgstr "비공개 Mico를 보관하려면 이 PC에서 Mycellios Desktop을 여세요."
+
+msgid "The private copy could not be saved. The Mico stays in the cloud."
+msgstr "비공개 사본을 저장하지 못했습니다. Mico는 클라우드에 그대로 있습니다."
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Model set in {cliName}"
+msgstr "{cliName}에서 설정한 모델"

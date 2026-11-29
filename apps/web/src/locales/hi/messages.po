@@ -2830,6 +2830,18 @@ msgstr "इंपोर्ट करें"
 msgid "Import an agent"
 msgstr "एजेंट इंपोर्ट करें"
 
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a space export with Micos."
+msgstr "यह फ़ाइल Micos के साथ स्पेस एक्सपोर्ट नहीं है।"
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this space export."
+msgstr "इस स्पेस एक्सपोर्ट से लाने के लिए Mico चुनें।"
+
+#: src/pages/shell/agent-import.tsx
+msgid "Some memory notes or skills did not fit in one import and were left out."
+msgstr "कुछ मेमोरी नोट्स या स्किल्स एक इम्पोर्ट में नहीं आए और छोड़ दिए गए।"
+
 #: src/pages/PluginsOverlay.tsx
 msgid "Import OpenAPI JSON"
 msgstr "OpenAPI JSON इम्पोर्ट करें"
@@ -7552,3 +7564,233 @@ msgstr "निदान रिपोर्ट कॉपी हो गई। इ�
 #: src/components/HelpMenu.tsx
 msgid "Could not copy the diagnostic report."
 msgstr "निदान रिपोर्ट कॉपी नहीं हो सकी।"
+
+#: src/pages/Welcome.tsx
+msgid "Uncensored, distributed AI agents."
+msgstr "बिना सेंसर वाले, वितरित AI एजेंट।"
+
+#: src/pages/Welcome.tsx
+msgid "Get started"
+msgstr "शुरू करें"
+
+#: src/pages/Welcome.tsx
+msgid "Meet your Micos: assistants to think, create, and get things done."
+msgstr "अपने Micos से मिलिए: सोचने, बनाने और काम पूरे करने वाले सहायक।"
+
+#: src/components/SidebarContribution.tsx
+msgid "Earning credits"
+msgstr "क्रेडिट कमा रहे हैं"
+
+#: src/components/ContributionPower.tsx
+msgid "Power"
+msgstr "पावर"
+
+
+
+#: src/components/ContributionPower.tsx
+msgid "You will barely notice it. Earns slowly."
+msgstr "आपको मुश्किल से पता चलेगा। कमाई धीमी होगी।"
+
+#: src/components/ContributionPower.tsx
+msgid "Earns steadily while you keep using your PC."
+msgstr "PC इस्तेमाल करते हुए लगातार कमाई।"
+
+#: src/components/ContributionPower.tsx
+msgid "Uses almost all of your PC. It may feel slow."
+msgstr "लगभग पूरा PC इस्तेमाल करता है। यह धीमा लग सकता है।"
+
+#: src/components/ContributionPower.tsx
+msgid "Choose how much of your PC to share."
+msgstr "चुनें कि अपने PC का कितना हिस्सा साझा करना है।"
+
+#: src/components/ContributionPower.tsx
+msgid "The power level could not be changed. Try again."
+msgstr "पावर बदली नहीं जा सकी। फिर से कोशिश करें।"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying on this computer…"
+msgstr "इस कंप्यूटर पर लागू हो रहा है…"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying…"
+msgstr "लागू हो रहा है…"
+
+#: src/components/ContributionPower.tsx
+msgid "Low power"
+msgstr "कम"
+
+#: src/components/ContributionPower.tsx
+msgid "Medium power"
+msgstr "मध्यम"
+
+#: src/components/ContributionPower.tsx
+msgid "High power"
+msgstr "उच्च"
+
+#: src/components/ContributionDevice.tsx
+msgid "Graphics card"
+msgstr "ग्राफ़िक्स कार्ड"
+
+#: src/components/ContributionDevice.tsx
+msgid "Processor (no compatible GPU)"
+msgstr "प्रोसेसर (कोई संगत GPU नहीं)"
+
+#: src/components/ContributionDevice.tsx
+msgid "Working on your graphics card"
+msgstr "आपके ग्राफ़िक्स कार्ड पर काम हो रहा है"
+
+#: src/components/ContributionDevice.tsx
+msgid "No compatible graphics card found, working on the processor"
+msgstr "कोई संगत ग्राफ़िक्स कार्ड नहीं मिला, प्रोसेसर का उपयोग हो रहा है"
+
+#: src/components/composer/ComposerVoice.tsx
+msgid "Preparing dictation on this computer… {percent}%"
+msgstr "इस कंप्यूटर पर डिक्टेशन तैयार हो रहा है… {percent}%"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing on this computer…"
+msgstr "इस कंप्यूटर पर इंस्टॉल हो रहा है…"
+
+#: src/components/SidebarContribution.tsx
+msgid "This takes a few minutes. Accept the Windows prompt if it appears."
+msgstr "इसमें कुछ मिनट लगते हैं। Windows संकेत दिखे तो उसे स्वीकार करें।"
+
+#: src/components/SidebarContribution.tsx
+msgid "The installation did not finish. Your data was kept. Try again."
+msgstr "इंस्टॉलेशन पूरा नहीं हुआ। आपका डेटा सुरक्षित है। फिर से कोशिश करें।"
+
+msgid "{name} is thinking…"
+msgstr "{name} सोच रहा है…"
+
+msgid "Message {name}"
+msgstr "{name} को संदेश"
+
+msgid "Everything you write here stays on this PC."
+msgstr "यहाँ आप जो भी लिखते हैं, वह इसी PC पर रहता है।"
+
+msgid "Stopped before it finished."
+msgstr "पूरा होने से पहले रोका गया।"
+
+msgid "It is saved on this PC, but its cloud copy could not be deleted. Delete it from the cloud yourself."
+msgstr "यह इस PC पर सहेजा गया, लेकिन इसकी क्लाउड कॉपी हटाई नहीं जा सकी। उसे क्लाउड से स्वयं हटाएँ।"
+
+msgid "Moving…"
+msgstr "ले जाया जा रहा है…"
+
+msgid "Make private"
+msgstr "निजी बनाएँ"
+
+msgid "Private: everything stays on this PC"
+msgstr "निजी: सब कुछ इसी PC पर रहता है"
+
+msgid "Make {name} private?"
+msgstr "{name} को निजी बनाएँ?"
+
+msgid "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup."
+msgstr "इसकी बातचीत और नोट्स एन्क्रिप्ट होकर इस PC पर आ जाते हैं और क्लाउड से हटा दिए जाते हैं। निजी Mico केवल तब काम करता है जब यह PC चालू हो, बिना जुड़े ऐप्स, साझाकरण, सूचनाओं या क्लाउड रूटीन के। इस PC पर साइन आउट करने से यह हट जाता है, इसलिए बैकअप एक्सपोर्ट करें।"
+
+msgid "Sign in to Codex or Claude Code on this PC, or install a local model, first."
+msgstr "पहले इस PC पर Codex या Claude Code में साइन इन करें, या कोई लोकल मॉडल इंस्टॉल करें।"
+
+msgid "Answers with"
+msgstr "इससे जवाब देता है"
+
+msgid "Open Private Micos"
+msgstr "निजी Mico खोलें"
+
+msgid "Private Micos need Mycellios Desktop on this PC."
+msgstr "निजी Mico के लिए इस PC पर Mycellios Desktop चाहिए।"
+
+msgid "Sign in on this PC to use Private Micos."
+msgstr "निजी Mico इस्तेमाल करने के लिए इस PC पर साइन इन करें।"
+
+msgid "This version of Mycellios Desktop cannot keep Private Micos. Update it to continue."
+msgstr "Mycellios Desktop का यह संस्करण निजी Mico नहीं रख सकता। जारी रखने के लिए इसे अपडेट करें।"
+
+msgid "The private store on this PC could not be opened."
+msgstr "इस PC का निजी स्टोर खोला नहीं जा सका।"
+
+msgid "Backup passphrase"
+msgstr "बैकअप पासफ़्रेज़"
+
+msgid "Your own key"
+msgstr "आपकी अपनी कुंजी"
+
+msgid "Address"
+msgstr "पता"
+
+msgid "Saved on this PC"
+msgstr "इस PC पर सहेजी गई"
+
+msgid "Key saved on this PC"
+msgstr "कुंजी इस PC पर सहेजी गई"
+
+msgid "Note name"
+msgstr "नोट का नाम"
+
+msgid "Backup saved"
+msgstr "बैकअप सहेजा गया"
+
+msgid "Private Micos"
+msgstr "निजी Mico"
+
+msgid "New Private Mico"
+msgstr "नया निजी Mico"
+
+msgid "A Private Mico keeps everything on this PC and answers with a CLI signed in here, a local model or your own key."
+msgstr "निजी Mico सब कुछ इसी PC पर रखता है और यहाँ साइन इन किए CLI, लोकल मॉडल या आपकी अपनी कुंजी से जवाब देता है।"
+
+msgid "Restore a backup"
+msgstr "बैकअप बहाल करें"
+
+msgid "Chat"
+msgstr "चैट"
+
+msgid "Save key"
+msgstr "कुंजी सहेजें"
+
+msgid "Backup"
+msgstr "बैकअप"
+
+msgid "Move to the cloud"
+msgstr "क्लाउड में ले जाएँ"
+
+msgid "Add your own key for this provider in the Private Mico settings."
+msgstr "निजी Mico की सेटिंग में इस प्रदाता के लिए अपनी कुंजी जोड़ें।"
+
+msgid "This PC has no system keychain for your key."
+msgstr "इस PC में आपकी कुंजी के लिए सिस्टम कीचेन नहीं है।"
+
+msgid "The passphrase does not open this file."
+msgstr "यह पासफ़्रेज़ इस फ़ाइल को नहीं खोलता।"
+
+msgid "This is not a Private Mico backup."
+msgstr "यह निजी Mico का बैकअप नहीं है।"
+
+msgid "This Private Mico changed since you opened it. Reopen it and try again."
+msgstr "आपके खोलने के बाद यह निजी Mico बदल गया। इसे फिर से खोलकर दोबारा कोशिश करें।"
+
+msgid "Telemetry export is on in this Desktop, so Private Micos are paused."
+msgstr "इस Desktop में टेलीमेट्री एक्सपोर्ट चालू है, इसलिए निजी Mico रोके गए हैं।"
+
+msgid "The model did not answer."
+msgstr "मॉडल ने जवाब नहीं दिया।"
+
+msgid "{name} on this PC"
+msgstr "इस PC पर {name}"
+
+msgid "{name} (local model)"
+msgstr "{name} (लोकल मॉडल)"
+
+msgid "{model} with your {name} key"
+msgstr "आपकी {name} कुंजी के साथ {model}"
+
+msgid "Open Mycellios Desktop on this PC to keep a Private Mico."
+msgstr "निजी Mico रखने के लिए इस PC पर Mycellios Desktop खोलें।"
+
+msgid "The private copy could not be saved. The Mico stays in the cloud."
+msgstr "निजी कॉपी सहेजी नहीं जा सकी। Mico क्लाउड में ही रहता है।"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Model set in {cliName}"
+msgstr "{cliName} में सेट किया गया मॉडल"

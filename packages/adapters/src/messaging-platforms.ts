@@ -14,6 +14,11 @@ import { convertEmojiPlaceholders, markdownToPlainText } from "chat";
 import { createSendblueAdapter } from "chat-adapter-sendblue";
 import type { ClientOptions as SendblueClientOptions } from "sendblue";
 import type { MessagingPlatform } from "./chat-sdk-surface.js";
+import {
+  DiscordAdapter,
+  type DiscordTransport,
+  isDiscordPermanentError,
+} from "./discord/discord-adapter.js";
 import { discordOutboundParts } from "./discord/format.js";
 import { DISCORD_PROVIDER } from "./discord/surface.js";
 import { LazyLarkAdapter } from "./lark/lazy-adapter.js";
@@ -46,6 +51,8 @@ export interface MessagingEnvironmentValues {
   larkVerificationToken?: string | undefined;
   larkEncryptKey?: string | undefined;
   larkDomain?: string | undefined;
+  /** Discord bot token (Bot page of the Discord developer portal). Never logged. */
+  discordBotToken?: string | undefined;
 }
 
 export function messagingEnvFromProcess(
@@ -74,6 +81,7 @@ export function messagingEnvFromProcess(
     larkVerificationToken: clean(env.LARK_VERIFICATION_TOKEN),
     larkEncryptKey: clean(env.LARK_ENCRYPT_KEY),
     larkDomain: clean(env.LARK_DOMAIN),
+    discordBotToken: clean(env.DISCORD_BOT_TOKEN),
   };
 }
 
@@ -138,6 +146,8 @@ export function messagingPlatformsFromEnv(
     sendblueTransport?: Pick<SendblueClientOptions, "baseURL" | "fetch">;
     /** Test seam: replace only the official Lark SDK HTTP boundary. */
     larkTransport?: HttpInstance;
+    /** Test seam: point Discord REST and its gateway at the emulator. */
+    discordTransport?: DiscordTransport;
   } = {},
 ): MessagingPlatform[] {
   const platforms: MessagingPlatform[] = [];
@@ -312,6 +322,28 @@ export function messagingPlatformsFromEnv(
     });
   }
 
+  // Inbound arrives over Discord's gateway, which only the process holding the inbound sink may
+  // open (as with Telegram's getUpdates): a second connection would deliver every message twice.
+  // DMs and @-mentions only; server messages without a mention never reach the bot.
+  // Owners' own bots (DISCORD_INSTALLS_ENABLED) share the provider id "discord" but use
+  // installation-scoped `discord~<id>:` threads and `<application>:<user>` addresses, so they
+  // never meet this bot's `discord:@me:` / `discord:<guild>:` threads and plain user ids.
+  if (env.discordBotToken) {
+    const adapter = new DiscordAdapter({
+      botToken: env.discordBotToken,
+      gateway: Boolean(options.pollInboundMessages),
+      ...(options.discordTransport ? { transport: options.discordTransport } : {}),
+    });
+    platforms.push({
+      provider: DISCORD_PROVIDER,
+      capabilities: { direct: true, groups: true, receipt: "typing", files: true },
+      adapter,
+      channelName: (raw) => adapter.cachedChannelName(raw),
+      enrichTeamRoom: enrichDiscordRoom,
+      isPermanentSendError: isDiscordPermanentError,
+    });
+  }
+
   return platforms;
 }
 
@@ -402,6 +434,22 @@ function splitTelegramPart(body: string, literal = false): string[] {
     ...splitTelegramPart(body.slice(0, boundary), literal),
     ...splitTelegramPart(body.slice(boundary), literal),
   ];
+}
+
+/** Discord room fields the Chat SDK does not expose on Message. */
+export function enrichDiscordRoom(
+  raw: unknown,
+  base: MessagingInboundMessage,
+): Partial<MessagingInboundMessage> {
+  const message = asRecord(raw) ?? {};
+  const author = asRecord(message.author) ?? {};
+  const enrichment: Partial<MessagingInboundMessage> = { replyThreadId: null };
+  const channel = stringField(message, "channel_id");
+  if (channel) enrichment.conversationKey = channel;
+  if (author.bot === true || typeof message.webhook_id === "string") enrichment.senderIsBot = true;
+  // Only mentions of the bot and replies to it arrive from server channels.
+  if (!base.isDirect) enrichment.kind = "mention";
+  return enrichment;
 }
 
 /** Sendblue reports outbound delivery as webhooks the Chat SDK ignores. */

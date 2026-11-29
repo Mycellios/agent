@@ -22,7 +22,7 @@ export function WelcomePage() {
         Mycellios Agent
       </p>
       <h1 className="max-w-xl font-display text-4xl leading-tight tracking-tight sm:text-5xl">
-        <Trans>A little help. A lot of possibility.</Trans>
+        <Trans>Uncensored, distributed AI agents.</Trans>
       </h1>
       <p className="mt-5 max-w-sm text-base leading-relaxed text-muted-foreground">
         <Trans>Meet your Micos: assistants to think, create, and get things done.</Trans>

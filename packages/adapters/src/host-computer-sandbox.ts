@@ -59,6 +59,12 @@ function isExitEvent(value: unknown) {
 }
 
 /** Authenticated native host transport. Commands are never retried after a lost response. */
+/** How long a PC's last environment answer may stand in for a late one. */
+export const HOST_ENVIRONMENT_REUSE_MS = 30 * 60_000;
+/** How long a turn waits for the fresh answer before using the saved one. */
+export const HOST_ENVIRONMENT_GRACE_MS = 300;
+const HOST_ENVIRONMENT_CACHE_LIMIT = 1_000;
+
 export class HostComputerSandbox implements SandboxProvider {
   constructor(
     private readonly url: string,
@@ -197,13 +203,20 @@ export class HostComputerSandbox implements SandboxProvider {
     return { engines: environment.nativeEngines ?? [], signedOut: environment.signedOutEngines ?? [],
       ...(environment.signedInEngines ? { signedIn: environment.signedInEngines } : {}),
       ...(environment.nativeModels ? { models: environment.nativeModels } : {}),
-      ...(environment.engineAccount === 1 ? { account: true } : {}),
+      ...(environment.engineAccount === 1 ? {
+        account: true,
+        // Checked again by the server, like the catalogs; an older Desktop sends neither.
+        ...(environment.accountEngines ? { accountEngines: environment.accountEngines } : {}),
+        ...(environment.signInMethods ? { signInMethods: environment.signInMethods } : {}),
+      } : {}),
       ...(environment.engineInstall === 1 ? {
         install: true,
         // The server checks each entry before a client sees it, as it does for model catalogs.
         installable: environment.installableEngines ?? [],
         installs: environment.engineInstalls ?? [],
         updates: environment.engineUpdates ?? [],
+        ...(environment.registryEngines ? { registry: environment.registryEngines } : {}),
+        ...(environment.registryUpdates ? { registryUpdates: environment.registryUpdates } : {}),
       } : {}) };
   }
   /** Asks the PC to sign one of its CLIs in or out; the answer is checked before it is passed on. */
@@ -229,17 +242,68 @@ export class HostComputerSandbox implements SandboxProvider {
     if (!parsed.success) throw new Error("The PC returned an invalid install answer.");
     return parsed.data;
   }
+  /**
+   * A PC's shell, paths and consents change rarely, but reaching it through the relay took
+   * up to the turn's full 5 s wait on about half of the turns. Every turn still asks; an
+   * answer that is not back within a moment is taken from the last one this PC gave (at
+   * most 30 minutes old) and replaced when the new one arrives. The PC still checks its
+   * own consents before any action, and a failed read forgets the saved answer.
+   */
   environment(computer: ComputerRef, context: AdapterContext) {
     // Callers read the shell, paths and consents; CLI engines come from nativeEngineState.
-    return this.one<HostComputerEnvironment>(
+    const key = computer.botId;
+    const fresh = this.one<HostComputerEnvironment>(
       { method: "environment", botId: computer.botId, engines: false },
       context,
+    ).then((value) => {
+      if (value) this.rememberEnvironment(key, value); else this.environments.delete(key);
+      return value;
+    }, (error: unknown) => {
+      this.environments.delete(key);
+      throw error;
+    });
+    const saved = this.environments.get(key);
+    if (!saved || Date.now() - saved.at > HOST_ENVIRONMENT_REUSE_MS) return fresh;
+    fresh.catch(() => undefined);
+    return Promise.race([
+      fresh,
+      new Promise<HostComputerEnvironment>((resolve) => setTimeout(() => resolve(saved.value), HOST_ENVIRONMENT_GRACE_MS)),
+    ]);
+  }
+  /**
+   * A turn for this Mico was just claimed: ask the PC to get its agent runtime ready. Sent only
+   * when this PC's last answer (at most 30 minutes old) offered agentWarm, so older Desktops
+   * never receive it. Carries no run id: it is not part of the run and starts nothing for it.
+   */
+  async warmAgent(computer: ComputerRef, context: AdapterContext, input: { agentEngine?: string }) {
+    const saved = this.environments.get(computer.botId);
+    if (saved?.value.agentWarm !== 1 || Date.now() - saved.at > HOST_ENVIRONMENT_REUSE_MS) return;
+    const agentEngine = (["pi", "codex", "claude", "opencode", "acp"] as const).find((engine) => engine === input.agentEngine);
+    const { runId: _runId, ...warmContext } = context;
+    await this.one(
+      { method: "agentWarm", botId: computer.botId, ...(agentEngine ? { agentEngine } : {}) },
+      warmContext,
     );
+  }
+  private readonly environments = new Map<string, { value: HostComputerEnvironment; at: number }>();
+  private rememberEnvironment(key: string, value: HostComputerEnvironment) {
+    this.environments.delete(key);
+    if (this.environments.size >= HOST_ENVIRONMENT_CACHE_LIMIT) {
+      this.environments.delete(this.environments.keys().next().value!);
+    }
+    this.environments.set(key, { value, at: Date.now() });
   }
   appControl(computer: ComputerRef, request: Record<string, unknown>, context: AdapterContext) {
     // The host validates the request shape; the server only forwards it.
     return this.one<unknown>(
       { method: "appControl", botId: computer.botId, request } as unknown as HostComputerRequest,
+      context,
+    );
+  }
+  passwordManager(computer: ComputerRef, request: Record<string, unknown>, context: AdapterContext) {
+    // The host validates the request and asks the owner; the server only forwards it.
+    return this.one<unknown>(
+      { method: "passwordManager", botId: computer.botId, request } as unknown as HostComputerRequest,
       context,
     );
   }

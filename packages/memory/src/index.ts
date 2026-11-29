@@ -16,8 +16,27 @@ import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
 import type { PrismaClient } from "@mycellios/db";
 import { Prisma, withTransactionRetry } from "@mycellios/db";
 
+type MemoryDocumentRow = Awaited<ReturnType<PrismaClient["memoryDocument"]["findMany"]>>[number];
+
+export interface MarkdownMemoryStoreOptions {
+  /**
+   * Reads what `read` returns: exactly the rows, in the same order, of
+   * `memoryDocument.findMany({ where, orderBy })` for this Space and user. The worker passes
+   * its warm turn context here (specs/warm-turn-context), which opens only new or changed notes.
+   */
+  readDocuments?: (query: {
+    where: Prisma.MemoryDocumentWhereInput;
+    orderBy: Prisma.MemoryDocumentOrderByWithRelationInput[];
+    spaceId: string;
+    userId: string;
+  }) => Promise<MemoryDocumentRow[]>;
+}
+
 export class MarkdownMemoryStore implements MemoryStore {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly options: MarkdownMemoryStoreOptions = {},
+  ) {}
 
   describe() {
     return {
@@ -29,10 +48,11 @@ export class MarkdownMemoryStore implements MemoryStore {
   }
 
   async read(request: MemoryReadRequest, context: AdapterContext): Promise<MemorySnapshot> {
-    const documents = await this.prisma.memoryDocument.findMany({
-      where: memoryWhere(request, context),
-      orderBy: [{ updatedAt: "desc" }, { path: "asc" }],
-    });
+    const where = memoryWhere(request, context);
+    const orderBy: Prisma.MemoryDocumentOrderByWithRelationInput[] = [{ updatedAt: "desc" }, { path: "asc" }];
+    const documents = this.options.readDocuments
+      ? await this.options.readDocuments({ where, orderBy, spaceId: context.spaceId, userId: context.userId })
+      : await this.prisma.memoryDocument.findMany({ where, orderBy });
     return {
       documents: documents.map((doc) => ({
         id: doc.id,

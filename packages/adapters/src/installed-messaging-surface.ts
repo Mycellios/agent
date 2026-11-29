@@ -38,13 +38,32 @@ export class InstalledMessagingSurface implements MessagingSurface {
     };
   }
   platforms() {
+    const deployment = this.fallback
+      ?.platforms()
+      .find((p) => p.provider === this.provider.provider);
+    // A deployment bot of the same provider (the operator's Discord bot) keeps its own line;
+    // the owners' bots share its provider id but never its threads or addresses.
+    if (deployment && this.sharesDeploymentLine()) return this.fallback!.platforms();
     return [
       ...(this.fallback?.platforms().filter((p) => p.provider !== this.provider.provider) ?? []),
       {
         provider: this.provider.provider,
         capabilities: this.provider.capabilities,
+        ...(this.provider.dedicatedBot ? { installedOnly: true } : {}),
       },
     ];
+  }
+
+  /**
+   * Owners' own bots (dedicatedBot) can sit beside a deployment bot of the same provider:
+   * unscoped `<provider>:` threads and plain addresses then belong to the deployment bot.
+   * Slack workspace installs never share: an unscoped Slack thread is refused instead.
+   */
+  private sharesDeploymentLine(): boolean {
+    return Boolean(
+      this.provider.dedicatedBot &&
+        this.fallback?.platforms().some((p) => p.provider === this.provider.provider),
+    );
   }
   onInbound(sink: (event: MessagingInboundEvent) => Promise<void>) {
     this.sink = sink;
@@ -131,6 +150,8 @@ export class InstalledMessagingSurface implements MessagingSurface {
       return this.fallback.openDirectThread(provider, address, context);
     }
     const separator = address.indexOf(":");
+    if (separator < 1 && this.sharesDeploymentLine())
+      return this.fallback!.openDirectThread(provider, address, context);
     if (separator < 1) throw new Error("Workspace-scoped messaging address required");
     const installation = await this.store.get(provider, address.slice(0, separator));
     this.authorize(installation, context);
@@ -173,7 +194,7 @@ export class InstalledMessagingSurface implements MessagingSurface {
     const prefix = `${this.provider.provider}~`;
     if (!threadId.startsWith(prefix)) {
       // Never send an unscoped Slack thread through deployment credentials in OAuth mode.
-      if (threadId.startsWith(`${this.provider.provider}:`))
+      if (threadId.startsWith(`${this.provider.provider}:`) && !this.sharesDeploymentLine())
         throw new Error("Workspace-scoped messaging thread required");
       return null;
     }
@@ -250,7 +271,10 @@ export class InstalledMessagingSurface implements MessagingSurface {
   }
 }
 
-function scopeThread(installation: MessagingInstallation, threadId: string): string {
+function scopeThread(
+  installation: Pick<MessagingInstallation, "id" | "provider">,
+  threadId: string,
+): string {
   if (!threadId.startsWith(`${installation.provider}:`))
     throw new Error("Unexpected messaging provider");
   return `${installation.provider}~${installation.id}${threadId.slice(installation.provider.length)}`;
@@ -260,8 +284,12 @@ function unScopeHandle(installation: MessagingInstallation, handle: string): str
   if (!handle.startsWith(prefix)) throw new Error("Messaging handle belongs to another workspace");
   return handle.slice(prefix.length);
 }
-function scopeMessage(
-  installation: MessagingInstallation,
+/** An installation's event as the rest of the app sees it; also used by Discord's gateway. */
+export function scopeMessage(
+  installation: Pick<
+    MessagingInstallation,
+    "id" | "provider" | "workspaceId" | "spaceId" | "botId"
+  >,
   event: MessagingInboundMessage,
   dedicatedBot = false,
 ): MessagingInboundMessage {

@@ -5,7 +5,7 @@ import { hostedWebPersonKey } from "./hosted-webs/view-token.js";
 import { artifactShareHttp } from "./artifact-shares.js";
 import { signupInviteHttp } from "./signup-invite-http.js";
 import { modelsDevCatalog, tailnetServiceFromEnv } from "@mycellios/adapters";
-import { WebPushService, webPushConfig, notificationChannels } from "@mycellios/adapters";
+import { WebPushService, webPushConfig, notificationChannels, liveActivityServiceFromEnv } from "@mycellios/adapters";
 import { ORPCError, onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import type {
@@ -160,7 +160,11 @@ import {
 } from "./client-ip.js";
 import { cspReportRoutes } from "./csp-report.js";
 import { mountDesktopRelay } from "./desktop-relay.js";
+import { createPrivateModelService } from "./desktop-private-model.js";
+import { hostedModelCreditObserver } from "@mycellios/adapters";
 import { mountBrowserTabsRelay } from "./browser-tabs-relay.js";
+import { mountDirectChannel } from "./direct-channel.js";
+import { directChannelEnv } from "./direct-channel-signaling.js";
 import { browserTabsClient, browserTabsKey } from "../../../packages/adapters/src/browser-tabs-relay.js";
 import { mountDesktopWhatsApp } from "./desktop-whatsapp.js";
 import { mountDiagramScript } from "./diagram-script.js";
@@ -174,6 +178,7 @@ import {
   teamChatSenderCanWakeMessageRoutines,
   wakeMessageRoutines,
 } from "./messaging-inbound.js";
+import { createMessagingThreadControl } from "./messaging-thread-control.js";
 import { createMessagingReceipts } from "./messaging-receipts.js";
 import { mountMessagingWebhookRoutes } from "./messaging-webhook.js";
 import { monitoringRoutes } from "./monitoring.js";
@@ -459,7 +464,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     discordInstallations,
   } = messagingOverride
     ? { messaging: messagingOverride, installations: undefined, discordInstallations: undefined }
-    : installedMessaging(prisma, secrets, env, legacyMessaging, jobs);
+    : // This process holds the inbound sink, so it holds owners' Discord gateways too.
+      installedMessaging(prisma, secrets, env, legacyMessaging, jobs, { discordGateway: true });
   const installationRemoval = messagingInstallationRemoval(
     messagingInstallations,
     discordInstallations,
@@ -543,6 +549,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     });
   const webPush = new WebPushService(prisma, env.encryptionKey, jobs, webPushConfig(process.env));
   const notifications = notificationsOverride ?? notificationChannels(nativeNotifications, webPush);
+  // iOS Live Activities; undefined unless MYCELLIOS_APPLE_COMPANIONS=1 (specs/apple-live-activities).
+  const liveActivities = liveActivityServiceFromEnv(prisma, env.encryptionKey, process.env);
   const auth = createAuth(prisma, {
     sessionDurationSeconds: env.authSessionDurationSeconds,
     analytics,
@@ -590,12 +598,14 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     // The session change already happened, so a registration cleanup failure must not fail sign-out.
     afterDeleteSession: async (session) => {
       if (webPush.config) await webPush.endSession(session.userId, session.id).catch(() => getLogger().warn('Web Push session cleanup pending'));
+      await liveActivities?.endSession(session.userId, session.id).catch(() => getLogger().warn("Live Activity session cleanup pending"));
       await pushTokens
         .endSession(session.userId, session.id)
         .catch((error) => getLogger().error("push token removal failed", error));
     },
     afterReplaceSession: async (previous, session) => {
       if (webPush.config) await webPush.endSession(session.userId, previous.id, session.id).catch(() => getLogger().warn("Web Push session cleanup pending"));
+      await liveActivities?.endSession(session.userId, previous.id, session.id).catch(() => getLogger().warn("Live Activity session cleanup pending"));
       await pushTokens
         .endSession(session.userId, previous.id, session.id)
         .catch((error) => getLogger().error("push token session update failed", error));
@@ -663,6 +673,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     deploymentModelConfigured: env.deploymentModelConfigured,
     dataDir: env.dataDir,
     notifications,
+    liveActivities,
     jobs,
     events,
     onTicketChange: ticketChanges,
@@ -698,6 +709,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   });
   if (inMemoryJobs) {
     webPush.start();
+    liveActivities?.start();
     await inMemoryJobs.start(jobHandlers);
   }
   const reconciler = inMemoryJobs
@@ -737,6 +749,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     androidPushConfigured: Boolean(androidPush),
     androidPushProjectId: androidCredentials?.projectId,
     webPush,
+    liveActivities,
     desktopAgentAvailable: (scope) => desktopHostProbe?.(scope) ?? false,
     events,
     ticketChanges,
@@ -768,7 +781,12 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     discordInstallations,
     messaging: {
       enabled: Boolean(messaging),
-      providers: messaging?.platforms().map((platform) => platform.provider) ?? [],
+      // People's own bots have no deployment line to link to; their section links them instead.
+      providers:
+        messaging
+          ?.platforms()
+          .filter((platform) => !platform.installedOnly)
+          .map((platform) => platform.provider) ?? [],
       addresses: Object.fromEntries(
         (messaging?.platforms() ?? []).flatMap((platform) =>
           platform.address ? [[platform.provider, platform.address]] : [],
@@ -971,7 +989,28 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     enabled: process.env.MYCELLIOS_DESKTOP_RELAY_ENABLED === "true",
     secret: env.screenProxySecret,
     revision: env.gitSha,
+    // specs/desktop-relay-resume/spec.md: 0 turns resume off; unset keeps the 120 s default.
+    ...(process.env.MYCELLIOS_DESKTOP_RESUME_GRACE_MS ? { resumeGraceMs: Number(process.env.MYCELLIOS_DESKTOP_RESUME_GRACE_MS) } : {}),
     authenticate: requestSession,
+    // Private Micos' Credit calls (specs/private-mico/spec.md): the hosted Credits path of a
+    // cloud turn, with no conversation, thread or run row on this server.
+    privateModel: createPrivateModelService({
+      deployment: () => modelCreditsEnabled && env.deploymentModelConfigured
+        ? { provider: env.defaultProvider, ...(env.deploymentModelKey ? { key: env.deploymentModelKey } : {}) }
+        : null,
+      observer: async (actor) => {
+        const observer = await runAsTenant(actor, () => hostedModelCreditObserver(prisma, actor));
+        // Holds and receipts run later, inside the stream: keep them in the account's scope.
+        return {
+          beforeCall: (call) => runAsTenant(actor, () => observer.beforeCall(call)),
+          afterCall: (id, usage) => runAsTenant(actor, () => observer.afterCall(id, usage)),
+          ...(observer.onRequestId ? { onRequestId: (id: string, request: string) => runAsTenant(actor, () => observer.onRequestId!(id, request)) } : {}),
+        };
+      },
+      // One row by its account-scoped id, so a resent call is refused instead of run twice.
+      callSeen: (callId) => runAsSystem("private model call idempotency", async () =>
+        Boolean(await prisma.modelCreditEntry.findUnique({ where: { callId }, select: { id: true } }))),
+    }),
     ownsBot: ownsActiveBot,
     ownedBots: (actor, botIds) =>
       runAsTenant(actor, async () =>
@@ -982,6 +1021,13 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       ),
   });
   desktopHostProbe = stopDesktopRelay.hasAgentDevice;
+  // Direct device channel (specs/direct-device-channel): off unless MYCELLIOS_DIRECT_CHANNEL=true
+  // and a ticket key are configured; tickets and signaling only, never session content.
+  const stopDirectChannel = mountDirectChannel(app, {
+    ...directChannelEnv(process.env),
+    authenticate: requestSession,
+    sameSite: (request) => isSameSiteRpcRequest(request, env),
+  });
   // Chrome tab sharing (specs/agent-chrome-tabs): off only when the operator says so; each
   // browser still shares only after the person turns it on in the side panel.
   const stopBrowserTabsRelay = mountBrowserTabsRelay(app, {
@@ -1114,6 +1160,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           { spaceId, userId },
           input,
         ),
+      // Discord /new and /stop for the caller's linked Mico.
+      controlThread: createMessagingThreadControl({ prisma, sandbox, events, jobs }),
     } satisfies Parameters<typeof createMessagingInboundHandler>[0];
     const inbound = createMessagingInboundHandler(inboundDeps);
     const handleTeamChatInbound = async (
@@ -1377,7 +1425,9 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         await applyMessagingOutboundStatus(prisma, event);
         return;
       }
-      if (event.installationBotId && !event.isDirect) {
+      // An owner's own bot (Discord, installationBotOnly) uses the personal channel approval
+      // flow in server channels; only workspace installs (Slack) are TeamChat rooms.
+      if (event.installationBotId && !event.isDirect && !event.installationBotOnly) {
         if (!event.installationId || !event.workspaceId) return;
         const installation = {
           id: event.installationId,
@@ -1493,15 +1543,18 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     closeRelays: () => {
       stopDesktopRelay();
       stopBrowserTabsRelay();
+      stopDirectChannel();
     },
     stop: async () => {
       stopDesktopRelay();
       stopBrowserTabsRelay();
+      stopDirectChannel();
       // Abort in-flight continueRun boot waits before draining jobs so stop() cannot sit
       // on waitForComputerReady for the full boot-wait window during shared Postgres journeys.
       auth.disposeOidcDiscovery();
       shutdown.abort();
       webPush.stop();
+      liveActivities?.stop();
       oauthLogins.abortAll();
       messagingStopped = true;
       clearMessagingRetryDelay?.();

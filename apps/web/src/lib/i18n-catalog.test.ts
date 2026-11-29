@@ -235,6 +235,60 @@ describe("lingui catalogs", () => {
     );
   });
 
+  it("translates the Private Mico switch and its trade-offs, keeping placeholders", () => {
+    const messages = [
+      "Private: everything stays on this PC",
+      "Make {name} private?",
+      "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup.",
+      "Private Micos",
+      "Everything you write here stays on this PC.",
+      "{model} with your {name} key",
+    ];
+    for (const locale of UI_LOCALES) {
+      const catalog = readFileSync(fileURLToPath(new URL(`../locales/${locale}/messages.po`, import.meta.url)), "utf8");
+      for (const message of messages) {
+        const msgstr = catalog
+          .split("\n\n")
+          .find((block) => block.includes(`msgid ${JSON.stringify(message)}\n`))
+          ?.match(/msgstr (".+")/)?.[1];
+        expect(msgstr, `${locale}: ${message}`).toBeTruthy();
+        const text = JSON.parse(msgstr!) as string;
+        if (locale === "es") expect(text, message).not.toBe(message);
+        for (const placeholder of message.match(/\{\w+\}/g) ?? []) expect(text, `${locale}: ${message}`).toContain(placeholder);
+      }
+    }
+  });
+
+  it("translates Private Mico attachments, local MCP servers and Credits consent into Spanish", () => {
+    const messages = [
+      "Attach files from this PC",
+      "Private on this PC",
+      "{name}, private Mico on this PC",
+      "Local tools (MCP)",
+      "Use {serverName} with this Mico",
+      "Did not start: {names}",
+      "Mycellios Credits (through the cloud)",
+      "Mycellios Credits are not available for Private Micos yet.",
+      "{model} with Mycellios Credits",
+      "Credits model",
+      "A Credits model call may have run without an answer, so it was not sent again.",
+      "Off. With Credits, each model call of this Mico would go through the Mycellios cloud, so the conversation leaves this PC for those calls. Desktop asks you to confirm first.",
+    ];
+    for (const locale of ["en", "es"]) {
+      const catalog = readFileSync(fileURLToPath(new URL(`../locales/${locale}/messages.po`, import.meta.url)), "utf8");
+      for (const message of messages) {
+        const msgstr = catalog
+          .split("\n\n")
+          .find((block) => block.includes(`msgid ${JSON.stringify(message)}\n`))
+          ?.match(/msgstr (".+")/)?.[1];
+        expect(msgstr, `${locale}: ${message}`).toBeTruthy();
+        const text = JSON.parse(msgstr!) as string;
+        expect(text === message, `${locale}: ${message}`).toBe(locale === "en");
+        for (const placeholder of message.match(/\{\w+\}/g) ?? []) expect(text, `${locale}: ${message}`).toContain(placeholder);
+      }
+    }
+  });
+
   it("translates the peer marker toggle names and fills in the marker label", () => {
     for (const locale of UI_LOCALES.filter((locale) => locale !== "en")) {
       const catalog = readFileSync(

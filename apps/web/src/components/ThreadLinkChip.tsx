@@ -1,13 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@mycellios/ui-web";
 import { MessageCircle } from "lucide-react";
-import { useInRouterContext, useNavigate } from "react-router-dom";
+import { useInRouterContext } from "react-router-dom";
+import { useOpenConversation } from "../lib/conversation-opener";
 
 type ThreadLink = { botId: string; threadId: string; title: string };
 
 function useOpenThread(link: ThreadLink) {
-  const navigate = useNavigate();
-  return () => navigate({ pathname: `/app/${encodeURIComponent(link.botId)}`, search: `task=${encodeURIComponent(link.threadId)}` });
+  const open = useOpenConversation();
+  return () => open(link.botId, link.threadId);
 }
 
 function LinkButton({ link, label }: { link: ThreadLink; label: string }) {

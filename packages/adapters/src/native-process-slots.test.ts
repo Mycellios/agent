@@ -1,9 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_NATIVE_MIN_FREE_MB,
   NATIVE_PROCESS_LIMIT,
   NativeProcessSlots,
+  nativeProcessMemoryGuard,
+  nativeProcessMemoryWaitText,
   nativeProcessWaitText,
 } from "./native-process-slots.js";
+
+afterEach(() => {
+  vi.useRealTimers();
+  installLogger(createLogger({ service: "test", level: "off", sinks: [] }));
+});
 
 const open = () => new AbortController().signal;
 
@@ -77,5 +86,80 @@ describe("native process slots", () => {
     await expect(slots.acquire(stop.signal, onWait)).rejects.toThrow();
     expect(onWait).not.toHaveBeenCalled();
     expect(slots.state).toEqual({ running: 0, waiting: 0 });
+  });
+});
+
+describe("native process memory floor", () => {
+  const MB = 1024 * 1024;
+
+  it("defaults to 1 GB on Windows and Linux, off on macOS, and follows the operator setting", () => {
+    expect(DEFAULT_NATIVE_MIN_FREE_MB).toBe(1024);
+    expect(nativeProcessMemoryGuard({}, "win32")?.minAvailableBytes).toBe(1024 * MB);
+    expect(nativeProcessMemoryGuard({}, "linux")?.minAvailableBytes).toBe(1024 * MB);
+    expect(nativeProcessMemoryGuard({}, "darwin")).toBeUndefined();
+    expect(nativeProcessMemoryGuard({ MYCELLIOS_NATIVE_MIN_FREE_MB: "512" }, "darwin")?.minAvailableBytes).toBe(512 * MB);
+    expect(nativeProcessMemoryGuard({ MYCELLIOS_NATIVE_MIN_FREE_MB: "0" }, "win32")).toBeUndefined();
+    expect(nativeProcessMemoryGuard({ MYCELLIOS_NATIVE_MIN_FREE_MB: "plenty" }, "win32")?.minAvailableBytes).toBe(1024 * MB);
+    expect(() => new NativeProcessSlots(2, { minAvailableBytes: 0, availableBytes: () => 0 })).toThrow("Invalid");
+  });
+
+  it("holds a free slot while memory is low and other turns run, and logs the hold once", async () => {
+    vi.useFakeTimers();
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "test", sinks: [sink] }));
+    let free = 4096 * MB;
+    const slots = new NativeProcessSlots(4, { minAvailableBytes: 1024 * MB, availableBytes: () => free, pollMs: 1_000 });
+    const first = await slots.acquire(open());
+    free = 512 * MB;
+    const reasons: string[] = [];
+    let started = false;
+    const second = slots.acquire(open(), (reason) => reasons.push(reason)).then((release) => {
+      started = true;
+      return release;
+    });
+    // A later turn waits behind it instead of overtaking, even with a slot free.
+    const third = slots.acquire(open(), (reason) => reasons.push(reason));
+    expect(reasons).toEqual(["memory", "memory"]);
+    expect(slots.state).toEqual({ running: 1, waiting: 2 });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(started).toBe(false);
+    expect(sink.events.filter((event) => event.message === "native.process_memory_wait")).toHaveLength(1);
+    expect(sink.events[0]).toMatchObject({ "native.running": 1, "memory.available_bytes": 512 * MB, "memory.reserve_bytes": 1024 * MB });
+    // Memory frees without any turn finishing: the poll admits the waiting turns in order.
+    free = 4096 * MB;
+    await vi.advanceTimersByTimeAsync(1_000);
+    const secondRelease = await second;
+    const thirdRelease = await third;
+    expect(slots.state).toEqual({ running: 3, waiting: 0 });
+    expect(sink.events.at(-1)).toMatchObject({ message: "native.process_memory_resumed", "native.memory_wait_ms": 4_000 });
+    for (const release of [first, secondRelease, thirdRelease]) release();
+    expect(slots.state).toEqual({ running: 0, waiting: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("always starts a turn when nothing runs, and starts a held one when another turn finishes", async () => {
+    const slots = new NativeProcessSlots(4, { minAvailableBytes: 1024 * MB, availableBytes: () => 1, pollMs: 60_000 });
+    const only = await slots.acquire(open());
+    const held = slots.acquire(open());
+    expect(slots.state).toEqual({ running: 1, waiting: 1 });
+    only();
+    const release = await held;
+    expect(slots.state).toEqual({ running: 1, waiting: 0 });
+    release();
+    expect(nativeProcessMemoryWaitText()).toContain("low on free memory");
+  });
+
+  it("lets a turn stopped during a memory hold leave without a slot or a leftover timer", async () => {
+    vi.useFakeTimers();
+    const slots = new NativeProcessSlots(4, { minAvailableBytes: 1024 * MB, availableBytes: () => 1 });
+    const running = await slots.acquire(open());
+    const stop = new AbortController();
+    const waiting = slots.acquire(stop.signal);
+    expect(vi.getTimerCount()).toBe(1);
+    stop.abort(new Error("Stopped by the person"));
+    await expect(waiting).rejects.toThrow("Stopped by the person");
+    expect(slots.state).toEqual({ running: 1, waiting: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+    running();
   });
 });

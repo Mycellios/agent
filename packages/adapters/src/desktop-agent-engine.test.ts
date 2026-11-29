@@ -37,6 +37,30 @@ it("reports an interrupted local run instead of asking the user to audit it",asy
  expect(start).toHaveBeenCalledTimes(1);
 });
 
+it("warms the account's runtime before a turn without writing a receipt or replacing one in use", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "mc-engine-warm-")); roots.push(root);
+  let scope: string | undefined;
+  const start = vi.fn(() => fixture());
+  const engine = createDesktopAgentEngine(root, () => scope, start);
+  // No account on this PC: nothing to get ready.
+  await engine.warm!({ agentEngine: "pi" });
+  expect(start).not.toHaveBeenCalled();
+  scope = "e".repeat(64);
+  await engine.warm!({ agentEngine: "pi" });
+  await engine.warm!({ agentEngine: "pi" });
+  expect(start).toHaveBeenCalledTimes(1);
+  const receipts = path.join(root, "agent-executor", scope, "receipts");
+  expect(await readdir(receipts)).toEqual([]);
+  // The turn uses the runtime made ready for it and still writes its own receipt.
+  for await (const _ of engine.run(input)) {}
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(await readdir(receipts)).toHaveLength(1);
+  // Another account later: warm-up never swaps the runtime; the next run does, as before.
+  scope = "f".repeat(64);
+  await engine.warm!({});
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
 it("continues a saved approval checkpoint once while preserving the parent run identity", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "mc-engine-resume-")); roots.push(root);
   const scope = "d".repeat(64), starts: string[] = [];

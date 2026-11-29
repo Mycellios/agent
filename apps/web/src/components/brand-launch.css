@@ -76,6 +76,16 @@
   grid-row: 2;
 }
 
+/* The welcome page carries a headline and actions: center mark and copy as one block
+   instead of anchoring the mark at 30 % and letting the copy run to the bottom. */
+.brand-launch-welcome .brand-launch-stage {
+  grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr);
+}
+
+.brand-launch-welcome .brand-launch-copy {
+  grid-row: 3;
+}
+
 .brand-launch-mark {
   position: relative;
   display: grid;

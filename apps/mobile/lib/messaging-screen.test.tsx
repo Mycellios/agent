@@ -10,6 +10,7 @@ import MessagingSettings from "../app/(settings)/messaging";
 import { rpc } from "./api";
 
 vi.mock("./api", () => ({ rpc: vi.fn() }));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("./appearance", () => ({ mobileTokens: () => ({}) }));
 vi.mock("./native", () => ({
   native: {},
@@ -88,6 +89,24 @@ vi.mock("react-native", () => {
     View,
     ScrollView: View,
     Text: View,
+    TextInput: ({
+      value,
+      onChangeText,
+      secureTextEntry,
+      accessibilityLabel,
+    }: {
+      value: string;
+      onChangeText: (text: string) => void;
+      secureTextEntry?: boolean;
+      accessibilityLabel?: string;
+    }) => (
+      <input
+        aria-label={accessibilityLabel}
+        type={secureTextEntry ? "password" : "text"}
+        value={value}
+        onChange={(event) => onChangeText(event.target.value)}
+      />
+    ),
     StyleSheet: { create: (styles: unknown) => styles },
     AppState: { addEventListener: () => ({ remove: () => undefined }) },
     Linking: { openURL: vi.fn() },
@@ -100,6 +119,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  for (const key of Object.keys(responses)) delete responses[key];
   Object.assign(responses, {
     "bots/list": [{ id: "bot-1", name: "Chief" }],
     "spaces/list": {
@@ -339,4 +359,104 @@ it("keeps a new DM code visible when Slack is already linked in another workspac
       .click(),
   );
   expect(container.textContent).toContain("ABCD-2345");
+});
+
+const DISCORD_TOKEN = `${"M".repeat(24)}.${"G".repeat(6)}.${"x".repeat(27)}`;
+const DISCORD_BOT = {
+  id: "inst-1",
+  applicationId: "123456789012345678",
+  name: "Helper bot",
+  botId: "bot-1",
+  interactionsUrl: "https://api.example.test/api/v1/messaging/webhook/discord/inst-1",
+  inviteUrl: "https://discord.com/oauth2/authorize?client_id=123456789012345678",
+};
+
+function anyButton(label: string) {
+  const found = [...container.querySelectorAll("button")].find(
+    (candidate) => candidate.textContent === label,
+  );
+  if (!found) throw new Error(`Missing ${label}`);
+  return found as HTMLButtonElement;
+}
+
+async function type(label: string, value: string) {
+  const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return input;
+}
+
+it("hides people's own Discord bots on servers that do not offer them", async () => {
+  vi.mocked(rpc).mockImplementation(async (path: string) => {
+    if (path === "messaging/discord/list") throw new Error("Not found");
+    return responses[path] ?? { ok: true };
+  });
+  await act(async () => root.render(<MessagingSettings />));
+  expect(container.textContent).not.toContain("Discord (your own bot)");
+  expect(container.textContent).toContain("Family");
+});
+
+it("connects a Discord bot once, clearing the token before it is sent", async () => {
+  responses["messaging/discord/list"] = { available: true, bots: [] };
+  responses["messaging/discord/connect"] = DISCORD_BOT;
+  await act(async () => root.render(<MessagingSettings />));
+  await type("Discord application ID", " 123456789012345678 ");
+  const token = await type("Discord bot token", ` ${DISCORD_TOKEN} `);
+  expect(token.type).toBe("password");
+  responses["messaging/discord/list"] = { available: true, bots: [DISCORD_BOT] };
+  await act(async () => anyButton("Connect Discord bot").click());
+
+  expect(rpc).toHaveBeenCalledWith("messaging/discord/connect", {
+    botId: "bot-1",
+    applicationId: "123456789012345678",
+    botToken: DISCORD_TOKEN,
+  });
+  expect(
+    container.querySelector<HTMLInputElement>('input[aria-label="Discord bot token"]')!.value,
+  ).toBe("");
+  expect(container.innerHTML).not.toContain(DISCORD_TOKEN);
+  expect(container.textContent).toContain("Helper bot");
+  expect(container.textContent).toContain(DISCORD_BOT.interactionsUrl);
+});
+
+it("explains a refused Discord token without keeping it", async () => {
+  responses["messaging/discord/list"] = { available: true, bots: [] };
+  vi.mocked(rpc).mockImplementation(async (path: string) => {
+    if (path === "messaging/discord/connect")
+      throw new Error("This Discord bot is already connected to another Mico.");
+    return responses[path] ?? { ok: true };
+  });
+  await act(async () => root.render(<MessagingSettings />));
+  await type("Discord application ID", "123456789012345678");
+  await type("Discord bot token", DISCORD_TOKEN);
+  await act(async () => anyButton("Connect Discord bot").click());
+  expect(container.textContent).toContain("This Discord bot is already connected to another Mico.");
+  expect(
+    container.querySelector<HTMLInputElement>('input[aria-label="Discord bot token"]')!.value,
+  ).toBe("");
+});
+
+it("links DMs for the bot's own Mico, opens its invite and disconnects it", async () => {
+  responses["bots/list"] = [
+    { id: "bot-0", name: "Other" },
+    { id: "bot-1", name: "Chief" },
+  ];
+  responses["messaging/discord/list"] = { available: true, bots: [DISCORD_BOT] };
+  await act(async () => root.render(<MessagingSettings />));
+
+  await press("Helper bot", "Link DMs");
+  // The bot answers only as its own Mico, whatever is selected above.
+  expect(rpc).toHaveBeenCalledWith("messaging/link/start", { botId: "bot-1" });
+  expect(container.textContent).toContain(
+    "Send /link ABCD-2345 to Helper bot in Discord within 10 minutes.",
+  );
+
+  await act(async () => anyButton("Add to a server").click());
+  expect(Linking.openURL).toHaveBeenCalledWith(DISCORD_BOT.inviteUrl);
+
+  await press("Helper bot", "Disconnect");
+  expect(rpc).toHaveBeenCalledWith("messaging/discord/remove", { id: "inst-1" });
 });

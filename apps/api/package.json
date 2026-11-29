@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "node ../../scripts/dev-watch.mjs src/index.ts",
-    "build": "node ../../scripts/build-server.mjs src/index.ts src/cli/migrate-database.ts src/cli/check-migration-history.ts src/cli/bootstrap-owner.ts src/cli/shared-storage.ts src/cli/desktop-relay-handoff.ts",
+    "build": "node ../../scripts/build-server.mjs src/index.ts src/cli/migrate-database.ts src/cli/check-migration-history.ts src/cli/bootstrap-owner.ts src/cli/shared-storage.ts src/cli/desktop-relay-handoff.ts src/cli/light-server.ts src/cli/light-health.ts",
     "start": "node --enable-source-maps dist/index.js",
+    "start:light": "node --enable-source-maps dist/cli/light-server.js",
+    "dev:light": "tsx src/cli/light-server.ts",
     "check": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --root ../.. apps/api/src",
     "db:migrate": "tsx src/cli/migrate-database.ts",

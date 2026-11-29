@@ -12,11 +12,14 @@ import { createLogger, createTestSink, installLogger } from "@mycellios/logging"
 import { describe, expect, it, vi } from "vitest";
 import { createBackgroundJobHandlers } from "./background-job-handlers.js";
 import { createRunExecutor } from "./executor.js";
-import { compactHistory } from "./history-compaction.js";
+import { compactHistory, compactIdleHistory } from "./history-compaction.js";
 import { deliverMessagingOutbound, mirrorMessagingOutbound } from "./messaging-delivery.js";
 import type { EncryptedSecretStore } from "./secrets.js";
 
-vi.mock("./history-compaction.js", () => ({ compactHistory: vi.fn(async () => undefined) }));
+vi.mock("./history-compaction.js", () => ({
+  compactHistory: vi.fn(async () => undefined),
+  compactIdleHistory: vi.fn(async () => "compacted"),
+}));
 vi.mock("./messaging-delivery.js", () => ({
   deliverMessagingOutbound: vi.fn(async () => undefined),
   mirrorMessagingOutbound: vi.fn(async () => undefined),
@@ -109,6 +112,31 @@ describe("createBackgroundJobHandlers", () => {
       "thread-1",
     );
   });
+
+  it.each(["current", "retrieval"] as const)(
+    "routes an idle compaction to its token-gated manual path under the %s policy",
+    async (contextStrategy) => {
+      vi.mocked(compactHistory).mockClear();
+      vi.mocked(compactIdleHistory).mockClear();
+      const handlers = createBackgroundJobHandlers({
+        executor: { contextStrategy } as ReturnType<typeof createRunExecutor>,
+        prisma: { thread: owned() } as unknown as PrismaClient,
+        sandbox: {} as unknown as SandboxProvider,
+        home: {} as unknown as AgentHomeStore,
+        artifacts: {} as unknown as ArtifactStore,
+        jobs: {} as unknown as JobPublisher,
+        events: {} as unknown as ThreadEvents,
+        workerId: "worker-fixture",
+        runtime: {} as unknown as AgentRuntime,
+        secretStore: {} as unknown as EncryptedSecretStore,
+        memoryProviders: { resolve: vi.fn(async () => null) },
+      });
+      const snapshot = { generation: 1, nextSeq: 80, cursor: 10 };
+      await handlers["history.compact"]({ threadId: "thread-fixture", manual: snapshot, idle: true });
+      expect(compactIdleHistory).toHaveBeenCalledWith(expect.objectContaining({ jobs: {} }), "thread-fixture", snapshot);
+      expect(compactHistory).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([undefined, "retrieval", "snapshots", "cache-aware"] as const)(
     "does not spend on a queued legacy compaction after switching to %s",

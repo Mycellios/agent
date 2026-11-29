@@ -17,15 +17,22 @@ import { DISCORD_MESSAGE_LIMIT } from "./format.js";
 import { discordPublicKey, parseDiscordInteraction, verifyDiscordRequest } from "./interactions.js";
 
 export const DISCORD_PROVIDER = "discord";
+/** Server channels arrive over the gateway (mentions only) and use channel approval. */
 export const DISCORD_CAPABILITIES: MessagingCapabilities = {
   direct: true,
-  groups: false,
+  groups: true,
   receipt: null,
 };
 
 /** Discord answers an interaction only if we reply within three seconds. */
 const DISCORD_SINK_WAIT_MS = 2_500;
 const EPHEMERAL = 1 << 6;
+/** When the answer is not ready within Discord's window; the result follows as a DM. */
+const CONTROL_PENDING = {
+  link: "Checking the code. A confirmation follows here if it is valid.",
+  new: "Starting a new conversation.",
+  stop: "Stopping.",
+} as const;
 
 /** What a connected bot's sealed credential holds. */
 export interface DiscordCredential {
@@ -123,6 +130,30 @@ export class DiscordMessagingSurface implements MessagingSurface {
     if (interaction.kind === "outside_dm")
       return ephemeral("Use /ask in a direct message with this bot.");
     if (interaction.kind === "unsupported") return ephemeral("That command is not supported.");
+    if (interaction.kind === "control") {
+      // /link, /new and /stop act on the person's linked Mico; only they see the answer.
+      let answer: string | null = null;
+      await this.deliver({
+        type: "message",
+        provider: DISCORD_PROVIDER,
+        handle: interaction.id,
+        threadId: `${DISCORD_PROVIDER}:${interaction.channelId}`,
+        isDirect: true,
+        from: interaction.userId,
+        fromLabel: interaction.userLabel,
+        channelName: null,
+        participants: [],
+        content: interaction.text,
+        mediaUrl: null,
+        workspaceId: interaction.applicationId,
+        conversationKey: interaction.channelId,
+        command: interaction.command,
+        reply: (text) => {
+          answer ??= text.slice(0, DISCORD_MESSAGE_LIMIT);
+        },
+      });
+      return ephemeral(answer ?? CONTROL_PENDING[interaction.command]);
+    }
 
     const event: MessagingInboundMessage = {
       type: "message",

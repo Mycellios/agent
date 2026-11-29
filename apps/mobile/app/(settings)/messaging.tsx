@@ -1,5 +1,6 @@
 import type {
   Bot,
+  DiscordBotsStatus,
   ExternalConversation,
   MessagingAgentConnection,
   MessagingChannelMembership,
@@ -11,6 +12,7 @@ import { messagingConnectOptions, messagingProviderName } from "@mycellios/core"
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { DiscordBotSettings } from "../../components/discord-bot-settings";
 import { MenuPicker, MenuPickerMenu } from "../../components/menu-picker";
 import { NativeActionButton } from "../../components/native-action-button";
 import { NativeSymbol } from "../../components/native-symbol";
@@ -38,25 +40,45 @@ export default function MessagingSettings() {
   const [channels, setChannels] = useState<MessagingChannelMembership[]>([]);
   const [connections, setConnections] = useState<MessagingAgentConnection[]>([]);
   const [rooms, setRooms] = useState<ExternalConversation[]>([]);
+  const [discordBots, setDiscordBots] = useState<DiscordBotsStatus>({
+    available: false,
+    bots: [],
+  });
   const [link, setLink] = useState<{
     code: string;
     expiresAt: string;
     botId: string;
     provider: string;
     knownIdentityBots: Record<string, string>;
+    /** A person's own Discord bot, which takes the code with /link. */
+    ownBot?: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
-    const [nextBots, nextStatus, nextInstallations, nextChannels, nextConnections, navigation] =
-      await Promise.all([
-        rpc<Bot[]>("bots/list"),
-        rpc<MessagingStatus>("messaging/status"),
-        rpc<MessagingInstallationsStatus>("messaging/installations/list"),
-        rpc<MessagingChannelMembership[]>("messaging/channels/list"),
-        rpc<MessagingAgentConnection[]>("messaging/connections/list"),
-        rpc<SpaceNavigation>("spaces/list"),
-      ]);
+    const [
+      nextBots,
+      nextStatus,
+      nextInstallations,
+      nextChannels,
+      nextConnections,
+      navigation,
+      nextDiscordBots,
+    ] = await Promise.all([
+      rpc<Bot[]>("bots/list"),
+      rpc<MessagingStatus>("messaging/status"),
+      rpc<MessagingInstallationsStatus>("messaging/installations/list"),
+      rpc<MessagingChannelMembership[]>("messaging/channels/list"),
+      rpc<MessagingAgentConnection[]>("messaging/connections/list"),
+      rpc<SpaceNavigation>("spaces/list"),
+      // Servers without people's own Discord bots have no such procedure; the section stays hidden.
+      rpc<DiscordBotsStatus>("messaging/discord/list").catch(() => null),
+    ]);
+    setDiscordBots(
+      nextDiscordBots?.available === true && Array.isArray(nextDiscordBots.bots)
+        ? nextDiscordBots
+        : { available: false, bots: [] },
+    );
     setBots(nextBots);
     setStatus(nextStatus);
     setInstallations(nextInstallations);
@@ -155,15 +177,18 @@ export default function MessagingSettings() {
     startLink(key);
   }
 
-  function startLink(provider: string) {
+  function startLink(provider: string, own?: { botId: string; name: string }) {
+    // A person's own bot answers only as the Mico it was connected to, so its code is for that Mico.
+    const target = own?.botId ?? botId;
     void act(async () => {
       const issued = await rpc<{ code: string; expiresAt: string }>("messaging/link/start", {
-        botId,
+        botId: target,
       });
       setLink({
         ...issued,
-        botId,
+        botId: target,
         provider,
+        ...(own ? { ownBot: own.name } : {}),
         knownIdentityBots: Object.fromEntries(
           status?.identities.map((identity) => [identity.id, identity.botId]) ?? [],
         ),
@@ -318,18 +343,35 @@ export default function MessagingSettings() {
           />
         ) : null}
       </SettingsGroup>
+      {discordBots.available ? (
+        <DiscordBotSettings
+          bots={bots}
+          connections={discordBots.bots}
+          busy={busy}
+          act={(action) => void act(action)}
+          onError={setError}
+          onLink={(connection) =>
+            startLink("discord", { botId: connection.botId, name: connection.name })
+          }
+        />
+      ) : null}
       {link && Date.parse(link.expiresAt) > Date.now() ? (
         <Text selectable style={styles.code}>
-          {linkAddress
-            ? t("Send {code} to {address} from {app} within 10 minutes.", {
+          {link.ownBot
+            ? t("Send /link {code} to {bot} in Discord within 10 minutes.", {
                 code: link.code,
-                address: linkAddress,
-                app: messagingProviderName(link.provider),
+                bot: link.ownBot,
               })
-            : t("Send {code} from {app} within 10 minutes.", {
-                code: link.code,
-                app: messagingProviderName(link.provider),
-              })}
+            : linkAddress
+              ? t("Send {code} to {address} from {app} within 10 minutes.", {
+                  code: link.code,
+                  address: linkAddress,
+                  app: messagingProviderName(link.provider),
+                })
+              : t("Send {code} from {app} within 10 minutes.", {
+                  code: link.code,
+                  app: messagingProviderName(link.provider),
+                })}
         </Text>
       ) : null}
       <SettingsGroup label={t("Conversations")}>

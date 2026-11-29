@@ -124,7 +124,7 @@ export interface SandboxProvider {
   environment?(
     computer: ComputerRef,
     context: AdapterContext,
-  ): Promise<{ platform: string; home: string; shell: string; projectPath?: string; projectRoot?: boolean; runtimeExecutable?: string; durableCommands?: boolean; desktopToolModels?: 1; projectSessionId?: string; taskIsolation?: "worktree-v1"; appControl?: boolean; nativeEngines?: NativeCodingEngine[]; groupFolders?: Array<{ folderId: string; label: string; path: string }> } | undefined>;
+  ): Promise<{ platform: string; home: string; shell: string; projectPath?: string; projectRoot?: boolean; runtimeExecutable?: string; durableCommands?: boolean; desktopToolModels?: 1; projectSessionId?: string; taskIsolation?: "worktree-v1"; appControl?: boolean; passwordManager?: 1; nativeEngines?: NativeCodingEngine[]; groupFolders?: Array<{ folderId: string; label: string; path: string }> } | undefined>;
   /** Optional live browser on the same leased screen as observe/act. */
   pageBrowser?(
     computer: ComputerRef,
@@ -136,6 +136,12 @@ export interface SandboxProvider {
    * implements it, and only while the owner's separate consent is on; it validates requests.
    */
   appControl?(computer: ComputerRef, request: Record<string, unknown>, context: AdapterContext): Promise<unknown>;
+  /**
+   * Password manager items on the owner's own PC: find one by title, or use one field in the
+   * run's next commands after the owner's native prompt. Only the Desktop host implements it;
+   * it validates requests and never returns a value.
+   */
+  passwordManager?(computer: ComputerRef, request: Record<string, unknown>, context: AdapterContext): Promise<unknown>;
   /** Allocate or reconnect the computer, returning its reference before fallible setup. */
   provision(
     request: {
@@ -163,6 +169,11 @@ export interface SandboxProvider {
    * providers that route to a connected PC implement it.
    */
   hostPresence?(context: AdapterContext): Promise<"connected" | "unresolved" | "offline">;
+  /**
+   * Best effort, never awaited by a turn: asks the PC to get its agent runtime ready for a run
+   * that was just claimed (specs/warm-turn-context). Sent only to PCs that offered it.
+   */
+  warmAgent?(computer: ComputerRef, context: AdapterContext, input: { agentEngine?: string }): Promise<void>;
   /** Read-only probe: true only when this exact reference is already running. */
   isRunning?(computer: ComputerRef, context: AdapterContext): Promise<boolean>;
   /** Perform idempotent provider setup after the lifecycle has captured the reference. */
@@ -341,6 +352,11 @@ export interface AgentRuntime {
   nativeEngineInstall?(request: NativeEngineInstallRequest): Promise<NativeEngineInstallResult>;
   /** Discards idle native processes and prevents an in-flight turn from retaining its process. */
   releaseIdleNativeProcesses?(): Promise<void>;
+  /**
+   * Gets this host ready for a turn the server just claimed, without running anything for it:
+   * no receipt, model call or process bound to the turn (specs/warm-turn-context).
+   */
+  warm?(input: { agentEngine?: string }): Promise<void>;
   describe(): AdapterDescriptor<AgentRuntimeCapabilities>;
   run(
     request: AgentRunRequest,

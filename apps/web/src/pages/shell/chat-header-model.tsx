@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, Me, ModelCatalogEntry, ModelCredential, ThinkingLevel } from "@mycellios/contracts";
-import { ThinkingLevelSchema, isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
+import type { AcpAgentEngine, Bot, Me, ModelCatalogEntry, ModelCredential, NativeAccountEngine, ThinkingLevel } from "@mycellios/contracts";
+import { isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
 import { Button, OptionSelect, Popover, PopoverContent, PopoverTrigger, Spinner, Switch } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ import { ChatModelCatalog, type ChatModelCatalogSource } from "./chat-model-cata
 import { ProviderLogo } from "../../components/ProviderLogo";
 import { MycelliosProvider } from "../model-settings/mycellios-provider";
 import { NativeEngineAccount } from "./native-engine-account";
-import { NativeEngineInstall, NativeEngineUpdateOffer } from "./native-engine-install";
+import { NativeEngineInstall, NativeEngineUpdateOffer, NativeRegistryInstall } from "./native-engine-install";
 import { LocalModelsPanel } from "./local-models-panel";
 import { isDeviceModelChoice, localModelsBridge, useLocalModels } from "../../lib/local-models";
 
@@ -28,8 +28,18 @@ export type ChatModelPatch = Pick<Bot, "modelProvider" | "modelId" | "thinkingLe
   nativeConfig?: Bot["nativeConfig"];
 };
 
-const NATIVE_PROVIDERS = { codex: "ChatGPT", claude: "Claude Code", opencode: "OpenCode", acp: "ACP" } as const;
+// Gemini CLI, Cursor and Kimi Code run over ACP: with a model their session lists, or the CLI's own.
+const NATIVE_PROVIDERS = {
+  codex: "ChatGPT", claude: "Claude Code", opencode: "OpenCode", acp: "ACP",
+  gemini: "Gemini CLI", cursor: "Cursor", kimi: "Kimi Code",
+} as const;
 type NativeProvider = keyof typeof NATIVE_PROVIDERS;
+const CLI_MODEL_ENGINES = new Set<NativeProvider>(["acp", "gemini", "cursor", "kimi"]);
+
+/** Engines whose model the Mico chooses from the CLI's own list (ACP CLIs once their session lists one). */
+function isCatalogEngine(engine: Bot["agentEngine"]): engine is "codex" | "claude" | "opencode" | AcpAgentEngine {
+  return engine === "codex" || engine === "claude" || engine === "opencode" || isAcpAgentEngine(engine);
+}
 
 function selectedNativeProvider(provider: string): NativeProvider | undefined {
   return (Object.keys(NATIVE_PROVIDERS) as NativeProvider[]).find(engine => provider === `native-${engine}`);
@@ -93,9 +103,11 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   const nativeCatalog = useQuery(queries.engines.codexModels.queryOptions({
     enabled: open && enginesQuery.data?.computer === "server" && !enginesQuery.data.models && enginesQuery.data.engines.includes("codex"),
   }));
-  const engineModels = (engine: "codex" | "claude" | "opencode") => enginesQuery.data?.models?.[engine] ??
+  const engineModels = (engine: "codex" | "claude" | "opencode" | AcpAgentEngine) => enginesQuery.data?.models?.[engine] ??
     (engine === "codex" && enginesQuery.data?.computer === "server" ? nativeCatalog.data ?? [] : []);
-  const catalogEngine = bot.agentEngine === "codex" || bot.agentEngine === "claude" || bot.agentEngine === "opencode" ? bot.agentEngine : null;
+  // An ACP CLI joins once its session lists models; otherwise it keeps the one set in the CLI.
+  const catalogEngine = isCatalogEngine(bot.agentEngine) &&
+    (!isAcpAgentEngine(bot.agentEngine) || engineModels(bot.agentEngine).length > 0) ? bot.agentEngine : null;
   const nativeModels = catalogEngine ? engineModels(catalogEngine) : [];
   const nativeModel = nativeModels.find(model => bot.nativeConfig?.modelId ? model.id === bot.nativeConfig.modelId : model.isDefault);
   const credentials = credentialsQuery.data ?? EMPTY_CREDENTIALS;
@@ -189,40 +201,53 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   const engineState = enginesQuery.data;
   // A CLI missing on the owner's PC keeps its provider, with Install (older Desktops cannot install).
   const installable = engineState?.computer === "desktop" && engineState.install ? engineState.installable ?? [] : [];
+  // ACP CLIs the PC can install from the ACP Registry, or must leave to the person (older Desktops list none).
+  const registry = engineState?.computer === "desktop" && engineState.install ? engineState.registry ?? [] : [];
   // The saved engine remains visible when its host is temporarily unavailable.
   const nativeProviders = [...new Set<NativeProvider>([
     ...(engineState?.engines ?? []),
     ...(nativeEngine ? [nativeEngine] : []),
     ...installable.map(release => release.engine),
+    ...registry.map(entry => entry.engine),
   ])];
   // A CLI that is missing or reported nobody signed in would fail its first turn: say why instead.
   // The Mico's current engine stays selectable so its saved choice is never hidden.
   const signedOut = new Set<string>(engineState?.signedOut ?? []);
-  const missing = new Set<string>(installable.map(release => release.engine));
+  const missing = new Set<string>([...installable, ...registry].map(release => release.engine));
   const signInRequired = (engine: NativeProvider) => engine === nativeEngine ? {}
     : missing.has(engine) ? { unavailable: true, unavailableLabel: t`Not installed` }
       : signedOut.has(engine) ? { unavailable: true, unavailableLabel: t`Sign in required` } : {};
-  // The PC's own CLI signs in and out from the provider it belongs to (older Desktops cannot).
+  // The PC's own CLI signs in from the provider it belongs to (older Desktops: Codex and Claude Code only).
+  const accountEngines: readonly NativeAccountEngine[] = engineState?.accountEngines?.filter(
+    (engine): engine is NativeAccountEngine => engine === "codex" || engine === "claude" || isAcpAgentEngine(engine)) ?? ["codex", "claude"];
   const accountEngine = engineState?.computer === "desktop" && engineState.account
-    ? (["codex", "claude"] as const).find(engine =>
+    ? accountEngines.find(engine =>
       NATIVE_PROVIDERS[engine] === (lastProvider ?? currentProvider) && engineState.engines.includes(engine))
     : undefined;
   const installRelease = installable.find(release => NATIVE_PROVIDERS[release.engine] === (lastProvider ?? currentProvider));
+  const registryEntry = registry.find(entry => NATIVE_PROVIDERS[entry.engine] === (lastProvider ?? currentProvider));
+  const registryProgress = registryEntry && engineState?.installing?.find(item => item.engine === registryEntry.engine);
   const installProgress = installRelease && engineState?.installing?.find(item => item.engine === installRelease.engine);
   const updateEngine = engineState?.computer === "desktop" && engineState.install && !installRelease
     ? (["codex", "claude", "opencode"] as const).find(engine =>
       NATIVE_PROVIDERS[engine] === (lastProvider ?? currentProvider))
     : undefined;
   // An engine whose CLI listed its models offers each one; otherwise its account default.
-  const listed = (engine: NativeProvider) => engine === "acp" ? [] : engineModels(engine);
+  const listed = (engine: NativeProvider) =>
+    engine === "codex" || engine === "claude" || engine === "opencode" || isAcpAgentEngine(engine) ? engineModels(engine) : [];
   // OpenCode without a model of its own keeps a row for whatever it picks by itself.
   const nativeChoices = nativeProviders.filter(engine => !listed(engine).length ||
-    engine === "opencode" && !listed(engine).some(model => model.isDefault)).map(engine => ({
-    key: modelOptionKey(`native-${engine}`, "default"), provider: `native-${engine}`,
-    providerLabel: NATIVE_PROVIDERS[engine], label: NATIVE_PROVIDERS[engine] as string,
-    title: engine === "opencode" ? t`Model set in OpenCode` : t`Use this account`,
-    ...signInRequired(engine),
-  }));
+    engine === "opencode" && !listed(engine).some(model => model.isDefault)).map(engine => {
+    const cliName: string = NATIVE_PROVIDERS[engine];
+    return {
+      key: modelOptionKey(`native-${engine}`, "default"), provider: `native-${engine}`,
+      providerLabel: cliName, label: cliName,
+      // An ACP CLI keeps the model chosen in its own settings on that computer.
+      title: engine === "opencode" ? t`Model set in OpenCode`
+        : CLI_MODEL_ENGINES.has(engine) && engine !== "acp" ? t`Model set in ${cliName}` : t`Use this account`,
+      ...signInRequired(engine),
+    };
+  });
   for (const engine of nativeProviders) nativeChoices.push(...listed(engine).map(model => ({
     key: modelOptionKey(`native-${engine}`, model.id), provider: `native-${engine}`, providerLabel: NATIVE_PROVIDERS[engine],
     label: model.label, title: model.label, ...signInRequired(engine),
@@ -299,8 +324,9 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
         // Another Claude Code model keeps the owner's configuration switch as it was.
         : engine === "claude" ? { modelId: selected?.modelId === "default" ? null : selected?.modelId, thinkingLevel: null,
           ...(bot.agentEngine === "claude" && bot.nativeConfig?.userSettings ? { userSettings: true } : {}) }
-        // OpenCode runs the chosen provider/model; its own default otherwise.
-        : engine === "opencode" && selected?.modelId && selected.modelId !== "default" ? { modelId: selected.modelId } : null,
+        // OpenCode and the ACP CLIs run the chosen model; their own default otherwise.
+        : (engine === "opencode" || isAcpAgentEngine(engine)) && selected?.modelId && selected.modelId !== "default"
+          ? { modelId: selected.modelId } : null,
       modelProvider: engine ? null : selected?.provider ?? null,
       modelId: engine ? null : selected?.modelId ?? null,
       thinkingLevel: null,
@@ -394,9 +420,12 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
               onCheckedChange={userSettings => void save(() => onSave({ agentEngine: "claude", modelProvider: null, modelId: null, thinkingLevel: null, nativeConfig: { ...bot.nativeConfig, userSettings } }), false)} />
           </label> : null}
           {!recovery && accountEngine ? <NativeEngineAccount botId={bot.id} engine={accountEngine}
-            signedOut={signedOut.has(accountEngine)} onChanged={refreshEngines} /> : null}
+            signedOut={signedOut.has(accountEngine)} onChanged={refreshEngines}
+            methods={isAcpAgentEngine(accountEngine) ? engineState?.signInMethods?.[accountEngine] : undefined} /> : null}
           {!recovery && installRelease ? <NativeEngineInstall botId={bot.id} release={installRelease}
             progress={installProgress} onChanged={refreshEngines} /> : null}
+          {!recovery && !installRelease && registryEntry ? <NativeRegistryInstall botId={bot.id} entry={registryEntry}
+            progress={registryProgress} onChanged={refreshEngines} /> : null}
           {!recovery && updateEngine ? <NativeEngineUpdateOffer key={updateEngine} botId={bot.id}
             engine={updateEngine} release={engineState?.updates?.find(item => item.engine === updateEngine)}
             progress={engineState?.installing?.find(item => item.engine === updateEngine)}

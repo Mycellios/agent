@@ -1,6 +1,6 @@
 import { reconcileLocalMemoryReviews } from "@mycellios/adapters";
 import { modelsDevCatalog, tailnetServiceFromEnv } from "@mycellios/adapters";
-import { reconcileTaskReminders, reconcileThreadDeletions, WebPushService, webPushConfig, notificationChannels } from "@mycellios/adapters";
+import { reconcileTaskReminders, reconcileThreadDeletions, WebPushService, webPushConfig, notificationChannels, liveActivityServiceFromEnv } from "@mycellios/adapters";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { JobPublisher, JobWorkerHost } from "@mycellios/adapter-kit";
 import {
@@ -10,7 +10,7 @@ import {
 } from "@mycellios/adapters";
 import { phoneCallSettings } from "@mycellios/core";
 import { loadRootEnv } from "@mycellios/core/node/load-root-env";
-import { desktopRelayKey, desktopAgentSelection, desktopRelayTransport } from "../../../packages/adapters/src/desktop-relay.js";
+import { desktopRelayKey, desktopAgentSelection, desktopRelayResume, desktopRelayTransport } from "../../../packages/adapters/src/desktop-relay.js";
 import { browserTabsClient, browserTabsKey } from "../../../packages/adapters/src/browser-tabs-relay.js";
 import { DesktopAgentRuntime } from "../../../packages/adapters/src/desktop-agent-runtime.js";
 import { startWorkerHealth } from "./health.js";
@@ -35,6 +35,8 @@ import {
   createReservedGraphileJobWorkerHost,
   createRoutineRetryNoticeReconciler,
   createRunExecutor,
+  WarmTurnContext,
+  warmTurnContextOptionsFromEnv,
   createRunSandbox,
   createRunSecretWriter,
   createTicketChangeNotifier,
@@ -169,7 +171,11 @@ async function main() {
   const desktopUrl = `${(process.env.DESKTOP_RELAY_API_URL ?? process.env.API_URL ?? "http://127.0.0.1:3100").replace(/\/$/, "")}/api/desktop-relay/internal`;
   const desktopKey = desktopRelayKey(resolveScreenProxySecret(process.env));
   const runtime = process.env.MYCELLIOS_DESKTOP_RELAY_ENABLED === "true" && process.env.AGENT_RUNTIME !== "scripted"
-    ? new DesktopAgentRuntime({ fallback: cloudRuntime, select: desktopAgentSelection(desktopUrl, desktopKey), transport: desktopRelayTransport(desktopUrl, desktopKey) })
+    ? new DesktopAgentRuntime({ fallback: cloudRuntime, select: desktopAgentSelection(desktopUrl, desktopKey), transport: desktopRelayTransport(desktopUrl, desktopKey),
+      // A lost relay stream or an API restart resumes the run (specs/desktop-relay-resume/spec.md);
+      // MYCELLIOS_DESKTOP_RESUME_GRACE_MS=0 keeps the earlier behaviour of failing at once.
+      ...(process.env.MYCELLIOS_DESKTOP_RESUME_GRACE_MS === "0" ? {} : { resume: desktopRelayResume(desktopUrl, desktopKey) }),
+      ...(Number(process.env.MYCELLIOS_DESKTOP_RESUME_GRACE_MS) > 0 ? { resumeGraceMs: Math.min(Number(process.env.MYCELLIOS_DESKTOP_RESUME_GRACE_MS), 600_000) } : {}) })
     : cloudRuntime;
   // Same resolver the API uses, so both processes agree on provider, model and key.
   const { key: deploymentModelKey, configured: deploymentModelConfigured } =
@@ -269,6 +275,8 @@ async function main() {
       slackSigningSecret: process.env.SLACK_SIGNING_SECRET,
       apiUrl: process.env.API_URL,
       discordInstallsEnabled: process.env.DISCORD_INSTALLS_ENABLED?.trim() === "true",
+      // Owners' Discord bots only send from here; the API holds their gateways.
+      discordBotToken: process.env.DISCORD_BOT_TOKEN?.trim() || undefined,
     },
     legacyMessaging,
     jobs,
@@ -293,7 +301,14 @@ async function main() {
   });
   const webPush = new WebPushService(prisma, resolveEncryptionKey(process.env), jobs, webPushConfig(process.env));
   const notifications = notificationChannels(nativeNotifications, webPush);
-  const localMemory = new MarkdownMemoryStore(prisma);
+  // iOS Live Activities; undefined unless MYCELLIOS_APPLE_COMPANIONS=1 (specs/apple-live-activities).
+  const liveActivities = liveActivityServiceFromEnv(prisma, resolveEncryptionKey(process.env), process.env);
+  // One warm turn context (specs/warm-turn-context) for history rows and memory notes; both
+  // are revalidated against their row versions on every read.
+  const warmTurnContext = new WarmTurnContext(warmTurnContextOptionsFromEnv(process.env));
+  const localMemory = new MarkdownMemoryStore(prisma, {
+    readDocuments: (query) => warmTurnContext.loadMemoryDocuments(prisma, query),
+  });
   // models.dev describes models newer than the bundled Pi list; warm it in the background.
   void modelsDevCatalog.read(0);
   const executor = createRunExecutor({
@@ -312,6 +327,7 @@ async function main() {
     sandbox,
     webPresence,
     memory: localMemory,
+    warmTurnContext,
     memoryProviders,
     personalMemory: createPersonalMemoryResolver(prisma, mcp),
     home,
@@ -341,6 +357,7 @@ async function main() {
     deploymentModelConfigured,
     dataDir,
     notifications,
+    liveActivities,
     jobs,
     events,
     onTicketChange: ticketChanges,
@@ -420,6 +437,7 @@ async function main() {
     try {
       await stopHealth?.();
       webPush.stop();
+      liveActivities?.stop();
       await reconciler.stop();
       await jobHost.stop();
       await jobs.close();
@@ -473,8 +491,18 @@ async function main() {
   }
   if (stopping) return;
   webPush.start();
+  liveActivities?.start();
   reconciler.start();
   stopHealth = startWorkerHealth(reconciler.lastCompletedAt);
+  // Off unless set: rebuild the warm turn context of conversations active in the last N
+  // minutes, in the background, one conversation at a time (specs/warm-turn-context).
+  const prewarmMinutes = Number(process.env.MYCELLIOS_WARM_CONTEXT_PREWARM_MINUTES ?? "0");
+  if (Number.isFinite(prewarmMinutes) && prewarmMinutes > 0) {
+    void executor
+      .prewarmTurnContext({ minutes: Math.min(prewarmMinutes, 24 * 60), signal: shutdown.signal })
+      .then((threads) => logger.info("warm.prewarmed", { "warm.threads": threads }))
+      .catch((error: unknown) => logger.warn("warm.prewarm_failed", { error: error instanceof Error ? error.name : "unknown" }));
+  }
   // Open the tool sessions of recently active Micos before their first turn arrives.
   void warmToolSessions({ prisma, connector: stack.connector }, { signal: shutdown.signal });
 

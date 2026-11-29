@@ -3,7 +3,7 @@ import type { AdapterContext } from "@mycellios/adapter-kit";
 import { getLogger } from "@mycellios/logging";
 import { desktopLegacyFailureCode } from "@mycellios/contracts";
 import { ComputerUpdatingError, DesktopUnreachableError } from "./computer-errors.js";
-import type { DesktopExecutorBinding, DesktopExecutorOwner, DesktopExecutorPoll } from "../../../../contracts/desktop-executor.js";
+import type { DesktopAgentResume, DesktopExecutorBinding, DesktopExecutorOwner, DesktopExecutorPoll } from "../../../../contracts/desktop-executor.js";
 import { HOST_COMPUTER_MAX_BYTES, hostComputerDeadlineMs, hostComputerRequest, type HostComputerRequest } from "./host-computer-protocol.js";
 
 // Presence outlasts a stalled API: relay requests can wait 20-40 s for a busy
@@ -20,21 +20,58 @@ const HANDOFF_REFUSAL = "The server is moving to a new version. This operation w
 const LOST_DELIVERY = Buffer.from(JSON.stringify({
   error: "Desktop delivery was interrupted. Check results before retrying.",
 }) + "\n").toString("base64");
+/**
+ * How long a resumable agent run waits for its PC (after the presence lease) or its worker to
+ * come back before it fails as it did before resume existed (specs/desktop-relay-resume/spec.md).
+ */
+export const DESKTOP_RESUME_GRACE_MS = 120_000;
+/** The longest grace an operator may configure. */
+export const DESKTOP_RESUME_GRACE_MAX_MS = 10 * 60_000;
+/** A resumable run's final frame is acknowledged once the worker has read it, or after this long. */
+const RESUME_DONE_ACK_MS = 10_000;
+/** Ended operations are remembered this long, so a late frame for one is refused, never held. */
+const ENDED_MS = 10 * 60_000;
+const ENDED_LIMIT = 8_192;
+const RESUME_PENDING = "The relay is waiting for this run to be resumed. Send it again shortly.";
+const RESUME_REFUSED = "This Desktop run cannot be resumed here. Check existing results before retrying.";
 
 export class DesktopRelayError extends Error {
-  constructor(readonly code: "desktop_disconnected" | "desktop_busy" | "desktop_connection_changed" | "desktop_request_too_large" | "desktop_updating", message: string, readonly status: 409 | 429 | 413 | 503 = 409) {
+  constructor(readonly code: "desktop_disconnected" | "desktop_busy" | "desktop_connection_changed" | "desktop_request_too_large" | "desktop_updating" | "desktop_resume_pending", message: string, readonly status: 409 | 429 | 413 | 503 = 409) {
     super(message);
     this.name = "DesktopRelayError";
   }
 }
-type Binding = DesktopExecutorBinding & DesktopExecutorOwner & { seen: number };
+/**
+ * A resumed run holds an earlier frame than the PC sent: the PC sends its frames again from
+ * `expected`. Frames before it are already with the worker; nothing runs again.
+ */
+export class DesktopResumeConflict extends Error {
+  constructor(readonly expected: number) {
+    super("Desktop result is ahead of the resumed run");
+    this.name = "DesktopResumeConflict";
+  }
+}
+type Binding = DesktopExecutorBinding & DesktopExecutorOwner & { seen: number; held?: boolean };
 type Operation = {
   id: string; binding: Binding; request: HostComputerRequest; claimed: boolean;
   method: HostComputerRequest["method"]; runId?: string;
   controller: ReadableStreamDefaultController<Uint8Array>; timer: ReturnType<typeof setTimeout>;
   seq: number; digest: string; closed: boolean; requestBytes: number; dispose(): void;
+  /** Removes the current answer stream's cancellation listener. */
+  release(): void;
   /** Delivered on the PC's agent channel instead of a poll; redelivered there until acknowledged. */
   channel?: boolean;
+  /**
+   * An agent run whose worker can reattach and whose PC resends from a sequence
+   * (specs/desktop-relay-resume/spec.md). Its answer carries `{seq,data}` lines.
+   */
+  resumable?: boolean;
+  /** Since when no worker reads this resumable run's answer. */
+  detachedAt?: number;
+  /** Since when a reattached run waits for its PC to show it still runs it. */
+  awaitingPcSince?: number;
+  /** Resolves once the worker has read the current answer to its end. */
+  read?: Promise<void>;
 };
 /** How long one agent channel stays open before the PC opens the next one. */
 export const DESKTOP_CHANNEL_MS = 4 * 60_000;
@@ -60,10 +97,14 @@ export function verifyDesktopRelay(secret: string, timestamp: string, body: stri
   return timingSafeEqual(Buffer.from(signature), Buffer.from(signDesktopRelay(secret, timestamp, body)));
 }
 
-/** A single API instance owns the volatile relay. A restart fails work; it never replays it. */
+/**
+ * A single API instance owns the volatile relay. A restart fails work; it never replays it. A
+ * resumable agent run is the exception: its worker and its PC both survive a restart and carry
+ * what the next relay needs to continue it (specs/desktop-relay-resume/spec.md).
+ */
 export class DesktopRelayBroker {
   /** `workspaces`: SHA-256 keys of the Mico folders this PC reported; absent from older Desktops. */
-  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; workspaces?: ReadonlySet<string>}>();
+  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; workspaces?: ReadonlySet<string>}>();
   private bindings = new Map<string, Binding>();
   private operations = new Map<string, Operation>();
   private runs = new Map<string, { generation: string; until: number; agentSessions?: Record<string, string> }>();
@@ -75,11 +116,49 @@ export class DesktopRelayBroker {
   private handoffUntil = 0;
   private handoffSince = 0;
   private openStreams = 0;
+  /** Operations that ended here, so a late frame or resume for one is refused instead of held. */
+  private ended = new Map<string, number>();
+  private stopped = false;
+  /** This relay process; a PC that sees another one knows the API restarted. */
+  readonly boot = randomUUID();
+  private readonly startedAt: number;
+  private readonly resumeGraceMs: number;
   private pollKey(owner: DesktopExecutorOwner, deviceId: string) { return JSON.stringify([owner.userId, owner.spaceId, owner.sessionId, deviceId]); }
   private wake(owner: DesktopExecutorOwner, deviceId: string) { for (const finish of this.waiting.get(this.pollKey(owner, deviceId)) ?? []) finish(); }
-  constructor(private readonly now = Date.now) {
+  constructor(private readonly now = Date.now, options: { resumeGraceMs?: number } = {}) {
+    this.startedAt = now();
+    const grace = options.resumeGraceMs ?? DESKTOP_RESUME_GRACE_MS;
+    this.resumeGraceMs = Number.isFinite(grace) ? Math.min(Math.max(0, Math.floor(grace)), DESKTOP_RESUME_GRACE_MAX_MS) : DESKTOP_RESUME_GRACE_MS;
     this.sweep = setInterval(() => this.expire(), 5_000);
     this.sweep.unref();
+  }
+  /**
+   * A relay that is shutting down answers nothing as if it were current: an empty poll would
+   * read as "your runs ended" to a PC that should wait for the next relay.
+   */
+  private assertRunning() {
+    if (this.stopped) throw new DesktopRelayError("desktop_updating", HANDOFF_REFUSAL, 503);
+  }
+  /** An authenticated request from this PC session proves it is present, as a poll does. */
+  private touch(owner: DesktopExecutorOwner, deviceId: string) {
+    for (const binding of this.bindings.values()) if (sameOwner(owner, binding) && binding.deviceId === deviceId) {
+      if (binding.held) getLogger().info("desktop.relay.agent_run_reconnected", { "desktop.silent_ms": this.now() - binding.seen });
+      binding.seen = this.now(); binding.held = false;
+    }
+  }
+  /** A resumable agent run open on this binding: the binding outlives its lease by the grace. */
+  private holdsResumable(binding: Binding) {
+    for (const op of this.operations.values())
+      if (op.binding === binding && !op.closed && op.resumable && op.method === "agentRun") return true;
+    return false;
+  }
+  /** Work that waits through the grace: the resumable run and its own messages. */
+  private keptThroughGrace(op: Operation) {
+    if (op.resumable) return true;
+    if (op.method !== "agentMessage") return false;
+    for (const run of this.operations.values())
+      if (run.resumable && !run.closed && run.binding === op.binding && run.runId === op.runId) return true;
+    return false;
   }
   private expire() {
     const now = this.now();
@@ -92,15 +171,33 @@ export class DesktopRelayBroker {
     }
     for (const [id, account] of this.accounts) if (now - account.seen > LEASE_MS) this.accounts.delete(id);
     for (const [id, run] of this.runs) if (run.until < this.now()) this.runs.delete(id);
+    for (const [id, until] of this.ended) if (until < now) this.ended.delete(id);
     for (const [id, binding] of this.bindings) if (this.now() - binding.seen > LEASE_MS) {
+      // The PC went quiet while it runs a resumable agent run: keep that run and its messages
+      // for the grace, so a PC that comes back continues it. Everything else fails as before.
+      if (this.now() - binding.seen <= LEASE_MS + this.resumeGraceMs && this.holdsResumable(binding)) {
+        if (!binding.held) {
+          binding.held = true;
+          getLogger().warn("desktop.relay.agent_run_held", { "desktop.silent_ms": this.now() - binding.seen, "desktop.grace_ms": this.resumeGraceMs });
+        }
+        for (const op of this.operations.values()) if (op.binding === binding && !this.keptThroughGrace(op)) this.fail(op, "Desktop disconnected. Check results before retrying.");
+        continue;
+      }
       this.bindings.delete(id);
       for (const op of this.operations.values()) if (op.binding === binding) this.fail(op, "Desktop disconnected. Check results before retrying.");
+    }
+    for (const op of this.operations.values()) {
+      if (op.closed || !op.resumable) continue;
+      // Nobody came back for the run within the grace: it fails exactly as it did before.
+      if (op.detachedAt !== undefined && now - op.detachedAt > this.resumeGraceMs) this.fail(op, "Desktop response disconnected. Check results before retrying.");
+      else if (op.awaitingPcSince !== undefined && now - op.awaitingPcSince > this.resumeGraceMs) this.fail(op, "Desktop disconnected. Check results before retrying.");
     }
   }
   private accountKey(scope: {userId:string;spaceId:string;sessionId:string}, deviceId: string) {
     return JSON.stringify([scope.userId, scope.spaceId, deviceId, scope.sessionId]);
   }
-  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;workspaces?:readonly string[]}) {
+  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;workspaces?:readonly string[]}) {
+    this.assertRunning();
     this.expire();
     for (const prior of [...this.accounts.values()]) {
       if (prior.userId !== owner.userId || prior.spaceId !== owner.spaceId || prior.deviceId !== input.deviceId) continue;
@@ -120,8 +217,11 @@ export class DesktopRelayBroker {
     if (!devices.has(input.deviceId) && devices.size >= 8) throw new Error("Desktop relay is busy");
     const samePc = !!current && current.generation === input.generation;
     const agentExecution = input.agentExecution ?? (samePc ? current.agentExecution : undefined);
+    const agentResume = input.agentResume ?? (samePc ? current.agentResume : undefined);
     const workspaces = input.workspaces ? new Set(input.workspaces) : samePc ? current.workspaces : undefined;
-    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(workspaces ? {workspaces} : {}),seen:this.now()});
+    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(workspaces ? {workspaces} : {}),seen:this.now()});
+    // A registration is as much proof of presence as the poll it precedes, which may be refused.
+    this.touch(owner, input.deviceId);
   }
   private liveAccounts(scope: {userId:string;spaceId:string}) {
     return [...this.accounts.values()].filter(account => account.userId === scope.userId && account.spaceId === scope.spaceId);
@@ -191,7 +291,8 @@ export class DesktopRelayBroker {
   available(scope: { userId: string; spaceId: string }, botId: string) {
     this.expire();
     const binding = this.bindings.get(key(scope, botId));
-    return !!binding;
+    // A binding kept only for a resumable run's grace is not a present PC.
+    return !!binding && this.now() - binding.seen <= LEASE_MS;
   }
   agentAvailable(scope: { userId: string; spaceId: string }, botId: string) {
     if (!this.available(scope, botId)) return false;
@@ -242,7 +343,7 @@ export class DesktopRelayBroker {
   }
   private pollState(owner: DesktopExecutorOwner, deviceId: string, claim: boolean, verifiedBots?: ReadonlySet<string>): DesktopExecutorPoll {
     this.expire();
-    for (const binding of this.bindings.values()) if (sameOwner(owner, binding) && binding.deviceId === deviceId) binding.seen = this.now();
+    this.touch(owner, deviceId);
     // Channel operations travel on the agent channel and are acknowledged there, never through a poll.
     const current = [...this.operations.values()].filter(op => sameOwner(owner, op.binding) && op.binding.deviceId === deviceId && !op.closed && !op.channel);
     const lane = (op: Operation) => op.request.method === "agentMessage" ? "control" : op.request.method === "agentRun" ? "agent" : "computer";
@@ -277,12 +378,21 @@ export class DesktopRelayBroker {
   }
   async waitPoll(owner: DesktopExecutorOwner, deviceId: string, signal: AbortSignal, wait?: boolean, active: string[] = [], authorize?: () => Promise<ReadonlySet<string> | void>): Promise<DesktopExecutorPoll> {
     const id = this.pollKey(owner, deviceId);
-    if (this.polling.has(id) || this.polling.size >= 128) throw Error("Desktop poll is already pending");
+    this.assertRunning();
+    if (this.polling.has(id) || this.polling.size >= 128) {
+      // A slow server can still hold this PC's previous poll; the PC is present all the same.
+      if (this.polling.has(id)) this.touch(owner, deviceId);
+      throw Error("Desktop poll is already pending");
+    }
     this.polling.add(id);
     try {
       signal.throwIfAborted();
       const state = this.pollState(owner, deviceId, false);
-      if (wait && !state.operations.length && active.every(id => state.active.includes(id))) {
+      this.confirmRunning(owner, deviceId, active);
+      // After a restart this relay has not yet seen a run the PC still keeps for its worker to
+      // resume: that is no reason to answer at once and have the PC ask again in a loop.
+      const known = (op: string) => state.active.includes(op) || (!this.operations.has(op) && this.mayResume(op));
+      if (wait && !state.operations.length && active.every(known)) {
         const account = this.accounts.get(this.accountKey(owner, deviceId));
         if (!(account && sameOwner(owner,account)) && !this.ownedBindings(owner,deviceId).length) throw Error("Desktop device is not connected");
         await new Promise<void>(resolve => {
@@ -293,6 +403,7 @@ export class DesktopRelayBroker {
         });
       }
       const verifiedBots = authorize && !signal.aborted ? await authorize() : undefined;
+      this.assertRunning();
       if (signal.aborted) return { ...state, operations: [] };
       // Only the response that can deliver the batch gets to claim it.
       return this.pollState(owner, deviceId, true, verifiedBots ?? undefined);
@@ -308,6 +419,7 @@ export class DesktopRelayBroker {
    * and again while it stays open.
    */
   attachChannel(owner: DesktopExecutorOwner, deviceId: string, signal: AbortSignal): ReadableStream<Uint8Array> {
+    this.assertRunning();
     this.expire();
     const account = this.accounts.get(this.accountKey(owner, deviceId));
     if (!(account && sameOwner(owner, account)) && !this.ownedBindings(owner, deviceId).length) throw Error("Desktop device is not connected");
@@ -425,6 +537,8 @@ export class DesktopRelayBroker {
       openStreams: this.openStreams,
       deliveredOperations: open.filter(op => op.claimed).length,
       agentRuns: open.filter(op => op.method === "agentRun").length,
+      /** Agent runs that a restart hands to the next relay instead of failing them. */
+      resumableAgentRuns: open.filter(op => op.method === "agentRun" && op.resumable && op.claimed).length,
       agentChannels: this.channels.size,
       connectedComputers: new Set([...this.accounts.values()].map(account =>
         JSON.stringify([account.userId, account.spaceId, account.deviceId]))).size,
@@ -470,26 +584,139 @@ export class DesktopRelayBroker {
       this.runs.set(runKey, { ...previous, generation: binding.generation, until: this.now() + 24 * 60 * 60_000,
         ...(input.method === "agentRun" ? { agentSessions: { ...previous?.agentSessions, [segment!]: input.sessionId } } : {}) });
     }
-    const id = randomUUID();
-    let op: Operation;
-    const abort = () => this.fail(op, "Desktop command cancelled. Check results before retrying.");
-    const body = new ReadableStream<Uint8Array>({
-      start: controller => {
-        const timer = setTimeout(() => this.fail(op, op.claimed ? "Desktop command timed out. Check results before retrying." : "The PC request timed out before dispatch. No command was started."), hostComputerDeadlineMs(input));
-        timer.unref();
-        op = { id, binding, request: input, method: input.method, runId: input.runId, requestBytes, claimed: false, controller, timer, seq: -1, digest: "", closed: false,
-          dispose: () => { clearTimeout(timer); context.signal.removeEventListener("abort", abort); } };
-        this.operations.set(id, op);
-        if (!(control && this.sendOnChannel(op))) this.wake(binding, binding.deviceId);
-      },
-      cancel: () => this.fail(op, "Desktop response disconnected. Check results before retrying."),
-    }, { highWaterMark: MAX_STREAM_BUFFER, size: chunk => chunk.byteLength });
-    context.signal.addEventListener("abort", abort, { once: true });
-    if (context.signal.aborted) abort();
-    return new Response(this.countedStream(body), { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store", "x-mycellios-desktop-operation": id } });
+    // Resumable only when the worker asked and this PC said it can resend by sequence; the PC
+    // learns it from the field, and an older PC never sees it.
+    let request: HostComputerRequest = input, resumable = false;
+    if (input.method === "agentRun") {
+      const account = this.accounts.get(this.accountKey(binding, binding.deviceId));
+      resumable = input.resumable === 1 && account?.agentResume === 1 && this.resumeGraceMs > 0;
+      const { resumable: _asked, ...plain } = input;
+      request = resumable ? { ...plain, resumable: 1 } : plain;
+    }
+    const op = this.operation(randomUUID(), binding, request, requestBytes, resumable);
+    this.operations.set(op.id, op);
+    const response = this.attach(op, context.signal);
+    if (!(control && this.sendOnChannel(op))) this.wake(binding, binding.deviceId);
+    return response;
   }
-  result(owner: DesktopExecutorOwner, deviceId: string, id: string, seq: number, data: string, done: boolean) {
+  private operation(id: string, binding: Binding, request: HostComputerRequest, requestBytes: number, resumable: boolean): Operation {
+    const op: Operation = {
+      id, binding, request, method: request.method, runId: request.runId, requestBytes, claimed: false,
+      controller: undefined as unknown as ReadableStreamDefaultController<Uint8Array>,
+      timer: setTimeout(() => this.fail(op, op.claimed ? "Desktop command timed out. Check results before retrying." : "The PC request timed out before dispatch. No command was started."), hostComputerDeadlineMs(request)),
+      seq: -1, digest: "", closed: false, release: () => undefined,
+      dispose: () => { clearTimeout(op.timer); op.release(); },
+      ...(resumable ? { resumable: true } : {}),
+    };
+    op.timer.unref();
+    return op;
+  }
+  /**
+   * Gives the operation a new answer stream for the worker. A plain operation fails when its
+   * worker goes away; a resumable run only detaches and waits the grace for it to reattach.
+   */
+  private attach(op: Operation, signal: AbortSignal): Response {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start: started => { controller = started; },
+      cancel: () => this.workerGone(op, controller, "Desktop response disconnected. Check results before retrying."),
+    }, { highWaterMark: MAX_STREAM_BUFFER, size: chunk => chunk.byteLength });
+    op.release();
+    op.controller = controller;
+    const abort = () => this.workerGone(op, controller, "Desktop command cancelled. Check results before retrying.");
+    signal.addEventListener("abort", abort, { once: true });
+    op.release = () => signal.removeEventListener("abort", abort);
+    let read!: () => void;
+    op.read = new Promise<void>(resolve => { read = resolve; });
+    const response = new Response(this.countedStream(body, read), { headers: {
+      "content-type": "application/x-ndjson", "cache-control": "no-store", "x-mycellios-desktop-operation": op.id,
+      ...(op.resumable ? { "x-mycellios-desktop-resume": "1" } : {}),
+    } });
+    if (signal.aborted) abort();
+    return response;
+  }
+  private workerGone(op: Operation, controller: ReadableStreamDefaultController<Uint8Array>, message: string) {
+    if (!op || op.closed || op.controller !== controller) return; // an answer stream a reattach replaced
+    if (!op.resumable) { this.fail(op, message); return; }
+    op.release(); op.release = () => undefined;
+    op.detachedAt = this.now();
+    try { controller.close(); } catch { /* the worker already went away */ }
+    getLogger().warn("desktop.relay.agent_run_detached", { "desktop.operation.id": op.id, "run.id": op.runId, "desktop.last_sequence": op.seq });
+  }
+  /** After a restart this relay may not know a run its worker and PC are about to resume. */
+  private mayResume(id: string) {
+    return this.resumeGraceMs > 0 && !this.ended.has(id) && this.now() - this.startedAt <= LEASE_MS + this.resumeGraceMs;
+  }
+  /** The PC lists the run as still running: a reattached run need not wait for a frame to know. */
+  private confirmRunning(owner: DesktopExecutorOwner, deviceId: string, active: readonly string[]) {
+    for (const id of active) {
+      const op = this.operations.get(id);
+      if (op?.awaitingPcSince !== undefined && !op.closed && sameOwner(owner, op.binding) && op.binding.deviceId === deviceId) op.awaitingPcSince = undefined;
+    }
+  }
+  /**
+   * The worker reattaches to a resumable agent run after its answer stream broke
+   * (specs/desktop-relay-resume/spec.md). On this relay it continues the open run; on a relay
+   * that restarted it admits the run again, already delivered, so it is never handed to the PC
+   * as a start: only the PC that still runs that operation can continue it, from `fromSeq`. The
+   * caller has checked that the account owns the Mico. `cancel` ends the run instead.
+   */
+  resume(input: DesktopAgentResume, context: AdapterContext): Response {
+    this.assertRunning();
+    this.expire();
+    const existing = this.operations.get(input.operationId);
+    const same = (op: Operation) => op.method === "agentRun" && op.runId === input.runId && op.request.method === "agentRun" &&
+      op.request.sessionId === input.sessionId && op.binding.botId === input.botId &&
+      op.binding.userId === context.userId && op.binding.spaceId === context.spaceId;
+    if (input.cancel) {
+      if (existing && same(existing)) this.fail(existing, "Desktop command cancelled. Check results before retrying.");
+      return Response.json({ ok: true });
+    }
+    if (existing) {
+      // Asking for frames this relay never accepted would skip work: never resume that.
+      if (!same(existing) || !existing.resumable || existing.closed || !existing.claimed || input.fromSeq > existing.seq + 1)
+        throw new DesktopRelayError("desktop_connection_changed", RESUME_REFUSED);
+      if (existing.detachedAt === undefined) this.workerGone(existing, existing.controller, "");
+      const replay = input.fromSeq <= existing.seq;
+      existing.seq = input.fromSeq - 1; existing.digest = ""; existing.detachedAt = undefined;
+      // Frames the old stream carried but the worker never read come again from the PC.
+      if (replay) existing.awaitingPcSince = this.now();
+      getLogger().info("desktop.relay.agent_run_resumed", { "desktop.operation.id": existing.id, "run.id": existing.runId, "desktop.from_sequence": input.fromSeq, "desktop.restarted": false });
+      return this.attach(existing, context.signal);
+    }
+    if (this.ended.has(input.operationId) || this.resumeGraceMs <= 0) throw new DesktopRelayError("desktop_connection_changed", RESUME_REFUSED);
+    if (this.handingOff()) throw new DesktopRelayError("desktop_updating", HANDOFF_REFUSAL, 503);
+    // The PC has not reconnected to this relay yet: the worker asks again within its grace.
+    const binding = this.bindings.get(key(context, input.botId));
+    if (!binding || !this.agentAvailable(context, input.botId)) throw new DesktopRelayError("desktop_resume_pending", RESUME_PENDING, 503);
+    const runKey = key(context, `${input.botId}:${input.runId}`);
+    const segment = input.segmentId ?? "initial";
+    const previous = this.runs.get(runKey);
+    if ((previous && previous.generation !== binding.generation) || (previous?.agentSessions?.[segment] && previous.agentSessions[segment] !== input.sessionId) ||
+        [...this.operations.values()].some(op => !op.closed && op.method === "agentRun" && op.binding === binding && op.runId === input.runId))
+      throw new DesktopRelayError("desktop_connection_changed", RESUME_REFUSED);
+    if (!previous && this.runs.size >= 4096) throw new DesktopRelayError("desktop_busy", "The PC request queue is full. Wait for current work to finish; this operation was not dispatched.", 429);
+    // The segment stays fenced on this relay as it was on the one that started it.
+    this.runs.set(runKey, { ...previous, generation: binding.generation, until: this.now() + 24 * 60 * 60_000,
+      agentSessions: { ...previous?.agentSessions, [segment]: input.sessionId } });
+    const request: HostComputerRequest = { method: "agentRun", botId: input.botId, runId: input.runId, sessionId: input.sessionId,
+      ...(input.segmentId ? { segmentId: input.segmentId } : {}), ...(input.projectSessionId ? { projectSessionId: input.projectSessionId } : {}),
+      request: null, resumable: 1 };
+    const op = this.operation(input.operationId, binding, request, 0, true);
+    op.claimed = true; op.seq = input.fromSeq - 1; op.awaitingPcSince = this.now();
+    this.operations.set(op.id, op);
+    getLogger().info("desktop.relay.agent_run_resumed", { "desktop.operation.id": op.id, "run.id": op.runId, "desktop.from_sequence": input.fromSeq, "desktop.restarted": true });
+    return this.attach(op, context.signal);
+  }
+  /**
+   * A PC's frame of an operation. `resumable` is the PC saying it keeps that run for a resume:
+   * a relay that restarted moments ago holds such a frame (503) until the worker reattaches,
+   * instead of refusing it. Resolves, for a resumable run's final frame, once the worker read it.
+   */
+  result(owner: DesktopExecutorOwner, deviceId: string, id: string, seq: number, data: string, done: boolean, resumable = false): void | Promise<void> {
+    if (this.stopped) throw new DesktopRelayError("desktop_resume_pending", RESUME_PENDING, 503);
     const op = this.operations.get(id);
+    if (!op && resumable && this.mayResume(id)) throw new DesktopRelayError("desktop_resume_pending", RESUME_PENDING, 503);
     if (!op || !sameOwner(owner, op.binding) || op.binding.deviceId !== deviceId) throw new Error("Operation unavailable");
     const digest = createHash("sha256").update(data).update(String(done)).digest("hex");
     if (seq === op.seq && digest === op.digest) return; // Lost acknowledgement, not re-execution.
@@ -497,24 +724,40 @@ export class DesktopRelayBroker {
     // before this operation finished. It must not lose the rest of that batch.
     const lostDelivery = seq === 0 && done && data === LOST_DELIVERY;
     if (op.closed && lostDelivery) return;
+    // The PC no longer has an operation that had already sent frames (it restarted): nothing can
+    // continue it, so it fails now instead of at its lease or deadline.
+    if (lostDelivery && op.claimed && op.seq >= 0) { this.fail(op, "Desktop disconnected. Check results before retrying."); return; }
+    if (op.resumable && op.claimed && !op.closed && Number.isSafeInteger(seq)) {
+      if (op.detachedAt !== undefined) throw new DesktopRelayError("desktop_resume_pending", RESUME_PENDING, 503);
+      // A frame the worker already has, sent again after a lost acknowledgement and a resume.
+      if (seq <= op.seq) return;
+      if (seq > op.seq + 1) throw new DesktopResumeConflict(op.seq + 1);
+    }
     if (op.closed || !op.claimed || !Number.isSafeInteger(seq) || seq !== op.seq + 1 || data.length > 350_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) {
       this.logFailure(op, op.closed ? "result_after_close" : !op.claimed ? "result_before_dispatch" : "invalid_result_sequence_or_frame");
       throw new Error("Invalid Desktop result");
     }
     if (lostDelivery) this.logFailure(op, "delivery_lost");
-    const bytes = Buffer.from(data, "base64");
+    // A resumable run numbers its frames for the worker, which resumes from the last one it read.
+    const bytes = op.resumable ? Buffer.from(JSON.stringify({ seq, data }) + "\n") : Buffer.from(data, "base64");
     if ((op.controller.desiredSize ?? 0) < bytes.length) { this.fail(op, "Desktop result exceeded its buffer"); throw new Error("Slow consumer"); }
     op.controller.enqueue(bytes);
-    op.seq = seq; op.digest = digest;
+    op.seq = seq; op.digest = digest; op.awaitingPcSince = undefined;
     // An accepted, owner-checked result proves the PC is alive as much as a poll does.
-    op.binding.seen = this.now();
+    op.binding.seen = this.now(); op.binding.held = false;
     if (done) {
       op.closed = true; op.dispose(); op.controller.close();
       // A held poll only needs waking for work it delivers; channel work never re-arms it.
       if (!op.channel) this.wake(op.binding, op.binding.deviceId);
       // Keep only the final acknowledgement briefly; no command or output retention.
       op.request = { method: "isRunning", botId: op.binding.botId };
-      const timer = setTimeout(() => this.operations.delete(id), 30_000); timer.unref();
+      const timer = setTimeout(() => { this.operations.delete(id); this.ended.set(id, this.now() + ENDED_MS); }, 30_000); timer.unref();
+      // The PC forgets a run once its last frame is acknowledged; acknowledge it only when the
+      // worker has it, so a restart in between cannot lose the end of the run.
+      if (op.resumable && op.read) return new Promise<void>(resolve => {
+        const wait = setTimeout(resolve, RESUME_DONE_ACK_MS); wait.unref();
+        void op.read!.then(() => { clearTimeout(wait); resolve(); });
+      });
     }
   }
   private fail(op: Operation, message: string) {
@@ -522,6 +765,8 @@ export class DesktopRelayBroker {
     // All messages passed by the broker are static and contain no request data.
     this.logFailure(op, message);
     op.closed = true; op.dispose(); this.operations.delete(op.id);
+    this.ended.set(op.id, this.now() + ENDED_MS);
+    if (this.ended.size > ENDED_LIMIT) this.ended.delete(this.ended.keys().next().value!);
     // A start the PC never received may be dispatched again once it reconnects.
     if (!op.claimed && op.request.method === "agentRun" && op.runId) {
       const runKey = key(op.binding, `${op.binding.botId}:${op.runId}`);
@@ -540,11 +785,11 @@ export class DesktopRelayBroker {
    * drain is not reported complete while a finished result is still on its way. It pulls only
    * on demand, leaving the operation's own buffer and slow-consumer check unchanged.
    */
-  private countedStream(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  private countedStream(body: ReadableStream<Uint8Array>, finished?: () => void): ReadableStream<Uint8Array> {
     const reader = body.getReader();
     let open = true;
     this.openStreams++;
-    const settle = () => { if (open) { open = false; this.openStreams--; } };
+    const settle = () => { if (open) { open = false; this.openStreams--; finished?.(); } };
     return new ReadableStream<Uint8Array>({
       pull: async controller => {
         try {
@@ -569,7 +814,18 @@ export class DesktopRelayBroker {
     this.waiting.clear();
     clearInterval(this.sweep);
     for (const channel of [...this.channels.values()]) channel.close();
-    for (const op of this.operations.values()) this.fail(op, "Desktop relay restarted. Check results before retrying.");
+    this.stopped = true;
+    for (const op of this.operations.values()) {
+      // A resumable run the PC is running goes on through the next relay: its worker reattaches
+      // there and the PC resends what this one had not passed on. Everything else fails.
+      if (op.resumable && op.claimed && !op.closed) {
+        op.closed = true; op.dispose();
+        if (op.detachedAt === undefined) try { op.controller.enqueue(Buffer.from(JSON.stringify({ detached: 1 }) + "\n")); op.controller.close(); } catch { /* the worker already went away */ }
+        getLogger().info("desktop.relay.agent_run_handed_over", { "desktop.operation.id": op.id, "run.id": op.runId, "desktop.last_sequence": op.seq });
+        continue;
+      }
+      this.fail(op, "Desktop relay restarted. Check results before retrying.");
+    }
     this.operations.clear(); this.bindings.clear(); this.runs.clear(); this.accounts.clear();
   }
 }
@@ -577,6 +833,14 @@ export class DesktopRelayBroker {
 export function desktopRelayTransport(url: string, secret: string) {
   return async (request: HostComputerRequest, context: AdapterContext) => {
     const body = JSON.stringify({ request, scope: { userId: context.userId, spaceId: context.spaceId }, nonce: randomUUID() });
+    const timestamp = String(Date.now());
+    return fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-desktop-time": timestamp, "x-desktop-signature": signDesktopRelay(secret, timestamp, body) }, body, signal: context.signal, redirect: "error" });
+  };
+}
+/** Reattaches the worker to a resumable agent run (specs/desktop-relay-resume/spec.md). */
+export function desktopRelayResume(url: string, secret: string) {
+  return async (resume: DesktopAgentResume, context: AdapterContext) => {
+    const body = JSON.stringify({ resume, scope: { userId: context.userId, spaceId: context.spaceId }, nonce: randomUUID() });
     const timestamp = String(Date.now());
     return fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-desktop-time": timestamp, "x-desktop-signature": signDesktopRelay(secret, timestamp, body) }, body, signal: context.signal, redirect: "error" });
   };

@@ -91,4 +91,31 @@ describe("mobile app config", () => {
 
     expect(appConfig(context(config))).toBe(config);
   });
+
+  it("adds the Live Activity and watch targets only behind their flag", () => {
+    vi.stubEnv("GOOGLE_SERVICES_JSON", undefined);
+    const plain = appConfig(context(config));
+    expect(plain.plugins ?? []).not.toContain("./plugins/with-apple-companions");
+    expect(plain.extra).not.toHaveProperty("appleCompanions");
+
+    vi.stubEnv("MYCELLIOS_APPLE_COMPANIONS", "1");
+    const flagged = appConfig(context({ ...config, extra: { ...config.extra, eas: { projectId: "p1" } } }));
+    expect(flagged.plugins).toContain("./plugins/with-apple-companions");
+    expect(flagged.extra).toMatchObject({
+      appleCompanions: true,
+      eas: {
+        projectId: "p1",
+        build: {
+          experimental: {
+            ios: {
+              appExtensions: [
+                { targetName: "MycelliosTurnActivity", bundleIdentifier: "com.example.app.TurnActivity" },
+                { targetName: "MycelliosWatch", bundleIdentifier: "com.example.app.watchkitapp" },
+              ],
+            },
+          },
+        },
+      },
+    });
+  });
 });

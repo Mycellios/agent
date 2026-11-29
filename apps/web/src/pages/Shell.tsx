@@ -165,9 +165,11 @@ import { appPath } from "../lib/app-path";
 import type { ArtifactTarget } from "../lib/artifact-open";
 import { localProjectLink, ReviewWorkspaceProvider, useReviewWorkspace } from "../lib/review-workspace";
 import { connectThisComputer, defaultComputerMode, desktopBridge, desktopDragClass, desktopHidesTitleBar, whatsappBridge } from "../lib/desktop";
+import { privateMicosBridge } from "../lib/private-micos";
 import { notificationTarget } from "../pwa/notification-target";
 import { ReviewWorkspacePanel } from "../components/ReviewWorkspacePanel";
 import { SidebarProjects } from "../components/SidebarProjects";
+import { PrivateMicosRoster } from "../components/PrivateMicosRoster";
 import { useProjects } from "../lib/use-projects";
 import { projectHistoryPreferenceKey } from "../lib/project-history-preload";
 import { authClient } from "../lib/auth";
@@ -258,6 +260,7 @@ import {
 import { clearSpaceSelection, createSpaceRpc, type RpcClient, rpcForSpace, selectedSpaceId, selectSpace } from "../lib/rpc";
 import { SpaceRpcProvider, useSpaceRpc } from "../lib/space-rpc";
 import { ResponseStyleContext, useSavedResponseStyle } from "../lib/response-style";
+import { ConversationOpenerContext } from "../lib/conversation-opener";
 import type { TaskThreadScope } from "../lib/task-thread-scope";
 import { MicoTaskTabs } from "../components/MicoTaskTabs";
 import { ConversationFailureCard, MicoStartedBanner, NewConversationIntro } from "../components/NewConversationIntro";
@@ -408,6 +411,7 @@ const PeerMessagesOverlay = lazyOverlay(() =>
 );
 
 const AppsOverlay = lazyOverlay(() => import("./AppsOverlay").then(module => module.AppsOverlay));
+const PrivateMicosOverlay = lazyOverlay(() => import("./PrivateMicosOverlay").then(module => module.PrivateMicosOverlay));
 const McpServersOverlay = lazyOverlay(() =>
   import("./McpServersOverlay").then((module) => module.McpServersOverlay),
 );
@@ -748,6 +752,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const setOverlay = useCallback((next: ShellOverlay) => {
     navigate({ search: searchString(withShellOverlay(searchParams, next)) }, { replace: true });
   }, [navigate, searchParams]);
+  // The Private Mico to open first after a move; private ids stay out of the URL.
+  const [privateMicoFocus, setPrivateMicoFocus] = useState<string>();
   const messagingStatus = useQuery({
     ...spaceLevelQueries.messaging.status.queryOptions(),
     ...SHELL_METADATA_FRESHNESS,
@@ -4675,6 +4681,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }
   const selectConversationRef = useRef(openConversationInChat);
   selectConversationRef.current = openConversationInChat;
+  const activeChatRef = useRef<{ botId?: string; group: boolean }>({ group: false });
+  activeChatRef.current = { botId: active?.id, group: inGroup };
+  /** Links in the transcript open this Mico's conversations as its tabs do, without a reload. */
+  const openConversationLink = useCallback((botId: string, threadId: string) => {
+    const chat = activeChatRef.current;
+    if (chat.group || chat.botId !== botId) return false;
+    selectConversationRef.current(threadId);
+    return true;
+  }, []);
   /** Copies the turn that ends with this Mico message into a new conversation and opens it next to this tab. */
   const branching = useRef(false);
   const [messageDelete, setMessageDelete] = useState<{ scope: string; taskId?: string; id: string } | null>(null);
@@ -4898,8 +4913,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     <>
     {guestMode ? <GuestSidebarCard /> : null}
     <ChromeExtensionCard mico={chromeCardMico ? { id: chromeCardMico.id, color: chromeCardMico.color } : undefined} />
-    <div className="mx-3 mt-1 flex shrink-0 flex-col gap-1 border-t border-border py-2">
-      <div className="w-full px-2"><MycelliosCredits key={userId} ownerId={userId ?? ""} onConnect={() => openSettings("models")} /></div>
+    <div className="rk-wallet-card mx-3 mb-2 mt-1 flex shrink-0 flex-col">
+      <div className="w-full"><MycelliosCredits key={userId} ownerId={userId ?? ""} onConnect={() => openSettings("models")} /></div>
       <SidebarContribution />
     </div>
     </>
@@ -4945,6 +4960,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     onUsage={showUsage} onSettings={() => openSettings("general")}
     onModels={isMobileSidebar ? undefined : () => openSettings("models")}
     onWhatsNew={() => setReleaseNotesOpen(true)}
+    onPrivate={privateMicosBridge() ? () => setOverlay({ kind: "private" }) : undefined}
     onBoard={bootstrapMe?.ticketBoardEnabled ? () => navigate("/app/board") : undefined}
   />;
   const shell = (
@@ -5172,6 +5188,14 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 onWarmChat={readingFirstHistory ? undefined : warmRosterChat}
                 onPreloadChats={readingFirstHistory || isMobileSidebar ? undefined : preloadRosterChats}
               />
+              {!activityMode ? (
+                <PrivateMicosRoster mini={miniSidebar} onOpen={(privateId) => {
+                  // The id stays in memory: the overlay key is the only thing in the URL.
+                  setMobileSidebarOpen(false);
+                  setPrivateMicoFocus(privateId);
+                  setOverlay({ kind: "private" });
+                }} />
+              ) : null}
             </>
           )}
           <div className={miniSidebar ? "hidden" : "contents"}>
@@ -5326,7 +5350,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               </div>
             ) : <TranscriptLoading />
           ) : (
-            <ResponseStyleContext.Provider value={responseStyle}><MessagePinsContext.Provider value={messagePins.actions}><SendToGroupContext.Provider value={sendToGroup}><MemoryRecallGate enabled={!inGroup && Boolean(active)} botName={active?.name} onOpenNote={openMemoryNote}><Transcript
+            <ConversationOpenerContext.Provider value={openConversationLink}><ResponseStyleContext.Provider value={responseStyle}><MessagePinsContext.Provider value={messagePins.actions}><SendToGroupContext.Provider value={sendToGroup}><MemoryRecallGate enabled={!inGroup && Boolean(active)} botName={active?.name} onOpenNote={openMemoryNote}><Transcript
               headerTabs={false}
               banner={guestMode ? <GuestTranscriptNotice /> : conversationBanner}
               footer={!guestMode ? transcriptFooter : !activeSnapshot?.messages.length ? <GuestStarters /> : (
@@ -5396,7 +5420,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               onOpenComputer={onOpenComputer}
               onOpenImport={openTranscriptImport}
               onOpenImportSetup={openTranscriptImportSetup}
-            /></MemoryRecallGate></SendToGroupContext.Provider></MessagePinsContext.Provider></ResponseStyleContext.Provider>
+            /></MemoryRecallGate></SendToGroupContext.Provider></MessagePinsContext.Provider></ResponseStyleContext.Provider></ConversationOpenerContext.Provider>
           )}
           <AlertDialog open={Boolean(deletingMessage)} onOpenChange={open => { if (!open) setMessageDelete(null); }}>
             <AlertDialogContent>
@@ -5735,6 +5759,13 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 onOpenFiles={() => showLibrary(active.id)}
                 onOpenRoutines={showRoutines}
                 onOpenUsage={() => openUsage(active.id)}
+                onMovedToPrivate={(privateId) => {
+                  // The cloud copy is gone (or the person deletes it); open the private one.
+                  setPanel(null);
+                  setPrivateMicoFocus(privateId);
+                  void refreshBots(true).catch(() => undefined);
+                  navigate({ pathname: "/app", search: searchString(withShellOverlay(new URLSearchParams(), { kind: "private" })) });
+                }}
                 onUseThisComputer={
                   desktopBridge()?.computer?.connect
                     ? async () => {
@@ -6016,6 +6047,18 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         {deleteRoutineDialogProps ? <DeleteItemDialog {...deleteRoutineDialogProps} /> : null}
 
         {appsEnabled && overlay?.kind === "apps" ? <AppsOverlay key={`${userId}:${currentSpaceId}`} scope={`${userId}:${currentSpaceId}`} onClose={() => setOverlay(null)} /> : null}
+        {overlay?.kind === "private" ? (
+          <PrivateMicosOverlay
+            key={userId}
+            initialMicoId={privateMicoFocus}
+            onClose={() => { setPrivateMicoFocus(undefined); setOverlay(null); }}
+            onMovedToCloud={(bot) => {
+              setPrivateMicoFocus(undefined);
+              void refreshBots(true).catch(() => undefined);
+              navigate(`/app/${encodeURIComponent(bot.id)}`);
+            }}
+          />
+        ) : null}
         {overlay?.kind === "mcp" ? (
           <McpServersOverlay editServerId={overlay.serverId} onClose={() => setOverlay(null)} />
         ) : null}

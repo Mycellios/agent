@@ -6,8 +6,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./host-computer-server": "./src/host-computer-server.ts",
+    "./command-sandbox": "./src/command-sandbox.ts",
+    "./password-manager-host": "./src/password-manager-host.ts",
     "./desktop-agent-engine": "./src/desktop-agent-engine.ts",
-    "./native-agent-process": "./src/native-agent-process.ts"
+    "./native-agent-process": "./src/native-agent-process.ts",
+    "./private-mico-tools": "./src/private-mico-tools.ts"
   },
   "scripts": {
     "check": "tsc --noEmit -p tsconfig.json",

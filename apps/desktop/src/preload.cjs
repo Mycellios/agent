@@ -65,6 +65,42 @@ const desktopBridge = {
     unload: () => ipcRenderer.invoke("desktop.localModels.unload"),
     warm: modelId => ipcRenderer.invoke("desktop.localModels.warm", modelId),
   },
+  // Private Micos (specs/private-mico/spec.md): main answers only the owned main frame.
+  privateMicos: {
+    status: () => ipcRenderer.invoke("desktop.privateMicos.status"),
+    list: () => ipcRenderer.invoke("desktop.privateMicos.list"),
+    create: input => ipcRenderer.invoke("desktop.privateMicos.create", input),
+    update: input => ipcRenderer.invoke("desktop.privateMicos.update", input),
+    remove: id => ipcRenderer.invoke("desktop.privateMicos.remove", id),
+    conversations: micoId => ipcRenderer.invoke("desktop.privateMicos.conversations", micoId),
+    createConversation: micoId => ipcRenderer.invoke("desktop.privateMicos.createConversation", micoId),
+    messages: input => ipcRenderer.invoke("desktop.privateMicos.messages", input),
+    send: input => ipcRenderer.invoke("desktop.privateMicos.send", input),
+    attach: conversationId => ipcRenderer.invoke("desktop.privateMicos.attach", conversationId),
+    stop: conversationId => ipcRenderer.invoke("desktop.privateMicos.stop", conversationId),
+    notes: micoId => ipcRenderer.invoke("desktop.privateMicos.notes", micoId),
+    saveNote: input => ipcRenderer.invoke("desktop.privateMicos.saveNote", input),
+    removeNote: input => ipcRenderer.invoke("desktop.privateMicos.removeNote", input),
+    engines: () => ipcRenderer.invoke("desktop.privateMicos.engines"),
+    setKey: input => ipcRenderer.invoke("desktop.privateMicos.setKey", input),
+    removeKey: provider => ipcRenderer.invoke("desktop.privateMicos.removeKey", provider),
+    setCredits: input => ipcRenderer.invoke("desktop.privateMicos.setCredits", input),
+    creditModels: micoId => ipcRenderer.invoke("desktop.privateMicos.creditModels", micoId),
+    mcpServers: () => ipcRenderer.invoke("desktop.privateMicos.mcpServers"),
+    addMcpServer: input => ipcRenderer.invoke("desktop.privateMicos.addMcpServer", input),
+    removeMcpServer: id => ipcRenderer.invoke("desktop.privateMicos.removeMcpServer", id),
+    exportFile: input => ipcRenderer.invoke("desktop.privateMicos.exportFile", input),
+    importFile: input => ipcRenderer.invoke("desktop.privateMicos.importFile", input),
+    importFromCloud: input => ipcRenderer.invoke("desktop.privateMicos.importFromCloud", input),
+    prepareCloudMove: id => ipcRenderer.invoke("desktop.privateMicos.prepareCloudMove", id),
+    finishCloudMove: id => ipcRenderer.invoke("desktop.privateMicos.finishCloudMove", id),
+    signedOut: () => ipcRenderer.invoke("desktop.privateMicos.signedOut"),
+    onEvent: listener => {
+      const handler = (_event, value) => listener(value);
+      ipcRenderer.on("desktop.privateMicos.event", handler);
+      return () => ipcRenderer.off("desktop.privateMicos.event", handler);
+    },
+  },
 
   nativeWindowFrame: process.platform !== "darwin",
   projectRunner: {
@@ -88,6 +124,7 @@ const desktopBridge = {
     identify: () => ipcRenderer.invoke("desktop.runtime.identify"),
     upgrade: () => ipcRenderer.invoke("desktop.runtime.upgrade"),
     enroll: (bundle) => ipcRenderer.invoke("desktop.runtime.enroll", bundle),
+    repair: (bundle) => ipcRenderer.invoke("desktop.runtime.repair", bundle),
   },
   badge: {
     set: (count) => ipcRenderer.invoke("desktop.badge.set", count),
@@ -120,6 +157,11 @@ const desktopBridge = {
     removeGroupFolder: (groupId, folderId) => ipcRenderer.invoke("desktop.computer.removeGroupFolder", groupId, folderId),
     appControl: () => ipcRenderer.invoke("desktop.computer.appControl"),
     setAppControl: (value) => ipcRenderer.invoke("desktop.computer.setAppControl", value),
+    commandSandbox: () => ipcRenderer.invoke("desktop.computer.commandSandbox"),
+    setCommandSandbox: (value) => ipcRenderer.invoke("desktop.computer.setCommandSandbox", value),
+    passwordManager: () => ipcRenderer.invoke("desktop.computer.passwordManager"),
+    setPasswordManager: (value) => ipcRenderer.invoke("desktop.computer.setPasswordManager", value),
+    passwordManagerAction: (manager) => ipcRenderer.invoke("desktop.computer.passwordManagerAction", manager),
     onConfigure: (listener) => {
       const handler = () => listener();
       ipcRenderer.on("desktop.computer.configure", handler);

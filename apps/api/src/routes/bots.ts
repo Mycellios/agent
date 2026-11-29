@@ -26,7 +26,7 @@ import {
   validateBotModelChange,
 } from "@mycellios/adapters";
 import type { Actor, Bot, BotSecretMetadata, CreateBotInput } from "@mycellios/contracts";
-import { BotSecretAuth } from "@mycellios/contracts";
+import { BotSecretAuth, isAcpAgentEngine } from "@mycellios/contracts";
 import { ACTIVE_RUN_STATUSES, agentEngineForProviderSelection, displayName, SidebarFolderError } from "@mycellios/core";
 import { Prisma } from "@mycellios/db";
 import {
@@ -439,8 +439,14 @@ export function botsRoutes(ctx: RouterContext) {
           if (!section) throw new IsolationError();
         }
         const configEngine = input.agentEngine ?? existing.agentEngine;
-        if (input.nativeConfig && configEngine !== "codex" && configEngine !== "claude" && configEngine !== "opencode") {
-          throw new ORPCError("BAD_REQUEST", { message: "Model preferences require Codex, Claude Code or OpenCode." });
+        const acpEngine = isAcpAgentEngine(configEngine);
+        if (input.nativeConfig && configEngine !== "codex" && configEngine !== "claude" && configEngine !== "opencode" && !acpEngine) {
+          throw new ORPCError("BAD_REQUEST", { message: "Model preferences require Codex, Claude Code, OpenCode or an ACP CLI." });
+        }
+        // An ACP CLI (Gemini CLI, Cursor, Kimi Code) takes only a model its session listed; it checks the id itself.
+        if (input.nativeConfig && acpEngine && (input.nativeConfig.thinkingLevel || input.nativeConfig.fastMode ||
+          input.nativeConfig.userSettings || (input.nativeConfig.modelId && /\s/.test(input.nativeConfig.modelId)))) {
+          throw new ORPCError("BAD_REQUEST", { message: "This CLI takes only a model from its own list." });
         }
         // OpenCode takes only a model, named as its catalog lists it (provider/model).
         if (input.nativeConfig && configEngine === "opencode" && (input.nativeConfig.thinkingLevel ||
@@ -468,7 +474,7 @@ export function botsRoutes(ctx: RouterContext) {
             const available = await codingEnginesForComputer(deps, context.actor, existing, context.signal);
             if (!available.engines.includes(input.agentEngine))
               throw new ORPCError("BAD_REQUEST", { message: "This coding engine is unavailable on the selected computer." });
-            if (available.signedOut.includes(input.agentEngine))
+            if ((available.signedOut as string[]).includes(input.agentEngine))
               throw new ORPCError("BAD_REQUEST", { message: "Sign in to this coding engine on the selected computer first." });
           }
         }

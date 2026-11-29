@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { RoutineRunBlock } from "../lib/routine-run-groups";
+import { ConversationOpenerContext } from "../lib/conversation-opener";
 import { RoutineRunMarker } from "./RoutineRunMarker";
 
 vi.mock("@lingui/react/macro", () => ({
@@ -46,6 +47,24 @@ const run = (id: string, outcome: RoutineRunOutcome, createdAt = "2026-11-22T08:
   id,
   createdAt,
   block: block(`run-${id}`, outcome),
+});
+
+it("opens the routine conversation in place through the chat instead of navigating", () => {
+  const opener = vi.fn(() => true);
+  act(() =>
+    root.render(
+      <MemoryRouter>
+        <ConversationOpenerContext.Provider value={opener}>
+          <RoutineRunMarker runs={[run("a", "quiet")]} locale="en" />
+        </ConversationOpenerContext.Provider>
+      </MemoryRouter>,
+    ),
+  );
+  const link = container.querySelector<HTMLAnchorElement>('[data-testid="routine-run-open"]')!;
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+  act(() => { link.dispatchEvent(click); });
+  expect(opener).toHaveBeenCalledWith("mico-1", "routine-thread-1");
+  expect(click.defaultPrevented).toBe(true);
 });
 
 function render(runs: ReturnType<typeof run>[]) {

@@ -16,6 +16,7 @@ import type {
   AgentToolExecutionResult,
   AgentToolResultContent,
   ConnectorTool,
+  NativeCodingEngine,
   NativeEngineModels,
 } from "@mycellios/adapter-kit";
 import { WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
@@ -23,11 +24,12 @@ import { nativeAgentProtocolError } from "./native-agent-errors.js";
 import { BACKGROUND_WAIT_PROGRESS, deliverFinishedShells } from "./shell-command-stream.js";
 import { steeringToolContent, watchSteeringDuringTool } from "./steering-delivery.js";
 import { isToolPauseResult } from "./approval-effect.js";
+import { claudeCodeSandboxArgs, commandSandboxFeatureEnabled } from "./command-sandbox.js";
 import type { NativeCommand, WireMessage } from "./native-agent-process.js";
 import { nativeCommandAvailable, NativeAgentProcess, NativeEventQueue } from "./native-agent-process.js";
 import { nativeSignInState } from "./native-signin.js";
 import { nativeModelCatalog } from "./native-model-catalog.js";
-import { type NativeProcessSlots, nativeProcessWaitText } from "./native-process-slots.js";
+import { type NativeProcessSlots, nativeProcessMemoryWaitText, nativeProcessWaitText } from "./native-process-slots.js";
 import { resolveNativeEngine } from "./native-engine-resolve.js";
 import type { NativeEngineStoreOptions } from "./native-engine-store.js";
 import { nativeEngineRelease, nativeEngineStoreRoot } from "./native-engine-store.js";
@@ -39,9 +41,12 @@ import {
 } from "./turn-checkpoint.js";
 
 import { claudeTurnArgs, nativeCodexModels, codexTurnSettings } from "./native-codex-settings.js";
+import { ACP_AGENT_ENGINES, type AcpAgentEngine, isAcpAgentEngine, type NativeSignInMethod } from "@mycellios/contracts";
+import { ACP_AGENT_FLAVORS, acpAgentFlavor, acpAgentRunError } from "./native-acp-agents.js";
+import { type AcpAgentState, acpAgentState, acpSessionModels } from "./native-acp-probe.js";
 
-type Engine = "codex" | "claude" | "acp" | "opencode";
-const NATIVE_ENGINES: readonly Engine[] = ["codex", "claude", "acp", "opencode"];
+type Engine = "codex" | "claude" | "acp" | "opencode" | AcpAgentEngine;
+const NATIVE_ENGINES: readonly Engine[] = ["codex", "claude", "acp", "opencode", ...ACP_AGENT_ENGINES];
 type NativeConfig = Partial<Record<Engine, NativeCommand>>;
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -148,7 +153,7 @@ export function codexPermissionProfile(cwd: string, platformName = platform()) {
 
 function configuredCommands(parsed: Record<string, unknown>): NativeConfig {
   const commands: NativeConfig = {};
-  for (const engine of ["codex", "claude", "acp", "opencode"] as const) {
+  for (const engine of NATIVE_ENGINES) {
     const entry = object(parsed[engine]);
     if (!isAbsolute(text(entry.command))) continue;
     if (
@@ -172,6 +177,22 @@ export async function nativeEngineCommand(engine: "codex" | "claude" | "opencode
   const configured = configuredCommands(await readNativeConfig(dataDir))[engine];
   return (await resolveNativeEngine(engine, { ...options, configured, storeRoot: options.storeRoot ?? hostStoreRoot(dataDir) }))
     ?.command ?? null;
+}
+
+/**
+ * An ACP agent's command: the operator's absolute command in native-agents.json (used as written,
+ * with its ACP argument), else the newer of the CLI the person installed (PATH, the login shell's
+ * PATH and a global npm install on Windows) and the copy this host's store installed from the ACP
+ * Registry, the person's own CLI winning ties (specs/native-engines/spec.md phase 5).
+ */
+export async function acpAgentCommand(engine: AcpAgentEngine, configured?: NativeCommand,
+  options: NativeEngineStoreOptions & { storeRoot?: string; waitMs?: number } = {}) {
+  return (await acpAgentEngine(engine, configured, options))?.command ?? null;
+}
+
+async function acpAgentEngine(engine: AcpAgentEngine, configured: NativeCommand | undefined,
+  options: NativeEngineStoreOptions & { storeRoot?: string; waitMs?: number }) {
+  return resolveNativeEngine(engine, { ...options, configured });
 }
 
 /** Server hosts install OpenCode only with the operator's grant (PCs use engines.install). */
@@ -208,8 +229,19 @@ export async function discoverNativeCodexQuota(dataDir?: string) {
   } finally { await child.stop(); }
 }
 
+export type NativeDiscoveryOptions = NativeEngineStoreOptions & {
+  storeRoot?: string;
+  /**
+   * Ask each installed ACP CLI what it advertises (sign-in methods, sign-in state and models) with a
+   * bounded start that runs no prompt. Desktop does; a server host keeps finding them only.
+   */
+  probeAcp?: boolean;
+  /** Tests only: replaces the cached ACP read. */
+  acpState?: (engine: AcpAgentEngine, command: NativeCommand) => Promise<AcpAgentState>;
+};
+
 /** The engines on this host. A Desktop passes its per-user store; a server uses its data folder's. */
-export async function discoverNativeEngines(dataDir?: string, options: NativeEngineStoreOptions & { storeRoot?: string } = {}) {
+export async function discoverNativeEngines(dataDir?: string, options: NativeDiscoveryOptions = {}) {
   const host = await readNativeConfig(dataDir);
   const configured = configuredCommands(host);
   const storeRoot = options.storeRoot ?? hostStoreRoot(dataDir);
@@ -237,6 +269,25 @@ export async function discoverNativeEngines(dataDir?: string, options: NativeEng
   const managedOpenCode = openCode?.source === "managed";
   // The version of a copy that runs from the store; updates are offered only for those.
   const managed = (engine: typeof codexEngine) => engine?.source === "managed" && engine.version ? { managedVersion: engine.version } : {};
+  // ACP agents come from the operator's command, the person's own install or the store (registry
+  // installs). Desktop also asks each one, without a prompt, how it signs in and which models it has.
+  const acpAgents = await Promise.all(ACP_AGENT_ENGINES.map(async engine => {
+    const resolved = await acpAgentEngine(engine, configured[engine], { ...options, storeRoot, waitMs: DISCOVERY_WAIT_MS })
+      .catch(() => null);
+    const available = nativeCommandAvailable(resolved?.command);
+    const state: AcpAgentState = available && resolved?.ready && options.probeAcp
+      ? await (options.acpState ?? ((id, command) => acpAgentState(id, command)))(engine, resolved.command).catch(() => ({}))
+      : {};
+    return {
+      id: engine,
+      name: ACP_AGENT_FLAVORS[engine].name,
+      available,
+      ...(state.signedIn === undefined ? {} : { signedIn: state.signedIn }),
+      ...(state.signedIn !== false && state.models?.length ? { models: state.models } : {}),
+      ...(state.methods?.length ? { signInMethods: state.methods } : {}),
+      ...managed(resolved),
+    };
+  }));
   return [
     { id: "pi" as const, name: "Pi", available: true },
     {
@@ -265,21 +316,42 @@ export async function discoverNativeEngines(dataDir?: string, options: NativeEng
       canInstall: !managedOpenCode && !configured.opencode &&
         host.allowOpenCodeInstall === true && Boolean(storeRoot && nativeEngineRelease("opencode", options)),
     },
+    ...acpAgents,
   ];
 }
+
+/** The installed coding CLIs a computer reports (engines.forBot): never Pi or the operator's own `acp`. */
+export function installedCodingEngines(engines: Awaited<ReturnType<typeof discoverNativeEngines>>): NativeCodingEngine[] {
+  return engines.flatMap(({ id, available }) => available && isNativeCodingEngine(id) ? [id] : []);
+}
+
+export function isNativeCodingEngine(id: unknown): id is NativeCodingEngine {
+  return id === "codex" || id === "claude" || id === "opencode" || isAcpAgentEngine(id);
+}
+
+/** The engines whose CLI can say whether someone is signed in: Codex, Claude Code and ACP CLIs (Desktop). */
+const reportsSignIn = (id: string): id is "codex" | "claude" | AcpAgentEngine =>
+  id === "codex" || id === "claude" || isAcpAgentEngine(id);
 
 /** The installed engines whose CLI reported that nobody is signed in. */
 export function signedOutEngines(engines: Awaited<ReturnType<typeof discoverNativeEngines>>) {
   return engines.flatMap(engine =>
-    engine.available && "signedIn" in engine && engine.signedIn === false &&
-    (engine.id === "codex" || engine.id === "claude") ? [engine.id] : []);
+    engine.available && "signedIn" in engine && engine.signedIn === false && reportsSignIn(engine.id) ? [engine.id] : []);
 }
 
 /** The installed engines whose CLI confirmed someone is signed in; an unknown answer is left out. */
 export function signedInEngines(engines: Awaited<ReturnType<typeof discoverNativeEngines>>) {
   return engines.flatMap(engine =>
-    engine.available && "signedIn" in engine && engine.signedIn === true &&
-    (engine.id === "codex" || engine.id === "claude") ? [engine.id] : []);
+    engine.available && "signedIn" in engine && engine.signedIn === true && reportsSignIn(engine.id) ? [engine.id] : []);
+}
+
+/** The sign-in methods each installed ACP CLI advertised (Desktop asks them; servers do not). */
+export function nativeSignInMethods(engines: Awaited<ReturnType<typeof discoverNativeEngines>>) {
+  const methods: Partial<Record<AcpAgentEngine, NativeSignInMethod[]>> = {};
+  for (const engine of engines)
+    if (engine.available && isAcpAgentEngine(engine.id) && "signInMethods" in engine && engine.signInMethods?.length)
+      methods[engine.id] = engine.signInMethods;
+  return methods;
 }
 
 /**
@@ -295,7 +367,8 @@ export function defaultLocalEngine(signedIn: readonly string[] | undefined) {
 export function nativeEngineModels(engines: Awaited<ReturnType<typeof discoverNativeEngines>>): NativeEngineModels {
   const models: NativeEngineModels = {};
   for (const engine of engines)
-    if (engine.available && (engine.id === "codex" || engine.id === "claude" || engine.id === "opencode") && "models" in engine && engine.models)
+    if (engine.available && (engine.id === "codex" || engine.id === "claude" || engine.id === "opencode" ||
+      isAcpAgentEngine(engine.id)) && "models" in engine && engine.models)
       models[engine.id] = engine.models;
   return models;
 }
@@ -448,7 +521,13 @@ export function sessionInstructions(instructions: string): string {
   return stable;
 }
 
-const CODEX_IDLE_MS = 5 * 60_000;
+/**
+ * How long one idle Codex or Claude Code process waits for the next turn of its exact scope.
+ * 30 minutes, as the reference app keeps its engines: a reply a few minutes later no longer
+ * pays a cold CLI start, MCP bridge and system prompt again (specs/local-first-turns).
+ */
+export const NATIVE_IDLE_REUSE_MS = 30 * 60_000;
+const CODEX_IDLE_MS = NATIVE_IDLE_REUSE_MS;
 const CODEX_RETAINED_TURNS = 32;
 type CodexProcess = {
   process: NativeAgentProcess;
@@ -575,7 +654,8 @@ export class NativeAgentRuntime implements AgentRuntime {
   ): AsyncIterable<AgentRuntimeEvent> {
     const engine = request.agentEngine;
     const updates = this.options.engineUpdates;
-    if (updates && (engine === "codex" || engine === "claude" || engine === "opencode") &&
+    // ACP CLIs installed from the ACP Registry are updated the same way (specs/native-engines/spec.md phase 5).
+    if (updates && (engine === "codex" || engine === "claude" || engine === "opencode" || isAcpAgentEngine(engine)) &&
       !{ ...configuredCommands(await readNativeConfig(this.options.dataDir)), ...this.options.commands }[engine]) {
       // An update never replaces a CLI during a turn: a new turn waits here, with its reason shown,
       // while its engine is being updated, and counts as running until it ends. An operator's own
@@ -621,14 +701,19 @@ export class NativeAgentRuntime implements AgentRuntime {
       ...configuredCommands(await readNativeConfig(this.options.dataDir)),
       ...this.options.commands,
     };
-    const command = config[engine] ?? (engine === "acp" ? null : (await resolveNativeEngine(engine, {
+    const acpAgent = acpAgentFlavor(engine);
+    const command = isAcpAgentEngine(engine) ? await acpAgentCommand(engine, config[engine], {
       storeRoot: this.options.storeRoot ?? hostStoreRoot(this.options.dataDir),
-    }))?.command ?? null);
+    })
+      : config[engine] ?? (engine === "acp" ? null : (await resolveNativeEngine(engine, {
+        storeRoot: this.options.storeRoot ?? hostStoreRoot(this.options.dataDir),
+      }))?.command ?? null);
     if (!command)
       throw new Error(
         engine === "opencode"
           ? "Install OpenCode on the computer running this server first."
-          : `Install and sign in to ${engine} on the computer running this server first.`,
+          : acpAgent ? `Install ${acpAgent.name} on the computer that runs this Mico and sign in to it there first.`
+            : `Install and sign in to ${engine} on the computer running this server first.`,
       );
     if (!nativeCommandAvailable(command))
       throw new Error("The configured native agent executable is unavailable. Correct its path or remove the override.");
@@ -666,9 +751,12 @@ export class NativeAgentRuntime implements AgentRuntime {
     const modelConfig = request.nativeConfig;
     // OpenCode's chosen model is fixed when its process starts, so another model is another session.
     const openCodeModel = engine === "opencode" ? openCodeModelProvider(modelConfig?.modelId) && modelConfig?.modelId : undefined;
+    // An ACP CLI's chosen model (one its session listed) is set on each new session it starts.
+    const acpModel = acpAgent && modelConfig?.modelId ? modelConfig.modelId : undefined;
     const binding = hash(engine === "codex" && (modelConfig?.modelId || modelConfig?.thinkingLevel || modelConfig?.fastMode)
       ? [...baseBinding, [modelConfig.modelId ?? null, modelConfig.thinkingLevel ?? null, Boolean(modelConfig.fastMode)]]
-      : openCodeModel ? [...baseBinding, ["opencode-model", openCodeModel]] : baseBinding);
+      : openCodeModel ? [...baseBinding, ["opencode-model", openCodeModel]]
+        : acpModel ? [...baseBinding, ["acp-model", acpModel]] : baseBinding);
     let sessionId: string | undefined;
     try {
       const prior = JSON.parse(await readFile(join(cwd, "session.json"), "utf8"));
@@ -881,9 +969,10 @@ export class NativeAgentRuntime implements AgentRuntime {
         const slots = this.options.processSlots;
         if (slots && !reusedCodex && !reusedClaude) {
           let waited = false;
-          releaseSlot = await slots.acquire(signal, () => {
+          releaseSlot = await slots.acquire(signal, (reason) => {
             waited = true;
-            queue.push({ type: "progress", text: nativeProcessWaitText(slots.limit), activity: true });
+            const text = reason === "memory" ? nativeProcessMemoryWaitText() : nativeProcessWaitText(slots.limit);
+            queue.push({ type: "progress", text, activity: true });
           });
           if (signal.aborted) return;
           // An empty activity line clears the waiting status once the turn starts.
@@ -1186,6 +1275,8 @@ export class NativeAgentRuntime implements AgentRuntime {
               config,
               "--permission-mode",
               "dontAsk",
+              // Behind the command sandbox flag: Claude Code's own sandbox and bypass lock too.
+              ...(commandSandboxFeatureEnabled() ? claudeCodeSandboxArgs() : []),
               "--allowedTools",
               "mcp__rakazo__*",
               "--system-prompt-file",
@@ -1272,11 +1363,16 @@ export class NativeAgentRuntime implements AgentRuntime {
               failure,
               openCodeHome ? openCodeEnvironment(openCodeHome, openCodeConfig) : undefined,
             );
-            const initialized = await process.request<{ agentCapabilities?: { loadSession?: boolean } }>("initialize", {
+            const initialized = await process.request<{
+              agentCapabilities?: { loadSession?: boolean; mcpCapabilities?: { http?: boolean } };
+            }>("initialize", {
               protocolVersion: 1,
               clientCapabilities: {},
               clientInfo: { name: "rakazo", version: "0.1.0" },
             });
+            // A named CLI that says it cannot reach HTTP MCP servers would run without the Mico's tools.
+            if (acpAgent && initialized.agentCapabilities?.mcpCapabilities?.http === false)
+              throw new Error(`This version of ${acpAgent.name} cannot use the Mico's tools. Update it on that computer.`);
             const sessionOptions = {
               cwd: projectCwd,
               mcpServers: [
@@ -1300,6 +1396,15 @@ export class NativeAgentRuntime implements AgentRuntime {
               startPrompt = historicalPrompt();
               const started = await process.request<{ sessionId: string }>("session/new", sessionOptions);
               sessionId = started.sessionId;
+              if (acpAgent && acpModel) {
+                // A CLI that lists models runs the chosen one or says it no longer has it, never
+                // another one silently; a CLI that lists none keeps its own model.
+                const offered = acpSessionModels(started);
+                if (offered.models.length && !offered.models.some(model => model.id === acpModel))
+                  throw new Error(`${acpAgent.name} no longer offers the model chosen for this Mico. Choose another one in the model menu.`);
+                if (offered.models.length && offered.current !== acpModel)
+                  await process.request("session/set_model", { sessionId, modelId: acpModel });
+              }
             }
             startedModelTurn = true;
             const promptSession = async (value: string, images = false) => {
@@ -1330,7 +1435,7 @@ export class NativeAgentRuntime implements AgentRuntime {
         }
       } catch (error) {
         if (!signal.aborted && !paused)
-          queue.fail(error instanceof Error ? error : new Error("Native agent failed"));
+          queue.fail(acpAgentRunError(engine, error));
       }
     })();
     // Setup continues while the consumer receives tool/progress events.

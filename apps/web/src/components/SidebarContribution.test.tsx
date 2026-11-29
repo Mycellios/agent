@@ -2,12 +2,14 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
-const f = vi.hoisted(() => ({ status: vi.fn(), control: vi.fn(), enrollment: vi.fn(), native: vi.fn(), enroll: vi.fn(), identify: vi.fn(), bridge: vi.fn(), capabilities: vi.fn() }));
-vi.mock("../lib/rpc", () => ({ rpc: { models: { contributionStatus: f.status, contributionControl: f.control, contributionEnrollment: f.enrollment } } }));
+const f = vi.hoisted(() => ({ status: vi.fn(), control: vi.fn(), power: vi.fn(), autoUpdate: vi.fn(), enrollment: vi.fn(), native: vi.fn(), enroll: vi.fn(), identify: vi.fn(), bridge: vi.fn(), capabilities: vi.fn() }));
+vi.mock("../lib/rpc", () => ({ rpc: { models: { contributionStatus: f.status, contributionControl: f.control, contributionPower: f.power, contributionAutoUpdate: f.autoUpdate, contributionEnrollment: f.enrollment } } }));
 vi.mock("../lib/auth-capabilities", () => ({ fetchAuthCapabilities: f.capabilities }));
 vi.mock("../lib/desktop", () => ({ desktopBridge: f.bridge }));
-vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (s: TemplateStringsArray) => s.join("") }) }));
-vi.mock("@mycellios/ui-web", () => ({ Button: (props: object) => <button {...props} />, buttonVariants: () => "" }));
+vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (s: TemplateStringsArray) => s.join(""), i18n: { locale: "en" } }) }));
+vi.mock("@mycellios/ui-web", () => ({ Button: (props: object) => <button {...props} />, buttonVariants: () => "",
+  Switch: ({ checked, onCheckedChange, size: _size, ...props }: { checked: boolean; onCheckedChange: (value: boolean) => void; size?: string }) =>
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)} {...props} /> }));
 vi.mock("./BrowserContributionControl", () => ({ BrowserContributionControl: () => <button data-testid="browser-contribution-control" title="Contribute">Contribute</button> }));
 import { SidebarContribution } from "./SidebarContribution";
 beforeEach(() => {
@@ -29,7 +31,7 @@ it("does not start compute on mount; starts the existing identity only after a c
     expect(f.control).not.toHaveBeenCalled(); expect(f.enrollment).not.toHaveBeenCalled();
     await act(async () => host.querySelector("button")!.click());
     expect(f.control).toHaveBeenCalledExactlyOnceWith({ nodeId: "same-node", action: "resume" });
-    expect(host.textContent).toContain("Activating…");
+    expect(host.textContent).toContain("Connecting…");
     expect(host.querySelector("button")!.disabled).toBe(true);
   });
 });
@@ -190,7 +192,7 @@ it("honors a click during a slow refresh and ignores its later stale result", as
     await act(async () => host.querySelector("button")!.click());
     expect(f.control).toHaveBeenCalledExactlyOnceWith({ nodeId: "same-node", action: "resume" });
     await act(async () => finish({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false }));
-    expect(host.textContent).toContain("Activating…");
+    expect(host.textContent).toContain("Connecting…");
   });
 });
 
@@ -215,7 +217,7 @@ it("can request resume before the first worker observation instead of requiring 
   await rendered(async host => {
     await act(async () => host.querySelector("button")!.click());
     expect(f.control).toHaveBeenCalledExactlyOnceWith({ nodeId: "same-node", action: "resume" });
-    expect(host.textContent).toContain("Activating…");
+    expect(host.textContent).toContain("Connecting…");
   });
 });
 
@@ -319,7 +321,144 @@ it("keeps the update offer and explains a failed runtime update", async () => {
     expect(host.textContent).toContain("Update this computer");
   });
 });
+it("shows the level asked for while a power change is on its way, then the node's report", async () => {
+  const checked = (host: HTMLElement) => host.querySelector('[role="radio"][aria-checked="true"]')?.getAttribute("aria-label")?.split(".")[0];
+  const base = { nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false };
+  f.status.mockResolvedValue({ ...base, power: "max", powerTarget: null, powerPending: false });
+  f.power.mockResolvedValue({ ...base, power: "max", powerTarget: "light", powerPending: true });
+  await rendered(async host => {
+    expect(checked(host)).toBe("High power");
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="radio"][aria-label^="Low power"]')!.click());
+    expect(f.power).toHaveBeenCalledExactlyOnceWith({ nodeId: "same-node", level: "light" });
+    // The node still reports its old limits until it restarts with the new ones.
+    expect(checked(host)).toBe("Low power");
+    expect(host.textContent).toContain("Applying…");
+    expect(host.querySelector<HTMLButtonElement>('[role="radio"]')!.disabled).toBe(true);
+  });
+});
+
+it("returns to the observed level and says so when the node refused the power change", async () => {
+  const checked = (host: HTMLElement) => host.querySelector('[role="radio"][aria-checked="true"]')?.getAttribute("aria-label")?.split(".")[0];
+  f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false,
+    power: "balanced", powerTarget: "max", powerPending: false, powerRejected: true });
+  await rendered(host => {
+    expect(checked(host)).toBe("Medium power");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("could not be changed");
+    expect(host.querySelector<HTMLButtonElement>('[role="radio"]')!.disabled).toBe(false);
+  });
+});
+
 it("hides the runtime update when an older Desktop has no upgrade bridge", async () => {
   f.native.mockResolvedValue({ supported: true, enrolled: true, installed: true, nodeId: "same-node", upgradeAvailable: true });
   await rendered(host => { expect(host.textContent).not.toContain("Update this computer"); });
+});
+
+const readyUpdates = { runtime: "ready", automatic: false, available: true, updating: false, failed: false } as const;
+it("lets the owner turn on verified updates for a computer that carries the updater, never on its own", async () => {
+  f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false, power: "balanced", updates: readyUpdates });
+  f.autoUpdate.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false, power: "balanced",
+    updates: { ...readyUpdates, automatic: true } });
+  await rendered(async host => {
+    const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(f.autoUpdate).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("Applies to all your computers.");
+    await act(async () => toggle.click());
+    expect(f.autoUpdate).toHaveBeenCalledExactlyOnceWith({ nodeId: "same-node", enabled: true });
+    expect(host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(host.textContent).toContain("Signed updates install when this computer is idle.");
+    // Consent is not a contribution command.
+    expect(f.control).not.toHaveBeenCalled();
+  });
+});
+it("replaces the one-time package update with verified updates once the updater is present", async () => {
+  const upgrade = vi.fn();
+  f.bridge.mockReturnValue({ runtime: { status: f.native, enroll: f.enroll, identify: f.identify, upgrade } });
+  f.native.mockResolvedValue({ supported: true, enrolled: true, installed: true, nodeId: "same-node", upgradeAvailable: true });
+  f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false, updates: readyUpdates });
+  await rendered(host => {
+    expect(host.textContent).not.toContain("Update this computer");
+    expect(host.querySelector('[data-testid="contribution-updates"]')).not.toBeNull();
+  });
+  // An older runtime keeps the explicit one-time update and offers no consent it could not use.
+  f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false,
+    updates: { ...readyUpdates, runtime: "manual", automatic: null } });
+  await rendered(host => {
+    expect(host.textContent).toContain("Update this computer");
+    expect(host.querySelector('[data-testid="contribution-updates"]')).toBeNull();
+  });
+  expect(upgrade).not.toHaveBeenCalled();
+});
+it("explains an unreadable consent, a running update and a failed change", async () => {
+  f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false, updates: { ...readyUpdates, automatic: null } });
+  await rendered(host => {
+    expect(host.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled).toBe(true);
+    expect(host.textContent).toContain("not available right now");
+  });
+  f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false, updates: { ...readyUpdates, automatic: true, updating: true } });
+  await rendered(host => { expect(host.textContent).toContain("Installing a verified update…"); });
+  f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false, updates: readyUpdates });
+  f.autoUpdate.mockRejectedValue(new Error("unavailable"));
+  await rendered(async host => {
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("could not be changed");
+    expect(host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+const settle = async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); };
+it("shows the setup stage Desktop reports, with a percent only when it was measured", async () => {
+  f.native.mockResolvedValue({ supported: true, enrolled: false, installed: false, nodeId: null });
+  f.enrollment.mockResolvedValue({ fixture: "grant" });
+  let finish!: (value: unknown) => void;
+  f.enroll.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false });
+  await rendered(async host => {
+    // Reading stages never starts a setup; only the click does.
+    expect(f.enroll).not.toHaveBeenCalled();
+    const stage = () => host.querySelector('[data-testid="contribution-setup-stage"]');
+    expect(stage()).toBeNull();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      f.native.mockResolvedValue({ supported: true, enrolled: false, installed: false, nodeId: null, installing: true, setup: { stage: "awaiting-approval" } });
+      await act(async () => host.querySelector("button")!.click());
+      await settle();
+      expect(f.enroll).toHaveBeenCalledOnce();
+      expect(stage()?.getAttribute("data-stage")).toBe("awaiting-approval");
+      expect(host.textContent).toContain("Waiting for your approval");
+      expect(host.textContent).toContain("Setup asks for it only once.");
+      expect(host.querySelector('[role="progressbar"]')).toBeNull();
+      f.native.mockResolvedValue({ supported: true, enrolled: false, installed: false, nodeId: null, installing: true, setup: { stage: "downloading-gpu", percent: 42 } });
+      await act(async () => { vi.advanceTimersByTime(1_500); });
+      await settle();
+      expect(host.textContent).toContain("Downloading GPU support");
+      expect(host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("42");
+      expect(host.textContent).toContain("42%");
+      // A stage without a measurement shows no bar and no number.
+      f.native.mockResolvedValue({ supported: true, enrolled: false, installed: false, nodeId: null, installing: true, setup: { stage: "checking-gpu" } });
+      await act(async () => { vi.advanceTimersByTime(1_500); });
+      await settle();
+      expect(host.textContent).toContain("Testing the GPU");
+      expect(host.querySelector('[role="progressbar"]')).toBeNull();
+      expect(host.textContent).not.toMatch(/\d\s?%/);
+    } finally { vi.useRealTimers(); }
+    await act(async () => { finish({ supported: true, enrolled: true, installed: true, nodeId: "same-node" }); });
+    await settle();
+    expect(stage()).toBeNull();
+    expect(f.enroll).toHaveBeenCalledOnce();
+    expect(f.control).not.toHaveBeenCalled();
+  });
+});
+it("keeps the plain installing message for an older Desktop that reports no stage", async () => {
+  f.native.mockResolvedValue({ supported: true, enrolled: false, installed: false, nodeId: null });
+  f.enrollment.mockResolvedValue({ fixture: "grant" });
+  let finish!: (value: unknown) => void;
+  f.enroll.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  await rendered(async host => {
+    await act(async () => host.querySelector("button")!.click());
+    await settle();
+    expect(host.querySelector('[data-testid="contribution-setup-stage"]')).toBeNull();
+    expect(host.textContent).toContain("Accept the Windows prompt if it appears.");
+    await act(async () => { finish({ supported: true, enrolled: true, installed: true, nodeId: "same-node" }); });
+  });
 });

@@ -1,9 +1,12 @@
-import type { NativeEngineInstallable, NativeEngineInstallProgress, NativeEngineUpdate } from "@mycellios/contracts";
+import type {
+  AcpAgentEngine, NativeEngineInstallable, NativeEngineInstallProgress, NativeEngineUpdate, NativeRegistryEngine, NativeRegistryUpdate, NativeSignInMethod,
+} from "@mycellios/contracts";
 import { GroupFolderLabel, NativeEngineAccountRequestSchema, NativeEngineInstallRequestSchema } from "@mycellios/contracts";
 import { boundedSandboxCommandTimeoutMs } from "@mycellios/core";
 import { z } from "zod";
 import type { NativeCodingEngine, NativeEngineModels } from "@mycellios/adapter-kit";
 import { appControlRequest } from "./app-control.js";
+import { passwordManagerRequest } from "./password-manager-host.js";
 
 export const HOST_COMPUTER_MAX_BYTES = 12 * 1024 * 1024;
 export const HOST_COMPUTER_MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -34,6 +37,7 @@ const command = z.object({
   unsetEnv: z.array(z.string()).optional(),
   timeoutMs: z.number().int().positive().optional(),
   searchProgress: z.object({ maxMs: z.number().int().positive().max(180_000), roots: z.array(z.string().min(1).max(4096)).min(1).max(8) }).optional(),
+  network: z.enum(["allow", "deny"]).optional(),
 });
 const directories = z.discriminatedUnion("action", [
   z.object({ action: z.literal("ensure"), paths: z.array(z.string().max(4096)).max(256) }),
@@ -55,7 +59,13 @@ const base = {
   groupFolders: z.array(hostGroupFolder).max(HOST_GROUP_FOLDER_MAX).optional(),
 };
 export const hostComputerRequest = z.discriminatedUnion("method", [
-  z.object({ ...base, method: z.literal("agentRun"), runId: z.string().min(1).max(256), sessionId: z.string().uuid(), segmentId: z.string().regex(/^[a-f0-9]{64}$/).optional(), request: z.unknown() }),
+  z.object({ ...base, method: z.literal("agentRun"), runId: z.string().min(1).max(256), sessionId: z.string().uuid(), segmentId: z.string().regex(/^[a-f0-9]{64}$/).optional(), request: z.unknown(),
+    /**
+     * The worker can resume this run after a lost connection (specs/desktop-relay-resume/spec.md).
+     * The relay keeps it only for a PC that offered agentResume and strips it otherwise, so on the
+     * PC it means the run is resumable. Older relays and hosts drop the field.
+     */
+    resumable: z.literal(1).optional() }),
   z.object({ ...base, method: z.literal("agentMessage"), runId: z.string().min(1).max(256), sessionId: z.string().uuid(), message: z.unknown() }),
   z.object({
     ...base,
@@ -93,10 +103,24 @@ export const hostComputerRequest = z.discriminatedUnion("method", [
   }),
   z.object({ ...base, method: z.literal("listFiles"), path: z.string().max(4096) }),
   z.object({ ...base, method: z.literal("appControl"), request: appControlRequest }),
+  /**
+   * Find a password manager item or use one of its fields in this run's next commands
+   * (hosts reporting passwordManager: 1 only). Each use waits for the owner's native prompt.
+   */
+  z.object({ ...base, method: z.literal("passwordManager"), request: passwordManagerRequest }),
   /** Sign one of the PC's CLIs in or out for the person (hosts reporting engineAccount: 1). */
   z.object({ ...base, method: z.literal("engineAccount"), account: NativeEngineAccountRequestSchema }),
   /** Plan usage of the PC's signed-in CLIs; older hosts answer 400 and show none. */
   z.object({ ...base, method: z.literal("engineUsage") }),
+  /**
+   * A turn for this Mico was just claimed: get the agent runtime ready (hosts reporting
+   * agentWarm: 1 only). Runs nothing for the turn; the answer is only an acknowledgement.
+   */
+  z.object({
+    ...base,
+    method: z.literal("agentWarm"),
+    agentEngine: z.enum(["pi", "codex", "claude", "opencode", "acp"]).optional(),
+  }),
   /** Install a missing CLI into the PC's own store for the person (hosts reporting engineInstall: 1). */
   z.object({ ...base, method: z.literal("engineInstall"), install: NativeEngineInstallRequestSchema }),
   z.object({
@@ -149,8 +173,23 @@ export interface HostComputerEnvironment {
   engineInstalls?: NativeEngineInstallProgress[];
   /** Newer versions of the CLIs this PC runs from its store; engineInstall with a version updates to one. */
   engineUpdates?: NativeEngineUpdate[];
+  /** The engines engineAccount signs in on this PC; older Desktops omit it and sign in Codex and Claude Code. */
+  accountEngines?: NativeCodingEngine[];
+  /** The sign-in methods each installed ACP CLI advertised (older Desktops omit it). */
+  signInMethods?: Partial<Record<AcpAgentEngine, NativeSignInMethod[]>>;
+  /** ACP Registry distributions of missing ACP CLIs; engineInstall installs the verifiable ones. */
+  registryEngines?: NativeRegistryEngine[];
+  /** Newer verifiable registry versions of the ACP CLIs this PC runs from its store (older Desktops omit it). */
+  registryUpdates?: NativeRegistryUpdate[];
   /** The owner allowed accessibility control of this PC's applications. */
   appControl?: boolean;
+  /**
+   * The owner let Micos ask for passwords from a password manager installed on this PC; each
+   * use still needs a native prompt. Older Desktops omit it and never get passwordManager.
+   */
+  passwordManager?: 1;
+  /** The PC accepts agentWarm when a turn is claimed (older Desktops omit it and never get one). */
+  agentWarm?: 1;
   /** Shared group folders this PC grants to this run, mounted under group/<label>. */
   groupFolders?: Array<{ folderId: string; label: string; path: string }>;
 }
@@ -183,6 +222,8 @@ export function hostComputerDeadlineMs(request: HostComputerRequest) {
   if (request.method === "engineUsage") return 30_000;
   // An install only starts here; it reports progress with the PC's engines.
   if (request.method === "engineInstall") return 60_000;
+  // The owner answers a native prompt on the PC before a password is used.
+  if (request.method === "passwordManager") return 3 * 60_000;
   return request.method === "execute"
     ? Math.max(boundedSandboxCommandTimeoutMs(request.command.timeoutMs), request.command.searchProgress?.maxMs ?? 0) + 30_000
     : 10 * 60_000;

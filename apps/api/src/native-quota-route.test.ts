@@ -71,6 +71,19 @@ it("reports installed engines whose CLI is signed out, only among the installed 
   expect(await list(request)).toEqual({ computer: "server", engines: ["codex"], signedOut: ["codex"], models: {} });
 });
 
+it("lists the ACP CLIs a PC reports and drops engine ids this server does not know", async () => {
+  const getBot = vi.fn().mockResolvedValue({ id: "mico", computer: { kind: "desktop", scope: "dedicated" } });
+  const nativeEngineState = vi.fn().mockResolvedValue({ engines: ["gemini", "cursor", "kimi", "acp", "future-cli"], signedOut: [] });
+  const list = routes({ getBot, nativeEngineState }).engines.forBot as unknown as (arg: unknown) => Promise<unknown>;
+  const request = { context: { actor: { userId: "user", spaceId: "space" } }, input: { botId: "mico" } };
+  expect(await list(request)).toEqual({ computer: "desktop", engines: ["gemini", "cursor", "kimi"], signedOut: [], models: {} });
+  fixtures.engines.mockReset().mockResolvedValue([
+    { id: "acp", available: true }, { id: "gemini", available: true }, { id: "kimi", available: false },
+  ]);
+  getBot.mockResolvedValueOnce({ id: "mico", computer: { kind: "docker", scope: "isolated" } });
+  expect(await list(request)).toEqual({ computer: "server", engines: ["gemini"], signedOut: [], models: {} });
+});
+
 it("returns only well-formed catalogs of installed, signed-in engines a Desktop reports", async () => {
   const getBot = vi.fn().mockResolvedValue({ id: "mico", computer: { kind: "desktop", scope: "dedicated" } });
   const opus = { id: "opus", label: "Opus", isDefault: false, thinkingLevels: ["high"], fast: false };
@@ -171,6 +184,41 @@ it("lists the owner's available CLI installs and updates from well-formed report
     installable: [release], installing: [{ engine: "claude", state: "downloading", receivedBytes: 1, totalBytes: 160_222_918 }],
     updates: [update],
   });
+});
+
+it("passes on a PC's ACP sign-in methods, models and registry installs only when well formed", async () => {
+  const getBot = vi.fn().mockResolvedValue({ id: "mico", computer: { kind: "desktop", scope: "dedicated" } });
+  const model = { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", isDefault: true, thinkingLevels: [], fast: false };
+  const method = { id: "oauth-personal", name: "Log in with Google", kind: "browser" };
+  const npm = { engine: "kimi", agentId: "kimi-code", version: "2.8.1", source: "npm", origin: "@moonshot-ai/kimi-code", bytes: 9_000_000 };
+  const blocked = { engine: "cursor", agentId: "cursor", version: "2026.11.22", blocked: "unverified" };
+  const nativeEngineState = vi.fn().mockResolvedValue({
+    engines: ["gemini", "codex"], signedOut: [], account: true, install: true, installable: [], installs: [], updates: [],
+    accountEngines: ["codex", "gemini", "kimi", "future-cli"],
+    signInMethods: { gemini: [method, { id: "bad id", name: "x", kind: "browser" }], kimi: [method], other: [method] },
+    models: { gemini: [model, { id: "" }], cursor: [model] },
+    registry: [npm, blocked, { ...npm, engine: "gemini" }, { ...npm, origin: "../escape" }, { ...npm, command: "untrusted" }],
+  });
+  const list = routes({ getBot, nativeEngineState }).engines.forBot as unknown as (arg: unknown) => Promise<unknown>;
+  expect(await list({ context: { actor: { userId: "user", spaceId: "space" } }, input: { botId: "mico" } })).toEqual({
+    computer: "desktop", engines: ["gemini", "codex"], signedOut: [], models: { gemini: [model] }, account: true,
+    // Only installed engines sign in; a CLI that is not installed has no methods to show.
+    accountEngines: ["codex", "gemini"], signInMethods: { gemini: [method] },
+    install: true, installable: [], installing: [], updates: [],
+    // Installed engines and malformed entries are dropped; the extra field never reaches a client.
+    registry: [npm, blocked, npm],
+  });
+});
+
+it("passes the ACP sign-in method the owner chose on to the PC", async () => {
+  const actor = { userId: "user", spaceId: "space" };
+  const getBot = vi.fn().mockResolvedValue({ id: "mico", computer: { kind: "desktop", scope: "dedicated" } });
+  const nativeEngineAccount = vi.fn().mockResolvedValue({ status: "browser" });
+  const account = routes({ getBot, nativeEngineAccount }).engines.account as unknown as (arg: unknown) => Promise<unknown>;
+  expect(await account({ context: { actor }, input: { botId: "mico", action: "signIn", engine: "gemini", flow: "browser", method: "oauth-personal" } }))
+    .toEqual({ status: "browser" });
+  expect(nativeEngineAccount).toHaveBeenCalledWith(expect.objectContaining({ botId: "mico" }),
+    { action: "signIn", engine: "gemini", flow: "browser", method: "oauth-personal" });
 });
 
 it("installs a CLI only on the owner's own PC and never passes raw diagnostics on", async () => {

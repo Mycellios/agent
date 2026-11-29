@@ -105,6 +105,8 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "BillingAuditEvent",
   "PushToken",
   "MobilePushDevice",
+  "LiveActivityToken",
+  "LiveActivityDelivery",
   "Thread",
   "DevelopmentProject",
   "Message",

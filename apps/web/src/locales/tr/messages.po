@@ -2829,6 +2829,18 @@ msgstr "İçe aktar"
 msgid "Import an agent"
 msgstr "Bir agent içe aktar"
 
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a space export with Micos."
+msgstr "Bu dosya Micos içeren bir alan dışa aktarımı değil."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this space export."
+msgstr "Bu alan dışa aktarımından getirilecek Mico'yu seçin."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Some memory notes or skills did not fit in one import and were left out."
+msgstr "Bazı bellek notları veya beceriler tek bir içe aktarıma sığmadı ve atlandı."
+
 #: src/pages/PluginsOverlay.tsx
 msgid "Import OpenAPI JSON"
 msgstr "OpenAPI JSON içe aktar"
@@ -7551,3 +7563,233 @@ msgstr "Tanılama raporu kopyalandı. Destek ekibine göndereceğin mesaja yapı
 #: src/components/HelpMenu.tsx
 msgid "Could not copy the diagnostic report."
 msgstr "Tanılama raporu kopyalanamadı."
+
+#: src/pages/Welcome.tsx
+msgid "Uncensored, distributed AI agents."
+msgstr "Sansürsüz, dağıtık yapay zekâ ajanları."
+
+#: src/pages/Welcome.tsx
+msgid "Get started"
+msgstr "Başla"
+
+#: src/pages/Welcome.tsx
+msgid "Meet your Micos: assistants to think, create, and get things done."
+msgstr "Micos'larınla tanış: düşünmene, üretmene ve işleri bitirmene yardım eden asistanlar."
+
+#: src/components/SidebarContribution.tsx
+msgid "Earning credits"
+msgstr "Kredi kazanılıyor"
+
+#: src/components/ContributionPower.tsx
+msgid "Power"
+msgstr "Güç"
+
+
+
+#: src/components/ContributionPower.tsx
+msgid "You will barely notice it. Earns slowly."
+msgstr "Neredeyse fark etmezsin. Yavaş kazanırsın."
+
+#: src/components/ContributionPower.tsx
+msgid "Earns steadily while you keep using your PC."
+msgstr "Bilgisayarını kullanırken düzenli kazanırsın."
+
+#: src/components/ContributionPower.tsx
+msgid "Uses almost all of your PC. It may feel slow."
+msgstr "Bilgisayarının neredeyse tamamını kullanır. Yavaşlayabilir."
+
+#: src/components/ContributionPower.tsx
+msgid "Choose how much of your PC to share."
+msgstr "Bilgisayarının ne kadarını paylaşacağını seç."
+
+#: src/components/ContributionPower.tsx
+msgid "The power level could not be changed. Try again."
+msgstr "Güç değiştirilemedi. Tekrar dene."
+
+#: src/components/ContributionPower.tsx
+msgid "Applying on this computer…"
+msgstr "Bu bilgisayara uygulanıyor…"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying…"
+msgstr "Uygulanıyor…"
+
+#: src/components/ContributionPower.tsx
+msgid "Low power"
+msgstr "Düşük"
+
+#: src/components/ContributionPower.tsx
+msgid "Medium power"
+msgstr "Orta"
+
+#: src/components/ContributionPower.tsx
+msgid "High power"
+msgstr "Yüksek"
+
+#: src/components/ContributionDevice.tsx
+msgid "Graphics card"
+msgstr "Ekran kartı"
+
+#: src/components/ContributionDevice.tsx
+msgid "Processor (no compatible GPU)"
+msgstr "İşlemci (uyumlu GPU yok)"
+
+#: src/components/ContributionDevice.tsx
+msgid "Working on your graphics card"
+msgstr "Ekran kartında çalışıyor"
+
+#: src/components/ContributionDevice.tsx
+msgid "No compatible graphics card found, working on the processor"
+msgstr "Uyumlu ekran kartı bulunamadı, işlemci kullanılıyor"
+
+#: src/components/composer/ComposerVoice.tsx
+msgid "Preparing dictation on this computer… {percent}%"
+msgstr "Bu bilgisayarda dikte hazırlanıyor… %{percent}"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing on this computer…"
+msgstr "Bu bilgisayara yükleniyor…"
+
+#: src/components/SidebarContribution.tsx
+msgid "This takes a few minutes. Accept the Windows prompt if it appears."
+msgstr "Bu birkaç dakika sürer. Windows uyarısı çıkarsa onaylayın."
+
+#: src/components/SidebarContribution.tsx
+msgid "The installation did not finish. Your data was kept. Try again."
+msgstr "Kurulum tamamlanmadı. Verileriniz korundu. Tekrar deneyin."
+
+msgid "{name} is thinking…"
+msgstr "{name} düşünüyor…"
+
+msgid "Message {name}"
+msgstr "{name} için mesaj"
+
+msgid "Everything you write here stays on this PC."
+msgstr "Burada yazdığınız her şey bu bilgisayarda kalır."
+
+msgid "Stopped before it finished."
+msgstr "Bitmeden durduruldu."
+
+msgid "It is saved on this PC, but its cloud copy could not be deleted. Delete it from the cloud yourself."
+msgstr "Bu bilgisayara kaydedildi ama buluttaki kopyası silinemedi. Buluttan kendiniz silin."
+
+msgid "Moving…"
+msgstr "Taşınıyor…"
+
+msgid "Make private"
+msgstr "Özel yap"
+
+msgid "Private: everything stays on this PC"
+msgstr "Özel: her şey bu bilgisayarda kalır"
+
+msgid "Make {name} private?"
+msgstr "{name} özel yapılsın mı?"
+
+msgid "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup."
+msgstr "Konuşması ve notları şifrelenmiş olarak bu bilgisayara taşınır ve buluttan silinir. Özel bir Mico yalnızca bu bilgisayar açıkken çalışır; bağlı uygulamalar, paylaşım, bildirimler veya bulut rutinleri olmaz. Bu bilgisayarda oturumu kapatmak onu siler, bu yüzden bir yedek dışa aktarın."
+
+msgid "Sign in to Codex or Claude Code on this PC, or install a local model, first."
+msgstr "Önce bu bilgisayarda Codex veya Claude Code'a giriş yapın ya da yerel bir model yükleyin."
+
+msgid "Answers with"
+msgstr "Yanıt veren"
+
+msgid "Open Private Micos"
+msgstr "Özel Mico'ları aç"
+
+msgid "Private Micos need Mycellios Desktop on this PC."
+msgstr "Özel Mico'lar için bu bilgisayarda Mycellios Desktop gerekir."
+
+msgid "Sign in on this PC to use Private Micos."
+msgstr "Özel Mico'ları kullanmak için bu bilgisayarda oturum açın."
+
+msgid "This version of Mycellios Desktop cannot keep Private Micos. Update it to continue."
+msgstr "Mycellios Desktop'ın bu sürümü özel Mico'ları saklayamaz. Devam etmek için güncelleyin."
+
+msgid "The private store on this PC could not be opened."
+msgstr "Bu bilgisayardaki özel depo açılamadı."
+
+msgid "Backup passphrase"
+msgstr "Yedek parolası"
+
+msgid "Your own key"
+msgstr "Kendi anahtarınız"
+
+msgid "Address"
+msgstr "Adres"
+
+msgid "Saved on this PC"
+msgstr "Bu bilgisayarda kayıtlı"
+
+msgid "Key saved on this PC"
+msgstr "Anahtar bu bilgisayara kaydedildi"
+
+msgid "Note name"
+msgstr "Not adı"
+
+msgid "Backup saved"
+msgstr "Yedek kaydedildi"
+
+msgid "Private Micos"
+msgstr "Özel Mico'lar"
+
+msgid "New Private Mico"
+msgstr "Yeni özel Mico"
+
+msgid "A Private Mico keeps everything on this PC and answers with a CLI signed in here, a local model or your own key."
+msgstr "Özel bir Mico her şeyi bu bilgisayarda tutar ve burada oturum açılmış bir CLI, yerel bir model veya kendi anahtarınızla yanıt verir."
+
+msgid "Restore a backup"
+msgstr "Yedeği geri yükle"
+
+msgid "Chat"
+msgstr "Sohbet"
+
+msgid "Save key"
+msgstr "Anahtarı kaydet"
+
+msgid "Backup"
+msgstr "Yedek"
+
+msgid "Move to the cloud"
+msgstr "Buluta taşı"
+
+msgid "Add your own key for this provider in the Private Mico settings."
+msgstr "Bu sağlayıcı için kendi anahtarınızı özel Mico ayarlarına ekleyin."
+
+msgid "This PC has no system keychain for your key."
+msgstr "Bu bilgisayarda anahtarınız için bir sistem anahtar zinciri yok."
+
+msgid "The passphrase does not open this file."
+msgstr "Parola bu dosyayı açmıyor."
+
+msgid "This is not a Private Mico backup."
+msgstr "Bu bir özel Mico yedeği değil."
+
+msgid "This Private Mico changed since you opened it. Reopen it and try again."
+msgstr "Bu özel Mico siz açtıktan sonra değişti. Yeniden açıp tekrar deneyin."
+
+msgid "Telemetry export is on in this Desktop, so Private Micos are paused."
+msgstr "Bu Desktop'ta telemetri dışa aktarımı açık, bu yüzden özel Mico'lar duraklatıldı."
+
+msgid "The model did not answer."
+msgstr "Model yanıt vermedi."
+
+msgid "{name} on this PC"
+msgstr "Bu bilgisayarda {name}"
+
+msgid "{name} (local model)"
+msgstr "{name} (yerel model)"
+
+msgid "{model} with your {name} key"
+msgstr "{name} anahtarınızla {model}"
+
+msgid "Open Mycellios Desktop on this PC to keep a Private Mico."
+msgstr "Özel bir Mico saklamak için bu bilgisayarda Mycellios Desktop'ı açın."
+
+msgid "The private copy could not be saved. The Mico stays in the cloud."
+msgstr "Özel kopya kaydedilemedi. Mico bulutta kalıyor."
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Model set in {cliName}"
+msgstr "{cliName} içinde ayarlanan model"

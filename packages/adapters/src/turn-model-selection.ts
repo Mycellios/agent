@@ -1,8 +1,8 @@
-import { NativeCodexConfigSchema, ThinkingLevelSchema } from "@mycellios/contracts";
+import { AgentEngineSchema, NativeCodexConfigSchema, ThinkingLevelSchema } from "@mycellios/contracts";
 import * as z from "zod";
 
 const TurnModelSelectionSchema = z.object({
-  agentEngine: z.enum(["pi", "codex", "claude", "acp", "opencode"]),
+  agentEngine: AgentEngineSchema,
   nativeConfig: NativeCodexConfigSchema.nullable(),
   provider: z.string().min(1),
   modelId: z.string().min(1),

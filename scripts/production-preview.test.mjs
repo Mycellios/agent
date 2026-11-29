@@ -9,6 +9,8 @@ test('development modules stay local without rerouting account endpoints or enab
   assert.equal(isPreviewUiPath(path,false),false);
  }
  for(const path of ['/rpc/models','/api/auth/get-session','/oauth/consent','/auth/v1/token','/api/computers/screen']) assert.equal(isPreviewUiPath(path,true),false);
+ // Public UI files (provider logos, app covers) come from the local UI, never the landing site.
+ for(const path of ['/providers/openai-black.svg','/cadencia/cover.png','/licenses/geist.txt','/icon-192.png']) assert.equal(isPreviewUiPath(path),true);
  assert.throws(()=>createPreview({development:true,preview:'https://evil.test'}));
 });
 test('routes only fixed Mycellios namespace and preserves OAuth query',()=>{

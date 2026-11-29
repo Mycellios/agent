@@ -200,6 +200,54 @@ started by Compose names its web container instead, with
 `SANDBOX_SCREEN_PEERS=<container name>` (comma-separated for several). When the web app is served
 under a path, its `WEB_ORIGIN` includes that path and screens use `<path>/novnc/`.
 
+## Light server
+
+A minimal install for one person: a single process runs the API, the job worker (in-process
+wakeups) and the web app over an embedded PostgreSQL, the same local server Desktop runs. There is
+no supervisor, no Docker computers and no separate database container, so Micos work through
+your PC (**This PC**) or without a computer. Use the full stack below for teams, sandboxes or
+more load. Design: `specs/light-self-host/spec.md`.
+
+With the published image (one container, data in a named volume, port on loopback only):
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Mycellios/mycellios/main/src/agent/infra/compose/docker-compose.light.yml
+mkdir -p secrets && printf '%s' 'a long owner password' > secrets/owner-password && chmod 600 secrets/owner-password
+MYCELLIOS_LIGHT_OWNER_EMAIL=you@example.com docker compose -f docker-compose.light.yml up -d
+```
+
+From a source checkout (after `npm run build --workspace @mycellios/web`):
+
+```bash
+MYCELLIOS_LIGHT_OWNER_EMAIL=you@example.com MYCELLIOS_LIGHT_OWNER_PASSWORD_FILE=./owner-password \
+  npm run dev:light --workspace @mycellios/api
+```
+
+Then open `http://127.0.0.1:3100` and sign in as the owner. Signups stay closed: the owner
+settings are read only on the first start, which creates the account and its Space; later starts
+need neither. The first start refuses to run without them rather than open a server nobody can
+use.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MYCELLIOS_LIGHT_DATA_DIR` | `./mycellios-light-data` | Database, identity (secrets, mode 600) and files |
+| `MYCELLIOS_LIGHT_PORT` | `3100` | Listening port |
+| `MYCELLIOS_LIGHT_HOST` | `127.0.0.1` | Listening address (`0.0.0.0` inside a container) |
+| `MYCELLIOS_LIGHT_PUBLIC_ORIGIN` | `http://127.0.0.1:<port>` | HTTPS origin of a reverse proxy in front; plain HTTP only on loopback |
+| `MYCELLIOS_LIGHT_OWNER_EMAIL`, `MYCELLIOS_LIGHT_OWNER_PASSWORD_FILE` | — | First start only; the password needs 16+ characters |
+| `MYCELLIOS_LIGHT_DATA_KEY` | — | Optional 64-hex key that seals the identity file |
+| `MYCELLIOS_LIGHT_MCP_PRIVATE_ENDPOINTS` | off | `1` lets MCP servers on private addresses connect |
+| `MYCELLIOS_LIGHT_WEB_ROOT`, `MYCELLIOS_LIGHT_SCHEMA_DIR` | workspace `apps/web/dist`, `packages/db/prisma` | Other layouts |
+
+Requests whose `Host` is neither a loopback name nor the public origin get `421`, which also
+blocks DNS rebinding. Health: `GET /health` (process up) and `GET /ready` (database reachable);
+`node apps/api/dist/cli/light-health.js` exits 0 only when ready and is the container healthcheck.
+Back up by stopping the server and copying the data directory. To move to or from this server,
+use **Settings → Transfer** on both ends (`specs/mico-transfer/spec.md`).
+
+Local smoke test (temporary folder, loopback, synthetic owner; nothing else is contacted):
+`node --import tsx scripts/verify-light-server.ts` from `src/agent`.
+
 ## Docker Compose (single machine)
 
 1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `POSTGRES_APP_PASSWORD` (`openssl rand -hex 16` each), plus `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, and `SCREEN_PROXY_SECRET` to independent long random strings (32+ characters; 64 hex for `ENCRYPTION_KEY`). Docker sandboxes also need a dedicated `SANDBOX_SUPERVISOR_TOKEN`. Keep existing `ENCRYPTION_KEY` values so stored credentials stay decryptable.
@@ -1026,7 +1074,7 @@ support. Existing token limits still apply; effort is not a separate reasoning-t
 
 Do not commit `.env`. Never put `COMPOSIO_API_KEY`, OpenRouter keys, or provider tokens in git, logs, or chat.
 
-Optional messaging platforms (iMessage, Slack, WhatsApp, Telegram, Feishu/Lark) mount when their env credentials are set — see `.env.example`. The Lark adapter and official SDK load only when configured. Point a Feishu/Lark bot event subscription at `/api/v1/messaging/webhook/lark` (webhook/HTTP inbound only; do not enable long connection). Personal group linking stays iMessage-only; Slack channels use workspace installations below. Telegram can run several bots side by side (`TELEGRAM_BOT_TOKEN_<NAME>` plus `TELEGRAM_WEBHOOK_SECRET_TOKEN_<NAME>`), for example one per space, so the same person can chat with a different Mycellios bot through each.
+Optional messaging platforms (iMessage, Slack, WhatsApp, Telegram, Feishu/Lark, Discord) mount when their env credentials are set — see `.env.example`. Discord needs only `DISCORD_BOT_TOKEN`: the API process holds its gateway connection (no webhook route), and the bot answers DMs and @-mentions. The Lark adapter and official SDK load only when configured. Point a Feishu/Lark bot event subscription at `/api/v1/messaging/webhook/lark` (webhook/HTTP inbound only; do not enable long connection). Personal group linking stays iMessage-only; Slack channels use workspace installations below. Telegram can run several bots side by side (`TELEGRAM_BOT_TOKEN_<NAME>` plus `TELEGRAM_WEBHOOK_SECRET_TOKEN_<NAME>`), for example one per space, so the same person can chat with a different Mycellios bot through each.
 
 For Slack workspace installations, set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, and
 `SLACK_SIGNING_SECRET` on the API and worker. Register the OAuth redirect URL

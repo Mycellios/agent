@@ -140,6 +140,11 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* A link ignores min-height while inline; match the buttons on the same line. */
+.oauth-consent a.login-switch {
+  display: inline-flex;
+  align-items: center;
+}
 .oauth-consent button:disabled {
   opacity: 0.6;
   cursor: wait;

@@ -42,6 +42,7 @@ export function DiscordBotSettings({ bots }: { bots: Bot[] }) {
       "This bot token belongs to another application": t`This bot token belongs to another application.`,
       "Discord refused the /ask command for this bot": t`Discord refused the /ask command for this bot.`,
       "This Discord bot is already connected to another Mico.": t`This Discord bot is already connected to another Mico.`,
+      "This is the deployment's own Discord bot": t`This is the deployment's own Discord bot.`,
       "That bot is already linked to a chat app; unlink it first.": t`This Mico is already linked to a chat app. Unlink it first.`,
     };
     return known[message] ?? t`Couldn't update Discord settings`;
@@ -180,8 +181,8 @@ export function DiscordBotSettings({ bots }: { bots: Bot[] }) {
                   </li>
                   <li>
                     <Trans>
-                      Choose Link DMs here, then send /ask with the code in a direct message to the
-                      bot.
+                      Choose Link DMs here, then send the code to the bot in a direct message, or
+                      run /link with it.
                     </Trans>
                   </li>
                 </ol>
@@ -234,8 +235,9 @@ export function DiscordBotSettings({ bots }: { bots: Bot[] }) {
       </form>
       <p className="mt-2 text-[12px] text-muted-foreground">
         <Trans>
-          The token is saved encrypted and never shown again. Your Mico answers /ask in the bot's
-          direct messages, with the same rules as your other chat apps.
+          The token is saved encrypted and never shown again. Your Mico answers direct messages to
+          the bot and mentions of it in server channels you approve, with the same rules as your
+          other chat apps. /new and /stop work in its direct messages.
         </Trans>
       </p>
     </section>
@@ -246,7 +248,7 @@ function LinkCodeNotice({ code, name }: { code: string; name: string }) {
   return (
     <p role="status" className="mt-3 text-[14px] text-foreground/75">
       <Trans>
-        Send <span className="font-mono text-foreground">/ask {code}</span> to{" "}
+        Send <span className="font-mono text-foreground">/link {code}</span> to{" "}
         <span className="text-foreground">{name}</span> in Discord within 10 minutes.
       </Trans>
     </p>

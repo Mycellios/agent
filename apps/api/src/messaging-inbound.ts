@@ -65,6 +65,56 @@ export interface MessagingInboundDeps {
     clientNonce: string;
     downloadDeadline?: number;
   }) => Promise<{ id: string; name: string; mimeType: string; size: number }>;
+  /**
+   * /new and /stop from a platform command menu, for the linked Mico's main conversation;
+   * returns the private reply. Absent: the commands answer that they are unavailable.
+   */
+  controlThread?: (
+    identity: { userId: string; spaceId: string; botId: string },
+    command: "new" | "stop",
+  ) => Promise<string>;
+}
+
+const NOT_LINKED_REPLY =
+  "Link your Discord account first: run /link with the code from Mycellios settings.";
+
+/**
+ * A command from the platform's own menu (Discord /link, /new, /stop). Discord says who ran it,
+ * so each acts only on the Mico that person linked through this installation, and the answer
+ * goes back privately through `event.reply`.
+ */
+async function handleChatCommand(
+  deps: MessagingInboundDeps,
+  event: MessagingInboundMessage,
+  existing: IdentityRow | null,
+): Promise<void> {
+  const reply = (text: string) => event.reply?.(text);
+  if (event.command === "link") {
+    const redeemed = await tryRedeemLinkCode(deps, event);
+    reply(
+      redeemed
+        ? "Linked. A confirmation follows here."
+        : "That code is not valid or has expired. Get a new one in Mycellios settings.",
+    );
+    return;
+  }
+  const linked =
+    existing &&
+    (!event.installationSpaceId || existing.spaceId === event.installationSpaceId) &&
+    (!event.installationBotOnly || existing.botId === event.installationBotId);
+  if (!linked) {
+    reply(NOT_LINKED_REPLY);
+    return;
+  }
+  if (!deps.controlThread || (event.command !== "new" && event.command !== "stop")) {
+    reply("That command is not available here.");
+    return;
+  }
+  await deps.prisma.messagingIdentity.update({
+    where: { id: existing.id },
+    data: { outboundSinceInbound: 0, lastInboundAt: new Date(), dmThreadId: event.threadId },
+  });
+  reply(await deps.controlThread(existing, event.command));
 }
 
 type IdentityRow = {
@@ -104,6 +154,10 @@ async function handleDirectEvent(
 
   const where = { provider_address: { provider: event.provider, address: event.from } } as const;
   const existing = await deps.prisma.messagingIdentity.findUnique({ where });
+  if (event.command) {
+    await handleChatCommand(deps, event, existing);
+    return;
+  }
   if (existing && event.installationSpaceId && existing.spaceId !== event.installationSpaceId)
     return;
   // A person's own bot (Discord) answers only as the Mico it was connected to.
@@ -668,7 +722,9 @@ async function handleChannelEvent(
     });
   }
 
-  if (hasUnlinked && !channel.introPostedAt) {
+  // An owner's own bot (installationBotOnly) is not a shared line strangers can join, so the
+  // "message this line first" introduction does not apply there.
+  if (hasUnlinked && !channel.introPostedAt && !event.installationBotOnly) {
     await deps.prisma.messagingOutbound.createMany({
       data: [
         {

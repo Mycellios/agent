@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, NativeInstallEngine } from "@mycellios/contracts";
+import type { Bot, NativeStoreEngine } from "@mycellios/contracts";
 import { toast } from "@mycellios/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
@@ -21,23 +21,23 @@ const IDLE_POLL_MS = 10 * 60_000;
 /** How long the "updated" note stays before it closes by itself. */
 const DONE_DURATION_MS = 6_000;
 
-const toastId = (engine: NativeInstallEngine) => `engine-update-${engine}`;
+const toastId = (engine: NativeStoreEngine) => `engine-update-${engine}`;
 /** Offers and failures the person closed; the same one is not shown again in this window. */
-const closedOffers = new Map<NativeInstallEngine, string>();
+const closedOffers = new Map<NativeStoreEngine, string>();
 /** Notices on screen, and the ones this window closed itself (sonner reports both as dismissed). */
 const shown = new Set<string>();
 const closing = new Set<string>();
 /** "Updated" notes, which stay until they close by themselves. */
 const finished = new Set<string>();
 
-function closeNotice(engine: NativeInstallEngine) {
+function closeNotice(engine: NativeStoreEngine) {
   const id = toastId(engine);
   if (!shown.delete(id)) return;
   closing.add(id);
   toast.dismiss(id);
 }
 
-function UpdateDetail({ engine, view }: { engine: NativeInstallEngine; view: EngineUpdatePresentation }) {
+function UpdateDetail({ engine, view }: { engine: NativeStoreEngine; view: EngineUpdatePresentation }) {
   const { t } = useLingui();
   const name = ENGINE_NAMES[engine];
   return (
@@ -79,8 +79,8 @@ export function EngineUpdateToasts({ bot }: { bot: Bot | null | undefined }) {
   const rpc = useSpaceRpc();
   const botId = bot?.id ?? "";
   const enabled = Boolean(bot && bot.computerMode === "dedicated");
-  const running = useRef(new Set<NativeInstallEngine>());
-  const targets = useRef(new Map<NativeInstallEngine, { current: string; version: string }>());
+  const running = useRef(new Set<NativeStoreEngine>());
+  const targets = useRef(new Map<NativeStoreEngine, { current: string; version: string }>());
   const engines = useQuery({
     ...queries.engines.forBot.queryOptions({ input: { botId } }),
     enabled,
@@ -96,7 +96,9 @@ export function EngineUpdateToasts({ bot }: { bot: Bot | null | undefined }) {
   useEffect(() => {
     if (!enabled || !data) return;
     for (const engine of INSTALL_ENGINES) {
-      const release = data.updates?.find((item) => item.engine === engine);
+      // Managed CLIs follow their npm channel; ACP CLIs installed from the registry follow its entry.
+      const release = data.updates?.find((item) => item.engine === engine) ??
+        data.registryUpdates?.find((item) => item.engine === engine);
       const progress = data.installing?.find((item) => item.engine === engine);
       if (release) targets.current.set(engine, { current: release.current, version: release.version });
       const view = presentEngineUpdate({

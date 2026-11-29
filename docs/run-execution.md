@@ -82,10 +82,23 @@ Interactive work is scanned before scheduled/reaction work in each bounded pass.
 When memory admission declines a run, dispatch leaves it durable and continues
 scanning instead of waiting in a dispatch slot. Memory admission independently
 checks available physical memory and unused JavaScript heap space against the
-same small attachment startup buffer. External buffers are not counted against
-the JavaScript heap limit, and live-run counts do not set a concurrency limit.
+same small attachment startup buffer. `MYCELLIOS_RUN_ADMISSION_MIN_FREE_MB` raises
+the physical-memory floor (never below that buffer), for example to what one
+typical turn grows by, so claims wait instead of pushing the container into the
+out-of-memory killer. A worker with no resident run still admits one. External
+buffers are not counted against the JavaScript heap limit, and live-run counts do
+not set a concurrency limit.
 Notifications and periodic recovery reopen completed lanes without restarting
 active pagination. Active model streams have no new duration limit.
+
+Each pass offers runnable turns round-robin by account (the paying owner), with
+accounts that already have `MYCELLIOS_ACCOUNT_RUN_SHARE` live turns (default 8;
+`0` turns this off) last. While memory admission is declining runs, those accounts'
+new turns also stay queued for a later pass when another account has a turn to
+try, so freed capacity goes to that account first. With capacity to spare, or
+nobody else waiting, nothing is held; resumed turns always keep their place.
+Atomic claims and Mico lanes are unchanged, and the share is soft across worker
+processes. `run.fair_share_hold` and `run.fair_share_released` mark a hold per lane.
 
 `run.admission_wait` and `run.admission_resumed` identify a capacity episode and
 its duration without logging every retry. Independently, `run.queue_delayed`
@@ -107,3 +120,18 @@ in the last two minutes (use the deployment's configured dataset):
 
 The application emits the signal; notification routing belongs in the deployment's
 monitor configuration. No hosted monitoring service is required for dispatch.
+
+## Scaling workers
+
+`run.pickup_ms` on `run.execution_started` is the time from a run's creation to
+its claim, and it is the scaling signal. For interactive turns:
+
+- Add a worker replica when its p90 stays above 1 s for 15 minutes while
+  `run.admission_wait` or `run.fair_share_hold` appear.
+- Remove one when its p90 stays under 300 ms for an hour with no admission waits.
+- When the waits report `heap` pressure, raise the Node heap limit or the
+  container's memory before adding replicas.
+
+Replicas share the database queue and claim runs atomically, so adding or
+removing one never duplicates a turn. The application emits these signals; the
+deployment decides how replicas are added.

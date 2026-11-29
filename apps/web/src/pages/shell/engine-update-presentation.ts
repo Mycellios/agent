@@ -1,13 +1,18 @@
-import type { NativeEngineInstallProgress, NativeEngineUpdate, NativeInstallEngine } from "@mycellios/contracts";
+import type { NativeEngineInstallProgress, NativeStoreEngine } from "@mycellios/contracts";
 
-export const ENGINE_NAMES: Record<NativeInstallEngine, string> = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode" };
-export const INSTALL_ENGINES = Object.keys(ENGINE_NAMES) as NativeInstallEngine[];
+/** The managed CLIs and the ACP CLIs installed from the ACP Registry, which update the same way. */
+export const ENGINE_NAMES: Record<NativeStoreEngine, string> = {
+  codex: "Codex", claude: "Claude Code", opencode: "OpenCode", gemini: "Gemini CLI", cursor: "Cursor", kimi: "Kimi Code",
+};
+export const INSTALL_ENGINES = Object.keys(ENGINE_NAMES) as NativeStoreEngine[];
+/** What an offer needs to be shown: the versions, and the download size when its source publishes one. */
+export type EngineUpdateOffer = { current: string; version: string; bytes?: number };
 
 /** What the PC reports about one CLI, and what this window remembers from its earlier reports. */
 export interface EngineUpdateInput {
-  engine: NativeInstallEngine;
-  /** The newer version the PC offers, if any. */
-  release?: NativeEngineUpdate;
+  engine: NativeStoreEngine;
+  /** The newer version the PC offers, if any (an ACP CLI: its ACP Registry entry). */
+  release?: EngineUpdateOffer;
   /** A running install or update, or why the last one failed. */
   progress?: NativeEngineInstallProgress;
   /** The versions of the last update this window saw offered or running, so progress and completion can name them. */

@@ -358,7 +358,7 @@ it("hands its PCs to a new server version and still answers the runs already ope
   const since = new Date(now).toISOString();
   expect(broker.handoffState()).toEqual({
     handingOff: true, handoffSince: since, handoffEndsAt: new Date(now + DESKTOP_RELAY_HANDOFF_MS).toISOString(),
-    openOperations: 1, openStreams: 1, deliveredOperations: 1, agentRuns: 1, agentChannels: 0, connectedComputers: 1,
+    openOperations: 1, openStreams: 1, deliveredOperations: 1, agentRuns: 1, resumableAgentRuns: 0, agentChannels: 0, connectedComputers: 1,
   });
   // Renewing extends it but keeps when it started.
   now += 1_000;

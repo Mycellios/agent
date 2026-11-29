@@ -24,6 +24,7 @@ const SETTINGS_SECTIONS = [
   "api-keys",
   "api-plan",
   "api-usage",
+  "transfer",
   "updates",
 ] as const;
 
@@ -46,9 +47,11 @@ export type ShellOverlay =
   | { kind: "mcp"; serverId?: string }
   | { kind: "messaging" }
   | { kind: "apps" }
+  /** Private Micos on this PC (specs/private-mico/spec.md). Their ids never enter the URL. */
+  | { kind: "private" }
   | null;
 
-const OVERLAY_KEYS = ["settings", "space", "integrations", "mcp", "messaging", "apps"] as const;
+const OVERLAY_KEYS = ["settings", "space", "integrations", "mcp", "messaging", "apps", "private"] as const;
 
 function isSettingsSection(value: string): value is SettingsSection {
   return (SETTINGS_SECTIONS as readonly string[]).includes(value);
@@ -70,6 +73,7 @@ export function readShellOverlay(params: URLSearchParams): ShellOverlay {
   }
   if (params.has("messaging")) return { kind: "messaging" };
   if (params.has("apps")) return { kind: "apps" };
+  if (params.has("private")) return { kind: "private" };
   return null;
 }
 

@@ -30,6 +30,7 @@ const payloadSchemas = {
       nextSeq: z.number().int().nonnegative(),
       cursor: z.number().int().nullable(),
     }).optional(),
+    idle: z.boolean().optional(),
   }),
   "memory.review": z.object({ threadId: z.string().min(1) }),
   "thread.delete": z.object({ threadId: z.string().min(1) }),
@@ -195,6 +196,30 @@ export function historyCompactJob(threadId: string, manual?: BackgroundJobPayloa
     payload: { threadId, ...(manual ? { manual } : {}) },
     replaceKey: historyCompactJobKey(threadId),
     maxAttempts: manual ? 1 : HISTORY_COMPACT_MAX_ATTEMPTS,
+  };
+}
+
+export function historyIdleCompactJobKey(threadId: string): string {
+  return `history.compact.idle:${threadId}`;
+}
+
+/**
+ * Compacts a large thread once it has stayed idle until `availableAt`
+ * (specs/capacity-and-idle-compaction/spec.md). Its own key keeps it from delaying or replacing
+ * a due compaction; every finished turn replaces it with a fresh snapshot, so a busy thread keeps
+ * pushing it out. One attempt: the next idle period schedules another.
+ */
+export function historyIdleCompactJob(
+  threadId: string,
+  snapshot: NonNullable<BackgroundJobPayloads["history.compact"]["manual"]>,
+  availableAt: Date,
+): BackgroundJob {
+  return {
+    name: "history.compact",
+    payload: { threadId, manual: snapshot, idle: true },
+    replaceKey: historyIdleCompactJobKey(threadId),
+    availableAt,
+    maxAttempts: 1,
   };
 }
 

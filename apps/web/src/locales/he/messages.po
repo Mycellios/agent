@@ -2829,6 +2829,18 @@ msgstr "ייבוא"
 msgid "Import an agent"
 msgstr "ייבוא סוכן"
 
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a space export with Micos."
+msgstr "הקובץ הזה אינו ייצוא מרחב עם Micos."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this space export."
+msgstr "בחרו את ה-Mico להבאה מהייצוא הזה של המרחב."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Some memory notes or skills did not fit in one import and were left out."
+msgstr "חלק מהערות הזיכרון או הכישורים לא נכנסו לייבוא אחד והושמטו."
+
 #: src/pages/PluginsOverlay.tsx
 msgid "Import OpenAPI JSON"
 msgstr "ייבוא OpenAPI JSON"
@@ -7551,3 +7563,233 @@ msgstr "דוח האבחון הועתק. הדביקו אותו בהודעה לת�
 #: src/components/HelpMenu.tsx
 msgid "Could not copy the diagnostic report."
 msgstr "לא ניתן היה להעתיק את דוח האבחון."
+
+#: src/pages/Welcome.tsx
+msgid "Uncensored, distributed AI agents."
+msgstr "סוכני בינה מלאכותית ללא צנזורה ומבוזרים."
+
+#: src/pages/Welcome.tsx
+msgid "Get started"
+msgstr "מתחילים"
+
+#: src/pages/Welcome.tsx
+msgid "Meet your Micos: assistants to think, create, and get things done."
+msgstr "הכירו את ה-Micos שלכם: עוזרים לחשוב, ליצור ולהשלים משימות."
+
+#: src/components/SidebarContribution.tsx
+msgid "Earning credits"
+msgstr "צוברים קרדיטים"
+
+#: src/components/ContributionPower.tsx
+msgid "Power"
+msgstr "עוצמה"
+
+
+
+#: src/components/ContributionPower.tsx
+msgid "You will barely notice it. Earns slowly."
+msgstr "כמעט לא תרגישו. הצבירה איטית."
+
+#: src/components/ContributionPower.tsx
+msgid "Earns steadily while you keep using your PC."
+msgstr "צבירה קבועה בזמן שאתם ממשיכים להשתמש במחשב."
+
+#: src/components/ContributionPower.tsx
+msgid "Uses almost all of your PC. It may feel slow."
+msgstr "משתמש כמעט בכל המחשב. הוא עלול להאט."
+
+#: src/components/ContributionPower.tsx
+msgid "Choose how much of your PC to share."
+msgstr "בחרו כמה מהמחשב לשתף."
+
+#: src/components/ContributionPower.tsx
+msgid "The power level could not be changed. Try again."
+msgstr "לא ניתן היה לשנות את העוצמה. נסו שוב."
+
+#: src/components/ContributionPower.tsx
+msgid "Applying on this computer…"
+msgstr "מחיל במחשב הזה…"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying…"
+msgstr "מחיל…"
+
+#: src/components/ContributionPower.tsx
+msgid "Low power"
+msgstr "נמוכה"
+
+#: src/components/ContributionPower.tsx
+msgid "Medium power"
+msgstr "בינונית"
+
+#: src/components/ContributionPower.tsx
+msgid "High power"
+msgstr "גבוהה"
+
+#: src/components/ContributionDevice.tsx
+msgid "Graphics card"
+msgstr "כרטיס גרפי"
+
+#: src/components/ContributionDevice.tsx
+msgid "Processor (no compatible GPU)"
+msgstr "מעבד (אין GPU תואם)"
+
+#: src/components/ContributionDevice.tsx
+msgid "Working on your graphics card"
+msgstr "עובד על הכרטיס הגרפי שלך"
+
+#: src/components/ContributionDevice.tsx
+msgid "No compatible graphics card found, working on the processor"
+msgstr "לא נמצא כרטיס גרפי תואם, נעשה שימוש במעבד"
+
+#: src/components/composer/ComposerVoice.tsx
+msgid "Preparing dictation on this computer… {percent}%"
+msgstr "מכין הכתבה במחשב זה… {percent}%"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing on this computer…"
+msgstr "מתקין במחשב זה…"
+
+#: src/components/SidebarContribution.tsx
+msgid "This takes a few minutes. Accept the Windows prompt if it appears."
+msgstr "זה לוקח כמה דקות. אשר את בקשת Windows אם היא מופיעה."
+
+#: src/components/SidebarContribution.tsx
+msgid "The installation did not finish. Your data was kept. Try again."
+msgstr "ההתקנה לא הסתיימה. הנתונים שלך נשמרו. נסה שוב."
+
+msgid "{name} is thinking…"
+msgstr "{name} חושב…"
+
+msgid "Message {name}"
+msgstr "הודעה אל {name}"
+
+msgid "Everything you write here stays on this PC."
+msgstr "כל מה שתכתבו כאן נשאר במחשב הזה."
+
+msgid "Stopped before it finished."
+msgstr "נעצר לפני שהסתיים."
+
+msgid "It is saved on this PC, but its cloud copy could not be deleted. Delete it from the cloud yourself."
+msgstr "הוא נשמר במחשב הזה, אבל לא ניתן היה למחוק את העותק שלו בענן. מחקו אותו מהענן בעצמכם."
+
+msgid "Moving…"
+msgstr "מעביר…"
+
+msgid "Make private"
+msgstr "להפוך לפרטי"
+
+msgid "Private: everything stays on this PC"
+msgstr "פרטי: הכול נשאר במחשב הזה"
+
+msgid "Make {name} private?"
+msgstr "להפוך את {name} לפרטי?"
+
+msgid "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup."
+msgstr "השיחה וההערות שלו עוברות למחשב הזה, מוצפנות, ונמחקות מהענן. Mico פרטי עובד רק כשהמחשב הזה דולק, בלי אפליקציות מחוברות, שיתוף, התראות או שגרות בענן. התנתקות במחשב הזה מוחקת אותו, לכן ייצאו גיבוי."
+
+msgid "Sign in to Codex or Claude Code on this PC, or install a local model, first."
+msgstr "קודם התחברו ל-Codex או ל-Claude Code במחשב הזה, או התקינו מודל מקומי."
+
+msgid "Answers with"
+msgstr "עונה באמצעות"
+
+msgid "Open Private Micos"
+msgstr "פתיחת Micos פרטיים"
+
+msgid "Private Micos need Mycellios Desktop on this PC."
+msgstr "Micos פרטיים דורשים את Mycellios Desktop במחשב הזה."
+
+msgid "Sign in on this PC to use Private Micos."
+msgstr "התחברו במחשב הזה כדי להשתמש ב-Micos פרטיים."
+
+msgid "This version of Mycellios Desktop cannot keep Private Micos. Update it to continue."
+msgstr "הגרסה הזו של Mycellios Desktop לא יכולה לשמור Micos פרטיים. עדכנו אותה כדי להמשיך."
+
+msgid "The private store on this PC could not be opened."
+msgstr "לא ניתן היה לפתוח את המאגר הפרטי במחשב הזה."
+
+msgid "Backup passphrase"
+msgstr "סיסמת הגיבוי"
+
+msgid "Your own key"
+msgstr "המפתח שלכם"
+
+msgid "Address"
+msgstr "כתובת"
+
+msgid "Saved on this PC"
+msgstr "נשמר במחשב הזה"
+
+msgid "Key saved on this PC"
+msgstr "המפתח נשמר במחשב הזה"
+
+msgid "Note name"
+msgstr "שם ההערה"
+
+msgid "Backup saved"
+msgstr "הגיבוי נשמר"
+
+msgid "Private Micos"
+msgstr "Micos פרטיים"
+
+msgid "New Private Mico"
+msgstr "Mico פרטי חדש"
+
+msgid "A Private Mico keeps everything on this PC and answers with a CLI signed in here, a local model or your own key."
+msgstr "Mico פרטי שומר הכול במחשב הזה ועונה באמצעות CLI שמחובר כאן, מודל מקומי או המפתח שלכם."
+
+msgid "Restore a backup"
+msgstr "שחזור גיבוי"
+
+msgid "Chat"
+msgstr "צ'אט"
+
+msgid "Save key"
+msgstr "שמירת המפתח"
+
+msgid "Backup"
+msgstr "גיבוי"
+
+msgid "Move to the cloud"
+msgstr "העברה לענן"
+
+msgid "Add your own key for this provider in the Private Mico settings."
+msgstr "הוסיפו את המפתח שלכם לספק הזה בהגדרות של ה-Mico הפרטי."
+
+msgid "This PC has no system keychain for your key."
+msgstr "במחשב הזה אין מחזיק מפתחות של המערכת עבור המפתח שלכם."
+
+msgid "The passphrase does not open this file."
+msgstr "הסיסמה לא פותחת את הקובץ הזה."
+
+msgid "This is not a Private Mico backup."
+msgstr "זה לא גיבוי של Mico פרטי."
+
+msgid "This Private Mico changed since you opened it. Reopen it and try again."
+msgstr "ה-Mico הפרטי הזה השתנה מאז שפתחתם אותו. פתחו אותו מחדש ונסו שוב."
+
+msgid "Telemetry export is on in this Desktop, so Private Micos are paused."
+msgstr "ייצוא טלמטריה פעיל ב-Desktop הזה, ולכן ה-Micos הפרטיים מושהים."
+
+msgid "The model did not answer."
+msgstr "המודל לא ענה."
+
+msgid "{name} on this PC"
+msgstr "{name} במחשב הזה"
+
+msgid "{name} (local model)"
+msgstr "{name} (מודל מקומי)"
+
+msgid "{model} with your {name} key"
+msgstr "{model} עם מפתח {name} שלכם"
+
+msgid "Open Mycellios Desktop on this PC to keep a Private Mico."
+msgstr "פתחו את Mycellios Desktop במחשב הזה כדי לשמור Mico פרטי."
+
+msgid "The private copy could not be saved. The Mico stays in the cloud."
+msgstr "לא ניתן היה לשמור את העותק הפרטי. ה-Mico נשאר בענן."
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Model set in {cliName}"
+msgstr "המודל שהוגדר ב-{cliName}"

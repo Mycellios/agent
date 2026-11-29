@@ -20,6 +20,9 @@ const cache = new Map<string, { expiresAt: number; limits: Promise<MycelliosCata
 const READ_TIMEOUT_MS = 15_000;
 const LAST_GOOD_MAX_AGE_MS = 6 * 60 * 60_000;
 const lastGood = new Map<string, { at: number; read: MycelliosCatalogRead }>();
+/** How old a good read may be to answer a turn at once while it is refreshed. */
+const STALE_SERVE_MS = 30 * 60_000;
+const refreshing = new Set<string>();
 
 const tokenCount = (value: unknown, max: number): number | undefined =>
   Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= max
@@ -88,9 +91,16 @@ function readMycelliosCatalog(
   const key = `${baseUrl}\n${createHash("sha256").update(apiKey).digest("hex")}`;
   let entry = cache.get(key);
   if (!entry || entry.expiresAt <= now) {
+    // An expired read with a recent good one: the turn takes the good one at once and one
+    // refresh replaces it behind the turn (specs/warm-turn-context), instead of every turn
+    // after expiry waiting up to READ_TIMEOUT_MS for the coordinator.
+    const previous = lastGood.get(key);
+    const stale = previous && Date.now() - previous.at < STALE_SERVE_MS ? previous.read : undefined;
+    if (stale && refreshing.has(key)) return Promise.resolve(stale);
+    // A refresh behind the turn must not end with the turn that started it.
     const signal = AbortSignal.any([
       AbortSignal.timeout(READ_TIMEOUT_MS),
-      ...(options.signal ? [options.signal] : []),
+      ...(options.signal && !stale ? [options.signal] : []),
     ]);
     const limits = (async () => {
       const response = await createOpenAiCompatibleFetch(options.fetch)(
@@ -124,6 +134,18 @@ function readMycelliosCatalog(
       lastGood.set(key, { at: Date.now(), read });
       return read;
     })();
+    if (stale) {
+      cache.delete(key);
+      refreshing.add(key);
+      limits
+        .then(
+          (read) => { cache.set(key, { expiresAt: now + TTL_MS, limits: Promise.resolve(read) }); },
+          // A failed refresh is not kept; the next turn asks again.
+          () => undefined,
+        )
+        .finally(() => refreshing.delete(key));
+      return Promise.resolve(stale);
+    }
     // A slow or failed read falls back to the last good one, so a coordinator hiccup cannot
     // shrink every model to the connection-wide default window and fail the turn.
     const guarded = limits.catch((error: unknown) => {
@@ -145,4 +167,5 @@ function readMycelliosCatalog(
 export function clearMycelliosModelLimits(): void {
   cache.clear();
   lastGood.clear();
+  refreshing.clear();
 }

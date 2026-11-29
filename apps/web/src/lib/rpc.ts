@@ -19,6 +19,7 @@ import { i18n } from "./i18n";
 import { identityLabels } from "./identity-display";
 import { reportClientError } from "./monitoring";
 import { taskThreadInput, taskThreadResult, type TaskThreadScope } from "./task-thread-scope";
+import { assertNoPrivateMicoReference } from "./private-micos";
 
 const SPACE_STORAGE_KEY = "mycellios:space-id";
 // Read once: changing this preference never changes the active Space.
@@ -168,6 +169,8 @@ if (import.meta.env.DEV) RECURSIVE_CLIENT_UNWRAP_KEYS.add("name");
 const displayLink = {
   call: async (...args: Parameters<typeof link.call>) => {
     const [path, input, options] = args;
+    // A Private Mico never reaches a server (specs/private-mico/spec.md): refuse before sending.
+    assertNoPrivateMicoReference(input);
     // A guest has no Agent account: the guest data layer answers locally and never calls the API.
     if (guestModeActive()) return (await import("./guest-rpc")).guestCall(path, input, options);
     const result = await link.call(path, input, options);

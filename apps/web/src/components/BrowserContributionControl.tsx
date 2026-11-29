@@ -6,14 +6,21 @@ import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
 import { ContributionSpinner } from "./ContributionSpinner";
 import { Button } from "@mycellios/ui-web";
-import { Pause, Play, Sprout } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { authClient } from "../lib/auth";
 import { rpc } from "../lib/rpc";
 import { setContributionActivity } from "../lib/contribution-activity";
+import { useWalletBurst } from "../lib/use-wallet-burst";
+import { ContributionPowerPicker } from "./ContributionPower";
+import { ContributionDevice } from "./ContributionDevice";
+import type { ContributionPower } from "@mycellios/contracts";
 import { browserContributionAvailability } from "../lib/browser-contribution-availability";
 import type { MobileWorkerSnapshot } from "../../../../../mobile/runtime";
 
 type Engine = typeof import("../../../../../mobile/runtime");
+const POWER_KEY = "mycellios.contributionPower";
+/** The browser worker's own levels (how often it asks the network for work). */
+const WORKER_LEVEL: Record<ContributionPower, "low" | "balanced" | "maximum"> = { light: "low", balanced: "balanced", max: "maximum" };
 /** The same signed browser worker as /browser, loaded only on explicit activation. */
 export function BrowserContributionControl({ mini = false }: { mini?: boolean }) {
   const { t } = useLingui();
@@ -30,6 +37,12 @@ export function BrowserContributionControl({ mini = false }: { mini?: boolean })
   const linkedWorker = useRef<string | null>(null);
   const [linked, setLinked] = useState(false);
   const [issue, setIssue] = useState<"service" | "account" | "offline" | null>(null);
+  const [burst, playBurst] = useWalletBurst();
+  const [power, setPower] = useState<ContributionPower>(() => {
+    try { const saved = localStorage.getItem(POWER_KEY); if (saved === "light" || saved === "balanced" || saved === "max") return saved; } catch { /* default */ }
+    return "balanced";
+  });
+  const [restarting, setRestarting] = useState(false);
   useEffect(() => {
     setState(null); setLoading(false); setFailed(false);
     linkedWorker.current = null; setLinked(false); setIssue(null);
@@ -79,6 +92,7 @@ export function BrowserContributionControl({ mini = false }: { mini?: boolean })
       module.initializeMobileWorker({ embedded: true });
       unsubscribe.current?.();
       unsubscribe.current = module.subscribeMobileWorker(setState);
+      module.setMobileWorkerLevel(WORKER_LEVEL[power]);
       await module.startMobileWorker();
       if (generation === epoch.current) {
         const current = module.getMobileWorkerSnapshot();
@@ -86,6 +100,21 @@ export function BrowserContributionControl({ mini = false }: { mini?: boolean })
       }
     } catch { if (generation === epoch.current) { setFailed(true); stopContributionGrowth(); } }
     finally { if (generation === epoch.current) { setLoading(false); pending.current = false; } }
+  }
+  /** The worker takes a new level only while stopped, so a running worker restarts with it. */
+  async function changePower(level: ContributionPower) {
+    setPower(level);
+    try { localStorage.setItem(POWER_KEY, level); } catch { /* the choice still applies to this visit */ }
+    const module = engine.current;
+    if (!module) return;
+    if (!active && !preparing) { module.setMobileWorkerLevel(WORKER_LEVEL[level]); return; }
+    setRestarting(true);
+    try {
+      await module.stopMobileWorker();
+      module.setMobileWorkerLevel(WORKER_LEVEL[level]);
+      await module.startMobileWorker();
+    } catch { setFailed(true); }
+    finally { setRestarting(false); }
   }
   const verifiedWork = useRef<{ owner: string; count: number } | null>(null);
   useEffect(() => {
@@ -145,18 +174,22 @@ export function BrowserContributionControl({ mini = false }: { mini?: boolean })
     }
     return () => setContributionActivity(key, false);
   }, [connected]);
-  return <div data-testid="browser-contribution-control" data-active={connected ? "true" : "false"} className="rk-contribution-control">
+  const walletState = failed ? "failed" : connected ? "live" : preparing || active ? "connecting" : "idle";
+  return <div data-testid="browser-contribution-control" data-active={connected ? "true" : "false"} data-state={walletState} data-burst={burst || undefined} className="rk-contribution-control">
     <Button variant="ghost" className="rk-contribution-button justify-between gap-2 px-2 text-xs" aria-label={label}
-      aria-pressed={active || preparing} title={label} onClick={event => { if (active || preparing) { activationSource.current = null; stopContributionGrowth(); setContributionActivity(indicator.current, false); } else { activationSource.current = event.currentTarget; startContributionGrowth(event.currentTarget); } void toggle(); }}>
-      {!mini && <Sprout aria-hidden className={`size-4 shrink-0 text-emerald-600 dark:text-emerald-400 ${connected ? "rk-contribution-sprout" : ""}`} />}
-      {!mini && <span className="min-w-0 flex-1 text-start"><span className="block text-sm">{preparing ? t`Activating…` : t`Earn credits`}</span><span className="block text-[11px] text-muted-foreground">{t`Share computing power with the network`}</span></span>}
+      aria-pressed={active || preparing} title={label} onClick={event => { if (active || preparing) { activationSource.current = null; stopContributionGrowth(); setContributionActivity(indicator.current, false); } else { activationSource.current = event.currentTarget; startContributionGrowth(event.currentTarget); playBurst(); } void toggle(); }}>
+      {!mini && <span className="rk-wallet-live" aria-hidden />}
+      {!mini && <span className="min-w-0 flex-1 text-start"><span className="block text-sm">{connected ? t`Earning credits` : preparing || active ? t`Connecting…` : t`Earn credits`}</span><span className="block text-[11px] text-muted-foreground">{t`Share computing power with the network`}</span></span>}
       <span className={mini ? "rk-contribution-play rk-contribution-play-mini" : "rk-contribution-play"}>
         {preparing ? <ContributionSpinner /> : active ? <Pause size={22} className="size-5" fill="currentColor" strokeWidth={0} aria-hidden /> : <Play size={22} className="size-5 ms-0.5" aria-hidden />}
       </span>
     </Button>
-    {!mini && !issue && (failed || (active && !connected)) && <p className="px-2 text-[11px] text-muted-foreground" role={failed ? "alert" : "status"}>
+    {!mini && !issue && (failed || (active && !connected)) && <p className={`rk-wallet-status px-2 text-[11px] text-muted-foreground${failed ? "" : " rk-wallet-status-quiet"}`} role={failed ? "alert" : "status"}>
       {failed ? t`Could not connect. Try again.` : t`Checking connection…`}
     </p>}
+    {!mini && !issue && active && state && <ContributionDevice kind={state.backend === "webgpu" ? "gpu" : "cpu"} name={state.backend === "webgpu" ? state.gpuLabel : null} />}
+    {!mini && !issue && <ContributionPowerPicker value={power} onChange={level => void changePower(level)} disabled={restarting}
+      note={restarting ? t`Applying…` : undefined} />}
     {!mini && issue && <p className="px-2 text-[11px] text-muted-foreground" role="status">
       {issue === "service" ? t`Browser earnings aren't available yet.` : issue === "account" ? t`Your account could not be linked. Try again.` : t`Could not connect. Try again.`}
       {" "}<button type="button" className="underline underline-offset-2" onClick={() => void toggle()}>{t`Try again`}</button>

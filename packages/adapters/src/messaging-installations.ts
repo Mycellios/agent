@@ -15,6 +15,8 @@ import { credentialDigest } from "./credential-digest.js";
 
 /** OAuth state is short-lived, single-use and tied to a user, space and bot. */
 export class MessagingInstallations implements MessagingInstallationStore {
+  private readonly listeners = new Set<(installationId: string) => void>();
+
   constructor(
     private readonly prisma: PrismaClient,
     private readonly secrets: SecretStore,
@@ -69,6 +71,7 @@ export class MessagingInstallations implements MessagingInstallationStore {
     const id = await runAsSystem("connect messaging app credential", () =>
       this.persist(owner, external),
     );
+    this.changed(id);
     return {
       id,
       provider: this.provider.provider,
@@ -234,6 +237,36 @@ export class MessagingInstallations implements MessagingInstallationStore {
     });
   }
 
+  /**
+   * Live connections (a Discord bot's gateway) restart when this changes: called after a
+   * connect, a token rotation or a removal made through this store.
+   */
+  onChange(listener: (installationId: string) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Installations whose Mico is active, with a digest of the sealed credential to see rotations. */
+  async sealedTargets(): Promise<Array<{ id: string; sealedDigest: string }>> {
+    const rows = await runAsSystem("resume installed messaging connections", () =>
+      this.prisma.messagingInstallation.findMany({
+        where: { provider: this.provider.provider, bot: { archivedAt: null } },
+        select: { id: true, ciphertext: true },
+      }),
+    );
+    return rows.map((row) => ({ id: row.id, sealedDigest: credentialDigest(row.ciphertext) }));
+  }
+
+  private changed(id: string) {
+    for (const listener of this.listeners) {
+      try {
+        listener(id);
+      } catch {
+        /* A listener never fails the request that changed the installation. */
+      }
+    }
+  }
+
   async targets(): Promise<Array<{ id: string; botId: string; workspaceId: string }>> {
     return runAsSystem("resume installed messaging conversations", () =>
       this.prisma.messagingInstallation.findMany({
@@ -270,6 +303,7 @@ export class MessagingInstallations implements MessagingInstallationStore {
       return true;
     });
     if (removed) await this.cleanupCredential(installation.ciphertext, installation.id);
+    this.changed(installation.id);
   }
 
   async isActive(id: string): Promise<boolean> {

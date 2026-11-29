@@ -645,6 +645,31 @@ it("answers a turn's environment without reading the PC's CLI engines, which the
   }
 });
 
+it("offers agentWarm in the environment and warms the runtime without touching a Mico folder", async () => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "mycellios-host-warm-")));
+  const warm = vi.fn(async () => { throw new Error("warm-up failed"); });
+  const agentRuntime = {
+    describe: () => ({ id: "fixture", contractVersion: "1", adapterVersion: "1", capabilities: { streaming: true, tools: true, compaction: true, scripted: true } }),
+    abort: vi.fn(), async *run() {}, warm,
+  };
+  const server = await startHostComputerServer({ root, token, hostname: "127.0.0.1", agentRuntime });
+  const client = new HostComputerSandbox(`http://127.0.0.1:${server.port}`, token);
+  const computer = { id: "host", botId: "test-bot", kind: "desktop" as const, providerRef: root };
+  const scoped = { ...context, botId: "test-bot" };
+  try {
+    server.setEnabled(true);
+    expect(await client.environment(computer, scoped)).toMatchObject({ agentWarm: 1 });
+    const before = await readdir(root);
+    // A failed warm-up is only a cold start: the request still succeeds.
+    await expect(client.warmAgent(computer, scoped, { agentEngine: "claude" })).resolves.toBeUndefined();
+    expect(warm).toHaveBeenCalledWith({ agentEngine: "claude" });
+    expect(await readdir(root)).toEqual(before);
+  } finally {
+    await server.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+  }
+});
+
 it("signs the PC's CLIs in only with local consent and passes on only a checked answer", async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "mycellios-host-account-")));
   const nativeEngineAccount = vi.fn().mockResolvedValue({ status: "device", userCode: "ABCD-1234", verificationUrl: "https://auth.example.test/device" });

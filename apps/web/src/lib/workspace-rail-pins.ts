@@ -9,6 +9,7 @@ export const RAIL_PAGES = [
   "memory",
   "marketplace",
   "board",
+  "private",
 ] as const;
 export type RailPage = (typeof RAIL_PAGES)[number];
 export const DEFAULT_RAIL_PINS: readonly RailPage[] = [

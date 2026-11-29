@@ -210,6 +210,8 @@ import { integrationsCacheScope, isIntegrationsScopeCurrent } from "../lib/integ
 import { useKeyboardLayout } from "../lib/keyboard-layout";
 import { KeyboardScrollBack } from "../lib/keyboard-scroll-back";
 import { saveLastBotId } from "../lib/last-bot";
+import { liveActivitiesAvailable, turnActivityName, useTurnLiveActivity } from "../lib/live-activity";
+import { useNotificationPreviews } from "../lib/live-activity-sync";
 import {
   dismissThreadNotifications,
   resumeLiveNotifications,
@@ -296,8 +298,10 @@ import {
   probeProviderTranscribe,
   resolveVoiceCallPlan,
 } from "../lib/voice-call-entry";
+import { useWatchBridge } from "../lib/watch-bridge";
 
 type PendingAttachment = PickedAttachment & { threadKey: string };
+const NO_WATCH_MESSAGES: never[] = [];
 type AskAction = NonNullable<Extract<MessageBlock, { kind: "ask" }>["actions"]>[number];
 
 function newClientNonce(): string {
@@ -835,6 +839,25 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
     (message) => message.id.startsWith("progress:") && liveMessageComposing(message.blocks),
   );
   const activityLine = liveActivityLine(snap?.messages ?? []);
+  // iOS Live Activity for this conversation's turn; inert unless built with the companions flag.
+  // The Lock Screen shows the real line and the Mico's name only when the account allows
+  // notification previews; until the setting is read it stays generic.
+  const activityPreviews = useNotificationPreviews(!inGroup && liveActivitiesAvailable());
+  useTurnLiveActivity({
+    botId: inGroup ? undefined : botId,
+    threadId: inGroup ? undefined : notificationThreadId,
+    botName: turnActivityName(displayName, !activityPreviews),
+    status: inGroup ? undefined : currentBotStatus,
+    line: activityLine,
+    privatePreview: !activityPreviews,
+  });
+  useWatchBridge({
+    botId: inGroup || readOnly ? undefined : botId,
+    botName: displayName,
+    messages: snap?.messages ?? NO_WATCH_MESSAGES,
+    call: (procedure, body) => rpc(procedure, body),
+    nonce: newClientNonce,
+  });
   const userBubble = useMemo(
     () =>
       !inGroup && currentBot ? chatUserBubbleColors(currentBot.color, currentBot.id) : undefined,

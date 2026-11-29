@@ -16,12 +16,18 @@ import { MICROPHONE_SILENT, microphoneDeliversSignal, transcriptionProblem } fro
 export type DictationMode = "hold" | "endpoint";
 
 export type DictationSnapshot = {
-  status: "idle" | "listening" | "transcribing";
+  /** `preparing`: Desktop is downloading its local speech model before the first dictation. */
+  status: "idle" | "preparing" | "listening" | "transcribing";
   transcript: string;
   error?: string;
   level?: number;
   transcriptAfterStop?: boolean;
+  /** Share of the local speech model downloaded so far, 0..1, while preparing. */
+  progress?: number;
 };
+
+/** How often the download progress of the local speech model is read. */
+const LOCAL_MODEL_PROGRESS_MS = 500;
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
@@ -375,6 +381,16 @@ export class Dictation {
     }
     if (transcribe) {
       await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
+      return;
+    }
+    // Desktop has no browser recognizer: fetch its pinned, verified local model on the
+    // first dictation (as the reference app does) instead of sending people to settings.
+    if (native?.prepareModel) {
+      if (await this.prepareLocalModel(native, mine)) {
+        this.useLocalTranscription = true;
+        this.set({ status: "listening", transcript: "" });
+        await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
+      }
       return;
     }
     this.set({
@@ -884,6 +900,35 @@ export class Dictation {
       try { this.recognition.stop(); return; } catch { /* Keep the last result if stop fails. */ }
     }
     this.finish(this.snapshot.transcript, this.token);
+  }
+
+  /**
+   * Downloads Desktop's local speech model and reports its progress. The download is
+   * Desktop's own (pinned files, verified hashes) and keeps going if this dictation is
+   * cancelled, so the next one starts straight away. True when this dictation may record.
+   */
+  private async prepareLocalModel(
+    native: NonNullable<NonNullable<ReturnType<typeof desktopBridge>>["localVoice"]>,
+    mine: number,
+  ): Promise<boolean> {
+    this.set({ status: "preparing", transcript: "", progress: 0 });
+    const timer = setInterval(() => {
+      void native.status().then((status) => {
+        const asr = status?.models?.asr;
+        if (this.token === mine && this.snapshot.status === "preparing" && asr?.total) {
+          this.set({ status: "preparing", transcript: "", progress: Math.min(1, asr.downloaded / asr.total) });
+        }
+      }).catch(() => {});
+    }, LOCAL_MODEL_PROGRESS_MS);
+    try {
+      await native.prepareModel!("asr");
+    } catch {
+      this.failListening(mine, "Could not download the dictation model. Check your connection and try again.");
+      return false;
+    } finally {
+      clearInterval(timer);
+    }
+    return this.token === mine;
   }
 
   private failListening(mine: number, message: string, showError = false) {

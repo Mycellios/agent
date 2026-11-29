@@ -63,6 +63,33 @@ export class DiscordApi {
     return body.id;
   }
 
+  /** The bot's own user, so the gateway can tell mentions of it and its own posts apart. */
+  async currentUser(): Promise<{ id: string; name: string }> {
+    const body = record(await this.request("GET", "/users/@me"));
+    const id = typeof body?.id === "string" ? body.id : "";
+    if (!/^\d{1,20}$/.test(id) || body?.bot !== true)
+      throw new Error("Discord returned an unexpected bot user");
+    const name = typeof body?.username === "string" && body.username ? body.username : id;
+    return { id, name: name.slice(0, 100) };
+  }
+
+  /** Where this bot's gateway connection opens; Discord's default when it says nothing usable. */
+  async gatewayUrl(): Promise<string> {
+    const body = record(await this.request("GET", "/gateway/bot").catch(() => null));
+    return typeof body?.url === "string" && body.url.startsWith("wss://")
+      ? body.url
+      : "wss://gateway.discord.gg";
+  }
+
+  /** A server channel or thread's name for the approval prompt; null without access. */
+  async channelName(channelId: string): Promise<string | null> {
+    if (!/^\d{1,20}$/.test(channelId)) return null;
+    const body = record(await this.request("GET", `/channels/${channelId}`));
+    return typeof body?.name === "string" && body.name.trim()
+      ? body.name.trim().slice(0, 100)
+      : null;
+  }
+
   /** The DM channel with a user the bot shares a server with. */
   async openDm(userId: string): Promise<string> {
     const body = record(

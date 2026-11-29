@@ -11,10 +11,10 @@ import {
   nativeHostAccess,
   resolveMemberMainModel,
 } from "@mycellios/adapters";
-import type { Actor, Me, NativeEngineModelInfo } from "@mycellios/contracts";
+import type { AcpAgentEngine, Actor, Me, NativeCodingEngineId, NativeEngineModelInfo, NativeSignInMethod } from "@mycellios/contracts";
 import {
-  attachmentMaxBytes, canonicalPiProviderId, isDeviceModelId, isDeviceModelProvider, NativeEngineInstallableSchema, NativeEngineInstallProgressSchema,
-  NativeEngineModelSchema, NativeEngineUpdateSchema, usableModelId,
+  ACP_AGENT_ENGINES, attachmentMaxBytes, canonicalPiProviderId, isDeviceModelId, isDeviceModelProvider, NativeCodingEngineSchema, NativeEngineInstallableSchema, NativeEngineInstallProgressSchema,
+  NativeEngineModelSchema, NativeEngineUpdateSchema, NativeRegistryEngineSchema, NativeRegistryUpdateSchema, NativeSignInMethodSchema, usableModelId,
 } from "@mycellios/contracts";
 import type { z } from "zod";
 import type { RouterDeps } from "../router.js";
@@ -30,9 +30,9 @@ export function computerContext(actor: Actor, botId: string, operationId: string
   };
 }
 
-const known = (ids: unknown) => (Array.isArray(ids) ? ids : []).filter(
-  (id): id is "codex" | "claude" | "opencode" => id === "codex" || id === "claude" || id === "opencode",
-);
+/** Only engine ids this server knows; a newer PC may report more. */
+const isKnownEngine = (id: unknown): id is NativeCodingEngineId => NativeCodingEngineSchema.safeParse(id).success;
+const known = (ids: unknown) => (Array.isArray(ids) ? ids : []).filter(isKnownEngine);
 
 /** One bounded read of the engines on the PC that runs this Mico; undefined when it does not answer. */
 async function desktopEngineState(deps: RouterDeps, actor: Actor, botId: string, signal?: AbortSignal) {
@@ -66,31 +66,42 @@ export async function codingEnginesForComputer(
     const state = await desktopEngineState(deps, actor, bot.id, signal);
     const engines = known(state?.engines);
     const signedOut = known(state?.signedOut).filter(id => engines.includes(id));
+    const account = state && "account" in state && state.account === true;
     return {
       computer: "desktop" as const,
       engines,
       signedOut,
       models: engineModels(state?.models, engines.filter(id => !signedOut.includes(id))),
-      ...(state && "account" in state && state.account === true ? { account: true } : {}),
+      ...(account ? {
+        account: true,
+        // A newer PC names the engines it signs in; ACP ones only when they are installed there.
+        ...(state.accountEngines ? { accountEngines: known(state.accountEngines).filter(id => engines.includes(id)) } : {}),
+        ...(state.signInMethods ? { signInMethods: signInMethods(state.signInMethods, engines) } : {}),
+      } : {}),
       ...(state && "install" in state && state.install === true ? {
         install: true,
         installable: wellFormed(state.installable, NativeEngineInstallableSchema).filter(item => !engines.includes(item.engine)),
         installing: wellFormed(state.installs, NativeEngineInstallProgressSchema),
         // Updates only for engines the PC reports installed.
         updates: wellFormed(state.updates, NativeEngineUpdateSchema).filter(item => engines.includes(item.engine)),
+        ...(state.registry ? {
+          registry: wellFormed(state.registry, NativeRegistryEngineSchema).filter(item => !engines.includes(item.engine)),
+        } : {}),
+        // Registry updates only for ACP CLIs the PC reports installed.
+        ...(state.registryUpdates ? {
+          registryUpdates: wellFormed(state.registryUpdates, NativeRegistryUpdateSchema).filter(item => engines.includes(item.engine)),
+        } : {}),
       } : {}),
     };
   }
   const engines = await nativeHostAccess(deps.dataDir, actor) ? await discoverNativeEngines(deps.dataDir) : [];
-  const installed = engines.flatMap(({ id, available }) =>
-    available && (id === "codex" || id === "claude" || id === "opencode") ? [id] : [],
-  );
-  const signedOut = signedOutEngines(engines) as Array<"codex" | "claude" | "opencode">;
+  const installed = engines.flatMap(({ id, available }) => available && isKnownEngine(id) ? [id] : []);
+  const signedOut = signedOutEngines(engines);
   return {
     computer: "server" as const,
     engines: installed,
     signedOut,
-    models: engineModels(nativeEngineModels(engines), installed.filter(id => !signedOut.includes(id))),
+    models: engineModels(nativeEngineModels(engines), installed.filter(id => !(signedOut as string[]).includes(id))),
   };
 }
 
@@ -102,11 +113,23 @@ function wellFormed<T>(value: unknown, schema: z.ZodType<T>): T[] {
   });
 }
 
+/** Keeps only well-formed, bounded sign-in methods of the ACP CLIs a PC reports installed. */
+function signInMethods(value: unknown, engines: string[]) {
+  const source = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const methods: Partial<Record<AcpAgentEngine, NativeSignInMethod[]>> = {};
+  for (const engine of ACP_AGENT_ENGINES) {
+    if (!engines.includes(engine) || !Array.isArray(source[engine])) continue;
+    const list = wellFormed(source[engine], NativeSignInMethodSchema);
+    if (list.length) methods[engine] = list;
+  }
+  return methods;
+}
+
 /** Keeps only well-formed, bounded catalogs of installed, signed-in engines: a PC reports them. */
 function engineModels(value: unknown, engines: string[]) {
   const source = value && typeof value === "object" ? value as Record<string, unknown> : {};
-  const models: { codex?: NativeEngineModelInfo[]; claude?: NativeEngineModelInfo[]; opencode?: NativeEngineModelInfo[] } = {};
-  for (const engine of ["codex", "claude", "opencode"] as const) {
+  const models: Partial<Record<"codex" | "claude" | "opencode" | AcpAgentEngine, NativeEngineModelInfo[]>> = {};
+  for (const engine of ["codex", "claude", "opencode", ...ACP_AGENT_ENGINES] as const) {
     const list = source[engine];
     if (!engines.includes(engine) || !Array.isArray(list)) continue;
     // OpenCode lists every provider it reaches, so it may report more models.

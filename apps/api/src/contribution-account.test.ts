@@ -87,3 +87,47 @@ it("keeps only the authority status as the cause of an unavailable lookup", asyn
   expect(failure).toMatchObject({ code: "SERVICE_UNAVAILABLE", status: 503 });
   expect(failure.cause.message).toBe("HTTP 502");
 });
+
+function updatesFixture(observed: unknown, preference: () => Response = () => Response.json({ schema: "mycellios-node-auto-update/1", enabled: false, channel: "stable", available: true, updatedAt: null })) {
+  let commands: { type: string; state: string }[] = [];
+  const transport = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const route = String(url).replace("https://www.mycellios.com/v1", "");
+    if (route === "/nodes") return Response.json({ data: [{ nodeId: "own-node", status: "active", generation: 7, connected: true, observed, commands }] });
+    if (route === "/nodes/auto-update") return init?.method === "PUT"
+      ? Response.json({ schema: "mycellios-node-auto-update/1", enabled: JSON.parse(String(init.body)).enabled, channel: "stable", available: true, updatedAt: "2026-11-28T10:00:00.000Z" })
+      : preference();
+    throw new Error("Unexpected route");
+  });
+  return { transport, api: contributionAccount("private-session", transport as typeof fetch), setCommands: (next: typeof commands) => { commands = next; } };
+}
+const capable = { contributionEnabled: true, updates: { capable: true, channel: "stable", platform: "win32", arch: "x64", activeManifestId: null, nodeApp: "bundled" } };
+it("reports how a node takes verified updates and reads consent only for one that carries the updater", async () => {
+  const older = updatesFixture({ contributionEnabled: true });
+  expect((await older.api.status("own-node")).updates).toEqual({ runtime: "manual", automatic: null, available: false, updating: false, failed: false });
+  expect(older.transport.mock.calls.some(([url]) => String(url).endsWith("/auto-update"))).toBe(false);
+  const unsupported = updatesFixture({ ...capable, updates: { ...capable.updates, capable: false } });
+  expect((await unsupported.api.status("own-node")).updates).toMatchObject({ runtime: "unsupported", automatic: null });
+  const ready = updatesFixture(capable);
+  expect((await ready.api.status("own-node")).updates).toEqual({ runtime: "ready", automatic: false, available: true, updating: false, failed: false });
+  ready.setCommands([{ type: "update", state: "delivered" }]);
+  expect((await ready.api.status("own-node")).updates).toMatchObject({ updating: true, failed: false });
+  ready.setCommands([{ type: "update", state: "rejected" }]);
+  expect((await ready.api.status("own-node")).updates).toMatchObject({ updating: false, failed: true });
+  expect((await updatesFixture(null).api.status("own-node")).updates).toBeNull();
+});
+it("keeps contribution status working when the server cannot report consent", async () => {
+  const f = updatesFixture(capable, () => new Response("private-diagnostic", { status: 503 }));
+  expect(await f.api.status("own-node")).toMatchObject({ enabled: true, updates: { runtime: "ready", automatic: null, available: false } });
+});
+it("records consent only for an owned node and installs nothing itself", async () => {
+  const f = updatesFixture(capable);
+  expect((await f.api.autoUpdate("own-node", true)).updates).toMatchObject({ runtime: "ready" });
+  const put = f.transport.mock.calls.find(([, init]) => init?.method === "PUT")!;
+  expect(String(put[0])).toBe("https://www.mycellios.com/v1/nodes/auto-update");
+  expect(JSON.parse(String(put[1]?.body))).toEqual({ enabled: true });
+  // Consent never queues a command or reaches another account's device.
+  expect(f.transport.mock.calls.some(([url]) => String(url).endsWith("/commands"))).toBe(false);
+  const other = updatesFixture(capable);
+  await expect(other.api.autoUpdate("someone-else", true)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(other.transport.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+});

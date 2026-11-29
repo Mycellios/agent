@@ -1847,6 +1847,41 @@ describe("transcriptionLanguage", () => {
   });
 });
 
+it("downloads Desktop's speech model on the first dictation instead of failing", async () => {
+  const getUserMedia = vi.fn(async () => { throw new Error("stop here"); });
+  let downloaded = false;
+  const prepareModel = vi.fn(async () => { downloaded = true; });
+  vi.stubGlobal("localStorage", { getItem: () => null });
+  vi.stubGlobal("navigator", { language: "en", userAgent: "Electron", mediaDevices: { getUserMedia } });
+  vi.stubGlobal("window", { mycelliosDesktop: { localVoice: {
+    status: async () => ({ ready: downloaded, models: { asr: { ready: downloaded, downloaded: downloaded ? 10 : 0, total: 10 } } }),
+    prepareModel,
+  } } });
+  const seen: string[] = [];
+  const capture = new Dictation();
+  capture.subscribe((snapshot) => seen.push(snapshot.status));
+  await capture.listen({ mode: "hold", transcribe: false, onFinal: () => {} });
+  expect(prepareModel).toHaveBeenCalledWith("asr");
+  expect(seen).toContain("preparing");
+  // Once the model is ready it records for local transcription.
+  expect(getUserMedia).toHaveBeenCalledOnce();
+  expect(capture.state.error).not.toContain("no on-device dictation");
+});
+
+it("reports a failed model download without recording", async () => {
+  const getUserMedia = vi.fn();
+  vi.stubGlobal("localStorage", { getItem: () => null });
+  vi.stubGlobal("navigator", { language: "en", userAgent: "Electron", mediaDevices: { getUserMedia } });
+  vi.stubGlobal("window", { mycelliosDesktop: { localVoice: {
+    status: async () => ({ ready: false, models: { asr: { ready: false, downloaded: 0, total: 10 } } }),
+    prepareModel: async () => { throw new Error("offline"); },
+  } } });
+  const capture = new Dictation();
+  await capture.listen({ mode: "hold", transcribe: false, onFinal: () => {} });
+  expect(capture.state).toMatchObject({ status: "idle", error: expect.stringContaining("Could not download the dictation model") });
+  expect(getUserMedia).not.toHaveBeenCalled();
+});
+
 it("interrupts spoken output but does not capture or upload when the selected local model is unavailable", async () => {
   const stopSpeech = vi.spyOn(speaker, "stop").mockImplementation(() => {});
   const getUserMedia = vi.fn(), fetcher = vi.fn();

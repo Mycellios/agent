@@ -24,6 +24,8 @@ export const BUILTIN_TOOL_NAMES = [
   "pc_windows",
   "pc_snapshot",
   "pc_act",
+  "password_search",
+  "password_use",
   "chrome_tabs",
   "chrome_snapshot",
   "chrome_screenshot",

@@ -1763,6 +1763,103 @@ describe("createMessagingInboundHandler linking", () => {
     expect(deps.provision).toHaveBeenCalled();
     expect(deps.sendUserMessage).toHaveBeenCalled();
   });
+
+  const ownBotCommand = {
+    ...dmEvent,
+    provider: "discord",
+    content: "",
+    installationId: "inst-1",
+    installationSpaceId: "ws-1",
+    installationBotId: "bot-1",
+    installationBotOnly: true,
+  };
+
+  it("redeems /link like a code in a DM and answers privately", async () => {
+    const deps = createDeps({
+      identity: null,
+      linkCode: { ...liveCode, spaceId: "ws-1", botId: "bot-1" },
+    });
+    const reply = vi.fn();
+    await createMessagingInboundHandler(deps)({
+      ...ownBotCommand,
+      command: "link",
+      content: "ABCD-2345",
+      reply,
+    });
+    expect(deps.createdIdentities).toEqual([
+      expect.objectContaining({ provider: "discord", botId: "bot-1" }),
+    ]);
+    expect(reply).toHaveBeenCalledWith("Linked. A confirmation follows here.");
+
+    const expired = createDeps({ identity: null });
+    const nope = vi.fn();
+    await createMessagingInboundHandler(expired)({
+      ...ownBotCommand,
+      command: "link",
+      content: "ABCD-2345",
+      reply: nope,
+    });
+    expect(nope).toHaveBeenCalledWith(expect.stringContaining("not valid or has expired"));
+    expect(expired.sendUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("runs /new and /stop only for the Mico linked through this bot", async () => {
+    const controlThread = vi.fn(async () => 'Stopped "Chief".');
+    const deps = createDeps({
+      identity: {
+        id: "mi-1",
+        provider: "discord",
+        address: "+15551111111",
+        dmThreadId: null,
+        userId: "user-1",
+        spaceId: "ws-1",
+        botId: "bot-1",
+      },
+    });
+    (deps as unknown as MessagingInboundDeps).controlThread = controlThread;
+    const reply = vi.fn();
+    await createMessagingInboundHandler(deps)({ ...ownBotCommand, command: "stop", reply });
+    expect(controlThread).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-1", spaceId: "ws-1", botId: "bot-1" }),
+      "stop",
+    );
+    expect(reply).toHaveBeenCalledWith('Stopped "Chief".');
+    // Commands never become a message to the Mico.
+    expect(deps.sendUserMessage).not.toHaveBeenCalled();
+
+    const other = vi.fn();
+    await createMessagingInboundHandler(deps)({
+      ...ownBotCommand,
+      installationBotId: "bot-other",
+      command: "new",
+      reply: other,
+    });
+    expect(other).toHaveBeenCalledWith(expect.stringContaining("run /link"));
+    expect(controlThread).toHaveBeenCalledTimes(1);
+
+    const stranger = createDeps({ identity: null });
+    const unlinked = vi.fn();
+    await createMessagingInboundHandler(stranger)({
+      ...ownBotCommand,
+      command: "new",
+      reply: unlinked,
+    });
+    expect(unlinked).toHaveBeenCalledWith(expect.stringContaining("run /link"));
+    expect(stranger.provision).not.toHaveBeenCalled();
+  });
+
+  it("posts no 'message this line' intro in an owner's own bot's channels", async () => {
+    const deps = createDeps();
+    await createMessagingInboundHandler(deps)({
+      ...groupEvent,
+      provider: "discord",
+      installationId: "inst-1",
+      installationSpaceId: "ws-1",
+      installationBotId: "bot-1",
+      installationBotOnly: true,
+    });
+    expect(deps.outboundRows.some((row) => row.kind === "intro")).toBe(false);
+  });
 });
 
 describe("teamChatSenderCanWakeMessageRoutines", () => {

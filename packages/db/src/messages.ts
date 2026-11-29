@@ -18,46 +18,62 @@ export function loadRunHistoryMessages(
   hiddenRunIds: readonly string[] = [],
 ) {
   return prisma.message.findMany({
-    where: {
-      threadId: run.threadId,
-      ...(contextStartSeq > 0 ? { seq: { gte: contextStartSeq } } : {}),
-      // Queued messages (the person's, or a follow-up from the Mico's main chat) join history
-      // only with the turn that answers them.
-      NOT: { steeringMessages: { some: { originTrigger: { in: ["queued_user", "agent_task"] }, claimedAt: null, OR: [{ runId: null }, { runId: { not: run.id } }] } } },
-      // A routine run marker only links the main chat to the routine conversation.
-      AND: [
-        { NOT: { role: "system", blocks: { array_contains: [{ kind: "routine_run" }] } } },
-        ...(hiddenRunIds.length ? [{ NOT: { role: "bot", runId: { in: [...hiddenRunIds] } } }] : []),
-      ],
-      ...(channelId
-        ? {
-            OR: [
-              {
-                role: "user",
-                blocks: { array_contains: [{ kind: "channel_message", channelId }] },
-              },
-              { role: "bot", runId: run.id },
-            ],
-          }
-        : {}),
-    },
+    where: runHistoryWhere(run, channelId, contextStartSeq, hiddenRunIds),
     orderBy: { seq: "desc" },
     take: limit,
-    select: {
-      id: true,
-      threadId: true,
-      seq: true,
-      role: true,
-      botId: true,
-      runId: true,
-      blocks: true,
-      createdAt: true,
-      replyToMessageId: true,
-      replyQuote: true,
-      replyTo: { select: { id: true, threadId: true, role: true, botId: true, blocks: true } },
-      clientNonce: true,
-    },
+    select: RUN_HISTORY_SELECT,
   });
+}
+
+/** The columns of a run's history row; the worker's warm turn context reads exactly these. */
+export const RUN_HISTORY_SELECT = {
+  id: true,
+  threadId: true,
+  seq: true,
+  role: true,
+  botId: true,
+  runId: true,
+  blocks: true,
+  createdAt: true,
+  replyToMessageId: true,
+  replyQuote: true,
+  replyTo: { select: { id: true, threadId: true, role: true, botId: true, blocks: true } },
+  clientNonce: true,
+} as const satisfies Prisma.MessageSelect;
+
+/**
+ * Which messages a run's history holds (loadRunHistoryMessages). Shared with the worker's warm
+ * turn context, which reads the same window by id and reuses only unchanged rows.
+ */
+export function runHistoryWhere(
+  run: { id: string; threadId: string },
+  channelId?: string,
+  contextStartSeq = 0,
+  hiddenRunIds: readonly string[] = [],
+): Prisma.MessageWhereInput {
+  return {
+    threadId: run.threadId,
+    ...(contextStartSeq > 0 ? { seq: { gte: contextStartSeq } } : {}),
+    // Queued messages (the person's, or a follow-up from the Mico's main chat) join history
+    // only with the turn that answers them.
+    NOT: { steeringMessages: { some: { originTrigger: { in: ["queued_user", "agent_task"] }, claimedAt: null, OR: [{ runId: null }, { runId: { not: run.id } }] } } },
+    // A routine run marker only links the main chat to the routine conversation.
+    AND: [
+      { NOT: { role: "system", blocks: { array_contains: [{ kind: "routine_run" }] } } },
+      ...(hiddenRunIds.length ? [{ NOT: { role: "bot", runId: { in: [...hiddenRunIds] } } }] : []),
+    ],
+    ...(channelId
+      ? {
+          OR: [
+            {
+              role: "user",
+              blocks: { array_contains: [{ kind: "channel_message", channelId }] },
+            },
+            { role: "bot", runId: run.id },
+          ],
+        }
+      : {}),
+  };
 }
 
 /** Marks the bot message that keeps the reply text of a run that failed partway through it. */

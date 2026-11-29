@@ -38,6 +38,16 @@ const CHANNEL_PAUSE_MS = 10 * 60_000;
 /** The most bytes one agent channel line may hold (one PC request and its envelope). */
 const CHANNEL_LINE_BYTES = HOST_COMPUTER_MAX_BYTES + 64 * 1024;
 const POLL_RETRY_MAX_MS = 5_000;
+/**
+ * A resumable agent run outlasts the stall by this long while its relay restarts or this PC
+ * reconnects, matching the server grace (specs/desktop-relay-resume/spec.md).
+ */
+const RESUME_GRACE_MS = 120_000;
+/** Bytes of a resumable run's acknowledged frames kept to send again to a relay that restarted. */
+const RESUME_REPLAY_BYTES = 8 * 1024 * 1024;
+/** Rewinds one frame may ask for before the run is given up, so two peers can never loop. */
+const RESUME_REWINDS = 8;
+const RESUME_HEADERS = { "x-mycellios-desktop-resume": "1" };
 
 /**
  * Delay before the next poll. A failed poll (usually the API restarting) waits 250 ms,
@@ -55,12 +65,18 @@ const RELAY_CONFLICT_MESSAGE = "The PC connection changed. Try again.";
 
 /** The server's short reason for a 409, or a neutral sentence; never asks to sign in again. */
 export async function relayConflictMessage(response: Response): Promise<string> {
+  return (await relayConflict(response)).message;
+}
+
+/** A 409's reason and, when a resumed run asks for earlier frames, the first one it needs. */
+async function relayConflict(response: Response): Promise<{ message: string; expected?: number }> {
   try {
-    const body = (await response.json()) as { error?: unknown };
+    const body = (await response.json()) as { error?: unknown; code?: unknown; expected?: unknown };
     const text = typeof body.error === "string" ? body.error.trim() : "";
-    return text && text.length <= 200 && !/[\r\n]/.test(text) ? text : RELAY_CONFLICT_MESSAGE;
+    const expected = body.code === "desktop_resume" && typeof body.expected === "number" && Number.isSafeInteger(body.expected) && body.expected >= 0 ? body.expected : undefined;
+    return { message: text && text.length <= 200 && !/[\r\n]/.test(text) ? text : RELAY_CONFLICT_MESSAGE, ...(expected !== undefined ? { expected } : {}) };
   } catch {
-    return RELAY_CONFLICT_MESSAGE;
+    return { message: RELAY_CONFLICT_MESSAGE };
   }
 }
 
@@ -104,6 +120,12 @@ export class DesktopRelayClient {
   private channelOps = new Set<string>();
   /** Until then the poll carries everything: a proxy held the last channel's lines back. */
   private channelPausedUntil = 0;
+  /** The server keeps resumable agent runs (specs/desktop-relay-resume/spec.md). */
+  private resumeOffered = false;
+  /** The relay process that answered the last poll. */
+  private boot?: string;
+  /** Resumable agent runs: the relay that last listed each, and since when one is missing. */
+  private resumable = new Map<string, { boot?: string; missingSince?: number }>();
   constructor(
     private readonly options: {
       base: string;
@@ -121,11 +143,11 @@ export class DesktopRelayClient {
       workspaces?: () => string[];
     },
   ) { if(options.deviceId)this.deviceId=options.deviceId; }
-  private async post(action: string, input: unknown, signal?: AbortSignal) {
+  private async post(action: string, input: unknown, signal?: AbortSignal, headers?: Record<string, string>) {
     const response = await this.options.fetch(`${this.options.base}/api/desktop-relay/${action}`, {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json", "x-mycellios-desktop": "1" },
+      headers: { "content-type": "application/json", "x-mycellios-desktop": "1", ...headers },
       body: JSON.stringify(input),
       redirect: "error",
       signal: signal ?? AbortSignal.timeout(10_000),
@@ -136,15 +158,18 @@ export class DesktopRelayClient {
       this.stop();
       this.options.revoked();
     }
-    if (!response.ok)
+    if (!response.ok) {
+      // The PC connection changed (another PC runs this Mico, or this PC reconnected).
+      // The server's own short sentence says which; signing in again would not help.
+      const conflict = response.status === 409 ? await relayConflict(response) : undefined;
       throw Object.assign(new Error(response.status >= 500
         // A server restart or overload, not an account problem: signing in again would not help.
         ? "The server is temporarily unavailable."
-        : response.status === 409
-          // The PC connection changed (another PC runs this Mico, or this PC reconnected).
-          // The server's own short sentence says which; signing in again would not help.
-          ? await relayConflictMessage(response)
-          : "Desktop connection is unavailable. Sign in again or reconnect the project."), { status: response.status });
+        : conflict
+          ? conflict.message
+          : "Desktop connection is unavailable. Sign in again or reconnect the project."), { status: response.status,
+        ...(conflict?.expected !== undefined ? { resumeExpected: conflict.expected } : {}) });
+    }
     return response;
   }
   async identity() {
@@ -292,6 +317,9 @@ export class DesktopRelayClient {
     this.channelOffered=false;
     this.channelController?.abort();
     this.channelOps.clear();
+    this.resumeOffered=false;
+    this.boot=undefined;
+    this.resumable.clear();
   }
   private ownedWorkspaces() {
     if (!this.accountGeneration || !this.reportWorkspaces || !this.options.workspaces) return undefined;
@@ -308,13 +336,17 @@ export class DesktopRelayClient {
     const workspaces = this.ownedWorkspaces();
     // A held poll returns at once when work arrives, so idle PCs ask about four times a minute.
     const wait = Boolean(this.lastContact) && (Boolean(this.options.agentExecution) || this.serverHolds);
+    // Offered only after the server said it keeps resumable runs; older servers refuse the field.
+    const agentResume = Boolean(this.accountGeneration && this.options.agentExecution && this.resumeOffered);
     try {
       const state = (await (
-        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any([pollController.signal, AbortSignal.timeout(25_000)]))
+        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any([pollController.signal, AbortSignal.timeout(25_000)]))
       ).json()) as DesktopExecutorPoll & { identity?: unknown };
       if(this.stopped)return;
       // Report Mico folders only to a server that asked for them, from its next poll on.
       if (this.accountGeneration) this.reportWorkspaces = state.ownership === 1;
+      if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
+      this.boot = typeof state.boot === "string" && state.boot.length <= 64 ? state.boot : undefined;
       if (!this.owner || JSON.stringify(state.identity) !== this.owner) {
         this.stop();
         this.options.revoked();
@@ -361,6 +393,14 @@ export class DesktopRelayClient {
       for (const [id, controller] of this.active) {
         // The server never lists channel operations in a poll; their result settles them.
         if (this.channelOps.has(id)) continue;
+        const resume = this.resumable.get(id);
+        if (resume && state.active.includes(id)) { resume.boot = this.boot; resume.missingSince = undefined; }
+        // A relay that restarted lists a resumable run only once its worker reattaches: keep the
+        // local run for the grace instead of stopping it. The same relay missing it means it ended.
+        if (resume && !state.active.includes(id) && !this.settled.has(id) && this.boot && resume.boot && this.boot !== resume.boot) {
+          resume.missingSince ??= now;
+          if (now - resume.missingSince <= RESUME_GRACE_MS) continue;
+        }
         const action = missingOperationAction(id, state.active, this.settled);
         if (action === "keep") continue;
         this.active.delete(id);
@@ -394,6 +434,10 @@ export class DesktopRelayClient {
       // An older API behind the same address refuses the extra field; the next poll
       // goes without it until a server offers the report again.
       if (workspaces) this.reportWorkspaces = false;
+      // The same for the resume offer, but only on a refusal: a restarting server (5xx or no
+      // answer) must not make the next registration forget it.
+      const refused = relayStatus(error);
+      if (agentResume && refused !== undefined && refused < 500) this.resumeOffered = false;
       // After a failure (often an API restart) poll without waiting so lost bindings are listed first.
       this.serverHolds = false;
       if (!this.stopped && !pollController.signal.aborted) {
@@ -402,13 +446,16 @@ export class DesktopRelayClient {
       }
       // A slow server is not an outage: running work keeps its operations until
       // the stall outlasts what the server's own presence lease tolerates.
-      if ((this.options.now ?? Date.now)() - this.lastContact > RELAY_STALL_MS) {
-        if (this.active.size) recordDesktopDiagnostic("relay_expired", {active:this.active.size,code:"desktop_disconnected",stage:"poll"});
+      const silent = (this.options.now ?? Date.now)() - this.lastContact;
+      if (silent > RELAY_STALL_MS) {
+        // A resumable agent run keeps going for the grace: its relay keeps it as long.
+        const holds = (id: string) => this.resumable.has(id) && silent <= RELAY_STALL_MS + RESUME_GRACE_MS;
+        const stopping = [...this.active].filter(([id]) => !holds(id));
+        if (stopping.length) recordDesktopDiagnostic("relay_expired", {active:stopping.length,code:"desktop_disconnected",stage:"poll"});
         // Stop uncertain commands, but retain the approved binding while the
         // network is unavailable. A fresh authenticated poll must precede work.
         // Explicit 401/403 or an identity change still revokes everything.
-        for (const controller of this.active.values()) controller.abort();
-        this.active.clear();
+        for (const [id, controller] of stopping) { controller.abort(); this.active.delete(id); }
       }
     }
     if (!this.stopped) {
@@ -433,9 +480,11 @@ export class DesktopRelayClient {
     recordDesktopDiagnostic("operation_received", {operationId:operation.id,runId:"runId" in input.data ? input.data.runId : undefined,method:input.data.method,...(channel ? {stage:"channel"} : {})});
     this.active.set(operation.id, controller);
     if (channel) this.channelOps.add(operation.id);
+    // The relay marks a run resumable only for a PC that offered agentResume.
+    if (input.data.method === "agentRun" && input.data.resumable === 1) this.resumable.set(operation.id, { boot: this.boot });
     const release = this.options.awake?.();
     void this.execute(operation, controller).finally(() => {
-      release?.(); this.active.delete(operation.id); this.settled.delete(operation.id); this.channelOps.delete(operation.id);
+      release?.(); this.active.delete(operation.id); this.settled.delete(operation.id); this.channelOps.delete(operation.id); this.resumable.delete(operation.id);
     });
   }
   /**
@@ -521,21 +570,43 @@ export class DesktopRelayClient {
     const request = operation.request as {runId?:unknown;method?:unknown};
     const correlation = {operationId:operation.id,runId:request.runId,method:request.method};
     let delivery = Promise.resolve();
+    // A resumable run (specs/desktop-relay-resume/spec.md) survives a relay restart: it waits
+    // the grace for the relay, and keeps recent acknowledged frames to send again to a relay
+    // whose worker had not read them. A frame is never run again; only its bytes travel again.
+    const resumable = this.resumable.has(operation.id);
+    const headers = resumable ? RESUME_HEADERS : undefined;
+    type Sent = {deviceId:string;id:string;seq:number;data:string;done:boolean};
+    const retained: Sent[] = [];
+    let retainedBytes = 0;
+    const attemptSignal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(RESULT_ATTEMPT_MS)]);
+    const replay = async (from: number) => {
+      const start = retained.findIndex(frame => frame.seq === from);
+      if (start < 0) throw new ResumeGap(from);
+      for (const frame of retained.slice(start)) await this.post("result", frame, attemptSignal(), headers);
+      recordDesktopDiagnostic("operation_resumed", {...correlation,lastSequence:from});
+    };
     const send = (data: Uint8Array, done: boolean): Promise<void> => {
       const next = delivery.then(async () => {
         if (closed) return;
-        const body = {deviceId:this.deviceId,id:operation.id,seq,data:Buffer.from(data).toString("base64"),done};
+        const body: Sent = {deviceId:this.deviceId,id:operation.id,seq,data:Buffer.from(data).toString("base64"),done};
         // The server accepts the same sequence and bytes again as a lost
         // acknowledgement, so a stalled API delays this frame instead of ending the run.
-        const deadline = (this.options.now ?? Date.now)() + RELAY_STALL_MS;
+        const deadline = (this.options.now ?? Date.now)() + RELAY_STALL_MS + (resumable ? RESUME_GRACE_MS : 0);
+        let rewind: number | undefined, rewinds = 0;
         for (let attempt = 0; ; attempt++) {
           if (done) this.settled.add(operation.id);
           try {
-            await this.post("result", body, AbortSignal.any([controller.signal, AbortSignal.timeout(RESULT_ATTEMPT_MS)]));
+            if (rewind !== undefined) { const from = rewind; rewind = undefined; await replay(from); }
+            await this.post("result", body, attemptSignal(), headers);
             this.lastContact = (this.options.now ?? Date.now)();
             break;
           }
           catch (error) {
+            // The worker missed frames this PC already sent (its relay restarted): a frame it
+            // cannot send again leaves a gap, so the run ends there as interrupted, never skipped.
+            if (error instanceof ResumeGap) { if (done) this.settled.delete(operation.id); seq = error.expected; stage = "result_ack"; throw error; }
+            const expected = resumable ? (error as { resumeExpected?: unknown }).resumeExpected : undefined;
+            if (typeof expected === "number" && expected < seq && rewinds++ < RESUME_REWINDS) { rewind = expected; continue; }
             const status = relayStatus(error);
             const wait = Math.min(1_000 * 2 ** attempt, 5_000);
             // 409: the server no longer holds this operation (cancelled, timed out or
@@ -554,6 +625,10 @@ export class DesktopRelayClient {
             await pause(wait, controller.signal);
             if (controller.signal.aborted || this.stopped) {if (done) this.settled.delete(operation.id);stage="result_ack";throw error;}
           }
+        }
+        if (resumable) {
+          retained.push(body); retainedBytes += body.data.length;
+          while (retainedBytes > RESUME_REPLAY_BYTES && retained.length > 1) retainedBytes -= retained.shift()!.data.length;
         }
         seq++;
         closed = done;
@@ -673,6 +748,11 @@ export class DesktopRelayClient {
 
 class ChannelHeldBack extends Error {
   constructor() { super("Agent channel held back"); }
+}
+
+/** A resumed relay asks for frames this PC no longer keeps. */
+class ResumeGap extends Error {
+  constructor(readonly expected: number) { super("Desktop frames to resume are no longer available"); }
 }
 
 function pause(ms: number, signal: AbortSignal) {

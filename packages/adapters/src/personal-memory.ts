@@ -27,6 +27,8 @@ export const PERSONAL_MEMORY_AUTO_RECALL_TIMEOUT_MS = 2_500;
  * Searches the Mico asks for still try it, and any successful search ends the pause.
  */
 export const PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MS = 5 * 60_000;
+/** Consecutive failures double the pause up to this bound. */
+export const PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MAX_MS = 60 * 60_000;
 /** Hits per connection in the automatic search. */
 export const PERSONAL_MEMORY_AUTO_RECALL_LIMIT = 5;
 /** The formatted personal memory block never exceeds this many characters. */
@@ -34,10 +36,13 @@ export const PERSONAL_MEMORY_CONTEXT_MAX_CHARS = 8_192;
 
 /** Per process: connection id → when its automatic search may be tried again. */
 const autoRecallPausedUntil = new Map<string, number>();
+/** Per process: connection id → consecutive failed automatic searches. */
+const autoRecallFailures = new Map<string, number>();
 
 /** Forget every automatic-search pause (tests). */
 export function resetPersonalMemoryAutoRecallBackoff(): void {
   autoRecallPausedUntil.clear();
+  autoRecallFailures.clear();
 }
 
 export interface PersonalMemoryConnection {
@@ -302,16 +307,25 @@ export function createPersonalMemoryResolver(
             const connection = searched[index]!;
             if (outcome.status === "fulfilled") {
               autoRecallPausedUntil.delete(connection.id);
+              autoRecallFailures.delete(connection.id);
               hits.push(...outcome.value);
               return;
             }
             unavailable.push(connection.name);
             // A caller that stopped the search is not the server's fault.
             if (!options.automatic || options.signal?.aborted) return;
-            autoRecallPausedUntil.set(connection.id, Date.now() + PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MS);
+            // A server that keeps failing would otherwise cost every fifth minute's reply
+            // the full timeout again: each consecutive failure doubles the pause.
+            const failures = (autoRecallFailures.get(connection.id) ?? 0) + 1;
+            autoRecallFailures.set(connection.id, failures);
+            const pause = Math.min(
+              PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MS * 2 ** (failures - 1),
+              PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MAX_MS,
+            );
+            autoRecallPausedUntil.set(connection.id, Date.now() + pause);
             getLogger().warn("personal_memory.auto_recall_paused", {
               "memory.connection_id": connection.id,
-              "memory.pause_ms": PERSONAL_MEMORY_AUTO_RECALL_BACKOFF_MS,
+              "memory.pause_ms": pause,
               reason: personalMemoryErrorMessage(outcome.reason),
             });
           });

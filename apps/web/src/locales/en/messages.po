@@ -5851,8 +5851,8 @@ msgid "{stepCount, plural, one {Working… · # tool} other {Working… · # too
 msgstr "{stepCount, plural, one {Working… · # tool} other {Working… · # tools}}"
 
 #: src/pages/Welcome.tsx
-msgid "A little help. A lot of possibility."
-msgstr "A little help. A lot of possibility."
+msgid "Uncensored, distributed AI agents."
+msgstr "Uncensored, distributed AI agents."
 
 #: src/pages/shell/bot-picker.tsx
 msgid "About groups"
@@ -11498,6 +11498,60 @@ msgstr "Use apps on this PC"
 msgid "Micos can read your open windows and use buttons, menus and fields. Each action asks for approval."
 msgstr "Micos can read your open windows and use buttons, menus and fields. Each action asks for approval."
 
+msgid "Commands on this PC"
+msgstr "Commands on this PC"
+
+msgid "Restrict commands"
+msgstr "Restrict commands"
+
+msgid "Commands that Micos run on this PC can only change their own folder, the projects and folders you shared, and private temporary files. They can still read your files. Applies to the next command."
+msgstr "Commands that Micos run on this PC can only change their own folder, the projects and folders you shared, and private temporary files. They can still read your files. Applies to the next command."
+
+msgid "Commands that Micos run on this PC can only change their own folder, the projects and folders you shared, and private temporary files. They can still read your files. Commands run in PowerShell instead of Git Bash. Applies to the next command."
+msgstr "Commands that Micos run on this PC can only change their own folder, the projects and folders you shared, and private temporary files. They can still read your files. Commands run in PowerShell instead of Git Bash. Applies to the next command."
+
+msgid "Block network for commands"
+msgstr "Block network for commands"
+
+msgid "Restricted commands cannot reach the internet or other devices."
+msgstr "Restricted commands cannot reach the internet or other devices."
+
+msgid "This PC cannot block the network for commands, so no command runs while this is on. Turn it off to run commands again."
+msgstr "This PC cannot block the network for commands, so no command runs while this is on. Turn it off to run commands again."
+
+msgid "Passwords from your password manager"
+msgstr "Passwords from your password manager"
+
+msgid "Micos you talk to on this PC can ask to use an item from 1Password or Bitwarden in their commands. Each use asks for your approval in Desktop, and the Mico never sees the value."
+msgstr "Micos you talk to on this PC can ask to use an item from 1Password or Bitwarden in their commands. Each use asks for your approval in Desktop, and the Mico never sees the value."
+
+msgid "Could not save this setting. The previous choice is still in effect."
+msgstr "Could not save this setting. The previous choice is still in effect."
+
+msgid "Bitwarden is not signed in"
+msgstr "Bitwarden is not signed in"
+
+msgid "Bitwarden is locked"
+msgstr "Bitwarden is locked"
+
+msgid "1Password is locked or not connected"
+msgstr "1Password is locked or not connected"
+
+msgid "Sign in once with bw login in a terminal on this PC, then unlock Bitwarden here."
+msgstr "Sign in once with bw login in a terminal on this PC, then unlock Bitwarden here."
+
+msgid "Unlock it here so Micos can ask for its passwords. Mycellios keeps it unlocked for 30 minutes at most and locks it again when you turn passwords off."
+msgstr "Unlock it here so Micos can ask for its passwords. Mycellios keeps it unlocked for 30 minutes at most and locks it again when you turn passwords off."
+
+msgid "Open 1Password, unlock it and turn on Settings > Developer > Integrate with 1Password CLI. Mycellios never types your password."
+msgstr "Open 1Password, unlock it and turn on Settings > Developer > Integrate with 1Password CLI. Mycellios never types your password."
+
+msgid "Unlock Bitwarden"
+msgstr "Unlock Bitwarden"
+
+msgid "Open 1Password"
+msgstr "Open 1Password"
+
 msgid "Check connection"
 msgstr "Check connection"
 
@@ -16236,6 +16290,465 @@ msgstr "{0} · about {1} words per second, measured on this PC"
 msgid "Free memory"
 msgstr "Free memory"
 
+#: src/components/SidebarContribution.tsx
+msgid "Earning credits"
+msgstr "Earning credits"
+
+#: src/components/ContributionPower.tsx
+msgid "Power"
+msgstr "Power"
+
+
+
+#: src/components/ContributionPower.tsx
+msgid "You will barely notice it. Earns slowly."
+msgstr "You will barely notice it. Earns slowly."
+
+#: src/components/ContributionPower.tsx
+msgid "Earns steadily while you keep using your PC."
+msgstr "Earns steadily while you keep using your PC."
+
+#: src/components/ContributionPower.tsx
+msgid "Uses almost all of your PC. It may feel slow."
+msgstr "Uses almost all of your PC. It may feel slow."
+
+#: src/components/ContributionPower.tsx
+msgid "Choose how much of your PC to share."
+msgstr "Choose how much of your PC to share."
+
+#: src/components/ContributionPower.tsx
+msgid "The power level could not be changed. Try again."
+msgstr "The power level could not be changed. Try again."
+
+#: src/components/ContributionPower.tsx
+msgid "Applying on this computer…"
+msgstr "Applying on this computer…"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying…"
+msgstr "Applying…"
+
+#: src/components/ContributionPower.tsx
+msgid "Low power"
+msgstr "Low"
+
+#: src/components/ContributionPower.tsx
+msgid "Medium power"
+msgstr "Medium"
+
+#: src/components/ContributionPower.tsx
+msgid "High power"
+msgstr "High"
+
+#: src/components/ContributionDevice.tsx
+msgid "Graphics card"
+msgstr "Graphics card"
+
+#: src/components/ContributionDevice.tsx
+msgid "Processor (no compatible GPU)"
+msgstr "Processor (no compatible GPU)"
+
+#: src/components/ContributionDevice.tsx
+msgid "Working on your graphics card"
+msgstr "Working on your graphics card"
+
+#: src/components/ContributionDevice.tsx
+msgid "No compatible graphics card found, working on the processor"
+msgstr "No compatible graphics card found, working on the processor"
+
+#: src/components/composer/ComposerVoice.tsx
+msgid "Preparing dictation on this computer… {percent}%"
+msgstr "Preparing dictation on this computer… {percent}%"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing on this computer…"
+msgstr "Installing on this computer…"
+
+#: src/components/SidebarContribution.tsx
+msgid "This takes a few minutes. Accept the Windows prompt if it appears."
+msgstr "This takes a few minutes. Accept the Windows prompt if it appears."
+
+#: src/components/SidebarContribution.tsx
+msgid "The installation did not finish. Your data was kept. Try again."
+msgstr "The installation did not finish. Your data was kept. Try again."
+
+#: src/components/SidebarContribution.tsx
+msgid "Automatic updates"
+msgstr "Automatic updates"
+
+#: src/components/SidebarContribution.tsx
+msgid "Automatic updates could not be changed. Try again."
+msgstr "Automatic updates could not be changed. Try again."
+
+#: src/components/SidebarContribution.tsx
+msgid "Automatic updates are not available right now."
+msgstr "Automatic updates are not available right now."
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing a verified update…"
+msgstr "Installing a verified update…"
+
+#: src/components/SidebarContribution.tsx
+msgid "On. No verified update is published yet."
+msgstr "On. No verified update is published yet."
+
+#: src/components/SidebarContribution.tsx
+msgid "Signed updates install when this computer is idle."
+msgstr "Signed updates install when this computer is idle."
+
+#: src/components/SidebarContribution.tsx
+msgid "Install signed updates when your computers are idle. Applies to all your computers."
+msgstr "Install signed updates when your computers are idle. Applies to all your computers."
+
+#: src/components/SidebarContribution.tsx
+msgid "Downloading the runtime"
+msgstr "Downloading the runtime"
+
+#: src/components/SidebarContribution.tsx
+msgid "Verifying the download"
+msgstr "Verifying the download"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing the runtime"
+msgstr "Installing the runtime"
+
+#: src/components/SidebarContribution.tsx
+msgid "Preparing system components"
+msgstr "Preparing system components"
+
+#: src/components/SidebarContribution.tsx
+msgid "Linking this computer to your account"
+msgstr "Linking this computer to your account"
+
+#: src/components/SidebarContribution.tsx
+msgid "Starting the contribution service"
+msgstr "Starting the contribution service"
+
+#: src/components/SidebarContribution.tsx
+msgid "Downloading GPU support"
+msgstr "Downloading GPU support"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing GPU support"
+msgstr "Installing GPU support"
+
+#: src/components/SidebarContribution.tsx
+msgid "Testing the GPU"
+msgstr "Testing the GPU"
+
+#: src/components/SidebarContribution.tsx
+msgid "Finishing setup"
+msgstr "Finishing setup"
+
+#: src/components/SidebarContribution.tsx
+msgid "Accept the administrator prompt. Setup asks for it only once."
+msgstr "Accept the administrator prompt. Setup asks for it only once."
+
+#: src/components/SidebarContribution.tsx
+msgid "This takes a few minutes. You can keep using your computer."
+msgstr "This takes a few minutes. You can keep using your computer."
+
+msgid "{name} is thinking…"
+msgstr "{name} is thinking…"
+
+msgid "Message {name}"
+msgstr "Message {name}"
+
+msgid "Everything you write here stays on this PC."
+msgstr "Everything you write here stays on this PC."
+
+msgid "Stopped before it finished."
+msgstr "Stopped before it finished."
+
+msgid "It is saved on this PC, but its cloud copy could not be deleted. Delete it from the cloud yourself."
+msgstr "It is saved on this PC, but its cloud copy could not be deleted. Delete it from the cloud yourself."
+
+msgid "Moving…"
+msgstr "Moving…"
+
+msgid "Make private"
+msgstr "Make private"
+
+msgid "Private: everything stays on this PC"
+msgstr "Private: everything stays on this PC"
+
+msgid "Make {name} private?"
+msgstr "Make {name} private?"
+
+msgid "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup."
+msgstr "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup."
+
+msgid "Sign in to Codex or Claude Code on this PC, or install a local model, first."
+msgstr "Sign in to Codex or Claude Code on this PC, or install a local model, first."
+
+msgid "Answers with"
+msgstr "Answers with"
+
+msgid "Open Private Micos"
+msgstr "Open Private Micos"
+
+msgid "Private Micos need Mycellios Desktop on this PC."
+msgstr "Private Micos need Mycellios Desktop on this PC."
+
+msgid "Sign in on this PC to use Private Micos."
+msgstr "Sign in on this PC to use Private Micos."
+
+msgid "This version of Mycellios Desktop cannot keep Private Micos. Update it to continue."
+msgstr "This version of Mycellios Desktop cannot keep Private Micos. Update it to continue."
+
+msgid "The private store on this PC could not be opened."
+msgstr "The private store on this PC could not be opened."
+
+msgid "Backup passphrase"
+msgstr "Backup passphrase"
+
+msgid "Your own key"
+msgstr "Your own key"
+
+msgid "Address"
+msgstr "Address"
+
+msgid "Saved on this PC"
+msgstr "Saved on this PC"
+
+msgid "Key saved on this PC"
+msgstr "Key saved on this PC"
+
+msgid "Note name"
+msgstr "Note name"
+
+msgid "Backup saved"
+msgstr "Backup saved"
+
+msgid "Private Micos"
+msgstr "Private Micos"
+
+msgid "New Private Mico"
+msgstr "New Private Mico"
+
+msgid "A Private Mico keeps everything on this PC and answers with a CLI signed in here, a local model or your own key."
+msgstr "A Private Mico keeps everything on this PC and answers with a CLI signed in here, a local model or your own key."
+
+msgid "Restore a backup"
+msgstr "Restore a backup"
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "Save key"
+msgstr "Save key"
+
+msgid "Backup"
+msgstr "Backup"
+
+msgid "Move to the cloud"
+msgstr "Move to the cloud"
+
+msgid "Add your own key for this provider in the Private Mico settings."
+msgstr "Add your own key for this provider in the Private Mico settings."
+
+msgid "This PC has no system keychain for your key."
+msgstr "This PC has no system keychain for your key."
+
+msgid "The passphrase does not open this file."
+msgstr "The passphrase does not open this file."
+
+msgid "This is not a Private Mico backup."
+msgstr "This is not a Private Mico backup."
+
+msgid "This Private Mico changed since you opened it. Reopen it and try again."
+msgstr "This Private Mico changed since you opened it. Reopen it and try again."
+
+msgid "Telemetry export is on in this Desktop, so Private Micos are paused."
+msgstr "Telemetry export is on in this Desktop, so Private Micos are paused."
+
+msgid "The model did not answer."
+msgstr "The model did not answer."
+
+msgid "{name} on this PC"
+msgstr "{name} on this PC"
+
+msgid "{name} (local model)"
+msgstr "{name} (local model)"
+
+msgid "{model} with your {name} key"
+msgstr "{model} with your {name} key"
+
+msgid "Open Mycellios Desktop on this PC to keep a Private Mico."
+msgstr "Open Mycellios Desktop on this PC to keep a Private Mico."
+
+msgid "The private copy could not be saved. The Mico stays in the cloud."
+msgstr "The private copy could not be saved. The Mico stays in the cloud."
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Model set in {cliName}"
+msgstr "Model set in {cliName}"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "The passphrase does not open this file, or the file was changed."
+msgstr "The passphrase does not open this file, or the file was changed."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "This is not a Mycellios transfer file, or it is damaged."
+msgstr "This is not a Mycellios transfer file, or it is damaged."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "This file comes from a newer Mycellios. Update this server first."
+msgstr "This file comes from a newer Mycellios. Update this server first."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "This transfer is too large."
+msgstr "This transfer is too large."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "The file changed after you reviewed it. Review it again."
+msgstr "The file changed after you reviewed it. Review it again."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "That Mico or credential no longer exists."
+msgstr "That Mico or credential no longer exists."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Imported {fresh} Micos."
+msgstr "Imported {fresh} Micos."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Everything in this file was already here."
+msgstr "Everything in this file was already here."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "{skipped} credentials could not be saved; add them again in each Mico."
+msgstr "{skipped} credentials could not be saved; add them again in each Mico."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "{0} Micos, {1} conversations, {2} messages, {3} memory notes, {4} skills, {5} file records, {6} credentials"
+msgstr "{0} Micos, {1} conversations, {2} messages, {3} memory notes, {4} skills, {5} file records, {6} credentials"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Move your Micos to another Mycellios server, such as your own self-hosted one. The file is encrypted with a passphrase you choose. Files, tool results and connections stay on this server; credentials travel only if you pick them."
+msgstr "Move your Micos to another Mycellios server, such as your own self-hosted one. The file is encrypted with a passphrase you choose. Files, tool results and connections stay on this server; credentials travel only if you pick them."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "What to export"
+msgstr "What to export"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "All my Micos in this Space"
+msgstr "All my Micos in this Space"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "One Mico"
+msgstr "One Mico"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Include conversations"
+msgstr "Include conversations"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "The text of each chat and side conversation. Tool steps are left out."
+msgstr "The text of each chat and side conversation. Tool steps are left out."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Credentials to include"
+msgstr "Credentials to include"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "None are included unless you choose them. Anyone with the file and its passphrase can read them."
+msgstr "None are included unless you choose them. Anyone with the file and its passphrase can read them."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Include {0}"
+msgstr "Include {0}"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Passphrase"
+msgstr "Passphrase"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Passphrase (at least {TRANSFER_PASSPHRASE_MIN_LENGTH} characters)"
+msgstr "Passphrase (at least {TRANSFER_PASSPHRASE_MIN_LENGTH} characters)"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Repeat passphrase"
+msgstr "Repeat passphrase"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "The passphrases do not match."
+msgstr "The passphrases do not match."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Keep the passphrase safe. Without it, nobody (not even Mycellios) can open the file."
+msgstr "Keep the passphrase safe. Without it, nobody (not even Mycellios) can open the file."
+
+#: src/pages/settings/TransferSettings.tsx
+#: src/pages/SpaceExportSection.tsx
+msgid "Exporting…"
+msgstr "Exporting…"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Export file"
+msgstr "Export file"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Saved: {0}."
+msgstr "Saved: {0}."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Transfer file"
+msgstr "Transfer file"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "File passphrase"
+msgstr "File passphrase"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Review file"
+msgstr "Review file"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Transfer contents"
+msgstr "Transfer contents"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "From {0} ({1}), exported {2}"
+msgstr "From {0} ({1}), exported {2}"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "{0} of these Micos were already imported from this file and will not be duplicated."
+msgstr "{0} of these Micos were already imported from this file and will not be duplicated."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Skills renamed to avoid a clash: {0}"
+msgstr "Skills renamed to avoid a clash: {0}"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "{0} Micos use a model this server cannot use; they start on the default model."
+msgstr "{0} Micos use a model this server cannot use; they start on the default model."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "New Micos are created; nothing here is overwritten. Everything is encrypted with this Space's key."
+msgstr "New Micos are created; nothing here is overwritten. Everything is encrypted with this Space's key."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Import into this Space"
+msgstr "Import into this Space"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Import {0} Micos?"
+msgstr "Import {0} Micos?"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "They are added to this Space with their conversations, memory and skills. You can delete them afterwards like any other Mico."
+msgstr "They are added to this Space with their conversations, memory and skills. You can delete them afterwards like any other Mico."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Importing…"
+msgstr "Importing…"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Transfer"
+msgstr "Transfer"
+
 #: src/pages/guest/GuestNotice.tsx
 msgid "Guest mode. Answers come from a free model served by third-party providers and the Mycellios network. Do not share sensitive information. This chat is kept only in this tab."
 msgstr "Guest mode. Answers come from a free model served by third-party providers and the Mycellios network. Do not share sensitive information. This chat is kept only in this tab."
@@ -16459,12 +16972,12 @@ msgid "Add to a server"
 msgstr "Add to a server"
 
 #: src/pages/settings/DiscordBotSettings.tsx
-msgid "Choose Link DMs here, then send /ask with the code in a direct message to the bot."
-msgstr "Choose Link DMs here, then send /ask with the code in a direct message to the bot."
+msgid "Choose Link DMs here, then send the code to the bot in a direct message, or run /link with it."
+msgstr "Choose Link DMs here, then send the code to the bot in a direct message, or run /link with it."
 
 #: src/pages/settings/DiscordBotSettings.tsx
-msgid "Send <0>/ask {code}</0> to <1>{name}</1> in Discord within 10 minutes."
-msgstr "Send <0>/ask {code}</0> to <1>{name}</1> in Discord within 10 minutes."
+msgid "Send <0>/link {code}</0> to <1>{name}</1> in Discord within 10 minutes."
+msgstr "Send <0>/link {code}</0> to <1>{name}</1> in Discord within 10 minutes."
 
 #: src/pages/settings/DiscordBotSettings.tsx
 msgid "Mico that answers on Discord"
@@ -16491,8 +17004,8 @@ msgid "Connect Discord bot"
 msgstr "Connect Discord bot"
 
 #: src/pages/settings/DiscordBotSettings.tsx
-msgid "The token is saved encrypted and never shown again. Your Mico answers /ask in the bot's direct messages, with the same rules as your other chat apps."
-msgstr "The token is saved encrypted and never shown again. Your Mico answers /ask in the bot's direct messages, with the same rules as your other chat apps."
+msgid "The token is saved encrypted and never shown again. Your Mico answers direct messages to the bot and mentions of it in server channels you approve, with the same rules as your other chat apps. /new and /stop work in its direct messages."
+msgstr "The token is saved encrypted and never shown again. Your Mico answers direct messages to the bot and mentions of it in server channels you approve, with the same rules as your other chat apps. /new and /stop work in its direct messages."
 
 #: src/pages/SpaceMembersPanel.tsx
 msgid "Exported the Space"
@@ -16502,9 +17015,6 @@ msgstr "Exported the Space"
 msgid "Export space"
 msgstr "Export space"
 
-#: src/pages/SpaceExportSection.tsx
-msgid "Exporting…"
-msgstr "Exporting…"
 
 #: src/pages/SpaceExportSection.tsx
 msgid "Could not export this space. Try again."
@@ -16745,6 +17255,210 @@ msgstr "The app could not be installed on this computer. Try again."
 #: src/pages/marketplace/DesktopHostedApps.tsx
 msgid "The app could not be removed from this computer. Try again."
 msgstr "The app could not be removed from this computer. Try again."
+
+#: src/pages/settings/DiscordBotSettings.tsx
+msgid "This is the deployment's own Discord bot."
+msgstr "This is the deployment's own Discord bot."
+
+#: src/lib/private-micos.ts
+msgid "Allow Mycellios Credits for this Private Mico first."
+msgstr "Allow Mycellios Credits for this Private Mico first."
+
+#: src/lib/private-micos.ts
+msgid "Mycellios Credits are not available for Private Micos yet."
+msgstr "Mycellios Credits are not available for Private Micos yet."
+
+#: src/lib/private-micos.ts
+msgid "An attached file is no longer available."
+msgstr "An attached file is no longer available."
+
+#: src/lib/private-micos.ts
+msgid "Attach at most 20 files at once."
+msgstr "Attach at most 20 files at once."
+
+#: src/lib/private-micos.ts
+msgid "This type of file cannot be attached."
+msgstr "This type of file cannot be attached."
+
+#: src/lib/private-micos.ts
+msgid "This file could not be read."
+msgstr "This file could not be read."
+
+#: src/lib/private-micos.ts
+msgid "This file is larger than 10 MiB."
+msgstr "This file is larger than 10 MiB."
+
+#: src/lib/private-micos.ts
+msgid "This file could not be attached."
+msgstr "This file could not be attached."
+
+#: src/lib/private-micos.ts
+msgid "This PC already has the most local MCP servers."
+msgstr "This PC already has the most local MCP servers."
+
+#: src/lib/private-micos.ts
+msgid "Did not start: {names}"
+msgstr "Did not start: {names}"
+
+#: src/lib/private-micos.ts
+msgid "Mycellios Credits (through the cloud)"
+msgstr "Mycellios Credits (through the cloud)"
+
+#: src/components/PrivateMicoChat.tsx
+msgid "Attached files"
+msgstr "Attached files"
+
+#: src/components/PrivateMicoChat.tsx
+msgid "Attach files from this PC"
+msgstr "Attach files from this PC"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Mycellios Credits"
+msgstr "Mycellios Credits"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Allowed. When this Mico answers with Credits, each model call goes through the Mycellios cloud. Its conversations stay stored only on this PC."
+msgstr "Allowed. When this Mico answers with Credits, each model call goes through the Mycellios cloud. Its conversations stay stored only on this PC."
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Off. With Credits, each model call of this Mico would go through the Mycellios cloud, so the conversation leaves this PC for those calls. Desktop asks you to confirm first."
+msgstr "Off. With Credits, each model call of this Mico would go through the Mycellios cloud, so the conversation leaves this PC for those calls. Desktop asks you to confirm first."
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Model calls with Credits are not available for Private Micos yet."
+msgstr "Model calls with Credits are not available for Private Micos yet."
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Turn off Credits"
+msgstr "Turn off Credits"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Allow Credits…"
+msgstr "Allow Credits…"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Local tools (MCP)"
+msgstr "Local tools (MCP)"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "MCP servers that run as commands on this PC. Turn each one on for this Mico; they start in its folder when it answers."
+msgstr "MCP servers that run as commands on this PC. Turn each one on for this Mico; they start in its folder when it answers."
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Use {serverName} with this Mico"
+msgstr "Use {serverName} with this Mico"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Write each variable as NAME=value on its own line."
+msgstr "Write each variable as NAME=value on its own line."
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Arguments, one per line"
+msgstr "Arguments, one per line"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Environment, NAME=value per line"
+msgstr "Environment, NAME=value per line"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Add server…"
+msgstr "Add server…"
+
+#: src/components/PrivateMicosRoster.tsx
+msgid "Private on this PC"
+msgstr "Private on this PC"
+
+#: src/components/PrivateMicosRoster.tsx
+msgid "{name} (private)"
+msgstr "{name} (private)"
+
+#: src/components/PrivateMicosRoster.tsx
+msgid "{name}, private Mico on this PC"
+msgstr "{name}, private Mico on this PC"
+
+#: src/pages/shell/native-engine-install.tsx
+msgid "Its ACP Registry entry publishes no hash to check the download against."
+msgstr "Its ACP Registry entry publishes no hash to check the download against."
+
+#: src/pages/shell/native-engine-install.tsx
+msgid "The ACP Registry lists no version of it for this PC."
+msgstr "The ACP Registry lists no version of it for this PC."
+
+#: src/pages/shell/native-engine-install.tsx
+msgid "It needs a newer Node.js than Mycellios includes."
+msgstr "It needs a newer Node.js than Mycellios includes."
+
+#: src/pages/shell/native-engine-install.tsx
+msgid "Mycellios cannot unpack and check its download by itself."
+msgstr "Mycellios cannot unpack and check its download by itself."
+
+#: src/pages/shell/native-engine-install.tsx
+msgid "{name} can't be installed automatically"
+msgstr "{name} can't be installed automatically"
+
+#: src/pages/shell/native-engine-install.tsx
+msgid "Install it yourself on this PC and Mycellios finds it there."
+msgstr "Install it yourself on this PC and Mycellios finds it there."
+
+#: src/pages/model-settings/provider-runtime.tsx
+msgid "Mycellios can't run this agent as a Mico engine yet."
+msgstr "Mycellios can't run this agent as a Mico engine yet."
+
+#: src/pages/model-settings/provider-runtime.tsx
+msgid "Install it on your PC from the model menu of a Mico that runs there."
+msgstr "Install it on your PC from the model menu of a Mico that runs there."
+
+#: src/pages/model-settings/provider-runtime.tsx
+msgid "Can't be installed automatically: its entry publishes no download to check. Install it yourself on your PC and Mycellios finds it there."
+msgstr "Can't be installed automatically: its entry publishes no download to check. Install it yourself on your PC and Mycellios finds it there."
+
+#: src/lib/private-micos.ts
+msgid "{model} with Mycellios Credits"
+msgstr "{model} with Mycellios Credits"
+
+#: src/lib/private-micos.ts
+msgid "Add Mycellios Credits in Billing to use them here."
+msgstr "Add Mycellios Credits in Billing to use them here."
+
+#: src/lib/private-micos.ts
+msgid "Your Mycellios Credits are unavailable right now."
+msgstr "Your Mycellios Credits are unavailable right now."
+
+#: src/lib/private-micos.ts
+msgid "This Credits model is not available for your account."
+msgstr "This Credits model is not available for your account."
+
+#: src/lib/private-micos.ts
+msgid "Sign in again to use Mycellios Credits."
+msgstr "Sign in again to use Mycellios Credits."
+
+#: src/lib/private-micos.ts
+msgid "Choose a Credits model for this Private Mico."
+msgstr "Choose a Credits model for this Private Mico."
+
+#: src/lib/private-micos.ts
+msgid "Too many Credit model calls right now. Try again shortly."
+msgstr "Too many Credit model calls right now. Try again shortly."
+
+#: src/lib/private-micos.ts
+msgid "This model call was already made. Its result is not sent again."
+msgstr "This model call was already made. Its result is not sent again."
+
+#: src/lib/private-micos.ts
+msgid "The Credits model could not answer."
+msgstr "The Credits model could not answer."
+
+#: src/lib/private-micos.ts
+msgid "A Credits model call may have run without an answer, so it was not sent again."
+msgstr "A Credits model call may have run without an answer, so it was not sent again."
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Credits model"
+msgstr "Credits model"
+
+#: src/pages/PrivateMicosOverlay.tsx
+msgid "Each model call is paid with your Credits and passes through the Mycellios cloud. Tools and the conversation stay on this PC."
+msgstr "Each model call is paid with your Credits and passes through the Mycellios cloud. Tools and the conversation stay on this PC."
 
 #: src/pages/marketplace/HostedWebShareDialog.tsx
 msgid "Can view"

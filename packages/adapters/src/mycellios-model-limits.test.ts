@@ -64,8 +64,30 @@ describe("Mycellios model limits", () => {
     expect(await readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 0 })).toMatchObject({ contextWindow: 41_454 });
     // After the cache lifetime, the refresh fails: the previous read still answers.
     expect(await readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 6 * 60_000 })).toMatchObject({ contextWindow: 41_454 });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     // The failed refresh is not cached; the next run asks again.
     await readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 6 * 60_000 + 1 });
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("answers an expired read from the last good one at once and refreshes it behind the turn", async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(ok())
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(ok());
+    await readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 0 });
+    // The refresh hangs; the turn does not wait for it.
+    expect(await readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 6 * 60_000 })).toMatchObject({ contextWindow: 41_454 });
+    // One refresh at a time.
+    expect(await readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 6 * 60_000 + 1 })).toMatchObject({ contextWindow: 41_454 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    finish(ok());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The refreshed read is fresh again: no new request within its lifetime.
+    await readMycelliosModelLimits(BASE, "key", "mycellios/managed/deepseek", { fetch, now: 7 * 60_000 });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

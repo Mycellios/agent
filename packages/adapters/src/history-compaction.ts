@@ -1,10 +1,11 @@
 import type { AgentRunRequest, AgentRuntime, BackgroundJobPayloads, JobPublisher } from "@mycellios/adapter-kit";
-import { historyCompactJob } from "@mycellios/adapter-kit";
+import { historyCompactJob, historyIdleCompactJob } from "@mycellios/adapter-kit";
 import type { MessageBlock } from "@mycellios/contracts";
 import { ACTIVE_RUN_STATUSES, blocksToAgentHistoryText, escapePromptData, isMicoTaskThread } from "@mycellios/core";
 import type { Prisma, PrismaClient } from "@mycellios/db";
 import { recordUsage } from "@mycellios/db";
 import { getLogger, unwrapJobPayload } from "@mycellios/logging";
+import { estimateTextTokens } from "./context-selection.js";
 import { formatCurrentTimeInstruction } from "./current-time.js";
 import { resolveDeploymentModel } from "./deployment-model.js";
 import type {
@@ -564,4 +565,136 @@ export async function compactHistory(deps: CompactHistoryDeps, threadId: string,
   ) {
     await deps.jobs.enqueue(historyCompactJob(threadId));
   }
+}
+
+/**
+ * Proactive compaction of large idle threads (specs/capacity-and-idle-compaction/spec.md).
+ * Off unless MYCELLIOS_PROACTIVE_COMPACTION is "1" or "true" on the worker. The idle delay
+ * follows the provider prompt cache: the default 4 minutes sits inside the short (5 minute)
+ * cache; set up to 50 minutes for one-hour cache retention.
+ */
+export const IDLE_COMPACTION_MIN_IDLE_MS = 4 * 60_000;
+export const IDLE_COMPACTION_MAX_IDLE_MS = 50 * 60_000;
+export const IDLE_COMPACTION_DEFAULT_MIN_TOKENS = 24_000;
+/** Below this the summary call costs about as much as the history it would replace. */
+export const IDLE_COMPACTION_TOKEN_FLOOR = 4_000;
+
+export interface IdleCompactionSettings {
+  idleMs: number;
+  minTokens: number;
+}
+
+export function idleCompactionSettings(
+  env: Record<string, string | undefined> = process.env,
+): IdleCompactionSettings | null {
+  const flag = env.MYCELLIOS_PROACTIVE_COMPACTION?.trim().toLowerCase();
+  if (flag !== "1" && flag !== "true") return null;
+  const minutes = Number(env.MYCELLIOS_PROACTIVE_COMPACTION_IDLE_MINUTES?.trim() || Number.NaN);
+  const idleMs = Number.isFinite(minutes)
+    ? Math.min(IDLE_COMPACTION_MAX_IDLE_MS, Math.max(IDLE_COMPACTION_MIN_IDLE_MS, Math.round(minutes * 60_000)))
+    : IDLE_COMPACTION_MIN_IDLE_MS;
+  const tokens = Number(env.MYCELLIOS_PROACTIVE_COMPACTION_MIN_TOKENS?.trim() || Number.NaN);
+  const minTokens = Number.isFinite(tokens)
+    ? Math.max(IDLE_COMPACTION_TOKEN_FLOOR, Math.round(tokens))
+    : IDLE_COMPACTION_DEFAULT_MIN_TOKENS;
+  return { idleMs, minTokens };
+}
+
+/**
+ * Called when a turn finishes: (re)schedules the thread's idle compaction with a fresh snapshot.
+ * A later turn replaces the job, so only a thread that stays idle for the whole delay compacts.
+ * Cheap: one thread read and, only for threads longer than the kept suffix, one job write.
+ */
+export async function scheduleIdleCompaction(
+  deps: { prisma: PrismaClient; jobs: JobPublisher },
+  threadId: string,
+  settings: IdleCompactionSettings | null = idleCompactionSettings(),
+  now = Date.now(),
+): Promise<boolean> {
+  if (!settings) return false;
+  const thread = await deps.prisma.thread.findUnique({
+    where: { id: threadId },
+    select: {
+      contextStartSeq: true,
+      nextMessageSeq: true,
+      historyCompactedUpToSeq: true,
+      historyCompactionSummary: true,
+      historyCompactionGeneration: true,
+      externalConversationId: true,
+      archivedAt: true,
+      deleteAfter: true,
+    },
+  });
+  if (!thread || thread.externalConversationId || thread.archivedAt || thread.deleteAfter) return false;
+  // At least as many messages to summarize as the manual path keeps verbatim.
+  if (thread.nextMessageSeq - manualCompactionStart(thread) - 1 <= 2 * MANUAL_COMPACTION_RECENT_MESSAGES) return false;
+  await deps.jobs.enqueue(historyIdleCompactJob(threadId, {
+    generation: thread.historyCompactionGeneration,
+    nextSeq: thread.nextMessageSeq,
+    cursor: thread.historyCompactedUpToSeq,
+  }, new Date(now + settings.idleMs)));
+  return true;
+}
+
+export type IdleCompactionOutcome = "disabled" | "stale" | "small" | "compacted";
+
+/**
+ * Runs the scheduled idle compaction. It reuses the manual compaction path (snapshot guard on
+ * message sequence, summary cursor and generation, idle run and queue checks before summarizing
+ * and again before saving; one bounded, metered summary; recent messages kept verbatim; no
+ * semantic memory export), and only when the history the next turn would send is above the
+ * token threshold.
+ */
+export async function compactIdleHistory(
+  deps: CompactHistoryDeps,
+  threadId: string,
+  snapshot: ManualCompaction,
+  settings: IdleCompactionSettings | null = idleCompactionSettings(),
+): Promise<IdleCompactionOutcome> {
+  if (!settings) return "disabled";
+  const thread = await deps.prisma.thread.findFirst({
+    where: {
+      id: threadId,
+      nextMessageSeq: snapshot.nextSeq,
+      historyCompactionGeneration: snapshot.generation,
+      historyCompactedUpToSeq: snapshot.cursor,
+      externalConversationId: null,
+      archivedAt: null,
+      deleteAfter: null,
+      ...idleCompactionThread(),
+    },
+    select: {
+      contextStartSeq: true,
+      nextMessageSeq: true,
+      historyCompactedUpToSeq: true,
+      historyCompactionSummary: true,
+    },
+  });
+  if (!thread) return "stale";
+  // What the next turn would send: the local summary and the messages after it, or without a
+  // summary the legacy window.
+  const messages = await deps.prisma.message.findMany({
+    where: { threadId, seq: { gt: manualCompactionStart(thread) } },
+    orderBy: { seq: "asc" },
+    take: LEGACY_HISTORY_WINDOW_SIZE,
+    select: { seq: true, role: true, blocks: true },
+  });
+  const summary = thread.historyCompactionSummary?.trim() ?? "";
+  const tokens = estimateTextTokens(
+    [
+      summary,
+      ...messages.map(
+        (message) => `${message.role}: ${blocksToAgentHistoryText(message.blocks as MessageBlock[])}`,
+      ),
+    ].join("\n\n"),
+  );
+  if (tokens < settings.minTokens) return "small";
+  getLogger().info("history.compact.idle", {
+    "thread.id": threadId,
+    "history.compact.idle_tokens": tokens,
+    "history.compact.idle_min_tokens": settings.minTokens,
+    "history.compact.idle_ms": settings.idleMs,
+  });
+  await compactHistory(deps, threadId, snapshot);
+  return "compacted";
 }

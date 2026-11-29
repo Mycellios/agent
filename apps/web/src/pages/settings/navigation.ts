@@ -45,5 +45,6 @@ export const settingsKeywords: Record<string, string> = {
   "api-keys": "api keys key token developer openai compatible endpoint base url secret revoke claves clave api desarrollador secreto revocar",
   "api-plan": "api subscription plan mycellios go stripe checkout portal tokens balance debt developer suscripcion plan api pago portal saldo deuda desarrollador",
   "api-usage": "api usage requests tokens models keys developer uso api peticiones solicitudes modelos claves desarrollador",
+  transfer: "transfer move export import backup migrate server self-hosted passphrase transferir mover exportar importar copia migrar servidor autoalojado contraseña",
   logs: "logs execution developer registros ejecución desarrollador",
 };

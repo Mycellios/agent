@@ -488,22 +488,29 @@ export function OAuthConsent() {
                   : text("Create account", "Crear cuenta")}
               </button>
             </p>
-            {mode === "sign-in" ? (
-              <p className="login-switcher">
-                <button
-                  type="button"
-                  className="login-switch"
-                  disabled={busy}
-                  onClick={() => {
-                    setMode("reset-request");
-                    setError("");
-                    setConfirmationRequired(false);
-                  }}
-                >
-                  {text("Forgot your password?", "¿Has olvidado la contraseña?")}
-                </button>
-              </p>
-            ) : null}
+            {/* Back shares this line: Desktop opens this page in its own window, with no browser Back button. */}
+            <p className="login-switcher">
+              {mode === "sign-in" ? (
+                <>
+                  <button
+                    type="button"
+                    className="login-switch"
+                    disabled={busy}
+                    onClick={() => {
+                      setMode("reset-request");
+                      setError("");
+                      setConfirmationRequired(false);
+                    }}
+                  >
+                    {text("Forgot your password?", "¿Has olvidado la contraseña?")}
+                  </button>
+                  <span aria-hidden="true">·</span>
+                </>
+              ) : null}
+              <a className="login-switch" href="/agent/">
+                {text("Back", "Volver")}
+              </a>
+            </p>
             {(["google", "twitter"] as const)
               .filter((p) => config.providers?.[p])
               .map((p) => (

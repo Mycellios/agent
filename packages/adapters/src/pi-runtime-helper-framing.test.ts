@@ -55,7 +55,7 @@ vi.mock("@earendil-works/pi-ai/providers/all", () => ({
   builtinModels: () => ({
     getModel: (_provider: string, modelId: string) =>
       modelId === "plain-model"
-        ? { provider: "test", id: modelId, contextWindow: 32768, maxTokens: 4096, reasoning: false }
+        ? { provider: "test", id: modelId, contextWindow: 131072, maxTokens: 4096, reasoning: false }
         : undefined,
     streamSimple: () => {
       throw new Error("the fake agent must not call a provider");

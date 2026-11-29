@@ -7,6 +7,8 @@ import { getLogger } from "@mycellios/logging";
 import { sendWhenPcHasRoom } from "./desktop-callback-wait.js";
 import { DesktopAgentRpc, type AgentRpcMessage } from "./desktop-agent-rpc.js";
 import { desktopAgentFrames } from "./desktop-agent-stream.js";
+import { resumableAgentFrames, sendWhileResuming, type DesktopAgentLink } from "./desktop-agent-resume.js";
+import type { DesktopAgentResume } from "../../../../contracts/desktop-executor.js";
 import type { DesktopAgentFrame } from "./desktop-agent-host.js";
 import type { HostComputerRequest } from "./host-computer-protocol.js";
 import { HOST_COMPUTER_MAX_BYTES } from "./host-computer-protocol.js";
@@ -147,6 +149,13 @@ export class DesktopAgentRuntime implements AgentRuntime {
     /** unresolved: a PC of the account is online but none holds this Mico alone. */
     select(context: AdapterContext): Promise<{ available: boolean; preferred: boolean; unresolved?: boolean }>;
     transport(request: HostComputerRequest, context: AdapterContext): Promise<Response>;
+    /**
+     * Reattaches to a run whose stream broke (specs/desktop-relay-resume/spec.md). Without it
+     * no run is resumable and a broken stream fails the run, as before.
+     */
+    resume?(input: DesktopAgentResume, context: AdapterContext): Promise<Response>;
+    /** How long a resumable run waits for its relay and PC to come back. */
+    resumeGraceMs?: number;
   }) {}
   describe() { return this.options.fallback.describe(); }
   async abort(runId: string) { this.active.get(runId)?.abort(); await this.options.fallback.abort(runId); }
@@ -201,14 +210,24 @@ export class DesktopAgentRuntime implements AgentRuntime {
     this.active.set(request.runId, controller);
     const owned = { ...context, signal };
     let callbackError: unknown;
+    const link: DesktopAgentLink = { resumable: false, finished: false };
+    const segmentId = desktopAgentSegmentId(request);
     const rpc = new DesktopAgentRpc(async (message: AgentRpcMessage) => {
       const post = () => sendWhenPcHasRoom(async () => {
         const response = await this.options.transport({ method: "agentMessage", botId: request.botId, runId: request.runId, sessionId, message, ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}) }, owned);
         for await (const _ of desktopAgentFrames(response, signal, "callback")) { /* consume the complete acknowledgement */ }
       }, request.runId, signal);
-      if (message.kind !== "result") { await post(); return; }
-      await deliverAgentResult(post, request.runId, signal);
+      // A resumable run sends a message again while its relay restarts or its PC reconnects.
+      await sendWhileResuming(message.kind === "result" ? () => deliverAgentResult(post, request.runId, signal) : post,
+        link, request.runId, signal, this.options.resumeGraceMs);
     });
+    const resumeInput = (fromSeq: number, cancel?: true): DesktopAgentResume => ({
+      botId: request.botId, runId: request.runId, sessionId, operationId: link.operationId!, fromSeq,
+      ...(segmentId ? { segmentId } : {}), ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}),
+      ...(cancel ? { cancel } : {}),
+    });
+    const resume = this.options.resume;
+    const reopen = resume ? (fromSeq: number) => resume(resumeInput(fromSeq), owned) : undefined;
     const capture = request.onCheckpoint;
     const cleanup = new Set<() => void>();
     const nativeEngine = Boolean(request.agentEngine && request.agentEngine !== "pi");
@@ -257,9 +276,10 @@ export class DesktopAgentRuntime implements AgentRuntime {
       const wire = encodeRequest(await fitDesktopRequest(request));
       dispatched = true;
       context.onDesktopRunDispatched?.();
-      const response = await this.options.transport({ method: "agentRun", botId: request.botId, runId: request.runId, sessionId, segmentId: desktopAgentSegmentId(request), request: wire, ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}) }, owned);
-      // No fallback after dispatch: a lost response can conceal real local effects.
-      for await (const raw of desktopAgentFrames(response, signal)) {
+      const response = await this.options.transport({ method: "agentRun", botId: request.botId, runId: request.runId, sessionId, segmentId, request: wire, ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}), ...(reopen ? { resumable: 1 as const } : {}) }, owned);
+      // No fallback after dispatch: a lost response can conceal real local effects. A resumable
+      // run reattaches to the same PC run instead; it never starts it again.
+      for await (const raw of resumableAgentFrames(response, signal, { reopen, graceMs: this.options.resumeGraceMs, link, runId: request.runId })) {
         for (const usage of trustedUsage.splice(0)) yield usage;
         const frame = raw as DesktopAgentFrame;
         if (frame.kind === "rpc") {
@@ -304,6 +324,13 @@ export class DesktopAgentRuntime implements AgentRuntime {
       }
       throw failure;
     }
-    finally { controller.abort(); for (const cancel of cleanup) cancel(); cleanup.clear(); rpc.close(); await Promise.allSettled(callbacks); this.active.delete(request.runId); }
+    finally {
+      controller.abort(); for (const cancel of cleanup) cancel(); cleanup.clear(); rpc.close(); await Promise.allSettled(callbacks); this.active.delete(request.runId);
+      // A resumable run outlives its stream on the relay: end it there, as a dropped stream did before.
+      if (resume && link.resumable && !link.finished && link.operationId) {
+        void resume(resumeInput(0, true), { ...context, signal: AbortSignal.timeout(5_000) })
+          .then(response => response.body?.cancel()).catch(() => undefined);
+      }
+    }
   }
 }

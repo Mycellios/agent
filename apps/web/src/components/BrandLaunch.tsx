@@ -71,7 +71,11 @@ export function BrandLaunch({
   );
   return (
     <div
-      className={documentFrame ? "brand-launch brand-launch-document" : "brand-launch"}
+      className={[
+        "brand-launch",
+        documentFrame ? "brand-launch-document" : "",
+        surface === "welcome" ? "brand-launch-welcome" : "",
+      ].filter(Boolean).join(" ")}
       lang={locale}
       dir={locale === "he" ? "rtl" : undefined}
       data-rakazo-surface={surface}

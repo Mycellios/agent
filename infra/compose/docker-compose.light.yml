@@ -1,0 +1,56 @@
+# Light self-host: one container runs the API, the job worker and the web app over an embedded
+# PostgreSQL, for one owner (specs/light-self-host/spec.md, docs/self-host.md#light-server).
+# No Docker computers, no supervisor, no separate database container. For teams, sandboxes or
+# scale use docker-compose.images.yml instead.
+#
+#   mkdir -p secrets && printf '%s' 'a long owner password' > secrets/owner-password
+#   MYCELLIOS_LIGHT_OWNER_EMAIL=you@example.com docker compose -f docker-compose.light.yml up -d
+#
+# The owner settings are needed only on the first start; later starts reuse the data volume.
+# The port is published on loopback only. To reach it from other devices, put an HTTPS reverse
+# proxy in front and set MYCELLIOS_LIGHT_PUBLIC_ORIGIN to its address.
+name: mycellios-light
+
+services:
+  mycellios:
+    image: ${MYCELLIOS_LIGHT_IMAGE:-ghcr.io/mycellios/mycellios/app}:${MYCELLIOS_LIGHT_IMAGE_TAG:-edge}
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "--enable-source-maps", "apps/api/dist/cli/light-server.js"]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: 1536m
+    environment:
+      MYCELLIOS_LIGHT_DATA_DIR: /data/light
+      # Inside the container; the published port below stays on the host's loopback.
+      MYCELLIOS_LIGHT_HOST: 0.0.0.0
+      MYCELLIOS_LIGHT_PORT: ${MYCELLIOS_LIGHT_PORT:-3100}
+      # Empty means http://127.0.0.1:<port>. Otherwise an HTTPS origin such as https://agent.example.com.
+      MYCELLIOS_LIGHT_PUBLIC_ORIGIN: ${MYCELLIOS_LIGHT_PUBLIC_ORIGIN:-}
+      MYCELLIOS_LIGHT_OWNER_EMAIL: ${MYCELLIOS_LIGHT_OWNER_EMAIL:-}
+      MYCELLIOS_LIGHT_OWNER_PASSWORD_FILE: /run/secrets/owner-password
+      MYCELLIOS_LIGHT_BUILD: ${MYCELLIOS_LIGHT_IMAGE_TAG:-edge}
+    secrets:
+      - owner-password
+    ports:
+      # Same port inside and out: the server admits only the Host names it serves.
+      - "127.0.0.1:${MYCELLIOS_LIGHT_PORT:-3100}:${MYCELLIOS_LIGHT_PORT:-3100}"
+    volumes:
+      - light-data:/data
+    healthcheck:
+      test: ["CMD", "node", "apps/api/dist/cli/light-health.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
+secrets:
+  owner-password:
+    file: ./secrets/owner-password
+
+volumes:
+  light-data:

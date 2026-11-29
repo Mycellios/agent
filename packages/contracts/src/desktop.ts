@@ -1,4 +1,5 @@
 import type { DesktopRuntimeBridge } from "../../../../contracts/desktop-runtime.js";
+export type { DesktopRuntimeSetupProgress, DesktopRuntimeSetupStage } from "../../../../contracts/desktop-runtime.js";
 import type { DesktopQuestionRequest, DesktopQuestionResult, DesktopCompanionPreferences, DesktopCompanionSnapshot } from "./desktop-companions.js";
 export * from "./desktop-companions.js";
 import type { ProjectRunnerBridge } from "../../../../contracts/project-runner.js";
@@ -7,6 +8,21 @@ export type { ProjectRunState, ProjectRunConfig, ProjectRunnerBridge } from "../
 export type DesktopMicoFolder = { name: string; path: string; repositoryId?: string };
 /** A group folder granted on this PC: its opaque id, display name and native path. */
 export type DesktopGroupFolder = { folderId: string; name: string; path: string };
+export type DesktopCommandSandboxState = {
+  available: boolean;
+  enabled: boolean;
+  network: "allow" | "deny";
+  /** Absent in older releases, which could not block the network on Windows either. */
+  networkControl?: boolean;
+};
+export type DesktopPasswordManagerKind = "1password" | "bitwarden";
+export type DesktopPasswordManagerState = {
+  available: boolean;
+  enabled: boolean;
+  managers: DesktopPasswordManagerKind[];
+  /** Each installed manager's state while the tools are on; absent in older releases. */
+  statuses?: Partial<Record<DesktopPasswordManagerKind, "ready" | "locked" | "signed_out" | "unavailable">>;
+};
 
 export type LocalVoiceModelKind = "asr" | "tts";
 export interface LocalVoiceModelStatus {
@@ -250,6 +266,8 @@ export interface MycelliosDesktop {
   };
   /** Models that run on this PC (specs/local-models/spec.md). */
   localModels?: LocalModelsBridge;
+  /** Private Micos kept only on this PC (specs/private-mico/spec.md); main window only. */
+  privateMicos?: import("./private-micos.js").PrivateMicosBridge;
 
   videoEdit?: import("./video-edit.js").VideoEditBridge;
   appsStudio?: import("./app-studio.js").AppsStudioBridge;
@@ -324,6 +342,22 @@ export interface MycelliosDesktop {
     appControl?: () => Promise<{ available: boolean; enabled: boolean }>;
     /** Turning it on shows a native confirmation; the result is the state afterwards. */
     setAppControl?: (enabled: boolean) => Promise<{ available: boolean; enabled: boolean }>;
+    /**
+     * OS sandbox for Mico commands on this PC (specs/agent-command-sandbox/spec.md); available
+     * only behind its qualification flag. networkControl: this PC can block a command's network.
+     */
+    commandSandbox?: () => Promise<DesktopCommandSandboxState>;
+    /** Applies to the next command; the result is the state afterwards. */
+    setCommandSandbox?: (value: { enabled: boolean; network: "allow" | "deny" }) => Promise<DesktopCommandSandboxState>;
+    /** Password manager tools: installed CLIs and the owner's opt-in (behind the same flag). */
+    passwordManager?: () => Promise<DesktopPasswordManagerState>;
+    /** Turning it on shows a native confirmation; the result is the state afterwards. */
+    setPasswordManager?: (enabled: boolean) => Promise<DesktopPasswordManagerState>;
+    /**
+     * Bitwarden: opens the native unlock prompt. 1Password: opens the 1Password app so the owner
+     * can unlock it or turn on its CLI integration. The result is the state afterwards.
+     */
+    passwordManagerAction?: (manager: DesktopPasswordManagerKind) => Promise<DesktopPasswordManagerState>;
     onConfigure: (listener: () => void) => () => void;
   };
   /** Absent in older desktop releases. */

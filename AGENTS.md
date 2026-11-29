@@ -79,6 +79,14 @@
   recent messages verbatim, preserve the visible transcript and meter a bounded
   model call. Do not export manual summaries to semantic memory. Verify
   history-compaction, NewChatControl and the mobile conversation browser fixture.
+- Proactive idle compaction (specs/capacity-and-idle-compaction/spec.md) stays off
+  unless MYCELLIOS_PROACTIVE_COMPACTION is set. It reuses that manual path through
+  its own `history.compact.idle:<thread>` key, replaced after every Pi turn, and
+  only above the token threshold. Run dispatch keeps memory admission and per-account
+  fairness (MYCELLIOS_RUN_ADMISSION_MIN_FREE_MB, MYCELLIOS_ACCOUNT_RUN_SHARE) outside
+  claimMicoRun; never change lanes for them. NativeProcessSlots keeps its order and
+  holds a free slot only while memory is low and another turn runs. Verify
+  history-compaction-idle, run-fair-share and native-process-slots.
 
 - Hosted web sharing follows specs/hosted-web-platform/spec.md phase 2: visibility
   (private by default, space, people, public) is separate from publication and resolved as
@@ -267,6 +275,19 @@
   Messaging channels must never receive personal memory tools or background reviews.
   Essential selection is revision-guarded and capped at 8 KiB per scope; searchable
   memories use local lexical relevance and bounded snippets, with no embeddings.
+- Discord (specs/discord-messaging/spec.md) mounts from DISCORD_BOT_TOKEN without a new
+  dependency; only the API process opens its gateway (pollInboundMessages), receiving DMs,
+  @-mentions and replies to the bot without privileged intents. Keep stateless thread ids
+  (`discord:@me:<channel>`, `discord:<guild>:<channel>`), bot/webhook/system filtering,
+  replay dedupe by id, `allowed_mentions.parse: []`, 2000-character splits and token-free
+  errors and logs. People's own bots (specs/agent-discord-channel/spec.md, phase 2) add one
+  gateway per installation in the API only (DiscordInstalledGateways), scoped with
+  scopeMessage as `discord~<installation>:` threads and `<application>:<user>` addresses;
+  installationBotOnly rooms use channel approval, never TeamChat. /link, /new and /stop
+  come through the signed Interactions endpoint and act only on the caller's linked Mico.
+  Unscoped `discord:` threads and plain addresses stay with the deployment bot; never
+  connect its token as an owner's bot. Verify discord-messaging and discord/ tests
+  (discord-phase2) against DiscordEmulator; never call Discord.
 - memory.review runs outside the answering turn after 20 turns or 15 idle minutes
   with at least three new user messages (configurable/off). Archiving an owned
   conversation makes an otherwise eligible review due immediately with the same
@@ -565,12 +586,12 @@
   Forward one content-free status per turn through existing progress events; keep
   reasoning fragments on the host and outside the first-response timing.
   Verify stale notification rejection and delivery through the Desktop host.
-  Keep one idle Codex process for up to 5 minutes, scoped to its authorized
+  Keep one idle Codex process for up to 30 minutes (NATIVE_IDLE_REUSE_MS), scoped to its authorized
   account, Space, Mico, conversation and exact runtime binding. Retain its process
   slot, clear it on host disable/account changes, and reject retired turn events.
   Verify native runtime, Desktop engine and process-slot regressions. Use the
   opt-in VERIFY_CODEX_REUSE live check for first activity and first text.
-  Claude Code gets the same 5-minute idle reuse after a successful turn: its stream-json
+  Claude Code gets the same 30-minute idle reuse after a successful turn: its stream-json
   process, MCP bridge and private system prompt file stay with the exact account, Space,
   Mico, conversation, binding, workspace, settings, model choice and CLI/credential
   identity. The idle bridge refuses every call; each turn binds its own executor and
@@ -639,6 +660,28 @@
   the cached probe and a pending sign-in rereads status every 2 s. Sign out asks for
   confirmation. Verify native-account, native-signin, desktop-agent-engine, the
   engines route tests and chat-header-model.
+  Gemini CLI, Cursor and Kimi Code are engines `gemini | cursor | kimi` (ACP_AGENT_ENGINES,
+  specs/native-engines/spec.md phase 5a) over the shared ACP client; `acp` stays the
+  operator's absolute command. Each CLI's quirks live in one ACP_AGENT_FLAVORS entry
+  (native-acp-agents.ts: launch arguments, PATH names, the Windows npm `bin` script run
+  with Node, sign-in step, ACP Registry id). A signed-out CLI's first turn names its own
+  sign-in step, a CLI without HTTP MCP is refused and one turn runs at a time. Servers keep
+  only engine ids they know from a PC. Phase 5b, each behind a capability older Desktops omit:
+  the PC reads the ACP Registry itself (native-acp-registry.ts) and installs into the store
+  only a verifiable distribution (exact npm version with integrity and no `dependencies`, run
+  with Desktop's Node, or a .tar.gz/.zip/bare program with the entry's SHA-256), checked like a
+  managed CLI; zip entries are refused on encryption, zip64, links, traversal, duplicates,
+  count/size and a 100:1 ratio, and never inflate past their declared size. NativeEngineUpdates
+  offers the registry's newer verifiable version (forBot.registryUpdates, EngineUpdateToasts)
+  with the managed-update holds and clean-up. Other entries stay `blocked` with their reason,
+  never installed. Desktop reads
+  each installed CLI's methods, sign-in and models with `initialize` plus a prompt-free
+  `session/new` (native-acp-probe.ts, 10 s, cached a minute); sign-in runs ACP `authenticate`
+  or the CLI's terminal method in a visible terminal, never `env_var` methods and no sign-out.
+  A listed model is saved in Bot.nativeConfig.modelId (model only) and set with
+  `session/set_model` on each new session; a model no longer listed fails the turn, a CLI
+  listing none keeps its own. Verify native-acp-agents, native-acp-registry,
+  native-agent-runtime, native-engine-store, the engines route tests and chat-header-model.
   `engines.codexQuota({ botId })` reads a This PC Mico's own PC through the
   `engineUsage` host method (never inside `environment`, so runs are not slowed):
   only a Codex whose CLI confirmed a sign-in, `account/rateLimits/read` mapped by
@@ -1022,6 +1065,28 @@
   floor measured on that PC (after a warm-up request), never the largest that fits. Verify
   local-models, device-model-runtime, local-models-panel and preload tests, plus
   `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on real hardware.
+- Private Micos (specs/private-mico/spec.md) keep every part of their content in Desktop's
+  encrypted store (`apps/desktop/src/private-micos`): `node:sqlite` per account scope, rows
+  sealed with AES-256-GCM under a `safeStorage`-wrapped key, deleted on sign-out or another
+  account. Revoking computer access keeps them (closed, then reopened for the same signed-in
+  account read from the window's session). Turns run in main through the existing Desktop
+  agent engine (signed-in CLIs, the bundled local model or the person's own keychain key)
+  with the local folder/notes tools, `shell` under the owner's command sandbox, and local
+  stdio MCP servers the owner confirmed in a native dialog and enabled per Mico (credentials
+  hidden from the page, redacted with the mcp-launch-secrets rules). Attachments come from
+  Desktop's file dialog into the Mico's folder (chat types, 10 MiB); no byte crosses the
+  bridge. Credits need per-Mico consent in Desktop's dialog; then only model calls go through
+  `/api/desktop-relay/private-model` (desktop-private-model.ts): same native/session checks as
+  the relay, hosted Credits observer hold and settlement, no retries, a repeated call id
+  refused, no conversation/thread/run rows or content logs, per-account rate limit, 404 on
+  older servers (Desktop keeps its refusal). Never add connectors, web, messaging,
+  delegation, push or routines.
+  The bridge answers only the owned main frame and never echoes input. Every web RPC refuses
+  private ids (`assertNoPrivateMicoReference`, `pmcp_` included); keep them out of URLs.
+  Moves to the cloud need Desktop's native confirmation first; moves from the cloud remove the
+  cloud copy only after the private copy reads back. Verify the private-micos store/lanes/ipc,
+  private-mico-tools, preload, private-micos lib, PrivateMico*, i18n-catalog, private-micos
+  credits and apps/api desktop-private-model tests.
 - Account-owned Desktop execution keeps the existing cloud account, conversations,
   model connections, leases and approval effects. Advertise agentExecution v1 only
   after the native host starts and authenticates remembered account consent.
@@ -1081,6 +1146,15 @@
   last day, three at a time in the background (`warmToolSessions`, `worker.tools_warmed`),
   so the first scheduled turns find sessions open instead of connecting cold (14-20 s);
   a failure or shutdown leaves that Mico to its first turn.
+  The worker's warm turn context (specs/warm-turn-context/spec.md) keeps history rows per
+  Space, user and thread, and memory notes per Space and user, for 30 minutes, rereads the
+  matching ids and each row's `xmin` every read and opens only new or changed rows
+  (`run.warm_history`, `memory.warm_reused`); never serve a kept row without that check. Tools,
+  instructions and the model key are built every turn (their reads overlap recall); only digests
+  compare them with the previous turn (`run.warm_tools`, `run.warm_instructions`). Opened secrets are reused only for the same record and sealed value; fencing reads
+  use uncachedSecretStore. Semantic and personal recall are bounded by
+  MYCELLIOS_RECALL_DEADLINE_MS (`run.recall_late`); the model key resolves while recall runs.
+  `agentWarm` goes only to PCs whose environment answer offered it and carries no run id.
   specs/turn-preparation/spec.md holds the measured plan. Verify host-computer tests. Verify desktop-model-batch, desktop-model-stream,
   desktop-agent-runtime and the Desktop/API relay tests.
   Phase 4 of specs/local-engine-default/spec.md gives only explicitly requested,
@@ -1432,8 +1506,9 @@
   connection editors or cross a Space boundary with the current Space's client.
   The account provider directory uses the existing main role for its compact
   default selector. A connection does not pick a default model. Keep host
-  discovery and installation scoped to the existing grants. The ACP Registry is
-  a read-only metadata catalog and supplies no executable commands.
+  discovery and installation scoped to the existing grants. The server's ACP Registry
+  listing is read-only metadata (plus each entry's engine and verified/manual install) and
+  supplies no executable commands; a PC installs only from its own registry read.
   OpenCode is listed as a built-in engine even without a host grant. Its detail
   reads actual availability and offers the managed download only when granted.
   Zen and Go connections use the account API model path, separate from the
@@ -1635,13 +1710,29 @@
   the ordinary desktop profile: packaged tools can virtualize AppData, so their
   own successful filesystem reads do not prove the app can see the installation.
 
-- Ordinary native project selection retains explicit consent and the configured
+- Local computer access needs no up-front warning dialog on any platform, as the
+  reference app does (behavior only): the owner signing in to Desktop on that PC
+  grants it for that account/server scope, still remembered, revoked on sign-out,
+  account change or the File menu, and never inherited by another account. Risky
+  actions keep their in-chat approvals and OS permissions are asked on first use.
+- Ordinary native project selection keeps that per-account grant and the configured
   server's owned Desktop relay (or the app-managed local instance). Keep OS bearer
   credentials native-only, revalidate sessions and bot ownership, expire disconnected
   grants and never replay uncertain commands. The outbound relay remains opt-in on
   API and worker. Never expose a host shell on the API server. Keep folder grants
   off HTTP/renderer-supplied paths, preserve dedicated-computer assignment and
-  normal workspace boundaries. Shells retain OS-user permissions, not an OS sandbox.
+  normal workspace boundaries. Shells retain OS-user permissions unless the owner's
+  command sandbox (specs/agent-command-sandbox/spec.md, behind MYCELLIOS_COMMAND_SANDBOX,
+  off by default) is on: sandbox-exec, bubblewrap or a Low-integrity token in the Job
+  Object, writes only to the Mico's folder, granted folders and private temp/caches. Keep
+  the original argv fingerprint, fail closed when a requested restriction cannot apply
+  and refuse MSYS shells on Windows rather than running them unrestricted; Windows cannot
+  block the network, so refuse network-denied commands there. password_search/password_use
+  stay This PC, owner-turn and opt-in only, ask a native prompt per use and keep values on
+  the PC as redacted env of journaled commands. Bitwarden unlocks only in Desktop's native
+  prompt (session in main memory, at most 30 minutes, locked on the same events); 1Password gets
+  guidance and its app URL, never typed credentials. Verify command-sandbox,
+  desktop-command-sandbox (real escape tests), password-manager and password-manager-host tests.
   Reassert existing native relay bindings periodically with the same approved
   generation after API restarts; never replay commands. Long network outages
   abort uncertain operations and show disconnected, while authenticated recovery
@@ -1788,6 +1879,24 @@
   application window. Linux Electron automation explicitly enables
   `chromiumSandbox: true`. Distinguish container GUI/identity fixtures from a
   physical Linux GPU or a real-account sign-in.
+
+- Desktop contribution repair resumes a kept identity on Windows and Apple Silicon
+  macOS only (`install-runtime-macos.sh --resume` and the launchd resume), never on
+  Linux and never as a new identity. A development build may borrow a pinned runtime
+  through `MYCELLIOS_DEV_CONTRIBUTION_RESOURCES`: an installed Desktop's resources, or a
+  bare PKG/MSI component descriptor run through this tree's own scripts; packaged
+  builds ignore it. The power picker shows the requested level while `powerPending`
+  and an error on `powerRejected`; presets come from `src/contracts/contribution-power.ts`.
+  Setup and repair use at most one OS elevation prompt: fold every privileged step (MSI/PKG,
+  legacy-runtime lift, service, firewall, GPU pack, descriptor) into the one elevated script.
+  Stages reach the page through the optional `setup` status field from the content-free
+  `<pairing file>.progress` (stage plus measured percent only; replaced by rename, never
+  written through). Never show an estimated percent. Check contribution-runtime, contribution-power,
+  SidebarContribution and root node-install-progress tests.
+  A node whose snapshot carries the signed updater (`updates.capable`) updates through the
+  owner's explicit "Automatic updates" consent (`contributionAutoUpdate`, account-wide, no
+  command queued) instead of the package hop; the one-time MSI update stays a manual click
+  for older runtimes. An unreadable consent is unknown, never off. Check contribution-account.
 
 - Linux x64 unified packaging uses `apps/desktop/scripts/package-linux.mjs` with a
   pinned headless runtime DEB. Reuse its service and identity; polkit elevation is
@@ -2513,6 +2622,30 @@
   namespace, and keep rollback on the exact cached image under its old name. Verify the
   install-images, updater, local-stack tests and scripts/verify-migration-history-db.ts.
 
+- Mico/Space transfer (`specs/mico-transfer/spec.md`) is owner-only `transfer.*`: a scrypt +
+  AES-256-GCM envelope whose header is authenticated, bounded inflation, and an import that
+  repeats the preview's payload digest. Only portable text, notes, skills and artifact metadata
+  move; credentials only per item by opt-in. Keep `transferSpawnKey` idempotency, new ids and
+  writes through the target's encrypting client. Verify transfer codec/portable tests,
+  TransferSettings tests and `node --import tsx scripts/verify-mico-transfer-db.ts`.
+- The light self-hosted server (`specs/light-self-host/spec.md`) is Desktop's local server with
+  the `light` option: no stack token, signups closed, owner bootstrapped once, HTTPS public origin
+  or loopback, 421 for other Hosts. Keep Desktop's defaults unchanged. Verify light-server tests
+  and `node --import tsx scripts/verify-light-server.ts`.
+- Live Activities and the watch companion (`specs/apple-live-activities/spec.md`) stay behind
+  `MYCELLIOS_APPLE_COMPANIONS=1`; the module is inert without its Info.plist flag. Keep
+  `TurnActivityAttributes.swift` identical in targets/ and the module and its keys equal to
+  `live-activity-push.ts`. The watch holds no token: the phone checks every request against what it
+  offered. Verify with-apple-companions, apple-companions, app-config and live-activity-push tests.
+  Server delivery (live-activity-service.ts) needs the flag and an APNs key on API and worker:
+  encrypted session-bound tokens (≤ 20 per account), an observe hook beside the notice producers
+  that never blocks a turn, and a sealed outbox. Hidden previews send only generic text and the app
+  name; paused notices still send the end. Missing tables keep it unavailable. Waiting updates
+  carry askId/runId only for currentMicoScriptQuestion's ordinary fixed-answer questions (never
+  approvals, secrets, typed input or takeovers), answer labels only with previews; picks go
+  through threads/answer with the app session. Keep TurnActivityIntent.swift identical in both
+  targets. Verify live-activity-sync and notification-routes tests and verify-notification-devices-db.ts.
+
 - Native image generation uses only the run owner's already admitted Desktop
   computer and that host's ChatGPT-backed Codex session. Preserve explicit
   provider choices, bounded PNG transfer, nonce/thread/turn validation and
@@ -2543,6 +2676,13 @@
   the worker has not finished reading) and drained only when both are 0. Refusals add
   Retry-After and reason `desktop_relay_draining` but keep code/header `desktop_updating`;
   a drain still expires 15 minutes after its latest POST, never cancels or replays work.
+  A run negotiated as resumable (worker `resumable`, PC `agentResume`, API offer; any older
+  peer keeps the old behaviour) survives a lost PC, a dropped worker stream and an API restart
+  for a bounded grace (specs/desktop-relay-resume/spec.md): numbered `{seq,data}` frames, the
+  worker reattaches with `resume` from its last frame after an ownership recheck, the PC resends
+  only unread frames from its kept window and nothing is dispatched or run again. A run that
+  cannot resume in time fails exactly as before. Verify desktop-relay-resume,
+  desktop-agent-resume, the Desktop relay-resume tests and apps/api desktop-agent-resume.
   If an active Desktop turn loses the relay without a handoff, only a correlated
   run transport interruption with a captured tool checkpoint starts a recovery
   segment. Mark pending calls uncertain and reuse the command-receipt checks.
@@ -2923,3 +3063,15 @@
   its sealed copy reads back. Missing keys fail the local server instead of starting
   an empty installation. Verify local-identity-protection and local-data-key tests;
   qualify real OS stores (including macOS prompts after unsigned updates) per platform.
+
+- The direct device channel (specs/direct-device-channel/spec.md at the repository root)
+  carries Private Mico traffic phone/web ↔ PC end to end; the API only signs 120 s Ed25519
+  tickets and relays bounded SDP/ICE in memory, logging codes only. It stays off unless
+  MYCELLIOS_DIRECT_CHANNEL=true with a signing key on the API and =1 on Desktop, and the PC
+  serves only with remembered computer consent. Desktop answers in its hidden sandboxed
+  WebRTC window (no Node WebRTC dependency); main owns keys and the handshake, which binds
+  both DTLS fingerprints and both device keys. Only listed rpc methods with their permission;
+  events numbered after the permission filter with resync/reset; chunked files with acks and
+  limits. Unreachable means "PC not reachable": never a cloud fallback for private content.
+  Verify the direct-channel tests in packages/contracts, api, desktop and web; physical NAT,
+  TURN and mobile-data runs are separate.

@@ -24,11 +24,24 @@ import {
   HostedWebViewerInput,
 } from "./hosted-webs.js";
 import { MicoSettingsState, MicoSettingsUpdate } from "./mico-settings.js";
+import {
+  TransferExportInputSchema,
+  TransferExportOutputSchema,
+  TransferImportInputSchema,
+  TransferImportOutputSchema,
+  TransferPreviewInputSchema,
+  TransferPreviewOutputSchema,
+} from "./mico-transfer.js";
 import { LearnedSkillDecision, LearnedSkillDismissInput, LearnedSkillSaveInput } from "./learned-skills.js";
 import { TailnetConnectionInput, TailnetConnectionSchema, TailnetSuffix } from "./tailscale.js";
 import { ReferralOwnerInput, ReferralInviteSchema, ReferralRedemptionSchema } from "./referrals.js";
 import { AppCoverId, AppCoverWrite } from "./app-covers.js";
-import { NotificationSettingsSchema, WebPushSubscriptionSchema } from "./notification-settings.js";
+import {
+  LiveActivityRegistrationSchema,
+  LiveActivityUnregistrationSchema,
+  NotificationSettingsSchema,
+  WebPushSubscriptionSchema,
+} from "./notification-settings.js";
 import { eventIterator, oc } from "@orpc/contract";
 import { WhatsAppLinkSchema, WhatsAppSenderAddInput, WhatsAppSenderSchema } from "./whatsapp-link.js";
 import * as z from "zod";
@@ -58,7 +71,7 @@ import { UsageDashboardInputSchema, UsageDashboardSchema } from "./usage-dashboa
 import { SporeRewardsSchema } from "./spore-rewards.js";
 import { ProjectId, ProjectName, ProjectSummary } from "./projects.js";
 import { WorkflowSchema, WorkflowGraphSchema, WorkflowExecutionSchema, WorkflowRestartRequestSchema, WorkflowVersionSchema } from "./workflows.js";
-import { ContributionEnrollmentSchema, ContributionNodeInput, ContributionStateSchema } from "./contribution.js";
+import { ContributionEnrollmentSchema, ContributionNodeInput, ContributionPowerSchema, ContributionStateSchema } from "./contribution.js";
 import {
   AgentImportCreateInput,
   AgentImportInfoSchema,
@@ -185,12 +198,18 @@ import {
   VoiceStatusSchema,
   NativeEngineModelSchema,
   NativeAccountEngineSchema,
+  NativeCodingEngineSchema,
+  AgentEngineSchema,
   NativeEngineAccountResultSchema,
   NativeEngineInstallRequestSchema,
   NativeEngineInstallableSchema,
   NativeEngineInstallProgressSchema,
   NativeEngineInstallResultSchema,
   NativeEngineUpdateSchema,
+  NativeRegistryEngineSchema,
+  NativeRegistryUpdateSchema,
+  NativeSignInMethodSchema,
+  AcpAgentEngineSchema,
 } from "./domain.js";
 import {
   MemoryConnectionCreateInput,
@@ -624,18 +643,31 @@ export const appContract = {
   engines: {
     forBot: oc.input(z.object({ botId: Id })).output(z.object({
       computer: z.enum(["desktop", "server"]),
-      engines: z.array(z.enum(["codex", "claude", "opencode"])),
+      /** Installed engines; Gemini CLI, Cursor and Kimi Code run over ACP. Older servers list fewer. */
+      engines: z.array(NativeCodingEngineSchema),
       /** Installed engines whose CLI reported nobody signed in. Older servers omit it. */
-      signedOut: z.array(z.enum(["codex", "claude", "opencode"])).optional(),
+      signedOut: z.array(NativeCodingEngineSchema).optional(),
       /** Model catalogs the signed-in CLIs reported on that computer. Older servers omit it. */
       models: z.object({
         codex: z.array(NativeEngineModelSchema).optional(),
         claude: z.array(NativeEngineModelSchema).optional(),
         /** Models of the providers OpenCode holds credentials for, as `provider/model`. */
         opencode: z.array(NativeEngineModelSchema).optional(),
+        /** Models an ACP CLI's session listed (`session/new`), its current one marked default. */
+        gemini: z.array(NativeEngineModelSchema).optional(),
+        cursor: z.array(NativeEngineModelSchema).optional(),
+        kimi: z.array(NativeEngineModelSchema).optional(),
       }).optional(),
       /** The PC can sign its CLIs in and out from here (engines.account). Older servers omit it. */
       account: z.boolean().optional(),
+      /** The engines that PC signs in from here; without it, Codex and Claude Code (older Desktops). */
+      accountEngines: z.array(NativeCodingEngineSchema).optional(),
+      /** The sign-in methods each installed ACP CLI advertised on that PC. */
+      signInMethods: z.partialRecord(AcpAgentEngineSchema, z.array(NativeSignInMethodSchema)).optional(),
+      /** ACP Registry distributions of missing ACP CLIs, and why the PC cannot install one by itself. */
+      registry: z.array(NativeRegistryEngineSchema).optional(),
+      /** Newer verifiable registry versions of the ACP CLIs that PC runs from its store; engines.install with that version updates. */
+      registryUpdates: z.array(NativeRegistryUpdateSchema).optional(),
       /** The PC can install a missing CLI from here (engines.install). Older servers omit it. */
       install: z.boolean().optional(),
       /** Missing CLIs that PC can install, with the pinned version, vendor package and size. */
@@ -647,16 +679,19 @@ export const appContract = {
     })),
     /**
      * Installs a missing Codex, Claude Code or OpenCode on the PC that runs this Mico, for its owner,
-     * from the vendor's channel pinned in that PC's lock file. With `version`, updates it to the newer
+     * from the vendor's channel pinned in that PC's lock file, or an ACP CLI from the verifiable ACP
+     * Registry distribution that PC reported in forBot. With `version`, updates it to the newer
      * version that PC offers in forBot. The PC reports progress in forBot.
      */
     install: oc.input(NativeEngineInstallRequestSchema.extend({ botId: Id })).output(NativeEngineInstallResultSchema),
     /**
-     * Signs Codex or Claude Code in or out on the PC that runs this Mico, for its owner.
-     * `browser` opens the CLI's sign-in on that PC; `device` returns a one-time code (Codex).
+     * Signs Codex, Claude Code or an ACP CLI in or out on the PC that runs this Mico, for its owner.
+     * `browser` opens the CLI's sign-in on that PC; `device` returns a one-time code (Codex). An ACP
+     * CLI uses one of its advertised `signInMethods`.
      */
     account: oc.input(z.discriminatedUnion("action", [
-      z.object({ botId: Id, action: z.literal("signIn"), engine: NativeAccountEngineSchema, flow: z.enum(["browser", "device"]) }),
+      z.object({ botId: Id, action: z.literal("signIn"), engine: NativeAccountEngineSchema, flow: z.enum(["browser", "device"]),
+        method: NativeSignInMethodSchema.shape.id.optional() }),
       z.object({ botId: Id, action: z.literal("signOut"), engine: NativeAccountEngineSchema }),
     ])).output(NativeEngineAccountResultSchema),
     /**
@@ -668,7 +703,7 @@ export const appContract = {
     list: oc.output(
       z.array(
         z.object({
-          id: z.enum(["pi", "codex", "claude", "acp", "opencode"]),
+          id: AgentEngineSchema,
           name: z.string(),
           available: z.boolean(),
           /** Absent when the CLI could not say (older host, timeout or unsupported engine). */
@@ -681,12 +716,19 @@ export const appContract = {
     installOpenCode: oc.output(z.object({ installed: z.literal(true) })),
     registry: oc.output(z.array(z.object({
       id: z.string(), name: z.string(), version: z.string(), description: z.string().optional(),
+      /** The Mycellios engine that runs this agent. Older servers omit it. */
+      engine: AcpAgentEngineSchema.optional(),
+      /** `verified`: its entry names a download a PC can check itself; `manual`: the person installs it. */
+      install: z.enum(["verified", "manual"]).optional(),
     }))),
   },
   models: {
     planLimits: oc.input(z.object({ refresh: z.boolean().optional() }).optional()).output(AccountPlanLimitsSchema),
     contributionStatus: oc.input(ContributionNodeInput).output(ContributionStateSchema),
     contributionControl: oc.input(ContributionNodeInput.extend({ action: z.enum(["pause", "resume"]) })).output(ContributionStateSchema),
+    contributionPower: oc.input(ContributionNodeInput.extend({ level: ContributionPowerSchema })).output(ContributionStateSchema),
+    /** The owner's explicit consent for verified (signed component) updates of their own nodes. */
+    contributionAutoUpdate: oc.input(ContributionNodeInput.extend({ enabled: z.boolean() })).output(ContributionStateSchema),
     contributionEnrollment: oc.output(ContributionEnrollmentSchema),
     browserContributionLink: oc.input(z.object({ workerId: z.string().uuid(), token: z.string().min(32).max(256),
       expectedUserId: z.string().min(1).max(128) }).strict()).output(z.object({ linked: z.boolean() })),
@@ -1674,7 +1716,7 @@ export const appContract = {
         .input(
           z.object({
             botId: Id,
-            applicationId: z.string().regex(/^d{17,20}$/),
+            applicationId: z.string().regex(/^\d{17,20}$/),
             botToken: z.string().min(1).max(200),
           }),
         )
@@ -1825,6 +1867,12 @@ export const appContract = {
   export: {
     bot: oc.input(botId).output(ExportManifestSchema),
   },
+  /** Owner-only, passphrase-sealed moves between servers (specs/mico-transfer/spec.md). */
+  transfer: {
+    export: oc.input(TransferExportInputSchema).output(TransferExportOutputSchema),
+    preview: oc.input(TransferPreviewInputSchema).output(TransferPreviewOutputSchema),
+    import: oc.input(TransferImportInputSchema).output(TransferImportOutputSchema),
+  },
   notifications: {
     androidStatus: oc.output(z.object({ configured: z.boolean() })),
     registerAndroidPush: oc.input(z.object({ token: z.string().min(20).max(4096).regex(/^\S+$/), expectedUserId: z.string().min(1).max(160), projectId: z.string().regex(/^[a-z][a-z0-9-]{4,62}$/) })).output(z.object({ ok: z.literal(true) })),
@@ -1839,6 +1887,9 @@ export const appContract = {
       .input(z.object({ token: z.string().min(8).max(512).regex(/^\S+$/) }))
       .output(z.object({ ok: z.literal(true) })),
     unregisterPush: oc.output(z.object({ ok: z.literal(true) })),
+    /** iOS Live Activity tokens for this session; only with MYCELLIOS_APPLE_COMPANIONS=1. */
+    registerLiveActivity: oc.input(LiveActivityRegistrationSchema).output(z.object({ ok: z.literal(true) })),
+    unregisterLiveActivity: oc.input(LiveActivityUnregistrationSchema).output(z.object({ ok: z.literal(true) })),
   },
   search: {
     /** `filter` narrows the results to one kind; older servers ignore it and return all. */

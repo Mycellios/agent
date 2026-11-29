@@ -13,12 +13,14 @@ import {
 import {
   DesktopRelayBroker,
   DesktopRelayError,
+  DesktopResumeConflict,
   desktopDeviceKey,
   desktopRelayKey,
   hostComputerRequest,
   verifyDesktopRelay,
 } from "../../../packages/adapters/src/desktop-relay.js";
 import { HOST_COMPUTER_MAX_BYTES } from "../../../packages/adapters/src/host-computer-protocol.js";
+import { PRIVATE_MODEL_MAX_BODY_BYTES, PrivateModelRefusal, type PrivateModelService } from "./desktop-private-model.js";
 import { readBoundedBody } from "./http-body.js";
 
 /** How often an open agent channel rechecks the PC's session and its Micos. */
@@ -53,9 +55,19 @@ export function mountDesktopRelay(
     };
     /** The deployed revision, reported with the handoff state. */
     revision?: string;
+    /**
+     * How long a resumable agent run waits for its PC or worker to come back
+     * (specs/desktop-relay-resume/spec.md); 0 turns resume off. Default 120 s.
+     */
+    resumeGraceMs?: number;
+    /**
+     * Credit model calls for Private Micos (specs/private-mico/spec.md). Absent: the route
+     * answers 404, as an older server does, and Desktop keeps its refusal.
+     */
+    privateModel?: PrivateModelService;
   },
 ) {
-  const broker = new DesktopRelayBroker();
+  const broker = new DesktopRelayBroker(Date.now, { resumeGraceMs: deps.resumeGraceMs });
   /** This process's relay: a handoff's evidence names the instance it came from. */
   const instance = randomUUID();
   const replay = new Map<string, number>();
@@ -100,6 +112,19 @@ export function mountDesktopRelay(
         c.header("retry-after", DRAIN_RETRY_AFTER_SECONDS);
         return c.json({ error: "The server is moving to a new version.", code: "desktop_updating", reason: "desktop_relay_draining" }, 503);
       }
+      if (input.resume) {
+        // Reattaching to a run never skips the ownership check: the account must still own the Mico.
+        const resume = input.resume;
+        const scope = { ...input.scope, operationId: input.nonce, traceId: input.nonce, signal: c.req.raw.signal };
+        // Ending a run needs no ownership: it only stops work of this account and Space.
+        if (resume.cancel) return broker.resume(resume, scope);
+        if (!await deps.ownsBot(input.scope, resume.botId)) return c.json({ error: "Unavailable agent" }, 404);
+        const chosen = broker.needsChoice(input.scope, resume.botId)
+          ? await deps.chosenDevice?.get(input.scope, resume.botId).catch(() => undefined)
+          : undefined;
+        broker.connectAccountBot(input.scope, resume.botId, chosen);
+        return broker.resume(resume, scope);
+      }
       const request = input.request && !input.probe ? hostComputerRequest.parse(input.request) : undefined;
       const botId=input.probe ?? request?.botId;
       // A message of an agent run already admitted here skips the ownership query: that run was
@@ -131,6 +156,10 @@ export function mountDesktopRelay(
     } catch (error) {
       if (error instanceof DesktopRelayError) {
         c.header("x-mycellios-desktop-error", error.code);
+        if (error.code === "desktop_resume_pending") {
+          c.header("retry-after", "1");
+          return c.json({ error: error.message, code: error.code }, error.status);
+        }
         if (error.code === "desktop_updating") {
           c.header("retry-after", DRAIN_RETRY_AFTER_SECONDS);
           return c.json({ error: error.message, code: error.code, reason: "desktop_relay_draining" }, error.status);
@@ -216,6 +245,32 @@ export function mountDesktopRelay(
     broker.handOff(false);
     getLogger().info("desktop.relay.drain", { "desktop.handoff": "cancel", ...broker.handoffState() });
   }));
+  // Registered before ":action": the same native-caller and session checks, a larger body for
+  // one model context, and nothing about the conversation stored or logged.
+  app.post("/api/desktop-relay/private-model", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!deps.enabled || !deps.privateModel) return c.json({ error: "Unavailable" }, 404);
+    if (c.req.header("origin") || c.req.header("x-mycellios-desktop") !== "1")
+      return c.json({ error: "Native client required" }, 403);
+    const session = await deps.authenticate(c.req.raw);
+    if (!session) return c.json({ error: "Sign in again" }, 401);
+    const body = await readBoundedBody(c.req.raw, PRIVATE_MODEL_MAX_BODY_BYTES);
+    if (body === null) return c.json({ error: "This conversation is too large for one model call.", code: "too_large" }, 413);
+    try {
+      const input = JSON.parse(body) as { op?: unknown };
+      if (input?.op === "models") return c.json(await deps.privateModel.models(session.actor));
+      if (input?.op === "call") return await deps.privateModel.call(session.actor, input, c.req.raw.signal);
+      return c.json({ error: "Invalid model request.", code: "invalid_request" }, 400);
+    } catch (error) {
+      if (error instanceof PrivateModelRefusal) {
+        if (error.status === 429) c.header("retry-after", "10");
+        return c.json({ error: error.message, code: error.code }, error.status);
+      }
+      if (error instanceof SyntaxError) return c.json({ error: "Invalid model request.", code: "invalid_request" }, 400);
+      getLogger().warn("desktop.private_model.failed", { code: "request_failed", error: error instanceof Error ? error.name : "unknown" });
+      return c.json({ error: "The Credits model could not start.", code: "private_model_failed" }, 503);
+    }
+  });
   app.post("/api/desktop-relay/:action", async (c) => {
     c.header("cache-control", "no-store");
     if (!deps.enabled) return c.json({ error: "Unavailable" }, 404);
@@ -262,7 +317,8 @@ export function mountDesktopRelay(
           await recheckBindings(session.actor, owner, value.deviceId);
           // ownership: this server accepts the PC's Mico folder keys in later registrations.
           // agentChannel: this server carries agent messages on an agent channel (phase 3).
-          return c.json({...await poll(value),identity,ownership:1,agentChannel:1});
+          // agentResume: it keeps resumable agent runs through lost connections and restarts.
+          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,boot:broker.boot});
         }
         case "bind": {
           const value = parseDesktopBinding(input);
@@ -279,7 +335,7 @@ export function mountDesktopRelay(
           const value = parseDesktopPoll(input);
           await recheckBindings(session.actor, owner, value.deviceId);
           // Membership/session was freshly checked above on every heartbeat.
-          return c.json({ ...await poll(value), identity, agentChannel: 1 });
+          return c.json({ ...await poll(value), identity, agentChannel: 1, agentResume: 1, boot: broker.boot });
         }
         case "channel": {
           const value = parseDesktopPoll(input);
@@ -305,7 +361,7 @@ export function mountDesktopRelay(
         case "result": {
           const value = parseDesktopResult(input);
           resultId = value.id;
-          broker.result(owner, value.deviceId, value.id, value.seq, value.data, value.done);
+          await broker.result(owner, value.deviceId, value.id, value.seq, value.data, value.done, c.req.header("x-mycellios-desktop-resume") === "1");
           return c.json({ ok: true });
         }
         case "release":
@@ -320,6 +376,14 @@ export function mountDesktopRelay(
           return c.json({ error: "Unavailable" }, 404);
       }
     } catch (error) {
+      // A resumed run holds an earlier frame: the PC sends again from there (nothing runs twice).
+      if (error instanceof DesktopResumeConflict)
+        return c.json({ error: "Send this run again from an earlier frame.", code: "desktop_resume", expected: error.expected }, 409);
+      // The relay waits for this run to be resumed: the PC sends the frame again shortly.
+      if (error instanceof DesktopRelayError && error.status === 503) {
+        c.header("retry-after", "1");
+        return c.json({ error: error.message, code: error.code }, 503);
+      }
       const message = error instanceof Error ? error.message : "";
       const reason = message === "Desktop poll is already pending" ? "poll_already_pending"
         : message === "Desktop device is not connected" ? "device_not_connected"

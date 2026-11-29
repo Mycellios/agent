@@ -2830,6 +2830,18 @@ msgstr "Importer"
 msgid "Import an agent"
 msgstr "Importer un agent"
 
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a space export with Micos."
+msgstr "Ce fichier n'est pas un export d'espace avec des Micos."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this space export."
+msgstr "Choisissez le Mico à importer depuis cet export d'espace."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Some memory notes or skills did not fit in one import and were left out."
+msgstr "Certaines notes de mémoire ou compétences ne tenaient pas dans un seul import et ont été omises."
+
 #: src/pages/PluginsOverlay.tsx
 msgid "Import OpenAPI JSON"
 msgstr "Importer OpenAPI JSON"
@@ -7552,3 +7564,233 @@ msgstr "Rapport de diagnostic copié. Collez-le dans votre message au support."
 #: src/components/HelpMenu.tsx
 msgid "Could not copy the diagnostic report."
 msgstr "Impossible de copier le rapport de diagnostic."
+
+#: src/pages/Welcome.tsx
+msgid "Uncensored, distributed AI agents."
+msgstr "Agents IA sans censure et distribués."
+
+#: src/pages/Welcome.tsx
+msgid "Get started"
+msgstr "Commencer"
+
+#: src/pages/Welcome.tsx
+msgid "Meet your Micos: assistants to think, create, and get things done."
+msgstr "Découvrez vos Micos : des assistants pour réfléchir, créer et faire avancer les choses."
+
+#: src/components/SidebarContribution.tsx
+msgid "Earning credits"
+msgstr "Gain de crédits en cours"
+
+#: src/components/ContributionPower.tsx
+msgid "Power"
+msgstr "Puissance"
+
+
+
+#: src/components/ContributionPower.tsx
+msgid "You will barely notice it. Earns slowly."
+msgstr "Vous le remarquerez à peine. Gains lents."
+
+#: src/components/ContributionPower.tsx
+msgid "Earns steadily while you keep using your PC."
+msgstr "Gains réguliers pendant que vous utilisez votre PC."
+
+#: src/components/ContributionPower.tsx
+msgid "Uses almost all of your PC. It may feel slow."
+msgstr "Utilise presque tout votre PC. Il peut ralentir."
+
+#: src/components/ContributionPower.tsx
+msgid "Choose how much of your PC to share."
+msgstr "Choisissez quelle part de votre PC partager."
+
+#: src/components/ContributionPower.tsx
+msgid "The power level could not be changed. Try again."
+msgstr "Impossible de changer la puissance. Réessayez."
+
+#: src/components/ContributionPower.tsx
+msgid "Applying on this computer…"
+msgstr "Application sur cet ordinateur…"
+
+#: src/components/ContributionPower.tsx
+msgid "Applying…"
+msgstr "Application…"
+
+#: src/components/ContributionPower.tsx
+msgid "Low power"
+msgstr "Faible"
+
+#: src/components/ContributionPower.tsx
+msgid "Medium power"
+msgstr "Moyenne"
+
+#: src/components/ContributionPower.tsx
+msgid "High power"
+msgstr "Élevée"
+
+#: src/components/ContributionDevice.tsx
+msgid "Graphics card"
+msgstr "Carte graphique"
+
+#: src/components/ContributionDevice.tsx
+msgid "Processor (no compatible GPU)"
+msgstr "Processeur (aucun GPU compatible)"
+
+#: src/components/ContributionDevice.tsx
+msgid "Working on your graphics card"
+msgstr "Fonctionne sur votre carte graphique"
+
+#: src/components/ContributionDevice.tsx
+msgid "No compatible graphics card found, working on the processor"
+msgstr "Aucune carte graphique compatible, le processeur est utilisé"
+
+#: src/components/composer/ComposerVoice.tsx
+msgid "Preparing dictation on this computer… {percent}%"
+msgstr "Préparation de la dictée sur cet ordinateur… {percent} %"
+
+#: src/components/SidebarContribution.tsx
+msgid "Installing on this computer…"
+msgstr "Installation sur cet ordinateur…"
+
+#: src/components/SidebarContribution.tsx
+msgid "This takes a few minutes. Accept the Windows prompt if it appears."
+msgstr "Cela prend quelques minutes. Acceptez l’invite de Windows si elle apparaît."
+
+#: src/components/SidebarContribution.tsx
+msgid "The installation did not finish. Your data was kept. Try again."
+msgstr "L’installation n’a pas abouti. Vos données ont été conservées. Réessayez."
+
+msgid "{name} is thinking…"
+msgstr "{name} réfléchit…"
+
+msgid "Message {name}"
+msgstr "Écrire à {name}"
+
+msgid "Everything you write here stays on this PC."
+msgstr "Tout ce que vous écrivez ici reste sur ce PC."
+
+msgid "Stopped before it finished."
+msgstr "Arrêté avant la fin."
+
+msgid "It is saved on this PC, but its cloud copy could not be deleted. Delete it from the cloud yourself."
+msgstr "Il est enregistré sur ce PC, mais sa copie dans le cloud n'a pas pu être supprimée. Supprimez-la vous-même dans le cloud."
+
+msgid "Moving…"
+msgstr "Déplacement…"
+
+msgid "Make private"
+msgstr "Rendre privé"
+
+msgid "Private: everything stays on this PC"
+msgstr "Privé : tout reste sur ce PC"
+
+msgid "Make {name} private?"
+msgstr "Rendre {name} privé ?"
+
+msgid "Its conversation and notes move to this PC, encrypted, and are deleted from the cloud. A private Mico works only while this PC is on, with no connected apps, sharing, notifications or cloud routines. Signing out of this PC deletes it, so export a backup."
+msgstr "Sa conversation et ses notes sont déplacées sur ce PC, chiffrées, et supprimées du cloud. Un Mico privé ne fonctionne que lorsque ce PC est allumé, sans applications connectées, partage, notifications ni routines dans le cloud. Se déconnecter sur ce PC le supprime : exportez une sauvegarde."
+
+msgid "Sign in to Codex or Claude Code on this PC, or install a local model, first."
+msgstr "Connectez-vous d'abord à Codex ou Claude Code sur ce PC, ou installez un modèle local."
+
+msgid "Answers with"
+msgstr "Répond avec"
+
+msgid "Open Private Micos"
+msgstr "Ouvrir les Micos privés"
+
+msgid "Private Micos need Mycellios Desktop on this PC."
+msgstr "Les Micos privés nécessitent Mycellios Desktop sur ce PC."
+
+msgid "Sign in on this PC to use Private Micos."
+msgstr "Connectez-vous sur ce PC pour utiliser les Micos privés."
+
+msgid "This version of Mycellios Desktop cannot keep Private Micos. Update it to continue."
+msgstr "Cette version de Mycellios Desktop ne peut pas conserver de Micos privés. Mettez-la à jour pour continuer."
+
+msgid "The private store on this PC could not be opened."
+msgstr "Le stockage privé de ce PC n'a pas pu être ouvert."
+
+msgid "Backup passphrase"
+msgstr "Phrase secrète de la sauvegarde"
+
+msgid "Your own key"
+msgstr "Votre propre clé"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "Saved on this PC"
+msgstr "Enregistrée sur ce PC"
+
+msgid "Key saved on this PC"
+msgstr "Clé enregistrée sur ce PC"
+
+msgid "Note name"
+msgstr "Nom de la note"
+
+msgid "Backup saved"
+msgstr "Sauvegarde enregistrée"
+
+msgid "Private Micos"
+msgstr "Micos privés"
+
+msgid "New Private Mico"
+msgstr "Nouveau Mico privé"
+
+msgid "A Private Mico keeps everything on this PC and answers with a CLI signed in here, a local model or your own key."
+msgstr "Un Mico privé garde tout sur ce PC et répond avec une CLI connectée ici, un modèle local ou votre propre clé."
+
+msgid "Restore a backup"
+msgstr "Restaurer une sauvegarde"
+
+msgid "Chat"
+msgstr "Discussion"
+
+msgid "Save key"
+msgstr "Enregistrer la clé"
+
+msgid "Backup"
+msgstr "Sauvegarde"
+
+msgid "Move to the cloud"
+msgstr "Déplacer vers le cloud"
+
+msgid "Add your own key for this provider in the Private Mico settings."
+msgstr "Ajoutez votre propre clé pour ce fournisseur dans les réglages du Mico privé."
+
+msgid "This PC has no system keychain for your key."
+msgstr "Ce PC n'a pas de trousseau système pour votre clé."
+
+msgid "The passphrase does not open this file."
+msgstr "La phrase secrète n'ouvre pas ce fichier."
+
+msgid "This is not a Private Mico backup."
+msgstr "Ce n'est pas une sauvegarde de Mico privé."
+
+msgid "This Private Mico changed since you opened it. Reopen it and try again."
+msgstr "Ce Mico privé a changé depuis que vous l'avez ouvert. Rouvrez-le et réessayez."
+
+msgid "Telemetry export is on in this Desktop, so Private Micos are paused."
+msgstr "L'export de télémétrie est actif dans ce Desktop : les Micos privés sont en pause."
+
+msgid "The model did not answer."
+msgstr "Le modèle n'a pas répondu."
+
+msgid "{name} on this PC"
+msgstr "{name} sur ce PC"
+
+msgid "{name} (local model)"
+msgstr "{name} (modèle local)"
+
+msgid "{model} with your {name} key"
+msgstr "{model} avec votre clé {name}"
+
+msgid "Open Mycellios Desktop on this PC to keep a Private Mico."
+msgstr "Ouvrez Mycellios Desktop sur ce PC pour conserver un Mico privé."
+
+msgid "The private copy could not be saved. The Mico stays in the cloud."
+msgstr "La copie privée n'a pas pu être enregistrée. Le Mico reste dans le cloud."
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Model set in {cliName}"
+msgstr "Modèle défini dans {cliName}"

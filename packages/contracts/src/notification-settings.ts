@@ -19,6 +19,31 @@ export const WebPushSubscriptionSchema = z.object({
 });
 export type WebPushSubscription = z.infer<typeof WebPushSubscriptionSchema>;
 
+/** An APNs Live Activity token as ActivityKit reports it: lowercase or uppercase hex. */
+const LiveActivityTokenValue = z.string().regex(/^[0-9a-fA-F]{16,200}$/);
+const LiveActivityId = z.string().min(1).max(160).regex(/^\S+$/);
+/**
+ * iOS Live Activity registrations (specs/apple-live-activities/spec.md): an `activity` token
+ * updates one conversation's running activity; a `start` token (iOS 17.2+) lets the server
+ * start one for a turn that began elsewhere.
+ */
+export const LiveActivityRegistrationSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("activity"),
+    token: LiveActivityTokenValue,
+    botId: LiveActivityId,
+    threadId: LiveActivityId,
+  }),
+  z.object({ kind: z.literal("start"), token: LiveActivityTokenValue }),
+]);
+export type LiveActivityRegistration = z.infer<typeof LiveActivityRegistrationSchema>;
+export const LiveActivityUnregistrationSchema = z.object({
+  /** Without a kind, every Live Activity token of this session is removed. */
+  kind: z.enum(["activity", "start"]).optional(),
+  threadId: LiveActivityId.optional(),
+});
+export type LiveActivityUnregistration = z.infer<typeof LiveActivityUnregistrationSchema>;
+
 /**
  * What a notice is about. The first four are understood by every installed client; the later
  * ones refine a failure and travel as a detail beside one of them (see notificationBaseKind).

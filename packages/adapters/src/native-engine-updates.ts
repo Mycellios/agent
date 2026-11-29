@@ -1,5 +1,10 @@
-import type { NativeEngineInstallable, NativeEngineUpdate, NativeInstallEngine } from "@mycellios/contracts";
-import type { NativeEngineRelease, NativeEngineStoreOptions } from "./native-engine-store.js";
+import type {
+  AcpAgentEngine, NativeEngineInstallable, NativeEngineUpdate, NativeInstallEngine, NativeRegistryUpdate, NativeStoreEngine,
+} from "@mycellios/contracts";
+import { ACP_AGENT_ENGINES, isAcpAgentEngine } from "@mycellios/contracts";
+import { ACP_AGENT_FLAVORS } from "./native-acp-agents.js";
+import type { AcpRegistryChoice } from "./native-acp-registry.js";
+import type { NativeEngineRelease, NativeEngineStoreOptions, NativeStoreRelease } from "./native-engine-store.js";
 import {
   blocklistWithdraws, compareVersions, installNativeEngine, managedNativeEngine, nativeEngineBlocked, nativeEngineChannelRelease,
   NativeEngineInstallError, nativeEngineInstalling, nativeEngineRelease, nativeEngineTarget, nativeEngineVersions,
@@ -7,7 +12,12 @@ import {
 } from "./native-engine-store.js";
 
 const ENGINES = ["codex", "claude", "opencode"] as const;
-const NAMES: Record<NativeInstallEngine, string> = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode" };
+/** Every engine the store can hold: the managed CLIs and the ACP CLIs installed from the ACP Registry. */
+const STORE_ENGINES: readonly NativeStoreEngine[] = [...ENGINES, ...ACP_AGENT_ENGINES];
+const NAMES: Record<NativeStoreEngine, string> = {
+  codex: "Codex", claude: "Claude Code", opencode: "OpenCode",
+  gemini: ACP_AGENT_FLAVORS.gemini.name, cursor: ACP_AGENT_FLAVORS.cursor.name, kimi: ACP_AGENT_FLAVORS.kimi.name,
+};
 /** Desktop reads the channels and the blocklist when it starts and then once a day. */
 const CHECK_INTERVAL_MS = 24 * 60 * 60_000;
 
@@ -16,20 +26,25 @@ const CHECK_INTERVAL_MS = 24 * 60 * 60_000;
  * bound shows its waiting line. (The activity row reads some words as file or web work; this
  * sentence has none of them.)
  */
-export function nativeEngineUpdateWaitText(engine: NativeInstallEngine) {
+export function nativeEngineUpdateWaitText(engine: NativeStoreEngine) {
   return `Updating ${NAMES[engine]} on this PC. This turn starts once it is done.`;
 }
 
 /** What a native turn asks before it resolves its CLI: it waits while its engine updates, then counts as running. */
 export interface NativeEngineUpdateGate {
-  held(engine: NativeInstallEngine): boolean;
+  held(engine: NativeStoreEngine): boolean;
   /** Resolves, once no update holds the engine, with the call that ends the turn; rejects when the signal aborts first. */
-  enter(engine: NativeInstallEngine, signal: AbortSignal): Promise<() => void>;
+  enter(engine: NativeStoreEngine, signal: AbortSignal): Promise<() => void>;
 }
 
 export type NativeEngineUpdateOptions = NativeEngineStoreOptions & {
   /** Tests only: a local stand-in for the blocklist main publishes. */
   blocklistUrl?: string;
+  /**
+   * The ACP Registry as this PC reads it (specs/native-engines/spec.md phase 5): the newer
+   * verifiable version of an ACP CLI installed from it is offered and installed like a managed update.
+   */
+  registry?: { choice(engine: AcpAgentEngine): AcpRegistryChoice | undefined; refresh(force?: boolean): Promise<void> };
 };
 
 type Hold = { count: number; done: Promise<void>; release: () => void };
@@ -43,13 +58,16 @@ type Hold = { count: number; done: Promise<void>; release: () => void };
  * turns that started keep theirs, new turns of the engine wait while the candidate is checked and
  * started (for the whole replacement when a withdrawn copy leaves none to run), and a candidate that
  * fails is removed while the previous copy stays. Copies no turn needs go once that engine is idle.
+ * ACP CLIs installed from the ACP Registry follow its entry instead of an npm channel, with the
+ * same checks, holds and clean-up.
  */
 export class NativeEngineUpdates implements NativeEngineUpdateGate {
   /** The newest release each engine's channel named at the last check that reached the registry. */
   private readonly channel = new Map<NativeInstallEngine, NativeEngineRelease>();
-  private readonly holds = new Map<NativeInstallEngine, Hold>();
-  private readonly runs = new Map<NativeInstallEngine, number>();
-  private readonly cleanups = new Map<NativeInstallEngine, Promise<void>>();
+  private readonly holds = new Map<NativeStoreEngine, Hold>();
+  private readonly runs = new Map<NativeStoreEngine, number>();
+  private readonly cleanups = new Map<NativeStoreEngine, Promise<void>>();
+  private readonly cleanupAgain = new Set<NativeStoreEngine>();
   private checking?: Promise<void>;
   private timer?: ReturnType<typeof setInterval>;
 
@@ -79,11 +97,11 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
     return this.checking;
   }
 
-  held(engine: NativeInstallEngine) {
+  held(engine: NativeStoreEngine) {
     return this.holds.has(engine);
   }
 
-  async enter(engine: NativeInstallEngine, signal: AbortSignal): Promise<() => void> {
+  async enter(engine: NativeStoreEngine, signal: AbortSignal): Promise<() => void> {
     for (let hold = this.holds.get(engine); hold; hold = this.holds.get(engine)) {
       const current = hold;
       await new Promise<void>((resolve, reject) => {
@@ -143,7 +161,25 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
       const current = managed[engine];
       const release = current && !nativeEngineInstalling(this.root, engine) ? this.candidate(engine) : undefined;
       return current && release && compareVersions(release.version, current) > 0
+        && release.kind !== "binary"
         ? [{ engine, version: release.version, source: "npm" as const, package: release.package, bytes: release.bytes, current }]
+        : [];
+    });
+  }
+
+  /**
+   * Newer versions for the ACP CLIs this PC runs from its store (`managed`: the version each runs):
+   * the verifiable version the registry lists now, never a withdrawn one, none while an install runs.
+   */
+  registryOffers(managed: Partial<Record<AcpAgentEngine, string>>): NativeRegistryUpdate[] {
+    return ACP_AGENT_ENGINES.flatMap(engine => {
+      const current = managed[engine];
+      const choice = current && !nativeEngineInstalling(this.root, engine) ? this.options.registry?.choice(engine) : undefined;
+      const release = choice?.release && !this.blocked(engine, choice.release.version) ? choice.release : undefined;
+      const entry = choice?.entry;
+      return current && release && entry?.source && compareVersions(release.version, current) > 0
+        ? [{ engine, agentId: entry.agentId, version: release.version, source: entry.source,
+          ...(entry.origin ? { origin: entry.origin } : {}), ...(entry.bytes ? { bytes: entry.bytes } : {}), current }]
         : [];
     });
   }
@@ -152,7 +188,7 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
    * Starts the update the person confirmed: only to the version this PC offers, newer than the copy it
    * runs. The download goes on after this returns; its progress is reported with the installs.
    */
-  async update(engine: NativeInstallEngine, version: string, authorize: () => void): Promise<void> {
+  async update(engine: NativeStoreEngine, version: string, authorize: () => void): Promise<void> {
     const release = this.candidate(engine);
     const usable = (await nativeEngineVersions(this.root, engine, this.options)).find(installed => !this.blocked(engine, installed));
     if (!release || release.version !== version || (usable && compareVersions(version, usable) <= 0))
@@ -165,13 +201,17 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
     return this.options.target ?? nativeEngineTarget();
   }
 
-  private blocked(engine: NativeInstallEngine, version: string) {
+  private blocked(engine: NativeStoreEngine, version: string) {
     const target = this.target();
     return Boolean(target && nativeEngineBlocked(this.root, engine, version, target));
   }
 
   /** The newest release this PC may move an engine to: its channel's or its lock's, never a withdrawn one. */
-  private candidate(engine: NativeInstallEngine) {
+  private candidate(engine: NativeStoreEngine): NativeStoreRelease | undefined {
+    if (isAcpAgentEngine(engine)) {
+      const release = this.options.registry?.choice(engine)?.release;
+      return release && !this.blocked(engine, release.version) ? release : undefined;
+    }
     return [this.channel.get(engine), nativeEngineRelease(engine, this.options)]
       .filter((release): release is NativeEngineRelease => release !== undefined && !this.blocked(engine, release.version))
       .sort((left, right) => compareVersions(right.version, left.version))[0];
@@ -185,7 +225,7 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
   }
 
   /** New turns of an engine wait until every hold on it ends. */
-  private hold(engine: NativeInstallEngine) {
+  private hold(engine: NativeStoreEngine) {
     let hold = this.holds.get(engine);
     if (!hold) {
       let release!: () => void;
@@ -207,7 +247,7 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
   }
 
   /** Installs a newer release; new turns of the engine wait while it is checked and started. */
-  private replace(engine: NativeInstallEngine, release: NativeEngineRelease, held?: () => void) {
+  private replace(engine: NativeStoreEngine, release: NativeStoreRelease, held?: () => void) {
     let end = held;
     return installNativeEngine(this.root, engine, { ...this.options, release, onChecking: () => { end ??= this.hold(engine); } })
       .finally(() => {
@@ -219,13 +259,16 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
   private async checkStore() {
     const target = this.target();
     if (!target) return;
-    const installed = new Map<NativeInstallEngine, string[]>();
-    for (const engine of ENGINES) installed.set(engine, await nativeEngineVersions(this.root, engine, this.options));
+    const installed = new Map<NativeStoreEngine, string[]>();
+    for (const engine of STORE_ENGINES) installed.set(engine, await nativeEngineVersions(this.root, engine, this.options));
     if (![...installed.values()].some(versions => versions.length)) return;
+    // ACP CLIs from the registry: one read of it serves every engine; an unreachable one keeps the last.
+    if (ACP_AGENT_ENGINES.some(engine => installed.get(engine)?.length))
+      await this.options.registry?.refresh(true).catch(() => undefined);
     const list = await readNativeEngineBlocklist(this.options.fetch, this.options.blocklistUrl);
     // When the list withdraws every copy of an engine, its new turns wait from now on, before the list
     // applies, so none of them starts without a copy while the replacement downloads.
-    const held = new Map<NativeInstallEngine, () => void>();
+    const held = new Map<NativeStoreEngine, () => void>();
     if (list) {
       for (const [engine, versions] of installed)
         if (versions.length && versions.every(version => blocklistWithdraws(list, engine, version, target)))
@@ -234,8 +277,8 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
     }
     try {
       for (const [engine, versions] of installed) {
-        const pinned = nativeEngineRelease(engine, this.options);
-        if (versions.length || (pinned && this.blocked(engine, pinned.version))) {
+        const pinned = isAcpAgentEngine(engine) ? undefined : nativeEngineRelease(engine, this.options);
+        if (!isAcpAgentEngine(engine) && (versions.length || (pinned && this.blocked(engine, pinned.version)))) {
           // An unreachable registry keeps the last reading; nothing installs from it without verification.
           const newest = await nativeEngineChannelRelease(engine, this.options).catch(() => null);
           if (newest) this.channel.set(engine, newest);
@@ -257,10 +300,23 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
     }
   }
 
-  private cleanup(engine: NativeInstallEngine): Promise<void> {
+  /**
+   * One clean-up of an engine at a time. A request that arrives while one runs (the last turn just
+   * ended, an install just finished) makes it run once more, since the running one may already have
+   * decided to keep copies for a turn that is gone now.
+   */
+  private cleanup(engine: NativeStoreEngine): Promise<void> {
     const running = this.cleanups.get(engine);
-    if (running) return running;
-    const next = this.prune(engine).catch(() => undefined).finally(() => { this.cleanups.delete(engine); });
+    if (running) {
+      this.cleanupAgain.add(engine);
+      return running;
+    }
+    const next = (async () => {
+      do {
+        this.cleanupAgain.delete(engine);
+        await this.prune(engine).catch(() => undefined);
+      } while (this.cleanupAgain.has(engine));
+    })().finally(() => { this.cleanups.delete(engine); });
     this.cleanups.set(engine, next);
     return next;
   }
@@ -270,7 +326,7 @@ export class NativeEngineUpdates implements NativeEngineUpdateGate {
    * check in this session. Never while a turn of that engine runs or an install of it is under way, and
    * never anything outside the store (the person's own CLI, an operator's command).
    */
-  private async prune(engine: NativeInstallEngine) {
+  private async prune(engine: NativeStoreEngine) {
     if (this.runs.get(engine) || nativeEngineInstalling(this.root, engine)) return;
     const versions = await nativeEngineVersions(this.root, engine, this.options);
     const usable = versions.filter(version => !this.blocked(engine, version));

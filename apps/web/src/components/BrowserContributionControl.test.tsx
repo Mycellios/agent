@@ -2,13 +2,13 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-const f=vi.hoisted(()=>({owner:"one",availability:vi.fn(),bind:vi.fn(),start:vi.fn(),stop:vi.fn(),init:vi.fn(),unsubscribe:vi.fn(),listener:null as null|((value:any)=>void),snapshot:{running:false,starting:false,connection:"offline",verifiedTasks:0}}));
+const f=vi.hoisted(()=>({owner:"one",availability:vi.fn(),bind:vi.fn(),start:vi.fn(),stop:vi.fn(),init:vi.fn(),level:vi.fn(),unsubscribe:vi.fn(),listener:null as null|((value:any)=>void),snapshot:{running:false,starting:false,connection:"offline",verifiedTasks:0}}));
 vi.mock("../lib/browser-contribution-availability",()=>({browserContributionAvailability:f.availability}));
 vi.mock("../lib/rpc",()=>({rpc:{models:{browserContributionLink:f.bind}}}));
 vi.mock("../lib/auth",()=>({authClient:{useSession:()=>({data:{user:{id:f.owner}}})}}));
 vi.mock("@lingui/react/macro",()=>({useLingui:()=>({t:(s:TemplateStringsArray)=>s.join("")})}));
 vi.mock("@mycellios/ui-web",()=>({Button:(props:any)=><button {...props}/> }));
-vi.mock("../../../../../mobile/runtime",()=>({getMobileWorkerAccountProof:()=>({workerId:"32cb4b44-cd2e-45d5-966e-b876f4c4dba0",token:"test-worker-proof"}),initializeMobileWorker:f.init,startMobileWorker:f.start,stopMobileWorker:f.stop,getMobileWorkerSnapshot:()=>f.snapshot,subscribeMobileWorker:(fn:any)=>{f.listener=fn;fn(f.snapshot);return f.unsubscribe;}}));
+vi.mock("../../../../../mobile/runtime",()=>({getMobileWorkerAccountProof:()=>({workerId:"32cb4b44-cd2e-45d5-966e-b876f4c4dba0",token:"test-worker-proof"}),initializeMobileWorker:f.init,setMobileWorkerLevel:f.level,startMobileWorker:f.start,stopMobileWorker:f.stop,getMobileWorkerSnapshot:()=>f.snapshot,subscribeMobileWorker:(fn:any)=>{f.listener=fn;fn(f.snapshot);return f.unsubscribe;}}));
 import { BrowserContributionControl } from "./BrowserContributionControl";
 let root:ReturnType<typeof createRoot>,host:HTMLDivElement;
 function emit(running:boolean,connection="online",verifiedTasks=0){f.snapshot={running,starting:false,connection,verifiedTasks};f.listener?.(f.snapshot);}
@@ -71,4 +71,10 @@ it("ignores an old account's late binding confirmation",async()=>{
  await mount();await click();f.owner="two";await act(async()=>root.render(<BrowserContributionControl/>));
  await act(async()=>confirm({linked:true}));expect(document.body.dataset.mycelliosContributing).toBe("false");
  expect(f.start).toHaveBeenCalledOnce();
+});
+it("starts with the chosen power level and keeps the choice for this browser",async()=>{
+ localStorage.removeItem("mycellios.contributionPower");await mount();
+ await act(async()=>(host.querySelector(String.raw`[role="radio"][aria-checked="false"]:last-of-type`) as HTMLButtonElement).click());
+ expect(localStorage.getItem("mycellios.contributionPower")).toBe("max");
+ await click();expect(f.level).toHaveBeenLastCalledWith("maximum");expect(f.start).toHaveBeenCalledOnce();
 });

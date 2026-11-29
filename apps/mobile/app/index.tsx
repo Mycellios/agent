@@ -137,6 +137,7 @@ import { offerPasskeyOnce } from "../lib/passkey";
 import { ACTIVITY_POLL_INTERVAL_MS, INBOX_POLL_INTERVAL_MS } from "../lib/poll-cadence";
 import { previewSnippet } from "../lib/preview";
 import { registerPushToken } from "../lib/push";
+import { startLiveActivitySync } from "../lib/live-activity-sync";
 import { androidRipple } from "../lib/ripple";
 import { loadSavedInbox, saveInbox } from "../lib/saved-chats";
 import {
@@ -506,7 +507,12 @@ function Home({ embedded, onSelectSpace }: InboxPaneProps & { embedded: boolean 
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void registerPushToken().catch(() => undefined);
     });
-    return () => subscription.remove();
+    // Live Activity tokens (iOS builds with the companions flag only).
+    const stopLiveActivitySync = startLiveActivitySync();
+    return () => {
+      subscription.remove();
+      stopLiveActivitySync();
+    };
   }, [hasSession]);
 
   // Show the inbox saved on this device until the first live load replaces it.

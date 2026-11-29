@@ -77,4 +77,5 @@ export * from "./workflow-thread.js";
 
 export * from "./thread-context-reset.js";
 export * from "./hosted-webs.js";
+export { createRowId } from "./row-id.js";
 export * from "./hosted-web-access.js";

@@ -18,6 +18,7 @@ import type {
 import { Agent } from "undici";
 import { getLogger } from "@mycellios/logging";
 import { antseedCostObserver } from "./antseed-cost.js";
+import { withStableHistoryCacheMark } from "./anthropic-history-cache.js";
 import { withChatCompletionsCompatibility } from "./chat-completions-compat.js";
 import { isContextOverflow } from "./context-compaction.js";
 import { ContextBudgetError, type ContextBudget } from "./context-selection.js";
@@ -448,6 +449,17 @@ export function observedPiStream(
             ...(observer ? { maxRetries: 0 } : {}),
           }),
         );
+        if (model.api === "anthropic-messages" && cacheRetention !== "none") {
+          // Keep the conversation history cacheable across turns (anthropic-history-cache.ts).
+          const previousPayload = streamOptions?.onPayload;
+          streamOptions = {
+            ...streamOptions,
+            async onPayload(payload, requestModel) {
+              const wire = (await previousPayload?.(payload, requestModel)) ?? payload;
+              return (withStableHistoryCacheMark(wire) as typeof payload | undefined) ?? (wire === payload ? undefined : wire);
+            },
+          };
+        }
         if (attribution.operationKind === "compaction") {
           const previousPayload = streamOptions?.onPayload;
           streamOptions = {
@@ -545,6 +557,17 @@ export function observedPiStream(
               "pi.ai.usage.cost": normalized.costUsd ?? undefined,
             });
             if (event.type === "error") span?.setStatus({ status: "error" });
+            // Token counts only (never content): shows whether turns reuse the prompt cache.
+            getLogger().info("model.usage", {
+              runId: attribution.runId,
+              provider: model.provider,
+              model: model.id,
+              "usage.input_tokens": normalized.inputTokens ?? undefined,
+              "usage.cache_read_tokens": normalized.cacheReadTokens ?? undefined,
+              "usage.cache_write_tokens": normalized.cacheWriteTokens ?? undefined,
+              "usage.output_tokens": normalized.outputTokens ?? undefined,
+              "usage.reasoning_tokens": normalized.reasoningTokens ?? undefined,
+            });
             recordPiTelemetryContent(span, "pi.ai.response", message.content);
             const operationKind = usageOperationKind(
               attribution.operationKind,

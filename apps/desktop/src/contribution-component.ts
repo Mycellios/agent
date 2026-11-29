@@ -8,8 +8,12 @@ import type {ReadableStream} from "node:stream/web";
 import {fetchDesktopArtifact} from "./published-desktop-release.js";
 
 type Component = {schema: string; file: string; sha256: string; bytes: number; url: string};
-/** Called only by enrollment after the existing owner/expiry/platform admission. */
-export async function contributionComponent(value: unknown, expectedFile: string, cache: string, fetcher: typeof fetch = fetch): Promise<string> {
+/**
+ * Called only by enrollment after the existing owner/expiry/platform admission. `onDownload`
+ * receives the bytes received so far and the pinned size, only while a download runs.
+ */
+export async function contributionComponent(value: unknown, expectedFile: string, cache: string, fetcher: typeof fetch = fetch,
+  onDownload?: (received: number, total: number) => void): Promise<string> {
   const c = value as Component | null;
   if (c?.schema !== "mycellios-desktop-runtime/2" || c.file !== expectedFile ||
       !/^mycellios-runtime\.(pkg|msi|deb)$/.test(c.file) || !/^[a-f0-9]{64}$/.test(c.sha256) ||
@@ -39,11 +43,13 @@ export async function contributionComponent(value: unknown, expectedFile: string
     const response = await fetchDesktopArtifact(fetcher, c.url, AbortSignal.timeout(15 * 60_000), c.sha256);
     if (!response.ok || !response.body) throw Error("Contribution component unavailable");
     let bytes = 0;
+    const report = (received: number) => { try { onDownload?.(received, c.bytes); } catch { /* display only */ } };
+    report(0);
     const hash = createHash("sha256");
     const verify = new Transform({transform(block: Buffer, _encoding, done) {
       bytes += block.length;
       if (bytes > c.bytes) return done(Error("Contribution component exceeds pinned size"));
-      hash.update(block); done(null, block);
+      hash.update(block); report(bytes); done(null, block);
     }});
     await pipeline(Readable.fromWeb(response.body as ReadableStream<Uint8Array>), verify,
       createWriteStream(partial, {flags: "wx", mode: 0o600}));

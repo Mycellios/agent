@@ -95,7 +95,31 @@ export const InstructionVersionSchema = z.object({
   createdAt: z.string(),
 });
 
+/**
+ * Coding CLIs that speak the Agent Client Protocol and that Mycellios launches by name
+ * (specs/native-engines/spec.md phase 5). `acp` stays the operator's own absolute command.
+ */
+export const ACP_AGENT_ENGINES = ["gemini", "cursor", "kimi"] as const;
+export const AcpAgentEngineSchema = z.enum(ACP_AGENT_ENGINES);
+export type AcpAgentEngine = z.infer<typeof AcpAgentEngineSchema>;
+/** Every engine a Mico can think with. RPC clients do not validate outputs, so older ones keep working. */
+export const AgentEngineSchema = z.enum(["pi", "codex", "claude", "acp", "opencode", ...ACP_AGENT_ENGINES]);
+export type AgentEngine = z.infer<typeof AgentEngineSchema>;
+/** Engines a computer reports installed (engines.forBot); `acp` and Pi are never reported there. */
+export const NativeCodingEngineSchema = z.enum(["codex", "claude", "opencode", ...ACP_AGENT_ENGINES]);
+export type NativeCodingEngineId = z.infer<typeof NativeCodingEngineSchema>;
+export function isAcpAgentEngine(value: unknown): value is AcpAgentEngine {
+  return typeof value === "string" && (ACP_AGENT_ENGINES as readonly string[]).includes(value);
+}
+/** The ACP Registry entry that installs each ACP engine on a PC (specs/native-engines/spec.md phase 5). */
+export const ACP_AGENT_REGISTRY_IDS: Readonly<Record<AcpAgentEngine, string>> = { gemini: "gemini", cursor: "cursor", kimi: "kimi-code" };
+/** The engine that runs an ACP Registry entry, when Mycellios has one for it. */
+export function acpRegistryEngine(agentId: string): AcpAgentEngine | undefined {
+  return ACP_AGENT_ENGINES.find(engine => ACP_AGENT_REGISTRY_IDS[engine] === agentId);
+}
+
 export const NativeCodexConfigSchema = z.object({
+  /** Codex, Claude Code and OpenCode models, or one an ACP CLI's session listed (Gemini CLI, Cursor, Kimi Code). */
   modelId: z.string().trim().min(1).max(200).nullable().optional(),
   thinkingLevel: ThinkingLevelSchema.nullable().optional(),
   fastMode: z.boolean().optional(),
@@ -114,15 +138,30 @@ export const NativeEngineModelSchema = z.object({
 });
 export type NativeEngineModelInfo = z.infer<typeof NativeEngineModelSchema>;
 
-/** CLIs that a PC can sign in or out for the person (specs/native-engines/spec.md phase 1). */
-export const NativeAccountEngineSchema = z.enum(["codex", "claude"]);
+/**
+ * CLIs that a PC can sign in or out for the person (specs/native-engines/spec.md phases 1 and 5).
+ * ACP CLIs sign in through their own advertised methods; a PC lists the engines it serves in
+ * `accountEngines`, and older Desktops serve only Codex and Claude Code.
+ */
+export const NativeAccountEngineSchema = z.enum(["codex", "claude", ...ACP_AGENT_ENGINES]);
 export type NativeAccountEngine = z.infer<typeof NativeAccountEngineSchema>;
+/** An ACP agent's advertised sign-in: the CLI opens its own sign-in (`browser`) or runs in a visible terminal. */
+export const NativeSignInMethodSchema = z.object({
+  id: z.string().min(1).max(128).regex(/^[A-Za-z0-9._:-]+$/),
+  name: z.string().min(1).max(80).regex(/^[^\r\n]*$/),
+  kind: z.enum(["browser", "terminal"]),
+});
+export type NativeSignInMethod = z.infer<typeof NativeSignInMethodSchema>;
 /**
  * A sign-in or sign-out the person asked for on the PC that runs a Mico. `browser` opens the
  * CLI's own sign-in on that PC; `device` asks the CLI for a one-time code to enter elsewhere.
  */
 export const NativeEngineAccountRequestSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("signIn"), engine: NativeAccountEngineSchema, flow: z.enum(["browser", "device"]) }),
+  z.object({
+    action: z.literal("signIn"), engine: NativeAccountEngineSchema, flow: z.enum(["browser", "device"]),
+    /** One of an ACP agent's advertised methods; without it the PC picks the first one it can run. */
+    method: NativeSignInMethodSchema.shape.id.optional(),
+  }),
   z.object({ action: z.literal("signOut"), engine: NativeAccountEngineSchema }),
 ]);
 export type NativeEngineAccountRequest = z.infer<typeof NativeEngineAccountRequestSchema>;
@@ -142,7 +181,35 @@ export type NativeEngineAccountResult = z.infer<typeof NativeEngineAccountResult
 /** CLIs that a PC can install into its own store for the person (specs/native-engines/spec.md phase 3). */
 export const NativeInstallEngineSchema = z.enum(["codex", "claude", "opencode"]);
 export type NativeInstallEngine = z.infer<typeof NativeInstallEngineSchema>;
+/** Every CLI a PC can keep in its own store: the managed CLIs and, from the ACP Registry, the ACP ones. */
+export const NativeStoreEngineSchema = z.enum(["codex", "claude", "opencode", ...ACP_AGENT_ENGINES]);
+export type NativeStoreEngine = z.infer<typeof NativeStoreEngineSchema>;
 const NativeEngineVersionSchema = z.string().max(64).regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+/**
+ * The ACP Registry's distribution of a missing ACP CLI, as the PC read it (specs/native-engines/spec.md
+ * phase 5): npm's own tarball with its sha512 integrity, or an archive with the SHA-256 its entry
+ * publishes. `blocked` says why the PC cannot install it by itself; the person installs it then.
+ */
+export const NativeRegistryEngineSchema = z.object({
+  engine: AcpAgentEngineSchema,
+  agentId: z.string().regex(/^[a-z0-9-]{1,128}$/),
+  version: NativeEngineVersionSchema,
+  source: z.enum(["npm", "binary"]).optional(),
+  /** The npm package, or the host name its archive downloads from. */
+  origin: z.string().max(253).regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/).optional(),
+  bytes: z.number().int().positive().max(2 ** 32).optional(),
+  blocked: z.enum(["unverified", "platform", "format", "runtime"]).optional(),
+});
+export type NativeRegistryEngine = z.infer<typeof NativeRegistryEngineSchema>;
+/**
+ * A newer verifiable version of an ACP CLI the PC runs from its store, as its ACP Registry entry
+ * lists it, and the version it runs now. engineInstall with that version updates to it.
+ */
+export const NativeRegistryUpdateSchema = NativeRegistryEngineSchema.omit({ blocked: true }).extend({
+  source: z.enum(["npm", "binary"]),
+  current: NativeEngineVersionSchema,
+});
+export type NativeRegistryUpdate = z.infer<typeof NativeRegistryUpdateSchema>;
 /** A missing CLI the PC can install: the version its lock file pins, the vendor package and the download size. */
 export const NativeEngineInstallableSchema = z.object({
   engine: NativeInstallEngineSchema,
@@ -157,16 +224,19 @@ export const NativeEngineUpdateSchema = NativeEngineInstallableSchema.extend({ c
 export type NativeEngineUpdate = z.infer<typeof NativeEngineUpdateSchema>;
 /** An install that is running on the PC, or why its last attempt failed (a fixed, short sentence). */
 export const NativeEngineInstallProgressSchema = z.object({
-  engine: NativeInstallEngineSchema,
+  engine: NativeStoreEngineSchema,
   state: z.enum(["downloading", "checking", "failed"]),
   receivedBytes: z.number().int().min(0).max(2 ** 32).optional(),
   totalBytes: z.number().int().positive().max(2 ** 32).optional(),
   error: z.string().max(200).regex(/^[^\r\n]*$/).optional(),
 });
 export type NativeEngineInstallProgress = z.infer<typeof NativeEngineInstallProgressSchema>;
-/** With a version, an update to the version that PC itself offers; the PC refuses any other. */
+/**
+ * With a version, an update to the version that PC itself offers; the PC refuses any other. An ACP
+ * engine installs from the ACP Registry entry that PC reported (`registry`); older Desktops refuse it.
+ */
 export const NativeEngineInstallRequestSchema = z.object({
-  engine: NativeInstallEngineSchema,
+  engine: NativeStoreEngineSchema,
   version: NativeEngineVersionSchema.optional(),
 });
 export type NativeEngineInstallRequest = z.infer<typeof NativeEngineInstallRequestSchema>;
@@ -183,7 +253,7 @@ export type BusyMessageMode = z.infer<typeof BusyMessageModeSchema>;
 export const BotSchema = z.object({
   nativeConfig: NativeCodexConfigSchema.nullable().optional(),
   busyMessageMode: BusyMessageModeSchema.optional(),
-  agentEngine: z.enum(["pi", "codex", "claude", "acp", "opencode"]).optional(),
+  agentEngine: AgentEngineSchema.optional(),
   id: Id,
   spaceId: Id,
   name: z.string(),
@@ -554,7 +624,7 @@ export const BOT_TITLE_MAX_LENGTH = 500;
 export const BOT_DESCRIPTION_MAX_LENGTH = 4000;
 export const BOT_INSTRUCTIONS_MAX_LENGTH = 20000;
 export const FIRST_MICO_SPAWN_KEY = "onboarding:first";
-export const NativeBotEngineSchema = z.enum(["codex", "claude", "acp", "opencode"]);
+export const NativeBotEngineSchema = z.enum(["codex", "claude", "acp", "opencode", ...ACP_AGENT_ENGINES]);
 
 export const CreateBotInput = z.object({
   name: z.string().trim().min(1).max(BOT_NAME_MAX_LENGTH),
@@ -595,7 +665,7 @@ export const UpdateBotInput = z
     nativeConfig: NativeCodexConfigSchema.nullable().optional(),
     busyMessageMode: BusyMessageModeSchema.nullable().optional(),
     botId: Id,
-    agentEngine: z.enum(["pi", "codex", "claude", "acp", "opencode"]).optional(),
+    agentEngine: AgentEngineSchema.optional(),
     name: z.string().trim().min(1).max(BOT_NAME_MAX_LENGTH).optional(),
     title: z.string().trim().max(BOT_TITLE_MAX_LENGTH).optional(),
     description: z.string().trim().max(BOT_DESCRIPTION_MAX_LENGTH).optional(),

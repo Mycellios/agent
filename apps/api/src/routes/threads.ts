@@ -3,6 +3,7 @@ import { answerSideQuestion } from "../side-question.js";
 import { deleteOwnMessage } from "../delete-own-message.js";
 import { messagePinRoutes, micoPinRoutes } from "./message-pins.js";
 import { ORPCError } from "@orpc/server";
+import { NativeBotEngineSchema } from "@mycellios/contracts";
 import { historyCompactJob, runContinueJob, runJobKey } from "@mycellios/adapter-kit";
 import { idleCompactionThread, manualCompactionStart, MANUAL_COMPACTION_RECENT_MESSAGES, settleCallRequest } from "@mycellios/adapters";
 import {
@@ -112,7 +113,7 @@ export function threadsRoutes(ctx: RouterContext) {
           botId: input.botId, taskThreadId: input.taskThreadId,
         });
         if (target.kind !== "bot") throw new ORPCError("BAD_REQUEST");
-        const nativeEngine = "agentEngine" in target.bot && ["codex", "claude", "acp", "opencode"].includes(String(target.bot.agentEngine));
+        const nativeEngine = "agentEngine" in target.bot && NativeBotEngineSchema.safeParse(target.bot.agentEngine).success;
         if (!nativeEngine && await threadNeedsModel(deps, context.actor, target.bot))
           throw new ORPCError("BAD_REQUEST", { message: MODEL_REQUIRED_SEND_ERROR });
         await assertTeachingSendAllowed(deps.prisma, context.actor.spaceId, target.botId);

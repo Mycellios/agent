@@ -14,11 +14,13 @@ export function computerSetupPhase(provider: string | null | undefined): Exclude
   return ["docker", "desktop", "e2b", "daytona", "boat"].includes(provider ?? "") ? "configured" : "unknown";
 }
 
-export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange, onRecoveryDismissed, showTechnicalDetails = false }: {
+export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange, onRecoveryDismissed, onBusyChange, showTechnicalDetails = false }: {
   sandboxProvider?: string | null;
   showTechnicalDetails?: boolean;
   onSandboxProviderChange?: (provider: string) => void;
   onRecoveryDismissed?: () => void;
+  /** A native setting is being saved: the settings page keeps the person here until it ends. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useLingui();
   const [phase, setPhase] = useState<Phase>("checking");
@@ -28,6 +30,13 @@ export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange
   callbacks.current = { onSandboxProviderChange, onRecoveryDismissed };
   const native = !!desktopBridge()?.computer;
   const appControl = useAppControl();
+  const commandSandbox = useCommandSandbox();
+  const passwords = usePasswordManager();
+  const busy = appControl.busy || commandSandbox.busy || passwords.busy;
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+  const sandboxState = commandSandbox.state;
+  const saveError = commandSandbox.failed || passwords.failed;
   async function check(manual = false) {
     if (locked.current) return;
     locked.current = true; const id = ++request.current; setPhase("checking"); setProvider(null);
@@ -67,8 +76,93 @@ export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange
         control={<Switch aria-label={t`Use apps on this PC`} checked={appControl.state.enabled} disabled={appControl.busy} onCheckedChange={value => void appControl.set(value)} />} />}
       <SettingsRow label={t`Check connection`} description={t`Refresh the status without restarting tasks or changing permissions.`} control={<Button variant="outline" size="sm" disabled={phase === "checking"} onClick={() => void check(true)}>{phase === "checking" ? t`Checking…` : t`Check again`}</Button>} />
     </SettingsGroup>
+    {(sandboxState?.available || passwords.state?.available) && <SettingsGroup title={t`Commands on this PC`}>
+      {sandboxState?.available && <SettingsRow label={t`Restrict commands`}
+        description={sandboxState.networkControl
+          ? t`Commands that Micos run on this PC can only change their own folder, the projects and folders you shared, and private temporary files. They can still read your files. Applies to the next command.`
+          : t`Commands that Micos run on this PC can only change their own folder, the projects and folders you shared, and private temporary files. They can still read your files. Commands run in PowerShell instead of Git Bash. Applies to the next command.`}
+        control={<Switch aria-label={t`Restrict commands`} checked={sandboxState.enabled} disabled={busy}
+          onCheckedChange={enabled => void commandSandbox.set({ enabled, network: sandboxState.network })} />} />}
+      {sandboxState?.available && sandboxState.enabled && (sandboxState.networkControl || sandboxState.network === "deny") &&
+        <SettingsRow label={t`Block network for commands`}
+          description={sandboxState.networkControl
+            ? t`Restricted commands cannot reach the internet or other devices.`
+            : t`This PC cannot block the network for commands, so no command runs while this is on. Turn it off to run commands again.`}
+          control={<Switch aria-label={t`Block network for commands`} checked={sandboxState.network === "deny"} disabled={busy}
+            onCheckedChange={deny => void commandSandbox.set({ enabled: true, network: deny ? "deny" : "allow" })} />} />}
+      {passwords.state?.available && <SettingsRow label={t`Passwords from your password manager`}
+        description={t`Micos you talk to on this PC can ask to use an item from 1Password or Bitwarden in their commands. Each use asks for your approval in Desktop, and the Mico never sees the value.`}
+        control={<Switch aria-label={t`Passwords from your password manager`} checked={passwords.state.enabled} disabled={busy}
+          onCheckedChange={value => void passwords.set(value)} />} />}
+      {passwords.state?.enabled && passwords.state.managers.map(manager => {
+        const status = passwords.state?.statuses?.[manager];
+        if (!status || status === "ready") return null;
+        const action = desktopBridge()?.computer?.passwordManagerAction;
+        const label = manager === "bitwarden"
+          ? status === "signed_out" ? t`Bitwarden is not signed in` : t`Bitwarden is locked`
+          : t`1Password is locked or not connected`;
+        const description = manager === "bitwarden"
+          ? status === "signed_out"
+            ? t`Sign in once with bw login in a terminal on this PC, then unlock Bitwarden here.`
+            : t`Unlock it here so Micos can ask for its passwords. Mycellios keeps it unlocked for 30 minutes at most and locks it again when you turn passwords off.`
+          : t`Open 1Password, unlock it and turn on Settings > Developer > Integrate with 1Password CLI. Mycellios never types your password.`;
+        const button = manager === "bitwarden" ? status === "locked" ? t`Unlock Bitwarden` : undefined : t`Open 1Password`;
+        return <SettingsRow key={manager} label={label} description={description}
+          control={button && action ? <Button variant="outline" size="sm" disabled={busy}
+            onClick={() => void passwords.run(() => action(manager))}>{button}</Button> : undefined} />;
+      })}
+      {saveError && <p role="alert" className="px-4 py-2 text-sm text-destructive">{t`Could not save this setting. The previous choice is still in effect.`}</p>}
+    </SettingsGroup>}
     {phase === "unavailable" && showTechnicalDetails && <ComputersUnavailableHint sandboxProvider={provider} showRetry={false} showTechnicalDetails className="text-sm text-muted-foreground" />}
   </div>;
+}
+
+type CommandSandboxState = { available: boolean; enabled: boolean; network: "allow" | "deny"; networkControl?: boolean };
+type PasswordManagerKind = "1password" | "bitwarden";
+type PasswordManagerState = {
+  available: boolean; enabled: boolean; managers: PasswordManagerKind[];
+  statuses?: Partial<Record<PasswordManagerKind, "ready" | "locked" | "signed_out" | "unavailable">>;
+};
+
+/**
+ * A native setting shown only as Desktop confirms it: a change that fails keeps the previous
+ * state on screen (and says so) instead of showing the requested one as selected.
+ */
+function useNativeSetting<State, Value>(read: (() => Promise<State>) | undefined, write: ((value: Value) => Promise<State>) | undefined) {
+  const [state, setState] = useState<State>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const pending = useRef(false);
+  useEffect(() => {
+    let live = true;
+    void read?.().then(next => { if (live) setState(next); }, () => undefined);
+    return () => { live = false; };
+  }, []);
+  async function set(value: Value) {
+    if (write) await run(() => write(value));
+  }
+  /** Any native change whose answer is the state afterwards, such as an unlock action. */
+  async function run(change: () => Promise<State>) {
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setFailed(false);
+    try { setState(await change()); }
+    catch {
+      setFailed(true);
+      // Show what Desktop applied, which may differ from what the page last knew.
+      try { const current = await read?.(); if (current) setState(current); } catch { /* Keep the last confirmed state. */ }
+    } finally { pending.current = false; setBusy(false); }
+  }
+  return { state, busy, failed, set, run };
+}
+
+function useCommandSandbox() {
+  const computer = desktopBridge()?.computer;
+  return useNativeSetting<CommandSandboxState, { enabled: boolean; network: "allow" | "deny" }>(computer?.commandSandbox, computer?.setCommandSandbox);
+}
+
+function usePasswordManager() {
+  const computer = desktopBridge()?.computer;
+  return useNativeSetting<PasswordManagerState, boolean>(computer?.passwordManager, computer?.setPasswordManager);
 }
 
 /** Reads the native opt-in without requesting anything; only the switch asks Desktop to change it. */

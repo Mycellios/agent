@@ -30,6 +30,7 @@ import {
   PanelTop,
   Power,
   PanelRight,
+  ArrowLeftRight,
   Bot as BotIcon,
   Brain,
   ChevronLeft,
@@ -79,6 +80,7 @@ import {
 } from "./settings/CompanionPanels";
 import { ApiKeysSettingsPanel } from "./settings/ApiKeysSettings";
 import { ApiPlanSettingsPanel, ApiUsageSettingsPanel } from "./settings/MycelliosApiSettings";
+import { TransferSettingsPanel } from "./settings/TransferSettings";
 import { NotificationsPanel } from "./settings/NotificationsPanel";
 import { settingsKeywords, settingsMatch } from "./settings/navigation";
 import { UpdatesPanel } from "./settings/UpdatesPanel";
@@ -225,7 +227,8 @@ export function SettingsOverlay({
       : availableSection;
   const [companionBusy, setCompanionBusy] = useState(false);
   const [behaviorBusy, setBehaviorBusy] = useState(false);
-  const panelBusy = memoryBusy || voiceBusy || localVoiceBusy || notificationBusy || companionBusy || behaviorBusy || formState.busy;
+  const [computerBusy, setComputerBusy] = useState(false);
+  const panelBusy = memoryBusy || voiceBusy || localVoiceBusy || notificationBusy || companionBusy || behaviorBusy || computerBusy || formState.busy;
   const serverSettings = spaceSettingsSections.has(section);
   const spaceScoped = serverSettings || accountSectionsWithSpaceData.has(section);
   const overrideSetting =
@@ -325,6 +328,7 @@ export function SettingsOverlay({
     { id: "api-keys" as const, label: t`API keys`, icon: KeyRound, group: "account" as const },
     { id: "api-plan" as const, label: t`API subscription`, icon: Receipt, group: "account" as const },
     { id: "api-usage" as const, label: t`API usage`, icon: ChartColumn, group: "account" as const },
+    { id: "transfer" as const, label: t`Transfer`, icon: ArrowLeftRight, group: "account" as const },
     { id: "mobile", label: t`Mobile connection`, icon: Smartphone, group: "account" as const },
     { id: "app-behavior" as const, label: t`Application behavior`, icon: Power, group: "computer" as const },
     { id: "dynamic-island" as const, label: t`Mycellios Island`, icon: PanelTop, group: "computer" as const },
@@ -647,6 +651,7 @@ export function SettingsOverlay({
                 {section === "api-keys" ? <ApiKeysSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
                 {section === "api-plan" ? <ApiPlanSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
                 {section === "api-usage" ? <ApiUsageSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
+                {section === "transfer" ? <TransferSettingsPanel key={`${userId ?? "signed-out"}:${space?.id ?? ""}`} /> : null}
                 {section === "app-behavior" ? <AppBehaviorPanel onBusyChange={setBehaviorBusy} /> : null}
                 {section === "space" && space ? (
                   <SpaceSettingsPanel
@@ -694,6 +699,7 @@ export function SettingsOverlay({
                       holdComputerRecovery();
                     }}
                     onRecoveryDismissed={releaseComputerRecovery}
+                    onBusyChange={setComputerBusy}
                   /><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("confirmations"))}>{t`Manage approvals`}</Button></div></div>
                 ) : null}
                 {section === "billing" ? <div className="space-y-4"><BillingSettingsPanel enabled={billingEnabled} /><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("usage"))}>{t`View usage`}</Button></div></div> : null}

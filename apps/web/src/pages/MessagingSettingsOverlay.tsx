@@ -182,9 +182,9 @@ export function MessagingSettingsOverlay({ onClose }: { onClose: () => void }) {
 
   const connectOptions = messagingConnectOptions(
     (status?.providers ?? []).filter(
-      // A Discord bot is connected (and linked) in its own section below.
-      (provider) =>
-        provider !== "discord" && (provider !== "slack" || installationsQuery.isSuccess),
+      // People's own Discord bots are linked in their own section below; the server lists
+      // "discord" here only for the deployment's own bot, which takes link codes like any line.
+      (provider) => provider !== "slack" || installationsQuery.isSuccess,
     ),
     installationsQuery.isSuccess && installationStatus.available,
   );

@@ -78,6 +78,7 @@ export class HostAwareSandbox implements SandboxProvider {
   readonly pageBrowser?: SandboxProvider["pageBrowser"];
   readonly connectTabView?: SandboxProvider["connectTabView"];
   readonly appControl?: SandboxProvider["appControl"];
+  readonly passwordManager?: SandboxProvider["passwordManager"];
 
   constructor(
     private readonly isolated: SandboxProvider,
@@ -91,6 +92,13 @@ export class HostAwareSandbox implements SandboxProvider {
         const provider = this.route(computer);
         if (!provider.appControl) throw new Error("App control is only available on a connected PC.");
         return provider.appControl(computer, request, context);
+      };
+    }
+    if (host.passwordManager) {
+      this.passwordManager = (computer, request, context) => {
+        const provider = this.route(computer);
+        if (!provider.passwordManager) throw new Error("Passwords are only available on a connected PC.");
+        return provider.passwordManager(computer, request, context);
       };
     }
     if (isolated.pageBrowser || host.pageBrowser) {
@@ -147,6 +155,11 @@ export class HostAwareSandbox implements SandboxProvider {
     const provider = !context?.cloudWorkspace && !context?.isolatedWorkspace && (await this.hostEnabled(context))
       ? this.host : this.isolated;
     return provider.describe().id as ComputerRef["kind"];
+  }
+
+  async warmAgent(computer: ComputerRef, context: AdapterContext, input: { agentEngine?: string }) {
+    if (computer.kind !== "desktop") return;
+    await this.host.warmAgent?.(computer, context, input);
   }
 
   async hostPresence(context: AdapterContext): Promise<DesktopPresence> {

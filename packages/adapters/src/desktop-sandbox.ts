@@ -52,6 +52,8 @@ import {
 } from "./desktop-sandbox-win32-path.js";
 import { removeOwnedWorkspaceChildren } from "./desktop-workspace-cleanup.js";
 import { hostCommandEnvironment } from "./sandbox-command-environment.js";
+import { type CommandSandboxSettings, overlaySandboxEnvironment } from "./command-sandbox.js";
+import { prepareSandboxedCommand, type SandboxLaunch } from "./desktop-command-sandbox.js";
 import { gitBashPath } from "./native-shell.js";
 import { NativeCommandJournal } from "./native-command-journal.js";
 import { HOST_COMPUTER_MAX_WORKSPACE_FILE_BYTES } from "./host-computer-protocol.js";
@@ -183,6 +185,8 @@ export class DesktopSandboxProvider implements SandboxProvider {
       home?: (botId: string) => string;
       hostRoots?: string[] | (() => string[]);
       maxFileBytes?: number;
+      /** The owner's OS command sandbox choice for this PC (specs/agent-command-sandbox/spec.md). */
+      commandSandbox?: () => CommandSandboxSettings | undefined;
     } = {},
   ) {}
 
@@ -296,7 +300,8 @@ export class DesktopSandboxProvider implements SandboxProvider {
   }
 
   async environment() {
-    const bash = gitBashPath();
+    // Git Bash (MSYS2) cannot start with the sandbox's low-integrity token; PowerShell can.
+    const bash = process.platform === "win32" && this.opts.commandSandbox?.()?.enabled ? null : gitBashPath();
     return {
       durableCommands: true,
       platform: process.platform,
@@ -316,7 +321,17 @@ export class DesktopSandboxProvider implements SandboxProvider {
     request: CommandRequest,
     context: AdapterContext,
     /** Folders granted to this one command only, such as a group's shared folder it starts in. */
-    options: { grantedRoots?: readonly string[]; localModelEnvironment?: Record<string, string> } = {},
+    options: {
+      grantedRoots?: readonly string[];
+      localModelEnvironment?: Record<string, string>;
+      /** Folders the owner granted for writing (the linked project); the sandbox keeps the rest read-only. */
+      writableRoots?: readonly string[];
+      /**
+       * Password manager values the owner allowed for this run: given to the command as
+       * environment variables, left out of its fingerprint and redacted from its output.
+       */
+      secretEnvironment?: { env: Record<string, string>; redactions: readonly string[] };
+    } = {},
   ): AsyncIterable<ProcessEvent> {
     const box = this.boxFor(computer);
     if (!box) {
@@ -352,20 +367,47 @@ export class DesktopSandboxProvider implements SandboxProvider {
       ],
     } : request;
     if (modelEnv && !request.commandId) throw new Error("Local model access requires a recoverable command");
-    const start = (signal: AbortSignal) => streamLocalCommand(
-      argv,
-      cwd,
-      boundedSandboxCommandTimeoutMs(request.timeoutMs),
-      signal,
-      spawnRequest,
-      (tree) => {
-        this.processTrees.set(tree, { home: box.home, runId: context.runId });
-        if (!this.processSweep) {
-          this.processSweep = setInterval(() => this.sweepProcesses(), 1000);
-          this.processSweep.unref();
-        }
+    const secretEnv = options.secretEnvironment;
+    // Only journaled commands redact their output, so a password reaches no other kind.
+    if (secretEnv && !request.commandId) throw new Error("Password manager values require a recoverable command");
+    const commandRequest = secretEnv ? {
+      ...spawnRequest,
+      env: {
+        ...Object.fromEntries(Object.entries(spawnRequest.env ?? {}).filter(([key]) =>
+          !Object.keys(secretEnv.env).some((name) => name.toUpperCase() === key.toUpperCase()))),
+        ...secretEnv.env,
       },
-      () => this.sweepProcesses(),
+      unsetEnv: (spawnRequest.unsetEnv ?? []).filter((key) =>
+        !Object.keys(secretEnv.env).some((name) => name.toUpperCase() === key.toUpperCase())),
+    } : spawnRequest;
+    const sandboxSettings = this.opts.commandSandbox?.();
+    const sandboxRoot = this.opts.root ?? path.join(process.cwd(), "data");
+    const start = (signal: AbortSignal) => sandboxedLocalCommand(
+      () => prepareSandboxedCommand({
+        settings: sandboxSettings,
+        root: sandboxRoot,
+        home: box.home,
+        argv,
+        cwd,
+        writableRoots: [...(options.writableRoots ?? []), ...(options.grantedRoots ?? [])],
+        network: request.network,
+      }),
+      (launch) => streamLocalCommand(
+        argv,
+        cwd,
+        boundedSandboxCommandTimeoutMs(request.timeoutMs),
+        signal,
+        commandRequest,
+        (tree) => {
+          this.processTrees.set(tree, { home: box.home, runId: context.runId });
+          if (!this.processSweep) {
+            this.processSweep = setInterval(() => this.sweepProcesses(), 1000);
+            this.processSweep.unref();
+          }
+        },
+        () => this.sweepProcesses(),
+        launch,
+      ),
     );
     if (request.commandId) {
       if (!context.runId || request.commandId.length > 256) throw new Error("A recoverable command requires its owned run identity");
@@ -373,9 +415,12 @@ export class DesktopSandboxProvider implements SandboxProvider {
         argv, cwd, env: request.env, unsetEnv: request.unsetEnv, timeoutMs: request.timeoutMs,
         useLocalModel: request.useLocalModel || undefined,
       })).digest("hex");
-      const secrets = Object.entries(hostCommandEnvironment(spawnRequest))
-        .filter(([name, value]) => value && /secret|token|password|credential|api.?key/i.test(name))
-        .map(([, value]) => value!);
+      const secrets = [
+        ...Object.entries(hostCommandEnvironment(spawnRequest))
+          .filter(([name, value]) => value && /secret|token|password|credential|api.?key/i.test(name))
+          .map(([, value]) => value!),
+        ...(secretEnv?.redactions ?? []),
+      ];
       yield* this.commandJournal(box.home).execute({ id: request.commandId, executionId: request.executionId, runId: context.runId,
         fingerprint, signal: context.signal, secrets, start });
     } else yield* start(context.signal);
@@ -1026,6 +1071,28 @@ function directCommandArgv(argv: readonly string[]): string[] | undefined {
   return [...argv];
 }
 
+/** Prepares the owner's sandbox (when on) before the command starts; refusals never run it. */
+async function* sandboxedLocalCommand(
+  prepare: () => ReturnType<typeof prepareSandboxedCommand>,
+  run: (launch: SandboxLaunch | undefined) => AsyncIterable<ProcessEvent>,
+): AsyncIterable<ProcessEvent> {
+  let prepared: Awaited<ReturnType<typeof prepareSandboxedCommand>>;
+  try {
+    prepared = await prepare();
+  } catch {
+    yield { type: "stderr", data: "The command sandbox could not be prepared; the command did not run.\n" };
+    yield { type: "exit", code: 1 };
+    return;
+  }
+  if (prepared && "refused" in prepared) {
+    yield { type: "stderr", data: `${prepared.refused}\n` };
+    yield { type: "exit", code: 1 };
+    return;
+  }
+  if (prepared?.launch.notice) yield { type: "stderr", data: `${prepared.launch.notice}\n` };
+  yield* run(prepared?.launch);
+}
+
 async function* streamLocalCommand(
   argv: string[],
   cwd: string,
@@ -1034,6 +1101,7 @@ async function* streamLocalCommand(
   request: CommandRequest,
   own: (tree: NativeProcessTree) => void,
   sweep: () => void,
+  launch?: SandboxLaunch,
 ): AsyncIterable<ProcessEvent> {
   if (signal.aborted) {
     yield { type: "stderr", data: "command aborted\n" };
@@ -1046,7 +1114,19 @@ async function* streamLocalCommand(
     yield { type: "exit", code: 1 };
     return;
   }
-  const { child, tree } = spawnOwnedCommand(direct, cwd, hostCommandEnvironment(request));
+  const environment = hostCommandEnvironment(request);
+  let owned: ReturnType<typeof spawnOwnedCommand>;
+  try {
+    owned = launch
+      ? spawnOwnedCommand(launch.argv, cwd, overlaySandboxEnvironment(environment, launch.env), { lowIntegrity: launch.lowIntegrity })
+      : spawnOwnedCommand(direct, cwd, environment);
+  } catch (error) {
+    if (!launch?.lowIntegrity) throw error;
+    yield { type: "stderr", data: "The command sandbox could not restrict this command; it did not run.\n" };
+    yield { type: "exit", code: 1 };
+    return;
+  }
+  const { child, tree } = owned;
   own(tree);
   const queue: ProcessEvent[] = [];
   let ended = false;

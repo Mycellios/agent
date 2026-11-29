@@ -1,12 +1,16 @@
 import { i18n } from "@lingui/core";
 import { useLingui } from "@lingui/react/macro";
-import type { NativeEngineInstallable, NativeEngineInstallProgress, NativeEngineUpdate, NativeInstallEngine } from "@mycellios/contracts";
+import type {
+  NativeEngineInstallable, NativeEngineInstallProgress, NativeEngineUpdate, NativeInstallEngine, NativeRegistryEngine, NativeStoreEngine,
+} from "@mycellios/contracts";
 import { Button, Spinner } from "@mycellios/ui-web";
 import { useEffect, useState } from "react";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import { errorText } from "../../lib/user-error";
 
-const NAMES: Record<NativeInstallEngine, string> = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode" };
+const NAMES: Record<NativeStoreEngine, string> = {
+  codex: "Codex", claude: "Claude Code", opencode: "OpenCode", gemini: "Gemini CLI", cursor: "Cursor", kimi: "Kimi Code",
+};
 /** How often a running install is read again from the PC. */
 const POLL_MS = 2_000;
 
@@ -27,16 +31,19 @@ function usePollWhileRunning(running: boolean, onChanged: () => void) {
 }
 
 /** The PC's report on a running install or update: download progress, then its check. */
-function InstallProgress({ engine, progress, bytes }: { engine: NativeInstallEngine; progress: NativeEngineInstallProgress; bytes?: number }) {
+function InstallProgress({ engine, progress, bytes }: { engine: NativeStoreEngine; progress: NativeEngineInstallProgress; bytes?: number }) {
   const { t } = useLingui();
   const name = NAMES[engine];
   const received = megabytes(progress.receivedBytes ?? 0);
-  const total = megabytes(progress.totalBytes ?? bytes ?? 0);
+  // A registry archive publishes no size; its download shows only what arrived.
+  const known = progress.totalBytes ?? bytes;
+  const total = megabytes(known ?? 0);
   return (
     <div className="border-t border-border px-4 py-3 text-sm" data-testid="native-engine-install">
       <p role="status" className="flex items-center gap-2 text-muted-foreground">
         <Spinner className="text-muted-foreground" />
-        {progress.state === "checking" ? t`Checking ${name}…` : t`Downloading ${name}: ${received} of ${total}`}
+        {progress.state === "checking" ? t`Checking ${name}…`
+          : known ? t`Downloading ${name}: ${received} of ${total}` : t`Downloading ${name}: ${received}`}
       </p>
     </div>
   );
@@ -49,7 +56,7 @@ function useInstallRequest(botId: string, onChanged: () => void) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function request(input: { engine: NativeInstallEngine; version?: string }) {
+  async function request(input: { engine: NativeStoreEngine; version?: string }) {
     setBusy(true);
     setError(null);
     try {
@@ -95,6 +102,60 @@ export function NativeEngineInstall({ botId, release, progress, onChanged }: {
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>{t`Cancel`}</Button>
           <Button type="button" size="sm" disabled={busy} onClick={() => void request({ engine: release.engine })}>{busy ? <Spinner /> : null}{t`Install`}</Button>
+        </div>
+      </> : (
+        <Button type="button" size="sm" className="self-start" onClick={() => { setError(null); setConfirming(true); }}>
+          {t`Install ${name}`}
+        </Button>
+      )}
+      {failure ? <p role="alert" className="text-xs text-destructive">{failure}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Installs a missing ACP CLI from its ACP Registry entry (specs/native-engines/spec.md phase 5). The
+ * PC reads the registry itself and installs only a verifiable download: npm's own tarball with its
+ * integrity, or an archive with the SHA-256 the entry publishes. Any other entry says why it cannot
+ * be installed automatically, and the person installs that CLI on the PC themselves.
+ */
+export function NativeRegistryInstall({ botId, entry, progress, onChanged }: {
+  botId: string;
+  entry: NativeRegistryEngine;
+  progress?: NativeEngineInstallProgress;
+  onChanged: () => void;
+}) {
+  const { t } = useLingui();
+  const { confirming, setConfirming, busy, error, setError, request } = useInstallRequest(botId, onChanged);
+  const running = runningState(progress);
+  usePollWhileRunning(running, onChanged);
+  if (running) return <InstallProgress engine={entry.engine} progress={progress!} bytes={entry.bytes} />;
+  const name = NAMES[entry.engine];
+  const version = entry.version;
+  const failure = error ?? (progress?.state === "failed" ? progress.error : undefined);
+  if (entry.blocked) {
+    const reason = entry.blocked === "unverified" ? t`Its ACP Registry entry publishes no hash to check the download against.`
+      : entry.blocked === "platform" ? t`The ACP Registry lists no version of it for this PC.`
+        : entry.blocked === "runtime" ? t`It needs a newer Node.js than Mycellios includes.`
+          : t`Mycellios cannot unpack and check its download by itself.`;
+    return (
+      <div className="flex flex-col gap-1 border-t border-border px-4 py-3 text-sm" data-testid="native-registry-install">
+        <p className="font-medium">{t`${name} can't be installed automatically`}</p>
+        <p className="text-xs text-muted-foreground">{reason} {t`Install it yourself on this PC and Mycellios finds it there.`}</p>
+      </div>
+    );
+  }
+  const origin = entry.origin ?? "";
+  const size = entry.bytes ? megabytes(entry.bytes) : "";
+  return (
+    <div className="flex flex-col gap-2 border-t border-border px-4 py-3 text-sm" data-testid="native-registry-install">
+      {confirming ? <>
+        <p>{entry.source === "npm"
+          ? t`Install ${name} ${version} on this PC? It downloads ${size} from npm (${origin}), as the ACP Registry lists it, and checks its published hash before it runs.`
+          : t`Install ${name} ${version} on this PC? It downloads it from ${origin}, as the ACP Registry lists it, and checks its published SHA-256 before it runs.`}</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>{t`Cancel`}</Button>
+          <Button type="button" size="sm" disabled={busy} onClick={() => void request({ engine: entry.engine, version: entry.version })}>{busy ? <Spinner /> : null}{t`Install`}</Button>
         </div>
       </> : (
         <Button type="button" size="sm" className="self-start" onClick={() => { setError(null); setConfirming(true); }}>

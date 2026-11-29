@@ -2,23 +2,27 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentRuntime, NativeEngineState } from "@mycellios/adapter-kit";
-import { NativeEngineAccountRequestSchema, NativeEngineInstallRequestSchema } from "@mycellios/contracts";
+import { ACP_AGENT_ENGINES, isAcpAgentEngine, NativeEngineAccountRequestSchema, NativeEngineInstallRequestSchema } from "@mycellios/contracts";
 import { nativeEngineAccount, type NativeAccountHost } from "./native-account.js";
+import { AcpRegistryInstalls, type AcpRegistryOptions } from "./native-acp-registry.js";
 import { nativeSignInState } from "./native-signin.js";
 import { nativeCodexUsageState } from "./native-usage.js";
 import { nativeCommandAvailable } from "./native-agent-process.js";
-import { discoverNativeEngines, NativeAgentRuntime, nativeEngineCommand, nativeEngineModels, signedInEngines, signedOutEngines } from "./native-agent-runtime.js";
-import { nativeEngineInstalls, nativeEngineStoreRoot } from "./native-engine-store.js";
+import {
+  acpAgentCommand, discoverNativeEngines, installedCodingEngines, NativeAgentRuntime, nativeEngineCommand, nativeEngineModels,
+  nativeSignInMethods, signedInEngines, signedOutEngines,
+} from "./native-agent-runtime.js";
+import { nativeEngineInstalls, nativeEngineStoreRoot, nativeEngineVersions } from "./native-engine-store.js";
 import type { NativeEngineUpdateOptions } from "./native-engine-updates.js";
 import { NativeEngineUpdates } from "./native-engine-updates.js";
 import { PiAgentRuntime } from "./pi-runtime.js";
 import { DeviceModelRuntime, type DeviceModelResolver } from "./device-model-runtime.js";
 import { desktopAgentSegmentId } from "./desktop-agent-segment.js";
-import { NATIVE_PROCESS_LIMIT, NativeProcessSlots } from "./native-process-slots.js";
+import { NATIVE_PROCESS_LIMIT, NativeProcessSlots, nativeProcessMemoryGuard } from "./native-process-slots.js";
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const STORE_ENGINES = ["codex", "claude", "opencode"] as const;
-export type DesktopEngineStoreOptions = NativeEngineUpdateOptions & {
+export type DesktopEngineStoreOptions = NativeEngineUpdateOptions & Pick<AcpRegistryOptions, "registryUrl" | "nodeVersion"> & {
   /** Read the CLIs' vendor channels and the blocklist at startup and daily (the app; tests call check). */
   checkUpdates?: boolean;
   /** This PC's local model servers (specs/local-models/spec.md); absent, such turns fail clearly. */
@@ -32,14 +36,19 @@ const DEVICE_MODEL_EAGER_TOOL_SCHEMAS = 12;
  */
 export function createDesktopAgentEngine(profile: string, accessScope: () => string | undefined,
   createRuntime?: (directory: string, authorized: () => boolean, processSlots: NativeProcessSlots) => AgentRuntime,
-  accountHost: NativeAccountHost = {}, processSlots = new NativeProcessSlots(NATIVE_PROCESS_LIMIT),
+  accountHost: NativeAccountHost = {}, processSlots = new NativeProcessSlots(NATIVE_PROCESS_LIMIT, nativeProcessMemoryGuard()),
   /** Update checks for the app; tests also pass a fixture lock, registry and version check. */
   store: DesktopEngineStoreOptions = {}): AgentRuntime {
   const active = new Map<string, { runtime: AgentRuntime; localId: string }>();
   // One store of managed CLIs per PC user, shared by the accounts signed in on this profile.
   const storeRoot = nativeEngineStoreRoot(profile);
-  // Its updates: offers, the blocklist, and holding an engine's new turns while it is updated.
-  const updates = new NativeEngineUpdates(storeRoot, store);
+  // ACP CLIs install from the ACP Registry, which this PC reads itself (specs/native-engines/spec.md phase 5).
+  // The app reads it; tests opt in with their own address.
+  const registry = new AcpRegistryInstalls(storeRoot, store);
+  const readsRegistry = Boolean(store.checkUpdates || store.registryUrl);
+  // Its updates: offers, the blocklist, and holding an engine's new turns while it is updated, for the
+  // managed CLIs and the ACP CLIs installed from the registry alike.
+  const updates = new NativeEngineUpdates(storeRoot, { ...store, ...(readsRegistry ? { registry } : {}) });
   if (store.checkUpdates) {
     updates.start();
     // Each CLI's sign-in and models take seconds to read: read them once the account is known, so
@@ -63,23 +72,33 @@ export function createDesktopAgentEngine(profile: string, accessScope: () => str
   async function engineState(): Promise<NativeEngineState> {
     const scope = accessScope();
     if (!scope || !/^[a-f0-9]{64}$/.test(scope)) return { engines: [], signedOut: [] };
-    const available = await discoverNativeEngines(path.join(profile, "agent-executor", scope), { ...store, storeRoot });
+    const available = await discoverNativeEngines(path.join(profile, "agent-executor", scope), { ...store, storeRoot, probeAcp: true });
     if (accessScope() !== scope) return { engines: [], signedOut: [] };
-    const engines = available.flatMap(({ id, available }) =>
-      available && (id === "codex" || id === "claude" || id === "opencode") ? [id] : []);
+    // Gemini CLI, Cursor and Kimi Code are reported when found; older servers ignore them.
+    const engines = installedCodingEngines(available);
     // The version each engine runs from the store; a person's own or an operator's CLI is never updated.
     const managed = Object.fromEntries(available.flatMap(entry =>
-      "managedVersion" in entry && entry.managedVersion && engines.some(id => id === entry.id) ? [[entry.id, entry.managedVersion]] : []));
+      "managedVersion" in entry && entry.managedVersion && STORE_ENGINES.some(id => id === entry.id) &&
+      engines.some(id => id === entry.id) ? [[entry.id, entry.managedVersion]] : []));
+    const missingAcp = ACP_AGENT_ENGINES.filter(engine => !engines.includes(engine));
+    const managedAcp = Object.fromEntries(available.flatMap(entry =>
+      "managedVersion" in entry && entry.managedVersion && isAcpAgentEngine(entry.id) && engines.includes(entry.id)
+        ? [[entry.id, entry.managedVersion]] : []));
     return {
       engines,
       signedOut: signedOutEngines(available),
       signedIn: signedInEngines(available),
       models: nativeEngineModels(available),
       account: true,
+      // Older servers read only `account` and offer Codex and Claude Code.
+      accountEngines: engines.filter(engine => engine === "codex" || engine === "claude" || isAcpAgentEngine(engine)),
+      signInMethods: nativeSignInMethods(available),
       install: true,
       installable: STORE_ENGINES.flatMap(engine => engines.includes(engine) ? [] : updates.installable(engine) ?? []),
       installs: nativeEngineInstalls(storeRoot),
       updates: updates.offers(managed),
+      registry: readsRegistry ? await registry.entries(missingAcp).catch(() => []) : [],
+      registryUpdates: updates.registryOffers(managedAcp),
     };
   }
   return {
@@ -94,7 +113,10 @@ export function createDesktopAgentEngine(profile: string, accessScope: () => str
       const scope = accessScope();
       if (!scope || !/^[a-f0-9]{64}$/.test(scope)) throw Error("Desktop account access is unavailable");
       const request = NativeEngineAccountRequestSchema.parse(input);
-      const command = await nativeEngineCommand(request.engine, path.join(profile, "agent-executor", scope), { ...store, storeRoot });
+      const directory = path.join(profile, "agent-executor", scope);
+      const command = isAcpAgentEngine(request.engine)
+        ? await acpAgentCommand(request.engine, undefined, { ...store, storeRoot })
+        : await nativeEngineCommand(request.engine, directory, { ...store, storeRoot });
       if (request.engine === "codex" || request.engine === "claude") await releaseIdleNativeProcesses();
       if (accessScope() !== scope) throw Error("Desktop account changed before signing in");
       return nativeEngineAccount(request, command, accountHost);
@@ -113,10 +135,24 @@ export function createDesktopAgentEngine(profile: string, accessScope: () => str
       const scope = accessScope();
       if (!scope || !/^[a-f0-9]{64}$/.test(scope)) throw Error("Desktop account access is unavailable");
       const { engine, version } = NativeEngineInstallRequestSchema.parse(input);
-      const command = await nativeEngineCommand(engine, path.join(profile, "agent-executor", scope), { ...store, storeRoot });
       const authorize = () => {
         if (accessScope() !== scope) throw Error("Desktop account changed before installing");
       };
+      if (isAcpAgentEngine(engine)) {
+        // From the ACP Registry entry this PC reads itself, only when its download can be verified.
+        const existing = await acpAgentCommand(engine, undefined, { ...store, storeRoot });
+        authorize();
+        // A version for a CLI this store already runs is an update: verified like a first install,
+        // while turns that started keep their copy and new ones wait for the check.
+        if (version && (await nativeEngineVersions(storeRoot, engine, store)).length) {
+          await updates.update(engine, version, authorize);
+          return { status: "installing" };
+        }
+        if (!version && existing && nativeCommandAvailable(existing)) return { status: "installed" };
+        await registry.install(engine, version, authorize);
+        return { status: "installing" };
+      }
+      const command = await nativeEngineCommand(engine, path.join(profile, "agent-executor", scope), { ...store, storeRoot });
       authorize();
       if (engine === "codex" || engine === "claude") await releaseIdleNativeProcesses();
       // The download goes on after this answer; its progress and outcome come with the engines.
@@ -129,6 +165,17 @@ export function createDesktopAgentEngine(profile: string, accessScope: () => str
       if (!updates.installable(engine)) throw Error("Its maker publishes no version for this PC.");
       await updates.install(engine, authorize);
       return { status: "installing" };
+    },
+    // A turn for this PC was just claimed (specs/warm-turn-context): the account's runtime and
+    // receipt folder are ready before agentRun arrives. Nothing runs, no receipt is written and
+    // a runtime already in use is never replaced; run() still checks everything itself.
+    async warm() {
+      const scope = accessScope();
+      if (!scope || !/^[a-f0-9]{64}$/.test(scope)) return;
+      const directory = path.join(profile, "agent-executor", scope);
+      await mkdir(path.join(directory, "receipts"), { recursive: true, mode: 0o700 });
+      if (current || accessScope() !== scope) return;
+      current = { scope, runtime: makeRuntime(directory, () => accessScope() === scope, processSlots) };
     },
     abort: async runId => { const owned = active.get(runId); await owned?.runtime.abort(owned.localId); },
     async *run(request, context) {

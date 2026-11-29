@@ -1,4 +1,4 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import readline from "node:readline";
 
 const engine = process.argv[2];
@@ -236,12 +236,37 @@ lines.on("line", (line) => {
       });
       send({ type: "result", subtype: "success", is_error: false });
     } else if (engine === "acp") {
+      // A sign-in that `authenticate` completes: the file stands for the CLI's own credential store.
+      const authFile = process.argv.indexOf("--fixture-acp-auth-file");
+      const signedIn = authFile < 0 || existsSync(process.argv[authFile + 1]);
+      const setModelLog = process.argv.indexOf("--fixture-set-model-log");
       if (message.method === "initialize")
         reply(message, {
           protocolVersion: 1,
-          agentCapabilities: { mcpCapabilities: { http: true }, ...(loadAcpSession ? { loadSession: true } : {}) },
+          agentCapabilities: {
+            mcpCapabilities: { http: !process.argv.includes("--fixture-acp-no-http-mcp") },
+            ...(loadAcpSession ? { loadSession: true } : {}),
+          },
+          authMethods: [
+            ...(process.argv.includes("--fixture-acp-terminal-auth")
+              ? [{ id: "fixture-terminal", name: "Fixture terminal", type: "terminal", args: ["login", "--fixture"] }]
+              : [{ id: "fixture-login", name: "Fixture login" }]),
+            { id: "fixture-key", name: "Fixture key", type: "env_var", vars: [{ name: "FIXTURE_KEY" }] },
+          ],
         });
-      else if (message.method === "session/new" || message.method === "session/load") {
+      else if (message.method === "authenticate") {
+        if (process.argv.includes("--fixture-acp-auth-fails"))
+          send({ jsonrpc: "2.0", id: message.id, error: { code: -32603, message: "Unsupported sign-in" } });
+        else {
+          if (authFile >= 0) writeFileSync(process.argv[authFile + 1], message.params.methodId);
+          reply(message, {});
+        }
+      } else if (message.method === "session/new" && (process.argv.includes("--fixture-acp-auth-required") || !signedIn))
+        send({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: "Authentication required" } });
+      else if (message.method === "session/set_model") {
+        if (setModelLog >= 0) appendFileSync(process.argv[setModelLog + 1], `${message.params.sessionId}:${message.params.modelId}\n`);
+        reply(message, {});
+      } else if (message.method === "session/new" || message.method === "session/load") {
         const workspaceLog = process.argv.indexOf("--workspace-log");
         if (workspaceLog >= 0) appendFileSync(process.argv[workspaceLog + 1], JSON.stringify({
           method: message.method,
@@ -250,7 +275,18 @@ lines.on("line", (line) => {
           home: process.env.HOME,
         }) + "\n");
         bridge = message.params.mcpServers[0];
-        reply(message, message.method === "session/load" ? {} : { sessionId: "fixture-acp" });
+        reply(message, message.method === "session/load" ? {} : {
+          sessionId: "fixture-acp",
+          ...(process.argv.includes("--fixture-acp-models") ? { models: {
+            availableModels: [
+              { modelId: "fixture-fast", name: "Fixture Fast", description: "synthetic-private-description" },
+              { modelId: "fixture-pro", name: "Fixture Pro" },
+              { modelId: "fixture-fast", name: "Duplicate" },
+              { name: "No id" },
+            ],
+            currentModelId: "fixture-fast",
+          } } : {}),
+        });
       } else if (message.method === "session/prompt") {
         const authorization = bridge.headers.find(
           (header) => header.name === "Authorization",

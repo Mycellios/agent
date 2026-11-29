@@ -3,17 +3,31 @@ import type { BackgroundJobExecution } from "@mycellios/adapter-kit";
 import { ATTACHMENT_MAX_BYTES } from "@mycellios/contracts";
 import { getLogger } from "@mycellios/logging";
 
-function admissionMemory(activeRuns: number) {
-  // One incoming run needs room for an attachment and its decoding/copying.
+/** One incoming run needs room for an attachment and its decoding/copying. */
+const ATTACHMENT_RESERVE_BYTES = ATTACHMENT_MAX_BYTES * 4;
+
+/**
+ * Free physical memory a new run needs before it is admitted while other runs are resident.
+ * MYCELLIOS_RUN_ADMISSION_MIN_FREE_MB raises it (for example to the memory one typical turn
+ * grows by, so a claim waits instead of pushing the container into the OOM killer); it never
+ * drops below the attachment buffer. Unset keeps the attachment buffer alone.
+ */
+export function runAdmissionReserveBytes(env: Record<string, string | undefined> = process.env): number {
+  const megabytes = Number(env.MYCELLIOS_RUN_ADMISSION_MIN_FREE_MB?.trim() || Number.NaN);
+  return Number.isFinite(megabytes) && megabytes > 0
+    ? Math.max(ATTACHMENT_RESERVE_BYTES, Math.round(megabytes * 1024 * 1024))
+    : ATTACHMENT_RESERVE_BYTES;
+}
+
+function admissionMemory(activeRuns: number, reserve: number) {
   // Resident allocations are already reflected in available physical memory.
-  const reserve = ATTACHMENT_MAX_BYTES * 4;
   const available = process.availableMemory();
   const heap = getHeapStatistics();
   // V8 may hit its own heap ceiling while physical RAM remains available.
   // External buffers are already reflected in physical memory, not heap usage.
   const heapAvailable = heap.heap_size_limit - heap.used_heap_size;
   const physicalPressure = available <= reserve;
-  const heapPressure = heapAvailable <= reserve;
+  const heapPressure = heapAvailable <= ATTACHMENT_RESERVE_BYTES;
   return {
     reason: heapPressure
       ? physicalPressure
@@ -39,6 +53,16 @@ export class RunExecutionHost {
   private pressure: { since: number; reason: string } | undefined;
   private readonly activeRuns = new Set<Promise<void>>();
   private readonly capacityWaiters = new Set<() => void>();
+  private readonly reserveBytes: number;
+
+  constructor(options: { reserveBytes?: number } = {}) {
+    this.reserveBytes = options.reserveBytes ?? runAdmissionReserveBytes();
+  }
+
+  /** Whether memory admission is declining or holding runs right now. */
+  get underPressure(): boolean {
+    return this.pressure !== undefined;
+  }
 
   start(): void {
     this.stopping = false;
@@ -64,7 +88,7 @@ export class RunExecutionHost {
     // behind memory that has not been reclaimed yet.
     while (this.activeRuns.size > 0) {
       if (this.stopping) throw new Error("Worker is stopping");
-      const memory = admissionMemory(this.activeRuns.size);
+      const memory = admissionMemory(this.activeRuns.size, this.reserveBytes);
       if (!memory.reason) break;
       if (!this.pressure) {
         this.pressure = { since: Date.now(), reason: memory.reason };
@@ -90,7 +114,7 @@ export class RunExecutionHost {
       getLogger().info("run.admission_resumed", {
         "admission.reason": this.pressure.reason,
         "run.admission_wait_ms": Math.max(0, Date.now() - this.pressure.since),
-        ...admissionMemory(this.activeRuns.size).fields,
+        ...admissionMemory(this.activeRuns.size, this.reserveBytes).fields,
       });
       this.pressure = undefined;
     }

@@ -54,6 +54,21 @@ it("offers the PC's newer CLI at the top right and starts that exact update", as
   expect(mocks.refetch).toHaveBeenCalled();
 });
 
+it("offers a newer ACP Registry version of an ACP CLI the PC installed, through the same notice", async () => {
+  const registryUpdate = { engine: "kimi", agentId: "kimi-code", version: "2.9.0", current: "2.8.1", source: "binary", origin: "github.com" };
+  mocks.data = { computer: "desktop", engines: ["kimi"], updates: [], registryUpdates: [registryUpdate], installing: [] };
+  render(bot());
+  const [title, options] = lastCall();
+  expect(title).toBe("Kimi Code update available");
+  expect(options).toMatchObject({ id: "engine-update-kimi", position: "top-right" });
+  await act(async () => options.action!.onClick());
+  expect(mocks.install).toHaveBeenCalledExactlyOnceWith({ botId: "mico", engine: "kimi", version: "2.9.0" });
+  // A registry archive publishes no size: its progress has no percentage, only the moving bar.
+  mocks.data = { ...(mocks.data as object), installing: [{ engine: "kimi", state: "downloading", receivedBytes: 1_000_000 }] };
+  render(bot());
+  expect(lastCall()[0]).toBe("Updating Kimi Code");
+});
+
 it("updates the same notice with progress, then says it finished and closes by itself", () => {
   render(bot());
   mocks.data = { computer: "desktop", engines: ["claude"], updates: [release], installing: [{ engine: "claude", state: "downloading", receivedBytes: 78_000_000, totalBytes: 200_000_000 }] };

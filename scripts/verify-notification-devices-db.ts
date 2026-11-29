@@ -29,11 +29,15 @@ try {
   const sql = database.getPgClient(); await sql.connect();
   try {
     // These empty tables belong only to this newly created fixture database.
-    await sql.query("DROP TABLE notification_requests, web_push_deliveries, web_push_devices, web_push_presence, web_push_settings, mobile_push_devices, push_tokens");
+    await sql.query("DROP TABLE live_activity_deliveries, live_activity_tokens, notification_requests, web_push_deliveries, web_push_devices, web_push_presence, web_push_settings, mobile_push_devices, push_tokens");
     await sql.query(await readFile("packages/db/prisma/migrations/20261023120000_push_tokens/migration.sql", "utf8"));
     await sql.query(await readFile("packages/db/prisma/migrations/20261112110000_mobile_push_devices/migration.sql", "utf8"));
     await sql.query(await readFile("packages/db/prisma/migrations/20261108010000_web_push/migration.sql", "utf8"));
     await sql.query(await readFile("packages/db/prisma/migrations/20261122230000_notification_requests/migration.sql", "utf8"));
+    // The Live Activity tables apply on the real schema (their foreign keys reach "user").
+    await sql.query(await readFile("packages/db/prisma/migrations/20261128130000_live_activity_tokens/migration.sql", "utf8"));
+    // A separate, synthetic database for the Live Activity outbox suite, which owns its schema.
+    await sql.query("CREATE DATABASE live_activities");
     await sql.query(`CREATE ROLE push_device_test LOGIN PASSWORD '${password}' NOSUPERUSER NOBYPASSRLS; ALTER ROLE push_device_test SET timezone='Europe/Paris'; GRANT USAGE ON SCHEMA public TO push_device_test; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO push_device_test`);
   } finally { await sql.end(); }
   const runtimeUrl = `postgresql://push_device_test:${password}@127.0.0.1:${port}/postgres`;
@@ -74,4 +78,9 @@ try {
   if (!result) throw new Error("Notification database qualification failed; see test failures above.");
   process.stdout.write(result.stdout);
   console.log("Actual additive migration, encrypted multi-device registration, account handover and RLS verified on isolated PostgreSQL.");
+  const live = await run(process.execPath, [path.resolve("node_modules/vitest/vitest.mjs"), "run", "packages/adapters/src/live-activity-service.postgres.test.ts"],
+    { windowsHide: true, env: { ...process.env, LIVE_ACTIVITY_TEST_DATABASE: `postgresql://postgres:${password}@127.0.0.1:${port}/live_activities` }, maxBuffer: 2 * 1024 * 1024 }).catch(error => { process.stdout.write(error.stdout ?? ""); process.stderr.write(error.stderr ?? ""); process.exitCode = 1; return null; });
+  if (!live) throw new Error("Live Activity database qualification failed; see test failures above.");
+  process.stdout.write(live.stdout);
+  console.log("Live Activity tokens, outbox, owner RLS and the missing-table fallback verified on isolated PostgreSQL.");
 } finally { await database.stop(); }

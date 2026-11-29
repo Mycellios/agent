@@ -6,6 +6,10 @@ const APPROVAL_EXEMPT_TOOLS = new Set([
   // Reading the owner's own windows; acting on them (pc_act) always asks.
   "pc_windows",
   "pc_snapshot",
+  // Password manager items on the owner's PC: titles only, and every use asks the owner in
+  // a native Desktop prompt naming the item and the Mico, which is the approval itself.
+  "password_search",
+  "password_use",
   // Titles and addresses of the owner's own shared Chrome tabs; nothing leaves the account.
   "chrome_tabs",
   // Reading a page (its text or a picture of it) asks the person in their browser for every new

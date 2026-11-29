@@ -204,6 +204,7 @@ async function failRun(scenario: Scenario) {
     if (job.name === "routine.retry" && scenario.retryEnqueueFails) throw new Error("queue down");
   });
   const send = vi.fn(async (_message: NotificationMessage, _context: unknown) => undefined);
+  const observe = vi.fn(async (_input: unknown) => undefined);
   const executor = createRunExecutor({
     prisma,
     deploymentModelKey: "fake-deployment-key",
@@ -223,6 +224,7 @@ async function failRun(scenario: Scenario) {
     events: { append: vi.fn(async () => undefined), finalizeRun },
     jobs: { enqueue },
     notifications: { send },
+    liveActivities: { observe },
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
 
@@ -236,7 +238,7 @@ async function failRun(scenario: Scenario) {
   const retries = enqueue.mock.calls
     .map(([job]) => job)
     .filter((job) => job.name === "routine.retry");
-  return { retries, send, prisma };
+  return { retries, send, prisma, observe };
 }
 
 const overloaded = () =>
@@ -283,6 +285,20 @@ describe("routine failure notifications", () => {
     const { send } = await failRun({ error: new Error("Invalid API key"), badgeFails: true });
     expect(send).toHaveBeenCalled();
     expect(send.mock.calls[0]?.[0]).not.toHaveProperty("badge");
+  });
+
+  it("still tells the conversation's Live Activity the turn ended when notices are off", async () => {
+    const { send, observe } = await failRun({
+      error: new Error("Invalid API key"),
+      routineNotify: false,
+      notifyOnFinish: false,
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-1", threadId: "thread-1", runId: "run-1" }),
+    );
+    // A failure carries no line: the activity shows its own generic end text.
+    expect(observe.mock.calls.every(([input]) => (input as { line?: string }).line === undefined)).toBe(true);
   });
 
   it("stays quiet about a failed routine that turned notifications off", async () => {

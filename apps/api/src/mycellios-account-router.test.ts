@@ -414,6 +414,7 @@ it("requires linked-account SSO for every contribution RPC and never substitutes
   await expect(f.client.models.contributionStatus({ nodeId: "own-node" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(f.client.models.contributionControl({ nodeId: "own-node", action: "resume" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(f.client.models.contributionEnrollment()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(f.client.models.contributionAutoUpdate({ nodeId: "own-node", enabled: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(f.transport).not.toHaveBeenCalled();
 });
 

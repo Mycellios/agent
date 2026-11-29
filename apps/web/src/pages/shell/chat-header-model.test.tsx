@@ -19,7 +19,9 @@ const fixtures = vi.hoisted(() => ({
     models?: Record<string, Array<{ id: string; label: string; isDefault: boolean; thinkingLevels: string[]; fast: boolean }>>;
     install?: boolean; installable?: Array<{ engine: string; version: string; source: string; package: string; bytes: number }>;
     installing?: Array<{ engine: string; state: string; receivedBytes?: number; totalBytes?: number; error?: string }>;
-    updates?: NativeEngineUpdate[] },
+    updates?: NativeEngineUpdate[]; accountEngines?: string[];
+    signInMethods?: Record<string, Array<{ id: string; name: string; kind: string }>>;
+    registry?: Array<{ engine: string; agentId: string; version: string; source?: string; origin?: string; bytes?: number; blocked?: string }> },
 }));
 const connect = vi.hoisted(() => vi.fn());
 const account = vi.hoisted(() => vi.fn());
@@ -254,6 +256,89 @@ it("keeps OpenCode's own choice available when it has no model set", async () =>
   expect(container.querySelector('[data-choice="native-opencode::default"]')?.textContent).toBe("OpenCode");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-choice="native-opencode::default"]')!.click());
   expect(save).toHaveBeenCalledExactlyOnceWith({ agentEngine: "opencode", nativeConfig: null, modelProvider: null, modelId: null, thinkingLevel: null });
+});
+
+it("offers the PC's Gemini CLI, Cursor and Kimi Code with the model set in each CLI", async () => {
+  fixtures.engines = { computer: "desktop", engines: ["gemini", "cursor", "kimi"] };
+  await render("pi");
+  for (const [engine, name] of [["gemini", "Gemini CLI"], ["cursor", "Cursor"], ["kimi", "Kimi Code"]] as const)
+    expect(container.querySelector(`[data-choice="native-${engine}::default"]`)?.textContent).toBe(name);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-choice="native-gemini::default"]')!.click());
+  // The CLI keeps its own model: no native configuration is saved.
+  expect(save).toHaveBeenCalledExactlyOnceWith({ agentEngine: "gemini", nativeConfig: null, modelProvider: null, modelId: null, thinkingLevel: null });
+});
+
+it("lists an ACP CLI's own models and saves the chosen one only for this Mico", async () => {
+  fixtures.engines = { computer: "desktop", engines: ["gemini"], models: { gemini: [
+    { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", isDefault: true, thinkingLevels: [], fast: false },
+    { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", isDefault: false, thinkingLevels: [], fast: false },
+  ] } };
+  await render("gemini");
+  expect(container.querySelector('[data-choice="native-gemini::gemini-2.5-flash"]')?.getAttribute("data-selected")).toBe("true");
+  // The CLI's current model is listed, so no separate "model set in the CLI" row.
+  expect(container.querySelector('[data-choice="native-gemini::default"]')).toBeNull();
+  expect(container.querySelector("[data-trigger]")?.textContent).toBe("Gemini 2.5 Flash");
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-choice="native-gemini::gemini-2.5-pro"]')!.click());
+  expect(save).toHaveBeenCalledExactlyOnceWith({ agentEngine: "gemini", nativeConfig: { modelId: "gemini-2.5-pro" }, modelProvider: null, modelId: null, thinkingLevel: null });
+});
+
+it("signs an ACP CLI in on the PC with the method the owner picks, and offers no sign-out", async () => {
+  Object.assign(window, { mycelliosDesktop: {} });
+  try {
+    const methods = [{ id: "oauth-personal", name: "Log in with Google", kind: "browser" }, { id: "vertex", name: "Vertex AI", kind: "browser" }];
+    fixtures.engines = { computer: "desktop", engines: ["gemini"], signedOut: ["gemini"], account: true, accountEngines: ["gemini"],
+      signInMethods: { gemini: methods } };
+    account.mockReset().mockResolvedValue({ status: "browser" });
+    await render("gemini");
+    const google = [...container.querySelectorAll("button")].find(button => button.textContent === "Log in with Google");
+    await act(async () => google!.click());
+    expect(account).toHaveBeenCalledExactlyOnceWith({ botId: "bot", action: "signIn", engine: "gemini", flow: "browser", method: "oauth-personal" });
+    expect(container.textContent).toContain("Finish signing in in your browser.");
+    act(() => root.unmount());
+    root = createRoot(container);
+    fixtures.engines = { ...fixtures.engines, signedOut: [] };
+    await render("gemini");
+    expect(container.querySelector('[data-testid="native-engine-account"]')).toBeNull();
+    expect([...container.querySelectorAll("button")].some(button => button.textContent === "Sign out")).toBe(false);
+    // An older Desktop names no ACP engines it can sign in.
+    act(() => root.unmount());
+    root = createRoot(container);
+    fixtures.engines = { computer: "desktop", engines: ["gemini"], signedOut: ["gemini"], account: true };
+    await render("gemini");
+    expect(container.querySelector('[data-testid="native-engine-account"]')).toBeNull();
+  } finally {
+    delete (window as { mycelliosDesktop?: unknown }).mycelliosDesktop;
+  }
+});
+
+it("installs an ACP CLI from its verified registry entry and says when one can't be installed automatically", async () => {
+  fixtures.engines = { computer: "desktop", engines: [], install: true, installable: [], registry: [
+    { engine: "gemini", agentId: "gemini", version: "0.71.1", source: "npm", origin: "@google/gemini-cli", bytes: 30_000_000 },
+    { engine: "cursor", agentId: "cursor", version: "2026.11.22", blocked: "unverified" },
+  ] };
+  install.mockReset().mockResolvedValue({ status: "installing" });
+  await render("pi");
+  for (const engine of ["gemini", "cursor"])
+    expect(container.querySelector(`[data-choice="native-${engine}::default"]`)?.getAttribute("data-unavailable")).toBe("Not installed");
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-provider="Gemini CLI"]')!.click());
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Install Gemini CLI")!.click());
+  expect(container.querySelector('[data-testid="native-registry-install"]')?.textContent).toContain(
+    "Install Gemini CLI 0.71.1 on this PC? It downloads 30 MB from npm (@google/gemini-cli), as the ACP Registry lists it, and checks its published hash before it runs.");
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Install")!.click());
+  expect(install).toHaveBeenCalledExactlyOnceWith({ botId: "bot", engine: "gemini", version: "0.71.1" });
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-provider="Cursor"]')!.click());
+  const blocked = container.querySelector('[data-testid="native-registry-install"]')?.textContent;
+  expect(blocked).toContain("Cursor can't be installed automatically");
+  expect(blocked).toContain("publishes no hash");
+  expect([...container.querySelectorAll("button")].some(button => button.textContent === "Install Cursor")).toBe(false);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("shows a Mico's ACP CLI by name", async () => {
+  fixtures.engines = { computer: "desktop", engines: ["kimi"] };
+  await render("kimi");
+  expect(container.querySelector("[data-trigger]")?.textContent).toContain("Kimi Code");
+  expect(container.querySelector('[data-choice="native-kimi::default"]')?.getAttribute("data-selected")).toBe("true");
 });
 
 it("disables an engine whose CLI is signed out, but keeps the Mico's current engine selectable", async () => {

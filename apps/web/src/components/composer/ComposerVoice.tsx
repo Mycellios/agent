@@ -83,6 +83,8 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
   latest.current = { scope, onText, onAudio, labels };
   const [state, setState] = useState<{ phase: Capture["phase"]; startedAt: number } | null>(null);
   const [preview, setPreview] = useState("");
+  /** Download share of Desktop's speech model before the first dictation; null otherwise. */
+  const [preparing, setPreparing] = useState<number | null>(null);
   const [transcriptAfterStop, setTranscriptAfterStop] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -93,6 +95,7 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
   useLayoutEffect(() => {
     setState(null);
     setPreview("");
+    setPreparing(null);
     setTranscriptAfterStop(false);
     setError(null);
     return () => {
@@ -107,6 +110,8 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
     if (!session || !owns(session)) return;
     if (snapshot.status !== "idle") {
       if (!dictation.owns(session.onFinal)) return;
+      setPreparing(snapshot.status === "preparing" ? snapshot.progress ?? 0 : null);
+      if (snapshot.status === "preparing") return;
       session.words = snapshot.transcript || session.words;
       setPreview(session.words);
       setTranscriptAfterStop(Boolean(snapshot.transcriptAfterStop));
@@ -116,6 +121,7 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
       }
       return;
     }
+    setPreparing(null);
     // The recognizer publishes idle just before it supplies its final words.
     queueMicrotask(async () => {
       if (!owns(session) || (dictation.state.status !== "idle" && dictation.owns(session.onFinal)) || session.finalizing) return;
@@ -171,7 +177,8 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
 
   function finish() {
     const session = capture.current;
-    if (!session || session.phase !== "recording" || !dictation.owns(session.onFinal)) return;
+    // Nothing is recorded while the speech model downloads; Discard stays available.
+    if (!session || session.phase !== "recording" || !dictation.owns(session.onFinal) || dictation.state.status === "preparing") return;
     session.phase = "finishing";
     setState({ phase: "finishing", startedAt: session.startedAt });
     dictation.submitHold();
@@ -184,6 +191,7 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
     if (dictation.owns(session.onFinal)) dictation.stop("cancel");
     setState(null);
     setPreview("");
+    setPreparing(null);
     setTranscriptAfterStop(false);
     setError(null);
   }
@@ -207,7 +215,7 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
     };
   }, [state?.phase, blocked]);
 
-  return { state, preview, transcriptAfterStop, error, start, finish, cancel };
+  return { state, preview, preparing, transcriptAfterStop, error, start, finish, cancel };
 }
 
 function VoiceWave({ startedAt, compact = false }: { startedAt: number; compact?: boolean }) {
@@ -233,6 +241,23 @@ function VoiceWave({ startedAt, compact = false }: { startedAt: number; compact?
 export function ComposerVoiceStrip({ voice, compact = false }: { voice: ReturnType<typeof useComposerVoice>; compact?: boolean }) {
   const { t } = useLingui();
   if (!voice.state) return null;
+  if (voice.preparing !== null) {
+    const percent = Math.round(voice.preparing * 100);
+    const label = t`Preparing dictation on this computer… ${percent}%`;
+    return (
+      <div data-testid="composer-voice-strip" className={compact
+        ? "flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-xs text-muted-foreground"
+        : "flex min-h-10 w-full min-w-0 items-center gap-2 px-1 text-sm text-muted-foreground"}>
+        <Spinner className={compact ? "size-3.5" : undefined} />
+        <span role="status" className="truncate tabular-nums">{label}</span>
+        {compact ? (
+          <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0 rounded-full" aria-label={t`Discard recording`} onClick={voice.cancel}>
+            <X className="size-3.5" aria-hidden="true" />
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
   const recording = voice.state.phase === "recording";
   if (compact) return (
     <div data-testid="composer-voice-strip" className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 text-muted-foreground">
@@ -256,7 +281,7 @@ export function ComposerVoiceStrip({ voice, compact = false }: { voice: ReturnTy
 
 export function ComposerVoiceButton({ voice, disabled }: { voice: ReturnType<typeof useComposerVoice>; disabled?: boolean }) {
   const { t } = useLingui();
-  const recording = voice.state?.phase === "recording";
+  const recording = voice.state?.phase === "recording" && voice.preparing === null;
   return <Button type="button" variant="ghost" size="icon"
     className="size-10 shrink-0 rounded-full bg-muted text-muted-foreground transition-[transform,color] hover:bg-accent hover:text-foreground active:scale-95 motion-reduce:transition-none md:size-7"
     aria-label={recording ? t`Stop recording` : t`Dictate message`}

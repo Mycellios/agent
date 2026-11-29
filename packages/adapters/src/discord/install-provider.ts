@@ -1,5 +1,6 @@
 import type { MessagingInstallGrant, MessagingInstallProvider } from "@mycellios/adapter-kit";
 import { productAppUrl } from "@mycellios/contracts";
+import { credentialDigest } from "../credential-digest.js";
 import { DiscordApi, type DiscordApplication } from "./api.js";
 import { discordCommandDefinitions } from "./interactions.js";
 import {
@@ -30,7 +31,21 @@ export class DiscordInstallProvider implements MessagingInstallProvider {
   readonly installationWebhooks = { reject: discordRejection };
   readonly dedicatedBot = true;
 
-  constructor(private readonly fetcher: typeof fetch = fetch) {}
+  private readonly reserved: Set<string>;
+
+  constructor(
+    private readonly fetcher: typeof fetch = fetch,
+    options: {
+      /** The deployment's own bot (DISCORD_BOT_TOKEN): its gateway is already open. */
+      reservedTokens?: (string | undefined)[];
+    } = {},
+  ) {
+    this.reserved = new Set(
+      (options.reservedTokens ?? []).flatMap((token) =>
+        token?.trim() ? [credentialDigest(token.trim())] : [],
+      ),
+    );
+  }
 
   async verifyCredential(input: {
     workspaceId: string;
@@ -42,6 +57,8 @@ export class DiscordInstallProvider implements MessagingInstallProvider {
       throw new DiscordCredentialError("Enter the application ID from the Discord portal");
     if (!BOT_TOKEN.test(botToken) || botToken.length > 200)
       throw new DiscordCredentialError("Enter the bot token from the Discord portal");
+    if (this.reserved.has(credentialDigest(botToken)))
+      throw new DiscordCredentialError("This is the deployment's own Discord bot");
     const api = new DiscordApi(botToken, this.fetcher);
     let application: DiscordApplication;
     try {

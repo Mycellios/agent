@@ -1,6 +1,7 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawn } from "node:child_process";
 import koffi from "koffi";
+import { lowerProcessIntegrity } from "./command-sandbox-win32.js";
 
 export interface NativeProcessTree {
   alive(): boolean;
@@ -127,6 +128,11 @@ export function spawnOwnedCommand(
   argv: string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
+  /**
+   * Windows command sandbox: lower the waiting wrapper to Low integrity inside its Job before
+   * it receives the command, so the command and its descendants inherit the restricted token.
+   */
+  options: { lowIntegrity?: boolean } = {},
 ): {
   child: ChildProcessWithoutNullStreams;
   tree: NativeProcessTree;
@@ -182,6 +188,19 @@ export function spawnOwnedCommand(
     child.on("error", () => undefined);
     child.kill("SIGKILL");
     throw error;
+  }
+  if (options.lowIntegrity) {
+    try {
+      if (!windows || !pid) throw new Error("The Windows command sandbox needs Windows");
+      lowerProcessIntegrity(pid);
+    } catch (error) {
+      // Fail closed: the command never reaches an unrestricted wrapper.
+      child.on("error", () => undefined);
+      tree.kill();
+      tree.close();
+      child.kill("SIGKILL");
+      throw error;
+    }
   }
   if (windows) child.stdin.end(JSON.stringify({ argv, env }));
   return { child, tree };

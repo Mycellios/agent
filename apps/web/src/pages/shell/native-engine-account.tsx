@@ -1,12 +1,16 @@
 import { useLingui } from "@lingui/react/macro";
-import type { NativeAccountEngine, NativeEngineAccountResult } from "@mycellios/contracts";
+import type { NativeAccountEngine, NativeEngineAccountResult, NativeSignInMethod } from "@mycellios/contracts";
+import { isAcpAgentEngine } from "@mycellios/contracts";
 import { Button, Spinner } from "@mycellios/ui-web";
 import { useEffect, useState } from "react";
 import { desktopBridge } from "../../lib/desktop";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import { errorText } from "../../lib/user-error";
 
-const NAMES: Record<NativeAccountEngine, string> = { codex: "ChatGPT", claude: "Claude Code" };
+const NAMES: Record<NativeAccountEngine, string> = {
+  codex: "ChatGPT", claude: "Claude Code", gemini: "Gemini CLI", cursor: "Cursor", kimi: "Kimi Code",
+};
+const NO_METHODS: NativeSignInMethod[] = [];
 /** How often, and for how long, a started sign-in is checked on the PC (its CLI's own window is 10 min). */
 const POLL_MS = 3_000;
 const WAIT_MS = 10 * 60_000;
@@ -14,21 +18,25 @@ const WAIT_MS = 10 * 60_000;
 type Waiting = Exclude<NativeEngineAccountResult, { status: "signedOut" }>;
 
 /**
- * Signs the PC's Codex or Claude Code in or out for the Mico's owner
- * (specs/native-engines/spec.md phase 1). Desktop opens the CLI's own sign-in on that PC;
- * elsewhere Codex gives a one-time code, and Claude Code asks to open Mycellios on the PC.
+ * Signs the PC's Codex, Claude Code or an ACP CLI in for the Mico's owner, and Codex or Claude Code
+ * out (specs/native-engines/spec.md phases 1 and 5). Desktop opens the CLI's own sign-in on that PC;
+ * elsewhere Codex gives a one-time code, and the others ask to open Mycellios on the PC. An ACP CLI
+ * offers each sign-in method it advertised; it keeps its account until it is signed out in the CLI.
  */
-export function NativeEngineAccount({ botId, engine, signedOut, onChanged }: {
+export function NativeEngineAccount({ botId, engine, signedOut, onChanged, methods = NO_METHODS }: {
   botId: string;
   engine: NativeAccountEngine;
   signedOut: boolean;
   /** Reads the PC's engines again; the sign-in state comes only from the CLI. */
   onChanged: () => void;
+  /** The sign-in methods an ACP CLI advertised on the PC. */
+  methods?: NativeSignInMethod[];
 }) {
   const { t } = useLingui();
   const rpc = useSpaceRpc();
   const name = NAMES[engine];
   const onDesktop = Boolean(desktopBridge());
+  const acp = isAcpAgentEngine(engine);
   const [waiting, setWaiting] = useState<{ result: Waiting; until: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -47,12 +55,13 @@ export function NativeEngineAccount({ botId, engine, signedOut, onChanged }: {
     return () => clearInterval(timer);
   }, [waiting, onChanged]);
 
-  async function run(action: "signIn" | "signOut") {
+  async function run(action: "signIn" | "signOut", method?: string) {
     setBusy(true);
     setError(null);
     try {
       const result = action === "signIn"
-        ? await rpc.engines.account({ botId, action, engine, flow: onDesktop || engine === "claude" ? "browser" : "device" })
+        ? await rpc.engines.account({ botId, action, engine, flow: onDesktop || engine !== "codex" ? "browser" : "device",
+          ...(method ? { method } : {}) })
         : await rpc.engines.account({ botId, action, engine });
       if (result.status === "signedOut") {
         setConfirming(false);
@@ -74,6 +83,8 @@ export function NativeEngineAccount({ botId, engine, signedOut, onChanged }: {
     }
   }
 
+  // An ACP CLI has no sign-out over its protocol: the person signs out in the CLI itself.
+  if (!signedOut && acp) return null;
   if (!signedOut && !confirming) {
     return (
       <div className="flex justify-end border-t border-border px-4 py-2">
@@ -105,6 +116,19 @@ export function NativeEngineAccount({ botId, engine, signedOut, onChanged }: {
         </p>
       ) : engine === "claude" && !onDesktop ? (
         <p className="text-muted-foreground">{t`Open Mycellios on that PC to sign in to Claude Code.`}</p>
+      ) : acp && !onDesktop ? (
+        <p className="text-muted-foreground">{t`Open Mycellios on that PC to sign in to ${name}.`}</p>
+      ) : acp && methods.length > 1 ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-muted-foreground">{t`Sign in to ${name} on this PC with:`}</p>
+          <div className="flex flex-wrap gap-2">
+            {methods.map(method => (
+              <Button key={method.id} type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run("signIn", method.id)}>
+                {method.name}
+              </Button>
+            ))}
+          </div>
+        </div>
       ) : (
         <Button type="button" size="sm" className="self-start" disabled={busy} onClick={() => void run("signIn")}>
           {busy ? <Spinner /> : null}{t`Sign in to ${name}`}

@@ -3,6 +3,7 @@ import { cn } from "@mycellios/ui-web";
 import { ChevronRight, Repeat } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
+import { useOpenConversation } from "../lib/conversation-opener";
 import type { RoutineRunBlock } from "../lib/routine-run-groups";
 
 type RoutineRun = { id: string; createdAt: string; block: RoutineRunBlock };
@@ -37,10 +38,17 @@ function outcomeTone(block: RoutineRunBlock) {
 }
 
 function OpenLink({ block }: { block: RoutineRunBlock }) {
+  const open = useOpenConversation();
   return (
     <Link
       data-testid="routine-run-open"
       to={routineRunTarget(block)}
+      onClick={(event) => {
+        // A plain click switches the chat in place; new-tab and modified clicks keep the link.
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        open(block.fromBotId, block.taskId);
+      }}
       className="shrink-0 font-medium text-foreground/80 underline-offset-4 hover:text-foreground hover:underline"
     >
       <Trans>Open</Trans>
