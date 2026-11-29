@@ -216,6 +216,14 @@ try {
   assert.ok(primary.rows.some((user) => user.email === "existing@example.invalid"));
   await assert.rejects(createIdentity("eleventh@example.invalid", await proofFor("eleventh@example.invalid")));
 
+  const openSignup = await readFile("../../deploy/primary-account-public-signup.sql", "utf8");
+  await primaryPool.query(openSignup);
+  await primaryPool.query(openSignup);
+  await createIdentity("public-email@example.invalid");
+  await assert.rejects(createIdentity("public-oauth@example.invalid", undefined, "google"), /Create your account with email/);
+  const policy = await primaryPool.query("SELECT admitted FROM mycellios_beta.signup_policy");
+  assert.equal(policy.rows[0]?.admitted, 10);
+
   console.log(
     JSON.stringify(
       {
@@ -228,6 +236,7 @@ try {
           "admitted accounts sign in without the link",
           "a new code starts a new batch and keeps earlier places",
           "primary identity admission requires an email-bound proof and caps concurrent inserts",
+          "public registration migration admits email, blocks new social identities and preserves the beta counter",
         ],
         modelsCalled: 0,
         productionAccess: false,

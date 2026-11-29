@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AuthServiceError, InvitationRequired, signUp } from "./auth";
+import { AuthServiceError, EmailConfirmationRequired, signUp } from "./auth";
 
 const config = { enabled: true, url: "https://authority.example.test", anonKey: "public-fixture" };
+const email = "person@example.test";
+const password = "a-strong-fixture-password";
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
@@ -12,18 +14,31 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("says sign-up needs an invitation when the closed beta refuses an account without one", async () => {
-  fetchMock
-    .mockResolvedValueOnce(new Response("", { status: 404 }))
-    .mockResolvedValueOnce(Response.json({ msg: "Database error saving new user" }, { status: 500 }));
-  await expect(signUp(config, "person@example.test", "a-strong-fixture-password")).rejects.toBeInstanceOf(InvitationRequired);
+it("registers without an invitation and still requires email confirmation", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ user: { id: "public-account", email } }));
+  await expect(signUp(config, email, password)).rejects.toBeInstanceOf(EmailConfirmationRequired);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://authority.example.test/auth/v1/signup");
+  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ email, password });
 });
 
-it("keeps ordinary sign-up errors when there is no invitation", async () => {
-  fetchMock
-    .mockResolvedValueOnce(new Response("", { status: 404 }))
-    .mockResolvedValueOnce(Response.json({ msg: "User already registered", error_code: "user_already_exists" }, { status: 422 }));
-  const failure = await signUp(config, "person@example.test", "a-strong-fixture-password").catch((error: unknown) => error);
+it("preserves errors from the identity service", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ msg: "Database error saving new user" }, { status: 500 }));
+  const failure = await signUp(config, email, password).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(AuthServiceError);
-  expect((failure as AuthServiceError).code).toBe("user_already_exists");
+  expect(failure).toMatchObject({ status: 500 });
+});
+
+it("sends the Turnstile token in the identity service security field", async () => {
+  const protectedConfig = { ...config, turnstileSiteKey: "fixture-site-key" };
+  await expect(signUp(protectedConfig, email, password)).rejects.toThrow("Human verification is required");
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fetchMock.mockResolvedValueOnce(Response.json({ user: { id: "public-account", email } }));
+  await expect(signUp(protectedConfig, email, password, "fixture-token")).rejects.toBeInstanceOf(EmailConfirmationRequired);
+  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+    email,
+    password,
+    gotrue_meta_security: { captcha_token: "fixture-token" },
+  });
 });

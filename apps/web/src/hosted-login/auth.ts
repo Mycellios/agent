@@ -1,3 +1,5 @@
+import { captchaPayload } from "../../../../../contracts/browser-turnstile.mjs";
+
 const SESSION_KEY = "mycellios.auth.session";
 const OAUTH_STATE_KEY = "mycellios.auth.oauth-state";
 const OAUTH_STATE_PARAM = "mycellios_oauth_state";
@@ -9,6 +11,7 @@ export interface PublicAuthConfig {
   enabled: boolean;
   url?: string;
   anonKey?: string;
+  turnstileSiteKey?: string;
   providers?: {
     email: boolean;
     google: boolean;
@@ -46,14 +49,6 @@ export class AuthServiceError extends Error {
   ) {
     super(message);
     this.name = "AuthServiceError";
-  }
-}
-
-/** New accounts need an invitation link (closed beta), and this browser has none. */
-export class InvitationRequired extends Error {
-  constructor() {
-    super("Sign-up needs an invitation.");
-    this.name = "InvitationRequired";
   }
 }
 
@@ -215,15 +210,16 @@ export function signIn(
   config: PublicAuthConfig,
   email: string,
   password: string,
+  captchaToken?: string,
 ): Promise<AuthSession> {
-  return authRequest(config, "/auth/v1/token?grant_type=password", { email, password });
+  return authRequest(config, "/auth/v1/token?grant_type=password", { email, password, ...captchaPayload(config.turnstileSiteKey, captchaToken) });
 }
 
 /**
  * Asks the identity service to email a password reset link that returns to this
  * page. The service answers the same way whether or not the account exists.
  */
-export async function requestPasswordReset(config: PublicAuthConfig, email: string): Promise<void> {
+export async function requestPasswordReset(config: PublicAuthConfig, email: string, captchaToken?: string): Promise<void> {
   assertAuthConfig(config);
   const url = new URL("/auth/v1/recover", config.url);
   url.searchParams.set("redirect_to", recoveryRedirectTarget());
@@ -232,7 +228,7 @@ export async function requestPasswordReset(config: PublicAuthConfig, email: stri
     {
       method: "POST",
       headers: { apikey: config.anonKey, "content-type": "application/json" },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, ...captchaPayload(config.turnstileSiteKey, captchaToken) }),
     },
     20_000,
     "Password reset",
@@ -331,42 +327,9 @@ export async function signUp(
   config: PublicAuthConfig,
   email: string,
   password: string,
+  captchaToken?: string,
 ): Promise<AuthSession> {
-  const response = await fetch("/agent/api/invite/proof", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email }),
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (response.status === 404) {
-    // The identity database decides whether signups without an invitation are allowed.
-    try {
-      return await authRequest(config, "/auth/v1/signup", { email, password });
-    } catch (error) {
-      // A closed beta refuses the new account inside the database, which the account service
-      // reports as a server error. Without an invitation in this browser, that is the reason.
-      if (error instanceof AuthServiceError && error.status >= 500) throw new InvitationRequired();
-      throw error;
-    }
-  }
-  const payload: unknown = await response.json().catch(() => null);
-  if (
-    !response.ok ||
-    !payload ||
-    typeof payload !== "object" ||
-    !("proof" in payload) ||
-    typeof payload.proof !== "string" ||
-    !/^\d{10}\.[a-f0-9]{64}$/.test(payload.proof)
-  ) {
-    throw new AuthServiceError("Could not verify your invitation.", response.status);
-  }
-  return authRequest(config, "/auth/v1/signup", {
-    email,
-    password,
-    data: { mycellios_invite_proof: payload.proof },
-  });
+  return authRequest(config, "/auth/v1/signup", { email, password, ...captchaPayload(config.turnstileSiteKey, captchaToken) });
 }
 
 export function signInWithOAuth(config: PublicAuthConfig, provider: OAuthProvider): void {
@@ -430,7 +393,7 @@ export async function linkOAuthIdentity(
   }
 }
 
-export async function signInWithMetaMask(config: PublicAuthConfig): Promise<AuthSession> {
+export async function signInWithMetaMask(config: PublicAuthConfig, captchaToken?: string): Promise<AuthSession> {
   assertAuthConfig(config);
   const ethereum = (
     window as Window & {
@@ -460,6 +423,7 @@ export async function signInWithMetaMask(config: PublicAuthConfig): Promise<Auth
   });
   if (typeof signature !== "string") throw new Error("MetaMask did not return a valid signature.");
   return authRequest(config, "/auth/v1/token?grant_type=web3", {
+    ...captchaPayload(config.turnstileSiteKey, captchaToken),
     chain: "ethereum",
     message,
     signature,

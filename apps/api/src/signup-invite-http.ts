@@ -5,12 +5,13 @@ import {
   SIGNUP_INVITE_COOKIE_MAX_AGE_SECONDS,
   signupInviteCodeFromCookie,
   signupInviteCodeMatches,
+  type SignupInvite,
 } from "@mycellios/db";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { AppEnv } from "./env.js";
 
-type InviteEnv = Pick<AppEnv, "signupInvite" | "authUrl" | "webOrigin">;
+type InviteEnv = Pick<AppEnv, "authUrl" | "webOrigin"> & { signupInvite?: SignupInvite };
 const proofLifetimeSeconds = 300;
 
 /**

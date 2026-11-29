@@ -1,3 +1,4 @@
+import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
 import { useEffect, useState } from "react";
 import mico from "../../public/mycellios/mico.png";
 import wordmark from "../../public/mycellios/mark.png";
@@ -11,7 +12,6 @@ import {
   completePasswordReset,
   consumeRecoveryRedirect,
   EmailConfirmationRequired,
-  InvitationRequired,
   isDefinitiveAuthFailure,
   loadAuthConfig,
   requestPasswordReset,
@@ -49,6 +49,31 @@ export function OAuthConsent() {
   const [attempt, setAttempt] = useState(0);
   const [resume, setResume] = useState(0);
   const [mode, setMode] = useState<"sign-in" | "sign-up" | "reset-request" | "reset">("sign-in");
+  const captchaSiteKey = config?.turnstileSiteKey;
+  const [captchaElement, setCaptchaElement] = useState<HTMLDivElement | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaFailed, setCaptchaFailed] = useState(false);
+  const [captchaAttempt, setCaptchaAttempt] = useState(0);
+  const captchaReady = !captchaSiteKey || Boolean(captchaToken);
+
+  useEffect(() => {
+    setCaptchaToken("");
+    setCaptchaFailed(false);
+    if (!captchaElement || !captchaSiteKey) return;
+    return mountTurnstile(captchaElement, captchaSiteKey, (token) => {
+      setCaptchaToken(token);
+      setCaptchaFailed(false);
+    }, () => {
+      setCaptchaToken("");
+      setCaptchaFailed(true);
+    });
+  }, [captchaElement, captchaSiteKey, captchaAttempt, mode]);
+
+  function resetCaptcha() {
+    setCaptchaToken("");
+    setCaptchaAttempt((attempt) => attempt + 1);
+  }
+
   const [recovery, setRecovery] = useState<PasswordRecovery | null>(null);
   const [resetSent, setResetSent] = useState(false);
   const [confirmationRequired, setConfirmationRequired] = useState(false);
@@ -270,13 +295,13 @@ export function OAuthConsent() {
               <form
                 onSubmit={async (event) => {
                   event.preventDefault();
-                  if (busy) return;
+                  if (busy || (mode === "reset-request" && !captchaReady)) return;
                   setBusy(true);
                   setError("");
                   const data = new FormData(event.currentTarget);
                   try {
                     if (mode === "reset-request") {
-                      await requestPasswordReset(config, String(data.get("email")));
+                      await requestPasswordReset(config, String(data.get("email")), captchaToken);
                       setResetSent(true);
                     } else if (recovery) {
                       const next = await completePasswordReset(config, recovery, String(data.get("password")));
@@ -307,6 +332,7 @@ export function OAuthConsent() {
                               ),
                     );
                   } finally {
+                    if (mode === "reset-request" && captchaSiteKey) resetCaptcha();
                     setBusy(false);
                   }
                 }}
@@ -336,7 +362,17 @@ export function OAuthConsent() {
                     />
                   </label>
                 )}
-                <button type="submit" disabled={busy}>
+                {mode === "reset-request" && captchaSiteKey && (
+                  <>
+                    <div ref={setCaptchaElement} />
+                    {captchaFailed && (
+                      <button type="button" onClick={resetCaptcha}>
+                        {text("Retry human verification", "Reintentar verificación humana")}
+                      </button>
+                    )}
+                  </>
+                )}
+                <button type="submit" disabled={busy || (mode === "reset-request" && !captchaReady)}>
                   {busy
                     ? text("Please wait…", "Un momento…")
                     : mode === "reset-request"
@@ -375,7 +411,7 @@ export function OAuthConsent() {
             <form
               onSubmit={async (event) => {
                 event.preventDefault();
-                if (busy) return;
+                if (busy || !captchaReady) return;
                 setBusy(true);
                 setError("");
                 setConfirmationRequired(false);
@@ -386,6 +422,7 @@ export function OAuthConsent() {
                       config,
                       String(data.get("email")),
                       String(data.get("password")),
+                      captchaToken,
                     ),
                   );
                 } catch (error) {
@@ -401,13 +438,6 @@ export function OAuthConsent() {
                       text(
                         "This email already has a Mycellios account. Choose Sign in below to continue.",
                         "Este correo ya tiene una cuenta de Mycellios. Pulsa Iniciar sesión debajo para continuar.",
-                      ),
-                    );
-                  } else if (mode === "sign-up" && error instanceof InvitationRequired) {
-                    setError(
-                      text(
-                        "During the beta, new accounts need an invitation. Open the invitation link you received in this browser, then create your account.",
-                        "Durante la beta, las cuentas nuevas necesitan invitación. Abre en este navegador el enlace de invitación que te han enviado y vuelve a crear la cuenta.",
                       ),
                     );
                   } else if (
@@ -434,6 +464,7 @@ export function OAuthConsent() {
                           ),
                     );
                 } finally {
+                  if (captchaSiteKey) resetCaptcha();
                   setBusy(false);
                 }
               }}
@@ -461,7 +492,17 @@ export function OAuthConsent() {
                   disabled={busy}
                 />
               </label>
-              <button type="submit" disabled={busy}>
+              {captchaSiteKey && (
+              <>
+                <div ref={setCaptchaElement} />
+                {captchaFailed && (
+                  <button type="button" onClick={resetCaptcha}>
+                    {text("Retry human verification", "Reintentar verificación humana")}
+                  </button>
+                )}
+              </>
+            )}
+              <button type="submit" disabled={busy || !captchaReady}>
                 {busy
                   ? text("Please wait…", "Un momento…")
                   : mode === "sign-up"
@@ -512,7 +553,7 @@ export function OAuthConsent() {
               </a>
             </p>
             {(["google", "twitter"] as const)
-              .filter((p) => config.providers?.[p])
+              .filter((p) => (!captchaSiteKey || mode === "sign-in") && config.providers?.[p])
               .map((p) => (
                 <button
                   type="button"
