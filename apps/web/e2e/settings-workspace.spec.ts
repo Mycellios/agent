@@ -338,3 +338,87 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await new Promise<void>((resolve) => fixture.close(() => resolve()));
   }
 });
+
+test("Appearance previews and persists device colors and fonts", async ({ page }, info) => {
+  await signup(page, `appearance-${Date.now()}@example.test`, "local-fixture-password12", "Appearance");
+  const continueLanguage = page.getByTestId("language-entry").getByRole("button", { name: "Continue", exact: true });
+  await expect(continueLanguage).toBeVisible({ timeout: 90_000 });
+  await continueLanguage.click();
+  const models = createServer((_request, response) => {
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ data: [{ id: "settings-fixture", object: "model" }] }));
+  });
+  models.listen(0, "127.0.0.1");
+  await once(models, "listening");
+  try {
+    const address = models.address();
+    if (!address || typeof address === "string") throw new Error("Missing local model fixture");
+    await rpc(page, "models/connect", {
+      provider: "openai-compatible",
+      scope: "account",
+      modelId: "settings-fixture",
+      apiKey: "fixture-only",
+      baseUrl: `http://127.0.0.1:${address.port}/v1`,
+      enabledModelIds: ["settings-fixture"],
+      makeDefault: true,
+      maxTokens: 2048,
+      contextWindow: 32768,
+    });
+    await page.goto("/onboarding");
+    await completeOnboarding(page);
+  } finally {
+    models.close();
+  }
+  await page.goto(`/app/${activeBotId(page)}?settings=general`);
+  const settings = await openUserSettings(page);
+  const preview = settings.locator(".rk-appearance-preview");
+  await expect(preview).toBeVisible();
+
+  const choose = async (label: string, option: string) => {
+    const trigger = settings.getByRole("combobox", { name: label, exact: true });
+    const item = page.getByRole("option", { name: option, exact: true });
+    // Vite can reload after discovering an optional settings dependency.
+    await expect(async () => {
+      if ((await trigger.innerText({ timeout: 5_000 })).trim() === option) return;
+      if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+      await item.click({ timeout: 5_000 });
+    }).toPass({ timeout: 60_000 });
+  };
+  await choose("Theme", "Light");
+  const originalBackground = await preview.evaluate(node => getComputedStyle(node).backgroundColor);
+  await choose("Chat background", "Blue");
+  await expect(preview).not.toHaveCSS("background-color", originalBackground);
+  await choose("Chat color", "Rose");
+  await expect(preview.locator(".rk-appearance-preview-bubble")).toHaveCSS("background-color", "rgb(211, 147, 155)");
+  await choose("Interface font", "Georgia");
+  await expect(preview).toHaveCSS("font-family", /Georgia/);
+  await choose("Code font", "Courier New");
+  await expect(preview.locator("code")).toHaveCSS("font-family", /Courier New/);
+  await settings.getByRole("group", { name: "Logo color" }).getByRole("button", { name: "Green" }).click();
+  await expect(preview.locator(".rk-personal-logo")).toHaveCSS("background-image", /^url\(/);
+
+  await choose("Theme", "Dark");
+  await choose("Chat background", "Purple");
+  await choose("Theme", "Light");
+  await expect(settings.getByRole("combobox", { name: "Chat background" })).toHaveText("Blue");
+  await page.reload();
+  const reopened = await openUserSettings(page);
+  await expect(reopened.getByRole("combobox", { name: "Code font" })).toHaveText("Courier New");
+  await expect(reopened.getByRole("combobox", { name: "Chat color" })).toHaveText("Rose");
+
+  await choose("Code font", "System default");
+  await choose("Language", "Español");
+  const codeFont = reopened.getByRole("combobox", { name: "Fuente del código" });
+  await expect(codeFont).toHaveText("Predeterminado del sistema");
+  const selectedFont = codeFont.locator('[data-slot="select-value"]');
+  expect(await selectedFont.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await preview.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("appearance-desktop.png") });
+
+  await page.setViewportSize({ width: 390, height: 750 });
+  await expect(preview).toBeVisible();
+  expect(await selectedFont.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await preview.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("appearance-mobile.png") });
+  expect(await reopened.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+});

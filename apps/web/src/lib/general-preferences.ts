@@ -88,8 +88,10 @@ export function colorForeground(hex: string) {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.179 ? "#111111" : "#ffffff";
 }
 export function applyGeneralPreferences(value = getGeneralPreferences(), root = document.documentElement) {
-  root.style.setProperty("--mycellios-font-family", `"${value.interfaceFont}", system-ui, sans-serif`);
-  root.style.setProperty("--font-mono", `"${value.codeFont}", monospace`);
+  if (value.interfaceFont === "Geist") root.style.removeProperty("--mycellios-font-family");
+  else if (value.interfaceFont === "system-ui") root.style.setProperty("--mycellios-font-family", "system-ui, sans-serif");
+  else root.style.setProperty("--mycellios-font-family", `"${value.interfaceFont}", system-ui, sans-serif`);
+  root.style.setProperty("--font-mono", value.codeFont === "monospace" ? "monospace" : `"${value.codeFont}", monospace`);
   root.dataset.compactMessageActions = String(value.compactMessageActions);
   for (const [key, css] of [["chatColor", "--custom-chat-user"], ["logoColor", "--custom-logo-color"],
     ["chatBackgroundLight", "--custom-chat-background-light"], ["chatBackgroundDark", "--custom-chat-background-dark"]] as const) {

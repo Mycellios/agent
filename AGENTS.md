@@ -2292,6 +2292,8 @@
 - General settings retain upstream SettingsGroup/SettingsRow geometry: grouped
   rows with compact controls beside labels, wrapping on narrow screens. Keep
   password editing closed until requested rather than stretching the default form.
+  The Appearance preview shares chat colors, logo and fonts with the app.
+  Light and dark chat backgrounds remain independent.
 - Keep the initial HTML and React startup fallback visible before language and
   session loading finish, using the shared semantic tokens. Measure reload latency
   against the compiled web preview; remote development-module loading is not a

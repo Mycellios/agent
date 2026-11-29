@@ -28,6 +28,14 @@ it("keeps snapshots stable, notifies local and cross-tab changes", () => {
   window.dispatchEvent(new StorageEvent("storage", { key: "mycellios.general.v1" }));
   expect(listener).toHaveBeenCalledTimes(2); off();
 });
+it("restores the bundled interface font and uses unquoted generic font families", () => {
+  const { style } = document.documentElement;
+  setGeneralPreferences({ interfaceFont: "system-ui", codeFont: "monospace" });
+  expect(style.getPropertyValue("--mycellios-font-family")).toBe("system-ui, sans-serif");
+  expect(style.getPropertyValue("--font-mono")).toBe("monospace");
+  setGeneralPreferences({ interfaceFont: "Geist" });
+  expect(style.getPropertyValue("--mycellios-font-family")).toBe("");
+});
 it("leaves persisted choices unchanged on a storage failure", () => {
   applyGeneralPreferences(); const before = getGeneralPreferences();
   const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("denied"); });
