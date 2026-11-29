@@ -2500,7 +2500,8 @@
   Keep calls and note recording on their configured transcription paths and
   fence capture by composer scope. Inline dictation appends to the editable
   draft. A voice note attaches playable audio through the existing upload
-  path. Both require Send.
+  path. Both require Send. Inline composer capture continues when the window is
+  hidden, subject to the recorder's existing duration and device limits.
   Verify dictation, composer, voice.spec.ts and call-session tests as applicable.
   Composer dictation is independent of the deployment's phone-call capability;
   disabling calls must not hide or disable the microphone in text chats.

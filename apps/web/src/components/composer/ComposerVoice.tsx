@@ -3,7 +3,6 @@ import { isAttachmentAudioMimeType } from "@mycellios/contracts";
 import { Button, Spinner } from "@mycellios/ui-web";
 import { Check, Mic, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isAndroidHost } from "../../lib/android-host";
 import { dictation } from "../../lib/dictation";
 
 type Capture = {
@@ -199,10 +198,6 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
   useEffect(() => {
     if (state?.phase !== "recording") return;
     if (blocked) { finish(); return; }
-    const visibility = () => {
-      if (!isAndroidHost() && document.visibilityState === "hidden") finish();
-    };
-    document.addEventListener("visibilitychange", visibility);
     let lock: WakeLockSentinel | undefined;
     let disposed = false;
     void navigator.wakeLock?.request("screen").then(value => {
@@ -211,7 +206,6 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
     return () => {
       disposed = true;
       void lock?.release();
-      document.removeEventListener("visibilitychange", visibility);
     };
   }, [state?.phase, blocked]);
 
