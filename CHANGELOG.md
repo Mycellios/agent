@@ -6,6 +6,212 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-11-29
+
+### Security
+
+- On Windows, where the command sandbox cannot block the network, a command that must run
+  without network access no longer runs at all, instead of running with network access.
+
+### Added
+
+- Share text, links, photos and files from your phone to a Mico. In the installed web app
+  and the Android app, choose Mycellios in the share sheet, pick a Mico, and the content
+  opens as a draft with its files attached. Nothing is sent until you choose Send.
+- Micos can learn skills by themselves. When you correct a Mico, or a method clearly works,
+  the background memory review can suggest one reusable skill in the Mico's main chat, with
+  Save, Edit and Dismiss. Choose Automatic, Ask first (the default) or Off under Settings,
+  Micos, Local memory. Automatic saves new skills by itself, leaves a short note that opens
+  the skill, and still asks before changing a skill you already have. It uses the same
+  review request and daily Credit limit, so it never adds a model call, and it never runs in
+  groups, messaging channels, shared conversations, routines or Micos with isolated memory.
+- Show the model, the price in Credits and the prompt before a Mico creates an image or video with
+  your Credits. You can choose another model or duration, and the price is checked again before you
+  approve. If you do not have enough Credits, the Mico waits on the card and you can add Credits from
+  it. Nothing is charged until you approve, and never above the price you approved.
+- Export a whole Space from its settings: the owner downloads one file with the Space's Micos,
+  skills, routines, workflows, memory notes and conversation text, plus attachments up to a size
+  limit. Keys, sign-ins, connections and secrets are never included, and the file says what a
+  size or time limit left out.
+- Bring a Mico from a Space export into another server: choose the export file under Import an
+  agent → Another assistant, then pick the Mico.
+- Connect your own Discord bot to a Mico in Settings → Messaging. Enter the bot token and
+  application ID once; the token is saved encrypted and never shown again. After you link
+  your direct messages, send `/ask` to the bot and your Mico answers there, with the same
+  rules and limits as your other chat apps.
+- Hifa Store apps can use `mycellios.use("storage")`, `mycellios.use("files")` and
+  `mycellios.use("downloads")` through a small script the app host serves at
+  `_mycellios/runtime.js`. Each call returns the capability, or `null` when the app
+  cannot use it. Existing apps keep working unchanged.
+- The first time an app uses saved data or files, Mycellios asks you whether to allow
+  it. This device remembers an "Allow"; "Not now" lasts until the app reloads.
+- Open a published app on its own, without the Store around it, at `/app/run/<app id>`.
+- In Mycellios Desktop, open a published Hifa Store app in its own window with "Open as app".
+  The window shows only the app, keeps its size and position, and opens again in the same
+  window instead of a second one.
+- Install an app on this computer from the Store. Installed apps are listed in the Store with
+  Open and Remove. On Windows they also get a Start menu shortcut, and on Linux an entry in
+  your apps menu, which open the app after you sign in. macOS lists installed apps in the
+  Store only.
+- Micos that build a Hifa Store app now follow a built-in "Build hosted web" skill: working
+  screens, forms and empty or error states, the Agent look without decorative effects, saved
+  data through `mycellios.use("storage")` that still works when saving is off, and the
+  hosting limits. It includes a small starter app, and you can open it with
+  `/Build hosted web`.
+- Share an app privately. In the app editor, Share lets you choose who can open it: only
+  you, everyone in its Space, chosen people in the Space (each one can view, use, or edit
+  and publish) or anyone with the link. People you remove lose access at their next
+  action. People who can edit change the app's files and publish it; its address and
+  permissions stay with you.
+- Apps can ask who is using them with the new `user` permission: whether the viewer is the
+  owner, their role, an id that stays the same in that app, and the names of the people
+  who have access. Public visitors stay anonymous.
+- The credits card has a new look, a clearer "Connecting…" state and an animation when you
+  start earning. A slim Low/Medium/High power bar sets how much of your PC is shared, and a small
+  line shows whether the work runs on your graphics card or on the processor.
+- Your own Discord bot now answers plain direct messages and @-mentions in server channels
+  you approve, not only `/ask`. Use `/link`, `/new` and `/stop` in its direct messages.
+- Connect your own Discord bot from the mobile app's Messaging settings too.
+- The channel approval prompt names the Discord channel instead of "a group chat".
+- A Mico that runs on your PC can install Gemini CLI or Kimi Code from the model menu when the
+  ACP Registry lists a download your PC can check: Mycellios verifies its published hash before
+  it unpacks or runs anything, also for the `.zip` downloads most Windows builds use. Entries
+  without one, such as Cursor, say that you install them yourself.
+- A CLI installed this way gets the same update notice as Codex and Claude Code when the ACP
+  Registry lists a newer version; new turns wait while it is checked, and running ones finish
+  on the version they started with.
+- Sign in to Gemini CLI, Cursor or Kimi Code from the model menu in Mycellios Desktop: the CLI
+  opens its own sign-in on your PC, in your browser or in a terminal window.
+- When Gemini CLI, Cursor or Kimi Code lists its models, the model menu shows them and the
+  Mico uses the one you choose; a CLI that lists none keeps its own model.
+- On iPhone builds with Live Activities, the Lock Screen and Dynamic Island keep following a
+  Mico's turn while the app is closed, and end with it. On iOS 17.2 or later, a turn that starts
+  elsewhere (a routine or the web) can start one too. The real status line and the Mico's name
+  appear only when notification previews are on; otherwise the text stays generic.
+- When a Mico asks an ordinary question with fixed answers and previews are on, you can answer it
+  from the Lock Screen, the Dynamic Island or your Apple Watch without opening the app. Approvals,
+  secrets and typed answers still open the chat.
+- The credits card has an "Automatic updates" switch for computers whose contributor runtime
+  can update itself. When you turn it on, your computers install signed, verified updates
+  while they are idle, instead of needing the one-time "Update this computer" step.
+- On a Mac with Apple Silicon, a computer that kept its contributor identity but lost the
+  program or its background service is repaired in place with the same identity, as on
+  Windows.
+- Self-hosted workers can summarize long conversations once they have been idle for a few
+  minutes, so the next message starts faster: set `MYCELLIOS_PROACTIVE_COMPACTION=1` (off by
+  default).
+- Move your Micos to another Mycellios server from Settings → Transfer. The file is encrypted
+  with a passphrase you choose, holds conversations, memory notes, skills and a list of files,
+  and includes a credential only when you tick it. Importing the same file twice does not
+  duplicate anything.
+- A light self-hosted server for one person: one process with its own database runs the API, the
+  jobs and the web app (`docker-compose.light.yml` or `npm run dev:light`).
+- Private Micos appear in the sidebar below your other Micos, marked with a lock. Clicking one
+  opens its private chat.
+- You can attach files in a private chat. Desktop copies them into the Mico's folder on this
+  PC, where its tools can read them. Nothing is uploaded.
+- Private Micos can use local MCP servers that run as commands on this PC. Desktop asks you
+  to confirm each command, and you turn each server on per Mico. Keys in its settings stay
+  in the encrypted store on this PC.
+- A Private Mico can answer with a Mycellios Credits model once you allow it in Desktop's own
+  dialog. Only its model calls go through the cloud and are paid with your Credits. Its
+  conversation, notes and tools stay on this PC, and nothing is stored in the cloud beyond
+  usage. With an older server, the chat says Credits are not available yet.
+- In a preview build with the command sandbox, Settings → Computer has switches to restrict the
+  commands that Micos run on your PC and, on macOS and Linux, to block their network access.
+- In the same preview, a Mico you talk to on your PC can ask to use a password from 1Password or
+  Bitwarden in its commands once you turn this on. Each use asks you in Mycellios Desktop, and
+  the Mico never sees the password.
+- When Bitwarden is locked, Mycellios Desktop asks for your master password in its own window
+  and keeps Bitwarden unlocked for 30 minutes at most. When 1Password is locked or not connected
+  to its command-line tool, Settings explains how to fix it and opens 1Password for you.
+- Apps can keep data that everyone who can open them shares, with the new shared data
+  permission. Changes made by one person show up for the others within a few seconds.
+  Each person also gets a private area that only they can see. The app's author decides
+  which roles can read and change each kind of data, and can let only the person who wrote
+  something change it. Public visitors can only read what the app makes public.
+- The app editor shows how much shared data an app keeps, by collection, without showing
+  its contents.
+- The Mico assigned to an app can read and change its shared data when you ask, under the
+  same rules, without editing the app's code.
+- Apps can use your connected services with the new `connectors` permission. The app owner
+  lists exactly which tools the app may call; when you use the app, it runs them with your
+  own connection, never the owner's, and asks you first for each service, showing which
+  tools may change your data.
+- Apps can ask the Mycellios model with the new `model` permission. Each question is paid
+  from your own Credits, up to 1 Credit per app each day, and the app asks you before the
+  first one. Visitors of public apps never get either permission.
+
+### Changed
+
+- Publishing a new app no longer makes it public. New apps stay private until you choose
+  "Anyone with the link" in Share. Apps that were already published stay public, and apps
+  that were not stay private.
+- Setting up "Earn credits" in Desktop now shows each step (downloading, verifying,
+  installing, linking the computer, testing the GPU) instead of a single spinner, with a
+  percentage only while a download is running.
+- Setup and repair ask for administrator rights only once. A computer with an older
+  contributor runtime gets the automatic-update version in that same step, without a
+  separate "Update this computer" prompt afterwards.
+- The power bar shows the level you picked while the change reaches your computer, and
+  says so if the computer did not apply it, instead of jumping back to the old level.
+- New contributor computers start at the Medium power level.
+- Micos start answering sooner in a conversation you keep using: the server keeps its recent
+  history ready and reads only new or changed messages, finds the model's key while it recalls
+  memory, and no longer waits more than a moment for automatic memory recall (the Mico can still
+  search its memory).
+- A Mico that runs on your PC gets the PC ready as soon as its turn starts, before the request
+  itself arrives.
+- When several agent engine turns run on a PC that is low on free memory, the next one waits
+  with "Waiting for this PC: it is low on free memory" instead of slowing the PC down, and starts
+  as soon as another turn finishes or memory frees up. Set `MYCELLIOS_NATIVE_MIN_FREE_MB` to
+  change the floor (1 GB on Windows and Linux; off on macOS) or `0` to turn it off.
+- Self-hosted workers can raise the free memory a new turn needs before it starts with
+  `MYCELLIOS_RUN_ADMISSION_MIN_FREE_MB`, and give each account a fair share of busy workers with
+  `MYCELLIOS_ACCOUNT_RUN_SHARE` (default 8 live turns, `0` turns it off).
+- Contribution setup on Windows now gives up after 45 minutes instead of 90. Runtime upgrades
+  built from this release rewrite only the files that changed instead of reinstalling all of them.
+- When the command sandbox is on, a Private Mico's commands run inside it and can write only
+  in that Mico's folder.
+- Revoking this PC's computer access no longer hides your Private Micos. They stay on this PC
+  for the same account; signing out still deletes them.
+- Micos start answering a little sooner: their saved notes are kept ready between messages and
+  read again only when a note changes, and the last steps before a reply no longer wait for one
+  another.
+
+### Fixed
+
+- In guest mode, longer answers stay in the conversation after a reload instead of clearing it.
+- Earning credits from Desktop on Windows works again: the bundled runtime now includes the
+  Windows service host it needs, so setup no longer stops before the service starts.
+- A Windows PC that kept its contributor identity but lost the program or its service is
+  repaired in place with the same identity, instead of being stuck on "Verify this computer".
+- Desktop no longer asks "Use this computer?" before granting local access; signing in on the
+  PC grants it, and risky actions still ask in the chat.
+- Connecting your own Discord bot accepted no real application ID; it now does.
+- A used-up free allowance, missing Credits or a request already running on the account now says
+  what happened and what to do next, instead of "Something went wrong" or a raw provider answer.
+- Adding an MCP server for some Micos no longer removes another server that was given to one of them
+  meanwhile, in another tab or by an approval. If a Mico can't get access, the new server is still
+  saved once and the form says so, instead of offering to add it a second time.
+
+### Self-host upgrade notes
+
+- Apply the `20261128120000_hosted_web_sharing` migration before the new release. It adds
+  the sharing columns and table and keeps every existing app's visibility. Rolling back to
+  the previous release keeps shared apps unpublished there; only public apps stay public.
+- Apply the `20261129100000_hosted_web_docs` migration before the new release. It only adds
+  a table, so the previous release keeps working on the migrated database.
+- Both permissions are off until the server sets `MYCELLIOS_HOSTED_WEB_CONNECTORS_ENABLED=true`
+  or `MYCELLIOS_HOSTED_WEB_MODEL_ENABLED=true` on the API. The model also needs Credits
+  enabled. Apply the additive `20261129100000_hosted_web_model_allowance` migration before
+  the new release; the previous release ignores the new column.
+
+### Messaging upgrade notes
+
+- Discord bot connections are off until the server sets `DISCORD_INSTALLS_ENABLED=true` on
+  both the API and the worker, with an HTTPS `API_URL`. No database migration is needed.
+
 ## [0.44.0] - 2026-11-28
 
 ### Added
