@@ -34,7 +34,7 @@ it("sends the Turnstile token in the identity service security field", async () 
   await expect(signUp(protectedConfig, email, password)).rejects.toThrow("Human verification is required");
   expect(fetchMock).not.toHaveBeenCalled();
 
-  fetchMock.mockResolvedValueOnce(Response.json({ user: { id: "public-account", email } }));
+  fetchMock.mockResolvedValueOnce(Response.json({ id: "public-account", email }));
   await expect(signUp(protectedConfig, email, password, "fixture-token")).rejects.toBeInstanceOf(EmailConfirmationRequired);
   expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
     email,
