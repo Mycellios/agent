@@ -28,6 +28,7 @@ const DENIED: Record<HostedWebCapability, string> = {
   connectors: "Esta app no tiene permiso para usar tus conexiones.",
   model: "Esta app no tiene permiso para usar el modelo.",
   self: "Esta app no puede guardar una nueva versión de sí misma.",
+  room: "Esta app no tiene sala.",
 };
 
 /**

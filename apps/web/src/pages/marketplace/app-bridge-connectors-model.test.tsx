@@ -15,9 +15,10 @@ let root: ReturnType<typeof createRoot>;
 const connectors = { status: vi.fn(), describe: vi.fn(), call: vi.fn() };
 const model = { status: vi.fn(), ask: vi.fn() };
 const self = { save: vi.fn() };
+const room = { poll: vi.fn(), post: vi.fn() };
 function Frame({ target, consent }: { target: StorageTarget; consent?: CapabilityConsent }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  useAppStorageBridge(ref, target, { connectors, model, self } as never, consent);
+  useAppStorageBridge(ref, target, { connectors, model, self, room } as never, consent);
   return <iframe ref={ref} title="app" />;
 }
 beforeEach(() => {
@@ -25,7 +26,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  for (const fn of [...Object.values(connectors), ...Object.values(model), ...Object.values(self)]) fn.mockReset();
+  for (const fn of [...Object.values(connectors), ...Object.values(model), ...Object.values(self), ...Object.values(room)]) fn.mockReset();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -188,4 +189,19 @@ it("saves the page through self with the revision the host rendered", async () =
   // A page cannot forge the base revision: the host supplies it.
   await send(frame, { type: APP_STORAGE_MESSAGE, id: "s2", op: "self.save", files, baseRevision: 1 });
   expect(self.save).toHaveBeenCalledTimes(1);
+});
+
+it("polls and posts in the room with a host-chosen session", async () => {
+  const { frame, replies } = await mount(site({ room: true }));
+  room.poll.mockResolvedValue({ messages: [], present: 2 });
+  await send(frame, { type: APP_STORAGE_MESSAGE, id: "r1", op: "room.poll" });
+  const [polled] = room.poll.mock.calls[0] as [{ id: string; session: string }];
+  expect(polled.id).toBe("site-a");
+  expect(polled.session).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+  expect(replies.at(-1)).toMatchObject({ id: "r1", ok: true, result: { present: 2 } });
+  room.post.mockResolvedValue({ id: "m1", at: new Date().toISOString(), role: "interact", text: "hi" });
+  await send(frame, { type: APP_STORAGE_MESSAGE, id: "r2", op: "room.post", text: "hi" });
+  const [posted] = room.post.mock.calls[0] as [{ id: string; session: string; text: string }];
+  expect(posted).toMatchObject({ id: "site-a", text: "hi" });
+  expect(posted.session).toBe(polled.session);
 });

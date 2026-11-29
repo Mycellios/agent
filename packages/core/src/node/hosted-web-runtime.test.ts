@@ -60,7 +60,7 @@ it("resolves a declared capability to a frozen namespace that calls the existing
 it("resolves null for unknown names, refusals, other windows and a silent host", async () => {
   vi.useFakeTimers();
   const { runtime, sent, reply } = page();
-  expect(await runtime.use("room")).toBeNull();
+  expect(await runtime.use("assets")).toBeNull();
   expect(await runtime.use({ name: "storage" })).toBeNull();
   expect(sent).toEqual([]);
 
@@ -297,4 +297,36 @@ it("saves the page through self with text or base64 files", async () => {
   reply({ type: "mycellios.storage", id: sent[1]!.id, ok: true, result: { revision: 3 } });
   expect(await saving).toEqual({ revision: 3 });
   await expect(self.save([])).rejects.toThrow("self.save");
+});
+
+it("polls and posts in a room", async () => {
+  const { runtime, sent, reply, settle } = page();
+  const using = runtime.use("room");
+  await settle();
+  reply({ type: HOSTED_WEB_USE_MESSAGE, id: sent[0]!.id, ok: true, available: true });
+  const room = (await using) as {
+    poll: () => Promise<unknown>;
+    post: (text: string) => Promise<unknown>;
+  };
+  const polling = room.poll();
+  await settle();
+  expect(sent[1]).toMatchObject({ op: "room.poll" });
+  const at = "2026-11-29T12:00:00.000Z";
+  reply({
+    type: "mycellios.storage",
+    id: sent[1]!.id,
+    ok: true,
+    result: { present: 3, messages: [{ id: "m1", at, role: "view", text: "hi" }] },
+  });
+  expect(await polling).toMatchObject({ present: 3 });
+  const posting = room.post("hello");
+  await settle();
+  expect(sent[2]).toMatchObject({ op: "room.post", text: "hello" });
+  reply({
+    type: "mycellios.storage",
+    id: sent[2]!.id,
+    ok: true,
+    result: { id: "m2", at, role: "interact", text: "hello" },
+  });
+  expect(await posting).toMatchObject({ text: "hello" });
 });

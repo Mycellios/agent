@@ -10,6 +10,7 @@ import {
   HOSTED_WEB_DB_LIMITS,
   HOSTED_WEB_RUNTIME_DIR,
   HOSTED_WEB_RUNTIME_PATH,
+  HOSTED_WEB_ROOM_LIMITS,
   HOSTED_WEB_SELF_LIMITS,
   HOSTED_WEB_STORAGE_MESSAGE,
   HOSTED_WEB_USE_MESSAGE,
@@ -269,6 +270,49 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
           return text;
         },
       }),
+    // Presence and short text among the people viewing the app; posting needs interact.
+    room: () => {
+      let after;
+      let present = 0;
+      const take = (result) => {
+        present = typeof result.present === "number" ? result.present : 0;
+        if (result.messages && result.messages.length) after = result.messages[result.messages.length - 1].at;
+        return result;
+      };
+      return Object.freeze({
+        poll: async () => take((await call({ op: "room.poll", ...(after ? { after } : {}) })).result),
+        post: async (text) => (await call({ op: "room.post", text: String(text == null ? "" : text) })).result,
+        present: () => present,
+        subscribe: (handler, onError) => {
+          let timer;
+          let busy = false;
+          let stopped = false;
+          const schedule = () => {
+            if (!stopped) timer = g.setTimeout(poll, ${HOSTED_WEB_ROOM_LIMITS.pollMs});
+          };
+          const poll = async () => {
+            if (stopped || busy) return;
+            if (g.document && g.document.visibilityState === "hidden") return schedule();
+            busy = true;
+            try {
+              const result = take((await call({ op: "room.poll", ...(after ? { after } : {}) })).result);
+              if (!stopped && result.messages.length && typeof handler === "function")
+                handler(result.messages, result.present);
+            } catch (error) {
+              if (!stopped && typeof onError === "function") onError(error);
+            } finally {
+              busy = false;
+            }
+            schedule();
+          };
+          poll();
+          return () => {
+            stopped = true;
+            g.clearTimeout(timer);
+          };
+        },
+      });
+    },
     // The page as the record: interactors replace its files as a new live revision.
     self: () =>
       Object.freeze({

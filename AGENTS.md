@@ -118,7 +118,11 @@
   live revision: the bridge supplies the rendered revision, a newer one is a `conflict`,
   and the live revision's capabilities, dbRules and connector allowlist are kept so a page
   never widens its grants. Read-only viewers get `null` and render a read-only page.
-  Verify hosted-web-self, bridge, runtime and contracts tests.
+  Phase 7 `room` keeps ephemeral presence and short text per app, off unless
+  MYCELLIOS_HOSTED_WEB_ROOM_ENABLED=true: an opaque host-chosen session, only
+  `interact` posts, public visitors read without posting, presence expires after 15 s
+  and messages after an hour. Verify hosted-web-self, hosted-web-room, bridge,
+  runtime and contracts tests.
 
 - Team app builds follow the reference app's bot-crew preview (behavior reference only, no
   copied code) through specs/mico-team-build/spec.md. Presence is transient: the

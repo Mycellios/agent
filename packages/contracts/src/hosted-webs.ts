@@ -27,7 +27,7 @@ export const HostedWebSlug = z
 // New names go last: the canonical order keeps every existing bundle's digest.
 // `db` gives documents and collections shared per app and Space, guarded by the bundle's `dbRules`.
 // `self` lets a viewer with `interact` or more save a regenerated page as a new live revision;
-// viewers without it get `null` and render a read-only page.
+// viewers without it get `null` and render a read-only page. `room` adds short-lived presence`n// and text among the people viewing one app (off by default).
 export const HOSTED_WEB_CAPABILITIES = [
   "downloads",
   "storage",
@@ -37,6 +37,7 @@ export const HOSTED_WEB_CAPABILITIES = [
   "connectors",
   "model",
   "self",
+  "room",
 ] as const;
 export const HostedWebCapability = z.enum(HOSTED_WEB_CAPABILITIES);
 export type HostedWebCapability = z.infer<typeof HostedWebCapability>;
@@ -458,6 +459,48 @@ export const HostedWebSelfSave = z
 export type HostedWebSelfSave = z.infer<typeof HostedWebSelfSave>;
 export const HostedWebSelfSaved = z.object({ revision: z.number().int().positive() });
 export type HostedWebSelfSaved = z.infer<typeof HostedWebSelfSaved>;
+/** `room`: ephemeral presence and text among the people viewing one app (off by default). */
+export const HOSTED_WEB_ROOM_LIMITS = {
+  messageChars: 500,
+  messagesPerMinute: 12,
+  pollMs: 3000,
+  history: 50,
+  ttlSeconds: 3600,
+  presentSeconds: 15,
+  sessions: 200,
+} as const;
+const roomSession = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/);
+export const HostedWebRoomSession = z.object({ id: z.string().uuid(), session: roomSession }).strict();
+export type HostedWebRoomSession = z.infer<typeof HostedWebRoomSession>;
+export const HostedWebRoomPost = z
+  .object({
+    id: z.string().uuid(),
+    session: roomSession,
+    text: z.string().trim().min(1).max(HOSTED_WEB_ROOM_LIMITS.messageChars),
+  })
+  .strict();
+export type HostedWebRoomPost = z.infer<typeof HostedWebRoomPost>;
+export const HostedWebRoomPoll = z
+  .object({
+    id: z.string().uuid(),
+    session: roomSession,
+    /** Only messages newer than this ISO instant; absent returns the recent history. */
+    after: z.string().datetime().optional(),
+  })
+  .strict();
+export type HostedWebRoomPoll = z.infer<typeof HostedWebRoomPoll>;
+export const HostedWebRoomMessage = z.object({
+  id: z.string(),
+  at: z.string(),
+  role: z.enum(["view", "interact", "edit", "owner"]),
+  text: z.string(),
+});
+export type HostedWebRoomMessage = z.infer<typeof HostedWebRoomMessage>;
+export const HostedWebRoomState = z.object({
+  messages: z.array(HostedWebRoomMessage),
+  present: z.number().int().nonnegative(),
+});
+export type HostedWebRoomState = z.infer<typeof HostedWebRoomState>;
 /** One private draft snapshot; restoring creates a new draft version. */
 export const HostedWebSnapshot = z.object({
   id: z.string().uuid(),

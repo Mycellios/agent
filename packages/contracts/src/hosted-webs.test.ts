@@ -7,6 +7,7 @@ import {
   HostedWebProfilesInput,
   HostedWebSharingSet,
   HostedWebSelfSave,
+  HostedWebRoomPoll,
   hostedWebMaxRole,
   hostedWebRoleAtLeast,
 } from "./hosted-webs.js";
@@ -20,11 +21,11 @@ describe("hosted web contracts", () => {
     expect(HOSTED_WEB_CAPABILITIES.slice(0, 5)).toEqual(["downloads", "storage", "files", "user", "db"]);
     expect(HOSTED_WEB_CAPABILITIES.indexOf("connectors")).toBeGreaterThan(4);
     expect(HOSTED_WEB_CAPABILITIES.indexOf("model")).toBeGreaterThan(4);
-    expect(HOSTED_WEB_CAPABILITIES.at(-1)).toBe("self");
+    expect(HOSTED_WEB_CAPABILITIES.slice(-2)).toEqual(["self", "room"]);
     expect(HostedWebBundle.safeParse({ capabilities: ["self"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["user"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["db"], files }).success).toBe(true);
-    expect(HostedWebBundle.safeParse({ capabilities: ["room"], files }).success).toBe(false);
+    expect(HostedWebBundle.safeParse({ capabilities: ["media"], files }).success).toBe(false);
     expect(HostedWebBundle.safeParse({ capabilities: ["allow-same-origin"], files }).success).toBe(false);
   });
   it("bounds a self save: one of content or base64, a positive base revision", () => {
@@ -46,6 +47,11 @@ describe("hosted web contracts", () => {
         .success,
     ).toBe(false);
     expect(HostedWebSelfSave.safeParse({ ...base, files: [] }).success).toBe(false);
+  });
+  it("bounds a room poll to an opaque session and a short message", () => {
+    expect(HostedWebRoomPoll.safeParse({ id, session: "a".repeat(32) }).success).toBe(true);
+    expect(HostedWebRoomPoll.safeParse({ id, session: "short" }).success).toBe(false);
+    expect(HostedWebRoomPoll.safeParse({ id, session: "a".repeat(32), after: "not-a-date" }).success).toBe(false);
   });
   it("orders roles view < interact < edit < owner", () => {
     expect(hostedWebRoleAtLeast("edit", "interact")).toBe(true);

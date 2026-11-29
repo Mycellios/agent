@@ -23,6 +23,10 @@ import {
   HostedWebSave,
   HostedWebSelfSave,
   HostedWebSelfSaved,
+  HostedWebRoomPoll,
+  HostedWebRoomPost,
+  HostedWebRoomState,
+  HostedWebRoomMessage,
   HostedWebSnapshot,
   HostedWebPresence,
   HostedWebTeam,
@@ -484,6 +488,11 @@ export const appContract = {
     /** The `self` capability (hosted-web-self.ts): interactors save the page as a new revision. */
     self: {
       save: oc.input(HostedWebSelfSave).output(HostedWebSelfSaved),
+    },
+    /** Phase 7 `room`: presence and short-lived text among the people viewing one app. */
+    room: {
+      poll: oc.input(HostedWebRoomPoll).output(HostedWebRoomState),
+      post: oc.input(HostedWebRoomPost).output(HostedWebRoomMessage),
     },
   },
   analytics: { screen: oc.input(AnalyticsScreenInput.extend({ installationId: z.string().uuid().optional(), linkAccount: z.boolean().optional() }).strict()).output(z.object({ ok: z.literal(true) })) },

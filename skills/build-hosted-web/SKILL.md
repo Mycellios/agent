@@ -133,6 +133,12 @@ reject with an `Error` when they fail; show its message next to a retry action.
   between, it rejects with `error.code === "conflict"`: reload, merge and retry.
   A save keeps the app's capabilities, db rules and connector allowlist; it
   cannot grant new ones. The owner still publishes and shares the app.
+- `room`: presence and short text among the people viewing the app.
+  `poll(after?)` resolves to `{ messages, present }`; `subscribe(handler, onError)`
+  calls the handler with new messages every few seconds while the page is visible;
+  `post(text)` (at most 500 characters) needs `interact`. It is `null` when the
+  operator leaves it off. Show only the number of people present, never a list,
+  and remember that messages expire after an hour.
 
 Connectors, the model and self-save are `null` for visitors of a public app and
 when the server does not offer them. Their errors carry `error.code`:

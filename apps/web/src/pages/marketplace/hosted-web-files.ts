@@ -23,6 +23,7 @@ export const CAPABILITY_LABELS = {
   connectors: "Usar herramientas conectadas de quien la abre (solo las de la lista)",
   model: "Preguntar al modelo de Mycellios (lo paga quien la usa, con límite diario)",
   self: "Guardar una nueva versión de la propia página (solo quien puede interactuar)",
+  room: "Presencia y mensajes entre las personas que tienen la app abierta",
 } as const;
 /** One line per server: `mcp:<slug>` or `composio:<toolkit>`, then its tool names. */
 export function connectorAllowlistText(
