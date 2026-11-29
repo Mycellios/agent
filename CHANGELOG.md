@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-11-29
+
+### Added
+
+- Apps can now save themselves: with the new "save a new version of the page" permission,
+  people who can interact with an app keep the page as it is now, and save a regenerated
+  version as a new one. If someone else saved first, the page is told to reload instead of
+  overwriting it. People who can only read see the page read-only, and a save never changes
+  which permissions the app has.
+
+### Fixed
+
+- Adding your own AntSeed connection no longer presets the Mycellios gateway. The form asks
+  for your gateway URL and key, so the key goes to the gateway it belongs to instead of being
+  rejected by Mycellios with "Invalid API key"; onboarding's AntSeed path works the same way.
+- Free managed models form their own `Free` group in the Mico model picker instead of
+  appearing under an `AntSeed` heading, so using the operator's free route no longer reads
+  as a provider you configured.
+
 ## [0.45.0] - 2026-11-29
 
 ### Security
