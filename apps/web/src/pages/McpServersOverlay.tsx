@@ -33,6 +33,7 @@ import { Check, LoaderCircle, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { McpServerHealthLine } from "../components/McpServerHealthLine";
 import { connectMcpOauth, MCP_OAUTH_CHANNEL, mcpOAuthRedirectUri } from "../lib/mcp-connect";
+import { grantNewMcpServerAccess } from "../lib/mcp-grant-access";
 import { fetchFresh, useSpaceQueries, writeSaved } from "../lib/query";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { errorText } from "../lib/user-error";
@@ -323,23 +324,12 @@ export function McpServersOverlay({
         return;
       }
       const created = await rpc.mcp.servers.create(config);
-      // replace() overwrites the bot's whole list, so merge with what it already has.
-      await Promise.all(
-        selectedBotIds.map((botId) => {
-          const existing = (botAssignments[botId] ?? []).filter(
-            (entry) => entry.serverId !== created.id,
-          );
-          return rpc.mcp.assignments.replace({
-            botId,
-            assignments: [
-              ...existing,
-              { serverId: created.id, allowAllTools: true, allowedTools: [] },
-            ],
-          });
-        }),
-      );
+      // One upsert per agent: never rewrite an agent's other servers from a stale snapshot.
+      const failed = await grantNewMcpServerAccess(rpc, created.id, selectedBotIds);
       await refresh();
+      // The server exists now; keep the form from creating it a second time.
       resetForm();
+      if (failed.length > 0) setError(t`Could not update agent access`);
     } catch (err) {
       setError(errorText(err, editing ? t`Could not save` : t`Could not add MCP server`));
     } finally {
