@@ -113,7 +113,7 @@ describe("ChatModelPicker", () => {
     act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={list[0]!.key} onChange={onChange} modelOrigins={origins}
       freeModels={new Set([list[4]!.key, list[1]!.key])} />));
     const [network, free, paid] = groups();
-    expect([...container.querySelectorAll("[cmdk-group-heading]")].map(node => node.textContent)).toEqual(["Mycellios network", "AntSeed · Free", "AntSeed"]);
+    expect([...container.querySelectorAll("[cmdk-group-heading]")].map(node => node.textContent)).toEqual(["Mycellios network", "Free", "AntSeed"]);
     expect(free).toEqual(["gamma (Mycellios)"]);
     expect(paid).toEqual(["alpha (Mycellios)", "beta (Mycellios)"]);
     expect(network).toEqual(networkBefore);

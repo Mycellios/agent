@@ -1,4 +1,3 @@
-import { hostedAntseedGateway } from "../../lib/hosted-antseed-gateway";
 import { compatibleRoleCatalogKey } from "./use-compatible-role-catalog";
 import { useLingui } from "@lingui/react/macro";
 import type { Me, ModelHeaderRow, SettingsScope, ThinkingLevel } from "@mycellios/contracts";
@@ -366,10 +365,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
   const thinkingDirty = !isOpenAiCompatible && (thinkingLevel ?? null) !== selectedStoredLevel;
   const busy = pending !== null || oauthPending;
   const savedHeaderEndpointMatches = savedCompatibleEndpointMatches(baseUrl, credential?.baseUrl);
-  const effectiveBaseUrl = baseUrl.trim() ||
-    (!credential && provider === ANTSEED_PROVIDER_ID
-      ? hostedAntseedGateway(undefined, undefined, import.meta.env.DEV)
-      : "");
+  const effectiveBaseUrl = baseUrl.trim();
   const openAiCompatibleReady = openAiCompatibleConnectReady({
     requiresKey: provider === ANTSEED_PROVIDER_ID,
     apiKey:
@@ -486,7 +482,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     setEnabledModelIds(nextCredential?.enabledModelIds ?? []);
     setBaseUrl(
       isOpenAiCompatibleProvider(nextProvider)
-        ? (presetBaseUrl ?? nextCredential?.baseUrl ?? (nextProvider === ANTSEED_PROVIDER_ID ? hostedAntseedGateway(undefined, undefined, import.meta.env.DEV) : ""))
+        ? (presetBaseUrl ?? nextCredential?.baseUrl ?? "")
         : "",
     );
     setApiKey("");

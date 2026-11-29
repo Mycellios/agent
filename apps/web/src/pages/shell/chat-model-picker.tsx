@@ -103,7 +103,7 @@ export function ChatModelPicker({
       { key: "mycellios-network", heading: networkHeading, data: grouped.flatMap(section => section.data.filter(choice => modelOrigins[choice.key] === "network")) },
       // Free AntSeed models get their own heading, so people find them without reading prices.
       // The recommended free route leads, so it is not lost among dozens of free sellers.
-      { key: "mycellios-antseed-free", heading: `${antseedHeading} · ${t`Free`}`, data: antseedChoices.filter(choice => freeModels?.has(choice.key))
+      { key: "mycellios-antseed-free", heading: t`Free`, data: antseedChoices.filter(choice => freeModels?.has(choice.key))
         .sort((a, b) => Number(Boolean(recommendedModels?.has(b.key))) - Number(Boolean(recommendedModels?.has(a.key)))) },
       { key: "mycellios-antseed", heading: antseedHeading, data: antseedChoices.filter(choice => !freeModels?.has(choice.key)) },
       ...grouped.map(section => ({ ...section, data: section.data.filter(choice => !modelOrigins[choice.key]) })),

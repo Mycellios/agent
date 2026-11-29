@@ -523,9 +523,7 @@ export function OnboardingPage() {
     setModelId(
       isOpenAiCompatibleProvider(nextProvider) ? "" : pickCatalogModelId(catalog, nextProvider),
     );
-    setBaseUrl(
-      presetBaseUrl ?? (nextProvider === ANTSEED_PROVIDER_ID ? hostedAntseedGateway() : ""),
-    );
+    setBaseUrl(presetBaseUrl ?? "");
     setReasoning(false);
     setThinkingLevel(null);
     setManualModelId(false);
@@ -894,9 +892,22 @@ export function OnboardingPage() {
                 }}
               >
                 <p className="mb-6 text-muted-foreground">
-                  <Trans>Paste your AntSeed key to see the available models.</Trans>
+                  <Trans>Paste your AntSeed gateway URL and key to see the available models.</Trans>
                 </p>
-                <label htmlFor={`${fieldId}-simple-key`} className="block text-sm font-medium">
+                <label htmlFor={`${fieldId}-simple-gateway`} className="block text-sm font-medium">
+                  <Trans>Gateway URL</Trans>
+                </label>
+                <Input
+                  id={`${fieldId}-simple-gateway`}
+                  value={baseUrl}
+                  onChange={(event) => updateBaseUrl(event.target.value)}
+                  placeholder="https://gateway.example.com/v1"
+                  autoComplete="off"
+                  required
+                  disabled={savingModel}
+                  className="mt-2"
+                />
+                <label htmlFor={`${fieldId}-simple-key`} className="mt-4 block text-sm font-medium">
                   <Trans>AntSeed key</Trans>
                 </label>
                 <Input
@@ -961,6 +972,7 @@ export function OnboardingPage() {
                   type="submit"
                   className="mt-6 w-full"
                   disabled={
+                    !baseUrl.trim() ||
                     !apiKey.trim() ||
                     probing ||
                     savingModel ||
@@ -1022,7 +1034,7 @@ export function OnboardingPage() {
                 <Button
                   className="mt-3"
                   variant="ghost"
-                  onClick={() => selectProvider(ANTSEED_PROVIDER_ID, hostedAntseedGateway())}
+                  onClick={() => selectProvider(ANTSEED_PROVIDER_ID, "")}
                 >
                   <Trans>Other options</Trans>
                 </Button>
@@ -1041,8 +1053,8 @@ export function OnboardingPage() {
                     variant="link"
                     className="mt-4 px-0 text-muted-foreground"
                     onClick={() => {
-                      if (provider !== ANTSEED_PROVIDER_ID || baseUrl !== hostedAntseedGateway())
-                        selectProvider(ANTSEED_PROVIDER_ID, hostedAntseedGateway());
+                      if (provider !== ANTSEED_PROVIDER_ID || baseUrl !== "")
+                        selectProvider(ANTSEED_PROVIDER_ID, "");
                       setAdvancedSetup(false);
                     }}
                   >

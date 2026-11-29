@@ -1981,7 +1981,10 @@
   connection before saving the Mico, preserving shared defaults and limits.
   Order live Mycellios network chat models before AntSeed and label both groups;
   keep the network group visible above AntSeed when it has no compatible chat
-  capacity. Show an empty state only after successful discovery, and omit empty
+  capacity. Zero-priced managed routes (`mycellios/managed/*`) form their own
+  neutral `Free` group, never an `AntSeed` heading: using them through the
+  operator's route must not read as a user-configured AntSeed provider.
+  Show an empty state only after successful discovery, and omit empty
   groups while searching or viewing a different provider.
   speech/transcription services and tool-less demos are not Mico chat capacity.
   A native provider whose connection already grants catalog access can select
@@ -2393,8 +2396,10 @@
   never the newest arbitrary compatible connection or the current main model.
   voice retains its own provider contract. Gateways are user-configured, not a
   hardcoded public endpoint. Preserve HTTPS, SSRF and endpoint-bound secret guards.
-  The first-party `/agent/` deployment may preset its authenticated same-origin
-  gateway for a new connection; preserve saved gateways and require the user's key.
+  The first-party `/agent/` same-origin gateway belongs to the Mycellios account
+  route only. The AntSeed provider never presets it: its form asks for the user's
+  own gateway URL and key, so an AntSeed key is never sent to Mycellios and a
+  rejected key is never hidden behind a wrong endpoint.
   First-party onboarding starts with the signed-in Mycellios account and owned
   contribution credits; AntSeed remains an explicit alternative requiring the user's
   own key. Never fall back to another payer or provider when native credit access fails.

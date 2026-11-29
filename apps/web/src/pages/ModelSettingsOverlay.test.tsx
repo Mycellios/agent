@@ -879,6 +879,7 @@ it("discovers AntSeed models with a key before choosing a model in the developme
     expect(view.container.textContent).not.toContain("Find models");
     expect(models.probeOpenAiCompatible.mock.calls.filter(([input]) => input.provider === "antseed")).toHaveLength(0);
     expect(view.container.querySelector('[role="combobox"][aria-label="Model"]')).toBeNull();
+    await typeInto(baseUrlField(view.container), "https://gateway.example.test/v1");
     await typeInto(compatibleKeyField(view.container), "unfinished-key");
     await typeInto(compatibleKeyField(view.container), "test-only-antseed-key");
 
@@ -886,7 +887,7 @@ it("discovers AntSeed models with a key before choosing a model in the developme
     expect(models.probeOpenAiCompatible.mock.calls.filter(([input]) => input.provider === "antseed")).toHaveLength(1);
     expect(models.probeOpenAiCompatible).toHaveBeenCalledWith(expect.objectContaining({
       provider: "antseed",
-      baseUrl: "https://www.mycellios.com/agent/gateway/v1",
+      baseUrl: "https://gateway.example.test/v1",
       apiKey: "test-only-antseed-key",
     }));
 
@@ -915,6 +916,7 @@ it("recovers an automatic AntSeed catalog timeout without editing or saving the 
   const view = await renderSettings();
   try {
     await pick("Add fallback", "AntSeed");
+    await typeInto(baseUrlField(view.container), "https://gateway.example.test/v1");
     await typeInto(compatibleKeyField(view.container), "fixture-antseed-key");
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
     expect(models.probeOpenAiCompatible.mock.calls.filter(([input]) => input.provider === "antseed")).toHaveLength(2);
@@ -934,6 +936,7 @@ it("discards an old AntSeed catalog when the key changes during automatic discov
   const view = await renderSettings();
   try {
     await pick("Add fallback", "AntSeed");
+    await typeInto(baseUrlField(view.container), "https://gateway.example.test/v1");
     await typeInto(compatibleKeyField(view.container), "first-fixture-key");
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
     await typeInto(compatibleKeyField(view.container), "second-fixture-key");
