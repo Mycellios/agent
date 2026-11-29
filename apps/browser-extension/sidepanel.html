@@ -42,7 +42,10 @@
           <span id="tabs-act-status" class="tabs-share-status" role="status"></span>
           <button id="tabs-act-toggle" type="button" class="secondary"></button>
         </div>
-        <p id="tabs-act-detail" class="tabs-share-detail" data-i18n="actDetail"></p>
+        <details class="tabs-act-disclosure">
+          <summary data-i18n="actDetailsLabel">Permission details</summary>
+          <p id="tabs-act-detail" class="tabs-share-detail" data-i18n="actDetail"></p>
+        </details>
       </div>
       <div id="tabs-confirm" class="tabs-consent" role="alertdialog" aria-labelledby="tabs-confirm-text" hidden>
         <p id="tabs-confirm-text" class="tabs-consent-text"></p>

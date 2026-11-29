@@ -204,6 +204,11 @@ button.secondary {
   flex: none;
 }
 
+.tabs-act-disclosure > summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+
 .tabs-share-detail {
   max-width: 420px;
   margin: 2px 0 0;
