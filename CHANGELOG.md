@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.50.1] - 2026-11-30
+
+### Fixed
+
+- When Claude Code runs out of usage before starting work, Mycellios can ask you to continue the same turn with a configured backup model.
+
 ## [0.50.0] - 2026-11-30
 
 ### Security
