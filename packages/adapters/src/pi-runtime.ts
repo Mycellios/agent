@@ -2111,6 +2111,13 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
           // This makes the saved sequential tail safe to resolve on resume.
           if (host.pausePending)
             return { content: [], details: { skipped: true }, terminate: true };
+          if (IMAGE_RETURNING_COMPUTER_TOOLS.has(tool.name) && !modelCanUseImages(host.activeModel)) {
+            return {
+              content: [{ type: "text", text: "Screen tools are unavailable on the current text-only model." }],
+              details: { skipped: true },
+              isError: true,
+            };
+          }
           if (host.depth === 0) await host.captureCheckpoint?.(rawCallId, executionId);
           if (host.pausePending)
             return { content: [], details: { skipped: true }, terminate: true };
@@ -3342,6 +3349,7 @@ interface FallbackStreamState {
   signal: AbortSignal;
   attempted: Set<string>;
   nextIndex: number;
+  deferredTextBackups?: RuntimeModelTarget[];
   primaryFailure?: string;
   backupOutcomes: Map<string, ModelBackupOutcome>;
   /** Calls repeated, given more room or continued after a cut; bounded per run. */
@@ -3514,7 +3522,7 @@ function contextImageCount(context: Context): number {
  * modalities decide for native providers, and the connection's acceptsImages flag
  * only applies to OpenAI-compatible models, whose runtime model is built from it.
  */
-function fallbackSeesImages(candidate: RuntimeModelTarget): boolean {
+function modelCanUseImages(candidate: RuntimeModelTarget): boolean {
   if (!candidate.model.input.includes("image")) return false;
   return (
     !isOpenAiCompatibleProvider(candidate.config.provider) ||
@@ -3522,12 +3530,23 @@ function fallbackSeesImages(candidate: RuntimeModelTarget): boolean {
   );
 }
 
+function contextWithCompatibleTools(context: TranscriptContext, target: RuntimeModelTarget): TranscriptContext {
+  if (modelCanUseImages(target)) return context;
+  return {
+    ...context,
+    messages: context.messages.map((message) =>
+      message.role === "system" && message.toolsAdded?.some((tool) => IMAGE_RETURNING_COMPUTER_TOOLS.has(tool.name))
+        ? { ...message, toolsAdded: message.toolsAdded.filter((tool) => !IMAGE_RETURNING_COMPUTER_TOOLS.has(tool.name)) }
+        : message,
+    ),
+  };
+}
+
 function fallbackIncompatibility(
   candidate: RuntimeModelTarget,
   context: TranscriptContext,
   options: ModelsSimpleStreamOptions | undefined,
   requestedThinkingLevel: AgentRunRequest["model"]["thinkingLevel"],
-  tools: readonly ConnectorTool[],
 ): string | undefined {
   // The backup's own context policy prunes on its first call; judge what it would send. Too
   // many user images for its limit throws, and the caller skips the backup.
@@ -3541,7 +3560,7 @@ function fallbackIncompatibility(
       return "The request exceeds the backup model's image limit.";
     throw error;
   }
-  const inputTokens = estimateModelContextTokens(context, estimatePiImageTokens);
+  const inputTokens = estimateModelContextTokens(contextWithCompatibleTools(context, candidate), estimatePiImageTokens);
   const outputTokens = resolveCompletionMaxTokens(
     candidate.model.maxTokens,
     candidate.config.maxTokens,
@@ -3556,10 +3575,7 @@ function fallbackIncompatibility(
   if (candidate.model.contextWindow <= inputTokens + outputTokens + contextSafetyMargin)
     return "Conversation exceeds the backup model's context limit.";
   const imageCount = contextImageCount(context);
-  if (
-    (imageCount > 0 || tools.some((tool) => IMAGE_RETURNING_COMPUTER_TOOLS.has(tool.name))) &&
-    !fallbackSeesImages(candidate)
-  ) {
+  if (imageCount > 0 && !modelCanUseImages(candidate)) {
     return "The backup model cannot use the images required by this request.";
   }
   if (
@@ -3645,6 +3661,17 @@ function fallbackAwareModelStream(
     current: RuntimeModelTarget,
   ): Promise<RuntimeModelTarget | undefined> => {
     const choices = state.request.fallbackModels ?? [];
+    const preferVision = modelCanUseImages(current) &&
+      state.request.tools.some((tool) => IMAGE_RETURNING_COMPUTER_TOOLS.has(tool.name));
+    const incompatibilityFor = (candidate: RuntimeModelTarget) =>
+      fallbackIncompatibility(candidate, requestContext(true), options, state.request.model.thinkingLevel);
+    const skip = (choice: Parameters<typeof modelTargetKey>[0], reason: string) =>
+      state.backupOutcomes.set(modelTargetKey(choice), {
+        provider: choice.provider,
+        modelId: choice.id,
+        status: "skipped",
+        reason,
+      });
     while (state.nextIndex < choices.length && !signalAborted()) {
       const choice = choices[state.nextIndex++];
       if (!choice) continue;
@@ -3652,13 +3679,7 @@ function fallbackAwareModelStream(
       if (state.attempted.has(key)) continue;
       state.attempted.add(key);
       if (sameModelTarget(choice, current.config)) continue;
-      const skip = (reason: string) =>
-        state.backupOutcomes.set(key, {
-          provider: choice.provider,
-          modelId: choice.id,
-          status: "skipped",
-          reason,
-        });
+
       try {
         const config = state.request.resolveFallbackModel
           ? await state.request.resolveFallbackModel(
@@ -3669,13 +3690,13 @@ function fallbackAwareModelStream(
           : (choice as AgentRunRequest["model"]);
         if (signalAborted()) return undefined;
         if (config.provider !== choice.provider || config.id !== choice.id) {
-          skip("The saved backup connection no longer matches this model.");
+          skip(choice, "The saved backup connection no longer matches this model.");
           continue;
         }
         // Never borrow the primary or process-wide key for a backup. Production resolves
         // each candidate lazily from the authenticated user's Space-scoped credential store.
         if (!config.apiKey && !config.oauth && !isOpenAiCompatibleProvider(config.provider)) {
-          skip("No credential is available for the backup model.");
+          skip(choice, "No credential is available for the backup model.");
           continue;
         }
         const resolved = resolveRuntimeModel(config);
@@ -3684,7 +3705,7 @@ function fallbackAwareModelStream(
           resolved.model.provider !== config.provider ||
           resolved.model.id !== config.id
         ) {
-          skip("The backup model is unavailable.");
+          skip(choice, "The backup model is unavailable.");
           continue;
         }
         const candidate: RuntimeModelTarget = {
@@ -3695,22 +3716,28 @@ function fallbackAwareModelStream(
           apiKey: resolved.apiKey,
           credentials: resolved.credentials,
         };
-        const incompatibility = fallbackIncompatibility(
-          candidate,
-          requestContext(true),
-          options,
-          state.request.model.thinkingLevel,
-          state.request.tools,
-        );
+        const incompatibility = incompatibilityFor(candidate);
         if (incompatibility) {
-          skip(incompatibility);
+          skip(choice, incompatibility);
+          continue;
+        }
+        if (preferVision && !modelCanUseImages(candidate)) {
+          (state.deferredTextBackups ??= []).push(candidate);
           continue;
         }
         return candidate;
       } catch {
         // Do not persist credential-resolution diagnostics; they can contain secrets.
-        skip("The backup connection or request could not be prepared.");
+        skip(choice, "The backup connection or request could not be prepared.");
       }
+    }
+    // Preserve the saved order within each capability group and recheck the
+    // current transcript before using a text model deferred by an earlier call.
+    while (state.deferredTextBackups?.length && !signalAborted()) {
+      const candidate = state.deferredTextBackups.shift()!;
+      const incompatibility = incompatibilityFor(candidate);
+      if (!incompatibility) return candidate;
+      skip(candidate.config, incompatibility);
     }
     return undefined;
   };
@@ -3779,7 +3806,7 @@ function fallbackAwareModelStream(
         const reasoning = thinkingLevel === "off" ? undefined : thinkingLevel;
         stream = state.stream(
           sentTarget,
-          requestContext(),
+          contextWithCompatibleTools(requestContext(), target),
           // With backups the switch replaces the SDK's retry, so a hung model is not waited on twice.
           state.request.fallbackModels?.length
             ? { ...attemptOptions, apiKey, reasoning, maxRetries: 0 }

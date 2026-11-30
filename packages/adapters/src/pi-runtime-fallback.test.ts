@@ -7,6 +7,7 @@ import type {
   Model,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
+import { getCurrentTools } from "@earendil-works/pi-ai";
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import type { AgentRunRequest, AgentRuntimeEvent, ModelCallObserver } from "@mycellios/adapter-kit";
 import type * as Core from "@mycellios/core";
@@ -1960,7 +1961,7 @@ describe("Pi runtime ordered model fallback", () => {
   });
 
   it.each([...IMAGE_RETURNING_COMPUTER_TOOLS, "write_effect"])(
-    "requires image-capable backups only when %s can return screenshots",
+    "prefers a vision backup for %s when it needs vision",
     async (toolName) => {
       providerState.models.set(`${backupA.provider}/${backupA.id}`, {
         ...backupA,
@@ -1972,9 +1973,12 @@ describe("Pi runtime ordered model fallback", () => {
       ]);
       input.tools = [{ ...input.tools[0]!, name: toolName }];
       providerState.stream.mockImplementation(
-        (target: Model<"openai-completions">, context: Context) => {
+        (target: Model<"openai-completions">, context: TranscriptContext) => {
           expect(countContextImages(context)).toBe(0);
-          return target.provider === primary.provider
+          const primaryAttempt = target.provider === primary.provider;
+          expect(getCurrentTools(context.messages).some((tool) => tool.name === toolName))
+            .toBe(true);
+          return primaryAttempt
             ? stream(target, message(target, [], "error", "429 rate_limit_error"))
             : stream(target, message(target, [{ type: "text", text: "backup answer" }], "stop"));
         },
@@ -1986,10 +1990,7 @@ describe("Pi runtime ordered model fallback", () => {
         providerState.stream.mock.calls.map(
           ([target]) => (target as Model<"openai-completions">).provider,
         ),
-      ).toEqual([
-        primary.provider,
-        IMAGE_RETURNING_COMPUTER_TOOLS.has(toolName) ? backupB.provider : backupA.provider,
-      ]);
+      ).toEqual([primary.provider, IMAGE_RETURNING_COMPUTER_TOOLS.has(toolName) ? backupB.provider : backupA.provider]);
     },
   );
 
@@ -2085,7 +2086,7 @@ describe("Pi runtime ordered model fallback", () => {
     expect(events.at(-1)).toEqual({ type: "done", text: "saw the screen" });
   });
 
-  it("still skips a native text-only backup when screen tools can return images", async () => {
+  it("uses a text-only backup without screen tools after the vision backup fails", async () => {
     providerState.models.set(`${backupA.provider}/${backupA.id}`, {
       ...backupA,
       input: ["text"],
@@ -2097,6 +2098,7 @@ describe("Pi runtime ordered model fallback", () => {
         apiKey: "text-only-key",
         acceptsImages: false,
       },
+      { provider: backupB.provider, id: backupB.id, apiKey: "vision-backup-key" },
     ]);
     input.tools = [
       {
@@ -2106,16 +2108,29 @@ describe("Pi runtime ordered model fallback", () => {
         readOnly: true,
       },
     ];
-    providerState.stream.mockImplementation((target: Model<"openai-completions">) =>
-      stream(target, message(target, [], "error", "429 rate_limit_error")),
+    providerState.stream.mockImplementation(
+      (target: Model<"openai-completions">, context: TranscriptContext) => {
+        if (target.provider !== backupA.provider) {
+          expect(getCurrentTools(context.messages).map((tool) => tool.name)).toContain("computer_observe");
+          return stream(target, message(target, [], "error", "429 rate_limit_error"));
+        }
+        expect(getCurrentTools(context.messages).map((tool) => tool.name)).not.toContain("computer_observe");
+        return stream(target, message(target, [{ type: "text", text: "Text backup finished." }], "stop"));
+      },
     );
 
-    await expect(run(input)).rejects.toThrow(/429 rate_limit_error/);
+    const events = await run(input);
+    expect(events).toContainEqual({ type: "text", text: "Text backup finished." });
+    expect(events).toContainEqual({
+      type: "progress",
+      activity: true,
+      text: `Continuing with backup model ${backupA.provider}/${backupA.id}.`,
+    });
     expect(
       providerState.stream.mock.calls.map(
         ([target]) => (target as Model<"openai-completions">).provider,
       ),
-    ).toEqual([primary.provider, primary.provider, primary.provider, primary.provider]);
+    ).toEqual([primary.provider, backupB.provider, backupA.provider]);
   });
 
   it("skips an OpenAI-compatible backup with acceptsImages false and uses one with true", async () => {
@@ -2145,6 +2160,7 @@ describe("Pi runtime ordered model fallback", () => {
         acceptsImages: true,
       },
     ]);
+    input.currentTurnImages = [{ name: "fixture.png", mimeType: "image/png", data: new Uint8Array([1]) }];
     input.tools = [
       {
         name: "computer_observe",

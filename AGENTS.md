@@ -1996,6 +1996,8 @@
   an owned connection. Preserve the backup order and the existing funding checks.
   Pi's implicit reasoning default does not constrain the saved backups. Preserve
   explicit thinking preferences and image requirements, and check pi-runtime-fallback.
+  Prefer vision-capable backups when the active model has screen tools.
+  A text backup can continue without images and cannot advertise or execute screen tools.
   Keep the chat picker compact by connection and list all already authorized
   models directly, without a separate quick-list filter or catalog screen.
   Mycellios reads its live account catalog rather than saved enabled IDs; retain
