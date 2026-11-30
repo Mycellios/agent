@@ -21,6 +21,23 @@ const pidLog = process.argv.indexOf("--fixture-pid-log");
 if (pidLog >= 0) appendFileSync(process.argv[pidLog + 1], `${process.pid}\n`);
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const reply = (message, result) => send({ jsonrpc: "2.0", id: message.id, result });
+const finishCheck = process.argv.includes("--fixture-finish-check");
+if (finishCheck && engine === "codex" && process.argv.includes("exec")) {
+  let input = "";
+  process.stdin.on("data", (chunk) => { input += chunk; });
+  process.stdin.on("end", () => {
+    if (!process.argv.includes("--ephemeral") || !process.argv.includes("shell_tool") ||
+        !process.argv.includes("mcp_servers={}") || !input.includes("completion reviewer")) {
+      process.exitCode = 1;
+      return;
+    }
+    const response = input.includes("SECOND_SOURCE_FOUND")
+      ? { verdict: "done" } : { verdict: "continue", gap: "Check the backup source." };
+    send({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify(response) } });
+    send({ type: "turn.completed" });
+  });
+} else {
+
 setInterval(() => {}, 1000);
 const lines = readline.createInterface({ input: process.stdin });
 let bridge;
@@ -143,9 +160,9 @@ lines.on("line", (line) => {
           params: {
             threadId: "fixture-thread",
             turnId: codexTurnId,
-            callId: "call-1",
+            callId: finishCheck ? codexTurnId : "call-1",
             tool: codexFileTool,
-            arguments: toolArguments,
+            arguments: finishCheck && codexTurnNumber > 1 ? { path: "backup.txt" } : toolArguments,
           },
         });
       } else if (message.id === 900) {
@@ -155,7 +172,8 @@ lines.on("line", (line) => {
           params: {
             threadId: "fixture-thread",
             turnId: codexTurnId,
-            delta: echoToolResult ? JSON.stringify(message.result.contentItems) : "Fixture complete",
+            delta: finishCheck ? (codexTurnNumber > 1 ? "SECOND_SOURCE_FOUND" : "The first source had no result.")
+              : echoToolResult ? JSON.stringify(message.result.contentItems) : "Fixture complete",
           },
         });
         send({
@@ -341,3 +359,5 @@ lines.on("line", (line) => {
     }
   })().catch(() => process.exit(1));
 });
+
+}

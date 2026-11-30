@@ -19,7 +19,9 @@ import type {
   NativeCodingEngine,
   NativeEngineModels,
 } from "@mycellios/adapter-kit";
-import { WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
+import { finishCheckInput } from "./finish-check.js";
+import { NATIVE_REVIEW_TIMEOUT_MS, reviewNativeCompletion } from "./native-finish-check.js";
+import { toolFailed, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
 import { nativeAgentProtocolError } from "./native-agent-errors.js";
 import { BACKGROUND_WAIT_PROGRESS, deliverFinishedShells } from "./shell-command-stream.js";
 import { steeringToolContent, watchSteeringDuringTool } from "./steering-delivery.js";
@@ -530,6 +532,7 @@ export const NATIVE_IDLE_REUSE_MS = 30 * 60_000;
 const CODEX_IDLE_MS = NATIVE_IDLE_REUSE_MS;
 const CODEX_RETAINED_TURNS = 32;
 type CodexProcess = {
+  model?: string;
   process: NativeAgentProcess;
   notify?: (message: WireMessage) => void;
   fail?: (error: Error) => void;
@@ -793,6 +796,7 @@ export class NativeAgentRuntime implements AgentRuntime {
     let usageRecorded = false;
     let answerText = "";
     const emitText = (value: string) => { answerText += value; queue.push({ type: "text", text: value }); };
+    let claudeReviewArgs: string[] = [];
     let continueTurn: ((note: string) => Promise<void>) | undefined;
     let finishing = false;
     const pendingShells: Parameters<typeof deliverFinishedShells>[1] = [];
@@ -911,7 +915,7 @@ export class NativeAgentRuntime implements AgentRuntime {
         toolCallId: callId,
         toolName: name,
         content: nativeToolContent(value),
-        isError: false,
+        isError: toolFailed(value),
         timestamp: Date.now(),
       } as Message);
       return value ?? null;
@@ -1033,8 +1037,34 @@ export class NativeAgentRuntime implements AgentRuntime {
           if (continuity.canContinue(answerText)) await deliverFinishedShells(text => { finishedCommand = text; }, pendingShells, { toolResults: [] }, signal,
             () => queue.push(BACKGROUND_WAIT_PROGRESS));
           if (signal.aborted || paused) return;
-          const note = finishedCommand ? continuity.afterWait(finishedCommand) : continuity.next(answerText);
+          let note = finishedCommand ? continuity.afterWait(finishedCommand) : continuity.next(answerText);
+          if (!note && continueTurn && request.finishCheck &&
+            (engine === "codex" || engine === "claude" || engine === "opencode") &&
+            continuity.canCheckFinish(answerText, request.finishCheck === "returned-work") &&
+            !await request.steeringPending?.().catch(() => true) && !signal.aborted && await authorized()) {
+            const releaseReviewSlot = slots?.tryAcquire();
+            if (!slots || releaseReviewSlot) {
+              const reviewSignal = AbortSignal.any([signal, AbortSignal.timeout(NATIVE_REVIEW_TIMEOUT_MS)]);
+              let gap: string | undefined;
+              try {
+                continuity.beginFinishCheck();
+                await continuity.flush();
+                const review = finishCheckInput({
+                  request: request.prompt, answer: answerText, history: request.history, plan: continuity.reviewPlan(),
+                  tools: transcript.flatMap((message) => message.role === "toolResult" ? [{
+                    name: message.toolName, failed: message.isError,
+                    result: message.content.map(part => part.type === "text" ? part.text : "").join(" "),
+                  }] : []),
+                });
+                gap = await reviewNativeCompletion({ engine, command, cwd, review, codexModel: codex?.model,
+                  claudeArgs: claudeReviewArgs, signal: reviewSignal }).catch(() => undefined);
+              } finally { releaseReviewSlot?.(); }
+              if (gap && !reviewSignal.aborted && !await request.steeringPending?.().catch(() => true) && await authorized())
+                note = continuity.afterFinishCheck(answerText, gap);
+            }
+          }
           await continuity.flush();
+          if (signal.aborted || paused) return;
           if (note && continueTurn) {
             answerText = "";
             queue.push({ type: "turn" });
@@ -1184,7 +1214,7 @@ export class NativeAgentRuntime implements AgentRuntime {
             })),
           };
           if (!reusedCodex) {
-            let started: { thread: { id: string } };
+            let started: { thread: { id: string }; model?: string };
             try {
               started = await process.request(sessionId ? "thread/resume" : "thread/start", {
                 ...params,
@@ -1196,6 +1226,7 @@ export class NativeAgentRuntime implements AgentRuntime {
               startPrompt = historicalPrompt();
             }
             sessionId = started.thread.id;
+            codex.model = started.model ?? request.nativeConfig?.modelId ?? undefined;
           }
           const startTurn = async (input: unknown[]) => {
             signal.throwIfAborted();
@@ -1265,6 +1296,7 @@ export class NativeAgentRuntime implements AgentRuntime {
             const modelArgs = choice && (choice.modelId || choice.thinkingLevel || choice.fastMode)
               ? claudeTurnArgs(choice, await nativeModelCatalog("claude", command, { waitMs: 12_000 }))
               : [];
+            claudeReviewArgs = modelArgs;
             const args = [
               // Restricted mode ignores every settings file. With the owner's switch on, only their
               // user configuration loads: never project files the Mico could write in its own folder.
@@ -1304,6 +1336,7 @@ export class NativeAgentRuntime implements AgentRuntime {
               ),
             });
           }
+          if (reusedClaude && request.nativeConfig?.modelId) claudeReviewArgs = ["--model", request.nativeConfig.modelId];
           claude.notify = handle;
           claude.fail = failure;
           claude.turns += 1;

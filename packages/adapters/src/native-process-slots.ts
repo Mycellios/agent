@@ -81,6 +81,12 @@ export class NativeProcessSlots {
     return { running: this.running, waiting: this.waiting.length };
   }
 
+  tryAcquire(): (() => void) | undefined {
+    if (this.running >= this.limit || this.waiting.length) return;
+    this.running++;
+    return this.release();
+  }
+
   /**
    * Resolves with the release for a free slot. `onWait` runs once when the turn has to wait, with
    * why. Rejects without a slot when the signal aborts first.

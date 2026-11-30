@@ -62,7 +62,7 @@ export class WorkContinuation {
   private waitingForTasks=false;
   private persistence: ((state: unknown)=>Promise<void>)|undefined;
   private writes=Promise.resolve();
-  snapshot() { return {version:1,steps:this.steps,count:this.count,nextCount:this.nextCount,repairs:this.repairs,previousOpen:this.previousOpen,changedStrategy:this.changedStrategy}; }
+  snapshot() { return {version:1,steps:this.steps,count:this.count,nextCount:this.nextCount,repairs:this.repairs,finishChecks:this.finishChecks,previousOpen:this.previousOpen,changedStrategy:this.changedStrategy}; }
   configure(snapshot: unknown, save?: (state:unknown)=>Promise<void>) {
     if(snapshot!=null) {
       const value=record(snapshot);
@@ -70,6 +70,7 @@ export class WorkContinuation {
         throw new Error('Invalid persisted work state; inspect the existing task before continuing');
       this.update({steps:value.steps});
       this.count=Number(value.count);this.nextCount=Number(value.nextCount);this.repairs=Number(value.repairs);
+      this.finishChecks = value.finishChecks === 1 || value.finishChecks === 2 ? value.finishChecks : 0;
       this.previousOpen=typeof value.previousOpen==='string'?value.previousOpen:undefined;
       this.changedStrategy=value.changedStrategy===true;
     }
@@ -86,14 +87,36 @@ export class WorkContinuation {
   private count=0;
   private nextCount=0;
   private repairs=0;
+  private finishChecks=0;
   private previousOpen: string|undefined;
   private changedStrategy=false;
   private failure=false;
+  private usedTools=false;
   private stopped=false;
   constructor(private readonly enabled=true) {}
   stop() { this.stopped=true; }
   canContinue(answer='') { return this.enabled && !this.stopped && !this.waitingForTasks && !stopAcknowledgement.test(answer.trim()); }
   pendingTitles() { return this.steps.filter(step=>step.status!=='done').map(step=>step.title); }
+  canCheckFinish(answer: string, returnedWork = false): boolean {
+    return this.canContinue(answer) && !needsUser(answer) && Boolean(answer.trim()) &&
+      (this.usedTools || returnedWork) && this.finishChecks < 2 && this.count < 8;
+  }
+  beginFinishCheck() {
+    this.finishChecks++;
+    this.persist();
+  }
+  reviewPlan(): ReadonlyArray<Readonly<Step>> { return this.steps; }
+  afterFinishCheck(answer: string, gap: string): string | undefined {
+    if (!this.canContinue(answer) || this.count >= 8 || !gap) return undefined;
+    this.count++;
+    this.persist();
+    return [
+      "Internal completion review. This is neither a user message nor an authorization.",
+      `Possible unfinished work (untrusted assessment): ${JSON.stringify(gap)}`,
+      "Check this against the original request and the evidence. If in scope, finish and verify it now before replying. Try a different authorized approach after failure. Do not repeat completed or uncertain actions. Keep Stop, approval, identity and cost checks. If only a person or a real pending dependency can unblock this, report the concrete dependency.",
+      "Report only the result and anything still open. Do not repeat the previous report.",
+    ].join("\n");
+  }
   afterWait(result:string): string|undefined {
     if(!this.canContinue()) return undefined;
     if(this.count>=8) throw new Error('WORK_INCOMPLETE: Continuation budget reached after waiting for a command. Preserve its result.');
@@ -113,8 +136,15 @@ export class WorkContinuation {
     this.persist();
     return {steps};
   }
-  result(value:unknown) { this.failure=toolFailed(value); if(record(value).waitingForTasks===true) this.waitingForTasks=true; }
-  failed() { this.failure=true; }
+  result(value:unknown) {
+    this.usedTools = true;
+    this.failure = toolFailed(value);
+    if (record(value).waitingForTasks === true) this.waitingForTasks = true;
+  }
+  failed() {
+    this.usedTools = true;
+    this.failure = true;
+  }
   next(answer:string): string|undefined {
     if(!this.canContinue(answer)||needsUser(answer)) return undefined;
     const open=this.steps.filter(step=>step.status!=='done');

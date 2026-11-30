@@ -626,6 +626,8 @@ export interface AgentRunRequest {
   /** Request metadata only; never grants new permissions or replays tools. */
   workState?: unknown;
   saveWorkState?: (state: unknown) => Promise<void>;
+  /** Admit a bounded, tool-free review of an owned request or a returned result. */
+  finishCheck?: "interactive" | "returned-work";
   agentEngine?: AgentEngine;
   nativeConfig?: { modelId?: string | null; thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null; fastMode?: boolean; userSettings?: boolean } | null;
   /** Another engine ran this conversation since the saved native session. */

@@ -2809,7 +2809,11 @@
   provider turn ending. Preserve Stop, human pauses, usage observers and effect
   idempotency. Await actual background-shell results without rerunning commands;
   fail exhausted/no-progress runs explicitly. Silent delegated/routine runs retain
-  their separate lifecycle. Verify work-continuation, native-agent-runtime, Pi
+  their separate lifecycle. On eligible private turns, Pi and the supported native
+  engines can review completion without tools or the active workspace. Native
+  reviews reuse the approved CLI and an available process slot, with no MCP and
+  a disposable working directory. Generic ACP has no tool-free assurance and
+  skips review. Verify work-continuation, native-agent-runtime, Pi
   dispatch, shell-command-stream and executor repeated-call regression tests.
 
 - Desktop send preparation preserves the saved Team/dedicated assignment; native

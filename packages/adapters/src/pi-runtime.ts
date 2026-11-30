@@ -1,6 +1,7 @@
 import { isPausingAskTool, pausingQuestionnaire } from "./ask-user-questionnaire.js";
 import { createHash, randomUUID } from "node:crypto";
 import { turnStyleReminder, withConversationStyle } from "./conversation-style.js";
+import { finishCheckGap, finishCheckInput } from "./finish-check.js";
 import { WORK_PLAN_TOOL, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { Agent } from "@earendil-works/pi-agent-core";
@@ -788,9 +789,52 @@ export class PiAgentRuntime implements AgentRuntime {
               turn.message.role !== "assistant" || messageHasToolCall(turn.message) ||
               turn.toolResults.length || providerFailureText(turn.message)) return;
             try {
-              const note = continuity.next(assistantText(turn.message));
+              const answer = assistantText(turn.message);
+              let note = continuity.next(answer);
+              if (!note && request.finishCheck && continuity.canCheckFinish(answer, request.finishCheck === "returned-work") &&
+                !await request.steeringPending?.().catch(() => true) && !signal.aborted && !turnSignal?.aborted) {
+                continuity.beginFinishCheck();
+                await continuity.flush();
+                const evidence = agent.state.messages.flatMap((message) => message.role === "toolResult"
+                  ? [{ name: message.toolName, failed: message.isError, result: assistantText(message) }]
+                  : []);
+                const review = finishCheckInput({
+                  request: initialPrompt,
+                  answer,
+                  history: request.history,
+                  tools: evidence,
+                  plan: continuity.reviewPlan(),
+                });
+                const target = activeStreamTarget;
+                const reviewContext: Context = {
+                  systemPrompt: review.systemPrompt,
+                  messages: [{ role: "user", content: review.prompt, timestamp: Date.now() }],
+                  tools: [],
+                };
+                const reviewSignal = AbortSignal.any([signal, ...(turnSignal ? [turnSignal] : []), AbortSignal.timeout(30_000)]);
+                const gap = await Promise.resolve().then(() => reliableModelStream(target.models, target.model, reviewContext, {
+                  signal: reviewSignal,
+                  maxTokens: 384,
+                  maxRetries: 0,
+                  fetch: this.modelFetch,
+                }, 384, () => target.credentials?.accessToken ?? target.apiKey,
+                (options) => observedPiStream(target.models, target.model, reviewContext,
+                  withCloudflareAuth(target.config, options), (event) => {
+                    if (event.type === "usage") queue.push(event);
+                  }, target.config.callObserver ?? this.modelCallObserver,
+                  { operationKind: "answer", userId: context?.userId, runId: request.runId,
+                    allowPrivateEndpoint: target.config.allowPrivateEndpoint },
+                  { recordUsage: request.onUsage }
+                )).result()).then((message) => message.stopReason === "stop"
+                  ? finishCheckGap(assistantText(message)) : undefined).catch(() => undefined);
+                if (gap && !reviewSignal.aborted && !await request.steeringPending?.().catch(() => true)) {
+                  note = continuity.afterFinishCheck(answer, gap);
+                }
+              }
               await continuity.flush();
-              if (note) agent.followUp({ role: "user", content: note, timestamp: Date.now() });
+              if (note && !signal.aborted && !turnSignal?.aborted) {
+                agent.followUp({ role: "user", content: note, timestamp: Date.now() });
+              }
             } catch (error) {
               continuityFailure = error instanceof Error ? error : new Error('Work could not complete');
               return { action: "end" as const };

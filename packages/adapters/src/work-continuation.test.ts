@@ -146,3 +146,22 @@ it('turns a work plan into the chat task list, dropping invalid steps and redact
   expect(workPlanBlock({explanation:'Deploy',steps:[{id:'a',title:'Read sk-secret',status:'done'},{id:'b',title:'',status:'done'},{id:'c',title:'Ship',status:'later'}]},text=>text.replace('sk-secret','[redacted]'))).toEqual({kind:'plan',explanation:'Deploy',steps:[{title:'Read [redacted]',status:'done'}]});
   expect(workPlanBlock({steps:[]})).toBeUndefined();
 });
+
+it('bounds finish reviews across recovery and never starts them while waiting or stopped',()=>{
+ const state=new WorkContinuation();
+ expect(state.canCheckFinish('Done')).toBe(false);
+ expect(state.canCheckFinish('Done', true)).toBe(true);
+ state.result({code:0});
+ expect(state.canCheckFinish('Done')).toBe(true);
+ expect(state.canCheckFinish('¿Qué cuenta debo usar?')).toBe(false);
+ state.beginFinishCheck();
+ state.beginFinishCheck();
+ const restored=new WorkContinuation();
+ restored.configure(state.snapshot());
+ restored.result({code:0});
+ expect(restored.canCheckFinish('Done')).toBe(false);
+ state.result({waitingForTasks:true});
+ expect(state.afterFinishCheck('Done','Inspect the pending result.')).toBeUndefined();
+ restored.stop();
+ expect(restored.afterFinishCheck('Done','Inspect the pending result.')).toBeUndefined();
+});

@@ -69,6 +69,20 @@ async function setup(engine: NonNullable<AgentRunRequest["agentEngine"]>, extra:
   return { runtime, request, context, executeTool, onCheckpoint, onUsage, dataDir };
 }
 
+it("reviews a partial native Codex answer separately and continues the original session", async () => {
+  const slots = new NativeProcessSlots(2);
+  const test = await setup("codex", ["--fixture-finish-check"], fixture, slots);
+  test.request.finishCheck = "interactive";
+  const events: AgentRuntimeEvent[] = [];
+  for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
+  expect(test.executeTool.mock.calls.map(([, args]) => args.path)).toEqual(["notes.txt", "backup.txt"]);
+  expect(events.filter((event) => event.type === "done")).toHaveLength(1);
+  expect(events.some((event) => event.type === "text" && event.text === "SECOND_SOURCE_FOUND")).toBe(true);
+  expect(JSON.stringify(events)).not.toContain('"verdict"');
+  await test.runtime.releaseIdleNativeProcesses();
+  expect(slots.state.running).toBe(0);
+});
+
 it("recognizes Claude Code authentication when only the assistant frame carries the error", async () => {
   const test = await setup("claude", ["--fixture-claude-auth-envelope"]);
   const events: AgentRuntimeEvent[] = [];

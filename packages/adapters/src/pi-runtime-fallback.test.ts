@@ -217,6 +217,34 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
+it("checks a partial terminal answer without tools and resumes the same Pi turn once", async () => {
+  const input = request();
+  input.finishCheck = "interactive";
+  const checked = vi.fn(async (args: Record<string, unknown>) => ({ receipt: args.value }));
+  input.executeTool = async (_name, args) => checked(args);
+  const tool = (id: string, value: string) => message(primary, [
+    { type: "toolCall", id, name: "write_effect", arguments: { value } },
+  ], "toolUse");
+  const say = (text: string) => message(primary, [{ type: "text", text }], "stop");
+  for (const response of [
+    tool("first", "first"), say("The first item is complete."),
+    say('{"verdict":"continue","gap":"Finish the second requested item."}'),
+    tool("second", "second"), say("Both items are complete."), say('{"verdict":"done"}'),
+  ]) providerState.stream.mockImplementationOnce(() => stream(primary, response));
+
+  const events = await run(input);
+  expect(checked.mock.calls).toEqual([[{ value: "first" }], [{ value: "second" }]]);
+  expect(providerState.stream).toHaveBeenCalledTimes(6);
+  const review = providerState.stream.mock.calls[2]?.[1] as Context;
+  expect(review.tools).toHaveLength(0);
+  expect(review.messages).toHaveLength(1);
+  expect(JSON.stringify(review.messages)).toContain("The first item is complete.");
+  expect(events.filter((event) => event.type === "done")).toHaveLength(1);
+  expect(JSON.stringify(events)).not.toContain('"verdict"');
+});
+
+
+
 describe("Pi runtime transient model retries", () => {
   it("recovers one empty idle stream after the header retry budget expires", async () => {
     vi.useFakeTimers();
