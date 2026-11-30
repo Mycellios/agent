@@ -149,6 +149,8 @@ try {
     CREATE TABLE auth.users (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       email text UNIQUE NOT NULL,
+      encrypted_password text,
+      email_confirmed_at timestamptz,
       raw_user_meta_data jsonb NOT NULL,
       raw_app_meta_data jsonb NOT NULL
     );
@@ -224,6 +226,20 @@ try {
   const policy = await primaryPool.query("SELECT admitted FROM mycellios_beta.signup_policy");
   assert.equal(policy.rows[0]?.admitted, 10);
 
+  const emailCodeMigration = await readFile("../../deploy/primary-account-email-code.sql", "utf8");
+  await primaryPool.query("UPDATE auth.users SET encrypted_password = 'fixture-hash', email_confirmed_at = now() WHERE email = 'existing@example.invalid'");
+  await primaryPool.query("UPDATE auth.users SET encrypted_password = 'fixture-hash' WHERE email = 'public-email@example.invalid'");
+  await primaryPool.query(emailCodeMigration);
+  await primaryPool.query(emailCodeMigration);
+  await primaryPool.query("UPDATE auth.users SET email_confirmed_at = now() WHERE email IN ('existing@example.invalid', 'public-email@example.invalid')");
+  const passwords = await primaryPool.query(
+    "SELECT email, encrypted_password FROM auth.users WHERE email IN ('existing@example.invalid', 'public-email@example.invalid') ORDER BY email",
+  );
+  assert.deepEqual(passwords.rows, [
+    { email: "existing@example.invalid", encrypted_password: "fixture-hash" },
+    { email: "public-email@example.invalid", encrypted_password: null },
+  ]);
+
   console.log(
     JSON.stringify(
       {
@@ -237,6 +253,7 @@ try {
           "a new code starts a new batch and keeps earlier places",
           "primary identity admission requires an email-bound proof and caps concurrent inserts",
           "public registration migration admits email, blocks new social identities and preserves the beta counter",
+          "first email confirmation removes a pending password and preserves existing confirmed passwords",
         ],
         modelsCalled: 0,
         productionAccess: false,

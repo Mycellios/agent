@@ -15,6 +15,7 @@ execFileSync(process.execPath,[path.join(agent,'apps/web/src/hosted-login/build.
 });
 const build=JSON.parse(await readFile(path.join(bundle,'build.json'),'utf8'));
 const mime={'.js':'application/javascript','.css':'text/css','.woff2':'font/woff2'};
+let emailCodeEnabled=false;
 const server=http.createServer(async(req,res)=>{
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end();}
   const url=new URL(req.url,'http://127.0.0.1');
@@ -22,7 +23,11 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if(url.pathname==='/public/v1/auth-config'){
     res.setHeader('Content-Type','application/json');
-    return res.end(JSON.stringify({enabled:true,providers:{email:true,google:false,twitter:false}}));
+    return res.end(JSON.stringify({
+      enabled:true,
+      providers:{email:true,google:emailCodeEnabled,twitter:emailCodeEnabled},
+      ...(emailCodeEnabled ? {emailCodeEnabled:true,turnstileSiteKey:'fixture-site-key',url:'http://127.0.0.1:'+server.address().port,anonKey:'fixture-key'} : {}),
+    }));
   }
   if(url.pathname==='/oauth/consent-assets/clients-0000000000000000.json'){
     res.setHeader('Content-Type','application/json');return res.end('[]');
@@ -68,8 +73,50 @@ try {
   await page.getByLabel('Email address',{exact:true}).focus();
   await page.keyboard.press('Tab');
   assert.ok(await page.getByLabel('Password',{exact:true}).evaluate(node=>node===document.activeElement));
+  emailCodeEnabled=true;
+  await page.addInitScript(() => {
+    window.turnstile = {
+      render: (_element, options) => {
+        queueMicrotask(() => options.callback("fixture-token"));
+        return "fixture-widget";
+      },
+      remove: () => {},
+    };
+  });
+  let sent, verified;
+  await page.route('**/auth/v1/otp',route=>{
+    sent=route.request().postDataJSON();
+    return route.fulfill({json:{}});
+  });
+  await page.route('**/auth/v1/verify',route=>{
+    verified=route.request().postDataJSON();
+    return route.fulfill({status:403,json:{error_code:'otp_expired'}});
+  });
+  await page.reload();
+  await page.getByRole('heading',{name:'Continue with email',exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:/password|create account|google|continue with x/i}).count(),0);
+  assert.equal(await page.getByLabel('Email address',{exact:true}).getAttribute('autocomplete'),'username');
+  await page.getByLabel('Email address',{exact:true}).fill('fixture@example.test');
+  await page.getByRole('button',{name:'Send code',exact:true}).click();
+  const field=page.getByLabel('Six-digit code',{exact:true});
+  await field.waitFor();
+  assert.equal(await field.count(),1);
+  assert.equal(await field.getAttribute('autocomplete'),'one-time-code');
+  assert.ok(await field.evaluate(node=>node===document.activeElement));
+  assert.deepEqual(sent,{email:'fixture@example.test',create_user:true,gotrue_meta_security:{captcha_token:'fixture-token'}});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:path.join(output,'email-code-mobile.png')});
+  await field.fill('123 456');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'invalid or expired'}).waitFor();
+  assert.deepEqual(verified,{email:'fixture@example.test',token:'123456',type:'email'});
+  assert.equal(await page.getByRole('button',{name:/password|create account|google|continue with x/i}).count(),0);
+  await page.getByRole('button',{name:'Change email',exact:true}).click();
+  assert.equal(await page.getByLabel('Email address',{exact:true}).inputValue(),'fixture@example.test');
+  assert.equal(new URL(page.url()).searchParams.get('authorization_id'),'fixture-authorization-12345');
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['desktop','reference-620','mobile','registration-mobile'],registrationRetainsAuthorization:true,pageErrors:errors,externalRequests:external},null,2));
+  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['desktop','reference-620','mobile','registration-mobile','email-code-mobile'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,pageErrors:errors,externalRequests:external},null,2));
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));

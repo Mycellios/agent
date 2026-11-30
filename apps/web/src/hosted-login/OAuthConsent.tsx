@@ -14,12 +14,14 @@ import {
   EmailConfirmationRequired,
   isDefinitiveAuthFailure,
   loadAuthConfig,
+  requestEmailCode,
   requestPasswordReset,
   restoreAuthSession,
   signIn,
   signInWithOAuth,
   signUp,
   validAuthSession,
+  verifyEmailCode,
 } from "./auth";
 import type { FirstPartyClient } from "./first-party";
 import {
@@ -49,6 +51,9 @@ export function OAuthConsent() {
   const [attempt, setAttempt] = useState(0);
   const [resume, setResume] = useState(0);
   const [mode, setMode] = useState<"sign-in" | "sign-up" | "reset-request" | "reset">("sign-in");
+  const [email, setEmail] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const emailCodeMode = config?.emailCodeEnabled === true;
   const captchaSiteKey = config?.turnstileSiteKey;
   const [captchaElement, setCaptchaElement] = useState<HTMLDivElement | null>(null);
   const [captchaToken, setCaptchaToken] = useState("");
@@ -67,7 +72,7 @@ export function OAuthConsent() {
       setCaptchaToken("");
       setCaptchaFailed(true);
     });
-  }, [captchaElement, captchaSiteKey, captchaAttempt, mode]);
+  }, [captchaElement, captchaSiteKey, captchaAttempt, mode, emailCodeMode]);
 
   function resetCaptcha() {
     setCaptchaToken("");
@@ -85,7 +90,7 @@ export function OAuthConsent() {
       const [c, allowed] = await Promise.all([loadAuthConfig(), loadFirstPartyClients()]);
       if (!c.enabled) throw new Error();
       // A reset link must be read before the ordinary session restore, which drops unknown fragments.
-      const recovered = await consumeRecoveryRedirect(c);
+      const recovered = c.emailCodeEnabled ? null : await consumeRecoveryRedirect(c);
       const s = recovered && recovered !== "expired" ? null : await restoreAuthSession(c);
       if (active) {
         setConfig(c);
@@ -245,6 +250,37 @@ export function OAuthConsent() {
   }
 
   if (!config) return null;
+  const providerButtons = (["google", "twitter"] as const)
+              .filter((p) => (!captchaSiteKey || mode === "sign-in") && config.providers?.[p])
+              .map((p) => (
+                <button
+                  type="button"
+                  className="login-secondary"
+                  key={p}
+                  disabled={busy}
+                  onClick={() => signInWithOAuth(config, p)}
+                >
+                  {text("Continue with", "Continuar con")} {p === "google" ? "Google" : "X"}
+                </button>
+              ));
+
+  async function sendCode(address: string) {
+    if (!config || busy || !captchaReady) return;
+    setBusy(true);
+    setError("");
+    try {
+      await requestEmailCode(config, address, captchaToken);
+      setEmail(address);
+      setCodeSent(true);
+    } catch (error) {
+      setError(error instanceof AuthServiceError && error.status === 429
+        ? text("Wait a minute before requesting another code.", "Espera un minuto antes de pedir otro código.")
+        : text("Could not send the code. Try again.", "No se ha podido enviar el código. Inténtalo de nuevo."));
+    } finally {
+      resetCaptcha();
+      setBusy(false);
+    }
+  }
 
   return (
     <main className="oauth-consent" lang={locale === "es" ? "es" : "en"}>
@@ -267,7 +303,9 @@ export function OAuthConsent() {
         <h1>
           {details
             ? text("Authorize access", "Autorizar acceso")
-            : mode === "sign-up"
+            : emailCodeMode
+              ? codeSent ? text("Check your email", "Revisa tu correo") : text("Continue with email", "Continuar con correo")
+              : mode === "sign-up"
               ? text("Create your account", "Crear tu cuenta")
               : mode === "reset-request"
                 ? text("Reset your password", "Restablecer la contraseña")
@@ -282,7 +320,7 @@ export function OAuthConsent() {
             {text("Sign in again", "Volver a entrar")}
           </a>
         ) : null}
-        {!session && (mode === "reset-request" || mode === "reset") ? (
+        {!session && !emailCodeMode && (mode === "reset-request" || mode === "reset") ? (
           <>
             {resetSent ? (
               <p role="status">
@@ -398,6 +436,67 @@ export function OAuthConsent() {
               </p>
             ) : null}
           </>
+        ) : !session && emailCodeMode ? (
+          <>
+            {codeSent && <p role="status">{text("Code sent to", "Código enviado a")} <strong>{email}</strong></p>}
+            <form onSubmit={async (event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              if (!codeSent) {
+                await sendCode(String(data.get("email")).trim());
+                return;
+              }
+              if (busy) return;
+              const code = String(data.get("code")).replace(/\s/g, "");
+              if (!/^\d{6}$/.test(code)) {
+                setError(text("Enter the six-digit code.", "Introduce el código de seis dígitos."));
+                return;
+              }
+              setBusy(true);
+              setError("");
+              try {
+                setSession(await verifyEmailCode(config, email, code));
+              } catch (error) {
+                setError(error instanceof AuthServiceError && error.status === 429
+                  ? text("Too many attempts. Try again in a minute.", "Demasiados intentos. Inténtalo en un minuto.")
+                  : text("That code is invalid or expired. Check it or request a new one.", "El código no es válido o ha caducado. Revísalo o pide otro."));
+              } finally {
+                setBusy(false);
+              }
+            }}>
+              {codeSent ? (
+                <label>
+                  <span>{text("Six-digit code", "Código de seis dígitos")}</span>
+                  <input key="email-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required autoFocus disabled={busy} />
+                </label>
+              ) : (
+                <label>
+                  <span className="login-label">{text("Email address", "Correo electrónico")}</span>
+                  <input key="email-address" name="email" type="email" autoComplete="username" defaultValue={email} onChange={(event) => setEmail(event.target.value)} required disabled={busy} />
+                </label>
+              )}
+              {captchaSiteKey && <><div ref={setCaptchaElement} />
+                {captchaFailed && <button type="button" onClick={resetCaptcha}>
+                  {text("Retry human verification", "Reintentar verificación humana")}
+                </button>}
+              </>}
+              <button type="submit" disabled={busy || (!codeSent && !captchaReady)}>
+                {busy ? text("Please wait…", "Un momento…") : codeSent ? text("Continue", "Continuar") : text("Send code", "Enviar código")}
+              </button>
+            </form>
+            {codeSent && (
+              <p className="login-switcher">
+                <button type="button" className="login-switch" disabled={busy || !captchaReady} onClick={() => void sendCode(email)}>
+                  {text("Send another code", "Reenviar código")}
+                </button>
+                <span aria-hidden="true">·</span>
+                <button type="button" className="login-switch" disabled={busy} onClick={() => { setCodeSent(false); setError(""); }}>
+                  {text("Change email", "Cambiar correo")}
+                </button>
+              </p>
+            )}
+            <p className="login-switcher"><a className="login-switch" href="/agent/">{text("Back", "Volver")}</a></p>
+          </>
         ) : !session ? (
           <>
             {confirmationRequired ? (
@@ -475,6 +574,7 @@ export function OAuthConsent() {
                   name="email"
                   type="email"
                   autoComplete="username"
+                  defaultValue={email}
                   placeholder={text("you@example.com", "tu@correo.com")}
                   required
                   disabled={busy}
@@ -552,19 +652,7 @@ export function OAuthConsent() {
                 {text("Back", "Volver")}
               </a>
             </p>
-            {(["google", "twitter"] as const)
-              .filter((p) => (!captchaSiteKey || mode === "sign-in") && config.providers?.[p])
-              .map((p) => (
-                <button
-                  type="button"
-                  className="login-secondary"
-                  key={p}
-                  disabled={busy}
-                  onClick={() => signInWithOAuth(config, p)}
-                >
-                  {text("Continue with", "Continuar con")} {p === "google" ? "Google" : "X"}
-                </button>
-              ))}
+            {providerButtons}
           </>
         ) : details && !error ? (
           <>

@@ -1,3 +1,4 @@
+import { sendEmailCode } from "../../../../../contracts/email-code-auth.mjs";
 import { captchaPayload } from "../../../../../contracts/browser-turnstile.mjs";
 
 const SESSION_KEY = "mycellios.auth.session";
@@ -12,6 +13,7 @@ export interface PublicAuthConfig {
   url?: string;
   anonKey?: string;
   turnstileSiteKey?: string;
+  emailCodeEnabled?: boolean;
   providers?: {
     email: boolean;
     google: boolean;
@@ -321,6 +323,21 @@ function recoveryRedirectTarget(): string {
   const redirect = new URL(`${window.location.pathname}${window.location.search}`, window.location.origin);
   redirect.searchParams.delete(OAUTH_STATE_PARAM);
   return redirect.toString();
+}
+
+export async function requestEmailCode(
+  config: PublicAuthConfig,
+  email: string,
+  captchaToken: string,
+): Promise<void> {
+  assertAuthConfig(config);
+  if (!config.emailCodeEnabled || !config.turnstileSiteKey) throw new Error("Email code sign-in is unavailable.");
+  const response = await sendEmailCode(config, email, captchaToken);
+  if (!response.ok) throw new AuthServiceError("Could not send a sign-in code.", response.status);
+}
+
+export function verifyEmailCode(config: PublicAuthConfig, email: string, code: string): Promise<AuthSession> {
+  return authRequest(config, "/auth/v1/verify", { email, token: code, type: "email" });
 }
 
 export async function signUp(

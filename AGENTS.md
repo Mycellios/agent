@@ -2170,6 +2170,10 @@
   Public hosted registration requires Turnstile and email confirmation. Verify
   the identity service rejects missing, invalid and reused tokens before opening.
   Apply `deploy/primary-account-public-signup.sql` to retire the identity invitation gate.
+  Email-code access is opt-in through the coordinator. It is the sole public sign-in
+  and registration method while enabled, and it uses the same OAuth session.
+  Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
+  templates and qualification before enabling it.
   Continue automatically only for deployment-
   configured client/callback pairs with openid/email/profile scopes. Unknown clients
   or broader scopes still require consent. Keep live client IDs outside Git and
