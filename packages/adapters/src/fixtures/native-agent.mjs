@@ -196,6 +196,19 @@ lines.on("line", (line) => {
         send({ type: "result", subtype: "error_during_execution", is_error: true });
         return;
       }
+      if (process.argv.includes("--fixture-claude-quota-envelope")) {
+        send({ type: "assistant", error: "rate_limit", message: {
+          content: [{ type: "text", text: "You've hit your limit · resets 5pm (fixture private detail)" }],
+        } });
+        send({ type: "result", subtype: "error_during_execution", is_error: true });
+        return;
+      }
+      const limitEvent = process.argv.indexOf("--fixture-claude-limit-event");
+      if (limitEvent >= 0) {
+        send({ type: "rate_limit_event", rate_limit_info: { status: process.argv[limitEvent + 1] } });
+        send({ type: "result", subtype: "error_during_execution", is_error: true });
+        return;
+      }
       const launchLog = process.argv.indexOf("--claude-launch-log");
       if (launchLog >= 0) appendFileSync(process.argv[launchLog + 1], `${JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(3) })}\n`);
       send({ type: "system", subtype: "init", session_id: "fixture-session" });

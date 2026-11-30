@@ -1718,7 +1718,7 @@ describe("answerRunInput", () => {
     });
   });
 
-  it("authorizes only the exact model switch action by the run owner", async () => {
+  it.each(["model_switch", "native_claude_quota"])("authorizes only the exact %s action by the run owner", async (kind) => {
     const digest = "a".repeat(64);
     const tx = {
       $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
@@ -1742,7 +1742,7 @@ describe("answerRunInput", () => {
         findFirst: vi.fn().mockResolvedValue({
           botId: "bot-2",
           userId: "user-1",
-          checkpoint: `model_switch_pending:${digest}`,
+          checkpoint: `${kind}_pending:${digest}`,
         }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue({
@@ -1777,7 +1777,7 @@ describe("answerRunInput", () => {
     expect(tx.run.updateMany).not.toHaveBeenCalled();
     await expect(answerRunInput(prisma, input)).resolves.toBe(true);
     expect(tx.run.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: { status: "queued", checkpoint: `model_switch_approved:${digest}` },
+      data: { status: "queued", checkpoint: `${kind}_approved:${digest}` },
     }));
     expect(tx.task.updateMany).not.toHaveBeenCalled();
   });

@@ -8,6 +8,8 @@ const TurnModelSelectionSchema = z.object({
   modelId: z.string().min(1),
   credentialId: z.string().min(1).nullable(),
   thinkingLevel: ThinkingLevelSchema.nullable(),
+  /** Keep the approved quota backup on its own Desktop segment on a later lease. */
+  nativeQuotaBackup: z.literal(true).optional(),
 });
 
 export type TurnModelSelection = z.infer<typeof TurnModelSelectionSchema>;

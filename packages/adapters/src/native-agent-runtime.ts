@@ -1256,12 +1256,27 @@ export class NativeAgentRuntime implements AgentRuntime {
               })),
           ]);
         } else if (engine === "claude") {
-          let assistantError: string | undefined;
+          let assistantError: { code: string; details: string[] } | undefined;
+          let quotaRejected = false;
           const handle = (message: WireMessage) => {
             const raw = message as unknown as Record<string, unknown>;
             if (raw.type === "system" && raw.subtype === "init")
               sessionId = text(raw.session_id) || sessionId;
-            if (raw.type === "assistant") assistantError = text(raw.error) || undefined;
+            if (raw.type === "rate_limit_event") {
+              const limit = object(raw.rate_limit_info);
+              quotaRejected = limit.status === "rejected" &&
+                limit.overageStatus !== "allowed" && limit.overageStatus !== "allowed_warning";
+            }
+            if (raw.type === "assistant" && text(raw.error)) {
+              const content = object(raw.message).content;
+              assistantError = {
+                code: text(raw.error),
+                details: Array.isArray(content) ? content.slice(0, 4).flatMap((item) => {
+                  const block = object(item);
+                  return block.type === "text" ? [text(block.text)] : [];
+                }) : [],
+              };
+            }
             const event = object(raw.event);
             const delta = object(event.delta);
             if (
@@ -1271,9 +1286,17 @@ export class NativeAgentRuntime implements AgentRuntime {
             )
               emitText(text(delta.text));
             if (raw.type === "result") {
-              if (raw.is_error || raw.subtype !== "success")
-                failure(nativeAgentProtocolError({ code: assistantError, errors: raw.errors, message: raw.result }, "The native Claude turn did not complete"));
-              else void finish(sessionId).catch(failure);
+              if (raw.is_error || raw.subtype !== "success") {
+                const error = nativeAgentProtocolError({
+                  error: assistantError,
+                  errors: raw.errors,
+                  message: raw.result,
+                  status: raw.api_error_status,
+                  ...(quotaRejected && (!assistantError || assistantError.code === "rate_limit")
+                    ? { code: "insufficient_quota" } : {}),
+                }, "The native Claude turn did not complete");
+                failure(error);
+              } else void finish(sessionId).catch(failure);
             }
           };
           if (claude) {

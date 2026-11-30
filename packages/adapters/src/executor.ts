@@ -341,6 +341,7 @@ import { projectExecutionLeaseKey, PROJECT_SHARED_SCREEN_TOOLS } from "./project
 import { delegateWork, workStatus, workReturnWillRecover, saveWorkState, settleObservedShell, openEventWait, listEventWaits, closeEventWait, IsolationError, type EventWaitView } from "@mycellios/db";
 import type { NativeCommandReceipt } from "./native-command-journal.js";
 import { isNativeSignInRefusal } from "./native-acp-agents.js";
+import { isNativeUsageLimit } from "./native-agent-errors.js";
 import { connectApp } from "./connect-app.js";
 import { connectedContext, selectRunConnections } from "./connection-context.js";
 import { redactConnectorPayload, sanitizeConnectorError } from "./connector-safety.js";
@@ -3906,6 +3907,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         ...(run.userId ? { "user.id": run.userId } : {}),
       });
       if (isTerminal(run.status as RunStatus)) return;
+      // Duplicate continuation jobs must leave the owner's approval card pending.
+      if (run.checkpoint?.startsWith("native_claude_quota_pending:")) return;
+      const nativeQuotaApproval = run.checkpoint?.startsWith("native_claude_quota_approved:")
+        ? run.checkpoint : null;
       let { resumeCheckpoint, heldForTakeover, resumeHeldLease, takeoverResume } =
         takeoverContinuePlan(run);
 
@@ -3929,7 +3934,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           leaseFence: fence,
           leaseExpiresAt: new Date(Date.now() + 5 * 60_000),
           error: null,
-          checkpoint: null,
+          checkpoint: nativeQuotaApproval,
           wakeAt: null,
       });
       if (leased.count !== 1) return;
@@ -9902,6 +9907,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           run.checkpoint === `model_switch_approved:${createHash("sha256")
             .update(fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId)).digest("hex")}`,
         );
+        const approvedNativeBackup = nativeQuotaApproval && fallbackModels.find((candidate) =>
+          nativeQuotaApproval === `native_claude_quota_approved:${createHash("sha256")
+            .update(fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId)).digest("hex")}`,
+        );
+        const mayOfferClaudeQuotaBackup = agentEngine === "claude" && !restrictedRun &&
+          !thread.groupId && !thread.externalConversationId &&
+          (ownerStartedRun || run.trigger === "bot_message");
         const activeModel = { "model.provider": runModelProvider, "model.id": runModelId };
         const priorExecutedTurn = await priorExecutedTurnPromise;
 
@@ -9909,6 +9921,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (checkpointLoadError) throw checkpointLoadError;
           if (run.checkpoint?.startsWith("model_switch_approved:") && (!approvedBackup || !turnCheckpoint || nativeEngine)) {
             throw new ModelAccountError("The approved backup or saved turn is no longer available.");
+          }
+          if (nativeQuotaApproval && (!approvedNativeBackup || !mayOfferClaudeQuotaBackup || turnCheckpoint || takeoverResume)) {
+            throw new ModelAccountError("The approved backup or original Claude Code turn is no longer available.");
           }
           const runInstructions = [
             ...userTurnInstructions({
@@ -9971,12 +9986,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             "run.warm_tools": turnShape.tools,
             "run.warm_instructions": turnShape.instructions,
           });
-          let nativeSignInBackupModel: AgentRunRequest["model"] | undefined;
-          const runtimeEvents = runWithNativeSignInBackup(
+          let nativeBackupModel: AgentRunRequest["model"] | undefined;
+          const nativeOriginalRun = run;
+          const runtimeEvents = runWithNativeBackup(
             {
               botId: bot.id,
               agentEngine,
               nativeConfig,
+              nativeSignInBackup: turnModel?.nativeQuotaBackup && computerKind === "desktop" ? true : undefined,
               resetNativeSession: Boolean(priorExecutedTurn && priorExecutedTurn.modelProvider !== runModelProvider),
               threadId: thread.id,
               runId,
@@ -10068,7 +10085,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 : undefined,
               onModelChange: async (provider, modelId, connectionId, checkpoint) => {
                 const key = fallbackKey(provider, modelId, connectionId);
-                const approvedResume = Boolean(approvedBackup) && !backupApprovalUsed;
+                const approvedResume = Boolean(approvedBackup || approvedNativeBackup) && !backupApprovalUsed;
                 const selected = checkpoint || approvedResume
                   ? fallbackModelKeys.has(key)
                   : fallbackModelIds.has(fallbackKey(provider, modelId));
@@ -10107,18 +10124,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     status: "running",
                     leaseOwner: workerId,
                     leaseFence: fence,
+                    ...(nativeQuotaApproval ? { checkpoint: nativeQuotaApproval } : {}),
                   },
                   data: {
                     modelProvider: provider,
                     modelId,
-                    ...(nativeSignInBackupModel && capturesTurnModel(run.trigger) ? {
+                    ...(nativeQuotaApproval ? { checkpoint: null } : {}),
+                    ...(nativeBackupModel && capturesTurnModel(run.trigger) ? {
                       modelExecution: {
                         agentEngine: "pi",
                         nativeConfig: null,
                         provider,
                         modelId,
-                        credentialId: nativeSignInBackupModel.connectionId ?? null,
-                        thinkingLevel: nativeSignInBackupModel.thinkingLevel ?? null,
+                        credentialId: nativeBackupModel.connectionId ?? null,
+                        thinkingLevel: nativeBackupModel.thinkingLevel ?? null,
+                        ...(nativeQuotaApproval ? { nativeQuotaBackup: true } : {}),
                       },
                     } : {}),
                   },
@@ -10220,39 +10240,86 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               },
             },
           );
-          async function* runWithNativeSignInBackup(runtimeRequest: AgentRunRequest) {
+          async function* runWithNativeBackup(runtimeRequest: AgentRunRequest) {
+            let imageCount: number | undefined;
+            const compatibleBackup = async (provider: string, id: string, connectionId?: string) => {
+              context.signal.throwIfAborted();
+              const model = await runtimeRequest.resolveFallbackModel?.(provider, id, connectionId)
+                .catch(() => undefined);
+              imageCount ??= (runtimeRequest.currentTurnImages?.length ?? 0) +
+                runtimeRequest.history.reduce((total, message) => total + (message.images?.length ?? 0), 0);
+              return model && (imageCount === 0 || (model.acceptsImages === true &&
+                imageCount <= (model.maxImagesPerPrompt ?? Infinity))) ? model : undefined;
+            };
+            const useBackup = async function* (model: AgentRunRequest["model"], provider: string, id: string, connectionId?: string) {
+              context.signal.throwIfAborted();
+              nativeBackupModel = model;
+              await runtimeRequest.onModelChange!(provider, id, connectionId);
+              context.signal.throwIfAborted();
+              yield* deps.runtime.run({
+                ...runtimeRequest,
+                agentEngine: "pi",
+                nativeConfig: null,
+                // A new Desktop segment for the approved backup keeps the failed CLI receipt separate.
+                nativeSignInBackup: desktopRunDispatched || (nativeQuotaApproval && computerKind === "desktop") ? true : undefined,
+                model,
+                fallbackModels: [],
+              }, context);
+            };
+            if (approvedNativeBackup) {
+              const { provider, modelId, credentialId } = approvedNativeBackup;
+              const model = await compatibleBackup(provider, modelId, credentialId);
+              if (!model) throw new ModelAccountError("The approved backup model is no longer available for this turn.");
+              yield* useBackup(model, provider, modelId, credentialId);
+              return;
+            }
             try {
               yield* deps.runtime.run(runtimeRequest, context);
               return;
             } catch (error) {
-              if (!nativeEngine || !isNativeSignInRefusal(error) ||
+              const quotaRefusal = mayOfferClaudeQuotaBackup && isNativeUsageLimit(error);
+              if (!nativeEngine || (!quotaRefusal && !isNativeSignInRefusal(error)) ||
                 !runtimeRequest.onModelChange || !runtimeRequest.resolveFallbackModel ||
                 !runtimeRequest.fallbackModels?.length ||
                 runtimeRequest.resumeFromCheckpoint || runtimeRequest.turnCheckpoint ||
                 latestRestartCapture || turnStarted || !leaseValid ||
-                context.signal.aborted || await isRunTainted()) throw error;
+                context.signal.aborted) throw error;
+              if (quotaRefusal) {
+                // Only the first attempt can be retried from its original user message.
+                // A peer message keeps the same tool permissions after the owner approves.
+                if (nativeOriginalRun.checkpoint || (await deps.prisma.attempt.count({ where: { runId } })) !== 1 ||
+                  await receivedOutsideMessage()) throw error;
+              } else if (await isRunTainted()) throw error;
 
-              const imageCount = (runtimeRequest.currentTurnImages?.length ?? 0) +
-                runtimeRequest.history.reduce((total, message) => total + (message.images?.length ?? 0), 0);
               for (const choice of runtimeRequest.fallbackModels) {
+                const model = await compatibleBackup(choice.provider, choice.id, choice.connectionId);
+                if (!model) continue;
                 context.signal.throwIfAborted();
-                const model = await runtimeRequest.resolveFallbackModel(
-                  choice.provider, choice.id, choice.connectionId,
-                ).catch(() => undefined);
-                if (!model || (imageCount > 0 && (model.acceptsImages !== true ||
-                  imageCount > (model.maxImagesPerPrompt ?? Infinity)))) continue;
-                context.signal.throwIfAborted();
-                nativeSignInBackupModel = model;
-                await runtimeRequest.onModelChange(choice.provider, choice.id);
-                context.signal.throwIfAborted();
-                yield* deps.runtime.run({
-                  ...runtimeRequest,
-                  agentEngine: "pi",
-                  nativeConfig: null,
-                  nativeSignInBackup: desktopRunDispatched ? true : undefined,
-                  model,
-                  fallbackModels: [],
-                }, context);
+                if (quotaRefusal) {
+                  await workspaceCheckpoint.flush();
+                  const paused = await deps.events.pauseRunForInput({
+                    spaceId: nativeOriginalRun.spaceId,
+                    threadId: nativeOriginalRun.threadId,
+                    botId: nativeOriginalRun.botId,
+                    runId,
+                    attemptId: attempt.id,
+                    leaseOwner: workerId,
+                    leaseFence: fence,
+                    nativeClaudeQuotaApproval: true,
+                    modelSwitchApproval: createHash("sha256")
+                      .update(fallbackKey(choice.provider, choice.id, choice.connectionId)).digest("hex"),
+                    blocks: [{
+                      kind: "ask",
+                      status: "pending",
+                      text: `Claude Code has reached its usage limit. Continue with ${redactSecrets(`${choice.provider}/${choice.id}`, runSecrets)}?`,
+                      actions: [{ id: "allow-backup", label: "Continue with backup" }],
+                    }],
+                  });
+                  if (!paused) throw error;
+                  approvalPausePending = true;
+                } else {
+                  yield* useBackup(model, choice.provider, choice.id);
+                }
                 return;
               }
               throw error;
@@ -12604,7 +12671,10 @@ async function writeComputerRunRequeue(
   const preserve = await deps.prisma.run.updateMany({
     where: {
       ...whereLease,
-      checkpoint: { in: [...TAKEOVER_RESUME_CHECKPOINTS] },
+      OR: [
+        { checkpoint: { in: [...TAKEOVER_RESUME_CHECKPOINTS] } },
+        { checkpoint: { startsWith: "native_claude_quota_approved:" } },
+      ],
     },
     data: releasedHold,
   });
@@ -12620,7 +12690,10 @@ async function writeComputerRunRequeue(
   const retried = await deps.prisma.run.updateMany({
     where: {
       ...whereLease,
-      checkpoint: { in: [...TAKEOVER_RESUME_CHECKPOINTS] },
+      OR: [
+        { checkpoint: { in: [...TAKEOVER_RESUME_CHECKPOINTS] } },
+        { checkpoint: { startsWith: "native_claude_quota_approved:" } },
+      ],
     },
     data: releasedHold,
   });

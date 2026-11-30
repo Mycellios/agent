@@ -8,6 +8,7 @@ import type * as ComputerLifecycle from "../../adapters/src/computer-lifecycle.j
 import { createRunExecutor } from "../../adapters/src/executor.js";
 import { ALL_TOOL_SCHEMAS_EAGER, PiAgentRuntime } from "../../adapters/src/pi-runtime.js";
 import { startModelEmulator } from "./model-emulator.js";
+import { nativeAgentProtocolError } from "../../adapters/src/native-agent-errors.js";
 
 vi.mock("../../adapters/src/computer-lifecycle.js", async (original) => ({
   ...(await original<typeof ComputerLifecycle>()),
@@ -28,6 +29,7 @@ function fixture(
   toolName = "fixture_write",
   requireApproval = true,
   runtime = new PiAgentRuntime({ maxEagerToolSchemas: ALL_TOOL_SCHEMAS_EAGER }),
+  nativeQuota = false,
 ) {
   const run = {
     id: "fixture-run",
@@ -40,7 +42,7 @@ function fixture(
     trigger: "routine",
     routineId: null,
     leaseFence: 0,
-    checkpoint: null,
+    checkpoint: null as string | null,
     modelExecution: null as unknown,
   };
   const botSettings = {
@@ -133,7 +135,7 @@ function fixture(
         create: async () => ({ id: "fixture-attempt" }),
         update: async () => ({}),
         updateMany: async () => ({ count: 1 }),
-        count: async () => 2,
+        count: async () => nativeQuota ? 1 : 2,
       },
       thread: {
         findFirst: async () => null,
@@ -156,6 +158,12 @@ function fixture(
         ...empty,
         findMany: async () => [credential],
         findFirst: async ({ where }: { where: { id?: string } }) => where.id === credential.id ? credential : null,
+      },
+      userModelRoleChoice: {
+        findMany: async () => nativeQuota ? [{
+          provider: model.provider, modelId: model.id, position: 1,
+          credentialId: credential.id, thinkingLevel: null,
+        }] : [],
       },
       secret: {
         ...empty,
@@ -230,8 +238,9 @@ function fixture(
     });
     return { continuationRunId: null };
   });
-  const pauseRunForInput = vi.fn(async () => {
+  const pauseRunForInput = vi.fn(async (input?: { nativeClaudeQuotaApproval?: boolean; modelSwitchApproval?: string }) => {
     run.status = "waiting_input";
+    if (input?.nativeClaudeQuotaApproval) run.checkpoint = `native_claude_quota_pending:${input.modelSwitchApproval}`;
     return { continuationRunId: null };
   });
   const pauseRunForTakeover = vi.fn(async () => {
@@ -311,6 +320,62 @@ function fixture(
   };
 }
 
+it.each(["approved", "after_output", "after_tool", "unrecognized_error", "changed_connection"] as const)(
+  "handles Claude's quota for an incoming Mico message (%s)", async (scenario) => {
+    const model = await startModelEmulator({ steps: [] });
+    const runtime = new PiAgentRuntime({ maxEagerToolSchemas: ALL_TOOL_SCHEMAS_EAGER });
+    const calls = vi.spyOn(runtime, "run")
+      .mockImplementationOnce(async function* (request, context) {
+        expect(request.agentEngine).toBe("claude");
+        context?.onDesktopRunDispatched?.();
+        if (scenario === "after_output") yield { type: "text", text: "Started working." };
+        if (scenario === "after_tool") await request.executeTool?.("read_file", { path: "evidence.txt" }, "first-read");
+        throw scenario === "unrecognized_error" ? Error("The native Claude turn did not complete")
+          : nativeAgentProtocolError({ message: "You've hit your limit" });
+      })
+      .mockImplementationOnce(async function* (request) {
+        expect(request.agentEngine).toBe("pi");
+        expect(request.model).toMatchObject({ provider: model.model.provider, id: model.model.id, connectionId: "fixture-credential" });
+        expect(request.prompt).toContain("Read evidence then complete the fixture.");
+        expect(request.fallbackModels).toEqual([]);
+        yield { type: "done", text: "Answered with the approved backup." };
+      });
+    try {
+      const state = fixture(model.model, false, "read_file", false, runtime, true);
+      state.botSettings.agentEngine = "claude";
+      state.run.trigger = "bot_message";
+      await state.executor.continueRun(state.run.id, "fixture-worker");
+      expect(calls).toHaveBeenCalledTimes(1);
+      if (scenario === "after_output" || scenario === "after_tool" || scenario === "unrecognized_error") {
+        expect(state.run.status).toBe("failed");
+        expect(state.pauseRunForInput).not.toHaveBeenCalled();
+        if (scenario === "after_tool") expect(state.reads).toHaveBeenCalledOnce();
+        return;
+      }
+      expect(state.run.status, JSON.stringify(state.finalizeRun.mock.calls)).toBe("waiting_input");
+      expect(state.pauseRunForInput).toHaveBeenCalledWith(expect.objectContaining({
+        nativeClaudeQuotaApproval: true,
+        blocks: [expect.objectContaining({ text: expect.stringContaining(`${model.model.provider}/${model.model.id}`) })],
+      }));
+      await state.executor.continueRun(state.run.id, "duplicate-job");
+      expect(calls).toHaveBeenCalledTimes(1);
+      state.run.status = "queued";
+      state.run.checkpoint = `native_claude_quota_approved:${scenario === "changed_connection" ? "f".repeat(64) : state.run.checkpoint!.split(":")[1]}`;
+      await state.executor.continueRun(state.run.id, "fixture-worker");
+      expect(state.run.status, JSON.stringify(state.finalizeRun.mock.calls)).toBe(scenario === "approved" ? "completed" : "failed");
+      expect(calls).toHaveBeenCalledTimes(scenario === "approved" ? 2 : 1);
+      if (scenario === "approved") {
+        expect(state.run.checkpoint).toBeNull();
+        expect(state.run.modelExecution).toMatchObject({ agentEngine: "pi", nativeQuotaBackup: true });
+        expect(state.botSettings.agentEngine).toBe("claude");
+      }
+      expect(state.reads).not.toHaveBeenCalled();
+    } finally {
+      await model.close();
+    }
+  },
+);
+
 describe("executor paused transcript", () => {
   it("keeps the original model through approval and uses the saved change on the next turn", async () => {
     const model = await startModelEmulator({
@@ -321,6 +386,11 @@ describe("executor paused transcript", () => {
           response: { type: "tool", id: "pending", name: "fixture_write", arguments: { content: "approved later" } } },
         { expect: request => { expect(request.model).toBe("original-model"); },
           response: { type: "text", text: "Original turn completed." } },
+        { expect: request => {
+            expect(request.model).toBe("original-model");
+            expect(request.tools ?? []).toEqual([]);
+            expect(request.messages.at(-1)?.content).toEqual(expect.stringContaining("Original turn completed."));
+          }, response: { type: "text", text: '{"verdict":"done"}' } },
         { expect: request => { expect(request.model).toBe("next-model"); },
           response: { type: "text", text: "Next turn completed." } },
       ],
@@ -1030,7 +1100,11 @@ it("refuses a new mutation while a restarted run still has an uncertain command 
     {expect(){},response:{type:"tool",id:"interrupted-read",name:"read_file",arguments:{path:"evidence.txt"}}},
     {expect(){},response:{type:"tool",id:"takeover",name:"request_takeover",arguments:{reason:"Inspect the interrupted command"}}},
     {expect(){},response:{type:"tool",id:"overlap",name:"fixture_write",arguments:{content:"must-not-write"}}},
-    {expect(request){expect(request.messages.find(message=>message.tool_call_id==="overlap")?.content).toContain("Inspect command_status");},response:{type:"text",text:"The interrupted command needs a receipt check before more changes."}}
+    {expect(request){expect(request.messages.find(message=>message.tool_call_id==="overlap")?.content).toContain("Inspect command_status");},response:{type:"text",text:"The interrupted command needs a receipt check before more changes."}},
+    { expect(request) {
+      expect(request.tools ?? []).toEqual([]);
+      expect(request.messages.at(-1)?.content).toEqual(expect.stringContaining("The interrupted command needs a receipt check"));
+    }, response: { type: "text", text: '{"verdict":"blocked"}' } },
   ]});
   try {
     const state=fixture(model.model,false,"fixture_write",false);

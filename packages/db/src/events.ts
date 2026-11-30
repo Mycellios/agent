@@ -214,6 +214,8 @@ export interface PauseRunForInput {
    */
   offeredActions?: Array<{ id: string; label: string }>;
   modelSwitchApproval?: string;
+  /** A confirmed Claude quota refusal before any turn output or tools. */
+  nativeClaudeQuotaApproval?: boolean;
 }
 
 const CHOICE_ASK_CHECKPOINT_KIND = "choice_ask_v1";
@@ -856,7 +858,7 @@ async function commitAnswerRunInput(
   const secretAsk = isSecretAskBlock(pendingAsk);
   const choiceAsk = !approvalAsk && !secretAsk && Boolean(pendingAsk.actions?.length);
   const selectedChoice = choiceAsk ? resolveAskChoice(input.answer, pendingAsk.actions) : undefined;
-  const modelSwitch = /^model_switch_pending:([a-f0-9]{64})$/.exec(run.checkpoint ?? "");
+  const modelSwitch = /^(model_switch|native_claude_quota)_pending:([a-f0-9]{64})$/.exec(run.checkpoint ?? "");
   if (modelSwitch && (run.userId !== input.answeredByUserId || input.answer !== "allow-backup"))
     return null;
   const dismissed = Boolean(input.dismiss);
@@ -970,7 +972,7 @@ async function commitAnswerRunInput(
     data: {
       status: "queued",
       ...(resumedTrigger !== run.trigger ? { trigger: resumedTrigger } : {}),
-      ...(modelSwitch ? { checkpoint: `model_switch_approved:${modelSwitch[1]}` } : choiceAsk ? { checkpoint: null } : {}),
+      ...(modelSwitch ? { checkpoint: `${modelSwitch[1]}_approved:${modelSwitch[2]}` } : choiceAsk ? { checkpoint: null } : {}),
     },
   });
   if (queued.count !== 1) return null;
@@ -1371,7 +1373,7 @@ export async function pauseRunForInput(
         leaseOwner: null,
         leaseExpiresAt: null,
         ...(input.modelSwitchApproval
-          ? { checkpoint: `model_switch_pending:${input.modelSwitchApproval}` }
+          ? { checkpoint: `${input.nativeClaudeQuotaApproval ? "native_claude_quota" : "model_switch"}_pending:${input.modelSwitchApproval}` }
           : input.offeredActions?.length
           ? { checkpoint: choiceAskCheckpoint(input.offeredActions) }
           : {}),

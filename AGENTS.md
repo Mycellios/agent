@@ -1238,6 +1238,11 @@
   owner's model connections and record the switch under the current run lease.
   On Desktop, use a separate segment for the backup so the original native
   operation cannot be replayed.
+  For a confirmed Claude Code usage limit on a private user turn or incoming Mico
+  message, offer a compatible configured backup only before any output or tool
+  execution. The owner must approve the exact model and saved connection. Keep
+  the same turn and Desktop route, and consume the approval when pinning the
+  backup. A duplicate job cannot resume the turn while the question is pending.
 
 - The installed PWA Voice shortcut uses ?dictate=1 and the existing scoped chat
   recorder. Consume each request once; start only in a visible standalone app

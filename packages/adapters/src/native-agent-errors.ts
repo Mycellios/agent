@@ -1,3 +1,10 @@
+const NATIVE_USAGE_LIMIT = "The native agent account has reached its usage limit. Check its plan or wait for the allowance to reset.";
+
+export function isNativeUsageLimit(error: unknown): error is Error {
+  // The Desktop relay preserves the sanitized message across the process boundary.
+  return error instanceof Error && error.message === NATIVE_USAGE_LIMIT;
+}
+
 /** Classify structured provider refusals without exposing prompts, paths or credentials. */
 export function nativeAgentProtocolError(value: unknown, fallback = "Native agent rejected the protocol request"): Error {
   const observations: string[] = [];
@@ -20,8 +27,8 @@ export function nativeAgentProtocolError(value: unknown, fallback = "Native agen
   };
   visit(value, 0);
   const details = observations.join("\n").toLowerCase();
-  const message = /insufficient_quota|free-usage-exhausted|quota.{0,30}(exhaust|exceed)|usage limit|subscription.{0,30}limit/.test(details)
-    ? "The native agent account has reached its usage limit. Check its plan or wait for the allowance to reset."
+  const message = /insufficient_quota|free-usage-exhausted|quota.{0,30}(exhaust|exceed)|usage limit|subscription.{0,30}limit|you(?:['’]ve| have) hit your limit\b/.test(details)
+    ? NATIVE_USAGE_LIMIT
     : /rate.?limit|too many requests|\b429\b/.test(details)
       ? "The native agent provider is rate limiting requests. Wait before retrying."
       : /unauthenticated|authentication|invalid.{0,15}(api.?key|token)|not logged in|sign.?in required|\b401\b/.test(details)
