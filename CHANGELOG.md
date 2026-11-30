@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-11-30
+
+### Security
+
+- Allow anyone to create a Mycellios account without an invitation, with email confirmation and Turnstile verification.
+
+### Added
+
+- Micos ask before switching to a backup model, show the selected model in chat, and continue the same turn with the results of tools that already ran.
+- Sign in or create your Mycellios account with a six-digit code sent to your email when email-code access is enabled.
+
+### Fixed
+
+- Saved DeepSeek and Gemini selections keep their published context limits when AntSeed changes the spelling of a known model ID.
+- Continue a fresh turn with a configured backup model when the selected native provider needs you to sign in.
+- Micos continue a task when their reply promises to carry on and reports a partial count.
+- Let Micos use paired AntSeed models whose gateways omit the context window, while respecting any limit the gateway reports.
+- When you ask a Mico to run tool calls one at a time, it waits for each call to finish before starting the next.
+- Use a configured backup when Claude Code reports sign-out outside its final result.
+- Show the email confirmation message after a successful registration when the identity service returns the account without a session.
+- Backup models preserve image and screen capabilities when possible. A text-only backup can still continue a text turn when no suitable vision backup is available.
+- Recheck unfinished private work in Pi, Codex CLI, Claude Code, and OpenCode so Micos can continue a partial answer automatically.
+
 ## [0.49.0] - 2026-11-29
 
 ### Added
