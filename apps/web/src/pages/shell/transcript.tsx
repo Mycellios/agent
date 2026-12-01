@@ -2,6 +2,7 @@ import { PeerExchangeSummary } from "../../components/ai/PeerExchangeSummary";
 import { joinMessageBubbles } from "../../lib/message-bubble-group";
 import { peerExchanges } from "../../lib/peer-exchange-groups";
 import { earlierProgressNotes } from "../../lib/natural-turn";
+import { composerAnswers } from "../../lib/composer-answers";
 import { routineRunGroups } from "../../lib/routine-run-groups";
 import { RoutineRunMarker } from "../../components/RoutineRunMarker";
 import { useGeneralPreferences } from "../../lib/general-preferences";
@@ -288,6 +289,7 @@ export const Transcript = memo(function Transcript({
     [reactionView.visibleMessages, showToolActivity],
   );
   const separatorIds = useMemo(() => timeSeparatorIds(shownMessages), [shownMessages]);
+  const answersShownAsMessages = useMemo(() => composerAnswers(shownMessages), [shownMessages]);
   const branchableIds = useMemo(
     () => (onBranch ? branchableMessageIds(reactionView.visibleMessages) : new Set<string>()),
     [onBranch, reactionView.visibleMessages],
@@ -809,6 +811,7 @@ export const Transcript = memo(function Transcript({
                     {wrapMessage(<MessageView
                       artifactTarget={artifactTarget}
                       message={message}
+                      answersShownAsMessages={answersShownAsMessages.get(message.id)}
                       markedUnread={message.id === markedUnreadMessageId}
                       mentions={mentionView.mentions.get(message.id)}
                       canAnswer={answerableAskIds.has(message.id)}

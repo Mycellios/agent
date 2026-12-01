@@ -282,6 +282,8 @@ export interface AnswerRunInput {
   messageId: string;
   answeredByUserId: string;
   answer: string;
+  /** Set by the composer transaction after it saves the answer as a user message. */
+  answerMessageId?: string;
   /** Identifies a spoken answer as part of a live voice call. */
   clientNonce?: string;
   /** Only for a login card; `answer` carries its password. */
@@ -1140,6 +1142,7 @@ async function commitAnswerRunInput(
           ...block,
           status: "answered" as const,
           answer: recordedAnswer,
+          ...(input.answerMessageId ? { answerMessageId: input.answerMessageId } : {}),
           ...(dismissed ? { dismissed: true as const } : {}),
           ...(locationAnswer ? { location: { outcome: locationAskOutcome(locationAnswer) } } : {}),
           ...(input.autoStart && block.kind === "ask" && block.plan
@@ -1215,7 +1218,7 @@ export async function answerRunInput(
 /** The caller holds the thread row lock acquired while accepting the new user message. */
 export async function retireWaitingQuestionInTransaction(
   tx: Prisma.TransactionClient,
-  input: { spaceId: string; threadId: string; botId: string; runId: string; answer: string },
+  input: { spaceId: string; threadId: string; botId: string; runId: string; answer: string; answerMessageId?: string },
 ): Promise<boolean> {
   const answer = input.answer.trim();
   if (!answer) return false;
@@ -1252,7 +1255,13 @@ export async function retireWaitingQuestionInTransaction(
         blocks: parsed.data.map((block) =>
           pending.includes(block)
             ? // A retired location card keeps no text and no outcome: it shows as no longer active.
-              { ...block, status: "answered" as const, answer: isLocationAskBlock(block) ? "" : answer }
+              {
+                ...block,
+                status: "answered" as const,
+                ...(isLocationAskBlock(block)
+                  ? { answer: "" }
+                  : { answer, ...(input.answerMessageId ? { answerMessageId: input.answerMessageId } : {}) }),
+              }
             : block,
         ),
       });
@@ -1308,6 +1317,7 @@ export async function answerWaitingRunWithTextInTransaction(
     answeredByUserId: string;
     answer: string;
     beforeMessageSeq?: number;
+    answerMessageId?: string;
     /** Explicit reaction target; composer replies must pass the latest-message check. */
     messageId?: string;
   },

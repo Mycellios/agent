@@ -17579,6 +17579,46 @@ msgstr "Reads only"
 msgid "May change your data"
 msgstr "May change your data"
 
+#: src/pages/model-settings/paired-antseed.tsx:28
+msgid "Could not find your paired computers. Try again."
+msgstr "Could not find your paired computers. Try again."
+
+#: src/pages/model-settings/paired-antseed.tsx:49
+msgid "AntSeed rejected the gateway key."
+msgstr "AntSeed rejected the gateway key."
+
+#: src/pages/model-settings/paired-antseed.tsx:50
+msgid "Could not connect. Check that the selected Desktop and its AntSeed gateway are online."
+msgstr "Could not connect. Check that the selected Desktop and its AntSeed gateway are online."
+
+#: src/pages/model-settings/paired-antseed.tsx:65
+msgid "Could not disconnect. Leave the selected Desktop online and try again."
+msgstr "Could not disconnect. Leave the selected Desktop online and try again."
+
+#: src/pages/model-settings/paired-antseed.tsx:72
+msgid "AntSeed Desktop"
+msgstr "AntSeed Desktop"
+
+#: src/pages/model-settings/paired-antseed.tsx:74
+msgid "Find paired computers"
+msgstr "Find paired computers"
+
+#: src/pages/model-settings/paired-antseed.tsx:77
+msgid "Open the latest Mycellios Desktop on a paired computer, then try again."
+msgstr "Open the latest Mycellios Desktop on a paired computer, then try again."
+
+#: src/pages/model-settings/paired-antseed.tsx:80
+msgid "Choose the computer running AntSeed"
+msgstr "Choose the computer running AntSeed"
+
+#: src/pages/model-settings/paired-antseed.tsx:90
+msgid "Gateway key"
+msgstr "Gateway key"
+
+#: src/pages/model-settings/paired-antseed.tsx:96
+msgid "Connect AntSeed Desktop"
+msgstr "Connect AntSeed Desktop"
+
 #: src/pages/SharedChannelsPanel.tsx
 msgid "Shared channels"
 msgstr "Shared channels"

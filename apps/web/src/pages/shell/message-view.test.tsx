@@ -6,6 +6,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { composerAnswers } from "../../lib/composer-answers";
 import type { ResponseStyle } from "../../lib/response-style";
 import { ResponseStyleContext } from "../../lib/response-style";
 import { MessageView } from "./message-view";
@@ -59,7 +60,7 @@ function renderMessage(
   blocks: ThreadMessage["blocks"],
   peerBot: PeerBot,
   mentions?: ReturnType<typeof planner>[],
-  options: { id?: string; showFullText?: boolean; textWasStreamed?: boolean; role?: ThreadMessage["role"]; style?: ResponseStyle; showToolActivity?: boolean; progress?: boolean; runEnded?: boolean; onBranch?: (message: ThreadMessage) => void; branchDisabled?: boolean; onDelete?: (message: ThreadMessage) => void } = {},
+  options: { id?: string; showFullText?: boolean; textWasStreamed?: boolean; role?: ThreadMessage["role"]; style?: ResponseStyle; showToolActivity?: boolean; progress?: boolean; runEnded?: boolean; onBranch?: (message: ThreadMessage) => void; branchDisabled?: boolean; onDelete?: (message: ThreadMessage) => void; answersShownAsMessages?: ReadonlySet<number> } = {},
 ) {
   const onShowBot = vi.fn();
   const message: ThreadMessage = {
@@ -78,6 +79,7 @@ function renderMessage(
         canAnswer={false}
         canDismiss={false}
         message={message}
+        answersShownAsMessages={options.answersShownAsMessages}
         mentions={mentions}
         onAnswer={vi.fn()}
         onShowBot={onShowBot}
@@ -108,6 +110,30 @@ function renderMessage(
   if (mention) act(() => mention.click());
   return { mention, onShowBot };
 }
+
+it("keeps the question disclosure and shows a composer answer only in its own message", () => {
+  const ask = { kind: "ask", status: "answered", text: "Which hours?", answer: "10 and 19" } as const;
+  const question: ThreadMessage = {
+    id: "message", threadId: "thread", seq: 1, role: "bot", runId: "run",
+    createdAt: new Date().toISOString(), blocks: [ask],
+  };
+  const reply: ThreadMessage = {
+    ...question, id: "reply", seq: 2, role: "user", blocks: [{ kind: "text", text: "10 and 19" }],
+  };
+  const answersShownAsMessages = composerAnswers([question, reply]).get(question.id);
+  renderMessage(question.blocks, missingBot, undefined, { answersShownAsMessages });
+  expect(container.querySelector("summary")?.textContent).toBe("View question");
+  expect(container.textContent).toContain("Which hours?");
+  expect(container.textContent).not.toContain("10 and 19");
+
+  const otherRunReply = { ...reply, runId: "another-run" };
+  expect(composerAnswers([question, otherRunReply]).has(question.id)).toBe(false);
+  const linkedQuestion = { ...question, blocks: [{ ...ask, answerMessageId: reply.id }] };
+  expect(composerAnswers([linkedQuestion, otherRunReply]).get(question.id)).toEqual(new Set([0]));
+  expect(composerAnswers([linkedQuestion]).has(question.id)).toBe(false);
+  renderMessage(question.blocks, missingBot);
+  expect(container.textContent).toContain("10 and 19");
+});
 
 it("names a new bot inline in the reply, in its color", () => {
   const { mention, onShowBot } = renderMessage(

@@ -168,6 +168,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     media: MediaApprovalCard.optional(),
     status: z.enum(["pending", "answered"]).optional(),
     answer: z.string().optional(),
+    /** The persisted composer message that supplied this answer, when applicable. */
+    answerMessageId: Id.optional(),
     /** A secret request the user dismissed instead of answering. */
     dismissed: z.literal(true).optional(),
     /**

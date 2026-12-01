@@ -78,6 +78,7 @@ export function AskCard({
   block,
   canAnswer,
   canDismiss,
+  showAnswer = true,
   isRunUser = true,
   onAnswer,
   onDismiss,
@@ -85,6 +86,7 @@ export function AskCard({
   block: AskBlock;
   canAnswer: boolean;
   canDismiss: boolean;
+  showAnswer?: boolean;
   /** False when another member of a shared chat views the card: a location comes only from the person asked. */
   isRunUser?: boolean;
   onAnswer: (text: string, username?: string) => Promise<void>;
@@ -175,13 +177,13 @@ export function AskCard({
     return <PlanCard block={block} canAnswer={canAnswer} onAnswer={text => onAnswer(text, undefined)} />;
   }
   if (!secretInput && !block.approvalEffectId && !approvalActions && !block.instructionUpdate && (block.questions?.length || askActions?.length)) {
-    return <QuestionnaireCard key={JSON.stringify([block.text, block.questions, block.actions])} block={block} canAnswer={canAnswer} onAnswer={text => onAnswer(text, undefined)} />;
+    return <QuestionnaireCard key={JSON.stringify([block.text, block.questions, block.actions])} block={block} canAnswer={canAnswer} showAnswer={showAnswer} onAnswer={text => onAnswer(text, undefined)} />;
   }
 
   if (answered && !secretInput && !approvalActions && !block.instructionUpdate) {
     return (
       <AnsweredQuestion
-        answer={displayedAnswer ? selectedAskActionLabel(displayedAnswer, askActions) : t`Answered`}
+        answer={showAnswer ? (displayedAnswer ? selectedAskActionLabel(displayedAnswer, askActions) : t`Answered`) : undefined}
         question={
           <>
             <ChatMarkdown>{block.text}</ChatMarkdown>

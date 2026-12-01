@@ -2121,8 +2121,10 @@
 
 - Answered ordinary questions collapse into the person's own reply bubble, on their
   side of the transcript (AnsweredQuestion, isPersonAnsweredAsk), with the original
-  question available in a disclosure. Keep approval outcomes and saved credentials
-  on their existing explicit status path, never expose secret answers.
+  question available in a disclosure. If the composer reply already appears as
+  its own message, the card renders only the question disclosure. Keep approval
+  outcomes and saved credentials on their existing explicit status path, never
+  expose secret answers.
 - Docker computers state that they run on a server, not the person's device, and
   offer Desktop (This PC) or Chrome tab sharing for work on the person's own PC or
   browser (PERSON_DEVICE_BOUNDARY_INSTRUCTION); never ask for a password in chat.

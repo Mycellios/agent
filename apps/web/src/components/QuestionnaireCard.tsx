@@ -14,8 +14,8 @@ const EMPTY: Draft = { selected: [], text: "" };
 const SKIPPED = "[Question skipped; no answer or authorization was provided.]";
 
 /** One question at a time; only the final submission resumes the existing paused run. */
-export function QuestionnaireCard({ block, canAnswer, onAnswer }: {
-  block: AskBlock; canAnswer: boolean; onAnswer: (text: string) => Promise<void>;
+export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswer }: {
+  block: AskBlock; canAnswer: boolean; showAnswer?: boolean; onAnswer: (text: string) => Promise<void>;
 }) {
   const { t } = useLingui();
   const questions: AgentQuestion[] = block.questions ?? [{ id: "question-1", question: block.text,
@@ -80,7 +80,7 @@ export function QuestionnaireCard({ block, canAnswer, onAnswer }: {
   if (answered) {
     const answer = block.status === "answered" ? block.answer : accepted;
     const selected = block.actions?.find(action => action.id === answer)?.label;
-    return <AnsweredQuestion answer={answer === SKIPPED ? t`Skipped` : selected ?? answer ?? t`Answered`}
+    return <AnsweredQuestion answer={showAnswer ? (answer === SKIPPED ? t`Skipped` : selected ?? answer ?? t`Answered`) : undefined}
       question={questions.map((question, index) => <div key={question.id} className={index ? "mt-2" : undefined}><ChatMarkdown>{question.question}</ChatMarkdown></div>)} />;
   }
   return <div className="w-full min-w-0 max-w-md">

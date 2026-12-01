@@ -59,6 +59,7 @@ export const MessageView = memo(function MessageView({
   canAnswer,
   canDismiss,
   message,
+  answersShownAsMessages,
   mentions,
   onAnswer,
   onShowBot,
@@ -94,6 +95,7 @@ export const MessageView = memo(function MessageView({
   canAnswer: boolean;
   canDismiss: boolean;
   message: ThreadMessage;
+  answersShownAsMessages?: ReadonlySet<number>;
   mentions?: readonly ChildBotBlock[];
   onAnswer: (
     message: ThreadMessage,
@@ -708,6 +710,7 @@ export const MessageView = memo(function MessageView({
                   block={block}
                   canAnswer={canAnswer}
                   canDismiss={canDismiss}
+                  showAnswer={!answersShownAsMessages?.has(i)}
                   // dismissableAskMessageIds marks the asks of the viewer's own waiting runs.
                   isRunUser={canDismiss}
                   onAnswer={(text, username) => onAnswer(message, text, username)}
