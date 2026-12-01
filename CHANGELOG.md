@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-01
+
+### Added
+
+- Create shared channels with people from a Space and a Mico. Comment, ask the Mico and see replies together without refreshing.
+- Generate short videos with AntSeed in Agent and review the maximum Credit cost before approving.
+- Use Kokoro as an optional voice for Mico calls in Spanish or English, with a cost limit for each spoken clip.
+
+### Fixed
+
+- Mico now checks only the unfinished tasks from your current request before summarizing its findings. Before, work started for a different request could also be counted as pending.
+- Mico posts one combined answer after the tasks from your request finish. Previously, two tasks finishing close together could produce two summaries in the main chat.
+- Replies typed in the chat composer now appear once when they answer a Mico question. You can still open the original question from the conversation.
+- Let owners and guests get replies from Mycellios Free in shared channels while keeping existing access and Credit limits.
+- Apply spoken corrections to an active Mico response before reading the final answer aloud.
+- Windows shows a Mycellios notification-area icon with Open and Quit when Desktop stays in the background. Closing a busy window can keep work running for that session. Quit stops the contribution service and releases local compute, with a Windows permission prompt when required.
+
 ## [0.50.1] - 2026-11-30
 
 ### Fixed
