@@ -33,9 +33,8 @@ export async function renderNetworkSpeech(
     AbortSignal.timeout(60_000),
     ...(input.signal ? [input.signal] : []),
   ]);
-  let response: Response;
-  try {
-    response = await transport(`${productBrand.apiBaseUrl}/chat/completions`, {
+  const requestSpeech = (managed: boolean) =>
+    transport(`${productBrand.apiBaseUrl}/chat/completions`, {
       method: "POST",
       redirect: "error",
       cache: "no-store",
@@ -43,14 +42,14 @@ export async function renderNetworkSpeech(
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
         "x-mycellios-funding": "contribution-credits",
-        ...(input.managedKokoro ? {
+        ...(managed ? {
           "idempotency-key": randomUUID(),
           "x-mycellios-max-credit-microunits": String(KOKORO_MAX_CREDIT_MICROUNITS),
         } : {}),
       },
       body: JSON.stringify({
-        model: input.managedKokoro ? MANAGED_KOKORO_MODEL : KOKORO_MODEL,
-        ...(input.managedKokoro ? { max_tokens: 1 } : {}),
+        model: managed ? MANAGED_KOKORO_MODEL : KOKORO_MODEL,
+        ...(managed ? { max_tokens: 1 } : {}),
         messages: [{ role: "user", content: text }],
         stream: false,
         // No placement pin: the coordinator keeps contribution-funded speech on
@@ -61,6 +60,15 @@ export async function renderNetworkSpeech(
       }),
       signal,
     });
+  let response: Response;
+  try {
+    response = await requestSpeech(input.managedKokoro === true);
+    if (input.managedKokoro && identities.length && response.status === 400) {
+      const refusal = await readBoundedJsonResponse<{ error?: { code?: string } }>(response, 4096, signal).catch(() => null);
+      // This code is returned while quoting a missing offer, before any paid
+      // request is submitted. Ambiguous errors and unsettled requests stay closed.
+      if (refusal?.error?.code === "managed_model_unavailable") response = await requestSpeech(false);
+    }
   } catch {
     if (signal.aborted && !input.signal?.aborted) {
       throw new ORPCError("GATEWAY_TIMEOUT", { message: "Mycellios network voice took too long. Try again later or choose local voice.", data: { voiceCode: "NETWORK_VOICE_TIMEOUT" } });

@@ -81,6 +81,33 @@ it("does not resubmit a paid clip awaiting settlement", async () => {
   expect(fetcher).toHaveBeenCalledOnce();
 });
 
+it("uses qualified native Kokoro if the managed offer is absent before submission", async () => {
+  const wav = audio();
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ error: { code: "managed_model_unavailable" } }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json(speech(wav)));
+  await expect(renderNetworkSpeech("test-key", {
+    text, language: "es", managedKokoro: true, workerIdentityIds: ["qualified-speech-device"],
+  }, fetcher)).resolves.toEqual({ bytes: wav, mimeType: "audio/wav" });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  const [, native] = fetcher.mock.calls[1]!;
+  expect(JSON.parse(String(native?.body))).toMatchObject({ model: "mycellios-kokoro-es", voice: "ef_dora" });
+  expect(new Headers(native?.headers).get("x-mycellios-funding")).toBe("contribution-credits");
+  expect(new Headers(native?.headers).has("idempotency-key")).toBe(false);
+});
+
+it.each([
+  { code: "managed_model_unavailable", status: 400, identities: [] },
+  { code: "managed_request_failed", status: 400, identities: ["qualified-speech-device"] },
+  { code: "managed_model_unavailable", status: 503, identities: ["qualified-speech-device"] },
+])("does not repeat a managed speech request without a known refusal and native placement: %j", async ({ code, status, identities }) => {
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json({ error: { code } }, { status }));
+  await expect(renderNetworkSpeech("test-key", {
+    text, language: "es", managedKokoro: true, workerIdentityIds: identities,
+  }, fetcher)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
 it.each([{ workerIdentityIds: undefined }, { workerIdentityIds: [] }, { workerIdentityIds: ["unsafe/identity"] }, { workerIdentityIds: [""] }])("refuses unconfigured placement before any inference or credit reservation: %j", async ({ workerIdentityIds }) => {
   const fetcher = vi.fn<typeof fetch>();
   await expect(renderNetworkSpeech("test-key", { text, language: "es", workerIdentityIds }, fetcher))
