@@ -996,7 +996,8 @@
   (isInterruptedRunError) starts again from finalizeRun's own commit: a fresh task_report run
   on the same report message (nonce <report nonce>:recovery:<failed run>, so teammates keep
   waiting), INTERRUPTED_TURN_RECOVERY_DELAYS_MS and the recovery note; never a replay, and only
-  the failure that ends recovery alerts. Verify core/adapters agent-tasks, executor-agent-tasks, bot-messages,
+  the failure that ends recovery alerts. Pending siblings in a report share the originating
+  run and include parked work. Verify core/adapters agent-tasks, executor-agent-tasks, bot-messages,
   db events/messages, message-view and peer-exchange-groups tests and
   `node --import tsx scripts/verify-agent-tasks-db.ts`; fakes do not qualify a live model.
 

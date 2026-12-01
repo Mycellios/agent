@@ -94,8 +94,9 @@ try {
 
   // 2. At most eight unfinished tasks; a ninth fails at once, also under concurrent calls.
   const tasks = [taskA.id];
+  const unrelatedRun = await running(main, mico.id, "user");
   for (let index = 2; index <= AGENT_TASK_UNFINISHED_LIMIT; index++)
-    tasks.push((await startAgentTask(prisma, source, { key: `call-${index}`, title: `Task ${index}`, brief: `Work ${index}`, botName: "Mico" })).taskId);
+    tasks.push((await startAgentTask(prisma, index === AGENT_TASK_UNFINISHED_LIMIT ? sourceOf(unrelatedRun) : source, { key: `call-${index}`, title: `Task ${index}`, brief: `Work ${index}`, botName: "Mico" })).taskId);
   assert.equal(await countUnfinishedAgentTasks(prisma, { ...scope, botId: mico.id }), 8);
   const ninth = await Promise.allSettled([9, 10].map((index) =>
     startAgentTask(prisma, source, { key: `call-${index}`, title: `Task ${index}`, brief: "More", botName: "Mico" })));
@@ -123,7 +124,9 @@ try {
   const reportRun = await prisma.run.findUniqueOrThrow({ where: { id: finished.taskReport.runId }, include: { task: true } });
   assert.deepEqual([reportRun.threadId, reportRun.trigger, reportRun.status, reportRun.clientNonce, reportRun.sourceMessageId],
     [main, "task_report", "queued", `task-report:${taskA.id}:${runA.id}`, reportA.id]);
-  assert.match(reportRun.task.prompt, /Still running: .*\(taskId /);
+  assert.match(reportRun.task.prompt, /Still unfinished for this request: .*\(taskId /);
+  assert.ok(reportRun.task.prompt.includes(tasks[1]!));
+  assert.ok(!reportRun.task.prompt.includes(tasks.at(-1)!));
   assert.match(reportRun.task.prompt, /read_history with taskId/);
   assert.equal(await prisma.$transaction((tx) => queueTaskReportInTransaction(tx, { threadId: taskA.id, runIds: [runA.id], outcome: "completed" })), null);
   assert.equal((await reports(taskA.id)).length, 1);
@@ -214,7 +217,7 @@ try {
   await messageAgentTask(prisma, source, { key: "msg-h", taskId: taskH, text: "queued", botName: "Mico" });
   const closed = await stopAgentTaskRuns(prisma, { ...scope, botId: mico.id }, taskH);
   assert.equal(closed.runIds.length, 1);
-  assert.equal(closed.startedByRunId, mainRun.id);
+  assert.equal(closed.startedByRunId, unrelatedRun.id);
   assert.equal(await prisma.steeringMessage.count({ where: { message: { threadId: taskH } } }), 0);
   assert.equal((await prisma.run.findUniqueOrThrow({ where: { id: closed.runIds[0]! } })).status, "cancelled");
   assert.equal((await prisma.task.findUniqueOrThrow({ where: { id: closed.teardownTaskIds[0]! } })).workStopPending, true);

@@ -174,8 +174,8 @@ export function taskReportPrompt(input: {
       ? `The report was cut where it ends with ${TASK_REPORT_CUT_MARKER}. Call read_history with taskId ${input.taskId} to read the rest before you rely on it.`
       : `For more detail, read that conversation with read_history and taskId ${input.taskId}.`,
     running.length
-      ? `Still running: ${running.map((task) => `"${attribute(task.title)}" (taskId ${task.taskId})`).join("; ")}.`
-      : "None of your other tasks is still running.",
+      ? `Still unfinished for this request: ${running.map((task) => `"${attribute(task.title)}" (taskId ${task.taskId})`).join("; ")}.`
+      : "No other tasks from this request are still unfinished.",
     "Now give the person the result in your own words. While tasks for the same request are still running, add only a short line about what is done when that helps on its own, and combine everything when the last report arrives. To correct or continue this task, use message_task with its taskId. Close a task you no longer need with close_task. Leave finished tasks open; the person can still read them.",
     input.teammateName
       ? `This task is part of a request from ${attribute(input.teammateName)}. When none of its tasks is still working, your answer to this report goes back to ${attribute(input.teammateName)} automatically as the reply. Do not send them a separate status message. ${DELEGATED_RESULT_FORMAT}`

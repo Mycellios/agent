@@ -132,13 +132,21 @@ async function assertAgentTaskSlot(tx: Tx, scope: Scope & { botId: string }, exc
   if (unfinished + waitingQuestions >= AGENT_TASK_OPEN_LIMIT) throw new AgentTaskError("limit", AGENT_TASK_OPEN_LIMIT_ERROR);
 }
 
-/** The other unfinished tasks a report names, newest first. */
-async function stillRunningAgentTasks(tx: Pick<Tx, "$queryRaw">, scope: Scope & { botId: string }, exceptThreadId: string) {
+/** The unfinished siblings from the turn that opened this task, newest first. */
+async function stillRunningAgentTasks(
+  tx: Pick<Tx, "$queryRaw">,
+  scope: Scope & { botId: string },
+  exceptThreadId: string,
+  startedByRunId: string | null,
+) {
+  if (!startedByRunId) return [];
   return tx.$queryRaw<Array<{ taskId: string; title: string | null }>>`
     SELECT t.id AS "taskId", t.title FROM threads t
     WHERE t."taskBotId" = ${scope.botId} AND t."spaceId" = ${scope.spaceId} AND t."userId" = ${scope.userId}
       AND t."startedBy" = 'agent' AND t."deleteAfter" IS NULL AND t.id <> ${exceptThreadId}
-      AND EXISTS (SELECT 1 FROM runs r WHERE r."threadId" = t.id AND r.status IN (${ACTIVE}))
+      AND t."startedByRunId" = ${startedByRunId} AND t."archivedAt" IS NULL
+      AND (EXISTS (SELECT 1 FROM runs r WHERE r."threadId" = t.id AND r.status IN (${ACTIVE}))
+        OR EXISTS (SELECT 1 FROM tasks k WHERE k."threadId" = t.id AND k."delegationState" IN (${UNFINISHED_WORK})))
     ORDER BY t."createdAt" DESC
     LIMIT ${TASK_REPORT_RUNNING_LIST_MAX}`;
 }
@@ -545,7 +553,7 @@ export async function queueTaskReportInTransaction(
   const title = thread.title?.trim() || "Task";
   const report = taskReportText({ outcome: input.outcome, answer, error: input.error, title });
   const taskBotId = thread.taskBotId;
-  const stillRunning = (await stillRunningAgentTasks(tx, { spaceId: thread.spaceId, userId: thread.userId, botId: taskBotId }, thread.id)).map(
+  const stillRunning = (await stillRunningAgentTasks(tx, { spaceId: thread.spaceId, userId: thread.userId, botId: taskBotId }, thread.id, thread.startedByRunId)).map(
     (task) => ({ taskId: task.taskId, title: task.title?.trim() || "Task" }),
   );
   const visuals = taskReportVisualBlocks(turnBlocks).slice(0, TASK_REPORT_VISUAL_LIMIT);

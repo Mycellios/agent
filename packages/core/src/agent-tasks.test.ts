@@ -100,7 +100,7 @@ describe("task report prompt", () => {
     expect(prompt.match(/<\/task_report>/g)).toHaveLength(1);
     expect(prompt).toContain("message_task");
     expect(prompt).toContain("close_task");
-    expect(prompt).toContain("None of your other tasks is still running.");
+    expect(prompt).toContain("No other tasks from this request are still unfinished.");
   });
 
   it("points a cut report to read_history with the taskId", () => {
