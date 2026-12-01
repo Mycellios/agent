@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-01
+
+### Added
+
+- Ask Mico to review a connected Gmail support inbox, draft replies in chat, and flag threads that need attention. Gmail sends now require one-time review of the outgoing request.
+- Micos can review configured routine triggers and create signed webhook routines for email replies and paid Stripe invoices with a separately configured relay.
+
+### Fixed
+
+- Keep network voice available through native Kokoro when the managed Kokoro offer is absent.
+- Let the person who started a chat approve spending Credits on its image and video requests.
+- Micos can apply small Git patches and send multiline JavaScript through the Windows Desktop terminal. Failed commands show their exit status and output.
+- Desktop accepts Git Bash project paths and keeps longer coding sessions connected while retaining callback replay protection.
+- Hosted draft editing tools stay available when the model uses a reduced tool catalog.
+- Offer a retry when human verification stalls, expires, or cannot run during sign-in.
+
 ## [0.51.0] - 2026-12-01
 
 ### Added
