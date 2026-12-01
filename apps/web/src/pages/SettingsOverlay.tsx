@@ -49,6 +49,7 @@ import {
   Smartphone,
   UserRound,
   Users,
+  Hash,
   Volume2,
   XIcon,
 } from "lucide-react";
@@ -71,6 +72,7 @@ import { McpServersOverlay } from "./McpServersOverlay";
 import { ModelSettingsOverlay } from "./ModelSettingsOverlay";
 import { SpaceSettingOverrides } from "./SpaceSettingOverrides";
 import { RunLogsSettingsPanel } from "./RunLogsSettingsPanel";
+import { SharedChannelsPanel } from "./SharedChannelsPanel";
 import { SpaceMembersPanel } from "./SpaceMembersPanel";
 import { SpaceSettingsPanel } from "./SpaceSettingsPanel";
 import {
@@ -210,7 +212,7 @@ export function SettingsOverlay({
   const recoveryHoldTimer = useRef<number | undefined>(undefined);
   const showComputer = true;
   const showUpdates = true;
-  // A Space someone else owns shows only its people: its settings stay with its owner.
+  // A shared Space offers its channels and membership. Its settings stay with its owner.
   const sharedSpace = Boolean(space?.role && space.role !== "owner");
   const membersAvailable = spaceMembersEnabled && Boolean(space) && !space?.isDefault;
   // Keep unavailable device/developer sections out; Billing explains disabled payments in place.
@@ -221,8 +223,8 @@ export function SettingsOverlay({
       ? "general"
       : requestedSection === "usage" ? "profile" : requestedSection;
   const section: SettingsSection = sharedSpace
-    ? "space-members"
-    : availableSection === "space-members" && !membersAvailable
+    ? availableSection === "space-members" ? "space-members" : "space-channels"
+    : (availableSection === "space-members" || availableSection === "space-channels") && !membersAvailable
       ? "space"
       : availableSection;
   const [companionBusy, setCompanionBusy] = useState(false);
@@ -305,11 +307,13 @@ export function SettingsOverlay({
   const settingsTitle = serverSettings ? t`Space settings` : t`Your settings`;
   // macOS draws the window buttons over the top-left of this full-window panel.
   const macWindowButtons = desktopHidesTitleBar();
+  const channelsNav: NavItem = { id: "space-channels", label: t`Channels`, icon: Hash };
   const navItems: NavItem[] = serverSettings ? sharedSpace ? [
+    channelsNav,
     { id: "space-members", label: t`Members`, icon: Users },
   ] : [
     { id: "space", label: t`General`, icon: Settings },
-    ...(membersAvailable ? [{ id: "space-members" as const, label: t`Members`, icon: Users }] : []),
+    ...(membersAvailable ? [channelsNav, { id: "space-members" as const, label: t`Members`, icon: Users }] : []),
     { id: "memory", label: t`Memory`, icon: Brain },
     { id: "space-mcp", label: "MCP", icon: Cpu },
     { id: "space-providers", label: t`Providers`, icon: Cpu },
@@ -660,6 +664,10 @@ export function SettingsOverlay({
                     onRename={(name) => onRenameSpace?.(space.id, name) ?? Promise.resolve()}
                     onDelete={() => onDeleteSpace?.(space.id) ?? Promise.resolve()}
                   />
+                ) : null}
+                {section === "space-channels" && space && userId ? (
+                  <SharedChannelsPanel key={`${userId}:${space.id}`} spaceId={space.id}
+                    userId={userId} owner={!sharedSpace} />
                 ) : null}
                 {section === "space-members" && space ? (
                   <SpaceMembersPanel

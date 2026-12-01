@@ -19,7 +19,9 @@ export async function* threadEventStream(
   deps: { prisma: PrismaClient; events: ThreadEvents },
   input: {
     spaceId: string;
-    target: ThreadTarget;
+    target:
+      | Pick<Extract<ThreadTarget, { kind: "bot" }>, "kind" | "threadId" | "botId">
+      | Pick<Extract<ThreadTarget, { kind: "group" }>, "kind" | "threadId">;
     cursor: number;
     signal?: AbortSignal;
     /** Re-runs the request's access check; false ends the stream as unauthorized. */

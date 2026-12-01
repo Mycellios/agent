@@ -125,11 +125,20 @@ try {
   for (const name of [
     "mico_shares",
     "mico_share_members",
-    "memberUserId",
-    "authorUserId",
-    "requestedByUserId",
+    "shared_channel_members",
   ])
     assert.ok(!diff.includes(name), `${name} drift:\n${diff}`);
+  for (const [table, column] of [
+    ["threads", "memberUserId"],
+    ["messages", "authorUserId"],
+    ["runs", "requestedByUserId"],
+    ["artifacts", "memberUserId"],
+    ["model_credit_entries", "requestedByUserId"],
+    ["usage_records", "requestedByUserId"],
+  ]) {
+    const section = diff.split(/\n(?=\[)/).find((part) => part.startsWith(`[*] Changed the \`${table}\` table`));
+    assert.ok(!section?.includes(column), `${table}.${column} drift:\n${section}`);
+  }
   const owner = new pg.Client({ connectionString: ownerUrl });
   await owner.connect();
   try {
@@ -146,7 +155,7 @@ try {
     assert.equal(secured.rows[0]?.relrowsecurity, true);
     const sharePolicies = await owner.query(
       `SELECT tablename, policyname FROM pg_policies
-       WHERE tablename IN ('mico_shares', 'mico_share_members') ORDER BY 1, 2`,
+       WHERE tablename IN ('mico_shares', 'mico_share_members', 'shared_channel_members') ORDER BY 1, 2`,
     );
     assert.deepEqual(
       sharePolicies.rows.map((row) => `${row.tablename}:${row.policyname}`),
@@ -155,6 +164,8 @@ try {
         "mico_share_members:mico_share_members_tenant",
         "mico_shares:mico_shares_system",
         "mico_shares:mico_shares_tenant",
+        "shared_channel_members:shared_channel_members_system",
+        "shared_channel_members:shared_channel_members_tenant",
       ],
     );
     const sharesSecured = await owner.query(
@@ -865,6 +876,102 @@ try {
     "a Mico shared with everyone reaches each person in their own conversations; nobody opens another member's",
   );
 
+  // The actual router, under RLS, with three independent accounts and a durable event stream.
+  const channelInput = { name: "Launch", botId: helper, people: ["ben"], requestKey: randomUUID() };
+  assert.equal(await failure(benMember.sharedChannels.create(channelInput)), "FORBIDDEN");
+  const channels = await Promise.all([
+    anaTeam.sharedChannels.create(channelInput),
+    anaTeam.sharedChannels.create(channelInput),
+  ]);
+  assert.deepEqual(channels[0], channels[1]);
+  const channelId = channels[0]!.id;
+  const targetChannel = { channelId };
+  assert.equal(await failure(caiMember.sharedChannels.get(targetChannel)), "NOT_FOUND");
+  assert.equal(await failure(caiMember.sharedChannels.send({
+    ...targetChannel, askMico: false, clientNonce: randomUUID(), text: "Not a participant",
+  })), "NOT_FOUND");
+  assert.deepEqual(await caiMember.sharedChannels.list(), []);
+  assert.equal(await failure(anaTeam.threads.get({ botId: helper, taskThreadId: channelId })), "NOT_FOUND");
+  assert.equal(await failure(benMember.sharedMicos.get({ botId: helper, taskThreadId: channelId })), "NOT_FOUND");
+
+  const initialChannel = await benMember.sharedChannels.get(targetChannel);
+  const streamAbort = new AbortController();
+  const updates = await benMember.sharedChannels.subscribe({
+    ...targetChannel, cursor: initialChannel.cursor,
+  }, { signal: streamAbort.signal });
+  try {
+    const ownerMessage = {
+      ...targetChannel, askMico: true, clientNonce: randomUUID(), text: "Draft the launch post",
+    };
+    const nextEvent = updates.next();
+    await anaTeam.sharedChannels.send(ownerMessage);
+    await anaTeam.sharedChannels.send(ownerMessage);
+    assert.equal((await nextEvent).value?.cursor, initialChannel.cursor + 1);
+    const ownerTurn = await system.run.findFirstOrThrow({ where: { threadId: channelId } });
+    assert.equal(ownerTurn.requestedByUserId, "ana");
+    assert.equal(await failure(benMember.sharedChannels.send({
+      ...targetChannel, askMico: true, clientNonce: randomUUID(), text: "Do it first",
+    })), "CONFLICT");
+
+    // Persist synthetic Mico replies to exercise the shared transcript without paid inference.
+    async function finishChannelTurn(runId: string, text: string) {
+      return db.runAsTenant(anaScope, () => prisma.$transaction(async (tx) => {
+        const blocks = [{ kind: "text" as const, text }];
+        await db.createThreadMessageInTransaction(tx, {
+          threadId: channelId, role: "bot", botId: helper, blocks,
+        });
+        await tx.run.update({ where: { id: runId }, data: { status: "completed", completedAt: new Date() } });
+        return db.appendEventInTransaction(tx, {
+          spaceId: team, threadId: channelId, botId: helper, type: "run.completed", runId,
+          payload: {},
+        });
+      }));
+    }
+    const draftEvent = await finishChannelTurn(ownerTurn.id, "First launch draft");
+    assert.equal((await updates.next()).value?.cursor, draftEvent.seq);
+    assert.equal((await benMember.sharedChannels.get(targetChannel)).page.messages.at(-1)?.text, "First launch draft");
+    const comment = {
+      ...targetChannel, askMico: false, clientNonce: randomUUID(), text: "I'd shorten the first paragraph.",
+    };
+    await Promise.all([benMember.sharedChannels.send(comment), benMember.sharedChannels.send(comment)]);
+    assert.equal(await system.run.count({ where: { threadId: channelId } }), 1);
+    const reviewed = await anaTeam.sharedChannels.get(targetChannel);
+    assert.deepEqual(reviewed.page.messages.map((message) => [message.authorUserId, message.text]), [
+      ["ana", ownerMessage.text], [null, "First launch draft"], ["ben", comment.text],
+    ]);
+    assert.equal(reviewed.unread, true);
+    await anaTeam.sharedChannels.markRead({ ...targetChannel, through: reviewed.lastMessageSeq });
+    assert.equal((await anaTeam.sharedChannels.get(targetChannel)).unread, false);
+    assert.equal((await benMember.sharedChannels.get(targetChannel)).unread, true);
+
+    await benMember.sharedChannels.send({
+      ...targetChannel, askMico: true, clientNonce: randomUUID(), text: "Apply that feedback",
+    });
+    const revision = await system.run.findFirstOrThrow({ where: { threadId: channelId, requestedByUserId: "ben" } });
+    await finishChannelTurn(revision.id, "Revised launch draft");
+    for (const reader of [anaTeam, benMember]) {
+      const view = await reader.sharedChannels.get(targetChannel);
+      assert.equal(view.page.messages.at(-1)?.text, "Revised launch draft");
+      assert.equal(view.page.messages.at(-2)?.authorName, "Ben Synthetic");
+    }
+
+    await benMember.sharedChannels.send({
+      ...targetChannel, askMico: true, clientNonce: randomUUID(), text: "One final check",
+    });
+    const next = await system.run.findFirstOrThrow({
+      where: { threadId: channelId, requestedByUserId: "ben", status: "queued" },
+    });
+    await anaTeam.sharedChannels.remove({ ...targetChannel, userId: "ben" });
+    assert.equal((await system.run.findUniqueOrThrow({ where: { id: next.id } })).status, "cancelled");
+    assert.equal(await failure(benMember.sharedChannels.get(targetChannel)), "NOT_FOUND");
+    assert.equal(await failure(updates.next()), "NOT_FOUND");
+    assert.equal((await anaTeam.sharedChannels.get(targetChannel)).page.messages.length, 6);
+  } finally {
+    streamAbort.abort();
+    await updates.return?.();
+  }
+  checks.push("two accounts share a channel and live events, a third is excluded, reads and billing attribution stay per person, retries do not duplicate messages, and removal cancels the participant's run and closes the stream");
+
   // 9j. The owner pays with ordinary Credit holds, within each member's daily allowance.
   await db.runAsSystem("synthetic Credit purchase", () =>
     db.reconcileCreditPurchase(prisma, anaOrg, { id: "space-members-credits", amountCents: 1000 }),
@@ -1008,7 +1115,20 @@ try {
       .userIds,
     ["cai"],
   );
+  const adminRemovalChannel = await anaTeam.sharedChannels.create({
+    name: "Review", botId: helper, people: ["cai"], requestKey: randomUUID(),
+  });
+  await caiMember.sharedChannels.send({
+    channelId: adminRemovalChannel.id, askMico: true, clientNonce: randomUUID(), text: "Check the final draft",
+  });
   const afterRemoval = await benAdmin.spaces.members.remove({ userId: "cai" });
+  assert.equal(await system.sharedChannelMember.count({
+    where: { threadId: adminRemovalChannel.id, userId: "cai" },
+  }), 0);
+  const channelRun = await system.run.findFirstOrThrow({
+    where: { threadId: adminRemovalChannel.id, requestedByUserId: "cai" },
+  });
+  assert.equal(channelRun.status, "cancelled");
   assert.deepEqual(
     afterRemoval.people.map((person) => person.userId),
     ["ana", "ben"],

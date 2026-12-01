@@ -338,7 +338,7 @@ import {
 import { checkpointRunComputerWorkspace } from "./computer-workspace.js";
 import { nativeWorkProjectSession } from "@mycellios/core";
 import { projectExecutionLeaseKey, PROJECT_SHARED_SCREEN_TOOLS } from "./project-execution.js";
-import { delegateWork, workStatus, workReturnWillRecover, saveWorkState, settleObservedShell, openEventWait, listEventWaits, closeEventWait, IsolationError, type EventWaitView } from "@mycellios/db";
+import { delegateWork, workStatus, workReturnWillRecover, saveWorkState, settleObservedShell, openEventWait, listEventWaits, closeEventWait, isSharedChannelThread, IsolationError, type EventWaitView } from "@mycellios/db";
 import type { NativeCommandReceipt } from "./native-command-journal.js";
 import { isNativeSignInRefusal } from "./native-acp-agents.js";
 import { isNativeUsageLimit } from "./native-agent-errors.js";
@@ -3959,7 +3959,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const current = await deps.prisma.run.findUniqueOrThrow({
         where: { id: runId },
         include: {
-          thread: { select: { memberUserId: true } },
+          thread: { select: { memberUserId: true, taskKey: true, taskBotId: true } },
           routine: { select: { isolatedBrowser: true } },
         },
       });
@@ -3991,7 +3991,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const turnModel = readTurnModelSelection(current.modelExecution);
       // A Space member's turn on a shared Mico (specs/space-members): every run in their
       // conversation, whoever's message started it, gets the member policy below.
-      const memberUserId = current.thread?.memberUserId ?? null;
+      const sharedChannel = Boolean(current.thread?.memberUserId && isSharedChannelThread(current.thread));
+      // Every channel turn uses the restricted policy, including the owner's. The durable
+      // requester, rather than the thread owner, determines the member allowance.
+      const memberUserId = sharedChannel
+        ? current.requestedByUserId ?? current.userId
+        : current.thread?.memberUserId ?? null;
       // Member turns run on the server's Pi model only: never a CLI or sign-in on the owner's PC.
       const workflowCorrection = run.trigger === "workflow" && Boolean(run.clientNonce?.startsWith("workflow-correction:"));
       let agentEngine = (memberUserId || workflowCorrection ? "pi" : turnModel?.agentEngine ?? leaseTarget.agentEngine ?? "pi") as NonNullable<AgentRunRequest["agentEngine"]>;
@@ -4725,7 +4730,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             (selected.provider !== modelChoice.modelProvider || selected.id !== modelChoice.modelId)) ||
           !runModelProvider || !runModelId;
         const requester: ModelCallRequester | undefined = memberUserId
-          ? { userId: memberUserId, botId: bot.id, runId }
+          ? { userId: memberUserId, botId: bot.id, runId, ...(sharedChannel ? { channelThreadId: thread.id } : {}) }
           : undefined;
         const resolvedEarly = !modelSelectionError && !nativeEngine && runModelProvider && runModelId
           ? startedEarly(() => resolveModelKey(
@@ -5134,7 +5139,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const hasMessagingIdentity = await hasMessagingIdentityPromise;
         // A member's conversation is never mirrored to the owner's messaging app.
         const messagingContext = memberRun
-          ? spaceMemberPrivacyBlock(await memberNamePromise)
+          ? spaceMemberPrivacyBlock(await memberNamePromise, sharedChannel)
           : hasMessagingIdentity
             ? [messagingDmSurfaceNote(), messagingChannelRun ? messagingChannelPrivacyBlock() : null]
                 .filter(Boolean)

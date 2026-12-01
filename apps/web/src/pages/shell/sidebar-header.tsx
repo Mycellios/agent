@@ -2,7 +2,7 @@ import { ServerConnections } from "../../components/ServerConnections";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, SharedSpace, Space } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
-import { ArrowLeft, ArrowRight, Search, FolderPlus, Bell, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Plus, Settings, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, FolderPlus, Bell, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Plus, Hash, Settings, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconTooltip } from "../../components/IconTooltip";
 import { desktopHidesTitleBar } from "../../lib/desktop";
@@ -51,6 +51,7 @@ export function SidebarHeader({
   spaceId,
   onSpace,
   onSharedSpace,
+  onChannels,
   onSpaceSettings,
   history,
   mobileMenu,
@@ -73,11 +74,12 @@ export function SidebarHeader({
   setNewSpaceOpen: (open: boolean) => void;
   setCreateBotOpen: (open: boolean) => void;
   spaces: Space[];
-  /** Spaces other people own that the account joined; they open their people, not chats. */
+  /** Spaces other people own that the account joined. */
   sharedSpaces?: SharedSpace[];
   spaceId: string | null;
   onSpace: (spaceId: string, path: string) => void;
   onSharedSpace?: (spaceId: string) => void;
+  onChannels?: () => void;
   onSpaceSettings: () => void;
   history: { canBack: boolean; canForward: boolean; back: () => void; forward: () => void };
   onRoutines?: () => void;
@@ -173,6 +175,7 @@ export function SidebarHeader({
           {spaces.map(space => <Button key={space.id} variant="ghost" className="justify-start" aria-current={space.id === spaceId ? "true" : undefined} onClick={() => { setWorkspaceOpen(false); const first = space.bots[0]; const group = space.groups[0]; onSpace(space.id, first ? `/app/${first.id}` : group ? `/app/g/${group.id}` : "/onboarding"); }}>{spaceLabel(space.name)}</Button>)}
           {onSharedSpace ? sharedSpaces.map(space => <Button key={space.id} variant="ghost" className="justify-start gap-2" data-testid="shared-space" onClick={() => { setWorkspaceOpen(false); onSharedSpace(space.id); }}><span className="min-w-0 truncate">{spaceLabel(space.name)}</span>{space.ownerName ? <span className="ms-auto min-w-0 shrink truncate text-xs text-muted-foreground">{space.ownerName}</span> : null}</Button>) : null}
           <div className="my-1 border-t border-border" />
+          {onChannels ? <Button variant="ghost" className="justify-start" onClick={() => { setWorkspaceOpen(false); onChannels(); }}><Hash size={15} />{t`Channels`}</Button> : null}
           {spaceId ? <Button variant="ghost" className="justify-start" onClick={() => { setWorkspaceOpen(false); onSpaceSettings(); }}><Settings size={15} />{t`Space settings`}</Button> : null}
           <Button variant="ghost" className="justify-start" onClick={() => { setWorkspaceOpen(false); setNewSpaceOpen(true); }}><Plus size={15} />{t`New space`}</Button>
           {mobile ? <div className="mt-1 border-t border-border pt-1"><ServerConnections /></div> : null}

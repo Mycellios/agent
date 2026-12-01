@@ -4,6 +4,7 @@ import {
   organizationForMember,
   reserveModelCredits,
   sharedMicoAllowance,
+  sharedChannelMembership,
 } from "@mycellios/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hostedModelCreditObserver } from "./model-credit-observer.js";
@@ -14,6 +15,7 @@ vi.mock("@mycellios/db", () => ({
   reserveModelCredits: vi.fn(),
   recordModelCreditReceipt: vi.fn(),
   sharedMicoAllowance: vi.fn(),
+  sharedChannelMembership: vi.fn(),
   SharedMicoUnavailableError: class extends Error {
     constructor() {
       super("This Mico is no longer shared with you.");
@@ -99,6 +101,27 @@ describe("hosted model credit gate", () => {
       undefined,
       allowance,
     );
+  });
+
+  it("rechecks channel access before the owner's next paid call", async () => {
+    vi.mocked(creditAccount).mockResolvedValue({ mode: "credits" } as never);
+    vi.mocked(sharedChannelMembership)
+      .mockResolvedValueOnce({ ownerUserId: scope.userId, lastReadSeq: 0 })
+      .mockResolvedValueOnce(null);
+    vi.mocked(reserveModelCredits).mockResolvedValue("hold-channel");
+    const observer = await hostedModelCreditObserver({} as never, scope, {
+      userId: scope.userId, botId: "bot-1", runId: "run-1", channelThreadId: "channel-1",
+    });
+    const call = {
+      callId: "channel-first", provider: "test", modelId: "test", runId: "run-1", maxCostUsd: 0.01,
+    } as Parameters<ModelCallObserver["beforeCall"]>[0];
+    await expect(observer.beforeCall(call)).resolves.toBe("hold-channel");
+    expect(sharedChannelMembership).toHaveBeenCalledWith({}, {
+      spaceId: scope.spaceId, userId: scope.userId, threadId: "channel-1",
+    });
+    expect(sharedMicoAllowance).not.toHaveBeenCalled();
+    await expect(observer.beforeCall({ ...call, callId: "channel-second" })).rejects.toThrow("no longer shared");
+    expect(reserveModelCredits).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a member's call once the Mico is no longer shared with them, before any hold", async () => {

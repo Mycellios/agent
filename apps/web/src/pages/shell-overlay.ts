@@ -13,6 +13,7 @@ const SETTINGS_SECTIONS = [
   "space-approvals",
   "space-mcp",
   "space-members",
+  "space-channels",
   "models",
   "memory",
   "voice",
@@ -37,6 +38,7 @@ export const spaceSettingsSections: ReadonlySet<SettingsSection> = new Set([
   "space-approvals",
   "space-mcp",
   "space-members",
+  "space-channels",
   "memory",
 ]);
 

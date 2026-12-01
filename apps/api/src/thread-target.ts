@@ -44,6 +44,7 @@ import {
   IsolationError,
   isOwnedRoutineThread,
   isOwnedWorkflowThread,
+  isSharedChannelThread,
   lockOwnedGroup,
   primaryActiveRun,
   queueTaskReportInTransaction,
@@ -362,7 +363,7 @@ export async function resolveThreadTarget(
   prisma: PrismaClient,
   actor: Actor,
   input: { botId?: string; groupId?: string; taskThreadId?: string },
-  options: { includeArchived?: boolean; memberConversation?: MemberConversationAccess } = {},
+  options: { includeArchived?: boolean; memberConversation?: MemberConversationAccess; sharedChannel?: boolean } = {},
 ): Promise<ThreadTarget> {
   if(input.taskThreadId&&(!input.botId||input.groupId))throw new IsolationError();
   const member = typeof options.memberConversation === "object" ? options.memberConversation : null;
@@ -375,6 +376,7 @@ export async function resolveThreadTarget(
     if (!bot.thread) throw new IsolationError();
     const taskThread = input.taskThreadId ? await prisma.thread.findFirst({where:{id:input.taskThreadId,taskBotId:bot.id,userId:actor.userId,spaceId:actor.spaceId}}) : null;
     if(input.taskThreadId && !taskThread) throw new IsolationError();
+    if (taskThread && isSharedChannelThread(taskThread) !== Boolean(options.sharedChannel)) throw new IsolationError();
     if (member && taskThread?.memberUserId !== member.memberUserId) throw new IsolationError();
     if (taskThread?.memberUserId && !member && options.memberConversation !== "read")
       throw new ORPCError("FORBIDDEN", { message: SHARED_MICO_CONVERSATION_ERROR });
@@ -444,6 +446,8 @@ export async function resolveThreadSnapshotTarget(
     },
     select: {
       id: true,
+      taskBotId: true,
+      taskKey: true,
       taskBot: {
         select: {
           name: true,
@@ -458,7 +462,7 @@ export async function resolveThreadSnapshotTarget(
     },
   });
   // As with the general read route, the Mico owner can read its member conversations.
-  if (!thread?.taskBot) throw new IsolationError();
+  if (!thread?.taskBot || isSharedChannelThread(thread)) throw new IsolationError();
   return { kind: "bot", botId: input.botId, threadId: thread.id, bot: thread.taskBot };
 }
 

@@ -8,6 +8,7 @@ import {
   reserveModelCredits,
   SharedMicoUnavailableError,
   sharedMicoAllowance,
+  sharedChannelMembership,
 } from "@mycellios/db";
 
 export class HostedModelCreditsRequiredError extends Error {}
@@ -20,6 +21,7 @@ export interface ModelCallRequester {
   userId: string;
   botId: string;
   runId: string;
+  channelThreadId?: string;
 }
 
 /** Only deployment credentials are metered; a personal connection never reaches this boundary. */
@@ -46,7 +48,16 @@ export async function hostedModelCreditObserver(
         ...(desktopTool ? { desktopTool } : {}),
       };
       const maxCostUsd = call.maxCostUsd ?? Number.NaN;
-      if (!requester)
+      if (requester?.channelThreadId) {
+        const participant = await sharedChannelMembership(prisma, {
+          spaceId: scope.spaceId,
+          userId: requester.userId,
+          threadId: requester.channelThreadId,
+        });
+        if (!participant || participant.ownerUserId !== scope.userId)
+          throw new SharedMicoUnavailableError();
+      }
+      if (!requester || (requester.channelThreadId && requester.userId === scope.userId))
         return reserveModelCredits(prisma, membership.organizationId, maxCostUsd, attribution);
       // Read again before every paid call: unsharing or removal stops a turn already running.
       const allowance = await sharedMicoAllowance(prisma, {

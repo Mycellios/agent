@@ -666,6 +666,7 @@ model SpaceKey {
 }
 
 model SpaceMember {
+  sharedChannels SharedChannelMember[]
   desktopExecution DesktopExecutionPreference?
   desktopBotDevices DesktopBotDevice[]
   pairedAntseedConnections PairedAntseedConnection[]
@@ -1251,6 +1252,7 @@ model DevelopmentProject {
 }
 
 model Thread {
+  channelMembers SharedChannelMember[]
   botMessageRequests BotMessageRequest[] @relation("BotMessageRequestThread")
   taskMemories MemoryDocument[] @relation("TaskMemory")
   localMemoryReviews LocalMemoryReview[] @relation("ReviewThread")
@@ -1324,6 +1326,20 @@ model Thread {
   @@index([spaceId, memberUserId])
   @@unique([id,spaceId,userId],map:"memory_thread_identity_scope_key")
   @@map("threads")
+}
+
+model SharedChannelMember {
+  threadId      String
+  spaceId       String
+  ownerUserId   String
+  userId        String
+  lastReadSeq   Int         @default(-1)
+  thread        Thread      @relation(fields: [threadId, spaceId, ownerUserId], references: [id, spaceId, userId], onDelete: Cascade, map: "shared_channel_members_thread_fkey")
+  membership    SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade, map: "shared_channel_members_membership_fkey")
+
+  @@id([threadId, userId])
+  @@index([spaceId, userId])
+  @@map("shared_channel_members")
 }
 
 model MessagePin {

@@ -195,7 +195,7 @@ export function spaceMemberRoutes(ctx: RouterContext) {
           });
           if (!ownerBot) throw new ORPCError("NOT_FOUND");
           const threads = await deps.prisma.thread.findMany({
-            where: { spaceId, userId, taskBotId: ownerBot.id, memberUserId: { not: null }, deleteAfter: null },
+            where: { spaceId, userId, taskBotId: ownerBot.id, memberUserId: { not: null }, NOT: { memberUserId: userId }, deleteAfter: null },
             select: { id: true, title: true, memberUserId: true },
             orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
             take: 200,

@@ -1,12 +1,13 @@
 import { runContinueJob } from "@mycellios/adapter-kit";
 import type { Actor, MessageBlock, SharedMico, ThreadSnapshot } from "@mycellios/contracts";
 import { attachmentMaxBytes, SHARED_MICO_UNAVAILABLE_ERROR } from "@mycellios/contracts";
-import { AttachmentValidationError } from "@mycellios/core";
+import { ACTIVE_RUN_STATUSES, AttachmentValidationError } from "@mycellios/core";
 import type { SharedMicoAccess } from "@mycellios/db";
 import {
   AnswerTooLongError,
   assertSharedMicoAllowanceLeft,
   IsolationError,
+  isSharedChannelThread,
   listSideThreads,
   openSharedMicoConversation,
   runAsTenant,
@@ -75,7 +76,7 @@ function allowanceRefusal(error: unknown): never {
  */
 export async function stopSharedMicoTurns(
   deps: Pick<RouterDeps, "prisma" | "sandbox" | "events" | "jobs">,
-  input: { spaceId: string; memberUserIds?: string[]; botId?: string },
+  input: { spaceId: string; memberUserIds?: string[]; botId?: string; channelId?: string },
 ): Promise<void> {
   const threads = await sharedMicoConversationsWithActiveTurns(deps.prisma, input);
   for (const thread of threads) {
@@ -92,13 +93,26 @@ export async function stopSharedMicoTurns(
         isDeploymentOwner: false,
       };
       await runAsTenant(actor, async () => {
+        const sharedChannel = isSharedChannelThread(thread);
+        if (!sharedChannel && input.memberUserIds && !input.memberUserIds.includes(thread.memberUserId!)) return;
+        const only = sharedChannel && input.memberUserIds
+          ? (await deps.prisma.run.findMany({
+              where: {
+                threadId: thread.id,
+                status: { in: [...ACTIVE_RUN_STATUSES] },
+                requestedByUserId: { in: input.memberUserIds },
+              },
+              select: { id: true },
+            })).map(({ id }) => id)
+          : undefined;
+        if (only?.length === 0) return;
         const target = await resolveThreadTarget(
           deps.prisma,
           actor,
           { botId: thread.taskBotId!, taskThreadId: thread.id },
-          { includeArchived: true, memberConversation: { memberUserId: thread.memberUserId! } },
+          { includeArchived: true, sharedChannel, memberConversation: { memberUserId: thread.memberUserId! } },
         );
-        await stopThreadRuns(deps, actor, target);
+        await stopThreadRuns(deps, actor, target, only);
       });
     } catch (error) {
       getLogger().error("stopping a former member's turns failed", error);

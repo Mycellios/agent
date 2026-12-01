@@ -123,6 +123,17 @@ describe("people in a Space someone else owns (specs/space-members)", () => {
     }
   });
 
+  it("gates shared channels behind the Space flag and limits channel creation to owners", async () => {
+    const target = { channelId: "channel-test" };
+    const input = { name: "Launch", botId: "bot-test", people: ["p1"], requestKey: "7650cea6-1475-46bc-9697-d9813aa854ac" };
+    const off = client({ spaceRole: "member" });
+    expect(await code(off.sharedChannels.get(target))).toBe("NOT_FOUND");
+    expect(await code(off.sharedChannels.create(input))).toBe("NOT_FOUND");
+    const member = client({ spaceRole: "member", spaceMembers: { limit: 20 } });
+    expect(await code(member.sharedChannels.create(input))).toBe("FORBIDDEN");
+    await expect(member.sharedChannels.get(target)).rejects.toThrow("database touched: prisma.sharedChannelMember");
+  });
+
   it("puts the invitation token in the link's fragment, under the app's namespace", () => {
     const token = "fake_token_0123456789abcdefghijklmnopqrstuv";
     expect(spaceInvitationUrl("https://www.example.test/agent", token)).toBe(

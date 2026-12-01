@@ -120,7 +120,7 @@ const SHARED_SPACE_WEB_PROCEDURES: ReadonlySet<string> = new Set([
  * owner's organization, whose Credits pay for runs, and stays refused.
  */
 export function sharedSpaceProcedure(path: readonly string[]): boolean {
-  if (path[0] === "sharedMicos") return true;
+  if (path[0] === "sharedMicos" || path[0] === "sharedChannels") return true;
   if (path[0] === "webs" && SHARED_SPACE_WEB_PROCEDURES.has(path[1] ?? "")) return true;
   return (
     path[0] === "spaces" &&

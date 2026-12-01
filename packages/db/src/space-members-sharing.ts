@@ -431,16 +431,27 @@ export function findSharedMicoConversation(db: Db, access: SharedMicoAccess, thr
  */
 export function sharedMicoConversationsWithActiveTurns(
   db: Db,
-  input: { spaceId: string; memberUserIds?: string[]; botId?: string },
+  input: { spaceId: string; memberUserIds?: string[]; botId?: string; channelId?: string },
 ) {
   return db.thread.findMany({
     where: {
       spaceId: input.spaceId,
-      memberUserId: input.memberUserIds ? { in: input.memberUserIds } : { not: null },
+      memberUserId: { not: null },
+      ...(input.channelId ? { id: input.channelId } : {}),
       ...(input.botId ? { taskBotId: input.botId } : {}),
+      ...(input.memberUserIds ? {
+        OR: [
+          { memberUserId: { in: input.memberUserIds } },
+          // The participant row is already gone after a Space member leaves or is removed.
+          { runs: { some: {
+            status: { in: [...ACTIVE_RUN_STATUSES] },
+            requestedByUserId: { in: input.memberUserIds },
+          } } },
+        ],
+      } : {}),
       runs: { some: { status: { in: [...ACTIVE_RUN_STATUSES] } } },
     },
-    select: { id: true, taskBotId: true, userId: true, memberUserId: true },
+    select: { id: true, taskBotId: true, taskKey: true, userId: true, memberUserId: true },
     take: 500,
   });
 }

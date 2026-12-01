@@ -376,6 +376,27 @@ const threadSendInput = threadTarget
  * A Space member's message to a shared Mico, in their own conversation: text and their own
  * uploads only. Mentions, task instructions and delivery choices stay with the Mico's owner.
  */
+const sharedChannelTarget = z.object({ channelId: Id });
+const sharedChannelPerson = z.object({ userId: Id, name: z.string() });
+const sharedChannelCard = z.object({
+  id: Id,
+  name: z.string(),
+  micoName: z.string(),
+  unread: z.boolean(),
+});
+const sharedChannelMessage = z.object({
+  id: Id,
+  seq: z.number().int(),
+  authorUserId: Id.nullable(),
+  authorName: z.string().nullable(),
+  role: z.enum(["user", "bot"]),
+  text: z.string(),
+});
+const sharedChannelPage = z.object({
+  messages: z.array(sharedChannelMessage),
+  olderCursor: z.number().int().nonnegative().nullable(),
+});
+
 const sharedMicoSendInput = SharedMicoTargetSchema.safeExtend({
   text: z.string().optional(),
   artifactIds: z.array(Id).max(ATTACHMENT_MAX_COUNT).optional(),
@@ -618,6 +639,39 @@ export const appContract = {
    * own conversations, resolved again on every call. The Mico's owner pays within each person's
    * daily allowance. NOT_FOUND while the deployment keeps Space members off or for the owner.
    */
+  sharedChannels: {
+    list: oc.output(z.array(sharedChannelCard)),
+    create: oc.input(z.object({
+      name: z.string().trim().min(1).max(100),
+      botId: Id,
+      people: z.array(Id).min(1).max(20),
+      requestKey: z.uuid(),
+    })).output(z.object({ id: Id })),
+    get: oc.input(sharedChannelTarget).output(sharedChannelCard.extend({
+      people: z.array(sharedChannelPerson),
+      canAsk: z.boolean(),
+      busy: z.boolean(),
+      canStop: z.boolean(),
+      failed: z.boolean(),
+      cursor: z.number().int().min(-1),
+      lastMessageSeq: z.number().int().min(-1),
+      page: sharedChannelPage,
+    })),
+    messages: oc.input(sharedChannelTarget.extend({ before: z.number().int().nonnegative() }))
+      .output(sharedChannelPage),
+    subscribe: oc.input(sharedChannelTarget.extend({ cursor: z.number().int().min(-1) }))
+      .output(eventIterator(z.object({ cursor: z.number().int().min(-1) }))),
+    send: oc.input(sharedChannelTarget.extend({
+      text: z.string().trim().min(1).max(32_000),
+      askMico: z.boolean(),
+      clientNonce: z.uuid(),
+    })).output(z.object({ ok: z.literal(true) })),
+    markRead: oc.input(sharedChannelTarget.extend({ through: z.number().int().min(-1) }))
+      .output(z.object({ ok: z.literal(true) })),
+    stop: oc.input(sharedChannelTarget).output(z.object({ ok: z.literal(true) })),
+    remove: oc.input(sharedChannelTarget.extend({ userId: Id }))
+      .output(z.object({ ok: z.literal(true) })),
+  },
   sharedMicos: {
     list: oc.output(SharedMicosSchema),
     /** Starts a conversation with a shared Mico; the same requestKey returns the same one. */

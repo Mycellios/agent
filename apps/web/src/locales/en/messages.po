@@ -17578,3 +17578,55 @@ msgstr "Reads only"
 #: src/pages/marketplace/hosted-app-consent.tsx
 msgid "May change your data"
 msgstr "May change your data"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Shared channels"
+msgstr "Shared channels"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "New channel"
+msgstr "New channel"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Loading channels…"
+msgstr "Loading channels…"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "No shared channels yet."
+msgstr "No shared channels yet."
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Channel name"
+msgstr "Channel name"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "In Members, invite someone and share a Mico with them first."
+msgstr "In Members, invite someone and share a Mico with them first."
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Participants"
+msgstr "Participants"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Create channel"
+msgstr "Create channel"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Loading conversation…"
+msgstr "Loading conversation…"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Leave channel"
+msgstr "Leave channel"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "The Mico is working…"
+msgstr "The Mico is working…"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "The Mico could not finish its last reply."
+msgstr "The Mico could not finish its last reply."
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Ask Mico"
+msgstr "Ask Mico"

@@ -134,6 +134,7 @@ vi.mock("./MemorySettingsOverlay", () => ({
     return null;
   },
 }));
+vi.mock("./SharedChannelsPanel", () => ({ SharedChannelsPanel: () => <div data-testid="shared-channels-panel" /> }));
 vi.mock("./SpaceMembersPanel", () => ({
   SpaceMembersPanel: ({ spaceName, onLeft }: { spaceName: string; onLeft?: () => void }) => (
     <button type="button" data-testid="space-members-panel" onClick={() => onLeft?.()}>
@@ -632,18 +633,21 @@ const navIds = (container: HTMLElement) =>
     item.getAttribute("data-testid"),
   );
 
-it("adds Members to a Space other than Personal only while the deployment enables it", async () => {
+it("adds Channels and Members to a Space other than Personal only while the deployment enables them", async () => {
   const view = await render({ space: acme, spaces, section: "space", spaceMembersEnabled: true });
   try {
-    expect(navIds(view.container).slice(0, 2)).toEqual([
+    expect(navIds(view.container).slice(0, 3)).toEqual([
       "settings-nav-space",
+      "settings-nav-space-channels",
       "settings-nav-space-members",
     ]);
     await view.rerender({ space: { ...acme, isDefault: true }, spaces, section: "space-members", spaceMembersEnabled: true });
     expect(navIds(view.container)).not.toContain("settings-nav-space-members");
+    expect(navIds(view.container)).not.toContain("settings-nav-space-channels");
     expect(view.container.querySelector("[data-testid=\"space-members-panel\"]")).toBeNull();
     await view.rerender({ space: acme, spaces, section: "space-members" });
     expect(navIds(view.container)).not.toContain("settings-nav-space-members");
+    expect(navIds(view.container)).not.toContain("settings-nav-space-channels");
     expect(
       view.container.querySelector("[data-testid=\"user-settings\"]")?.getAttribute("data-settings-section"),
     ).toBe("space");
@@ -652,7 +656,7 @@ it("adds Members to a Space other than Personal only while the deployment enable
   }
 });
 
-it("opens only the people of a Space someone else owns, without the Space picker", async () => {
+it("opens channels and members of a Space someone else owns, without the Space picker", async () => {
   const onLeaveSpace = vi.fn();
   const view = await render({
     space: { id: "space-shared", name: "Launch", role: "member" },
@@ -663,7 +667,11 @@ it("opens only the people of a Space someone else owns, without the Space picker
     onLeaveSpace,
   });
   try {
-    expect(navIds(view.container)).toEqual(["settings-nav-space-members"]);
+    expect(navIds(view.container)).toEqual(["settings-nav-space-channels", "settings-nav-space-members"]);
+    expect(view.container.querySelector('[data-testid="user-settings"]')?.getAttribute("data-settings-section"))
+      .toBe("space-channels");
+    await view.rerender({ space: { id: "space-shared", name: "Launch", role: "member" }, spaces,
+      section: "space-members", spaceMembersEnabled: true, onLeaveSpace });
     const panel = view.container.querySelector<HTMLButtonElement>("[data-testid=\"space-members-panel\"]");
     expect(panel?.textContent).toBe("Launch");
     expect(view.container.querySelector("[data-testid=\"settings-space\"]")?.tagName).toBe("P");

@@ -17994,3 +17994,55 @@ msgstr "¿Usas AntSeed en este equipo? Abre AntSeed Desktop, deja la URL sugerid
 
 msgid "Using a remote gateway? Copy its API URL in AntSeed Desktop under Settings → Gateway, or from the top of its console. Use a key issued by that gateway."
 msgstr "¿Usas un gateway remoto? Copia su URL de API en Ajustes → Gateway de AntSeed Desktop o en la parte superior de su consola. Usa una clave creada en ese gateway."
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Shared channels"
+msgstr "Canales compartidos"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "New channel"
+msgstr "Nuevo canal"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Loading channels…"
+msgstr "Cargando canales…"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "No shared channels yet."
+msgstr "Todavía no hay canales compartidos."
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Channel name"
+msgstr "Nombre del canal"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "In Members, invite someone and share a Mico with them first."
+msgstr "Desde Miembros, invita a alguien y comparte un Mico con esa persona."
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Participants"
+msgstr "Participantes"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Create channel"
+msgstr "Crear canal"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Loading conversation…"
+msgstr "Cargando conversación…"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Leave channel"
+msgstr "Salir del canal"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "The Mico is working…"
+msgstr "El Mico está trabajando…"
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "The Mico could not finish its last reply."
+msgstr "El Mico no pudo terminar su última respuesta."
+
+#: src/pages/SharedChannelsPanel.tsx
+msgid "Ask Mico"
+msgstr "Preguntar al Mico"

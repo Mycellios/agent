@@ -32,6 +32,7 @@ export const settingsKeywords: Record<string, string> = {
   "space-voice": "voice speech audio voz habla transcripción",
   "space-approvals": "permissions confirmations permisos reglas confirmaciones",
   "space-mcp": "mcp servers integrations tools servidores integraciones herramientas",
+  "space-channels": "shared channels collaboration team chat canales compartidos colaboración equipo",
   "space-members":
     "members people invite invitation link email role admin owner leave remove miembros personas invitar invitacion enlace correo rol administrador propietario salir quitar",
   memory: "memory providers knowledge memoria conocimiento proveedores",

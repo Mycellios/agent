@@ -892,7 +892,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const activeProject = projectCollection.projects.find(project => project.conversations.some(chat => chat.threadId === taskScope?.taskThreadId));
   // null: settings follow the space the app is showing.
   const settingsSpaceId = overlay?.kind === "settings" ? overlay.spaceId : null;
-  // A Space someone else owns opens only its people (specs/space-members).
+  // A Space someone else owns opens its channels and members (specs/space-members).
   const sharedSettingsSpace = sharedSpaces.find((space) => space.id === settingsSpaceId);
   const settingsSpace =
     spaces.find((space) => space.id === (settingsSpaceId ?? currentSpaceId)) ??
@@ -5072,7 +5072,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         <SidebarHeader
           spaces={spaces} spaceId={currentSpaceId} onSpace={openRosterChat}
           sharedSpaces={bootstrapMe?.spaceMembersEnabled ? sharedSpaces : undefined}
-          onSharedSpace={(spaceId) => openSettings("space-members", spaceId)}
+          onSharedSpace={(spaceId) => openSettings("space-channels", spaceId)}
+          onChannels={bootstrapMe?.spaceMembersEnabled && currentSpaceId &&
+            spaces.some((space) => space.id === currentSpaceId && !space.isDefault)
+            ? () => openSettings("space-channels", currentSpaceId) : undefined}
           onSpaceSettings={() => currentSpaceId ? openSpaceSettings(currentSpaceId) : openSettings("general")}
           history={chatHistory} onRoutines={showRoutines} onWorkflows={showWorkflows}
           onTasks={showTasks} onSchedule={showSchedule} onUsage={showUsage}
