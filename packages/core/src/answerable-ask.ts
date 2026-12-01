@@ -5,7 +5,7 @@ type AskSnapshot = {
   messages: readonly {
     id: string;
     runId?: string | null;
-    blocks: readonly { kind: string; status?: string; input?: string; approvalEffectId?: string }[];
+    blocks: readonly { kind: string; status?: string; input?: string; approvalEffectId?: string; media?: unknown }[];
   }[];
   run?: { id: string; status: string; userId?: string } | null;
   activeRuns?: readonly { id: string; status: string; userId?: string }[];
@@ -29,8 +29,8 @@ export function answerableAskMessageIds(snapshot: AskSnapshot | null): Set<strin
 }
 
 /**
- * Secret requests can only be dismissed by the user of their run, and only that user answers a
- * location request.
+ * Identifies cards that require the run owner for secret dismissal, location answers,
+ * or media spending approval.
  */
 export function dismissableAskMessageIds(
   snapshot: AskSnapshot | null,
@@ -50,7 +50,8 @@ export function dismissableAskMessageIds(
       ownedRunIds.has(message.runId) &&
       message.blocks.some(
         (block) =>
-          (isSecretAskBlock(block) || isLocationAskBlock(block)) && block.status !== "answered",
+          block.status !== "answered" &&
+          (isSecretAskBlock(block) || isLocationAskBlock(block) || (block.kind === "ask" && Boolean(block.media))),
       )
     ) {
       dismissable.add(message.id);

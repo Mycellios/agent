@@ -127,6 +127,8 @@ describe("dismissableAskMessageIds", () => {
           blocks: [{ kind: "ask", input: "secret", status: "answered" }],
         },
         { id: "question", runId: "run-1", blocks: [{ kind: "ask", status: "pending" }] },
+        { id: "media", runId: "run-1", blocks: [{ kind: "ask", media: { kind: "video" }, status: "pending" }] },
+        { id: "answered-media", runId: "run-1", blocks: [{ kind: "ask", media: { kind: "video" }, status: "answered" }] },
         {
           id: "approval",
           runId: "run-1",
@@ -134,7 +136,7 @@ describe("dismissableAskMessageIds", () => {
         },
       ],
     };
-    expect(dismissableAskMessageIds(snapshot, "owner")).toEqual(new Set(["secret", "login"]));
+    expect(dismissableAskMessageIds(snapshot, "owner")).toEqual(new Set(["secret", "login", "media"]));
     expect(dismissableAskMessageIds(snapshot, "member")).toEqual(new Set());
     expect(dismissableAskMessageIds(snapshot)).toEqual(new Set());
     expect(
