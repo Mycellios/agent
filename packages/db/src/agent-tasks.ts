@@ -22,6 +22,7 @@ import {
   taskReportPrompt,
   taskReportText,
   taskReportVisualBlocks,
+  taskRequestSummaryPrompt,
 } from "@mycellios/core";
 import { cancelRunsInTransaction } from "./cancel-runs.js";
 import { Prisma, type PrismaClient } from "./client.js";
@@ -136,14 +137,15 @@ async function assertAgentTaskSlot(tx: Tx, scope: Scope & { botId: string }, exc
 async function stillRunningAgentTasks(
   tx: Pick<Tx, "$queryRaw">,
   scope: Scope & { botId: string },
-  exceptThreadId: string,
+  exceptThreadId: string | null,
   startedByRunId: string | null,
 ) {
   if (!startedByRunId) return [];
   return tx.$queryRaw<Array<{ taskId: string; title: string | null }>>`
     SELECT t.id AS "taskId", t.title FROM threads t
     WHERE t."taskBotId" = ${scope.botId} AND t."spaceId" = ${scope.spaceId} AND t."userId" = ${scope.userId}
-      AND t."startedBy" = 'agent' AND t."deleteAfter" IS NULL AND t.id <> ${exceptThreadId}
+      AND t."startedBy" = 'agent' AND t."deleteAfter" IS NULL
+      ${exceptThreadId ? Prisma.sql`AND t.id <> ${exceptThreadId}` : Prisma.empty}
       AND t."startedByRunId" = ${startedByRunId} AND t."archivedAt" IS NULL
       AND (EXISTS (SELECT 1 FROM runs r WHERE r."threadId" = t.id AND r.status IN (${ACTIVE}))
         OR EXISTS (SELECT 1 FROM tasks k WHERE k."threadId" = t.id AND k."delegationState" IN (${UNFINISHED_WORK})))
@@ -470,17 +472,113 @@ export async function pendingTeammateRequest(
 }
 
 export interface QueuedTaskReport {
-  runId: string;
+  runId: string | null;
   threadId: string;
-  seq: number;
+  seq: number | null;
+}
+
+async function mainChatTaskRequest(tx: Tx, threadId: string, runIds: readonly string[]) {
+  return tx.run.findFirst({
+    where: {
+      id: { in: [...runIds] },
+      threadId,
+      trigger: "user",
+      bot: { thread: { id: threadId } },
+      startedThreads: { some: { startedBy: "agent" } },
+    },
+    select: { id: true, botId: true, spaceId: true, userId: true, threadId: true },
+  });
+}
+
+type TaskRequest = NonNullable<Awaited<ReturnType<typeof mainChatTaskRequest>>>;
+
+function taskRequestSummaryNonce(requestId: string) {
+  return `task-report:batch:${requestId}`;
+}
+
+async function hasTaskRequestSummary(tx: Tx, request: TaskRequest) {
+  return Boolean(await tx.run.findUnique({
+    where: { spaceId_clientNonce: { spaceId: request.spaceId, clientNonce: taskRequestSummaryNonce(request.id) } },
+    select: { id: true },
+  }));
+}
+
+/** The latest folded report for each task opened by this request. */
+async function taskRequestCards(tx: Tx, request: TaskRequest) {
+  return tx.$queryRaw<Array<{ id: string; title: string | null; messageId: string | null; runId: string | null }>>`
+    SELECT t.id, t.title, report.id AS "messageId", report."runId"
+    FROM threads t
+    LEFT JOIN LATERAL (
+      SELECT m.id, m."runId" FROM runs r
+      JOIN messages m ON m."threadId" = ${request.threadId}
+        AND m."clientNonce" = ('task-report:' || t.id || ':' || r.id)
+      WHERE r."threadId" = t.id
+      ORDER BY m.seq DESC LIMIT 1
+    ) report ON true
+    WHERE t."startedByRunId" = ${request.id} AND t."taskBotId" = ${request.botId}
+      AND t."spaceId" = ${request.spaceId} AND t."userId" = ${request.userId}
+      AND t."startedBy" = 'agent' AND t."deleteAfter" IS NULL
+    ORDER BY t."createdAt", t.id`;
+}
+
+/** Called under the main thread row lock, after the finish and its card are written. */
+async function queueTaskRequestSummary(tx: Tx, request: TaskRequest) {
+  // Read after locking: a sibling or the source request may have finished while we waited.
+  const source = await tx.run.findUnique({ where: { id: request.id }, select: { status: true } });
+  if (!source || (ACTIVE_RUN_STATUSES as readonly string[]).includes(source.status)) return null;
+  if (await hasTaskRequestSummary(tx, request)) return null;
+  if ((await stillRunningAgentTasks(tx, request, null, request.id)).length) return null;
+  const cards = await taskRequestCards(tx, request);
+  // A card with a run is either from an older release or already part of a settled request.
+  // In both cases, preserve its existing report delivery rather than start a new summary.
+  if (cards.some((card) => card.runId)) return null;
+  const messageIds = cards.flatMap((card) => card.messageId ? [card.messageId] : []);
+  if (!messageIds.length) return null;
+  const reports = await tx.message.findMany({
+    where: { id: { in: messageIds }, threadId: request.threadId },
+    orderBy: { seq: "desc" },
+    select: { id: true, blocks: true },
+  });
+  const latest = reports[0];
+  if (!latest) return null;
+  const byMessage = new Map(reports.map((report) => [
+    report.id,
+    Array.isArray(report.blocks) ? (report.blocks as MessageBlock[]).find((block) => block.kind === "task_report") : undefined,
+  ]));
+  const prompt = taskRequestSummaryPrompt(cards.map((card) => ({
+    taskId: card.id,
+    title: card.title?.trim() || "Task",
+    report: card.messageId ? byMessage.get(card.messageId) : undefined,
+  })));
+  return createTaskReportRun(tx, request, latest.id, taskRequestSummaryNonce(request.id), prompt);
+}
+
+async function createTaskReportRun(
+  tx: Tx,
+  scope: Scope & { botId: string; threadId: string },
+  messageId: string,
+  clientNonce: string,
+  prompt: string,
+) {
+  const { spaceId, userId, botId, threadId } = scope;
+  const task = await tx.task.create({
+    data: { spaceId, userId, botId, threadId, prompt, status: "queued" },
+    select: { id: true },
+  });
+  const run = await tx.run.create({
+    data: {
+      spaceId, userId, botId, threadId, taskId: task.id, status: "queued",
+      trigger: "task_report", sourceMessageId: messageId, clientNonce,
+    },
+    select: { id: true },
+  });
+  await tx.message.update({ where: { id: messageId }, data: { runId: run.id } });
+  return run.id;
 }
 
 /**
- * When a turn of a conversation the Mico opened ends, queue its report in the Mico's main
- * chat as an incoming message that starts a main-chat turn, inside the transaction that ends
- * the turn. Skipped for a silent turn, a turn the person started there that no teammate waits
- * on, a turn that only parked while delegated work runs, and a conversation being deleted.
- * One report per turn: the message and run share the nonce task-report:<thread>:<run>.
+ * Append one folded report per side turn in the same transaction that ends it.
+ * For a main-chat request, queue one summary once the request and its tasks have settled.
  */
 export async function queueTaskReportInTransaction(
   tx: Tx,
@@ -509,7 +607,14 @@ export async function queueTaskReportInTransaction(
   >`SELECT id, "spaceId", "userId", "taskBotId", "startedBy", "startedByRunId", title, "deleteAfter"
     FROM threads WHERE id = ${input.threadId}`;
   const thread = rows?.[0];
-  if (!thread?.taskBotId || thread.startedBy !== "agent" || thread.deleteAfter) return null;
+  if (!thread || thread.deleteAfter) return null;
+  if (!thread.taskBotId) {
+    const request = await mainChatTaskRequest(tx, thread.id, input.runIds);
+    if (!request) return null;
+    const runId = await queueTaskRequestSummary(tx, request);
+    return runId ? { runId, threadId: thread.id, seq: null } : null;
+  }
+  if (thread.startedBy !== "agent") return null;
   const runs = await tx.run.findMany({
     where: { id: { in: [...input.runIds] }, threadId: thread.id, botId: thread.taskBotId },
     select: { id: true, trigger: true, startedAt: true, createdAt: true, task: { select: { delegationState: true } } },
@@ -536,14 +641,28 @@ export async function queueTaskReportInTransaction(
       .map((message) => taskAnswerText(blocksOf(message)))
       .findLast((text) => text.length > 0) ||
     "";
-  // An explicit silent turn has nothing to tell the main chat.
-  if (input.outcome === "completed" && !answer) return null;
+  const silent = input.outcome === "completed" && !answer;
   const bot = await tx.bot.findFirst({
     where: { id: thread.taskBotId, spaceId: thread.spaceId, userId: thread.userId, archivedAt: null },
     select: { name: true, thread: { select: { id: true } } },
   });
   const mainThreadId = bot?.thread?.id;
   if (!bot || !mainThreadId) return null;
+  const request = thread.startedByRunId
+    ? await mainChatTaskRequest(tx, mainThreadId, [thread.startedByRunId])
+    : null;
+  if (request) {
+    await tx.$queryRaw`SELECT id FROM threads WHERE id = ${mainThreadId} FOR UPDATE`;
+  }
+  const batched = request && !(await hasTaskRequestSummary(tx, request)) &&
+    !(await taskRequestCards(tx, request)).some((card) => card.runId)
+    ? request
+    : null;
+  // A silent turn adds no card. It can still release the summary of earlier results.
+  if (silent) {
+    const runId = batched ? await queueTaskRequestSummary(tx, batched) : null;
+    return runId ? { runId, threadId: mainThreadId, seq: null } : null;
+  }
   const nonce = taskReportNonce(thread.id, run.id);
   const existing = await tx.message.findUnique({
     where: { threadId_clientNonce: { threadId: mainThreadId, clientNonce: nonce } },
@@ -553,9 +672,6 @@ export async function queueTaskReportInTransaction(
   const title = thread.title?.trim() || "Task";
   const report = taskReportText({ outcome: input.outcome, answer, error: input.error, title });
   const taskBotId = thread.taskBotId;
-  const stillRunning = (await stillRunningAgentTasks(tx, { spaceId: thread.spaceId, userId: thread.userId, botId: taskBotId }, thread.id, thread.startedByRunId)).map(
-    (task) => ({ taskId: task.taskId, title: task.title?.trim() || "Task" }),
-  );
   const visuals = taskReportVisualBlocks(turnBlocks).slice(0, TASK_REPORT_VISUAL_LIMIT);
   const blocks: MessageBlock[] = [
     {
@@ -576,49 +692,30 @@ export async function queueTaskReportInTransaction(
     blocks,
     clientNonce: nonce,
   });
-  const task = await tx.task.create({
-    data: {
-      spaceId: thread.spaceId,
-      userId: thread.userId,
-      botId: thread.taskBotId,
-      threadId: mainThreadId,
-      prompt: taskReportPrompt({
-        taskId: thread.id,
-        title,
-        outcome: input.outcome,
-        text: report.text,
-        truncated: report.truncated,
-        stillRunning,
-        teammateName: teammate?.fromBotName ?? null,
-      }),
-      status: "queued",
-    },
-    select: { id: true },
-  });
-  const reportRun = await tx.run.create({
-    data: {
-      spaceId: thread.spaceId,
-      userId: thread.userId,
-      botId: thread.taskBotId,
-      threadId: mainThreadId,
-      taskId: task.id,
-      status: "queued",
-      trigger: "task_report",
-      sourceMessageId: message.id,
-      clientNonce: nonce,
-    },
-    select: { id: true },
-  });
-  await tx.message.update({ where: { id: message.id }, data: { runId: reportRun.id } });
+  const scope = { spaceId: thread.spaceId, userId: thread.userId, botId: taskBotId, threadId: mainThreadId };
+  const stillRunning = batched ? [] : (await stillRunningAgentTasks(tx, scope, thread.id, thread.startedByRunId)).map(
+    (task) => ({ taskId: task.taskId, title: task.title?.trim() || "Task" }),
+  );
+  const runId = batched
+    ? await queueTaskRequestSummary(tx, batched)
+    : await createTaskReportRun(tx, scope, message.id, nonce, taskReportPrompt({
+      taskId: thread.id,
+      title,
+      outcome: input.outcome,
+      text: report.text,
+      truncated: report.truncated,
+      stillRunning,
+      teammateName: teammate?.fromBotName ?? null,
+    }));
   const event = await appendEventInTransaction(tx, {
     spaceId: thread.spaceId,
     threadId: mainThreadId,
     botId: thread.taskBotId,
     type: "thread.message.created",
-    runId: reportRun.id,
+    runId: runId ?? undefined,
     payload: { messageId: message.id, role: "user", blocks },
   });
-  return { runId: reportRun.id, threadId: mainThreadId, seq: event.seq };
+  return { runId, threadId: mainThreadId, seq: event.seq };
 }
 
 const TASK_REPORT_RECOVERY_SEPARATOR = ":recovery:";

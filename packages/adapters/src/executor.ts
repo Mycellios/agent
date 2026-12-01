@@ -11477,14 +11477,14 @@ async function notifyFailedRoutineRun(
 async function afterAgentTaskTurn(
   deps: ExecutorDeps,
   run: { id: string; trigger: string; clientNonce?: string | null; spaceId: string; userId: string },
-  finalized: { taskReport?: { runId: string } | null },
+  finalized: { taskReport?: { runId: string | null } | null },
 ) {
   if (run.trigger === "follow_up") {
     await settleGroupRequestRun(deps, run.id).catch((error) =>
       getLogger().error("group request answer", error),
     );
   }
-  if (finalized.taskReport) {
+  if (finalized.taskReport?.runId) {
     await deps.jobs
       .enqueue(runContinueJob(finalized.taskReport.runId))
       .catch((error) => getLogger().error("task report enqueue", error));

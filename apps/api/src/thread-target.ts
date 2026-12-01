@@ -1620,10 +1620,12 @@ export async function stopThreadRuns(
       getLogger().error("thread stop realtime notification", error);
     });
   }
-  if (taskReport) {
+  if (taskReport?.seq != null) {
     await deps.events.notify(taskReport.threadId, taskReport.seq).catch((error) => {
       getLogger().error("task report realtime notification", error);
     });
+  }
+  if (taskReport?.runId) {
     await deps.jobs?.enqueue(runContinueJob(taskReport.runId)).catch((error) => {
       getLogger().error("task report enqueue", error);
     });

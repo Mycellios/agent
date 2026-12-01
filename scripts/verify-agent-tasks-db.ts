@@ -73,7 +73,7 @@ try {
   const reports = (threadId: string) => prisma.message.findMany({ where: { threadId: main, clientNonce: { startsWith: `task-report:${threadId}:` } } });
 
   // 1. start_task: one conversation per tool call, even when the call is replayed concurrently.
-  const mainRun = await running(main, mico.id, "user");
+  const mainRun = await running(main, mico.id, "reaction");
   const source = sourceOf(mainRun);
   const [first, again] = await Promise.all([
     startAgentTask(prisma, source, { key: "call-1", title: "Forum thread", brief: "Draft the forum thread", botName: "Mico" }),
@@ -94,7 +94,7 @@ try {
 
   // 2. At most eight unfinished tasks; a ninth fails at once, also under concurrent calls.
   const tasks = [taskA.id];
-  const unrelatedRun = await running(main, mico.id, "user");
+  const unrelatedRun = await running(main, mico.id, "reaction");
   for (let index = 2; index <= AGENT_TASK_UNFINISHED_LIMIT; index++)
     tasks.push((await startAgentTask(prisma, index === AGENT_TASK_UNFINISHED_LIMIT ? sourceOf(unrelatedRun) : source, { key: `call-${index}`, title: `Task ${index}`, brief: `Work ${index}`, botName: "Mico" })).taskId);
   assert.equal(await countUnfinishedAgentTasks(prisma, { ...scope, botId: mico.id }), 8);
@@ -111,7 +111,7 @@ try {
   // 3. A finished turn reports once into the main chat: cut text, copied chart, its own main-chat turn.
   const chart = { kind: "chart", name: "Replies", spec: { marks: [] }, data: [{ day: 1, replies: 3 }] };
   const finished = await end(runA, { outcome: "completed", blocks: [{ kind: "text", text: "r".repeat(7_000) }, chart] });
-  assert.ok(finished?.taskReport);
+  assert.ok(finished?.taskReport?.runId);
   const [reportA] = await reports(taskA.id);
   assert.ok(reportA);
   const [reportBlock, copied] = reportA.blocks as Array<Record<string, unknown>>;
@@ -305,6 +305,66 @@ try {
   assert.ok(refused);
   assert.equal(refused.recoveryRunId, undefined, "a model failure is not an interruption");
   checks.push("a report turn cut off by an update or a lost PC connection starts again on its report after growing delays, a bounded number of times, never after a model failure");
+
+  // 13. A human request gets one summary even when both sides finish concurrently.
+  const batchMain = other.thread!.id;
+  const openBatch = async (label: string) => {
+    const request = await running(batchMain, other.id, "user");
+    const tasks = await Promise.all(["Prices", "Changes"].map(async (title) => {
+      const { taskId } = await startAgentTask(prisma, sourceOf(request), {
+        key: `${label}-${title}`, title, brief: title, botName: other.name,
+      });
+      return firstRun(taskId);
+    }));
+    const [prices, changes] = tasks as [typeof tasks[number], typeof tasks[number]];
+    const summaries = () => prisma.run.findMany({
+      where: { threadId: batchMain, clientNonce: `task-report:batch:${request.id}` },
+      include: { task: true },
+    });
+    return { request, prices, changes, summaries };
+  };
+  const answer = (text: string) => ({ outcome: "completed" as const, blocks: [{ kind: "text", text }] });
+  const concurrent = await openBatch("concurrent");
+  await end(concurrent.request, answer("Investigating"));
+  await Promise.all([end(concurrent.prices, answer("Pricing finding")), end(concurrent.changes, answer("Release finding"))]);
+  const [summary] = await concurrent.summaries();
+  assert.ok(summary);
+  assert.match(summary.task.prompt, /Pricing finding/);
+  assert.match(summary.task.prompt, /Release finding/);
+  assert.equal(await prisma.run.count({ where: { threadId: batchMain, trigger: "task_report" } }), 1);
+  const batchCards = await prisma.message.findMany({
+    where: { threadId: batchMain, clientNonce: { startsWith: "task-report:" } },
+  });
+  assert.equal(batchCards.length, 2);
+  assert.equal(batchCards.filter((card) => card.runId !== null).length, 1);
+  checks.push("two simultaneous completions create two folded cards and one synthesized answer");
+
+  const stoppedBatch = await openBatch("stopped");
+  await end(stoppedBatch.request, answer("Investigating"));
+  await claim(stoppedBatch.changes);
+  await stopThreadRuns(
+    { prisma, sandbox: {} as never, events: { notify: async () => undefined } as never },
+    { ...scope, email: "owner@example.invalid", isDeploymentOwner: false },
+    { kind: "bot", botId: other.id, threadId: stoppedBatch.changes.threadId, bot: {} as never },
+  );
+  assert.equal((await stoppedBatch.summaries()).length, 0);
+  await end(stoppedBatch.prices, answer("Verified price"));
+  const [partial] = await stoppedBatch.summaries();
+  assert.ok(partial);
+  assert.match(partial.task.prompt, /Verified price/);
+  assert.match(partial.task.prompt, /the person stopped it/);
+  checks.push("stopping one side keeps the other running and reports the stopped work in the single summary");
+
+  const early = await openBatch("early");
+  await end(early.prices, answer("Early result"));
+  await end(early.changes, { outcome: "completed", blocks: [] });
+  assert.equal((await early.summaries()).length, 0);
+  await end(early.request, answer("Done launching tasks"));
+  const [earlySummary] = await early.summaries();
+  assert.ok(earlySummary);
+  assert.match(earlySummary.task.prompt, /Early result/);
+  assert.match(earlySummary.task.prompt, /It left no report/);
+  checks.push("results that arrive before the main turn finishes are summarized once it ends, even if the other side finished silently");
 
   const result ={ passed: true, checks, productionAccess: false };
   await writeFile(path.join(directory, "result.json"), JSON.stringify(result, null, 2));

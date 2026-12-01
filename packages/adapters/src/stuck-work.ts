@@ -343,11 +343,13 @@ async function expireOne(
       getLogger().error("stuck work continuation", error);
     });
   }
-  if (expired.taskReport) {
-    const report = expired.taskReport;
+  const report = expired.taskReport;
+  if (report?.seq != null) {
     await deps.events?.notify(report.threadId, report.seq).catch((error) => {
       getLogger().error("stuck work task report notification", error);
     });
+  }
+  if (report?.runId) {
     await deps.jobs.enqueue(runContinueJob(report.runId)).catch((error) => {
       getLogger().error("stuck work task report", error);
     });

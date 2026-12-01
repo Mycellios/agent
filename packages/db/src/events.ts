@@ -1749,7 +1749,7 @@ export async function finalizeRun(
   const committed = await withTransactionRetry(() => finalizeRunOnce(prisma, input));
   if (!committed) return false;
   await notifyRealtime(realtime, committed.threadId, committed.seq);
-  if (committed.taskReport)
+  if (committed.taskReport?.seq != null)
     await notifyRealtime(realtime, committed.taskReport.threadId, committed.taskReport.seq);
   if (committed.routineMarker)
     await notifyRealtime(realtime, committed.routineMarker.threadId, committed.routineMarker.seq);
