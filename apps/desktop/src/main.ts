@@ -34,7 +34,7 @@ import { nativeEnvironment } from "@mycellios/adapters/native-agent-process";
 import type { DesktopMicoFolder, DesktopReachability, DesktopSetup } from "@mycellios/contracts";
 import { PRIVATE_ATTACHMENT_EXTENSIONS, videoStudioEnabled } from "@mycellios/contracts";
 import type { Session } from "electron";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { startDesktopDiagnostics, recordDesktopDiagnostic, desktopDiagnosticsText, desktopExceptionFields, type DesktopDiagnostics } from "./diagnostics.js";
 import { createDesktopQuitGuard } from "./quit-with-active-work.js";
 import type { AppDocumentState } from "./app-document-state.js";
@@ -98,6 +98,7 @@ import {
 } from "./renderer-assets.js";
 import { forwardDocument, isDocumentRequest } from "./renderer-navigation.js";
 import { revealSecondInstanceWindow, secondInstanceWindow } from "./second-instance.js";
+import { stopWindowsNodeService } from "./windows-node-service.js";
 import { installSessionPermissions } from "./session-permissions.js";
 import {
   DEFAULT_LOCAL_WEB_URL,
@@ -217,9 +218,109 @@ const catalogPackage: ManualPackageKind | null =
 // verified disk image and reopens, as Windows does; otherwise the disk image opens.
 const macosSelfUpdate = process.platform === "darwin" && app.isPackaged ? macosSelfUpdateBundle(process.execPath) : null;
 const desktopUpdateBusy = () => Boolean(hostComputer?.hasActiveWork() || cloudComputer?.busy() || accountComputer?.busy() || privateMicos?.isBusy());
+const controlsWindowsNode = process.platform === "win32" && app.isPackaged && !ISOLATED_DEV &&
+  !PERFORMANCE_USER_DATA;
+let tray: Tray | undefined;
+let hiddenInTray: BrowserWindow | undefined;
+let interactiveShutdown: Promise<void> | undefined;
+
+function destroyDesktopTray() {
+  const icon = tray;
+  tray = undefined;
+  if (icon && !icon.isDestroyed()) icon.destroy();
+}
+
+function canKeepRunningInBackground() {
+  return process.platform !== "win32" || (tray !== undefined && !tray.isDestroyed());
+}
+
+function retainRemoteConnection() {
+  return !ISOLATED_DEV && appBehavior?.state().keepRemoteSessions &&
+    accountComputer?.hasConsent() && accountComputer.online();
+}
+
+function syncWindowsTray() {
+  if (process.platform !== "win32" || ISOLATED_DEV || quitting) return;
+  if (!keepRunningInBackground && !hiddenInTray) { destroyDesktopTray(); return; }
+  if (tray && !tray.isDestroyed()) return;
+  try {
+    const icon = developmentIcon();
+    if (!icon) throw new Error("Mycellios tray icon is missing.");
+    tray = new Tray(icon);
+    const open = () => {
+      if (quitting) return;
+      const win = secondInstanceWindow(setupWindow, mainWindow);
+      if (win) revealSecondInstanceWindow(win);
+      else reopenRetainedConnection?.();
+    };
+    tray.setToolTip("Mycellios");
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: app.getLocale().toLowerCase().startsWith("es") ? "Abrir Mycellios" : "Open Mycellios", click: open },
+      { label: quitDesktopLabel(), click: () => requestDesktopQuit() },
+    ]));
+    tray.on("click", open);
+  } catch (error) {
+    destroyDesktopTray();
+    reportDesktopError(error, "desktop.startup");
+  }
+}
+
+function hideInWindowsTray(win: BrowserWindow) {
+  if (quitting || win.isDestroyed()) return false;
+  if (hiddenInTray === win && canKeepRunningInBackground()) return true;
+  hiddenInTray = win;
+  syncWindowsTray();
+  if (!canKeepRunningInBackground()) { hiddenInTray = undefined; return false; }
+  const clear = () => {
+    win.removeListener("show", clear);
+    win.removeListener("closed", clear);
+    if (hiddenInTray !== win) return;
+    hiddenInTray = undefined;
+    syncWindowsTray();
+  };
+  win.once("show", clear);
+  win.once("closed", clear);
+  win.hide();
+  return true;
+}
+
+function quitDesktopLabel() {
+  return app.getLocale().toLowerCase().startsWith("es") ? "Salir de Mycellios" : "Quit Mycellios";
+}
+
+function quitAfterConfirmation() {
+  if (!controlsWindowsNode) { app.quit(); return; }
+  if (interactiveShutdown) return;
+  interactiveShutdown = (async () => {
+    let stoppingNode = true;
+    try {
+      await stopWindowsNodeService();
+      stoppingNode = false;
+      // Native stacks already stop in before-quit. Handle a Desktop-managed legacy stack too.
+      if (currentSetup?.mode === "new" && localStack instanceof LocalStackController) {
+        const result = await localStack.stop();
+        if (result.phase === "failed") throw new Error("Could not stop the local stack.");
+      }
+      app.quit();
+    } catch (error) {
+      reportDesktopError(error, "desktop.child");
+      const spanish = app.getLocale().toLowerCase().startsWith("es");
+      await dialog.showMessageBox({
+        type: "warning", title: "Mycellios", noLink: true,
+        message: stoppingNode
+          ? (spanish ? "No se pudo confirmar que el nodo de contribución se haya detenido." : "Could not confirm that the contribution node stopped.")
+          : (spanish ? "No se pudo detener el servidor local." : "Could not stop the local server."),
+        detail: stoppingNode
+          ? (spanish ? "Mycellios sigue abierto. Vuelve a elegir Salir y acepta el permiso de Windows si se solicita." : "Mycellios is still open. Choose Quit again and approve the Windows prompt if requested.")
+          : (spanish ? "Mycellios sigue abierto. Comprueba que Docker esté disponible y vuelve a elegir Salir." : "Mycellios is still open. Check that Docker is available and choose Quit again."),
+      });
+    }
+  })().catch(error => reportDesktopError(error, "desktop.child")).finally(() => { interactiveShutdown = undefined; });
+}
+
 const deferQuitIfBusy = createDesktopQuitGuard({
   busy: desktopUpdateBusy,
-  confirm: async () => {
+  confirm: async (offerBackground) => {
     const spanish = app.getLocale().toLowerCase().startsWith("es");
     const options: Electron.MessageBoxOptions = {
       type: "warning",
@@ -228,19 +329,25 @@ const deferQuitIfBusy = createDesktopQuitGuard({
       detail: spanish
         ? "Si sales ahora, las ejecuciones activas se interrumpirán. Algunos cambios ya podrían haberse aplicado."
         : "Quitting now interrupts active runs. Some changes may already have been made.",
-      buttons: spanish ? ["Seguir trabajando", "Salir de todos modos"] : ["Keep working", "Quit anyway"],
+      buttons: offerBackground
+        ? (spanish ? ["Seguir en segundo plano", "Salir", "Cancelar"] : ["Keep Running in Background", "Quit", "Cancel"])
+        : (spanish ? ["Seguir trabajando", "Salir de todos modos"] : ["Keep working", "Quit anyway"]),
       defaultId: 0,
-      cancelId: 0,
+      cancelId: offerBackground ? 2 : 0,
       noLink: true,
     };
     const win = mainWindow;
     const { response } = win && !win.isDestroyed() && win.isVisible()
       ? await dialog.showMessageBox(win, options)
       : await dialog.showMessageBox(options);
-    return response === 1;
+    return offerBackground && response === 0 ? "background" : response === 1;
   },
-  quit: () => app.quit(),
+  quit: quitAfterConfirmation,
 });
+
+function requestDesktopQuit(window?: BrowserWindow) {
+  if (!interactiveShutdown && !deferQuitIfBusy(window ? () => hideInWindowsTray(window) : undefined)) quitAfterConfirmation();
+}
 const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
   ? new ManualUpdateController({
     version: app.getVersion(), directory: () => path.join(app.getPath("userData"), "updates", "manual"),
@@ -366,7 +473,7 @@ async function loadBackgroundPreference(profile: string) {
       set: openAtLogin => app.setLoginItemSettings({ openAtLogin }) },
     power: { onBattery: () => powerMonitor.isOnBatteryPower(),
       start: () => powerSaveBlocker.start("prevent-app-suspension"), stop: id => powerSaveBlocker.stop(id) },
-    changed: value => { keepRunningInBackground = value.keepRunningInBackground; installApplicationMenu(); },
+    changed: value => { keepRunningInBackground = value.keepRunningInBackground; syncWindowsTray(); installApplicationMenu(); },
   });
   await appBehavior.load();
   powerMonitor.on("on-ac", () => appBehavior?.syncPower());
@@ -630,9 +737,18 @@ function createWindow(url: string, partition: string | null, restoreCloudRendere
     popup.webContents.on("will-navigate", (details) => capture(details));
   });
   win.on("close", (event) => {
-    if (!ISOLATED_DEV && !quitting && (keepRunningInBackground || (floatingChats?.liveWindows().length ?? 0) > 0 ||
+    if (!ISOLATED_DEV && !quitting && process.platform === "win32" &&
+        (keepRunningInBackground || retainRemoteConnection()) && hideInWindowsTray(win)) {
+      event.preventDefault(); return;
+    }
+    if (!ISOLATED_DEV && !quitting && ((process.platform !== "win32" && keepRunningInBackground) || (floatingChats?.liveWindows().length ?? 0) > 0 ||
         (hostedAppWindows?.liveWindows().length ?? 0) > 0)) {
       event.preventDefault(); win.hide(); return;
+    }
+    if (process.platform === "win32" && !ISOLATED_DEV && !quitting) {
+      event.preventDefault();
+      requestDesktopQuit(win);
+      return;
     }
     const keepMacWindowWarm = process.platform === "darwin" && process.env.RAKAZO_DISABLE_WARM_WINDOW !== "1";
     if (!ISOLATED_DEV && !quitting && !keepMacWindowWarm && deferQuitIfBusy()) {
@@ -885,6 +1001,12 @@ function createSetupWindow() {
   setupWindow = win;
   installWindowChrome(win, process.platform);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.on("close", event => {
+    if (process.platform === "win32" && !ISOLATED_DEV && !quitting && (!mainWindow || mainWindow.isDestroyed())) {
+      event.preventDefault();
+      if (!(keepRunningInBackground && hideInWindowsTray(win))) requestDesktopQuit(win);
+    }
+  });
   win.once("closed", () => {
     if (setupWindow === win) setupWindow = null;
     // Closing setup without saving restores a connected session (Change Server cancel).
@@ -1059,7 +1181,7 @@ function installApplicationMenu() {
   const stopStack: Electron.MenuItemConstructorOptions = {
     id: "stop-local-stack",
     label: "Stop Local Stack",
-    // The stack keeps running after quit (bots are always on); this is the explicit off switch.
+    // Stop the local server without closing Desktop.
     click: () => {
       if (currentSetup?.mode === "new") {
         hostComputer?.activate(false);
@@ -1087,9 +1209,9 @@ function installApplicationMenu() {
     click: () => { if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.loadURL("https://www.mycellios.com/dashboard?view=contribute"); },
   };
   const quitDesktop: Electron.MenuItemConstructorOptions = {
-    label: app.getLocale().toLowerCase().startsWith("es") ? "Salir de Mycellios Desktop" : "Quit Mycellios Desktop",
+    label: quitDesktopLabel(),
     accelerator: "CommandOrControl+Q",
-    click: () => { if (!deferQuitIfBusy()) app.quit(); },
+    click: () => requestDesktopQuit(),
   };
   const template: Electron.MenuItemConstructorOptions[] =
     process.platform === "darwin"
@@ -1730,7 +1852,7 @@ app.whenReady().then(async () => {
   const localModels = new LocalModels(path.join(userDataDir, "local-models"));
   const pairedAntseed = osSecretStoreUsable(process.platform, safeStorage)
     ? createPairedAntseedSecrets(userDataDir, process.platform, safeStorage) : undefined;
-  app.once("will-quit", () => { void localModels.unload(); });
+  closeLocalModels = () => localModels.shutdown();
   const agentEngine = createDesktopAgentEngine(userDataDir, () => hostComputer?.executionScope(), undefined,
     { openExternal: (url) => shell.openExternal(url) }, undefined,
     {
@@ -2205,7 +2327,7 @@ app.whenReady().then(async () => {
     profile:userDataDir,host:hostComputer,nativeVersion:app.getVersion(),
     localUrl:hostComputer.connection.url.replace("host.docker.internal","127.0.0.1"),localToken:hostComputer.connection.token,
     consentScope:computerConsentScope,window:()=>mainWindow,changed:installApplicationMenu,
-    keepRunningInBackground:()=>keepRunningInBackground,
+    keepRunningInBackground:()=>keepRunningInBackground && canKeepRunningInBackground(),
     manageLoginPreference:false,
     context:nativeAccountContext,
   });
@@ -2814,7 +2936,7 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle("desktop.setup.quit", (event) => {
-    if (fromSetupWindow(event)) app.quit();
+    if (fromSetupWindow(event)) requestDesktopQuit();
   });
   ipcMain.handle("desktop.setup.openLink", async (event, link: unknown) => {
     if (!fromSetupWindow(event) || !isDesktopSetupLink(link)) return;
@@ -2835,6 +2957,8 @@ app.whenReady().then(async () => {
     if (currentTargetUrl) void appOpener.open(currentTargetUrl).then(opened => { if (opened) commitPendingAppSwitch(); });
     else showSetupWindow();
   };
+  syncWindowsTray();
+  app.once("quit", destroyDesktopTray);
   app.on("activate", () => {
     if (setupWindow !== null && !setupWindow.isDestroyed()) {
       setupWindow.show();
@@ -2892,7 +3016,11 @@ app.whenReady().then(async () => {
   }
   void accountComputer?.refresh();
   if(ISOLATED_DEV && mainWindow && !mainWindow.isDestroyed())process.send?.({type:"mycellios-dev-window-ready"});
-  if(process.argv.includes("--background")){mainWindow?.hide();setupWindow?.hide();}
+  if (process.argv.includes("--background")) {
+    const win = secondInstanceWindow(setupWindow, mainWindow);
+    if (process.platform !== "win32") { mainWindow?.hide(); setupWindow?.hide(); }
+    else if (win && !ISOLATED_DEV) hideInWindowsTray(win);
+  }
 });
 
 app.on("window-all-closed", () => {
@@ -2902,8 +3030,9 @@ app.on("window-all-closed", () => {
   if (liveProbeWindows > 0) return;
   // Only an already authorized, live remote transport may outlive its window.
   // Explicit Quit still runs the normal shutdown and stops every transport.
-  if (!ISOLATED_DEV && appBehavior?.state().keepRemoteSessions && accountComputer?.hasConsent() && accountComputer.online()) return;
-  if (ISOLATED_DEV || process.platform !== "darwin") app.quit();
+  if (retainRemoteConnection() && canKeepRunningInBackground()) return;
+  if (controlsWindowsNode && !quitting) requestDesktopQuit();
+  else if (ISOLATED_DEV || process.platform !== "darwin") app.quit();
   else accountComputer?.stop();
 });
 
@@ -2911,8 +3040,9 @@ let localShutdownComplete = false;
 let relayShutdown: Promise<void> | undefined;
 let relayReleaseDone = false;
 let desktopDiagnostics: DesktopDiagnostics | undefined;
-let diagnosticsShutdown: Promise<void> | undefined;
-let diagnosticsClosed = false;
+let closeLocalModels: (() => Promise<void>) | undefined;
+let finalShutdown: Promise<void> | undefined;
+let finalShutdownComplete = false;
 app.on("before-quit", (event) => {
   if (localStack instanceof LocalNativeStackController && !localShutdownComplete) {
     event.preventDefault();
@@ -2959,11 +3089,12 @@ app.on("before-quit", (event) => {
   localStack?.abort();
 });
 app.on("will-quit", event => {
-  if (desktopDiagnostics && !diagnosticsClosed) {
-    event.preventDefault();
-    diagnosticsShutdown ??= Promise.race([desktopDiagnostics.close(),new Promise<void>(resolve=>setTimeout(resolve,1_000))])
-      .catch(()=>undefined).then(()=>{diagnosticsClosed=true;app.quit();});
-  }
+  if (finalShutdownComplete || (!desktopDiagnostics && !closeLocalModels)) return;
+  event.preventDefault();
+  finalShutdown ??= Promise.allSettled([
+    closeLocalModels?.(),
+    desktopDiagnostics && Promise.race([desktopDiagnostics.close(), new Promise<void>(resolve => setTimeout(resolve, 1_000))]),
+  ]).then(() => { finalShutdownComplete = true; app.quit(); });
 });
 
 /** The pinned accessibility component shipped with this build, if any. */

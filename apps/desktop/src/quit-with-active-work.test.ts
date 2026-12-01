@@ -41,3 +41,15 @@ it("keeps Desktop running when the confirmation cannot open", async () => {
   await new Promise<void>(resolve => setImmediate(resolve));
   expect(quit).not.toHaveBeenCalled();
 });
+
+it("offers temporary background running when closing a busy window", async () => {
+  const confirm = vi.fn<(_offerBackground: boolean) => Promise<boolean | "background">>().mockResolvedValue("background");
+  const quit = vi.fn();
+  const hide = vi.fn();
+  const deferQuit = createDesktopQuitGuard({ busy: () => true, confirm, quit });
+
+  expect(deferQuit(hide)).toBe(true);
+  expect(confirm).toHaveBeenCalledWith(true);
+  await vi.waitFor(() => expect(hide).toHaveBeenCalledOnce());
+  expect(quit).not.toHaveBeenCalled();
+});

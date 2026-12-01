@@ -2684,10 +2684,18 @@
   physical-device, session/generation and offline-expiry fences and never replay
   uncertain commands. Saved Team/dedicated workspace policies remain unchanged.
   With remembered consent, closing Desktop hides its window and retains drafts;
-  packaged Windows login startup restores the connection. Desktop has no tray
-  icon. Launching it again reveals the existing window and File → Quit disconnects.
+  packaged Windows login startup restores the connection. On Windows, the
+  Mycellios notification-area icon has Open and Quit and appears when background
+  running is enabled or a window is hidden to keep work or a remote session alive.
+  Require the icon before hiding the window. Launching again also reveals it.
+  Interactive Quit on installed Windows stops the registered Mycellios Node service
+  with OS approval when needed and verifies its stopped state before exiting.
+  A refused or failed stop leaves Desktop open. Update restarts do not stop the
+  separate service or change its startup configuration. Desktop waits for its
+  owned local-model process to shut down.
   Closing a window that would quit Desktop and choosing Quit from the application
   menu both require explicit confirmation while local or relayed work is active.
+  The Windows close prompt can keep work running in the tray for that session.
   A hidden Mac window keeps its relay alive while work is active. Verify the
   quit-with-active-work tests along with the account computer background tests.
   Revocation disables host access and background login startup.

@@ -5,17 +5,18 @@ export function createDesktopQuitGuard({
   quit,
 }: {
   busy: () => boolean;
-  confirm: () => Promise<boolean>;
+  confirm: (offerBackground: boolean) => Promise<boolean | "background">;
   quit: () => void;
 }) {
   let confirming = false;
-  return function deferQuitIfBusy() {
+  return function deferQuitIfBusy(hideInBackground?: () => void) {
     if (confirming) return true;
     if (!busy()) return false;
     confirming = true;
-    void confirm()
-      .then((confirmed) => {
-        if (confirmed) quit();
+    void confirm(Boolean(hideInBackground))
+      .then((choice) => {
+        if (choice === "background") hideInBackground?.();
+        else if (choice) quit();
       })
       .catch(() => { /* If the prompt fails, keep the session alive. */ })
       .finally(() => { confirming = false; });

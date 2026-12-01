@@ -150,6 +150,8 @@ export class LocalModels {
   private working?: Promise<void>;
   private loaded?: Loaded;
   private loading?: Promise<LocalModelEndpoint>;
+  private unloading?: Promise<void>;
+  private readonly closing = new AbortController();
   private idleTimer?: ReturnType<typeof setTimeout>;
   private saveTimer?: ReturnType<typeof setTimeout>;
   private hardware?: Promise<Hardware>;
@@ -350,10 +352,12 @@ export class LocalModels {
   /** The loaded model's loopback endpoint, loading it (and unloading another) when needed. */
   async endpoint(modelId: string): Promise<LocalModelEndpoint> {
     const model = localModelSpec(modelId);
+    this.closing.signal.throwIfAborted();
     this.touch();
     if (this.loaded?.modelId === model.id && this.loaded.process.exitCode === null) return this.loaded;
-    if (this.loading) {
+    while (this.loading) {
       const pending = await this.loading.catch(() => undefined);
+      this.closing.signal.throwIfAborted();
       if (pending?.modelId === model.id) return pending;
     }
     this.loading = this.start(model).finally(() => { this.loading = undefined; });
@@ -372,17 +376,22 @@ export class LocalModels {
       if (/^key-\d+\.txt$/.test(name)) await rm(join(this.directory, name), { force: true });
     }
     const keyFile = join(this.directory, `key-${process.pid}.txt`);
-    await writeFile(keyFile, apiKey, { mode: 0o600 });
     await mkdir(this.slotDirectory, { recursive: true });
+    const signal = this.closing.signal;
+    signal.throwIfAborted();
+    await writeFile(keyFile, apiKey, { mode: 0o600 });
     const args = [
       "-m", path, "--host", "127.0.0.1", "--port", String(port), "--api-key-file", keyFile,
       "-ngl", "99", "-fa", "on", "-c", String(model.contextWindow), "-np", "1", "--jinja",
       "--reasoning", "off", "--no-webui", "--offline", "--cache-ram", "2048",
       // The prompt a model has already read survives an unload (saveSlot / prime).
       "--slot-save-path", this.slotDirectory,    ];
+    if (signal.aborted) {
+      await rm(keyFile, { force: true });
+      signal.throwIfAborted();
+    }
     const child = spawn(this.engineBinary()!, args, { cwd: this.engineDirectory, windowsHide: true, stdio: ["ignore", "ignore", "ignore"], env: minimalEnv() });
     let tree: NativeProcessTree | undefined;
-    if (process.platform === "win32" && child.pid) tree = windowsProcessTree(child.pid);
     child.once("exit", () => {
       tree?.close();
       void rm(keyFile, { force: true });
@@ -391,21 +400,32 @@ export class LocalModels {
     child.once("error", () => undefined);
     const baseUrl = `http://127.0.0.1:${port}`;
     const deadline = Date.now() + START_TIMEOUT_MS;
-    while (Date.now() < deadline) {
-      if (child.exitCode !== null) throw new Error("The local model engine stopped while loading");
-      const ready = await this.fetcher(`${baseUrl}/health`, { signal: AbortSignal.timeout(2_000) }).then((response) => response.ok, () => false);
-      if (ready) {
-        // The server read the key at start; do not leave it on disk.
-        await rm(keyFile, { force: true });
-        const loaded: Loaded = { modelId: model.id, baseUrl: `${baseUrl}/v1`, server: baseUrl, apiKey, contextWindow: model.contextWindow, process: child, ...(tree ? { tree } : {}) };
-        await this.prime(loaded);
-        this.loaded = loaded;
-        return loaded;
+    try {
+      if (process.platform === "win32" && child.pid) tree = windowsProcessTree(child.pid);
+      while (Date.now() < deadline) {
+        signal.throwIfAborted();
+        if (child.exitCode !== null || child.signalCode !== null) throw new Error("The local model engine stopped while loading");
+        const ready = await this.fetcher(`${baseUrl}/health`, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(2_000)]),
+        }).then((response) => response.ok, () => false);
+        signal.throwIfAborted();
+        if (ready) {
+          // The server read the key at start; do not leave it on disk.
+          await rm(keyFile, { force: true });
+          const loaded: Loaded = { modelId: model.id, baseUrl: `${baseUrl}/v1`, server: baseUrl, apiKey, contextWindow: model.contextWindow, process: child, ...(tree ? { tree } : {}) };
+          await this.prime(loaded, signal);
+          signal.throwIfAborted();
+          this.loaded = loaded;
+          return loaded;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
       }
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      throw new Error("The local model took too long to load");
+    } catch (error) {
+      await this.stopEngine(child, tree);
+      await rm(keyFile, { force: true });
+      throw error;
     }
-    child.kill();
-    throw new Error("The local model took too long to load");
   }
 
   /**
@@ -413,16 +433,18 @@ export class LocalModels {
    * request after a load ran at a fifth of the speed), then the prompt this model had
    * already read before its last unload comes back from disk instead of being read again.
    */
-  private async prime(loaded: Loaded) {
+  private async prime(loaded: Loaded, signal: AbortSignal) {
     const headers = { "content-type": "application/json", authorization: `Bearer ${loaded.apiKey}` };
     await this.fetcher(`${loaded.baseUrl}/chat/completions`, {
-      method: "POST", headers, signal: AbortSignal.timeout(120_000),
+      method: "POST", headers, signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
       body: JSON.stringify({ messages: [{ role: "user", content: "Hi" }], max_tokens: 1, temperature: 0, cache_prompt: false }),
     }).then((response) => response.arrayBuffer(), () => undefined);
+    signal.throwIfAborted();
     const file = slotFile(loaded.modelId);
     if (await stat(join(this.slotDirectory, file)).then((info) => info.isFile(), () => false)) {
       await this.fetcher(`${loaded.server}/slots/0?action=restore`, {
-        method: "POST", headers, body: JSON.stringify({ filename: file }), signal: AbortSignal.timeout(60_000),
+        method: "POST", headers, body: JSON.stringify({ filename: file }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
       }).then((response) => response.arrayBuffer(), () => undefined);
     }
   }
@@ -492,12 +514,35 @@ export class LocalModels {
   async unload() {
     clearTimeout(this.idleTimer);
     clearTimeout(this.saveTimer);
+    if (this.unloading) return this.unloading;
     const loaded = this.loaded;
     this.loaded = undefined;
     if (!loaded || loaded.process.exitCode !== null) return;
-    await this.saveSlot(loaded);
-    const exited = new Promise((resolve) => loaded.process.once("exit", resolve));
-    if (loaded.tree) loaded.tree.kill(); else loaded.process.kill();
-    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5_000))]);
+    this.unloading = this.saveSlot(loaded)
+      .finally(() => this.stopEngine(loaded.process, loaded.tree))
+      .finally(() => { this.unloading = undefined; });
+    return this.unloading;
+  }
+
+  async shutdown() {
+    this.closing.abort();
+    this.job?.abort.abort();
+    await this.loading?.catch(() => undefined);
+    await this.unload();
+  }
+
+  private async stopEngine(child: ChildProcess, tree?: NativeProcessTree) {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const exited = new Promise<true>(resolve => child.once("exit", () => resolve(true)));
+    try {
+      if (tree) tree.kill(); else child.kill();
+      const stopped = await Promise.race([exited, new Promise<false>(resolve => { timeout = setTimeout(() => resolve(false), 5_000); })]);
+      if (!stopped) {
+        if (tree) tree.close(); else child.kill("SIGKILL");
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 }

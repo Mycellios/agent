@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, readFile, rm, stat, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +13,22 @@ import manifest from "./local-models.json" with { type: "json" };
 
 const GiB = 1024 ** 3;
 const laptop890M = hardwareProfile(parseDevices("Available devices:\n  Vulkan0: AMD Radeon(TM) 890M Graphics (16444 MiB, 15622 MiB free)\n"), 32 * GiB);
+
+it("stops the owned model process on shutdown and refuses new requests", async () => {
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { windowsHide: true, stdio: "ignore" });
+  await once(child, "spawn");
+  try {
+    const models = new LocalModels(tmpdir(), async () => new Response(""));
+    Object.assign(models, {
+      loaded: { modelId: "qwen3.5-4b", apiKey: "fixture", server: "http://127.0.0.1:1", process: child },
+    });
+    await models.shutdown();
+    expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+    await expect(models.endpoint("qwen3.5-4b")).rejects.toMatchObject({ name: "AbortError" });
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  }
+});
 
 function choices(hardware: ReturnType<typeof hardwareProfile>) {
   return manifest.models.map((model) => {
