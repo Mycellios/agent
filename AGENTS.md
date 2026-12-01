@@ -489,6 +489,9 @@
   inference, and never fall back to legacy CPU replicas or another funding source.
   Qualify real WAV output, the debit, provider transfer and balanced settlement;
   an advertised model or completed job alone is not economic qualification.
+  MYCELLIOS_ANTSEED_SPEECH_USER_ID opts a single account's network voice into
+  managed Kokoro. Keep the existing voice choice, verified WAV envelope, capped
+  account charge and no automatic retry of an unsettled request.
 
 - Conversation pending sends are local presentation scoped to account/Space/thread.
   Match durable echoes by client nonce or acknowledged message ID, never by

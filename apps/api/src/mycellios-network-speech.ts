@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { createOpenAiCompatibleFetch } from "@mycellios/adapters";
 import { productBrand } from "@mycellios/contracts";
@@ -5,6 +6,8 @@ import { readBoundedJsonResponse } from "@mycellios/core";
 import { networkSpeechIdentityIds } from "./network-speech-placement.js";
 import {
   KOKORO_MODEL,
+  MANAGED_KOKORO_MODEL,
+  KOKORO_MAX_CREDIT_MICROUNITS,
   MAX_SPEECH_RESPONSE_BYTES,
   resolveSpeechOptions,
   verifiedSpeechEnvelope,
@@ -12,7 +15,7 @@ import {
 
 export async function renderNetworkSpeech(
   token: string,
-  input: { text: string; language: "en" | "es"; signal?: AbortSignal; workerIdentityIds?: readonly string[] },
+  input: { text: string; language: "en" | "es"; signal?: AbortSignal; workerIdentityIds?: readonly string[]; managedKokoro?: boolean },
   transport: typeof fetch = createOpenAiCompatibleFetch(),
 ) {
   const text = input.text.trim();
@@ -22,7 +25,7 @@ export async function renderNetworkSpeech(
   let identities: string[];
   try { identities = networkSpeechIdentityIds(input.workerIdentityIds?.join(",")); }
   catch { identities = []; }
-  if (!identities.length) {
+  if (!input.managedKokoro && !identities.length) {
     throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Mycellios network voice is not ready. Choose local voice or try again later.", data: { voiceCode: "NETWORK_VOICE_UNAVAILABLE" } });
   }
   const options = resolveSpeechOptions({ language: input.language });
@@ -40,9 +43,14 @@ export async function renderNetworkSpeech(
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
         "x-mycellios-funding": "contribution-credits",
+        ...(input.managedKokoro ? {
+          "idempotency-key": randomUUID(),
+          "x-mycellios-max-credit-microunits": String(KOKORO_MAX_CREDIT_MICROUNITS),
+        } : {}),
       },
       body: JSON.stringify({
-        model: KOKORO_MODEL,
+        model: input.managedKokoro ? MANAGED_KOKORO_MODEL : KOKORO_MODEL,
+        ...(input.managedKokoro ? { max_tokens: 1 } : {}),
         messages: [{ role: "user", content: text }],
         stream: false,
         // No placement pin: the coordinator keeps contribution-funded speech on
@@ -59,8 +67,11 @@ export async function renderNetworkSpeech(
     }
     throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Mycellios network voice is unavailable.", data: { voiceCode: "NETWORK_VOICE_UNAVAILABLE" } });
   }
-  if (!response.ok) {
+  if (response.status !== 200) {
     await response.body?.cancel().catch(() => undefined);
+    if (response.status === 202) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Mycellios is still checking the voice request. No automatic retry was sent.", data: { voiceCode: "NETWORK_VOICE_UNAVAILABLE" } });
+    }
     if (response.status === 401) {
       throw new ORPCError("FORBIDDEN", { message: "Your Mycellios key was rejected. Reconnect it in Models.", data: { voiceCode: "NETWORK_VOICE_KEY_REJECTED" } });
     }

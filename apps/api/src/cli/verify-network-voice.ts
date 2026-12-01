@@ -23,7 +23,8 @@ async function main() {
   }
   const target = targetSchema.parse(JSON.parse(await readFile(targetPath, "utf8")));
   const env = loadEnv();
-  if (!env.mycelliosNetworkSpeechIdentityIds?.length) throw new Error("Speech placement is not configured");
+  const managedKokoro = env.mycelliosAntseedSpeechUserId === target.userId;
+  if (!managedKokoro && !env.mycelliosNetworkSpeechIdentityIds?.length) throw new Error("Speech placement is not configured");
   const db = createDb(env.databaseUrl, { poolMax: 1, applicationName: "network-voice-live-proof", encryptContent: env.contentEncryption });
   try {
     const proof = await runAsTenant(target, async () => {
@@ -42,14 +43,15 @@ async function main() {
       const capture: typeof fetch = async (url, init) => {
         const response = await transport(url, init);
         if (response.ok) {
-          const data = await readBoundedJsonResponse<{ id?: unknown }>(response.clone(), MAX_SPEECH_RESPONSE_BYTES, init?.signal ?? undefined);
-          if (typeof data.id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(data.id)) jobId = data.id;
+          const data = await readBoundedJsonResponse<{ id?: unknown; mycellios?: { requestId?: unknown } }>(response.clone(), MAX_SPEECH_RESPONSE_BYTES, init?.signal ?? undefined);
+          const id = managedKokoro ? data.mycellios?.requestId : data.id;
+          if (typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)) jobId = id;
         }
         return response;
       };
       const started = Date.now();
       const audio = await renderNetworkSpeech(connection.saved.apiKey, {
-        text, language: target.language, workerIdentityIds: env.mycelliosNetworkSpeechIdentityIds,
+        text, language: target.language, workerIdentityIds: env.mycelliosNetworkSpeechIdentityIds, managedKokoro,
       }, capture);
       if (!jobId) throw new Error("Missing inference identity");
       const output = resolve(directory);
@@ -59,7 +61,8 @@ async function main() {
       return { passed: true, jobId, language: target.language, elapsedMs: Date.now() - started,
         bytes: audio.bytes.length, sha256: createHash("sha256").update(audio.bytes).digest("hex"),
         mimeType: audio.mimeType, funding: "contribution-credits", ownershipChecked: true,
-        pinnedPlacement: true, automaticRetry: false, audioFile: file };
+        route: managedKokoro ? "antseed-kokoro" : "native-network",
+        pinnedPlacement: !managedKokoro, automaticRetry: false, audioFile: file };
     });
     await writeFile(resolve(directory, `${target.language}-proof.json`), JSON.stringify(proof, null, 2), { mode: 0o600 });
     console.log(JSON.stringify(proof));

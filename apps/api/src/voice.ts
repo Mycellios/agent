@@ -54,6 +54,7 @@ export interface VoiceDeps {
   env?: {
     mcpAllowPrivateEndpoint?: boolean;
     mycelliosNetworkSpeechIdentityIds?: string[];
+    mycelliosAntseedSpeechUserId?: string;
     mycelliosNetworkTranscriptionIdentityIds?: string[];
     realtimeCalls?: { model: string; voice: string; transcriptionModel: string };
   };
@@ -517,7 +518,8 @@ export async function synthesizeVoice(
       throw new ORPCError("CONFLICT", { message: "Connect your Mycellios account in Models to use network voice.", data: { voiceCode: "NETWORK_VOICE_NOT_CONNECTED" } });
     }
     return renderNetworkSpeech(token, { text: input.text, language: input.networkLanguage, signal: input.signal,
-      workerIdentityIds: deps.env?.mycelliosNetworkSpeechIdentityIds });
+      workerIdentityIds: deps.env?.mycelliosNetworkSpeechIdentityIds,
+      managedKokoro: deps.env?.mycelliosAntseedSpeechUserId === actor.userId });
   }
   const target = await resolveVoiceTarget(deps, actor, input);
   const text = input.text.trim();
