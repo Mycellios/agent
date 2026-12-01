@@ -552,6 +552,13 @@ export async function listSchedulesFromTool(
       active: row.active,
       nextRunAt: row.nextRunAt?.toISOString() ?? null,
       oneShot: isOneShotRoutineCrons(row.crons),
+      triggers: {
+        time: row.crons.length > 0,
+        pollsForChanges: row.watch != null,
+        webhook: row.webhookEnabled ? { eventType: row.webhookEventType ?? null } : null,
+        github: row.githubEnabled === true,
+        messaging: row.messageProvider ?? null,
+      },
       ...describeRoutineTiming(row),
       ...(row.watch ? { watch: row.watch, lastCheck: row.watchState ?? null } : {}),
     })),

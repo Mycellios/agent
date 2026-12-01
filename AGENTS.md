@@ -1698,6 +1698,12 @@
   it with its history. Verify with verify-routine-isolation-db.ts and the routine tests above.
   `runIn` (thread default/chat; group is kept, never moved) is set by the editor switch and the
   schedule tools; moving back reuses the conversation found by key, never a second one.
+- Email-reply and paid-Stripe presets are signed routines with fixed event types.
+  Creating one returns a destination and still requires the owner to connect the
+  source. Keep Stripe credentials in the relay's secret store and email delivery
+  limited to metadata from the configured recipient. Keep the ordinary routine
+  filtering, deduplication and unattended approval policy. Check the Agent
+  schedule tests and `node --test infra/routine-event-relay/worker.test.mjs`.
 - Signed webhook routines (specs/mico-automation phase 2): `/api/v1/routines/<id>/events` takes
   Standard Webhooks events (`v1,` HMAC-SHA256 of `id.timestamp.body`, `whsec_` secret, ±5 min),
   verified on the raw bytes before parsing; every refusal is the same 401. Secrets stay encrypted

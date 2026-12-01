@@ -10,7 +10,13 @@ import type { Prisma, PrismaClient } from "@mycellios/db";
 import * as z from "zod";
 import { MAX_ACTIVE_ROUTINES_PER_BOT, userTimeZone } from "./schedule-tools.js";
 
+const sourceEventTypes = {
+  email_reply: "email.reply",
+  stripe_invoice_paid: "invoice.paid",
+} as const;
+
 const input = z.strictObject({
+  source: z.enum(["email_reply", "stripe_invoice_paid"]).optional(),
   name: z.string().trim().min(1).max(80),
   prompt: z.string().trim().min(1).max(16_000),
   eventType: RoutineEventTypeSchema.optional(),
@@ -19,7 +25,7 @@ const input = z.strictObject({
 
 export const createWebhookRoutineTool: ConnectorTool = {
   name: "schedule_create_webhook",
-  description: "Create a signed webhook routine only when the person explicitly asks for one in this chat. The chat card gives the person the URL and a one-time secret. Never ask for or repeat the secret.",
+  description: "Create a signed webhook routine only when the person explicitly asks for one in this chat. The chat card gives the person the URL and a one-time secret. Use source email_reply or stripe_invoice_paid to select the event type. The corresponding external relay must be connected before events can arrive. Never ask for or repeat the secret.",
   inputSchema: z.toJSONSchema(input),
 };
 
@@ -35,7 +41,10 @@ export async function createWebhookRoutineFromChat<T>(
   const parsed = input.safeParse(args);
   if (!parsed.success) return { result: { error: "Check the webhook routine name, instruction, event type and filters." } };
   const id = "webhook-" + createHash("sha256").update(JSON.stringify([actor.runId, executionId])).digest("hex");
-  const { name, prompt, eventType, filters } = parsed.data;
+  const { name, prompt, source, eventType, filters } = parsed.data;
+  const sourceEventType = source ? sourceEventTypes[source] : undefined;
+  if (sourceEventType && eventType !== undefined && eventType !== sourceEventType)
+    return { result: { error: `The ${source} source requires event type ${sourceEventType}.` } };
   const scope = { botId: actor.botId, spaceId: actor.spaceId, userId: actor.userId };
   const timezone = await userTimeZone(prisma, actor.userId);
   return prisma.$transaction(async (tx) => {
@@ -45,7 +54,12 @@ export async function createWebhookRoutineFromChat<T>(
     `;
     if (!bots.length) return { result: { error: "This Mico is unavailable." } };
     const earlier = await tx.routine.findFirst({ where: { id, ...scope }, select: { id: true } });
-    const result = { ok: true as const, routineId: id, path: routineEventsPath(id) };
+    const result = {
+      ok: true as const,
+      routineId: id,
+      path: routineEventsPath(id),
+      ...(source ? { source, eventType: sourceEventType, connectionRequired: true } : {}),
+    };
     if (earlier) return { result };
     const active = await tx.routine.findMany({ where: { ...scope, active: true }, select: { name: true } });
     if (active.some((row) => row.name.trim().toLowerCase() === name.toLowerCase()))
@@ -57,7 +71,7 @@ export async function createWebhookRoutineFromChat<T>(
     await tx.routine.create({
       data: {
         id, ...scope, name, prompt, timezone, crons: [], active: true, notify: true,
-        webhookEnabled: true, webhookEventType: eventType ?? null, webhookFilters: filters ?? [],
+        webhookEnabled: true, webhookEventType: sourceEventType ?? eventType ?? null, webhookFilters: filters ?? [],
         webhookSecrets: { create: {
           id: stored.id, spaceId: actor.spaceId, userId: actor.userId, ciphertext: stored.ciphertext,
           createdAt: now, revealUntil: new Date(now.getTime() + ROUTINE_WEBHOOK_REVEAL_HOURS * 3_600_000),

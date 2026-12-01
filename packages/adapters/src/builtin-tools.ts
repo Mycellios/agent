@@ -1369,7 +1369,8 @@ export const builtinAgentTools: ConnectorTool[] = [
   },
   {
     name: "schedule_list",
-    description: "List this bot's active and inactive schedules (routines).",
+    description:
+      "List this Mico's active and inactive routines, their instructions, and their configured triggers. For an event migration review, distinguish timed summaries and reminders, polling watches, and routines already using a webhook, GitHub, or incoming messages. Propose a source when the instructions or watch identify it, state what must be connected, and leave routines unchanged during the review.",
     inputSchema: { type: "object", properties: {} },
   },
   {

@@ -791,6 +791,34 @@ describe("schedule tool persistence", () => {
     ).rejects.toThrow("deactivate failed");
   });
 
+  it("reports scheduled polling and configured event triggers together for migration reviews", async () => {
+    const findMany = vi.fn(async () => [{
+      id: "routine-1",
+      name: "Invoice follow-up",
+      prompt: "Review paid invoices",
+      active: true,
+      timezone: "UTC",
+      crons: ["0 9 * * *"],
+      nextRunAt: null,
+      watch: { kind: "tool", tool: "STRIPE_LIST_INVOICES", everyMinutes: 15 },
+      webhookEnabled: true,
+      webhookEventType: "invoice.paid",
+      githubEnabled: false,
+      messageProvider: "slack",
+    }]);
+    const deps = { prisma: { routine: { findMany } } } as unknown as Parameters<typeof listSchedulesFromTool>[0];
+    const { routines } = await listSchedulesFromTool(deps, {
+      spaceId: "ws-1", botId: "bot-1", userId: "user-1",
+    });
+    expect(routines[0]?.triggers).toEqual({
+      time: true,
+      pollsForChanges: true,
+      webhook: { eventType: "invoice.paid" },
+      github: false,
+      messaging: "slack",
+    });
+  });
+
   it("scopes group list and cancel to the current thread without narrowing DMs", async () => {
     const findMany = vi.fn(async () => []);
     const findFirst = vi.fn(async () => null);
