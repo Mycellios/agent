@@ -1,3 +1,9 @@
+- Gmail support inbox reviews use the connected account and show proposed replies
+  and cases needing attention in chat. Gmail send, reply and forward tools use a
+  one-time approval for the exact request, including in Never ask mode. Reject
+  sending saved drafts by ID and requests the approval card cannot show in full.
+  Verify with the executor-readonly-approval tests.
+
 - For authorized recurring connector updates, Micos use the exposed connector
   to verify a first update and use a native routine when it can access that
   connector. Keep resource IDs, duplicate prevention and verification in the

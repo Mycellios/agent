@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isApprovalPausedResult } from "./approval-effect.js";
 import { MAX_SHARED_MEMORY_CHARS } from "./builtin-tools.js";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
+import { FakeComposioClient } from "./composio-fake.js";
 import { createRunExecutor } from "./executor.js";
 import { FakeWebProvider } from "./fake-web.js";
 import type * as FleetToolsModule from "./fleet-tools.js";
@@ -1220,17 +1221,81 @@ describe("Composio batches", () => {
     expect(f.pauseRunForInput).toHaveBeenCalledOnce();
   });
 
-  it("names the actions in the batch on the approval card", async () => {
-    const f = batchFixture();
-    f.setCalls([{ args: batch("GMAIL_SEND_EMAIL", undefined), executionId: "call-1" }]);
+  it("requires one-time approval for Gmail sends even in Never ask", async () => {
+    const f = batchFixture({
+      skipApprovals: true,
+      rules: [{ effect: "always_allow", matchKind: "tool", matchValue: "gmail_send_email" }],
+    });
+    const args = batch("GMAIL_SEND_EMAIL");
+    f.setCalls([{ args, executionId: "call-1" }]);
     await f.run();
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.pauseRunForInput).toHaveBeenCalledOnce();
     const card = (
       f.pauseRunForInput.mock.calls as unknown as [{ blocks: Array<Record<string, unknown>> }][]
     )[0]?.[0].blocks[0];
     expect(card).toMatchObject({
-      text: "Review before GMAIL_SEND_EMAIL, …",
-      detail: "GMAIL_SEND_EMAIL\nto: a@example.com\n…",
+      text: "Send Gmail message?",
+      detail: JSON.stringify(args, null, 2),
+      actions: [
+        { id: "allow", label: "Allow once" },
+        { id: "deny", label: "Deny" },
+      ],
     });
+  });
+
+  it("refuses to send a Gmail draft whose contents are only referenced by ID", async () => {
+    const f = batchFixture({ skipApprovals: true });
+    f.setCalls([{ args: batch("GMAIL_SEND_DRAFT"), executionId: "call-1" }]);
+    await f.run();
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.pauseRunForInput).not.toHaveBeenCalled();
+    expect(JSON.stringify(f.results[0])).toContain("saved draft by ID");
+  });
+
+  it("sends the approved text exactly once to a synthetic Gmail mailbox", async () => {
+    const fake = new FakeComposioClient();
+    const userId = "user-1";
+    const account = fake.connect(userId, "gmail");
+    const session = await fake.create(userId, {
+      toolkits: ["GMAIL"],
+      connectedAccounts: { GMAIL: [account] },
+    });
+    const f = fixture({
+      name: "GMAIL_SEND_EMAIL",
+      readOnly: false,
+      skipApprovals: true,
+      connectedApps: ["gmail"],
+    });
+    f.execute.mockImplementation(async function* (call) {
+      const result = await session.execute(call.tool, call.args);
+      yield { type: "result" as const, data: { item: result.data } };
+    });
+    const args = {
+      id: "support-mail-1",
+      recipient_email: "customer@example.test",
+      subject: "Support request",
+      body: "Your replacement is ready.",
+    };
+    const sent = () =>
+      fake.mailboxFor(userId)?.messages.filter((message) => message.subject === args.subject);
+
+    f.setCalls([{ args, executionId: "call-1" }]);
+    await f.run();
+    expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    expect(sent(), JSON.stringify(f.results)).toEqual([]);
+
+    f.effects[0]!.status = "approved";
+    f.setCalls([{ args: { ...args, body: "Unapproved edit" }, executionId: "call-2" }]);
+    await f.run();
+    expect(f.execute, JSON.stringify(f.results)).toHaveBeenCalledOnce();
+    expect(sent(), JSON.stringify(f.results)).toEqual([
+      expect.objectContaining({
+        to: args.recipient_email,
+        messageText: args.body,
+        labelIds: ["SENT"],
+      }),
+    ]);
   });
 
   it("keeps read trust to the app a batch reached", async () => {

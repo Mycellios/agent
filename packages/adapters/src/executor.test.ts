@@ -1375,6 +1375,27 @@ describe("userTurnInstructions", () => {
     replyGuidance,
   };
 
+  it("offers Gmail inbox review guidance only with a connected Gmail account", () => {
+    const parts = {
+      ...base,
+      groupContext: undefined,
+      messagingContext: undefined,
+      redactedMemoryContext: undefined,
+      redactedScratchpadContext: undefined,
+      hasHistoricalContext: false,
+      agentEnvironmentInstruction: undefined,
+      botDirectory: undefined,
+      pluginLine: undefined,
+      agentSkillsLine: undefined,
+      taughtSkillsLine: undefined,
+      disabledBuiltinTools: new Set(["connect_app"]),
+    };
+    expect(userTurnInstructions(parts).join("\n")).not.toContain("review a Gmail support inbox");
+    const connected = userTurnInstructions({ ...parts, gmailConnected: true }).join("\n");
+    expect(connected).toContain("review a Gmail support inbox");
+    expect(connected).not.toContain("connect_app");
+  });
+
   it("places stable guidance before volatile context when every optional context is present", () => {
     const instructions = userTurnInstructions({
       ...base,
