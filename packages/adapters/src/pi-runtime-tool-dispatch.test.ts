@@ -11,6 +11,7 @@ const fakeAgentState = vi.hoisted(() => ({
     | "silent-work-continuation"
     | "empty"
     | "two-boundaries"
+    | "steering-at-final-answer"
     | "silent-continuation"
     | "subagent-limit"
     | "two-subagents"
@@ -90,6 +91,18 @@ vi.mock("@earendil-works/pi-agent-core", () => ({
     async prompt(prompt: string, images?: unknown[]) {
       fakeAgentState.promptInputs.push(prompt);
       fakeAgentState.promptImages.push(images ?? []);
+      if (fakeAgentState.mode === "steering-at-final-answer") {
+        const complete = async (text: string) => {
+          const message = { role: "assistant", content: [{ type: "text", text }], stopReason: "stop" };
+          this.emit({ type: "message_start", message });
+          this.state.messages.push(message);
+          this.emit({ type: "message_end", message });
+          await this.finishTurn?.({ message, toolResults: [], context: {}, newMessages: [] } as unknown as Parameters<FinishTurn>[0]);
+        };
+        await complete("Here is the original story.");
+        if (fakeAgentState.steeredMessages.length) await complete("Green");
+        return;
+      }
       if (fakeAgentState.mode === "work-continuation" || fakeAgentState.mode === "silent-work-continuation") {
         const plan = this.tools.find(tool => tool.name === "update_work_plan")!;
         const work = this.tools.find(tool => tool.name !== "update_work_plan")!;
@@ -570,6 +583,29 @@ describe("Pi connector tool dispatch", () => {
         role: "user",
         content: framedSteeringText("Keep the original date range."),
       }),
+    ]);
+  });
+
+  it("revises a text-only answer when steering arrived while it was generating", async () => {
+    fakeAgentState.mode = "steering-at-final-answer";
+    const claimSteering = vi.fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "steering-1", messageId: "message-1", text: "Say only Green." }])
+      .mockResolvedValue([]);
+    const events = [];
+    for await (const event of new PiAgentRuntime().run({
+      botId: "b", threadId: "t", runId: "r",
+      prompt: "Write a story.", instructions: "Follow the user's instructions.",
+      history: [], tools: [], model: { provider: "test", id: "dispatch-test-model" }, claimSteering,
+    }, { signal: new AbortController().signal })) events.push(event);
+    expect(claimSteering).toHaveBeenLastCalledWith(["steering-1"]);
+    expect(fakeAgentState.steeredMessages).toEqual([
+      expect.objectContaining({ content: framedSteeringText("Say only Green.") }),
+    ]);
+    expect(events.filter(event => event.type === "text")).toEqual([
+      { type: "text", text: "Here is the original story." },
+      { type: "text", text: "", replace: true },
+      { type: "text", text: "Green" },
     ]);
   });
 

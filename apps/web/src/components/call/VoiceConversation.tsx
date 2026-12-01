@@ -16,7 +16,7 @@ import { translateRunError } from "../../lib/run-error";
 import { errorText } from "../../lib/user-error";
 import { finishedGroupReplies, groupRepliesBySpeaker, groupVoiceMember, workingRunIds } from "../../lib/group-voice";
 
-type VoiceMico = { id: string; name: string; color: string };
+type VoiceMico = { id: string; name: string; color: string; busyMessageMode?: "queue" | "steer" | null };
 export type VoiceGroup = { id: string; name: string; members: GroupMember[]; leadBotId?: string | null };
 
 /**
@@ -151,7 +151,13 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
       const before = await rpc.threads.get(target, { signal: abort.current.signal });
       if (!alive.current || own !== generation.current) return;
       before.messages.forEach(m => seen.current.add(m.id));
-      const sent = await rpc.threads.send({ ...target, text, clientNonce: crypto.randomUUID() }, { signal: abort.current.signal });
+      const busyMessageMode = bot.busyMessageMode ?? getGeneralPreferences().busyMessageMode;
+      const sent = await rpc.threads.send({
+        ...target,
+        text,
+        clientNonce: crypto.randomUUID(),
+        ...(busyMessageMode === "steer" ? { delivery: "steer" } : {}),
+      }, { signal: abort.current.signal });
       if (!alive.current || own !== generation.current) return;
       const runIds = new Set([sent.runId, ...(sent.runIds ?? [])]);
       failureMessage = t`Could not follow the Mico’s response. Check the chat.`;

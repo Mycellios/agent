@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RpcClient } from "../../lib/rpc";
+import { setGeneralPreferences } from "../../lib/general-preferences";
 
 const audio = vi.hoisted(() => ({ listen: vi.fn(), stop: vi.fn(), speak: vi.fn(), silence: vi.fn() }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (parts: TemplateStringsArray, ...values: unknown[]) => parts.reduce((text, part, index) => text + part + (values[index] ?? ""), ""), i18n: { locale: "es" } }) }));
@@ -38,9 +39,14 @@ it("ignores a previous failed turn and reads only the new reply in the owned tas
   expect(audio.listen).toHaveBeenCalledOnce();
   expect(audio.listen.mock.calls[0]![0]).toMatchObject({ spaceId: "owned-space" });
   const turn = audio.listen.mock.calls[0]![0] as { onFinal: (text: string) => void };
-  await act(async () => { turn.onFinal("Hola"); });
+  setGeneralPreferences({ busyMessageMode: "steer" });
+  try {
+    await act(async () => { turn.onFinal("Hola"); });
+  } finally {
+    setGeneralPreferences({ busyMessageMode: "queue" });
+  }
   expect(send).toHaveBeenCalledOnce();
-  expect(send.mock.calls[0]![0]).toMatchObject({ botId: "mico", taskThreadId: "private-task", text: "Hola", clientNonce: expect.any(String) });
+  expect(send.mock.calls[0]![0]).toMatchObject({ botId: "mico", taskThreadId: "private-task", text: "Hola", clientNonce: expect.any(String), delivery: "steer" });
   expect(get.mock.calls.every(call => call[0].taskThreadId === "private-task")).toBe(true);
   await act(async () => {
     await vi.waitFor(() => expect(audio.speak).toHaveBeenCalledWith("Listo.", expect.objectContaining({ botId: "mico" })));
@@ -50,6 +56,41 @@ it("ignores a previous failed turn and reads only the new reply in the owned tas
   await act(async () => root!.unmount()); root = undefined;
   expect(audio.stop).toHaveBeenCalledWith("cancel");
   expect(audio.silence).toHaveBeenCalled();
+});
+
+it("steers the same active task from a second voice turn", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const run = { id: "voice-run", taskId: "voice-turn", status: "running" };
+  const get = vi.fn().mockResolvedValue({ cursor: 0, messages: [] });
+  const send = vi.fn()
+    .mockImplementationOnce(async () => {
+      get.mockResolvedValue({ cursor: 1, messages: [], run });
+      return { taskId: run.taskId, runId: run.id, seq: 1 };
+    })
+    .mockImplementationOnce(async () => {
+      get.mockResolvedValue({
+        cursor: 3, run: { ...run, status: "completed" },
+        messages: [{ id: "reply", runId: run.id, role: "bot", blocks: [{ kind: "text", text: "Solo la última semana." }] }],
+      });
+      return { taskId: run.taskId, runId: run.id, seq: 2 };
+    });
+  root = createRoot(document.createElement("div"));
+  await act(async () => root!.render(<VoiceConversation
+    rpc={{ threads: { get, send } } as unknown as RpcClient}
+    spaceId="owned-space" taskThreadId="private-task"
+    bot={{ id: "mico", name: "Mico", color: "#9B5CF6", busyMessageMode: "steer" }}
+    onClose={() => {}} onSettings={() => {}} transcribe
+  />));
+  await act(async () => { audio.listen.mock.calls[0]![0].onFinal("Prepara el informe del mes."); });
+  expect(send).toHaveBeenCalledOnce();
+  expect(audio.speak).not.toHaveBeenCalled();
+  await act(async () => { audio.listen.mock.calls[1]![0].onFinal("Espera, solo la última semana."); });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1]![0]).toMatchObject({
+    botId: "mico", taskThreadId: "private-task", text: "Espera, solo la última semana.", delivery: "steer",
+  });
+  expect(audio.speak).toHaveBeenCalledOnce();
+  expect(audio.speak).toHaveBeenCalledWith("Solo la última semana.", expect.objectContaining({ botId: "mico" }));
 });
 
 it("talks to a group and reads each member's answer in its own voice as it finishes", async () => {

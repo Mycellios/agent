@@ -489,7 +489,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const pushPublicKey = useWebPushPresence(userId);
   const chatHistory = useChatHistory();
   const [taskAgentsOpen, setTaskAgentsOpen] = useState(false);
-  const [voiceConversation, setVoiceConversation] = useState<{ id: string; name: string; color: string; group?: VoiceGroup } | null>(null);
+  const [voiceConversation, setVoiceConversation] = useState<{ id: string; name: string; color: string; busyMessageMode?: "queue" | "steer" | null; group?: VoiceGroup } | null>(null);
   const [sideQuestionTargets, setSideQuestionTargets] = useState<Record<string, SideQuestionTarget>>({});
   useEffect(() => setSideQuestionTargets({}), [userId]);
   const [creatingProject, setCreatingProject] = useState(false);
@@ -4530,7 +4530,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     onFiles: () => showLibrary(),
     onSettings: () => { hideAside(); setVoiceConversation(null); reviewWorkspace?.hide(); setPanel(inGroup ? "group-settings" : "settings"); },
     onVoice: inGroup ? (groupVoiceTarget ? () => { hideAside(); reviewWorkspace?.hide(); setPanel(null); setVoiceConversation(groupVoiceTarget); } : undefined)
-      : active ? () => { hideAside(); reviewWorkspace?.hide(); setPanel(null); setVoiceConversation({ id: active.id, name: active.name, color: active.color }); } : undefined,
+      : active ? () => { hideAside(); reviewWorkspace?.hide(); setPanel(null); setVoiceConversation({ id: active.id, name: active.name, color: active.color, busyMessageMode: active.busyMessageMode }); } : undefined,
   };
   const openComputerWorkspace = () => {
     hideAside(); setVoiceConversation(null); reviewWorkspace?.hide(); setPanel("computer");

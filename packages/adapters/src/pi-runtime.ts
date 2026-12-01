@@ -755,6 +755,22 @@ export class PiAgentRuntime implements AgentRuntime {
           history,
           () => agent,
         );
+        const steerAtBoundary = async () => {
+          if (!request.claimSteering) return false;
+          const steering = await request.claimSteering([...seenSteeringIds]);
+          for (const item of steering) {
+            seenSteeringIds.push(item.id);
+            representedHistoryIds.add(item.messageId);
+            const images = toPiImages(item.images);
+            const text = framedSteeringText(item.text);
+            agent.steer({
+              role: "user",
+              content: images.length ? [{ type: "text", text }, ...images] : text,
+              timestamp: Date.now(),
+            });
+          }
+          return steering.length > 0;
+        };
         agent = new Agent({
           sessionId: conversationSessionId(request.threadId, request.botId),
           steeringMode: "all",
@@ -789,6 +805,13 @@ export class PiAgentRuntime implements AgentRuntime {
               turn.message.role !== "assistant" || messageHasToolCall(turn.message) ||
               turn.toolResults.length || providerFailureText(turn.message)) return;
             try {
+              // A text-only response can end the Pi loop without another preparation hook.
+              // Give a correction received during streaming a turn in this same run.
+              if (await steerAtBoundary()) {
+                streamed = streamed.slice(0, assistantMessageStart);
+                queue.push({ type: "text", text: "", replace: true });
+                return;
+              }
               const answer = assistantText(turn.message);
               let note = continuity.next(answer);
               if (!note && request.finishCheck && continuity.canCheckFinish(answer, request.finishCheck === "returned-work") &&
@@ -844,22 +867,7 @@ export class PiAgentRuntime implements AgentRuntime {
             const update = host.toolsForModel
               ? { context: { ...turnContext, tools: host.toolsForModel() } }
               : undefined;
-            if (!request.claimSteering) return update;
-            const steering = await request.claimSteering([...seenSteeringIds]);
-            if (steering.length === 0) return update;
-            seenSteeringIds.push(...steering.map((item) => item.id));
-            for (const item of steering) representedHistoryIds.add(item.messageId);
-            for (const item of steering) {
-              const images = toPiImages(item.images);
-              // The model reads the person's words behind a short framing note; the chat keeps
-              // only their words.
-              const text = framedSteeringText(item.text);
-              agent.steer({
-                role: "user",
-                content: images.length ? [{ type: "text", text }, ...images] : text,
-                timestamp: Date.now(),
-              });
-            }
+            await steerAtBoundary();
             return update;
           },
           initialState: {
@@ -933,6 +941,7 @@ export class PiAgentRuntime implements AgentRuntime {
         signal.addEventListener("abort", onAbort);
 
         let streamed = "";
+        let assistantMessageStart = 0;
         let currentMessageStreamed = "";
         let toolCalls = 0;
         let toolActivityShowing = false;
@@ -1018,6 +1027,7 @@ export class PiAgentRuntime implements AgentRuntime {
             });
           }
           if (event.type === "message_start" && event.message.role === "assistant") {
+            assistantMessageStart = streamed.length;
             currentMessageStreamed = "";
             if (!joinCutReply) joinDropped = "";
             // A later message (after a finished shell or steering, not only a tool call)
