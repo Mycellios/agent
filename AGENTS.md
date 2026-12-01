@@ -551,8 +551,10 @@
   and per-Space inheritance for model, voice and approval preferences.
 
 - Shared channels follow specs/space-members/spec.md behind MYCELLIOS_SPACE_MEMBERS_ENABLED.
-  Keep their transcript behind explicit channel membership and every turn on the restricted
-  managed-Credits path, including turns started by the owner. Qualify with
+  Keep their transcript behind explicit channel membership and every turn restricted, including
+  departure and share checks before model calls. Paid calls require managed Credits. The exact
+  first-party Mycellios Free route is coordinator-metered and never creates an Agent Credit hold.
+  Qualify with
   `node --import tsx scripts/verify-space-members-db.ts` on disposable PostgreSQL.
 - People in Spaces follow specs/space-members/spec.md behind MYCELLIOS_SPACE_MEMBERS_ENABLED
   (off by default; MYCELLIOS_SPACE_MEMBER_LIMIT people, 20 by default). The owner or an admin

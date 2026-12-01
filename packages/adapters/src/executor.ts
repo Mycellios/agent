@@ -417,6 +417,7 @@ import type { ModelCallRequester } from "./model-credit-observer.js";
 import {
   HostedModelCreditsRequiredError,
   hostedModelCreditObserver,
+  mycelliosFreeChannelObserver,
 } from "./model-credit-observer.js";
 import type { EffectiveModelRole } from "./model-roles.js";
 import {
@@ -4949,7 +4950,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         markPrepared("model");
         // The owner pays a member's turns in Credits, admitted against the member's daily
         // allowance by ordinary holds. A model on the owner's own key or sign-in has no hold to
-        // admit against, so it never serves a member (specs/space-members, phase 1).
+        // admit against, so it never serves a member. The first-party free channel route
+        // supplies its own guard and is served at zero cost by the coordinator.
         if (memberUserId && !resolved.callObserver) {
           await failRunBeforeModel(SHARED_MICO_PAYER_ERROR);
           return;
@@ -13211,10 +13213,13 @@ async function resolveModelKey(...args: Parameters<typeof resolveModelKeyMateria
   if (!material.apiKey?.trim() && !runtimeKey?.trim() && !keyless) {
     throw new UnavailableModelForAuthError(MISSING_MODEL_RUN_ERROR);
   }
-  const callObserver =
-    !credential && billingEnabled
+  const freeChannelObserver = mycelliosFreeChannelObserver(
+    deps.prisma, scope, { provider, modelId, baseUrl: material.baseUrl }, args[7]?.requester,
+  );
+  const callObserver = freeChannelObserver ??
+    (!credential && billingEnabled
       ? await hostedModelCreditObserver(deps.prisma, scope, args[7]?.requester)
-      : undefined;
+      : undefined);
   return { ...material, apiKey: material.apiKey ?? runtimeKey, callObserver };
 }
 

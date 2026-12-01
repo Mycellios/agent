@@ -1,7 +1,9 @@
 import type { ModelCallObserver } from "@mycellios/adapter-kit";
+import { isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
 import { HOSTED_MODEL_CREDITS_REQUIRED_ERROR } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import {
+  assertSharedMicoAllowanceLeft,
   creditAccount,
   organizationForMember,
   recordModelCreditReceipt,
@@ -9,6 +11,7 @@ import {
   SharedMicoUnavailableError,
   sharedMicoAllowance,
   sharedChannelMembership,
+  sharedMicoAccess,
 } from "@mycellios/db";
 
 export class HostedModelCreditsRequiredError extends Error {}
@@ -24,10 +27,61 @@ export interface ModelCallRequester {
   channelThreadId?: string;
 }
 
+type Scope = { userId: string; spaceId: string };
+
+async function assertChannelParticipant(
+  prisma: PrismaClient,
+  scope: Scope,
+  requester: ModelCallRequester,
+  threadId: string,
+) {
+  const participant = await sharedChannelMembership(prisma, {
+    spaceId: scope.spaceId,
+    userId: requester.userId,
+    threadId,
+  });
+  if (!participant || participant.ownerUserId !== scope.userId)
+    throw new SharedMicoUnavailableError();
+}
+
+/**
+ * The coordinator resolves this stable route exclusively to exact-zero AntSeed offers.
+ * Keep the authorization guard on every call while the coordinator owns all accounting.
+ */
+export function mycelliosFreeChannelObserver(
+  prisma: PrismaClient,
+  scope: Scope,
+  route: { provider: string; modelId: string; baseUrl?: string },
+  requester?: ModelCallRequester,
+): ModelCallObserver | undefined {
+  const threadId = requester?.channelThreadId;
+  const freeModelId = "mycellios/managed/free";
+  if (!requester || !threadId || route.provider !== OPENAI_COMPATIBLE_PROVIDER_ID ||
+      route.modelId !== freeModelId || !isMycelliosBaseUrl(route.baseUrl)) return undefined;
+
+  return {
+    beforeCall: async (call) => {
+      if (call.modelId !== freeModelId) throw new SharedMicoUnavailableError();
+      await assertChannelParticipant(prisma, scope, requester, threadId);
+      if (requester.userId !== scope.userId) {
+        const access = await sharedMicoAccess(prisma, {
+          spaceId: scope.spaceId,
+          memberUserId: requester.userId,
+          botId: requester.botId,
+        });
+        if (!access) throw new SharedMicoUnavailableError();
+        await assertSharedMicoAllowanceLeft(prisma, access);
+      }
+      return "coordinator-free";
+    },
+    afterCall: () => {},
+  };
+}
+
 /** Only deployment credentials are metered; a personal connection never reaches this boundary. */
 export async function hostedModelCreditObserver(
   prisma: PrismaClient,
-  scope: { userId: string; spaceId: string },
+  scope: Scope,
   requester?: ModelCallRequester,
   desktopTool?: { botId: string; leaseOwner: string; leaseFence: number },
 ): Promise<ModelCallObserver> {
@@ -48,15 +102,8 @@ export async function hostedModelCreditObserver(
         ...(desktopTool ? { desktopTool } : {}),
       };
       const maxCostUsd = call.maxCostUsd ?? Number.NaN;
-      if (requester?.channelThreadId) {
-        const participant = await sharedChannelMembership(prisma, {
-          spaceId: scope.spaceId,
-          userId: requester.userId,
-          threadId: requester.channelThreadId,
-        });
-        if (!participant || participant.ownerUserId !== scope.userId)
-          throw new SharedMicoUnavailableError();
-      }
+      if (requester?.channelThreadId)
+        await assertChannelParticipant(prisma, scope, requester, requester.channelThreadId);
       if (!requester || (requester.channelThreadId && requester.userId === scope.userId))
         return reserveModelCredits(prisma, membership.organizationId, maxCostUsd, attribution);
       // Read again before every paid call: unsharing or removal stops a turn already running.
