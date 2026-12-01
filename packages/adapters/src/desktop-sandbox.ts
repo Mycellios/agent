@@ -54,7 +54,7 @@ import { removeOwnedWorkspaceChildren } from "./desktop-workspace-cleanup.js";
 import { hostCommandEnvironment } from "./sandbox-command-environment.js";
 import { type CommandSandboxSettings, overlaySandboxEnvironment } from "./command-sandbox.js";
 import { prepareSandboxedCommand, type SandboxLaunch } from "./desktop-command-sandbox.js";
-import { gitBashPath } from "./native-shell.js";
+import { gitBashPath, nativeShellWorkingDirectory } from "./native-shell.js";
 import { NativeCommandJournal } from "./native-command-journal.js";
 import { HOST_COMPUTER_MAX_WORKSPACE_FILE_BYTES } from "./host-computer-protocol.js";
 import { isWorkspaceTransferExcluded, PC_WORKSPACE_MISSING } from "./workspace-transfer.js";
@@ -339,7 +339,7 @@ export class DesktopSandboxProvider implements SandboxProvider {
       yield { type: "exit", code: 1 };
       return;
     }
-    const cwd = resolveExecuteCwd(request.cwd, box.home);
+    const cwd = resolveExecuteCwd(nativeShellWorkingDirectory(request.cwd, process.platform, request.argv[0] ?? ""), box.home);
     if (!isAllowedDesktopPath(cwd, [...this.allowedRoots(box.home), ...(options.grantedRoots ?? [])])) {
       yield { type: "stderr", data: "path is outside this computer's home" };
       yield { type: "exit", code: 1 };

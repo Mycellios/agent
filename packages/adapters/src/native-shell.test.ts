@@ -1,7 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { gitBashPath, isBashShell, nativeShellCommandArgv } from "./native-shell.js";
+import { gitBashPath, isBashShell, NATIVE_GIT_PATCH_COMMAND, nativeNodeStdinCommand, nativeShellCommandArgv, nativeShellStdinCommand, nativeShellWorkingDirectory } from "./native-shell.js";
+
+describe("native Node input", () => {
+  it("keeps multiline source, shell expansions and embedded quotes inside the literal input", () => {
+    expect(nativeNodeStdinCommand("console.log('$(pwd)');\n")).toBe(
+      `printf %s 'console.log('"'"'$(pwd)'"'"');\n' | node --input-type=module -`,
+    );
+  });
+
+  it("rejects NUL and bounds UTF-8 bytes", () => {
+    expect(() => nativeNodeStdinCommand("\0")).toThrow("no NUL");
+    expect(() => nativeNodeStdinCommand("é".repeat(8193))).toThrow("16 KiB");
+    expect(() => nativeNodeStdinCommand("'".repeat(6000))).toThrow("after shell quoting");
+  });
+
+  it("passes a unified diff through Git Bash as literal input", () => {
+    const patch = "--- a/file.js\n+++ b/file.js\n@@ -1 +1 @@\n-old\n+$(pwd)\n";
+    expect(nativeShellStdinCommand(NATIVE_GIT_PATCH_COMMAND, patch)).toBe(
+      `printf %s '${patch}' | git apply --recount -`,
+    );
+    expect(nativeShellStdinCommand(NATIVE_GIT_PATCH_COMMAND, patch.trimEnd())).toBe(
+      nativeShellStdinCommand(NATIVE_GIT_PATCH_COMMAND, patch),
+    );
+  });
+});
 
 describe("native shell selection", () => {
+  it("converts Git Bash drive paths before Windows workspace checks", () => {
+    expect(nativeShellWorkingDirectory("/c/Users/example/project", "win32", "bash.exe")).toBe("c:/Users/example/project");
+    expect(nativeShellWorkingDirectory("/c/Users/example/project", "linux", "bash")).toBe("/c/Users/example/project");
+    expect(nativeShellWorkingDirectory("/c/Users/example/project", "win32", "powershell.exe")).toBe("/c/Users/example/project");
+  });
   it("recognises Git Bash and not the WSL launcher", () => {
     expect(isBashShell("C:\\Program Files\\Git\\bin\\bash.exe")).toBe(true);
     expect(isBashShell("/bin/bash")).toBe(true);

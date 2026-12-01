@@ -38,6 +38,11 @@ export interface RunningShellCommand extends ShellCommandSnapshot {
 
 export type ShellCommandResult = FinishedShellCommand | RunningShellCommand;
 
+export function finishedShellToolResult<T extends ShellCommandResult>(result: T) {
+  if (result.code === null || result.code === 0) return result;
+  return { ...result, error: `Command exited with code ${result.code}. Check stderr before retrying.` };
+}
+
 export function isRunningShellCommand(result: unknown): result is RunningShellCommand {
   return (
     !!result &&

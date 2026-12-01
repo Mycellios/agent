@@ -73,8 +73,15 @@ try {
   for(const output of [worker.stdout,worker.stderr])output?.on('data',(data:Buffer)=>{
     process.stdout.write(data);
   });
-  worker.once('error',()=>void stop(1));
-  worker.once('exit',()=>{if(!stopping)void stop(1);});
+  worker.once('error',error=>{
+    if(!stopping) console.error('Local worker process error:',error.message);
+    void stop(1);
+  });
+  worker.once('exit',(code,signal)=>{
+    if(stopping)return;
+    console.error(`Local worker exited (code: ${code ?? 'none'}, signal: ${signal ?? 'none'}); stopping local API.`);
+    void stop(1);
+  });
   console.log('Local API/database started; waiting for worker readiness.');
 } catch(error){
   console.error(error instanceof Error?error.message:'Local backend startup failed');

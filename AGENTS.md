@@ -3202,3 +3202,6 @@
   uses a 32k initial budget for those entries and honors explicit catalog limits.
   Refuse a wrong-device dispatch or resume, preserve existing workspace bindings,
   and verify the scoped API, relay, OS storage and model runtime before release.
+
+- Windows Desktop coding uses the native shell cwd checks for Git Bash aliases and bounded patch input.
+  Preserve shell approval rules when exposing apply_project_patch and keep the original exit status.

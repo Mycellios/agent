@@ -1,9 +1,38 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { shellQuote } from "@mycellios/core/node/desktop-runtime";
+
+export const NATIVE_NODE_STDIN_COMMAND = "node --input-type=module -";
+export const NATIVE_GIT_PATCH_COMMAND = "git apply --recount -";
+export const NATIVE_NODE_STDIN_MAX_BYTES = 16_384;
+
+/** Preserve multiline JavaScript as data through Git Bash's command parser. */
+export function nativeNodeStdinCommand(source: string): string {
+  return nativeShellStdinCommand(NATIVE_NODE_STDIN_COMMAND, source);
+}
+
+export function nativeShellStdinCommand(
+  executable: typeof NATIVE_NODE_STDIN_COMMAND | typeof NATIVE_GIT_PATCH_COMMAND,
+  source: string,
+): string {
+  // Git requires the last hunk line to end in LF, even when the model omits it.
+  if (executable === NATIVE_GIT_PATCH_COMMAND && !source.endsWith("\n")) source += "\n";
+  if (source.includes("\0") || Buffer.byteLength(source, "utf8") > NATIVE_NODE_STDIN_MAX_BYTES) {
+    throw new Error("Shell input must be UTF-8 text of at most 16 KiB with no NUL bytes.");
+  }
+  const command = `printf %s ${shellQuote(source)} | ${executable}`;
+  if (command.length > 24_000) throw new Error("Shell input is too large after shell quoting.");
+  return command;
+}
 
 /** A POSIX shell on Windows must be Git Bash, never the WSL launcher. */
 export function isBashShell(shell: string): boolean {
   return /(^|[\\/])bash(?:\.exe)?$/i.test(shell);
+}
+
+export function nativeShellWorkingDirectory(cwd: string | undefined, platform: string, executable: string): string | undefined {
+  if (platform !== "win32" || !isBashShell(executable)) return cwd;
+  return cwd?.replace(/^\/([a-z])(?:\/|$)/i, "$1:/");
 }
 
 /**

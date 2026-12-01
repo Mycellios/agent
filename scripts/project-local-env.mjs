@@ -23,7 +23,7 @@ export function projectLocalEnvironment(inherited = process.env) {
   const osNames = /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USER|USERNAME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES(?:\(X86\))?|LANG|LANGUAGE|TZ|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|LC_.*)$/i;
   return {
     ...Object.fromEntries(Object.entries(inherited).filter(([name]) => osNames.test(name))),
-    RAKAZO_PROJECT_LOCAL: '1', NODE_ENV: 'development',
+    MYCELLIOS_PROJECT_LOCAL: '1', RAKAZO_PROJECT_LOCAL: '1', NODE_ENV: 'development',
     WEB_PORT: String(ports.web), WEB_ORIGIN: web, BETTER_AUTH_URL: web,
     API_PORT: String(ports.api), API_HOST: '127.0.0.1', API_URL: api,
     API_PROXY_TARGET: api, APP_BASE_PATH: '/', RAKAZO_DEV_HOST: '127.0.0.1',

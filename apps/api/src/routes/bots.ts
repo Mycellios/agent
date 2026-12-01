@@ -557,28 +557,26 @@ export function botsRoutes(ctx: RouterContext) {
         if (!bot.computer) throw new IsolationError();
         const currentMode = parseComputerMode(bot.computer.scope);
         const isolatedKind = deps.sandbox.describe().id;
-        // "This PC" is the user's desktop host. A Docker deployment must prove
-        // the PC is connected instead of quietly provisioning a container.
-        if (input.mode === "dedicated" && isolatedKind === "docker") {
+        let targetKind = computerKindForMode(input.mode, isolatedKind);
+        // A relay can supply This PC even when the server has no isolated computer.
+        // Only an owned, connected Desktop probe may upgrade that assignment.
+        if (input.mode === "dedicated" && (isolatedKind === "docker" || isolatedKind === "none")) {
           const probe = computerContext(context.actor, bot.id, "computer.verify");
           const provisionKind = await (deps.sandbox.provisionKind
             ? deps.sandbox.provisionKind(probe).catch(() => undefined)
             : Promise.resolve(undefined));
-          if (provisionKind !== "desktop") {
+          if (provisionKind === "desktop") {
+            targetKind = "desktop";
+          } else if (isolatedKind === "docker" || bot.computer.kind === "desktop") {
             throw new ORPCError("BAD_REQUEST", {
               message:
                 "This PC is not connected. Open Mycellios Desktop on that computer, allow local access, then try again.",
             });
           }
         }
-        const targetKind = computerKindForMode(input.mode, isolatedKind);
         if (
           currentMode === input.mode &&
-          !(
-            input.mode === "dedicated" &&
-            isolatedKind === "docker" &&
-            bot.computer.kind !== "desktop"
-          )
+          !(input.mode === "dedicated" && targetKind === "desktop" && bot.computer.kind !== "desktop")
         ) {
           try {
             return await repos.setBotComputer(context.actor, bot.id, input.mode, targetKind);

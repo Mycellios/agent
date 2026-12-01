@@ -14,6 +14,7 @@ export type AgentRpcMessage =
   | { kind: "result"; id: string; value: AgentWire; failed: boolean };
 const uuid = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9-]{36}$/.test(value);
 const LIMIT = 4096;
+const RECEIVED_CALLBACK_LIMIT = 16_384;
 const NAME = /^[A-Za-z_$][\w$]{0,63}$/;
 
 /** Names the value's type and key path only, never the value itself. */
@@ -196,11 +197,12 @@ export class DesktopAgentRpc {
       throw Error("Invalid Desktop runtime notification");
     }
     const target = this.targets.get(message.target);
-    if (!target || this.received.size >= LIMIT) throw Error("Unknown Desktop runtime callback");
+    if (!target) throw Error("Unknown Desktop runtime callback");
     const fingerprint = JSON.stringify(message);
     let prior = this.received.get(message.id);
     if (prior && prior.fingerprint !== fingerprint) throw Error("Desktop callback id reused");
     if (!prior) {
+      if (this.received.size >= RECEIVED_CALLBACK_LIMIT) throw Error("Desktop runtime callback history limit reached");
       const result = Promise.resolve().then(async (): Promise<AgentRpcMessage> => {
         try {
           const args = this.decode(message.args);

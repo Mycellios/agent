@@ -1,7 +1,22 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { DesktopAgentRpc, oneWay } from "./desktop-agent-rpc.js";
 
 const rpc = () => new DesktopAgentRpc(() => undefined);
+
+it("keeps long-running callbacks and deduplicates replays past the concurrent limit", async () => {
+  const bridge = rpc();
+  let calls = 0;
+  const target = bridge.encode(() => ++calls) as { value: string };
+  const args = bridge.encode([]);
+  const first = { kind: "call", id: randomUUID(), target: target.value, args };
+  await bridge.accept(first);
+  for (let index = 0; index < 4096; index++) {
+    await bridge.accept({ ...first, id: randomUUID() });
+  }
+  await bridge.accept(first);
+  expect(calls).toBe(4097);
+});
 
 it("carries a Date across the bridge as the same instant", () => {
   const bridge = rpc();

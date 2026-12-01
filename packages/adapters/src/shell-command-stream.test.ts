@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
   deliverFinishedShells,
+  finishedShellToolResult,
   formatFinishedShellCommand,
   isRunningShellCommand,
   observeShellCommand,
   SHELL_STILL_RUNNING_NOTICE,
 } from "./shell-command-stream.js";
+
+it("marks nonzero command exits as tool failures and preserves the output", () => {
+  const result = { code: 1, stdout: "running tests", stderr: "assertion failed", commandId: "qa" };
+  expect(finishedShellToolResult(result)).toEqual({
+    ...result,
+    error: "Command exited with code 1. Check stderr before retrying.",
+  });
+  const success = { ...result, code: 0 };
+  expect(finishedShellToolResult(success)).toBe(success);
+});
 
 describe("observeShellCommand", () => {
   it("fails closed when the transport ends without an exit event", async () => {

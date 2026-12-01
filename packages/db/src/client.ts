@@ -92,10 +92,17 @@ export function createDb(
     { encryptWrites },
   );
   const adapter = new PrismaPg(pool);
+  // Local inference shares the developer machine with the API and worker.
+  const projectLocal = process.env.NODE_ENV === "development" &&
+    process.env.MYCELLIOS_PROJECT_LOCAL === "1";
+  const client = new PrismaClient({
+    adapter,
+    ...(projectLocal ? { transactionOptions: { timeout: 15_000 } } : {}),
+  });
   // Row-level security wraps everything else, so its findUnique rewrite still runs
   // through content encryption. Text is cleaned for Postgres before any of them see it.
   const prisma = withTextSanitization(
-    withRowLevelSecurity(withContentEncryption(new PrismaClient({ adapter }), contentKeys)),
+    withRowLevelSecurity(withContentEncryption(client, contentKeys)),
   );
   return { prisma, pool, contentKeys };
 }
