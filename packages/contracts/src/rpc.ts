@@ -70,6 +70,7 @@ import {
 import { eventIterator, oc } from "@orpc/contract";
 import { WhatsAppLinkSchema, WhatsAppSenderAddInput, WhatsAppSenderSchema } from "./whatsapp-link.js";
 import * as z from "zod";
+import { NativeScreenRequestSchema, NativeScreenResultSchema } from "./native-screen.js";
 import { AccountPlanLimitSchema, AccountPlanLimitsSchema } from "./plan-limits.js";
 import { InboxTaskSchema, TaskInboxSendSchema } from "./task-inbox.js";
 import {
@@ -1359,6 +1360,7 @@ export const appContract = {
       .input(botId)
       .output(z.array(ComputerCommandSchema.extend({ createdAt: z.string() }))),
     screenUrl: oc.input(botId).output(z.object({ url: z.string().nullable() })),
+    nativeScreen: oc.input(botId.extend({ request: NativeScreenRequestSchema })).output(NativeScreenResultSchema),
     heartbeat: oc.input(botId).output(z.object({ ok: z.literal(true) })),
   },
   memory: {

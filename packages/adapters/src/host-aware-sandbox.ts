@@ -13,7 +13,7 @@ import type {
   TerminalRequest,
   WorkspaceDirectoryRequest,
 } from "@mycellios/adapter-kit";
-import type { NativeEngineAccountRequest, NativeEngineInstallRequest } from "@mycellios/contracts";
+import type { NativeEngineAccountRequest, NativeEngineInstallRequest, NativeScreenRequest, NativeScreenResult } from "@mycellios/contracts";
 import type { PrismaClient } from "@mycellios/db";
 import { ComputerUpdatingError, DesktopUnreachableError } from "./computer-errors.js";
 import { cancelComputerRunWork } from "./computer-idle.js";
@@ -226,6 +226,11 @@ export class HostAwareSandbox implements SandboxProvider {
   async environment(computer: ComputerRef, context: AdapterContext) {
     const provider = this.route(computer);
     return provider.environment?.(computer, context);
+  }
+
+  async nativeScreen(computer: ComputerRef, request: NativeScreenRequest, context: AdapterContext): Promise<NativeScreenResult> {
+    if (computer.kind !== "desktop" || !this.host.nativeScreen) return { state: "unsupported" };
+    return this.host.nativeScreen(computer, request, context);
   }
 
   prepare(computer: ComputerRef, context: AdapterContext) {

@@ -104,7 +104,7 @@ export function verifyDesktopRelay(secret: string, timestamp: string, body: stri
  */
 export class DesktopRelayBroker {
   /** `workspaces`: SHA-256 keys of the Mico folders this PC reported; absent from older Desktops. */
-  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; pairedAntseed?:1; pairedAntseedDeviceName?:string; workspaces?: ReadonlySet<string>}>();
+  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; pairedAntseed?:1; pairedAntseedDeviceName?:string; nativeScreen?:1; workspaces?: ReadonlySet<string>}>();
   private bindings = new Map<string, Binding>();
   private operations = new Map<string, Operation>();
   private runs = new Map<string, { generation: string; until: number; agentSessions?: Record<string, string> }>();
@@ -200,7 +200,7 @@ export class DesktopRelayBroker {
   private accountKey(scope: {userId:string;spaceId:string;sessionId:string}, deviceId: string) {
     return JSON.stringify([scope.userId, scope.spaceId, deviceId, scope.sessionId]);
   }
-  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;pairedAntseed?:1;pairedAntseedDeviceName?:string;workspaces?:readonly string[]}) {
+  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;pairedAntseed?:1;pairedAntseedDeviceName?:string;nativeScreen?:1;workspaces?:readonly string[]}) {
     this.assertRunning();
     this.expire();
     for (const prior of [...this.accounts.values()]) {
@@ -223,7 +223,7 @@ export class DesktopRelayBroker {
     const agentExecution = input.agentExecution ?? (samePc ? current.agentExecution : undefined);
     const agentResume = input.agentResume ?? (samePc ? current.agentResume : undefined);
     const workspaces = input.workspaces ? new Set(input.workspaces) : samePc ? current.workspaces : undefined;
-    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(input.pairedAntseed ? {pairedAntseed:input.pairedAntseed,pairedAntseedDeviceName:input.pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {}),seen:this.now()});
+    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(input.pairedAntseed ? {pairedAntseed:input.pairedAntseed,pairedAntseedDeviceName:input.pairedAntseedDeviceName} : {}),...(input.nativeScreen ? { nativeScreen: input.nativeScreen } : {}),...(workspaces ? {workspaces} : {}),seen:this.now()});
     // A registration is as much proof of presence as the poll it precedes, which may be refused.
     this.touch(owner, input.deviceId);
   }
@@ -637,6 +637,11 @@ export class DesktopRelayBroker {
       getLogger().warn("desktop.agent.result_while_unavailable", { "run.id": input.runId, "desktop.method": input.method });
     }
     if (!binding) throw new DesktopRelayError("desktop_disconnected", "The paired PC is disconnected. Start Mycellios Desktop on that computer.");
+    if (input.method === "nativeScreen" && this.accounts.get(this.accountKey(binding, binding.deviceId))?.nativeScreen !== 1) {
+      return new Response('{"value":{"state":"unsupported"}}\n{"done":true}\n', {
+        headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" },
+      });
+    }
     if (input.method === "agentRun" && input.targetDesktopDeviceKey &&
         (desktopDeviceKey(binding.deviceId) !== input.targetDesktopDeviceKey ||
           !this.pairedAntseedDevices(context).includes(input.targetDesktopDeviceKey)))

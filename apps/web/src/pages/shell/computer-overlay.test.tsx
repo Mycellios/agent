@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { i18n } from "@lingui/core";
-import type { Bot, ComputerStatus } from "@mycellios/contracts";
+import type { Bot, ComputerStatus, NativeScreenRequest, NativeScreenResult } from "@mycellios/contracts";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
@@ -30,7 +30,7 @@ vi.mock("../../components/ComputerMaintenanceActions", () => ({
 }));
 vi.mock("../../components/teach/TeachCaptureOverlay", () => ({ TeachCaptureOverlay: () => null }));
 vi.mock("../../components/teach/TeachComputerOverlay", () => ({
-  TeachComputerOverlayControl: () => null,
+  TeachComputerOverlayControl: () => <div data-testid="teach-computer-control" />,
 }));
 vi.mock("../../components/teach/TeachRecordingChrome", () => ({
   TeachRecordingChrome: () => null,
@@ -63,7 +63,11 @@ function computer(state: ComputerStatus["state"]): ComputerStatus {
   };
 }
 
-async function render(state: ComputerStatus["state"], onStart = vi.fn()) {
+async function render(
+  state: ComputerStatus["state"],
+  onStart = vi.fn(),
+  overrides: Partial<ComponentProps<typeof ComputerOverlay>> = {},
+) {
   await act(async () => {
     root.render(
       <ComputerOverlay
@@ -89,6 +93,7 @@ async function render(state: ComputerStatus["state"], onStart = vi.fn()) {
         onRefreshTeaching={async () => undefined}
         onRefreshComputer={async () => undefined}
         onClose={() => undefined}
+        {...overrides}
       />,
     );
   });
@@ -106,6 +111,28 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+});
+
+it("views a paired PC, grants control separately and closes the native viewer", async () => {
+  const states: Record<NativeScreenRequest["action"], NativeScreenResult> = {
+    status: { state: "available" }, open: { state: "viewing" },
+    frame: { state: "viewing", jpeg: "dGVzdA==" }, control: { state: "controlling" },
+    release: { state: "viewing" }, input: { state: "controlling" }, close: { state: "closed" },
+  };
+  const nativeScreen = vi.fn(async (request: NativeScreenRequest) => states[request.action]);
+  await render("running", vi.fn(), { computer: { ...computer("running"), kind: "desktop" }, nativeScreen });
+  const button = (label: string) => [...container.querySelectorAll("button")].find(element => element.textContent === label);
+  expect(button("Take control")).toBeUndefined();
+  await act(async () => button("View screen")!.click());
+  expect(container.querySelector("img")?.src).toBe("data:image/jpeg;base64,dGVzdA==");
+  expect(container.textContent).toContain("View only");
+  await act(async () => button("Take control")!.click());
+  expect(container.textContent).toContain("You have control");
+  await act(async () => button("Release control")!.click());
+  expect(container.textContent).toContain("View only");
+  await act(async () => button("Stop sharing")!.click());
+  expect(container.querySelector("img")).toBeNull();
+  expect(nativeScreen.mock.calls.map(([request]) => request.action)).toEqual(["status", "open", "frame", "control", "release", "close"]);
 });
 
 afterEach(async () => {
@@ -132,6 +159,33 @@ it("says it is connecting while a running computer's screen is not ready yet", a
   expect(container.querySelector("[data-testid=computer-connecting]")?.textContent).toBe(
     "Connecting…",
   );
+});
+
+it("still offers screen control for a running remote computer", async () => {
+  const onTakeControl = vi.fn();
+  await render("running", vi.fn(), { onTakeControl });
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Take control")?.click());
+  expect(onTakeControl).toHaveBeenCalledOnce();
+});
+
+it("shows local execution without offering screen control, and keeps Stop and Back to chat", async () => {
+  const onStopRun = vi.fn();
+  const onClose = vi.fn();
+  await render("running", vi.fn(), {
+    computer: { ...computer("running"), kind: "desktop", mode: "isolated" },
+    composerRunning: true,
+    embeddedScreenUrl: "https://screen.example.test/",
+    onStopRun,
+    onClose,
+  });
+  expect(container.textContent).toContain("Local computer");
+  expect(container.textContent).not.toContain("Take control");
+  expect(container.querySelector("iframe")).toBeNull();
+  expect(container.querySelector("[data-testid=teach-computer-control]")).toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-testid=computer-overlay-stop]")?.click());
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Back to chat")?.click());
+  expect(onStopRun).toHaveBeenCalledOnce();
+  expect(onClose).toHaveBeenCalledOnce();
 });
 
 it("answers a waiting request with one primary action and keeps the rest in the menu", async () => {

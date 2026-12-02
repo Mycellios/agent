@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { AdapterContext, AgentRuntime, ComputerRef } from "@mycellios/adapter-kit";
+import type { NativeScreenRequest, NativeScreenResult } from "@mycellios/contracts";
 import { DESKTOP_WORKSPACE_REPORT_LIMIT } from "../../../../contracts/desktop-executor.js";
 import { AppControlRunner } from "./app-control-runner.js";
 import { DesktopAgentHost } from "./desktop-agent-host.js";
@@ -47,6 +48,8 @@ const PASSWORD_FILE_REFUSAL =
 export { appControlBinary } from "./app-control-runner.js";
 
 const isFileWrite = (method: string | undefined) => method === "writeFile" || method === "writeFileChunk";
+const canChangeDesktop = (method: string | undefined) =>
+  method === "agentRun" || method === "execute" || method === "appControl";
 
 /**
  * Workspace export for a caller that reassembles pieces: a file larger than one frame
@@ -108,6 +111,11 @@ export async function startHostComputerServer(options: {
    * while the owner's separate opt-in is on and a password manager CLI is installed.
    */
   passwordManager?: PasswordManagerHost;
+  nativeScreen?: {
+    handle(botId: string, request: NativeScreenRequest, signal: AbortSignal, busy: () => boolean): Promise<NativeScreenResult>;
+    controlling(): boolean;
+    stop(): void;
+  };
 }) {
   if (!/^[a-f0-9]{64}$/.test(options.token)) throw new Error("Invalid local computer credential");
   let enabled = false;
@@ -393,6 +401,21 @@ export async function startHostComputerServer(options: {
     input: HostComputerRequest,
     context: AdapterContext,
   ): AsyncIterable<unknown> {
+    if (input.method === "nativeScreen") {
+      const screen = options.nativeScreen;
+      if (!screen || input.runId || input.projectSessionId || input.groupId) {
+        yield { state: "unsupported" };
+      } else {
+        yield await screen.handle(input.botId, input.screen, context.signal, () =>
+          [...active.values()].some(work => canChangeDesktop(work?.method)) ||
+          [...providers.values()].some(provider => provider.hasActiveCommands()));
+      }
+      return;
+    }
+    if (options.nativeScreen?.controlling() && canChangeDesktop(input.method)) {
+      throw new Error("Release remote control before running work on this PC.");
+    }
+    if (input.method === "passwordManager") options.nativeScreen?.stop();
     if (input.method === "agentRun" || input.method === "agentMessage") {
       const liveResult = input.method === "agentMessage" && agentHost?.hasSession(input.sessionId, input.botId, input.runId, input.projectSessionId);
       if (!agentHost || context.signal.aborted || (!enabled && !liveResult)) throw Error("Desktop agent executor unavailable");
@@ -1014,6 +1037,7 @@ export async function startHostComputerServer(options: {
     },
     async prepareUpdate() {
       updating = true;
+      options.nativeScreen?.stop();
       for (const [controller, notice] of updateNotices)
         if (!isFileWrite(active.get(controller)?.method)) notice();
       for (const provider of providers.values()) provider.cancelAllCommands();
@@ -1033,6 +1057,7 @@ export async function startHostComputerServer(options: {
     },
     cancelUpdate() { updating = false; },
     clearProjects() {
+      options.nativeScreen?.stop();
       for (const provider of providers.values()) provider.cancelAllCommands();
       taskProjects.clear();
       projects.clear();
@@ -1048,6 +1073,7 @@ export async function startHostComputerServer(options: {
       ),
     setEnabled(value: boolean, interrupt = true) {
       enabled = value;
+      if (!value) options.nativeScreen?.stop();
       if (!value) void options.agentRuntime?.releaseIdleNativeProcesses?.();
       if (!value) passwords?.forgetAll();
       if (!value && interrupt) {
@@ -1057,6 +1083,7 @@ export async function startHostComputerServer(options: {
     },
     async close() {
       enabled = false;
+      options.nativeScreen?.stop();
       passwords?.forgetAll();
       await options.agentRuntime?.releaseIdleNativeProcesses?.();
       for (const provider of providers.values()) provider.cancelAllCommands();

@@ -22,7 +22,7 @@ import {
   screenLeaseIdForRun,
   serializeModelSecret,
 } from "@mycellios/adapters";
-import type { Actor, Bot, ProductEvent } from "@mycellios/contracts";
+import type { Actor, Bot, NativeScreenRequest, ProductEvent } from "@mycellios/contracts";
 import { MODEL_KEY_FORMAT_ERROR, REPLY_QUOTE_MAX_LENGTH } from "@mycellios/contracts";
 import { openScreenCapability } from "@mycellios/core/node/screen-capability";
 import type { PrismaClient } from "@mycellios/db";
@@ -3324,6 +3324,55 @@ describe("computer screen url", () => {
       }),
     });
     expect(updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("native computer screen authorization", () => {
+  it("scopes the viewer to the signed-in session and refuses access to another owner's PC", async () => {
+    const actor = {
+      spaceId: "workspace-1",
+      userId: "user-1",
+      email: "user@mycellios.test",
+      isDeploymentOwner: false,
+    } satisfies Actor;
+    const botId = "bot-1";
+    const viewerId = "e564467b-7451-4780-827d-9ddb314c7845";
+    const viewers = new Set<string>();
+    const nativeScreen = vi.fn(async (_computer: unknown, request: NativeScreenRequest) => {
+      if (request.action === "open") viewers.add(request.sessionId);
+      if ("sessionId" in request && viewers.has(request.sessionId)) return { state: "viewing" };
+      return { state: "closed" };
+    });
+    const prisma = {
+      bot: {
+        findFirst: vi.fn(async ({ where }: { where: { id: string; userId: string; spaceId: string } }) =>
+          where.id !== botId || where.spaceId !== actor.spaceId || where.userId !== actor.userId ? null : {
+            id: botId,
+            computer: { id: "computer-1", kind: "desktop", state: "running", providerRef: "host:bot-1" },
+          }),
+      },
+    };
+    const handler = new RPCHandler(createRouter({ prisma, sandbox: { nativeScreen } } as unknown as RouterDeps));
+    const call = async (action: "open" | "frame", sessionId?: string, account = actor) => {
+      const { response } = await handler.handle(new Request("http://127.0.0.1/rpc/computer/nativeScreen", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ json: { botId, request: { action, sessionId: viewerId } } }),
+      }), { prefix: "/rpc", context: { actor: account, sessionId } });
+      if (!response) throw new Error("Native screen RPC did not match");
+      return { status: response.status, body: (await response.json()).json };
+    };
+
+    expect((await call("open")).body).toEqual({ state: "unsupported" });
+    expect(nativeScreen).not.toHaveBeenCalled();
+    expect((await call("open", "first-session")).body).toEqual({ state: "viewing" });
+    expect(nativeScreen.mock.calls[0]?.[1]).toMatchObject({ action: "open", sessionId: expect.any(String) });
+    expect(nativeScreen.mock.calls[0]?.[1]).not.toMatchObject({ sessionId: viewerId });
+    expect((await call("frame", "first-session")).body).toEqual({ state: "viewing" });
+    expect((await call("frame", "second-session")).body).toEqual({ state: "closed" });
+    expect((await call("frame", "first-session", { ...actor, spaceId: "workspace-2" })).status).toBeGreaterThanOrEqual(400);
+    expect((await call("frame", "first-session", { ...actor, userId: "user-2" })).status).toBeGreaterThanOrEqual(400);
+    expect(nativeScreen).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -9,7 +9,7 @@ import { ComputersUnavailableHint } from "../../components/ComputersUnavailableH
 import { screenIframeSandbox } from "../../lib/computer-screen";
 import { routinesAvailable } from "../../lib/routines-availability";
 import { RoutineListHeader, RoutineListRow } from "../RoutineEditor";
-import { computerLabel, computerPlaceholder, DesktopKindEmptyState } from "./computer-view";
+import { computerLabel, computerPlaceholder, LocalComputerState } from "./computer-view";
 
 type ComputerPanelProps = {
   bot: Bot;
@@ -68,7 +68,7 @@ export function ComputerPanel({
       <div
         data-testid="computer-preview"
         className={`group relative rounded-[14px] bg-background ${
-          showingRecoveryHint ? "" : "aspect-[16/10] overflow-hidden"
+          showingRecoveryHint || computer?.kind === "desktop" ? "" : "aspect-[16/10] overflow-hidden"
         }`}
       >
         {computerOpen ? (
@@ -76,9 +76,11 @@ export function ComputerPanel({
             <Trans>Open in full window</Trans>
           </div>
         ) : computer?.kind === "desktop" ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground/80">
-            <DesktopKindEmptyState />
-            {onOpenBrowser && <Button variant="secondary" size="sm" onClick={onOpenBrowser}><Trans>Open browser</Trans></Button>}
+          <div className="grid min-h-40 place-items-center py-4">
+            <LocalComputerState fullWindow>
+              {onOpenBrowser && <Button variant="secondary" size="sm" onClick={onOpenBrowser}><Trans>Open browser</Trans></Button>}
+              <Button variant="outline" size="sm" onClick={onOpen}><Trans>Open computer</Trans></Button>
+            </LocalComputerState>
           </div>
         ) : computer?.state === "running" && embeddedScreenUrl && !computerScreenError ? (
           <iframe

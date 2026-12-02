@@ -51,6 +51,7 @@ import { createSystemNotifications } from "./system-notifications.js";
 import { openBrowserAuth } from "./browser-auth.js";
 import { DOCKER_INSTALL_LINKS, isDesktopSetupLink, runDocker } from "./docker-cli.js";
 import { computerConsentScope, prepareHostComputer } from "./host-computer.js";
+import { installWindowsNativeScreen } from "./windows-native-screen.js";
 import { installMicoFolderIpc } from "./mico-folder-ipc.js";
 import { installGroupFolderIpc } from "./group-folder-ipc.js";
 import { createDesktopAgentEngine } from "@mycellios/adapters/desktop-agent-engine";
@@ -1876,6 +1877,7 @@ app.whenReady().then(async () => {
   // legacy stack listens beyond loopback. The native stack and the account/cloud relays
   // connect over 127.0.0.1; other machines on the network must not reach the executor.
   const hostComputerListen = nativeLocalStack ? { hostname: "127.0.0.1" } : {};
+  const nativeScreen = installWindowsNativeScreen(() => mainWindow);
   // New This PC Micos get a visible folder in the OS home; an isolated profile keeps its own.
   const micoFolders = PERFORMANCE_USER_DATA
     ? path.join(userDataDir, "Mycellios", "Micos")
@@ -1884,9 +1886,15 @@ app.whenReady().then(async () => {
     try { hostComputer = await startDesktopExecutor(() => prepareHostComputer(userDataDir, agentEngine, hostComputerListen, appControlComponent(), micoFolders,
       // Every password use asks here, over the app window; no window means no.
       {
-        approve: (request) => approvePasswordUse(mainWindow, request, (window, options) => dialog.showMessageBox(window, options)),
-        unlock: (request) => (bitwardenUnlock ??= createBitwardenUnlockPrompt(() => mainWindow)).ask(request),
-      }), {
+        approve: (request) => {
+          nativeScreen?.stop();
+          return approvePasswordUse(mainWindow, request, (window, options) => dialog.showMessageBox(window, options));
+        },
+        unlock: (request) => {
+          nativeScreen?.stop();
+          return (bitwardenUnlock ??= createBitwardenUnlockPrompt(() => mainWindow)).ask(request);
+        },
+      }, nativeScreen), {
       // A development launcher may have exited and closed stderr. Report through
       // the desktop reporter so a diagnostic cannot itself throw EPIPE.
       report: code => reportDesktopError(new Error(`Desktop executor startup failed (${code})`), "desktop.startup"),
@@ -2322,6 +2330,7 @@ app.whenReady().then(async () => {
   };
   if(hostComputer) accountComputer = installAccountComputerBackground({
     agentExecution: 1,
+    nativeScreen: nativeScreen ? 1 : undefined,
     pairedAntseed,
     awake: holdAwakeWhileWorking,
     profile:userDataDir,host:hostComputer,nativeVersion:app.getVersion(),

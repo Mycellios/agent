@@ -328,7 +328,7 @@ export function mountDesktopRelay(
           // ownership: this server accepts the PC's Mico folder keys in later registrations.
           // agentChannel: this server carries agent messages on an agent channel (phase 3).
           // agentResume: it keeps resumable agent runs through lost connections and restarts.
-          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,boot:broker.boot});
+          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,nativeScreen:1,boot:broker.boot});
         }
         case "bind": {
           const value = parseDesktopBinding(input);

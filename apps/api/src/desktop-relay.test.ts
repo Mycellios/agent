@@ -10,6 +10,7 @@ import { DesktopAgentRuntime } from "../../../packages/adapters/src/desktop-agen
 import { HostComputerSandbox } from "../../../packages/adapters/src/host-computer-sandbox.js";
 import { startHostComputerServer } from "../../../packages/adapters/src/host-computer-server.js";
 import { DesktopRelayClient } from "../../desktop/src/desktop-relay.js";
+import { NativeScreenSession } from "../../desktop/src/native-screen-session.js";
 import { mountDesktopRelay } from "./desktop-relay.js";
 import { removeProjectFixture } from "./project-fixture-cleanup.js";
 
@@ -36,6 +37,63 @@ function fixture(enabled = true, desktopExecution?: (actor: { userId: string; sp
   });
   return app;
 }
+
+it("carries a consented screen frame and input over the account relay", async () => {
+  const app = fixture();
+  const root = await mkdtemp(path.join(tmpdir(), "mycellios-native-screen-"));
+  const token = "5".repeat(64);
+  const input = vi.fn(() => true);
+  const approve = vi.fn(async () => true);
+  const host = await startHostComputerServer({
+    root, token, hostname: "127.0.0.1", nativeScreen: new NativeScreenSession({
+      available: () => true, approve, start: () => true, end: () => undefined,
+      source: () => ({ capture: async () => ({ jpeg: "dGVzdA==" }), input }),
+    }),
+  });
+  host.setEnabled(true);
+  const native = new DesktopRelayClient({
+    base: "http://native-screen-fixture",
+    fetch: (url, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("x-test-auth", "yes");
+      return Promise.resolve(app.request(url, { ...init, headers }));
+    },
+    agentExecution: 1, nativeScreen: 1, localUrl: `http://127.0.0.1:${host.port}`, localToken: token,
+    revoked: () => host.setEnabled(false),
+  });
+  const adapter = new HostComputerSandbox("", "", (request, scope) => {
+    const body = JSON.stringify({ request, scope: { userId: scope.userId, spaceId: scope.spaceId }, nonce: randomUUID() });
+    const time = String(Date.now());
+    return Promise.resolve(app.request("/api/desktop-relay/internal", {
+      method: "POST", body, signal: scope.signal, headers: {
+        "x-desktop-time": time, "x-desktop-signature": signDesktopRelay(desktopRelayKey("test-purpose-secret"), time, body),
+      },
+    }));
+  });
+  const computer = { id: "pc", botId: "test-bot", kind: "desktop", providerRef: "host:test-bot" } as const;
+  const context = { ...owner, botId: computer.botId, operationId: "viewer", traceId: "viewer", signal: AbortSignal.timeout(20_000) };
+  const send = (request: Parameters<typeof adapter.nativeScreen>[1]) => adapter.nativeScreen(computer, request, context);
+  const sessionId = randomUUID();
+  try {
+    await native.registerAccount(await native.identity());
+    await vi.waitFor(async () => expect(await send({ action: "status" })).toEqual({ state: "available" }), { timeout: 10_000 });
+    expect(await send({ action: "open", sessionId })).toEqual({ state: "viewing" });
+    expect(await send({ action: "frame", sessionId })).toEqual({ state: "viewing", jpeg: "dGVzdA==" });
+    const click = { kind: "click", x: 0.25, y: 0.75, button: "left", count: 1 } as const;
+    expect(await send({ action: "input", sessionId, input: click })).toEqual({ state: "viewing" });
+    expect(input).not.toHaveBeenCalled();
+    expect(await send({ action: "control", sessionId })).toEqual({ state: "controlling" });
+    expect(await send({ action: "input", sessionId, input: click })).toEqual({ state: "controlling" });
+    expect(input).toHaveBeenCalledExactlyOnceWith(click);
+    expect(approve.mock.calls).toHaveLength(2);
+    expect(await send({ action: "close", sessionId })).toEqual({ state: "closed" });
+    expect(await send({ action: "frame", sessionId })).toEqual({ state: "closed" });
+  } finally {
+    native.stop();
+    await host.close();
+    await removeProjectFixture(root, "mycellios-native-screen-");
+  }
+});
 it("remembers Desktop execution across API restarts without admitting old clients or foreign bots", async () => {
   let preferred = false;
   let writes = 0;

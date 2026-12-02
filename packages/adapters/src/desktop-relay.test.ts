@@ -11,6 +11,22 @@ const context = () => ({ userId: "user", spaceId: "space", botId: "bot", operati
 let broker: DesktopRelayBroker;
 afterEach(() => broker?.close());
 describe("outbound Desktop relay", () => {
+  it("sends native screen operations only to the bound PC that offered support", async () => {
+    broker = new DesktopRelayBroker();
+    broker.bind(owner, binding);
+    const request = { method: "nativeScreen", botId: binding.botId, screen: { action: "status" } } as const;
+    const legacy = broker.dispatch(request, context());
+    expect(await legacy.text()).toContain('"state":"unsupported"');
+    expect(broker.poll(owner, binding.deviceId).operations).toHaveLength(0);
+
+    broker.register(owner, { deviceId: binding.deviceId, generation: binding.generation, nativeScreen: 1 });
+    const response = broker.dispatch(request, context());
+    expect(broker.poll({ ...owner, sessionId: "foreign" }, binding.deviceId).operations).toHaveLength(0);
+    const [op] = broker.poll(owner, binding.deviceId).operations;
+    expect(op?.request).toEqual(request);
+    broker.result(owner, binding.deviceId, op!.id, 0, Buffer.from('{"value":{"state":"available"}}\n{"done":true}\n').toString("base64"), true);
+    expect(await response.text()).toContain('"state":"available"');
+  });
   it("sends an AntSeed key only to the selected authenticated device channel", async () => {
     broker = new DesktopRelayBroker();
     const signal = new AbortController().signal;

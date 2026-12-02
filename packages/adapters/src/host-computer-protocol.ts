@@ -1,7 +1,7 @@
 import type {
   AcpAgentEngine, NativeEngineInstallable, NativeEngineInstallProgress, NativeEngineUpdate, NativeRegistryEngine, NativeRegistryUpdate, NativeSignInMethod,
 } from "@mycellios/contracts";
-import { GroupFolderLabel, NativeEngineAccountRequestSchema, NativeEngineInstallRequestSchema } from "@mycellios/contracts";
+import { GroupFolderLabel, NativeEngineAccountRequestSchema, NativeEngineInstallRequestSchema, NativeScreenRequestSchema } from "@mycellios/contracts";
 import { boundedSandboxCommandTimeoutMs } from "@mycellios/core";
 import { z } from "zod";
 import type { NativeCodingEngine, NativeEngineModels } from "@mycellios/adapter-kit";
@@ -59,6 +59,7 @@ const base = {
   groupFolders: z.array(hostGroupFolder).max(HOST_GROUP_FOLDER_MAX).optional(),
 };
 export const hostComputerRequest = z.discriminatedUnion("method", [
+  z.object({ ...base, method: z.literal("nativeScreen"), screen: NativeScreenRequestSchema }),
   z.object({ ...base, method: z.literal("agentRun"), runId: z.string().min(1).max(256), sessionId: z.string().uuid(), segmentId: z.string().regex(/^[a-f0-9]{64}$/).optional(), request: z.unknown(),
     targetDesktopDeviceKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     pairedAntseedOwner: z.object({
@@ -222,6 +223,8 @@ export type HostComputerFrame<T> =
 
 /** Leave time for the command timeout event and final response to cross the bridge. */
 export function hostComputerDeadlineMs(request: HostComputerRequest) {
+  if (request.method === "nativeScreen")
+    return request.screen.action === "open" || request.screen.action === "control" ? 45_000 : 8_000;
   if (request.method === "agentRun") return 24 * 60 * 60_000;
   // A sign-in only starts on the PC; the person finishes it there or with a device code.
   if (request.method === "engineAccount") return 60_000;

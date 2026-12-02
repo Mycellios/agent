@@ -1,13 +1,22 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ComputerStatus } from "@mycellios/contracts";
+import { Monitor } from "lucide-react";
+import type { ReactNode } from "react";
 
-export function DesktopKindEmptyState({ className }: { className?: string }) {
+export function LocalComputerState({ children, fullWindow }: { children?: ReactNode; fullWindow?: boolean }) {
   return (
-    <div className={className}>
-      <Trans>
-        This bot runs on this computer, not a Linux desktop. Shell and files use your home folder.
-      </Trans>
+    <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
+      <Monitor className="size-6 text-muted-foreground" aria-hidden />
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-foreground"><Trans>Local computer</Trans></p>
+        <p className="text-sm text-muted-foreground">
+          {fullWindow
+            ? <Trans>Open the computer to view its screen when the PC supports sharing.</Trans>
+            : <Trans>This computer has no live preview. Follow the Mico’s activity in the chat.</Trans>}
+        </p>
+      </div>
+      {children}
     </div>
   );
 }

@@ -17,7 +17,8 @@ import { TeachRecordingChrome, TeachStopButton } from "../../components/teach/Te
 import { screenIframeSandbox } from "../../lib/computer-screen";
 import { computerTakeoverBlocked } from "../../lib/thread-events";
 import { ComputerReleaseActions } from "./computer-release-actions";
-import { computerLabel, DesktopKindEmptyState } from "./computer-view";
+import { computerLabel, LocalComputerState } from "./computer-view";
+import { NativeComputerScreen, type NativeScreenCall } from "./native-computer-screen";
 
 type ComputerOverlayProps = {
   bot: Bot;
@@ -48,6 +49,7 @@ type ComputerOverlayProps = {
   onRefreshTeaching: () => Promise<void>;
   onRefreshComputer: () => Promise<void>;
   onClose: () => void;
+  nativeScreen?: NativeScreenCall;
 };
 
 export function ComputerOverlay({
@@ -77,7 +79,9 @@ export function ComputerOverlay({
   onRefreshTeaching,
   onRefreshComputer,
   onClose,
+  nativeScreen,
 }: ComputerOverlayProps) {
+  const localComputer = computer?.kind === "desktop";
   return (
     <div className="fixed inset-0 z-30 bg-background">
       <div
@@ -113,11 +117,11 @@ export function ComputerOverlay({
                 <span className="shrink-0 whitespace-nowrap rounded-full bg-warning/15 px-[11px] py-1 text-[13px] text-warning">
                   <Trans>Needs you</Trans>
                 </span>
-              ) : (
+              ) : !localComputer ? (
                 <span className="shrink-0 whitespace-nowrap rounded-full bg-success/15 px-[11px] py-1 text-[13px] text-success">
                   <Trans>You have control</Trans>
                 </span>
-              )
+              ) : null
             ) : null}
           </div>
           <div
@@ -145,7 +149,7 @@ export function ComputerOverlay({
                 takeoverRequested={Boolean(computer?.takeoverRequested)}
                 onRelease={onRelease}
               />
-            ) : computer?.state === "running" && !computerTakeoverBlocked(computer, runStatus) ? (
+            ) : !localComputer && computer?.state === "running" && !computerTakeoverBlocked(computer, runStatus) ? (
               <Button
                 type="button"
                 variant="outline"
@@ -157,7 +161,7 @@ export function ComputerOverlay({
               </Button>
             ) : null}
             {/* Teaching is its own mode, not part of answering a request. */}
-            {!recordingSkill && !(hasControl && computer?.takeoverRequested) ? (
+            {!localComputer && !recordingSkill && !(hasControl && computer?.takeoverRequested) ? (
               <TeachComputerOverlayControl
                 key={bot.id}
                 botId={bot.id}
@@ -207,8 +211,16 @@ export function ComputerOverlay({
           </div>
         ) : null}
         <div className="relative min-h-0 flex-1 bg-background">
-          {computer?.kind === "desktop" ? (
-            <DesktopKindEmptyState className="grid h-full place-items-center px-8 text-center text-sm text-muted-foreground/80" />
+          {localComputer && nativeScreen ? (
+            <NativeComputerScreen key={`${bot.spaceId}:${bot.id}`} call={nativeScreen} running={composerRunning} onClose={onClose} />
+          ) : localComputer ? (
+            <div className="grid h-full place-items-center py-6">
+              <LocalComputerState>
+                <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                  <Trans>Back to chat</Trans>
+                </Button>
+              </LocalComputerState>
+            </div>
           ) : computer?.state === "running" && embeddedScreenUrl && !computerScreenError ? (
             <>
               <iframe

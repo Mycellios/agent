@@ -39,6 +39,7 @@ export async function prepareHostComputer(
     /** The native Bitwarden unlock prompt; the session it opens stays in this process. */
     unlock?: (request: BitwardenUnlockRequest) => Promise<boolean>;
   },
+  nativeScreen?: Parameters<typeof startHostComputerServer>[0]["nativeScreen"],
 ) {
   const configFile = path.join(userDataDir, "host-computer.json");
   const consentFile = path.join(userDataDir, "host-computer-consent");
@@ -74,6 +75,7 @@ export async function prepareHostComputer(
     ...listen,
     ...(micoFolders ? { micoFolders } : {}),
     commandSandbox: storedCommandSandbox,
+    nativeScreen,
     ...(passwordPrompts ? { passwordManager: new PasswordManagerHost(passwordPrompts) } : {}),
     ...(appControlComponent
       ? { appControl: { ...appControlComponent, stateDir: path.join(userDataDir, "app-control") } }

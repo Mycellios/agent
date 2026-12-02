@@ -125,6 +125,7 @@ export class DesktopRelayClient {
   /** The server keeps resumable agent runs (specs/desktop-relay-resume/spec.md). */
   private resumeOffered = false;
   private pairedAntseedOffered = false;
+  private nativeScreenOffered = false;
   /** The relay process that answered the last poll. */
   private boot?: string;
   /** Resumable agent runs: the relay that last listed each, and since when one is missing. */
@@ -139,6 +140,7 @@ export class DesktopRelayClient {
       now?: () => number;
       deviceId?:string;
       agentExecution?: 1;
+      nativeScreen?: 1;
       pairedAntseed?: PairedAntseedSecrets;
       /** Keeps the OS from suspending the app while an operation runs; returns its release. */
       awake?: () => () => void;
@@ -348,13 +350,14 @@ export class DesktopRelayClient {
       : undefined;
     try {
       const state = (await (
-        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any([pollController.signal, AbortSignal.timeout(25_000)]))
+        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any([pollController.signal, AbortSignal.timeout(25_000)]))
       ).json()) as DesktopExecutorPoll & { identity?: unknown };
       if(this.stopped)return;
       // Report Mico folders only to a server that asked for them, from its next poll on.
       if (this.accountGeneration) this.reportWorkspaces = state.ownership === 1;
       if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
       this.pairedAntseedOffered = state.pairedAntseed === 1;
+      this.nativeScreenOffered = state.nativeScreen === 1;
       this.boot = typeof state.boot === "string" && state.boot.length <= 64 ? state.boot : undefined;
       if (!this.owner || JSON.stringify(state.identity) !== this.owner) {
         this.stop();
@@ -447,7 +450,10 @@ export class DesktopRelayClient {
       // answer) must not make the next registration forget it.
       const refused = relayStatus(error);
       if (agentResume && refused !== undefined && refused < 500) this.resumeOffered = false;
-      if (refused !== undefined && refused < 500) this.pairedAntseedOffered = false;
+      if (refused !== undefined && refused < 500) {
+        this.nativeScreenOffered = false;
+        this.pairedAntseedOffered = false;
+      }
       // After a failure (often an API restart) poll without waiting so lost bindings are listed first.
       this.serverHolds = false;
       if (!this.stopped && !pollController.signal.aborted) {

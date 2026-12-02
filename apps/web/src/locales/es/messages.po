@@ -5222,10 +5222,6 @@ msgstr "No se pudo leer esta copia de seguridad."
 msgid "This bot"
 msgstr "Este Mico"
 
-#: src/pages/shell/computer-view.tsx
-msgid "This bot runs on this computer, not a Linux desktop. Shell and files use your home folder."
-msgstr "Este Mico se ejecuta en esta computadora, no en un escritorio Linux. El shell y los archivos usan tu carpeta de inicio."
-
 #: src/lib/agent-import-errors.ts
 msgid "This bot was not imported."
 msgstr "Este Mico no se importó."
@@ -18074,3 +18070,87 @@ msgstr "Pausar el disparador de Slack"
 #: src/pages/workflows/WorkflowWorkspace.tsx
 msgid "Activate Slack trigger"
 msgstr "Activar el disparador de Slack"
+
+#: src/pages/shell/computer-view.tsx
+msgid "Local computer"
+msgstr "Computadora local"
+
+#: src/pages/shell/computer-view.tsx
+msgid "This computer has no live preview. Follow the Mico’s activity in the chat."
+msgstr "Esta computadora no tiene vista en directo. Puedes seguir la actividad del Mico en el chat."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "PC screen"
+msgstr "Pantalla del PC"
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Checking the connection to the PC…"
+msgstr "Comprobando la conexión con el PC…"
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Open Mycellios Desktop on the paired PC, then try again."
+msgstr "Abre Mycellios Desktop en el PC emparejado y vuelve a intentarlo."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Approve screen sharing on the PC to see its main display here."
+msgstr "Autoriza compartir la pantalla en el PC para ver aquí su monitor principal."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "View screen"
+msgstr "Ver pantalla"
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Waiting for approval on the PC…"
+msgstr "Esperando autorización en el PC…"
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "View only"
+msgstr "Solo vista"
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Screen sharing ended."
+msgstr "Se ha dejado de compartir la pantalla."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Screen sharing lost its connection to the PC."
+msgstr "Se ha perdido la conexión con el PC."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "The PC is not sending a picture. Check that its screen is on and Windows is unlocked."
+msgstr "El PC no está enviando imagen. Comprueba que la pantalla esté encendida y Windows desbloqueado."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Permission was not granted on the PC."
+msgstr "El PC no ha concedido el permiso."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "The PC is busy. Finish other work or close the other viewer."
+msgstr "El PC está ocupado. Termina el trabajo o cierra el otro visor."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Could not reach the PC screen. Check that Mycellios Desktop is open."
+msgstr "No se pudo acceder a la pantalla. Comprueba que Mycellios Desktop esté abierto."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "The PC did not accept that input."
+msgstr "El PC no ha aceptado esa acción."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Live PC screen"
+msgstr "Pantalla del PC en directo"
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Confirm the request in Mycellios Desktop on the PC."
+msgstr "Confirma la solicitud en Mycellios Desktop en el PC."
+
+#: src/pages/shell/native-computer-screen.tsx
+msgid "Waiting for the PC screen…"
+msgstr "Esperando la pantalla del PC…"
+
+#: src/pages/shell/computer-view.tsx
+msgid "Open the computer to view its screen when the PC supports sharing."
+msgstr "Abre la computadora para ver su pantalla si el PC admite compartirla."
+
+#: src/pages/shell/computer-panel.tsx
+msgid "Open computer"
+msgstr "Abrir computadora"

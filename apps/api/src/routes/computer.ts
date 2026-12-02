@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import type { AdapterContext, SandboxProvider } from "@mycellios/adapter-kit";
 import { computerControlExpireJobKey } from "@mycellios/adapter-kit";
@@ -873,6 +873,24 @@ export function computerRoutes(ctx: RouterContext) {
           ),
         };
       }),
+      nativeScreen: authed.computer.nativeScreen.handler(async ({ context, input }) => {
+        const bot = await repos.getBot(context.actor, input.botId);
+        if (!context.sessionId || !deps.sandbox.nativeScreen || bot.computer?.kind !== "desktop") {
+          return { state: "unsupported" as const };
+        }
+        if (bot.computer.state !== "running" || !bot.computer.providerRef) {
+          return { state: "unavailable" as const };
+        }
+        const request = input.request;
+        // A viewer ID is private to this signed-in session, Space and Mico.
+        const scopedRequest = "sessionId" in request
+          ? { ...request, sessionId: nativeViewerId(context.sessionId, context.actor, bot.id, request.sessionId) }
+          : request;
+        const operation = computerContext(context.actor, bot.id, "native-screen");
+        return deps.sandbox.nativeScreen(toComputerRef(bot.computer), scopedRequest, {
+          ...operation, signal: context.signal ?? operation.signal,
+        }).catch(() => ({ state: "unavailable" as const }));
+      }),
       heartbeat: authed.computer.heartbeat.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
         if (bot.computer?.state === "running" && bot.computer.providerRef) {
@@ -898,6 +916,11 @@ export function computerRoutes(ctx: RouterContext) {
       }),
     },
   };
+}
+
+function nativeViewerId(sessionId: string, actor: Actor, botId: string, viewerId: string) {
+  const hash = createHash("sha256").update(JSON.stringify([sessionId, actor.spaceId, actor.userId, botId, viewerId])).digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
 
 const BROWSER_FOCUS_TIMEOUT_MS = 20_000;

@@ -1655,6 +1655,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
 
   async function refreshComputerScreen(id: string) {
     if (!computerVisible.current) return null;
+    if (computerRef.current?.botId === id && computerRef.current.kind === "desktop") return null;
     const request = ++screenRequest.current;
     const issuedState = computerRef.current?.botId === id ? computerRef.current.state : undefined;
     return loadComputerScreen({
@@ -3927,7 +3928,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     const cached = computerCacheRef.current.get(targetBotId);
     const targetComputer = computer?.botId === targetBotId ? computer : (cached?.computer ?? null);
     const targetScreen = computer?.botId === targetBotId ? screenUrl : (cached?.screenUrl ?? null);
-    const needsBoot = !handoffRunId && (force || targetComputer?.state !== "running" || !targetScreen);
+    const needsBoot = !handoffRunId &&
+      (force || targetComputer?.state !== "running" || (!targetScreen && targetComputer.kind !== "desktop"));
     if (showProgress && needsBoot) setBootingBotId(targetBotId);
     setComputerError(null);
     setComputerErrorFromScreen(false);
@@ -3988,6 +3990,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       const snap = await refreshThread(botId).catch(() => null);
       if (cancelled || activeBotId.current !== botId) return;
       const state = snap?.computer?.state;
+      if (snap?.computer?.kind === "desktop" && state === "running") return;
       const screen = state === "running" ? await refreshComputerScreen(botId) : null;
       if (cancelled || activeBotId.current !== botId) return;
       if (!computerPanelNeedsScreen(state, screen) || autoBooted.current === botId) return;
@@ -6156,6 +6159,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           bot={computerBot}
           computer={computer}
           computerViewport={computerViewport}
+          nativeScreen={(request, signal) => rpcForSpace(computerBot.spaceId).computer.nativeScreen({ botId: computerBot.id, request }, { signal })}
           recordingSkill={recordingSkill}
           teachBusy={teachBusy}
           hasControl={hasControl}

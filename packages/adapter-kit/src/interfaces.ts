@@ -1,5 +1,6 @@
 import type {
   AccountPlanLimit, ConnectionIdentity, NativeEngineAccountRequest, NativeEngineAccountResult, NativeEngineInstallRequest,
+  NativeScreenRequest, NativeScreenResult,
   NativeEngineInstallResult,
 } from "@mycellios/contracts";
 import type {
@@ -99,6 +100,8 @@ import type {
 } from "./types.js";
 
 export interface SandboxProvider {
+  /** Human-only viewing and control on an owned Desktop, with permission granted on that PC. */
+  nativeScreen?(computer: ComputerRef, request: NativeScreenRequest, context: AdapterContext): Promise<NativeScreenResult>;
   /** Read receipts on the already-authorized native computer, without executing work. */
   commandStatus?(computer: ComputerRef, commandId: string | undefined, context: AdapterContext): Promise<unknown>;
   /** True when every running minute is billed, so the active-lifetime cap applies. */

@@ -187,6 +187,13 @@
   host-app-control, executor-readonly-approval and windows-installer tests; unit
   fixtures do not qualify a real installed Desktop session.
 
+- Native PC screen sharing (`specs/native-pc-screen/spec.md`) is a human-only
+  route for an owned Mico. Negotiate it on the existing account Desktop relay.
+  Keep separate native approvals, a single expiring viewer on the PC, an
+  emergency stop and bounded input. Do not expose it as an agent tool or
+  attach PC frames to a conversation. Check the native screen session, relay
+  and computer overlay tests and qualify the installed Windows route.
+
 - read_video follows the reference app's video reading (behavior reference only; its code is
   PolyForm Noncommercial and not copied). `packages/adapters/src/video-reader.ts` runs
   in the worker: a pinned yt-dlp verified by SHA-256 before use, site extractors only
@@ -2131,6 +2138,8 @@
   account access flag. Failed reads must not become empty or active paid plans.
 - A running computer does not prove its screen is connected. Offer screen retry and
   confirmed recovery separately, preserving the recovery dialog during background refreshes.
+  Desktop-kind sessions retain run stop and handoff release. Without a live
+  preview, offer a way back to chat and omit the screen controls.
 
 - Keep transcript progress live: in classic style stream the reply as it arrives
   unless the user saved streaming off (natural holds the answer until complete), and show the current step with its specific command, path

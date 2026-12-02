@@ -10,8 +10,8 @@ import type {
   WorkspaceDirectoryRequest,
 } from "@mycellios/adapter-kit";
 import { boundedSandboxCommandTimeoutMs } from "@mycellios/core";
-import type { NativeEngineAccountRequest, NativeEngineInstallRequest } from "@mycellios/contracts";
-import { AccountPlanLimitSchema, NativeEngineAccountResultSchema, NativeEngineInstallResultSchema } from "@mycellios/contracts";
+import type { NativeEngineAccountRequest, NativeEngineInstallRequest, NativeScreenRequest, NativeScreenResult } from "@mycellios/contracts";
+import { AccountPlanLimitSchema, NativeEngineAccountResultSchema, NativeEngineInstallResultSchema, NativeScreenResultSchema } from "@mycellios/contracts";
 import { getLogger } from "@mycellios/logging";
 import { describeDesktopSandbox } from "./desktop-sandbox.js";
 import { projectLeaseOwner } from "./project-execution.js";
@@ -110,6 +110,8 @@ export class HostComputerSandbox implements SandboxProvider {
     });
     if (!response.ok || !response.body) {
       await response.body?.cancel();
+      // A Desktop from before native viewing explicitly rejects the unknown method.
+      if (input.method === "nativeScreen" && response.status === 400) return;
       if (response.headers.get("x-mycellios-desktop-error") === "desktop_updating") {
         context.onComputerUpdate?.(false);
         throw new ComputerUpdatingError(false);
@@ -192,6 +194,10 @@ export class HostComputerSandbox implements SandboxProvider {
     let result: T | undefined;
     for await (const value of this.request<T>(input, context)) result = value;
     return result as T;
+  }
+  async nativeScreen(computer: ComputerRef, screen: NativeScreenRequest, context: AdapterContext): Promise<NativeScreenResult> {
+    const result = await this.one<unknown>({ method: "nativeScreen", botId: computer.botId, screen }, context);
+    return result === undefined ? { state: "unsupported" } : NativeScreenResultSchema.parse(result);
   }
   async nativeEngines(context: AdapterContext) {
     return (await this.nativeEngineState(context))?.engines;
