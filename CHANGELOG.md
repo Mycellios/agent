@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-02
+
+### Added
+
+- Choose Kokoro through AntSeed for spoken replies in Spanish or English. In supported calls, Mico prepares the first complete sentence while the rest of the reply arrives and plays it once the saved reply confirms it.
+
+### Fixed
+
+- Added a visible email label and explained how the sign-in code is delivered.
+- Close the Dock and floating Mico windows when quitting Desktop so delayed updates cannot reopen them or leave Desktop processes running.
+
 ## [0.55.0] - 2026-12-02
 
 ### Added
