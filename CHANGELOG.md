@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.53.1] - 2026-12-02
+
+### Fixed
+
+- Keep pending questions compact in the sidebar so projects stay visible, and clarify which plus button adds a project or opens a conversation.
+- Fix Desktop update prompts that could remain stuck waiting when a dialog was hidden or closed.
+
 ## [0.53.0] - 2026-12-02
 
 ### Changed
