@@ -38,6 +38,7 @@ export async function installDesktopCompanions(options: {
   const nativeFocusGate = (options.platform ?? process.platform) === "win32";
   let prefs = structuredClone(DEFAULT_DESKTOP_COMPANIONS);
   let snapshot: DesktopCompanionSnapshot = { scope: "", theme: "light", agents: [] };
+  let disposed = false;
   const windows = new Map<string, BrowserWindow>();
   let drag: { window: BrowserWindow; scope: string; edge: string; grab: number; offset: number } | undefined;
   let mainFingerprint = "";
@@ -89,6 +90,7 @@ export async function installDesktopCompanions(options: {
     return main && !main.isDestroyed() ? screen.getDisplayMatching(main.getBounds()) : screen.getPrimaryDisplay();
   };
   function sync() {
+    if (disposed) return;
     const visible = new Set<string>();
     const displays = screen.getAllDisplays();
     for (const kind of ["island", "dock"] as const) {
@@ -147,7 +149,9 @@ export async function installDesktopCompanions(options: {
     }
     for (const [key, win] of windows) if (!visible.has(key)) { windows.delete(key); win.destroy(); }
   }
-  const check = (event: Electron.IpcMainInvokeEvent) => { if (!options.allowed(event)) throw new Error("Desktop companions require the main app window"); };
+  const check = (event: Electron.IpcMainInvokeEvent) => {
+    if (disposed || !options.allowed(event)) throw new Error("Desktop companions require the main app window");
+  };
   ipcMain.handle("desktop.companions.state", event => { check(event); return structuredClone(prefs); });
   ipcMain.handle("desktop.companions.displays", event => { check(event); return screen.getAllDisplays().map(display => ({ id: display.id, label: display.label || `${display.size.width} × ${display.size.height}` })); });
   ipcMain.handle("desktop.companions.save", (event, value: unknown) => {
@@ -309,13 +313,27 @@ export async function installDesktopCompanions(options: {
     }
   }, 120);
   hoverTimer.unref();
-  return { clear: () => { resetQuestions(); options.scopeChanged?.(""); snapshot = { scope: "", theme: "light", agents: [] }; sync(); },
-    dispose: () => { resetQuestions(); clearInterval(hoverTimer); for (const win of windows.values()) win.destroy(); windows.clear();
+  return { clear: () => {
+      if (disposed) return;
+      resetQuestions(); options.scopeChanged?.(""); snapshot = { scope: "", theme: "light", agents: [] }; sync();
+    },
+    dispose: () => {
+      if (disposed) return;
+      // Renderer messages and saves already in flight must never recreate windows during quit.
+      disposed = true;
+      clearInterval(hoverTimer);
       screen.off("display-added", sync); screen.off("display-removed", sync); screen.off("display-metrics-changed", sync);
       ipcMain.removeListener("companion.select", select); ipcMain.removeListener("companion.dock.drag", moveDock);
       ipcMain.removeListener("companion.expand", expandIsland);
       ipcMain.removeListener("companion.activate", activateCompanion);
       ipcMain.removeListener("companion.painted", painted);
       ipcMain.removeListener("companion.question.open", openQuestion);
-      ipcMain.removeHandler?.("companion.answer"); ipcMain.removeHandler?.("desktop.companions.questionResult"); } };
+      for (const action of ["state", "displays", "save", "publish", "questionResult", "openChat"]) {
+        ipcMain.removeHandler(`desktop.companions.${action}`);
+      }
+      ipcMain.removeHandler("companion.answer");
+      resetQuestions();
+      for (const win of windows.values()) if (!win.isDestroyed()) win.destroy();
+      windows.clear();
+    } };
 }

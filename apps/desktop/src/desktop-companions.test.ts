@@ -5,7 +5,8 @@ const mocks = vi.hoisted(() => ({ cursor: { x: 0, y: 0 }, handlers: new Map<stri
   matchingDisplay: 1, write: vi.fn(async () => undefined), read: vi.fn(async () => null), displays: [{ id: 1, label: "Primary", size: { width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }] }));
 vi.mock("./setup-store.js", () => ({ readPrivateFile: mocks.read, writePrivateFile: mocks.write }));
 vi.mock("electron", () => ({
-  ipcMain: { handle: (key: string, fn: Function) => mocks.handlers.set(key, fn), on: (key: string, fn: Function) => mocks.listeners.set(key, fn), removeListener: vi.fn() },
+  ipcMain: { handle: (key: string, fn: Function) => mocks.handlers.set(key, fn), on: (key: string, fn: Function) => mocks.listeners.set(key, fn),
+    removeHandler: (key: string) => mocks.handlers.delete(key), removeListener: (key: string) => mocks.listeners.delete(key) },
   screen: { getAllDisplays: () => mocks.displays, getPrimaryDisplay: () => mocks.displays[0], getCursorScreenPoint: () => mocks.cursor, getDisplayMatching: () => mocks.displays.find(display => display.id === mocks.matchingDisplay) ?? mocks.displays[0], on: vi.fn(), off: vi.fn() },
   BrowserWindow: class extends EventEmitter {
     zoom = 1;
@@ -64,6 +65,22 @@ it("requires a trusted main frame, validates payloads and never exposes native c
   expect(DesktopCompanionSnapshotSchema.safeParse({ ...snapshot, agents: Array(101).fill(snapshot.agents[0]) }).success).toBe(false);
   expect(DesktopCompanionPreferencesSchema.safeParse({ ...DEFAULT_DESKTOP_COMPANIONS, island: { ...DEFAULT_DESKTOP_COMPANIONS.island, width: 0 } }).success).toBe(false);
   host.dispose();
+});
+
+it("cannot reopen companion windows when a renderer publishes during shutdown", async () => {
+  const host = await installDesktopCompanions({ profile: "test", allowed: e => e === good, reveal: vi.fn() });
+  await call("save", { ...DEFAULT_DESKTOP_COMPANIONS, dock: { ...DEFAULT_DESKTOP_COMPANIONS.dock, shown: true } });
+  call("publish", snapshot);
+  const publish = mocks.handlers.get("desktop.companions.publish")!;
+  const dock = mocks.windows[0];
+  dock.once("closed", () => expect(() => publish(good, snapshot)).toThrow());
+  host.dispose();
+  host.clear();
+  host.dispose();
+  expect(dock.destroyed).toBe(true);
+  expect(mocks.windows).toHaveLength(1);
+  expect(mocks.handlers.size).toBe(0);
+  expect(mocks.listeners.size).toBe(0);
 });
 it("publishes only opted-in previews and accepts selections only from its own windows", async () => {
   const reveal = vi.fn(); const host = await installDesktopCompanions({ profile: "test", allowed: e => e === good, reveal });

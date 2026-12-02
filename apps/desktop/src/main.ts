@@ -1614,6 +1614,7 @@ if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
+    if (quitting) return;
     const hostedApp = parseOpenHostedAppArgument(argv);
     if (hostedApp && hostedAppWindows) { hostedAppWindows.request(hostedApp); return; }
     if (hostedApp) launchHostedApp = hostedApp;
@@ -2969,6 +2970,7 @@ app.whenReady().then(async () => {
   syncWindowsTray();
   app.once("quit", destroyDesktopTray);
   app.on("activate", () => {
+    if (quitting) return;
     if (setupWindow !== null && !setupWindow.isDestroyed()) {
       setupWindow.show();
       setupWindow.focus();
@@ -3033,6 +3035,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => {
+  if (quitting) return;
   // A hidden session probe (defaultSessionHasOriginData) can be the only window
   // during startup; its teardown must not quit the app. A hidden main window is
   // still a window, so "keep running in the background" does not reach here.
@@ -3053,6 +3056,7 @@ let closeLocalModels: (() => Promise<void>) | undefined;
 let finalShutdown: Promise<void> | undefined;
 let finalShutdownComplete = false;
 app.on("before-quit", (event) => {
+  quitting = true;
   if (localStack instanceof LocalNativeStackController && !localShutdownComplete) {
     event.preventDefault();
     void localStack.stop().finally(() => {
@@ -3090,7 +3094,6 @@ app.on("before-quit", (event) => {
   desktopCompanions?.dispose();
   floatingChats?.clear();
   hostedAppWindows?.clear();
-  quitting = true;
   clearTimeout(warmWindowTimer);
   // Containers keep running; only an in-flight pull/up is cut short.
   hostComputer?.activate(false);

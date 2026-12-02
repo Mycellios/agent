@@ -1486,6 +1486,9 @@
 - Account-PC shutdown ignores late status callbacks after quitting. Verify
   account-computer-background tests; repeated stop and pending refresh completion
   must not rewrite Windows startup preferences during shutdown.
+  Disposing desktop companions removes their renderer handlers and bars late
+  publishes, saves and display callbacks from reopening windows. Verify the
+  desktop-companions tests and Electron process exit on Windows.
   Isolated RAKAZO_PERFORMANCE_USER_DATA qualification profiles never write the
   installed application's Windows startup preferences.
 
