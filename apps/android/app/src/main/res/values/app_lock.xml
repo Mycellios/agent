@@ -1,0 +1,7 @@
+<resources>
+  <string name="app_lock_title">Mycellios is locked</string>
+  <string name="app_lock_hint">Use your phone’s screen lock to continue.</string>
+  <string name="app_lock_needs_credential">Set up a screen lock on this phone to regain access.</string>
+  <string name="app_lock_unlock">Unlock Mycellios</string>
+  <string name="app_lock_settings">Open Android Settings</string>
+</resources>

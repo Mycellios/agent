@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { MycelliosWordmark } from "../../components/MycelliosBrand";
 import { desktopBridge } from "../../lib/desktop";
+import { AndroidAppLockSettings } from "./AndroidAppLockSettings";
 import { useQueryUserId } from "../../lib/query";
 import { CHAT_COLORS, CODE_FONTS, INTERFACE_FONTS, setGeneralPreferences, useGeneralPreferences, type GeneralPreferences } from "../../lib/general-preferences";
 
@@ -111,6 +112,7 @@ export function DevicePrivacySettings() {
   const { t } = useLingui(); const id = useId(); const value = useGeneralPreferences(); const [error, setError] = useState("");
   const accountId=useQueryUserId();
   return <SettingsGroup title={t`Privacy`}>
+    <AndroidAppLockSettings />
     <SettingsRow label={<Label htmlFor={id}>{t`Help improve Mycellios`}</Label>}
       description={t`Share which app screens you use from this device. This optional report contains no messages, prompts or credentials.`}
       control={<Switch id={id} checked={value.productAnalytics} onCheckedChange={productAnalytics => {

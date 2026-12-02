@@ -65,6 +65,10 @@
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route
   checks; external pages receive no microphone bridge. Preserve shared reviewed voice
   and Send nonces, foreground-only capture, permission denial and Recents replay guards.
+  Android app lock is device-local opt-in. Use Android authentication to change it and unlock.
+  Cold starts and background returns keep the WebView covered and hide it from accessibility.
+  Defer notifications, Quick Tap, share and picker results until unlock. Hide new notification
+  previews while enabled. Verify AppLockGateTest and AndroidAppLockSettings tests.
   Do not register a service worker or use web reload updates over packaged assets.
   Build with scripts/build-android-release.sh and verify scoped web/Java tests, APK
   signature, source seal, manual update continuity and physical Quick Tap separately.

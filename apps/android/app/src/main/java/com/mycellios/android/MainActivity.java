@@ -35,12 +35,16 @@ public class MainActivity extends Activity {
   private final Handler handler=new Handler(Looper.getMainLooper());
   private final Set<String> assets=new HashSet<>();
   private WebView web;
+  private NativeAppLock appLock;
+  private boolean bootstrapped;
   private JavaScriptReplyProxy page;
   private SpeechRecognizer speech;
   private String captureId, partial="";
   private long shortcutUntil, captureDeadline;
   private boolean foreground, awaitingPermission, permissionReady, chatReady;
   private ValueCallback<Uri[]> files;
+  private Uri[] pickedFiles;
+  private boolean pickerReturned;
   private PermissionRequest webPermission;
   // One pending page request for the position, answered after Android's location permission.
   private GeolocationPermissions.Callback locationCallback;
@@ -88,6 +92,7 @@ public class MainActivity extends Activity {
         @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return NavigationPolicy.blockedWorker(request.getUrl().toString())?blockedWorker():null;}
       });
     }
+    appLock = new NativeAppLock(this, frame, web, this::resumeUnlockedApp);
     WebViewCompat.addWebMessageListener(web,"MycelliosNative",Collections.singleton("https://www.mycellios.com"),(view,message,origin,mainFrame,reply)->{
       if(!mainFrame || !NavigationPolicy.trustedOrigin(origin.toString()) || !NavigationPolicy.appRoute(web.getUrl()))return;
       String data=message.getData();if(data==null || data.length()>4096)return;
@@ -96,6 +101,13 @@ public class MainActivity extends Activity {
         if(type.equals("ready")){page=reply;dispatchNotification();return;}
         if(type.equals("chat-ready")){page=reply;chatReady=true;dispatchShortcut();dispatchShare();return;}
         if(type.equals("chat-not-ready")){chatReady=false;finishSpeech();return;}
+        if (appLock.locked()) return;
+        if ((type.equals("app-lock-status") || type.equals("app-lock-set")) && foreground && id.matches("[a-zA-Z0-9-]{1,64}")) {
+          if (type.equals("app-lock-status")) replyAppLock(reply, id, true);
+          else if (msg.opt("enabled") instanceof Integer && (msg.getInt("enabled") == 0 || msg.getInt("enabled") == 1))
+            appLock.change(msg.getInt("enabled") == 1, confirmed -> replyAppLock(reply, id, confirmed));
+          return;
+        }
         if(type.startsWith("notification-") && id.matches("[a-zA-Z0-9-]{1,64}")){
           page=reply;if((foreground || type.equals("notification-clear") || type.equals("notification-status") || type.equals("notification-preferences")) && web.getUrl()!=null && URIpath(web.getUrl()).startsWith("/agent/app"))handlePush(type,id,msg);return;
         }
@@ -117,7 +129,7 @@ public class MainActivity extends Activity {
       }catch(JSONException ignored){}
     });
     web.setWebViewClient(new WebViewClient(){
-      @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){page=null;chatReady=false;stopSpeech();if(share!=null)share.offered=false;}
+      @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){page=null;chatReady=false;stopSpeech();cancelFilePicker();if(share!=null)share.offered=false;}
       @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
         if(!request.isForMainFrame())return false;
         String url=request.getUrl().toString();
@@ -149,18 +161,18 @@ public class MainActivity extends Activity {
       }
       @Override public void onReceivedSslError(WebView v,android.webkit.SslErrorHandler h,android.net.http.SslError error){h.cancel();}
       @Override public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError error){
-        if(req.isForMainFrame())new AlertDialog.Builder(MainActivity.this).setMessage("Could not connect to Mycellios. Check your connection and try again.").setPositiveButton("Try again",(d,w)->web.reload()).setNegativeButton("Close",null).show();
+        if(req.isForMainFrame() && canInteract())new AlertDialog.Builder(MainActivity.this).setMessage("Could not connect to Mycellios. Check your connection and try again.").setPositiveButton("Try again",(d,w)->web.reload()).setNegativeButton("Close",null).show();
       }
     });
     web.setWebChromeClient(new WebChromeClient(){
       @Override public void onPermissionRequest(PermissionRequest request){runOnUiThread(()->{
-        if(!foreground || !NavigationPolicy.mayRecord(web.getUrl()) || !NavigationPolicy.trustedOrigin(request.getOrigin().toString()) || !Arrays.equals(request.getResources(),new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE})){request.deny();return;}
+        if(!canInteract() || !NavigationPolicy.mayRecord(web.getUrl()) || !NavigationPolicy.trustedOrigin(request.getOrigin().toString()) || !Arrays.equals(request.getResources(),new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE})){request.deny();return;}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
         else {webPermission=request;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},2);}
       });}
       @Override public void onPermissionRequestCanceled(PermissionRequest request){if(webPermission==request)webPermission=null;}
       @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){runOnUiThread(()->{
-        if(!foreground || !NavigationPolicy.mayLocate(web.getUrl()) || !NavigationPolicy.trustedOrigin(origin)){callback.invoke(origin,false,false);return;}
+        if(!canInteract() || !NavigationPolicy.mayLocate(web.getUrl()) || !NavigationPolicy.trustedOrigin(origin)){callback.invoke(origin,false,false);return;}
         if(hasLocationPermission()){callback.invoke(origin,true,false);return;}
         if(locationCallback!=null)locationCallback.invoke(locationOrigin,false,false);
         locationCallback=callback;locationOrigin=origin;
@@ -168,21 +180,19 @@ public class MainActivity extends Activity {
       });}
       @Override public void onGeolocationPermissionsHidePrompt(){locationCallback=null;locationOrigin=null;}
       @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> result,FileChooserParams params){
-        if(!foreground || !NavigationPolicy.mayRecord(web.getUrl()))return false;
-        if(files!=null)files.onReceiveValue(null);files=result;
+        if(!canInteract() || !NavigationPolicy.mayRecord(web.getUrl()))return false;
+        cancelFilePicker();files=result;
         try{startActivityForResult(params.createIntent(),3);}catch(Exception e){files.onReceiveValue(null);files=null;}return true;
       }
     });
     web.setDownloadListener((url,agent,disposition,mime,length)->{if(NavigationPolicy.trustedOrigin(url))openExternal(Uri.parse(url));});
     setContentView(frame);frame.requestApplyInsets();publishShortcut();consumeIntent(getIntent());
-    // Always cross the worker-free bootstrap after process recreation or an APK update.
-    // The shared web app restores the selected Mico, drafts and account from its storage.
-    web.loadUrl(NavigationPolicy.BOOTSTRAP);
+
   }
   private WebResourceResponse blockedWorker(){return new WebResourceResponse("text/javascript","UTF-8",410,"Gone",responseHeaders(),new ByteArrayInputStream(new byte[0]));}
   private byte[] readAsset(String name) throws IOException {try(InputStream input=getAssets().open(name);ByteArrayOutputStream output=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int count;while((count=input.read(buffer))!=-1)output.write(buffer,0,count);return output.toByteArray();}}
   private Map<String,String> responseHeaders(){Map<String,String> headers=new HashMap<>();headers.put("Cache-Control","no-store");headers.put("X-Content-Type-Options","nosniff");return headers;}
-  private void openExternal(Uri uri){try{startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}catch(Exception ignored){}}
+  private void openExternal(Uri uri){if(!canInteract())return;try{startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}catch(Exception ignored){}}
   private void fatal(String message){new AlertDialog.Builder(this).setMessage(message).setPositiveButton("Close",(d,w)->finish()).show();}
   private void publishShortcut(){
     boolean es=getResources().getConfiguration().getLocales().get(0).getLanguage().equals("es");
@@ -237,7 +247,7 @@ public class MainActivity extends Activity {
   }
   private void dispatchShare(){
     if(share!=null && share.until<android.os.SystemClock.elapsedRealtime())share=null;
-    if(share==null || share.offered || !foreground || !chatReady || page==null || !NavigationPolicy.mayRecord(web.getUrl()))return;
+    if(share==null || share.offered || !canInteract() || !chatReady || page==null || !NavigationPolicy.mayRecord(web.getUrl()))return;
     try{
       JSONArray files=new JSONArray();
       for(int i=0;i<share.bytes.size();i++)files.put(new JSONObject().put("name",share.names.get(i)).put("type",share.types.get(i)).put("size",share.bytes.get(i).length));
@@ -261,10 +271,10 @@ public class MainActivity extends Activity {
     if(chunk==null)emit("error",id,null,"The shared file is no longer available. Share it again.");
     else emit("share-data",id,chunk,null);
   }
-  private void dispatchShortcut(){if(foreground && chatReady && page!=null && NavigationPolicy.mayRecord(web.getUrl()) && shortcutUntil>android.os.SystemClock.elapsedRealtime()){shortcutUntil=0;emit("dictate",null,null,null);}}
+  private void dispatchShortcut(){if(canInteract() && chatReady && page!=null && NavigationPolicy.mayRecord(web.getUrl()) && shortcutUntil>android.os.SystemClock.elapsedRealtime()){shortcutUntil=0;emit("dictate",null,null,null);}}
   private String URIpath(String url){try{return java.net.URI.create(url).getRawPath();}catch(Exception e){return "";}}
   private void dispatchNotification(){
-    if(!foreground || page==null || pendingNotification==null || !NavigationPolicy.appRoute(web.getUrl()))return;
+    if(!canInteract() || page==null || pendingNotification==null || !NavigationPolicy.appRoute(web.getUrl()))return;
     String url=pendingNotification;pendingNotification=null;
     if(pendingNotificationOwner!=null && pendingNotificationOwner.equals(NativePush.owner(this)) && NotificationPolicy.clickTarget(url))web.loadUrl(url);
     pendingNotificationOwner=null;
@@ -312,11 +322,11 @@ public class MainActivity extends Activity {
     });
   }
   private void emit(String type,String id,String text,String error){
-    if(page==null || !NavigationPolicy.appRoute(web.getUrl()))return;
+    if(appLock.locked() || page==null || !NavigationPolicy.appRoute(web.getUrl()))return;
     try{JSONObject msg=new JSONObject().put("type",type);if(id!=null)msg.put("id",id);if(text!=null)msg.put("text",text);if(error!=null)msg.put("error",error);page.postMessage(msg.toString());}catch(Exception ignored){}
   }
   private void startSpeech(){
-    if(captureId==null || !foreground || !NavigationPolicy.mayRecord(web.getUrl())){stopSpeech();return;}
+    if(captureId==null || !canInteract() || !NavigationPolicy.mayRecord(web.getUrl())){stopSpeech();return;}
     permissionReady=false;if(speech!=null)return;
     if(!SpeechRecognizer.isRecognitionAvailable(this)){speechError("Speech recognition is unavailable. Install or enable your Android speech service.");return;}
     String owner=captureId;
@@ -338,24 +348,95 @@ public class MainActivity extends Activity {
   private void speechError(String message){String id=captureId;stopSpeech();emit("error",id,null,message);}
   private void stopSpeech(){captureId=null;partial="";permissionReady=false;awaitingPermission=false;if(web!=null)web.setKeepScreenOn(false);if(speech!=null){speech.cancel();speech.destroy();speech=null;}}
   @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);consumeIntent(intent);}
-  @Override protected void onResume(){super.onResume();foreground=true;NativePush.foreground(true);NativePush.scheduleRefresh(this);dispatchNotification();if(web!=null){web.onResume();if(permissionReady){permissionReady=false;if(captureId!=null && captureDeadline>android.os.SystemClock.elapsedRealtime())startSpeech();else finishSpeech();}dispatchShortcut();dispatchShare();}}
+  @Override protected void onResume() {
+    super.onResume();
+    foreground = true;
+    if (appLock != null) appLock.foreground();
+    resumeUnlockedApp();
+  }
+
+  private boolean canInteract() {
+    return foreground && appLock != null && !appLock.locked();
+  }
+
+  private void resumeUnlockedApp() {
+    if (!canInteract()) return;
+    NativePush.foreground(true);
+    NativePush.scheduleRefresh(this);
+    if (!bootstrapped) {
+      bootstrapped = true;
+      // Cross the worker-free bootstrap on a fresh start only after device authentication.
+      web.loadUrl(NavigationPolicy.BOOTSTRAP);
+    }
+    web.onResume();
+    finishFilePicker();
+    dispatchNotification();
+    if (permissionReady) {
+      permissionReady = false;
+      if (captureId != null && captureDeadline > android.os.SystemClock.elapsedRealtime()) startSpeech();
+      else finishSpeech();
+    }
+    dispatchShortcut();
+    dispatchShare();
+  }
+
+  private void replyAppLock(JavaScriptReplyProxy reply, String id, boolean confirmed) {
+    try {
+      JSONObject status = new JSONObject().put("enabled", appLock.enabled())
+          .put("available", appLock.deviceSecure()).put("confirmed", confirmed);
+      reply.postMessage(new JSONObject().put("id", id).put("type", "app-lock-result")
+          .put("text", status.toString()).toString());
+    } catch (Exception ignored) { /* The settings page may have been closed. */ }
+  }
+
+  @Override protected void onStop() {
+    if (appLock != null) appLock.background();
+    super.onStop();
+  }
   @Override protected void onPause(){foreground=false;NativePush.foreground(false);if(!awaitingPermission)finishSpeech();if(webPermission!=null){webPermission.deny();webPermission=null;}if(web!=null){CookieManager.getInstance().flush();web.onPause();}super.onPause();}
-  @Override protected void onDestroy(){pushRequest=null;pushExecutor.shutdownNow();shareExecutor.shutdownNow();share=null;NativePush.foreground(false);stopSpeech();if(web!=null){web.removeAllViews();web.destroy();}super.onDestroy();}
+  @Override protected void onDestroy(){if(appLock!=null)appLock.destroy();pushRequest=null;pushExecutor.shutdownNow();shareExecutor.shutdownNow();share=null;NativePush.foreground(false);stopSpeech();if(web!=null){web.removeAllViews();web.destroy();}super.onDestroy();}
   @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);web.saveState(state);}
-  @Override public void onBackPressed(){if(captureId!=null){finishSpeech();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
+  @Override public void onBackPressed(){if(appLock!=null && appLock.locked()){super.onBackPressed();return;}if(captureId!=null){finishSpeech();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
   private boolean hasLocationPermission(){
     return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
   }
   // The permission dialog pauses the activity, so the route check stands in for foreground here.
   private void finishLocationPermission(){
     if(locationCallback==null)return;
-    locationCallback.invoke(locationOrigin,hasLocationPermission() && NavigationPolicy.mayLocate(web.getUrl()),false);
+    locationCallback.invoke(locationOrigin,!appLock.locked() && hasLocationPermission() && NavigationPolicy.mayLocate(web.getUrl()),false);
     locationCallback=null;locationOrigin=null;
   }
   @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==4){finishPushPermission();return;}if(request==5){finishLocationPermission();return;}awaitingPermission=false;
     boolean granted=grants.length>0 && grants[0]==PackageManager.PERMISSION_GRANTED;
     if(request==1 && captureId!=null){if(granted){if(foreground)startSpeech();else permissionReady=true;}else speechError("Microphone permission is required. Try again after allowing it.");}
-    if(request==2 && webPermission!=null){if(granted && foreground && NavigationPolicy.mayRecord(web.getUrl()))webPermission.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});else webPermission.deny();webPermission=null;}
+    if(request==2 && webPermission!=null){if(granted && canInteract() && NavigationPolicy.mayRecord(web.getUrl()))webPermission.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});else webPermission.deny();webPermission=null;}
   }
-  @Override protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==3 && files!=null){files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,intent));files=null;}}
+  @Override protected void onActivityResult(int request, int result, Intent intent) {
+    super.onActivityResult(request, result, intent);
+    if (request == NativeAppLock.CREDENTIAL_REQUEST && appLock != null) {
+      appLock.credentialResult(result);
+    } else if (request == 3 && files != null) {
+      pickedFiles = WebChromeClient.FileChooserParams.parseResult(result, intent);
+      pickerReturned = true;
+      finishFilePicker();
+    }
+  }
+
+  private void cancelFilePicker() {
+    ValueCallback<Uri[]> callback = files;
+    files = null;
+    pickedFiles = null;
+    pickerReturned = false;
+    if (callback != null) callback.onReceiveValue(null);
+  }
+
+  private void finishFilePicker() {
+    if (!canInteract() || !pickerReturned || files == null) return;
+    ValueCallback<Uri[]> callback = files;
+    Uri[] result = NavigationPolicy.mayRecord(web.getUrl()) ? pickedFiles : null;
+    files = null;
+    pickedFiles = null;
+    pickerReturned = false;
+    callback.onReceiveValue(result);
+  }
 }

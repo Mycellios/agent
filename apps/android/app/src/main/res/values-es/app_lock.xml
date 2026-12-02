@@ -1,0 +1,7 @@
+<resources>
+  <string name="app_lock_title">Mycellios está bloqueado</string>
+  <string name="app_lock_hint">Usa el bloqueo de pantalla del teléfono para continuar.</string>
+  <string name="app_lock_needs_credential">Configura el bloqueo de pantalla del teléfono para recuperar el acceso.</string>
+  <string name="app_lock_unlock">Desbloquear Mycellios</string>
+  <string name="app_lock_settings">Abrir ajustes de Android</string>
+</resources>

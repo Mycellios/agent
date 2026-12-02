@@ -94,7 +94,7 @@ public final class NativePush {
       Intent intent=new Intent(c,MainActivity.class).setAction(CLICK).putExtra(URL,url).putExtra(OWNER,owner(c)).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
       int id=data.get("threadId").hashCode();
       PendingIntent click=PendingIntent.getActivity(c,id,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-      boolean preview=prefs.getBoolean("preview",false);
+      boolean preview=prefs.getBoolean("preview",false) && !NativeAppLock.enabled(c);
       boolean es=c.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("es");
       String body=preview?NotificationPolicy.text(data.get("body"),180):(es?"Tu Mico tiene novedades. Abre el chat para verlas.":"Your Mico has an update. Open the chat to see it.");
       Notification notification=new NotificationCompat.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_notification)

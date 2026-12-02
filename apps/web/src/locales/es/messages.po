@@ -18154,3 +18154,19 @@ msgstr "Abre la computadora para ver su pantalla si el PC admite compartirla."
 #: src/pages/shell/computer-panel.tsx
 msgid "Open computer"
 msgstr "Abrir computadora"
+
+#: src/pages/settings/AndroidAppLockSettings.tsx
+msgid "Lock Mycellios"
+msgstr "Bloquear Mycellios"
+
+#: src/pages/settings/AndroidAppLockSettings.tsx
+msgid "Use your Android screen lock to unlock Mycellios after you leave the app. Notification previews are hidden."
+msgstr "Usa el bloqueo de pantalla de Android para abrir Mycellios después de salir de la app. Se ocultan las vistas previas de notificaciones."
+
+#: src/pages/settings/AndroidAppLockSettings.tsx
+msgid "Set a screen lock in Android Settings to use this option."
+msgstr "Configura un bloqueo de pantalla en los ajustes de Android para usar esta opción."
+
+#: src/pages/settings/AndroidAppLockSettings.tsx
+msgid "The lock setting was not changed. Confirm with your device to try again."
+msgstr "El ajuste sigue igual. Confirma con tu dispositivo para volver a intentarlo."
