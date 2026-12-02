@@ -3015,6 +3015,8 @@
   `src/agent` for the isolated real-window/session qualification on Windows.
 
 - Continuous voice uses a flush 50px header, a scrollable body and fixed controls.
+  An explicit dictation language also sets the response language for the call
+  turn. Automatic dictation keeps the interface locale for replies.
   Local model preparation is single-flight and must never start capture after
   the owning panel closes. Native ASR and TTS share a worker; stop capture before
   local synthesis. Contribution uses the existing verified-account controls and
@@ -3032,6 +3034,8 @@
   speech route. For a new direct call turn, prepare at most one complete
   opening sentence from the public reply stream and play it only after the
   saved reply confirms the sentence. Scope preparation to that run and Mico.
+  Once a confirmed clip starts playing, the continuous AntSeed call can prepare
+  one following clip. Interruption aborts the pending request and drops its audio.
   Network dictation has a separate account-scoped opt-in. Pin the account, Space
   and Mico before recording and recheck before upload; never inherit audio consent
   across accounts. Existing device/provider dictation remains the default. Convert

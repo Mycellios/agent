@@ -26,7 +26,7 @@ const SPACE_STORAGE_KEY = "mycellios:space-id";
 let restoreSavedSpace = shouldRestoreSavedSpace(getGeneralPreferences().restoreLastWorkspace,
   typeof window === "undefined" ? "" : window.location?.pathname ?? "");
 
-type RpcClientContext = { spaceId?: string | null };
+type RpcClientContext = { spaceId?: string | null; responseLocale?: string };
 
 export function selectedSpaceId(): string | null {
   if (eventAgentContext()) return eventAgentSpace();
@@ -100,10 +100,11 @@ const link = new RPCLink<RpcClientContext>({
       options.context.spaceId === undefined ? selectedSpaceId() : options.context.spaceId;
     const correlation = clientCorrelationHeaders();
     const headers = withSpaceHeaders(request.headers, spaceId);
-    if (i18n.locale) headers.set("x-mycellios-ui-locale", i18n.locale);
+    const procedure = new URL(request.url).pathname.split("/rpc/")[1];
+    const locale = procedure === "threads/send" ? options.context.responseLocale ?? i18n.locale : i18n.locale;
+    if (locale) headers.set("x-mycellios-ui-locale", locale);
     if (CLIENT_BUILD) headers.set(CLIENT_BUILD_HEADER, formatClientBuild("web", CLIENT_BUILD));
     for (const [key, value] of Object.entries(correlation)) headers.set(key, value);
-    const procedure = new URL(request.url).pathname.split("/rpc/")[1];
     const response = await runWithChatReadPriority(procedure, options.signal ?? request.signal, async (signal) => {
       try {
         return await startupFetch(request, {

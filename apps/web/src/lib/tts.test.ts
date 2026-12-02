@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_VOICE_AUDIO_BYTES, Speaker, VOICE_RESPONSE_TIMEOUT_MS } from "./tts.js";
+import { MAX_VOICE_AUDIO_BYTES, Speaker, VOICE_RESPONSE_TIMEOUT_MS, type VoiceOpeningConfirmation } from "./tts.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -324,14 +324,59 @@ it.each([true, false])("renders an early sentence and waits until playback is ap
   const instance = speaker as unknown as { render: (text: string) => Promise<Blob>; play: () => Promise<boolean> };
   const render = vi.spyOn(instance, "render").mockResolvedValue(new Blob(["audio"]));
   const play = vi.spyOn(instance, "play").mockResolvedValue(true);
-  let confirm!: (value: boolean) => void;
-  const playWhen = new Promise<boolean>(resolve => { confirm = resolve; });
+  let confirm!: (value: VoiceOpeningConfirmation) => void;
+  const confirmOpening = new Promise<VoiceOpeningConfirmation>(resolve => { confirm = resolve; });
   const pending = speaker.speak("Confirma que lo has recibido.", {
-    networkLanguage: "es", networkProvider: "antseed", spaceId: "space", playWhen,
+    networkLanguage: "es", networkProvider: "antseed", spaceId: "space", confirmOpening,
   });
   expect(render).toHaveBeenCalledOnce();
   expect(play).not.toHaveBeenCalled();
-  confirm(approved);
+  confirm(approved ? { continuation: "" } : false);
   await pending;
   expect(play).toHaveBeenCalledTimes(approved ? 1 : 0);
+});
+
+it.each([false, true])("prepares one saved AntSeed clip during playback (interrupt=%s)", async (interrupt) => {
+  const speaker = new Speaker();
+  const audios: TestAudio[] = [];
+  class TestAudio {
+    onended: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    start!: () => void;
+    play = () => new Promise<void>(resolve => { this.start = resolve; });
+    pause = vi.fn();
+    constructor() { audios.push(this); }
+  }
+  vi.stubGlobal("Audio", TestAudio);
+  const render = vi.spyOn(speaker as unknown as {
+    render: (text: string, opts: unknown, signal: AbortSignal) => Promise<Blob>;
+  }, "render").mockResolvedValue(new Blob(["audio"]));
+  let confirm!: (value: VoiceOpeningConfirmation) => void;
+  const confirmOpening = new Promise<VoiceOpeningConfirmation>(resolve => { confirm = resolve; });
+  const first = "Confirma que lo has recibido.";
+  const second = "Dile cuándo vas a contestar.";
+  const pending = speaker.speak(first, {
+    networkLanguage: "es", networkProvider: "antseed", spaceId: "space",
+    confirmOpening, prefetchFollowups: true,
+  });
+  expect(render.mock.calls.map(([text]) => text)).toEqual([first]);
+  expect(audios).toHaveLength(0);
+  confirm({ continuation: second });
+  await vi.waitFor(() => expect(audios).toHaveLength(1));
+  expect(render).toHaveBeenCalledOnce();
+  audios[0]!.start();
+  await vi.waitFor(() => expect(render.mock.calls.map(([text]) => text)).toEqual([first, second]));
+  expect(audios).toHaveLength(1);
+  if (interrupt) {
+    speaker.stop();
+    expect(render.mock.calls[1]![2].aborted).toBe(true);
+    expect(audios).toHaveLength(1);
+  } else {
+    audios[0]!.onended?.();
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.start();
+    audios[1]!.onended?.();
+  }
+  await expect(pending).resolves.toBeUndefined();
+  expect(render).toHaveBeenCalledTimes(2);
 });

@@ -8,7 +8,7 @@ import { Mic, MicOff, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { dictation, webSpeechAvailable } from "../../lib/dictation";
 import type { RpcClient } from "../../lib/rpc";
-import { browserSpeechAvailable, speaker } from "../../lib/tts";
+import { browserSpeechAvailable, speaker, type VoiceOpeningConfirmation } from "../../lib/tts";
 import { registerContinuousVoiceCloser } from "../../lib/continuous-voice-owner";
 import { endCall } from "../../lib/call-session";
 import { isAndroidHost } from "../../lib/android-host";
@@ -105,10 +105,10 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     catch { if (alive.current && enabled.current) stopWithError(t`Could not use the microphone. Check its permission and try again.`); }
   }
   async function speak(text: string, own: number, speakerId = bot.id,
-    { playWhen, afterOpening }: { playWhen?: Promise<boolean>; afterOpening?: boolean } = {},
+    confirmOpening?: Promise<VoiceOpeningConfirmation>,
   ) {
     if (!alive.current || own !== generation.current) return;
-    if (!playWhen) {
+    if (!confirmOpening) {
       spoken.current = speakable(text);
       setCaption(text);
     }
@@ -143,12 +143,12 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
         browser: !networkReplies && (preferences.speechEngine === "device" || !voiceReady) && browserSpeechAvailable(),
         networkLanguage: networkReplies ? language as "en" | "es" : undefined,
         networkProvider: antseedReplies ? "antseed" : undefined,
-        playWhen, afterOpening,
+        confirmOpening, prefetchFollowups: antseedReplies,
         botId: speakerId,
         spaceId,
         speed: rate.current,
       });
-      if (playWhen && !(await playWhen)) return;
+      if (confirmOpening && !(await confirmOpening)) return;
       if (!alive.current || own !== generation.current) return;
       if (failure && networkReplies) { stopWithError(failure); return; }
       if (failure) throw new Error(failure);
@@ -163,7 +163,7 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     const feed = new AbortController();
     let durableReply = false;
     let wakeSnapshot: (() => void) | undefined;
-    let opening: { text: string; confirm: (value: boolean) => void; playback: Promise<void> } | undefined;
+    let opening: { text: string; confirm: (value: VoiceOpeningConfirmation) => void; playback: Promise<void> } | undefined;
     const readReply = async (text: string) => {
       feed.abort();
       if (!opening) {
@@ -181,19 +181,15 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
       }
       const spokenText = speakable(text);
       spoken.current = spokenText;
-      prepared.confirm(true);
+      prepared.confirm({ continuation: speakable(spokenText.slice(prepared.text.length).trim()) });
       await prepared.playback;
-      const rest = spokenText.slice(prepared.text.length).trim();
-      if (rest) {
-        await speak(rest, own, bot.id, { afterOpening: true });
-        if (own === generation.current) spoken.current = spokenText;
-      }
     };
     try {
       const before = await rpc.threads.get(target, { signal: abort.current.signal });
       if (!alive.current || own !== generation.current) return;
       before.messages.forEach(m => seen.current.add(m.id));
-      const busyMessageMode = bot.busyMessageMode ?? getGeneralPreferences().busyMessageMode;
+      const { busyMessageMode: defaultBusyMessageMode, dictationLanguage } = getGeneralPreferences();
+      const busyMessageMode = bot.busyMessageMode ?? defaultBusyMessageMode;
       const alreadyWorking = workingRunIds([before.run, ...(before.activeRuns ?? [])]).size > 0;
       const quickReply = antseedReplies && !group && !alreadyWorking;
       const sent = await rpc.threads.send({
@@ -202,7 +198,10 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
         clientNonce: crypto.randomUUID(),
         ...(quickReply && taskThreadId ? { taskInstructions: VOICE_REPLY_INSTRUCTIONS } : {}),
         ...(busyMessageMode === "steer" ? { delivery: "steer" } : {}),
-      }, { signal: abort.current.signal });
+      }, {
+        signal: abort.current.signal,
+        context: { responseLocale: dictationLanguage === "auto" ? undefined : dictationLanguage },
+      });
       if (!alive.current || own !== generation.current) return;
       const runIds = new Set([sent.runId, ...(sent.runIds ?? [])]);
       failureMessage = t`Could not follow the Mico’s response. Check the chat.`;
@@ -216,9 +215,9 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
           { runId: sent.runId, botId: bot.id, after: before.cursor, signal: feed.signal },
           (text) => {
             if (!alive.current || generation.current !== own || feed.signal.aborted) return;
-            let confirm!: (value: boolean) => void;
-            const playWhen = new Promise<boolean>(resolve => { confirm = resolve; });
-            const playback = speak(text, own, bot.id, { playWhen });
+            let confirm!: (value: VoiceOpeningConfirmation) => void;
+            const confirmOpening = new Promise<VoiceOpeningConfirmation>(resolve => { confirm = resolve; });
+            const playback = speak(text, own, bot.id, confirmOpening);
             opening = { text, confirm, playback };
           },
           () => {
