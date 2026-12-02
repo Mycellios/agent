@@ -19,11 +19,13 @@ export function ToolSteps({
   steps,
   currentIndex,
   limit,
+  wrapLabels = false,
 }: {
   steps: readonly ToolStep[];
   currentIndex?: number;
   /** Show only the last `limit` steps, with a count of the earlier ones above them. */
   limit?: number;
+  wrapLabels?: boolean;
 }) {
   const hidden = limit !== undefined && steps.length > limit ? steps.length - limit : 0;
   const shown = hidden > 0 ? steps.slice(hidden) : steps;
@@ -43,7 +45,7 @@ export function ToolSteps({
               ? <LoaderCircle className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" aria-hidden="true" />
               : <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />}
             <span
-              className={`min-w-0 flex-1 truncate text-[13px] ${
+              className={`min-w-0 flex-1 text-[13px] ${wrapLabels ? "wrap-anywhere" : "truncate"} ${
                 isCurrent ? "text-foreground" : "text-muted-foreground"
               }`}
               title={step.label}

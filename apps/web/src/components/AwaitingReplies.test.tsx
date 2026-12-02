@@ -200,7 +200,25 @@ describe("Waiting for replies", () => {
     expect(view.tasks.awaitingReplies).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps results available until they are dismissed, and hides them at once", async () => {
+  it("folds successful replies and leaves them available on demand", async () => {
+    const view = render([{
+      ...settled,
+      requests: settled.requests.map((request) => ({
+        ...request,
+        recipients: request.recipients.map((recipient) => ({ ...recipient, state: "replied" })),
+      })),
+    }]);
+    await view.draw();
+    await flush();
+    const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
+    const trigger = button(list, "Replies in")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(list.querySelector("[data-recipient=writer]")?.textContent).toBe("WriterAnswered");
+  });
+
+  it("keeps stopped replies visible until they are dismissed, and hides them at once", async () => {
     const view = render([settled]);
     let finish: (value: unknown) => void = () => {};
     view.tasks.hideAwaitingReplies.mockReturnValueOnce(

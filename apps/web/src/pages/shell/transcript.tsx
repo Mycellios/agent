@@ -1,7 +1,9 @@
 import { PeerExchangeSummary } from "../../components/ai/PeerExchangeSummary";
 import { joinMessageBubbles } from "../../lib/message-bubble-group";
 import { peerExchanges } from "../../lib/peer-exchange-groups";
-import { earlierProgressNotes } from "../../lib/natural-turn";
+import { earlierProgressNotes, isTurnNarration, naturalTurnLayout, projectTurnActivity } from "../../lib/natural-turn";
+import { useResponseStyle } from "../../lib/response-style";
+import { hasTurnActivity, turnActivityContent, TurnActivityDetails } from "../../components/TurnActivity";
 import { composerAnswers } from "../../lib/composer-answers";
 import { routineRunGroups } from "../../lib/routine-run-groups";
 import { RoutineRunMarker } from "../../components/RoutineRunMarker";
@@ -284,9 +286,40 @@ export const Transcript = memo(function Transcript({
     () => projectMessageReactions(mentionView.visibleMessages),
     [mentionView],
   );
+  const natural = useResponseStyle() === "natural";
+  const pendingLiveMessage = natural && running && !activeRun
+    ? messages.findLast((message) => message.id.startsWith("progress:"))
+    : undefined;
+  const liveRunId = natural && running ? activeRun?.id ?? pendingLiveMessage?.runId : undefined;
+  const liveThreadId = activeRun?.threadId ?? pendingLiveMessage?.threadId;
+  const liveActivityId = liveRunId ? `progress:${liveRunId}` : undefined;
+  const [lastRevealedActivity, setLastRevealedActivity] = useState<string>();
+  const revealedActivity = scrollRequest?.messageId ?? lastRevealedActivity;
+  const compactActivity = useMemo(() => natural
+    ? projectTurnActivity(reactionView.visibleMessages,
+      liveRunId && liveThreadId ? { id: liveRunId, threadId: liveThreadId } : undefined,
+      revealedActivity)
+    : undefined, [natural, reactionView.visibleMessages, liveRunId, liveThreadId, revealedActivity]);
+  const liveTurnActivity = useMemo(() => {
+    if (!liveActivityId) return undefined;
+    const live = messages.findLast((message) =>
+      message.id === liveActivityId || (message.id.startsWith("progress:") && message.runId === liveRunId));
+    const blocks = live?.blocks ?? [];
+    const content = turnActivityContent(
+      blocks, naturalTurnLayout(blocks, true, live ? earlierNotes.get(live.id) : undefined),
+      !blocks.some((block) => block.kind === "steps") && showToolActivity,
+      compactActivity?.history.get(liveActivityId),
+    );
+    return hasTurnActivity(content) ? <TurnActivityDetails content={content} live onOpenPeerMessages={onOpenPeerMessages} /> : undefined;
+  }, [liveActivityId, messages, liveRunId, compactActivity, earlierNotes, onOpenPeerMessages, showToolActivity]);
+  const visibleMessages = useMemo(() => compactActivity ? reactionView.visibleMessages.filter((message) =>
+    !compactActivity.folded.has(message.id) &&
+    !(liveActivityId && message.id.startsWith("progress:") &&
+      (message.id === liveActivityId || message.runId === liveRunId) && message.blocks.every(isTurnNarration)),
+  ) : reactionView.visibleMessages, [reactionView.visibleMessages, compactActivity, liveActivityId, liveRunId]);
   const shownMessages = useMemo(
-    () => reactionView.visibleMessages.filter(message => messageHasVisibleBlocks(message.blocks, showToolActivity)),
-    [reactionView.visibleMessages, showToolActivity],
+    () => visibleMessages.filter(message => messageHasVisibleBlocks(message.blocks, showToolActivity)),
+    [visibleMessages, showToolActivity],
   );
   const separatorIds = useMemo(() => timeSeparatorIds(shownMessages), [shownMessages]);
   const answersShownAsMessages = useMemo(() => composerAnswers(shownMessages), [shownMessages]);
@@ -294,7 +327,7 @@ export const Transcript = memo(function Transcript({
     () => (onBranch ? branchableMessageIds(reactionView.visibleMessages) : new Set<string>()),
     [onBranch, reactionView.visibleMessages],
   );
-  const threadItems = useMemo(() => groupVoiceChats(reactionView.visibleMessages), [reactionView.visibleMessages]);
+  const threadItems = useMemo(() => groupVoiceChats(visibleMessages), [visibleMessages]);
   // Runs of messages between Micos fold into one row until the reader opens them.
   const exchangeOf = useMemo(() => peerExchanges(threadItems), [threadItems]);
   // Routine runs that worked in their own conversation: one line per stretch of one routine.
@@ -481,6 +514,7 @@ export const Transcript = memo(function Transcript({
     );
     if (!element || !row) return;
     scrolledJump.current = scrollRequest.nonce;
+    if (natural) setLastRevealedActivity(scrollRequest.messageId);
     following.current = false;
     autoScrolling.current = false;
     jumpScrolling.current = true;
@@ -501,7 +535,7 @@ export const Transcript = memo(function Transcript({
       { duration: 1200 },
     );
     onScrollRequestHandled();
-  }, [messages, scrollRequest, scrollRef, endJumpScroll, onScrollRequestHandled]);
+  }, [messages, scrollRequest, scrollRef, natural, endJumpScroll, onScrollRequestHandled]);
 
   // Follow actual geometry changes, including keyboard resize and late media,
   // instead of forcing a layout on every streaming commit.
@@ -765,6 +799,13 @@ export const Transcript = memo(function Transcript({
             !message.blocks.some(block => block.kind === "task_brief" || block.kind === "channel_message")
             ? onDeleteMessage : undefined;
           const messageReactions = reactionView.reactions.get(message.id);
+          const executionDetails = lastRun?.completedAt && message.runId === lastRun.id &&
+            costMessageIds.get(lastRun.id) === message.id ? (
+              <details className="mt-2 max-w-prose text-xs text-muted-foreground">
+                <summary className="w-fit cursor-pointer rounded-sm py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{t`Execution details`}</summary>
+                <div className="mt-2"><RunExecutionDetails run={lastRun} cost={taskCosts.get(lastRun.id)} /></div>
+              </details>
+            ) : null;
           const wrapMessage = (content: ReactNode) =>
             compactMessages && !peerReceipt && !message.id.startsWith("progress:") &&
             message.blocks.some((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "image_generation" || block.kind === "ask")
@@ -853,9 +894,14 @@ export const Transcript = memo(function Transcript({
                       onOpenImport={onOpenImport}
                       showToolActivity={messageToolActivity}
                       runEnded={Boolean(message.runId) && (!running || Boolean(activeRun && activeRun.id !== message.runId))}
-                      showFullText={scrollRequest?.messageId === message.id}
+                      showFullText={scrollRequest?.messageId === message.id ||
+                        Boolean(natural && message.progress && revealedActivity === message.id)}
                       textWasStreamed={Boolean(message.runId && streamedTextRuns.has(`${message.threadId}:${message.runId}`))}
                       earlierNotes={earlierNotes.get(message.id)}
+                      turnHistory={compactActivity?.history.get(message.id)}
+                      activityInFooter={Boolean(liveActivityId && message.id.startsWith("progress:") &&
+                        (message.id === liveActivityId || message.runId === liveRunId))}
+                      executionDetails={natural ? executionDetails : undefined}
                       hideHoverActions={compactMessages}
                       onReply={onReply}
                       onMarkUnread={onMarkUnread}
@@ -864,13 +910,7 @@ export const Transcript = memo(function Transcript({
                       onDelete={deleteMessage}
                       branchDisabled={branchDisabled}
                     />)}
-                    {lastRun?.completedAt && message.runId === lastRun.id &&
-                    costMessageIds.get(lastRun.id) === message.id ? (
-                      <details className="mt-2 max-w-prose text-xs text-muted-foreground">
-                        <summary className="w-fit cursor-pointer rounded-sm py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{t`Execution details`}</summary>
-                        <div className="mt-2"><RunExecutionDetails run={lastRun} cost={taskCosts.get(lastRun.id)} /></div>
-                      </details>
-                    ) : null}
+                    {!natural ? executionDetails : null}
                     {showResponseCost &&
                     message.runId &&
                     costMessageIds.get(message.runId) === message.id &&
@@ -911,7 +951,7 @@ export const Transcript = memo(function Transcript({
           </div>
         ) : null}
         {running &&
-        (activeRun ||
+        (activeRun || natural ||
           !messages.some(
             (message) => message.id.startsWith("progress:") && liveMessageComposing(message.blocks),
           )) ? (
@@ -921,6 +961,7 @@ export const Transcript = memo(function Transcript({
               messages={messages}
               bots={workingBots}
               activity={liveActivityLine(messages) ?? undefined}
+              turnActivity={liveTurnActivity}
               cost={taskCosts.get(activeRun.id)}
               missingComputer={missingComputer}
               queuedBehind={queuedBehind}
@@ -928,7 +969,7 @@ export const Transcript = memo(function Transcript({
               onOpenComputer={() => onOpenComputer(activeRun.botId)}
             />
           ) : (
-            <PendingRunActivity bots={workingBots} messages={messages} onRefresh={onRefresh} />
+            <PendingRunActivity bots={workingBots} messages={messages} onRefresh={onRefresh} turnActivity={liveTurnActivity} />
           )
         ) : workingElsewhere ? (
           <p role="status" data-testid="working-elsewhere" className="px-1 py-2 text-xs text-muted-foreground">

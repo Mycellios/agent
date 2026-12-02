@@ -51,7 +51,7 @@ export function AwaitingReplies({
   const { t } = useLingui();
   const mobile = useIsMobile();
   const progressId = useId();
-  const [disclosure, setDisclosure] = useState<{ botId: string; open: boolean }>();
+  const [disclosure, setDisclosure] = useState<{ botId: string; finished: boolean; open: boolean }>();
   const [data, setData] = useState<AwaitingRepliesData>(EMPTY);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -136,7 +136,8 @@ export function AwaitingReplies({
   const done = recipients.filter((recipient) => recipient.state === "replied").length;
   const active = recipients.find((recipient) => recipient.state === "needs_you")
     ?? recipients.find((recipient) => recipient.state === "working");
-  const open = disclosure?.botId === botId ? disclosure.open : true;
+  const finished = settled && done === total && !error;
+  const open = disclosure?.botId === botId && disclosure.finished === finished ? disclosure.open : !finished;
   const name = active?.name;
   const summary = open || !name ? label : active?.state === "needs_you"
     ? t`${name} needs you`
@@ -240,7 +241,7 @@ export function AwaitingReplies({
     >
       <Collapsible
         open={open}
-        onOpenChange={(next) => setDisclosure({ botId, open: next })}
+        onOpenChange={(next) => setDisclosure({ botId, finished, open: next })}
         className="rounded-xl border border-border bg-background"
       >
         <div className="flex min-w-0 items-center gap-1 pe-1">

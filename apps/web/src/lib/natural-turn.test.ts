@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { earlierProgressNotes, naturalTurnLayout } from "./natural-turn";
+import type { ThreadMessage } from "@mycellios/contracts";
+import { earlierProgressNotes, naturalTurnLayout, projectTurnActivity } from "./natural-turn";
 
 const steps = (label: string, durationMs?: number) => ({ kind: "steps" as const, steps: [{ label, count: 1 }], durationMs });
 
@@ -75,4 +76,30 @@ it("lists the notes each message's turn already showed in progress messages", ()
   expect(notes.get("a")).toBeUndefined();
   expect(notes.get("b")).toBeUndefined();
   expect(notes.get("progress:r1")).toEqual(["Sigo donde lo dejé."]);
+});
+
+const turnMessage = (id: string, runId: string, blocks: ThreadMessage["blocks"], options: Partial<ThreadMessage> = {}): ThreadMessage =>
+  ({ id, runId, threadId: "main", seq: 1, role: "bot", createdAt: "2026-11-30T10:00:00.000Z", blocks, ...options });
+
+it("folds same-run activity while keeping questions, errors and activity without a reply", () => {
+  const note = turnMessage("note", "r1", [{ kind: "text", text: "Reading logs." }], { progress: true });
+  const orphan = turnMessage("orphan", "r2", note.blocks, { progress: true });
+  const foreign = turnMessage("foreign", "r1", note.blocks, { progress: true, threadId: "side" });
+  const sent = turnMessage("sent", "r1", [
+    { kind: "bot_message_sent", toBotId: "peer", toBotName: "Peer", text: "Can you check?" },
+  ]);
+  const update = turnMessage("update", "peer-run", [
+    { kind: "bot_message_received", fromBotId: "peer", fromBotName: "Peer", intent: "result", text: "Checked.", returnToMessageId: "sent" },
+  ]);
+  const question = turnMessage("question", "r1", [
+    { kind: "bot_message_received", fromBotId: "peer", fromBotName: "Peer", intent: "question", text: "Which branch?" },
+  ]);
+  const error = turnMessage("error", "r1", [{ kind: "meta", text: "The build failed." }]);
+  const reply = turnMessage("reply", "r1", [{ kind: "text", text: "Fixed." }]);
+  const messages = [note, orphan, foreign, sent, update, question, error, reply];
+  const history = projectTurnActivity(messages);
+  expect([...history.folded].sort()).toEqual(["note", "update"]);
+  expect(history.history.get("reply")).toEqual({ messages: [note], updates: update.blocks });
+  expect(projectTurnActivity(messages, undefined, "note").folded.has("note")).toBe(false);
+  expect(projectTurnActivity(messages, { id: "r1", threadId: "main" }).history.get("progress:r1")?.messages).toEqual([note]);
 });

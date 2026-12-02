@@ -2622,14 +2622,19 @@
   or SSH/live destinations and runbooks, never credentials. Projects are optional.
   Verify native-computer-execution.test.ts and native-computer-workspace.test.ts.
 
-- Running-chat status shows the current step and elapsed time. The timeline stays
-  open on desktop and lists the specific command, path or query, with live output
+- Running-chat status shows the current step and elapsed time. The timeline
+  lists the specific command, path or query, with live output
   on that step. Mark errors or waits there. Leave worker timestamps and empty
   metadata out of the chat. On narrow screens, keep a single activity row and open
   the timeline in a sheet on demand. Preserve actionable blocked/waiting states
   and keep observation independent from cancellation/retry. Verify
   RunActivityStatus.test.tsx and the mobile activity sheet case in
   tool-activity.spec.ts.
+- Natural chat replies keep notes, tool steps, plans and associated Mico updates
+  under one Activity control. Current activity goes in the running status; answers,
+  files, approvals and actionable errors stay in the transcript. Keep orphaned
+  progress accessible and preserve search jumps. Check natural-replies.spec.ts at
+  phone widths.
 
 - Narrow chat transcripts keep message actions in a sheet opened by holding a
   message, with a focusable trigger for assistive input. Keep scroll, links and

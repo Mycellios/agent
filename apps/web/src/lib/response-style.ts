@@ -3,9 +3,8 @@ import type { RpcClient } from "./rpc";
 export type ResponseStyle = "natural" | "classic";
 
 /**
- * The account's Mico response style, as the chat draws it. Natural shows short notes, one steps
- * summary and the complete answer; classic keeps the earlier transcript. Without a provider the
- * transcript stays classic.
+ * The account's Mico response style, as the chat draws it. Natural groups work under Activity
+ * and gives the complete answer its own space. Without a provider the transcript stays classic.
  */
 export const ResponseStyleContext = createContext<ResponseStyle>("classic");
 

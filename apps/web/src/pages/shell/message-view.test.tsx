@@ -225,7 +225,7 @@ it("keeps a streamed reply expanded after completion and lets the reader fold it
 
 const step = (label: string) => ({ kind: "steps" as const, steps: [{ label, count: 1 }], durationMs: 1000 });
 
-it("draws a natural turn as short notes, one steps summary and the answer", () => {
+it("draws a natural turn as one folded activity row and the answer", () => {
   renderMessage([
     { kind: "text", text: "Checking the deploy logs." },
     step("Read logs"),
@@ -236,7 +236,8 @@ it("draws a natural turn as short notes, one steps summary and the answer", () =
   ], missingBot, undefined, { style: "natural", showToolActivity: true });
   const notes = [...container.querySelectorAll('[data-testid="message-progress-note"]')].map(note => note.textContent);
   expect(notes).toEqual(["Checking the deploy logs."]);
-  expect(container.querySelectorAll('[data-testid="tool-activity-line"]')).toHaveLength(1);
+  expect(container.querySelectorAll('[data-testid="turn-activity"]')).toHaveLength(1);
+  expect(container.querySelector('[data-testid="turn-activity"] button')?.getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector('[data-testid="message-bot-bubble"]')?.textContent)
     .toBe("The image build fails; I need the registry token.");
 });
@@ -272,9 +273,8 @@ it("folds a finished turn's task list and counts a running step as pending", () 
     ] },
     { kind: "text", text: "Deploy fixed." },
   ], missingBot, undefined, { style: "natural" });
-  const plan = container.querySelector('[data-testid="plan"]');
+  const plan = container.querySelector('[data-testid="turn-activity"]');
   expect(plan?.textContent).toContain("Fix the deploy");
-  expect(plan?.textContent).toContain("2 of 3 tasks done");
   expect(plan?.querySelector('[data-status="pending"]')?.textContent).toBe("Redeploy");
   expect(container.querySelector('[data-testid="message-bot-bubble"]')?.textContent).toBe("Deploy fixed.");
 });

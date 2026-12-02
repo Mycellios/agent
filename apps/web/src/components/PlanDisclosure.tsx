@@ -36,24 +36,32 @@ export function PlanDisclosure({ block, live }: { block: PlanBlock; live: boolea
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent hiddenUntilFound>
-        <ol className="ms-[7px] mt-0.5 space-y-0.5 border-s border-border ps-3 text-xs text-muted-foreground">
-          {block.steps.map((step, index) => {
-            const status = !live && step.status === "running" ? "pending" : step.status;
-            return (
-              <li key={index} className="flex items-start gap-1.5" data-status={status} dir="auto">
-                {status === "done" ? (
-                  <Check aria-hidden size={12} className="mt-0.5 shrink-0" />
-                ) : status === "running" ? (
-                  <LoaderCircle aria-hidden size={12} className="mt-0.5 shrink-0 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <Circle aria-hidden size={12} className="mt-0.5 shrink-0" />
-                )}
-                <span className={status === "done" ? "line-through" : undefined}>{step.title}</span>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="ms-[7px] mt-0.5 border-s border-border ps-3">
+          <PlanSteps block={block} live={live} />
+        </div>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+export function PlanSteps({ block, live }: { block: PlanBlock; live: boolean }) {
+  return (
+    <ol aria-label={block.explanation || undefined} className="space-y-0.5 text-xs text-muted-foreground">
+      {block.steps.map((step, index) => {
+        const status = !live && step.status === "running" ? "pending" : step.status;
+        return (
+          <li key={index} className="flex items-start gap-1.5" data-status={status} dir="auto">
+            {status === "done" ? (
+              <Check aria-hidden size={12} className="mt-0.5 shrink-0" />
+            ) : status === "running" ? (
+              <LoaderCircle aria-hidden size={12} className="mt-0.5 shrink-0 animate-spin motion-reduce:animate-none" />
+            ) : (
+              <Circle aria-hidden size={12} className="mt-0.5 shrink-0" />
+            )}
+            <span className={status === "done" ? "wrap-anywhere line-through" : "wrap-anywhere"}>{step.title}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

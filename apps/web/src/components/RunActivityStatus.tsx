@@ -6,7 +6,7 @@ import { Button } from "@mycellios/ui-web";
 import type { GroupAvatarMember } from "@mycellios/ui-web";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
 import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getToolActivityExpanded, subscribeToolActivity } from "../lib/tool-activity-preference";
 import { liveThreadDisconnected, subscribeLiveThreadConnection } from "../lib/live-thread-connection";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
@@ -81,8 +81,8 @@ function TechnicalActivity({ run, cost, tools, legacyCommand }: {
 }
 
 /** The event stream can precede run metadata. Keep activity folded and request that metadata. */
-export function PendingRunActivity({ messages, bots, onRefresh }: {
-  messages: ThreadMessage[]; bots: GroupAvatarMember[]; onRefresh: () => Promise<void>;
+export function PendingRunActivity({ messages, bots, onRefresh, turnActivity }: {
+  messages: ThreadMessage[]; bots: GroupAvatarMember[]; onRefresh: () => Promise<void>; turnActivity?: ReactNode;
 }) {
   const { t } = useLingui();
   const refresh = useRef(onRefresh); refresh.current = onRefresh;
@@ -104,11 +104,12 @@ export function PendingRunActivity({ messages, bots, onRefresh }: {
   return <div className="flex min-w-0 items-start gap-2.5 px-1 py-2">
     <ThinkingAvatar members={bots} size={24} />
     <div className="min-w-0 max-w-prose text-xs text-muted-foreground">
-      {steps.length ? <details>
+      {steps.length || turnActivity ? <details>
         <summary className="w-fit cursor-pointer rounded-sm py-1"><ActivityShine text={thinking.text} spoken={thinking.spoken} /></summary>
-        <ol aria-label={t`Task activity`} className="space-y-1 py-1 text-xs">
+        {turnActivity}
+        {steps.length ? <ol aria-label={t`Task activity`} className="space-y-1 py-1 text-xs">
           {steps.map((step, index) => <li key={index}>{step.label}{step.count > 1 ? ` ×${step.count}` : ""}</li>)}
-        </ol>
+        </ol> : null}
       </details> : <span role="status" className="inline-block py-1"><ActivityShine text={thinking.text} spoken={thinking.spoken} /></span>}
     </div>
   </div>;
@@ -123,6 +124,7 @@ export function RunActivityStatus({
   messages,
   bots,
   activity,
+  turnActivity,
   cost,
   missingComputer,
   queuedBehind,
@@ -133,6 +135,7 @@ export function RunActivityStatus({
   messages: ThreadMessage[];
   bots: GroupAvatarMember[];
   activity?: string;
+  turnActivity?: ReactNode;
   cost?: TaskCost;
   missingComputer?: boolean;
   /** The owner's other conversation whose turn this queued turn waits for. */
@@ -289,7 +292,7 @@ export function RunActivityStatus({
   const elapsed = backgroundElapsed !== null
     ? <span aria-live="off" className="shrink-0 text-xs tabular-nums" data-testid="background-wait-elapsed">{duration(backgroundElapsed)}</span>
     : health.elapsedMs >= 5000 && !startingGrace ? <span aria-live="off" aria-label={run.startedAt ? t`Elapsed` : t`Waiting`} className="shrink-0 text-xs tabular-nums">{duration(health.elapsedMs)}</span> : null;
-  const hasDetails = Boolean(visibleSteps.length || showActivity);
+  const hasDetails = Boolean(visibleSteps.length || showActivity || turnActivity);
   const hasExecutionDetails = Boolean(run.modelId || run.modelProvider || (cost?.runId === run.id));
   const legacyCommand = showActivity && !toolEvents.length && /^running:/i.test(latestActivity)
     ? latestActivity : null;
@@ -297,7 +300,9 @@ export function RunActivityStatus({
     toolEvents.some(tool => tool.command || tool.detail || tool.output || tool.error || tool.cwd || tool.name === "shell");
   const details = (
     <div className="mt-1 min-w-0 max-w-prose space-y-2 text-xs">
-      {elapsed && backgroundElapsed === null ? <div className="text-muted-foreground">{elapsed}</div> : null}
+      {elapsed && backgroundElapsed === null && (!isMobile || expanded)
+        ? <div className="text-muted-foreground">{elapsed}</div> : null}
+      {turnActivity}
       {visibleSteps.length ? <ol aria-label={t`Task activity`} className="space-y-1.5 border-s border-border py-1 ps-3">
         {visibleSteps.map((step, index) => <li key={`${index}:${step.label}`} className="min-w-0" aria-current={index === visibleSteps.length - 1 ? "step" : undefined}>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">

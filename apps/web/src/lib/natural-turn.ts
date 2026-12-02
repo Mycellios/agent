@@ -1,4 +1,4 @@
-import type { MessageBlock } from "@mycellios/contracts";
+import type { MessageBlock, ThreadMessage } from "@mycellios/contracts";
 
 type TextBlock = Extract<MessageBlock, { kind: "text" | "progress" }>;
 type StepsBlock = Extract<MessageBlock, { kind: "steps" }>;
@@ -109,4 +109,74 @@ export function earlierProgressNotes(
     if (texts.length) byRun.set(message.runId, [...(seen ?? []), ...texts]);
   }
   return result;
+}
+
+type MicoUpdate = Extract<MessageBlock, { kind: "bot_message_received" }>;
+
+export interface TurnActivityHistory {
+  messages: ThreadMessage[];
+  updates: MicoUpdate[];
+}
+
+export function isTurnNarration(block: MessageBlock): boolean {
+  return block.kind === "text" || block.kind === "progress" || block.kind === "steps" || block.kind === "plan";
+}
+
+function isMicoUpdate(block: MessageBlock): block is MicoUpdate {
+  return block.kind === "bot_message_received" &&
+    (block.intent === "result" || block.intent === "status" || block.intent === "fyi");
+}
+
+/** Fold activity only when its own run has somewhere to show it in the loaded transcript. */
+export function projectTurnActivity(
+  messages: readonly ThreadMessage[],
+  liveRun?: { id: string; threadId: string },
+  revealedMessageId?: string,
+) {
+  const replies = new Map<string, string>();
+  const sent = new Map<string, string>();
+  const folded = new Set<string>();
+  const history = new Map<string, TurnActivityHistory>();
+  const key = (message: ThreadMessage) => `${message.threadId}:${message.runId}`;
+  for (const message of messages) {
+    if (message.role === "bot" && message.runId &&
+      message.blocks.some((block) => block.kind === "bot_message_sent")) {
+      sent.set(message.id, key(message));
+    }
+  }
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (message.role !== "bot" || !message.blocks.length || message.callId) continue;
+    const live = message.id.startsWith("progress:");
+    const progress = !live && (message.progress
+      ? message.blocks.every(isTurnNarration)
+      : message.blocks.every((block) => block.kind === "steps" || block.kind === "plan"));
+    const firstBlock = message.blocks[0];
+    const update = message.blocks.length === 1 && firstBlock && isMicoUpdate(firstBlock) ? firstBlock : undefined;
+    const returnTo = update?.returnToMessageId;
+    const run = (returnTo ? sent.get(returnTo) : undefined) ?? (message.runId ? key(message) : undefined);
+    if (!run) continue;
+    const liveKey = liveRun && run === `${liveRun.threadId}:${liveRun.id}` ? `progress:${liveRun.id}` : undefined;
+    if (progress || update) {
+      if (message.id === revealedMessageId) continue;
+      const anchor = liveKey ?? replies.get(run);
+      if (!anchor) continue;
+      const details = history.get(anchor) ?? { messages: [], updates: [] };
+      if (update) details.updates.push(update);
+      else details.messages.push(message);
+      history.set(anchor, details);
+      folded.add(message.id);
+    } else if (!live && !replies.has(run) && message.blocks.some((block) =>
+      (block.kind === "text" && block.text.trim() && block.text.trim() !== "∅") ||
+      block.kind === "file" || block.kind === "image" || block.kind === "image_generation" ||
+      block.kind === "chart",
+    )) {
+      replies.set(run, message.id);
+    }
+  }
+  for (const details of history.values()) {
+    details.messages.reverse();
+    details.updates.reverse();
+  }
+  return { folded, history };
 }
