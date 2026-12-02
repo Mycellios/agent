@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {act} from "react";
+import {act,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
@@ -50,5 +50,34 @@ it("does not search before something is typed",async()=>{
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,300));});
   expect(searchMessages).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("Type to search this conversation.");
+  client.clear();
+});
+
+it("opens from mobile tools and returns focus to their button on Escape", async () => {
+  const client = new QueryClient();
+  const rpc = { threads: { searchMessages: vi.fn() } } as unknown as RpcClient;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  roots.push(root);
+
+  function App() {
+    const anchor = useRef<HTMLButtonElement>(null);
+    const [open, setOpen] = useState(false);
+    return <>
+      <button ref={anchor} onClick={() => setOpen(true)}>Chat tools</button>
+      <ChatSearchButton rpc={rpc} scope="owner" target={{ botId: "mico" }} threadId="thread"
+        onJump={vi.fn()} mobile={{ anchor, open, onClose: () => setOpen(false) }} />
+    </>;
+  }
+
+  await act(() => root.render(<QueryClientProvider client={client}><App /></QueryClientProvider>));
+  const button = host.querySelector("button")!;
+  await act(() => button.click());
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Search messages"]')!;
+  expect(input).not.toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(input));
+  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await vi.waitFor(() => expect(document.activeElement).toBe(button));
   client.clear();
 });

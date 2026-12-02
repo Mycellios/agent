@@ -3,7 +3,7 @@ import type { ThreadSearchOutput } from "@mycellios/contracts";
 import { Button, Input, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import type { RpcClient } from "../lib/rpc";
 
 type SearchTarget = { botId: string; taskThreadId?: string } | { groupId: string };
@@ -19,6 +19,7 @@ export function ChatSearchButton({
   threadId,
   onJump,
   keyboardOnly = false,
+  mobile,
 }: {
   rpc: RpcClient;
   scope: string;
@@ -27,9 +28,11 @@ export function ChatSearchButton({
   onJump: (messageId: string) => void;
   /** No visible button: Ctrl/Cmd+F opens the search, anchored at the end of the header. */
   keyboardOnly?: boolean;
+  mobile?: { anchor: RefObject<HTMLButtonElement | null>; open: boolean; onClose: () => void };
 }) {
   const { t } = useLingui();
-  const [open, setOpen] = useState(false);
+  const [localOpen, setOpen] = useState(false);
+  const open = mobile?.open ?? localOpen;
   useEffect(() => {
     if (!keyboardOnly) return;
     const onKey = (event: KeyboardEvent) => {
@@ -76,12 +79,13 @@ export function ChatSearchButton({
       onOpenChange={(next) => {
         setOpen(next);
         if (!next) {
+          mobile?.onClose();
           setText("");
           setQuery("");
         }
       }}
     >
-      <PopoverTrigger
+      {!mobile && <PopoverTrigger
         render={
           <Button
             variant="ghost"
@@ -96,8 +100,8 @@ export function ChatSearchButton({
         }
       >
         <Search size={16} aria-hidden="true" />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-2">
+      </PopoverTrigger>}
+      <PopoverContent anchor={mobile?.anchor} finalFocus={mobile?.anchor} align="end" className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-2">
         <div className="flex items-center gap-1">
           <Input
             autoFocus

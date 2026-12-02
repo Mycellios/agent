@@ -22,7 +22,7 @@ import { ShareToMicoDialog } from "./shell/share-to-mico";
 import { useSharedContent } from "./shell/use-shared-content";
 import { sharedDraftText } from "../lib/shared-content";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Archive, LayoutGrid } from "lucide-react";
+import { Archive, LayoutGrid, Pin } from "lucide-react";
 import { ArtifactsPage } from "./Artifacts";
 import { MemoryWorkspace } from "./MemoryWorkspace";
 import { MemoryRecallGate } from "../components/memory/MemoryRecall";
@@ -803,6 +803,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const focusPromptBotIdRef = useRef<string | null>(null);
   const isMobileSidebar = useIsMobile();
   const mobileBrowserTrigger = useRef<HTMLButtonElement>(null);
+  const [mobileMessageTool, setMobileMessageTool] = useState<"search" | "pins" | null>(null);
   const { collapsedSidebarSections, toggleSidebarSection } = useSidebarExpansion(userId, isMobileSidebar);
   const miniSidebar = botsSidebarCollapsed && !isMobileSidebar;
   const [newSpaceOpen, setNewSpaceOpen] = useState(false);
@@ -2791,6 +2792,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     setReplyTarget(null);
     setReplyQuote(null);
   }, []);
+  const messageToolThreadId = activeSnapshot?.threadId;
+  useEffect(() => setMobileMessageTool(null), [messageToolThreadId, isMobileSidebar]);
   const pinTarget = useMemo(() => inGroup && groupId ? {groupId}
     : active ? {botId:active.id,...(taskScope?.taskThreadId?{taskThreadId:taskScope.taskThreadId}:{})} : null,
     [inGroup,groupId,active?.id,taskScope?.taskThreadId]);
@@ -4763,6 +4766,14 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             {active && !inGroup && !desktopBridge()?.chatWindow ? <FloatingChatButton userId={userId} spaceId={currentSpaceId} botId={active.id} inMenu onOpened={closeTools} /> : null}
             {active && !inGroup && !taskScope && !activeProject ? <OpenMycelliosDev key={`dev:${userId}:${shellSpaceId}:${active.id}`} botId={active.id} /> : null}
             {isMobileSidebar ? renderTaskTabs(closeTools) : null}
+            {isMobileSidebar && activeSnapshot && !newConversation ? <>
+              {pinTarget ? <Button variant="ghost" data-mobile-chat-action onClick={() => { closeTools(); setMobileMessageTool("search"); }}>
+                <Search size={16} aria-hidden />{t`Search messages`}
+              </Button> : null}
+              {active || activeGroup ? <Button variant="ghost" data-mobile-chat-action onClick={() => { closeTools(); setMobileMessageTool("pins"); }}>
+                <Pin size={16} aria-hidden />{t`Pinned messages`}
+              </Button> : null}
+            </> : null}
             {active && !inGroup && !activeProject ? <LocalProject key={JSON.stringify([userId, shellSpaceId, active.id])} botId={active.id} rpc={rpc} inMenu
               onTask={threadId => { closeTools(); projectCollection.refresh(); navigate({ pathname: `/app/${encodeURIComponent(active.id)}`, search: `task=${encodeURIComponent(threadId)}` }); }} /> : null}
             {!inGroup && active && !taskScope && (bootstrapMe?.phoneCallsEnabled || call?.botId === active.id) ? <Button variant="ghost" data-mobile-chat-action
@@ -4775,18 +4786,17 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         };
   const renderHeaderActions = (close?: () => void) => (
     <>
-    {/* As in the reference app the header keeps the model and pins (Tasks lives in the rail and
-        search opens with Ctrl/Cmd+F). A narrow header drops the pins before they overlap the tabs;
-        the model and Chat tools always stay. Inside the floating window the header keeps its way
-        back to the main window. */}
+    {/* Mobile opens search and pins from Chat tools. Desktop keeps its header and shortcut. */}
     {!inGroup && active && desktopBridge()?.chatWindow ? <FloatingChatButton userId={userId} spaceId={currentSpaceId} botId={active.id} /> : null}
       {!inGroup && active ? <ChatHeaderModel key={`model:${active.id}`} bot={active} me={bootstrapMe} onConnections={() => openSettings("models")} onSave={patch => saveChatModel(active.id, patch)} /> : null}
       {!inGroup && active && activeSnapshot && !newConversation ? <span className="contents @max-[28rem]:hidden"><ConversationContextMeter key={`context:${activeSnapshot.threadId}`} rpc={rpc}
         scope={JSON.stringify([userId, shellSpaceId])} botId={active.id} taskThreadId={taskScope?.taskThreadId}
         refreshKey={contextRefreshKey(activeSnapshot.run)} /></span> : null}
-      {pinTarget && activeSnapshot && !newConversation ? <span className="contents @max-[28rem]:hidden"><ChatSearchButton keyboardOnly key={`search:${activeSnapshot.threadId}`} rpc={rpc}
+      {pinTarget && activeSnapshot && !newConversation ? <span className={isMobileSidebar ? "contents" : "contents @max-[28rem]:hidden"}><ChatSearchButton keyboardOnly={!isMobileSidebar}
+        mobile={isMobileSidebar ? { anchor: mobileBrowserTrigger, open: mobileMessageTool === "search", onClose: () => setMobileMessageTool(null) } : undefined} key={`search:${activeSnapshot.threadId}`} rpc={rpc}
         scope={JSON.stringify([userId, shellSpaceId, pinTarget])} target={pinTarget} threadId={activeSnapshot.threadId} onJump={jumpToReplyMessage} /></span> : null}
-      {(active || activeGroup) && activeSnapshot && !newConversation ? <span className="contents @max-[28rem]:hidden"><PinnedMessagesButton key={`pins:${activeSnapshot.threadId}`} state={messagePins} onJump={jumpToReplyMessage}
+      {(active || activeGroup) && activeSnapshot && !newConversation ? <span className={isMobileSidebar ? "contents" : "contents @max-[28rem]:hidden"}><PinnedMessagesButton
+        mobile={isMobileSidebar ? { anchor: mobileBrowserTrigger, open: mobileMessageTool === "pins", onClose: () => setMobileMessageTool(null) } : undefined} key={`pins:${activeSnapshot.threadId}`} state={messagePins} onJump={jumpToReplyMessage}
         mico={!inGroup && active ? { rpc, scope: JSON.stringify([userId, shellSpaceId]), botId: active.id, name: active.name,
           threadId: activeSnapshot.threadId, onOpen: pin => void openPinnedConversation(pin) } : undefined} /></span> : null}
       {(active || activeGroup) ? <ChatHeaderTools triggerRef={mobileBrowserTrigger}

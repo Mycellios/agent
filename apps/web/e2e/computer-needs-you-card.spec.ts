@@ -1,9 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import {
-  activeBotId,
   captureScreenshot,
-  completeOnboarding,
   createNamedBot,
   rpc,
   signup,
@@ -19,8 +17,7 @@ test.beforeEach(async ({ page }) => {
 test("needs-you computer card opens a group member bot computer", async ({ page }, testInfo) => {
   const stamp = Date.now();
   await signup(page, `needs-you-group-${stamp}@mycellios.test`, "password12", "Needs You Group");
-  await completeOnboarding(page);
-  const chiefId = activeBotId(page);
+  const chiefId = await createNamedBot(page, "Mico");
   const writerId = await createNamedBot(page, "Writer");
   const group = await rpc<{ id: string }>(page, "groups/create", {
     name: "Needs you team",
@@ -52,8 +49,7 @@ test("needs-you computer card opens a group member bot computer", async ({ page 
 
 test("Open focuses the waiting Mico’s browser tab and takes control in one click", async ({ page }, testInfo) => {
   await signup(page, `tab-handoff-${Date.now()}@mycellios.test`, "password12", "Browser handoff");
-  await completeOnboarding(page);
-  const chiefId = activeBotId(page);
+  const chiefId = await createNamedBot(page, "Mico");
   const botId = await createNamedBot(page, "Writer");
   const group = await rpc<{ id: string }>(page, "groups/create", {
     name: "Browser handoff team",
@@ -73,7 +69,7 @@ test("Open focuses the waiting Mico’s browser tab and takes control in one cli
   });
 
   await page.goto(`/app/g/${group.id}`);
-  await page.getByTestId("computer-card-open").click();
+  await page.getByTestId("computer-card").getByRole("button", { name: "Take control", exact: true }).click();
   await expect(page.getByRole("button", { name: "Close computer" })).toBeVisible();
   await expect(page.getByRole("button", { name: "I’m done" })).toBeVisible();
   const frame = page.frameLocator("[data-testid=computer-viewport] iframe");

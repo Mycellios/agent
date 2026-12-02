@@ -55,14 +55,14 @@ export function MobileChatActions({ children, label, onDismiss }: {
   return (
     <Popover open={open} onOpenChange={next => { setOpen(next); if (!next) onDismiss?.(); }}>
       <PopoverTrigger
-        render={<Button variant="floating" size="icon-lg" className="size-12 shrink-0 rounded-full" />}
+        render={<Button variant="floating" size="icon-lg" className="size-11 shrink-0 rounded-full" />}
         aria-label={label ?? t`Chat tools`}
       >
         <Ellipsis className="size-6" aria-hidden />
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="max-h-[min(70dvh,var(--available-height))] w-72 max-w-[calc(100vw-24px)] gap-0.5 overflow-y-auto p-1.5 [&_[data-mobile-chat-action]]:h-12 [&_[data-mobile-chat-action]]:w-full [&_[data-mobile-chat-action]]:max-w-none [&_[data-mobile-chat-action]]:justify-start [&_[data-mobile-chat-action]]:gap-3 [&_[data-mobile-chat-action]]:rounded-md [&_[data-mobile-chat-action]]:px-3 [&_[data-mobile-chat-action]]:text-sm [&_[data-mobile-chat-action]>svg]:size-5"
+        className="max-h-[min(70dvh,var(--available-height))] w-72 max-w-[calc(100vw-24px)] gap-0.5 overflow-y-auto p-1.5 [&_[data-mobile-chat-action]]:min-h-11 [&_[data-mobile-chat-action]]:w-full [&_[data-mobile-chat-action]]:max-w-none [&_[data-mobile-chat-action]]:justify-start [&_[data-mobile-chat-action]]:gap-3 [&_[data-mobile-chat-action]]:rounded-md [&_[data-mobile-chat-action]]:px-3 [&_[data-mobile-chat-action]]:text-sm [&_[data-mobile-chat-action]>svg]:size-5"
       >
         {children(() => { setOpen(false); onDismiss?.(); })}
       </PopoverContent>

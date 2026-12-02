@@ -3,7 +3,7 @@ import type { MessagePin, MicoMessagePin } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pin, PinOff } from "lucide-react";
-import { createContext, useCallback, useMemo, useState } from "react";
+import { type RefObject, createContext, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { RpcClient } from "../lib/rpc";
 import { errorText } from "../lib/user-error";
@@ -71,9 +71,22 @@ function PinRow({pin,label,onOpen,onUnpin,unpinDisabled}:{pin:MessagePin;label?:
   </div>;
 }
 
-export function PinnedMessagesButton({state,onJump,mico}:{state:ReturnType<typeof useMessagePins>;onJump:(messageId:string)=>void;mico?:MicoPinsScope}) {
+export function PinnedMessagesButton({ state, onJump, mico, mobile }: {
+  state: ReturnType<typeof useMessagePins>;
+  onJump: (messageId: string) => void;
+  mico?: MicoPinsScope;
+  mobile?: { anchor: RefObject<HTMLButtonElement | null>; open: boolean; onClose: () => void };
+}) {
   const {t}=useLingui();
-  const [open,setOpen]=useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = mobile?.open ?? localOpen;
+  const setOpen = (next: boolean) => {
+    if (mobile) {
+      if (!next) mobile.onClose();
+    } else {
+      setLocalOpen(next);
+    }
+  };
   const [view,setView]=useState<"here"|"all">("here");
   const all=Boolean(mico)&&view==="all";
   const micoPins=useMicoPins(mico,open&&all);
@@ -83,11 +96,11 @@ export function PinnedMessagesButton({state,onJump,mico}:{state:ReturnType<typeo
     return pin.archived?t`${title} (archived)`:title;
   };
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button variant="ghost" size="icon-sm" className="relative shrink-0 text-muted-foreground" aria-label={t`Pinned messages`} title={t`Pinned messages`} />}>
+    {!mobile && <PopoverTrigger render={<Button variant="ghost" size="icon-sm" className="relative shrink-0 text-muted-foreground" aria-label={t`Pinned messages`} title={t`Pinned messages`} />}>
       <Pin size={16} aria-hidden="true" />
       {state.pins.length>0?<span className="absolute end-1 bottom-1 size-1.5 rounded-full bg-foreground" aria-hidden="true" />:null}
-    </PopoverTrigger>
-    <PopoverContent align="end" className="max-h-[65dvh] w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto p-1">
+    </PopoverTrigger>}
+    <PopoverContent anchor={mobile?.anchor} finalFocus={mobile?.anchor} align="end" className="max-h-[65dvh] w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto p-1">
       <h3 className="px-3 py-2 text-sm font-medium"><Trans>Pinned messages</Trans></h3>
       {mico?<fieldset aria-label={t`Show pins from`} className="mx-2 mb-1 flex min-w-0 gap-1 rounded-md border-0 bg-muted/60 p-0.5 text-xs">
         <Button size="sm" variant={view==="here"?"secondary":"ghost"} aria-pressed={view==="here"} className="h-7 flex-1 px-2 text-xs" onClick={()=>setView("here")}><Trans>This conversation</Trans></Button>

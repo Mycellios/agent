@@ -773,7 +773,7 @@ export const MessageView = memo(function MessageView({
                   data-testid="computer-card-open"
                   onClick={() => onOpenComputer(message.botId, block.state === "Needs you" ? message.runId : undefined)}
                 >
-                  <Trans>Open</Trans>
+                  {block.state === "Needs you" && message.runId ? <Trans>Take control</Trans> : <Trans>Open</Trans>}
                 </Button>
               </div>
             );
