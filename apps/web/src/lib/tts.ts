@@ -28,6 +28,10 @@ interface SpeakOptions {
   botId?: string;
   messageId?: string;
   networkLanguage?: "en" | "es";
+  networkProvider?: "antseed";
+  /** A prefetched sentence can be played only after the chat confirms it. */
+  playWhen?: Promise<boolean>;
+  afterOpening?: boolean;
 }
 
 type TtsErrorBody = { error?: string; code?: string };
@@ -36,6 +40,21 @@ const IDLE: SpeechSnapshot = { status: "idle" };
 export const VOICE_RESPONSE_TIMEOUT_MS = 70_000;
 export const MAX_VOICE_AUDIO_BYTES = 16 * 1024 * 1024;
 const MAX_VOICE_ERROR_BYTES = 64 * 1024;
+const ANTSEED_FOLLOWUP_CHARS = 160;
+
+function groupAntseedFollowups(utterances: string[], afterOpening: boolean): string[] {
+  const reservedClips = afterOpening ? 0 : 1;
+  const clips = utterances.slice(0, reservedClips);
+  for (const sentence of utterances.slice(reservedClips)) {
+    const previous = clips.at(-1);
+    if (previous && clips.length > reservedClips && previous.length + 1 + sentence.length <= ANTSEED_FOLLOWUP_CHARS) {
+      clips[clips.length - 1] = previous + " " + sentence;
+    } else {
+      clips.push(sentence);
+    }
+  }
+  return clips;
+}
 
 export function browserSpeechAvailable(): boolean {
   return (
@@ -137,6 +156,7 @@ export class Speaker {
       if (this.request === controller) this.request = null;
       return failure;
     }
+    if (opts.networkProvider === "antseed") utterances = groupAntseedFollowups(utterances, opts.afterOpening === true);
     if (!live()) return;
     if (!utterances.length) {
       this.set(IDLE);
@@ -162,7 +182,14 @@ export class Speaker {
         if (this.request === controller) this.request = null;
         return failure;
       }
+      const approved = i !== 0 || !opts.playWhen ||
+        await withAbort(controller.signal, () => opts.playWhen!).catch(() => false);
       if (!live()) return;
+      if (!approved) {
+        this.set(IDLE);
+        if (this.request === controller) this.request = null;
+        return;
+      }
       this.set({
         status: "speaking",
         botId: opts.botId,
@@ -281,6 +308,7 @@ export class Speaker {
             botId: opts.botId,
             scope: opts.scope,
             networkLanguage: opts.networkLanguage,
+            networkProvider: opts.networkProvider,
           }),
           signal: deadline.signal,
         }),

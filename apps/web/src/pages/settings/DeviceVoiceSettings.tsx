@@ -55,6 +55,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
       const failure = await speaker.speak(language === "es" ? "Hola, esta es la voz de Mycellios." : "Hello, this is Mycellios voice.", {
         browser: !network && value.speechEngine === "device",
         networkLanguage: network ? language as "es" | "en" : undefined, botId: previewBotId, spaceId, messageId: id, speed: value.speechSpeed,
+        networkProvider: network && value.networkAntseedSpeechAccount === accountId ? "antseed" : undefined,
       });
       if (failure && generation === previewGeneration.current) setError(failure);
     } catch (failure) {
@@ -83,7 +84,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   function save(patch: Partial<GeneralPreferences>) {
     try {
       setGeneralPreferences(patch);
-      if (Object.keys(patch).some(key => ["speechEngine", "networkSpeechAccount", "dictationLanguage", "deviceVoice", "speechSpeed"].includes(key))) stopPreview();
+      if (Object.keys(patch).some(key => ["speechEngine", "networkSpeechAccount", "networkAntseedSpeechAccount", "dictationLanguage", "deviceVoice", "speechSpeed"].includes(key))) stopPreview();
       setError("");
     } catch { setError(t`Could not save this preference.`); }
   }
@@ -119,7 +120,8 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   }
   const separateModels = Boolean(native?.prepareModel && status?.models);
   const networkSelected = Boolean(accountId && value.networkSpeechAccount === accountId);
-  const conversationOutput = networkSelected ? "network" : value.speechEngine === "device" ? "device" : native ? value.speechEngine : "provider";
+  const antseedSelected = networkSelected && value.networkAntseedSpeechAccount === accountId;
+  const conversationOutput = networkSelected ? (antseedSelected ? "antseed" : "network") : value.speechEngine === "device" ? "device" : native ? value.speechEngine : "provider";
   const localDictation = value.networkTranscriptionAccount !== accountId && Boolean(native && (value.dictationEngine === "local" || value.dictationEngine === "auto" && (status?.models?.asr.ready ?? status?.ready)));
   const canPreview = !operation && (networkSelected ? Boolean(previewBotId) : conversationOutput === "device" ? browserSpeechAvailable() && voices.length > 0 : conversationOutput === "local" ? Boolean(status?.models?.tts.ready ?? status?.ready) : Boolean(previewBotId));
   return <div className="mb-6 space-y-6">
@@ -148,7 +150,9 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
     <SettingsGroup title={t`Spoken replies`}>
     {(native || accountId) && <>
       <SettingsRow label={t`Voice conversation output`}
-        description={networkSelected
+        description={antseedSelected
+          ? t`Reply text is sent to Kokoro through AntSeed in Spanish or English and uses your Mycellios credits.`
+          : networkSelected
           ? t`Mycellios reads replies in Spanish and English using your connected account and credits. Dictation uses your existing settings.`
           : conversationOutput === "local" ? t`Local voice stays on this computer and uses no credits.` : conversationOutput === "device" ? t`Uses installed device voices without uploading text.` : t`Reply text is sent to your connected voice provider, which may charge your account.`}
         control={<OptionSelect
@@ -158,12 +162,17 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
             ...(native ? [{ value: "local", label: t`Local · Supertonic 3` }] : []),
             { value: "provider", label: t`Connected provider` },
             ...(browserSpeechAvailable() ? [{ value: "device", label: t`Device voices · no credits` }] : []),
-            ...(accountId ? [{ value: "network", label: t`Mycellios network · uses credits` }] : []),
+            ...(accountId ? [
+              { value: "network", label: t`Mycellios network · uses credits` },
+              { value: "antseed", label: t`Kokoro via AntSeed · uses credits` },
+            ] : []),
           ]}
           onValueChange={choice => {
-            if (choice === "network" && accountId) save({ networkSpeechAccount: accountId });
+            if ((choice === "network" || choice === "antseed") && accountId) {
+              save({ networkSpeechAccount: accountId, networkAntseedSpeechAccount: choice === "antseed" ? accountId : "" });
+            }
             if (choice === "local" || choice === "provider" || choice === "device") {
-              save({ speechEngine: choice, ...(networkSelected ? { networkSpeechAccount: "" } : {}) });
+              save({ speechEngine: choice, ...(networkSelected ? { networkSpeechAccount: "", networkAntseedSpeechAccount: "" } : {}) });
             }
           }}
         />} />

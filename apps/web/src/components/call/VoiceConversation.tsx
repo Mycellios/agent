@@ -15,6 +15,7 @@ import { isAndroidHost } from "../../lib/android-host";
 import { translateRunError } from "../../lib/run-error";
 import { errorText } from "../../lib/user-error";
 import { finishedGroupReplies, groupRepliesBySpeaker, groupVoiceMember, workingRunIds } from "../../lib/group-voice";
+import { followVoiceOpening, firstVoiceSentence, VOICE_REPLY_INSTRUCTIONS } from "../../lib/voice-opening";
 
 type VoiceMico = { id: string; name: string; color: string; busyMessageMode?: "queue" | "steer" | null };
 export type VoiceGroup = { id: string; name: string; members: GroupMember[]; leadBotId?: string | null };
@@ -44,6 +45,7 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
   const alive = useRef(true), generation = useRef(0), enabled = useRef(false), mute = useRef(false), rate = useRef(getGeneralPreferences().speechSpeed);
   const output = useRef<AudioContext | null>(null);
   const abort = useRef(new AbortController());
+  const openingFeed = useRef<AbortController | null>(null);
   const spoken = useRef("");
   const preparing = useRef(false);
   const preparationTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
@@ -53,6 +55,7 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
   const networkDictation = Boolean(accountId && preferences.networkTranscriptionAccount === accountId);
   const canCapture = Boolean(networkDictation || transcribe || isAndroidHost() || webSpeechAvailable());
   const networkReplies = Boolean(accountId && preferences.networkSpeechAccount === accountId);
+  const antseedReplies = networkReplies && preferences.networkAntseedSpeechAccount === accountId;
   const localReplies = !networkReplies && preferences.speechEngine === "local";
   const modelsReady = (status: LocalVoiceStatus | null) => localReplies
     ? (networkDictation ? Boolean(status?.models?.tts.ready ?? status?.ready) : status?.ready === true)
@@ -78,14 +81,14 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     const release = () => {
       if (!alive.current) return;
       clearInterval(preparationTimer.current);
-      alive.current = false; enabled.current = false; generation.current++; abort.current.abort();
+      alive.current = false; enabled.current = false; generation.current++; abort.current.abort(); openingFeed.current?.abort();
       dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); void native?.stop().catch(() => {});
     };
     const unregister = registerContinuousVoiceCloser(() => { release(); onClose(); });
     return () => { mounted = false; unregister(); release(); stop(); stopSpeaker(); };
   }, []);
   function silence() {
-    generation.current++; dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setLevel(0);
+    generation.current++; openingFeed.current?.abort(); dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setLevel(0);
   }
   function stopWithError(message: string) {
     enabled.current = false;
@@ -97,13 +100,19 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     if (!alive.current || !enabled.current || mute.current) return;
     if (!background) setPhase("listening"); setError(null);
     try { await dictation.listen({ spaceId, botId: bot.id, mode: "endpoint", transcribe, preferServer: transcribe,
-      onSpeechStart: () => { if (!background) return; generation.current++; speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setPhase("listening"); },
-      onFinal: text => { if (background) { generation.current++; speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; } void send(text); } }); }
+      onSpeechStart: () => { if (!background) return; generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setPhase("listening"); },
+      onFinal: text => { if (background) { generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; } void send(text); } }); }
     catch { if (alive.current && enabled.current) stopWithError(t`Could not use the microphone. Check its permission and try again.`); }
   }
-  async function speak(text: string, own: number, speakerId = bot.id) {
+  async function speak(text: string, own: number, speakerId = bot.id,
+    { playWhen, afterOpening }: { playWhen?: Promise<boolean>; afterOpening?: boolean } = {},
+  ) {
     if (!alive.current || own !== generation.current) return;
-    spoken.current = speakable(text); setCaption(text); setPhase("thinking");
+    if (!playWhen) {
+      spoken.current = speakable(text);
+      setCaption(text);
+    }
+    setPhase("thinking");
     if (native && localReplies) {
       // Capture and synthesis share one local worker. Stop capture before inference.
       dictation.stop("cancel");
@@ -133,10 +142,14 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
       const failure = await speaker.speak(speakable(text), {
         browser: !networkReplies && (preferences.speechEngine === "device" || !voiceReady) && browserSpeechAvailable(),
         networkLanguage: networkReplies ? language as "en" | "es" : undefined,
+        networkProvider: antseedReplies ? "antseed" : undefined,
+        playWhen, afterOpening,
         botId: speakerId,
         spaceId,
         speed: rate.current,
       });
+      if (playWhen && !(await playWhen)) return;
+      if (!alive.current || own !== generation.current) return;
       if (failure && networkReplies) { stopWithError(failure); return; }
       if (failure) throw new Error(failure);
     }
@@ -147,15 +160,47 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     const own = ++generation.current;
     setCaption(text); setPhase("thinking");
     let failureMessage = t`Could not send your voice message. Check the chat before trying again.`;
+    const feed = new AbortController();
+    let durableReply = false;
+    let wakeSnapshot: (() => void) | undefined;
+    let opening: { text: string; confirm: (value: boolean) => void; playback: Promise<void> } | undefined;
+    const readReply = async (text: string) => {
+      feed.abort();
+      if (!opening) {
+        if (text) await speak(text, own);
+        return;
+      }
+      const prepared = opening;
+      opening = undefined;
+      const approved = firstVoiceSentence(text) === prepared.text;
+      if (!approved) {
+        prepared.confirm(false);
+        speaker.stop();
+        if (text) await speak(text, own);
+        return;
+      }
+      const spokenText = speakable(text);
+      spoken.current = spokenText;
+      prepared.confirm(true);
+      await prepared.playback;
+      const rest = spokenText.slice(prepared.text.length).trim();
+      if (rest) {
+        await speak(rest, own, bot.id, { afterOpening: true });
+        if (own === generation.current) spoken.current = spokenText;
+      }
+    };
     try {
       const before = await rpc.threads.get(target, { signal: abort.current.signal });
       if (!alive.current || own !== generation.current) return;
       before.messages.forEach(m => seen.current.add(m.id));
       const busyMessageMode = bot.busyMessageMode ?? getGeneralPreferences().busyMessageMode;
+      const alreadyWorking = workingRunIds([before.run, ...(before.activeRuns ?? [])]).size > 0;
+      const quickReply = antseedReplies && !group && !alreadyWorking;
       const sent = await rpc.threads.send({
         ...target,
         text,
         clientNonce: crypto.randomUUID(),
+        ...(quickReply && taskThreadId ? { taskInstructions: VOICE_REPLY_INSTRUCTIONS } : {}),
         ...(busyMessageMode === "steer" ? { delivery: "steer" } : {}),
       }, { signal: abort.current.signal });
       if (!alive.current || own !== generation.current) return;
@@ -163,8 +208,28 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
       failureMessage = t`Could not follow the Mico’s response. Check the chat.`;
       const deadline = Date.now() + 5 * 60_000;
       let spoke = false;
+      const newRun = sent.runId !== before.run?.id && !before.activeRuns?.some(run => run.id === sent.runId);
+      if (quickReply && sent.runId && newRun) {
+        openingFeed.current = feed;
+        void followVoiceOpening(
+          () => rpc.threads.subscribe({ ...target, cursor: before.cursor }, { signal: feed.signal }),
+          { runId: sent.runId, botId: bot.id, after: before.cursor, signal: feed.signal },
+          (text) => {
+            if (!alive.current || generation.current !== own || feed.signal.aborted) return;
+            let confirm!: (value: boolean) => void;
+            const playWhen = new Promise<boolean>(resolve => { confirm = resolve; });
+            const playback = speak(text, own, bot.id, { playWhen });
+            opening = { text, confirm, playback };
+          },
+          () => {
+            durableReply = true;
+            wakeSnapshot?.();
+          },
+        );
+      }
       void listen(true);
       while (alive.current && own === generation.current && Date.now() < deadline) {
+        durableReply = false;
         const snapshot = await rpc.threads.get(target, { signal: abort.current.signal });
         if (!alive.current || own !== generation.current) return;
         const matchesRun = (run: { id: string; taskId: string }) =>
@@ -187,6 +252,24 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
         }
         if (messages.some(m => m.blocks.some(b => b.kind === "ask" && b.status !== "answered" && isSecretAskBlock(b)))) {
           silence(); enabled.current = false; setPhase("ready"); setCaption(t`Enter the requested secret on screen, then restart voice.`); return;
+        }
+        if (quickReply && newRun && stillWorking &&
+            !spoke && !waitingForInput && snapshot.cursor >= sent.seq) {
+          // The live projections in this snapshot can be rewritten by model retries.
+          // Only synthesize a short, already committed text reply before the run ends.
+          const first = messages.find(message => !message.id.startsWith("progress:") && !message.id.startsWith("subagent:"));
+          const text = first?.blocks.every(block => block.kind === "text")
+            ? speakable(speechFromBlocks(first.blocks)) : "";
+          const [clip, ...rest] = toUtterances(text, { maxChars: 160 });
+          if (first && clip && !rest.length && clip.length <= 160 && /[.!?…]["')\]]*$/.test(clip)) {
+            seen.current.add(first.id);
+            failureMessage = t`Could not play the reply. You can read it in the chat.`;
+            await readReply(clip);
+            if (!alive.current || own !== generation.current) return;
+            spoke = true;
+            failureMessage = t`Could not follow the Mico’s response. Check the chat.`;
+            continue;
+          }
         }
         if (group) {
           // Read each member's answer as soon as its own turn ends, in that member's voice.
@@ -211,14 +294,26 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
           messages.forEach(m => seen.current.add(m.id));
           const text = group ? "" : messages.map(m => speechFromBlocks(m.blocks)).filter(Boolean).join("\n\n");
           failureMessage = t`Could not play the reply. You can read it in the chat.`;
-          if (text) await speak(text, own);
+          await readReply(text);
           if (own === generation.current) { setCaption(""); setLevel(0); await listen(); }
           return;
         }
-        await new Promise(resolve => setTimeout(resolve, 500));
+        if (!durableReply) await new Promise<void>(resolve => {
+          const timer = setTimeout(() => wakeSnapshot?.(), 500);
+          wakeSnapshot = () => {
+            clearTimeout(timer);
+            wakeSnapshot = undefined;
+            resolve();
+          };
+        });
       }
       if (alive.current && own === generation.current) stopWithError(failureMessage);
     } catch { if (alive.current && own === generation.current) stopWithError(failureMessage); }
+    finally {
+      feed.abort();
+      opening?.confirm(false);
+      if (openingFeed.current === feed) openingFeed.current = null;
+    }
   }
   async function start() {
     if (!alive.current) return;

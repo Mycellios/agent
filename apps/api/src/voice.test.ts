@@ -54,6 +54,50 @@ describe("toVoiceStatus", () => {
 });
 
 describe("voice HTTP routes", () => {
+  it.each([{ networkProvider: "other", networkLanguage: "es" }, { networkProvider: "antseed" }])(
+    "rejects an invalid network voice selection before looking up the account",
+    async selection => {
+      const app = new Hono();
+      mountVoiceHttpRoutes(app, {} as VoiceDeps, async () => actor);
+      const response = await app.request("/api/voice/speak", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Hola", botId: "bot-1", ...selection }),
+      });
+      expect(response.status).toBe(400);
+    },
+  );
+
+  it("uses the capped managed route for a non-pilot account that explicitly requests AntSeed", async () => {
+    const transport = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json({
+      error: { code: "managed_model_unavailable" },
+    }, { status: 400 }));
+    const createTransport = vi.spyOn(adapters, "createOpenAiCompatibleFetch").mockReturnValue(transport as typeof fetch);
+    try {
+      const deps = {
+        prisma: {
+          bot: { findFirst: vi.fn().mockResolvedValue({ id: "bot-1" }) },
+          userModelCredential: { findMany: vi.fn().mockResolvedValue([{ secretId: "secret" }]) },
+          secret: { findFirst: vi.fn().mockResolvedValue({ ciphertext: "stored" }) },
+        },
+        secrets: { load: vi.fn().mockResolvedValue(JSON.stringify({
+          kind: "openai_compatible", baseUrl: "https://www.mycellios.com/v1", apiKey: "account-test-key",
+        })) },
+        env: { mycelliosAntseedSpeechUserId: "another-account", mycelliosNetworkSpeechIdentityIds: ["qualified-device"] },
+      } as unknown as VoiceDeps;
+      await expect(synthesizeVoice(deps, actor, {
+        text: "Hola, ¿cómo estás?", botId: "bot-1", networkLanguage: "es", networkProvider: "antseed",
+      })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      expect(transport).toHaveBeenCalledOnce();
+      const init = transport.mock.calls[0]![1]!;
+      expect(new Headers(init.headers).get("x-mycellios-max-credit-microunits")).toBe("4000");
+      expect(new Headers(init.headers).get("x-mycellios-funding")).toBe("contribution-credits");
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        model: "mycellios/managed/antseed/mycellios-kokoro-es", language: "es", voice: "ef_dora",
+      });
+    } finally { createTransport.mockRestore(); }
+  });
+
   it.each([
     ["FORBIDDEN", 403, "NETWORK_VOICE_KEY_REJECTED"],
     ["PAYMENT_REQUIRED", 402, "NETWORK_VOICE_CREDITS"],

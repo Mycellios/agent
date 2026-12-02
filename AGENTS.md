@@ -3025,6 +3025,10 @@
   Send only reply text to the canonical Mycellios speech model with explicit
   contribution funding. Authorize the Mico and saved account connection and
   verify bounded WAV output. Do not retry or switch providers on a paid failure.
+  The explicit Kokoro via AntSeed option uses the account's bounded managed
+  speech route. For a new direct call turn, prepare at most one complete
+  opening sentence from the public reply stream and play it only after the
+  saved reply confirms the sentence. Scope preparation to that run and Mico.
   Network dictation has a separate account-scoped opt-in. Pin the account, Space
   and Mico before recording and recheck before upload; never inherit audio consent
   across accounts. Existing device/provider dictation remains the default. Convert

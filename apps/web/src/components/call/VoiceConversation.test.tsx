@@ -161,3 +161,110 @@ it("prepares local models once and never starts the microphone after the panel c
   expect(native.stop).toHaveBeenCalled();
  } finally {delete window.mycelliosDesktop;}
 });
+
+
+it("reads a committed short AntSeed reply during the run and only reads new text at completion", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const run = { id: "voice-run", taskId: "voice-turn", status: "running" };
+  const message = (id: string, text: string) => ({
+    id, runId: run.id, role: "bot", blocks: [{ kind: "text", text }],
+  });
+  const early = message("narration", "Voy a comprobar el saldo.");
+  const get = vi.fn().mockResolvedValue({ cursor: 2, messages: [] });
+  const send = vi.fn(async () => {
+    get.mockResolvedValue({
+      cursor: 5, run,
+      messages: [message("progress:voice-run", "Borrador que puede cambiar."), early],
+    });
+    return { taskId: run.taskId, runId: run.id, seq: 3 };
+  });
+  let finishPlayback!: () => void;
+  audio.speak.mockImplementationOnce(() => new Promise<void>(resolve => {
+    finishPlayback = resolve;
+  }));
+  setGeneralPreferences({ networkSpeechAccount: "owner", networkAntseedSpeechAccount: "owner", dictationLanguage: "es" });
+  root = createRoot(document.createElement("div"));
+  try {
+    await act(async () => root!.render(<VoiceConversation
+      rpc={{ threads: { get, send } } as unknown as RpcClient}
+      accountId="owner" bot={{ id: "mico", name: "Mico", color: "#3F9F78", busyMessageMode: "queue" }}
+      onClose={() => {}} onSettings={() => {}} transcribe
+    />));
+    await act(async () => { audio.listen.mock.calls[0]![0].onFinal("Comprueba el saldo."); });
+    expect(audio.speak).toHaveBeenCalledExactlyOnceWith("Voy a comprobar el saldo.", expect.objectContaining({
+      networkProvider: "antseed", networkLanguage: "es",
+    }));
+    await act(async () => {
+      get.mockResolvedValue({
+        cursor: 7, run: null, activeRuns: [],
+        messages: [early, message("result", "Quedan cuarenta euros.")],
+      });
+      finishPlayback();
+      await vi.waitFor(() => expect(audio.speak).toHaveBeenCalledTimes(2));
+    });
+    expect(audio.speak.mock.calls.map(([text]) => text)).toEqual([
+      "Voy a comprobar el saldo.", "Quedan cuarenta euros.",
+    ]);
+  } finally {
+    await act(async () => {
+      setGeneralPreferences({ networkSpeechAccount: "", networkAntseedSpeechAccount: "", dictationLanguage: "auto" });
+    });
+  }
+});
+
+
+it.each([
+  { matches: true, mode: "queue" },
+  { matches: false, mode: "queue" },
+  { matches: true, mode: "steer" },
+] as const)("only plays the confirmed AntSeed opening ($mode, match=$matches)", async ({ matches, mode }) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const first = "Recibí tu solicitud.";
+  const threadRun = { id: "run", taskId: "task", status: "running" };
+  const get = vi.fn().mockResolvedValue({ cursor: 2, messages: [] });
+  const send = vi.fn(async (_input: unknown, _options?: unknown) => {
+    get.mockResolvedValue({ cursor: 4, run: threadRun, messages: [] });
+    return { runId: "run", taskId: "task", seq: 3 };
+  });
+  const subscribe = vi.fn(async function* () {
+    yield { type: "thread.progress", runId: "run", botId: "mico", seq: 4, payload: { streaming: true, text: first } };
+  });
+  const allowed = vi.fn();
+  audio.speak.mockImplementationOnce(async (_text, opts: { playWhen: Promise<boolean> }) => {
+    allowed(await opts.playWhen);
+  });
+  setGeneralPreferences({ networkSpeechAccount: "owner", networkAntseedSpeechAccount: "owner", dictationLanguage: "es" });
+  root = createRoot(document.createElement("div"));
+  try {
+    await act(async () => root!.render(<VoiceConversation
+      rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient}
+      accountId="owner" taskThreadId={matches ? "owned-task" : undefined}
+      bot={{ id: "mico", name: "Mico", color: "#3F9F78", busyMessageMode: mode }}
+      onClose={() => {}} onSettings={() => {}} transcribe
+    />));
+    await act(async () => { audio.listen.mock.calls[0]![0].onFinal("Confirma mi solicitud."); });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ text: "Confirma mi solicitud." }), expect.anything());
+    if (mode === "steer") expect(send.mock.calls[0]?.[0]).toMatchObject({ delivery: "steer" });
+    if (matches) expect(send.mock.calls[0]?.[0]).toMatchObject({ taskInstructions: expect.stringContaining("Give the direct answer first") });
+    else expect(send.mock.calls[0]?.[0]).not.toHaveProperty("taskInstructions");
+    expect(subscribe).toHaveBeenCalledExactlyOnceWith({ botId: "mico", taskThreadId: matches ? "owned-task" : undefined, cursor: 2 },
+      { signal: expect.any(AbortSignal) });
+    expect(audio.speak.mock.calls[0]![0]).toBe(first);
+    expect(allowed).not.toHaveBeenCalled();
+    const rest = "El importe es de 1.240,50 euros.";
+    get.mockResolvedValue({
+      cursor: 6, run: null, messages: [{
+        id: "final", runId: "run", role: "bot", blocks: [
+          { kind: "text", text: matches ? first + " " + rest : rest },
+        ],
+      }],
+    });
+    await act(async () => { await vi.waitFor(() => expect(audio.speak).toHaveBeenCalledTimes(2)); });
+    expect(allowed).toHaveBeenCalledExactlyOnceWith(matches);
+    expect(audio.speak.mock.calls[1]![0]).toBe(rest);
+  } finally {
+    await act(async () => {
+      setGeneralPreferences({ networkSpeechAccount: "", networkAntseedSpeechAccount: "", dictationLanguage: "auto" });
+    });
+  }
+});

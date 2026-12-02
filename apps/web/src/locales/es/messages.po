@@ -18155,6 +18155,14 @@ msgstr "Abre la computadora para ver su pantalla si el PC admite compartirla."
 msgid "Open computer"
 msgstr "Abrir computadora"
 
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Kokoro via AntSeed · uses credits"
+msgstr "Kokoro por AntSeed · usa créditos"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Reply text is sent to Kokoro through AntSeed in Spanish or English and uses your Mycellios credits."
+msgstr "El texto de las respuestas se envía a Kokoro por AntSeed en español o inglés y usa tus créditos de Mycellios."
+
 #: src/pages/settings/AndroidAppLockSettings.tsx
 msgid "Lock Mycellios"
 msgstr "Bloquear Mycellios"

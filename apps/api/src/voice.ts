@@ -501,6 +501,7 @@ export async function synthesizeVoice(
     scope?: SettingsScope;
     signal?: AbortSignal;
     networkLanguage?: "en" | "es";
+    networkProvider?: "antseed";
   },
 ) {
   if (input.networkLanguage) {
@@ -517,9 +518,10 @@ export async function synthesizeVoice(
     if (!token) {
       throw new ORPCError("CONFLICT", { message: "Connect your Mycellios account in Models to use network voice.", data: { voiceCode: "NETWORK_VOICE_NOT_CONNECTED" } });
     }
+    const antseedSelected = input.networkProvider === "antseed";
     return renderNetworkSpeech(token, { text: input.text, language: input.networkLanguage, signal: input.signal,
-      workerIdentityIds: deps.env?.mycelliosNetworkSpeechIdentityIds,
-      managedKokoro: deps.env?.mycelliosAntseedSpeechUserId === actor.userId });
+      workerIdentityIds: antseedSelected ? undefined : deps.env?.mycelliosNetworkSpeechIdentityIds,
+      managedKokoro: antseedSelected || deps.env?.mycelliosAntseedSpeechUserId === actor.userId });
   }
   const target = await resolveVoiceTarget(deps, actor, input);
   const text = input.text.trim();
@@ -648,8 +650,12 @@ export function mountVoiceHttpRoutes(
     const body = parseVoiceRequestBody(raw);
     try {
       const language = body.networkLanguage;
+      const networkProvider = body.networkProvider;
       if (language !== undefined && language !== "en" && language !== "es") {
         throw new ORPCError("BAD_REQUEST", { message: "Network voice supports Spanish and English." });
+      }
+      if (networkProvider !== undefined && (networkProvider !== "antseed" || language === undefined)) {
+        throw new ORPCError("BAD_REQUEST", { message: "Choose a supported network voice provider." });
       }
       if (language && c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
         return c.json({ error: "Network voice requires a JSON request." }, 415);
@@ -661,6 +667,7 @@ export function mountVoiceHttpRoutes(
           botId: optionalString((body as { botId?: unknown }).botId),
           scope: SettingsScopeSchema.safeParse((body as { scope?: unknown }).scope).data,
           networkLanguage: language,
+          networkProvider,
           signal: AbortSignal.any(
             [c.req.raw.signal, AbortSignal.timeout(SPEAK_TIMEOUT_MS)].filter(
               Boolean,

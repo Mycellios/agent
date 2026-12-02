@@ -12,7 +12,7 @@ export const DEFAULT_GENERAL_PREFERENCES = {
   sidebarChatOrder: "manual" as "manual" | "unread-group" | "unread-first" | "recent",
   speechEngine: "local" as "local" | "provider" | "device",
   dictationEngine: "auto" as "auto" | "local" | "provider" | "device",
-  networkSpeechAccount: "", networkTranscriptionAccount: "",
+  networkSpeechAccount: "", networkAntseedSpeechAccount: "", networkTranscriptionAccount: "",
   dictationLanguage: "auto", speechSpeed: 1, deviceVoice: "default", readReplies: false,
   /** Calls use the realtime voice on the person's OpenAI key when the server offers it. */
   realtimeCalls: false,
@@ -45,6 +45,8 @@ export function parseGeneralPreferences(raw: string | null): GeneralPreferences 
       dictationEngine: ["local", "provider", "device"].includes(value.dictationEngine) ? value.dictationEngine : "auto",
       networkSpeechAccount: typeof value.networkSpeechAccount === "string" && value.networkSpeechAccount.length <= 128
         ? value.networkSpeechAccount : "",
+      networkAntseedSpeechAccount: typeof value.networkAntseedSpeechAccount === "string" && value.networkAntseedSpeechAccount.length <= 128
+        ? value.networkAntseedSpeechAccount : "",
       networkTranscriptionAccount: typeof value.networkTranscriptionAccount === "string" && value.networkTranscriptionAccount.length <= 128 ? value.networkTranscriptionAccount : "",
       deviceVoice: typeof value.deviceVoice === "string" && value.deviceVoice.length <= 200 ? value.deviceVoice : "default",
       readReplies: value.readReplies === true,
