@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-02
+
+### Added
+
+- Start signed routines from new Gmail messages delivered through Composio.
+- A mention from your linked Slack account can start a workflow in a channel you choose. Output steps reply in the same Slack thread.
+- View the main screen of a paired Windows PC from a Mico’s computer panel. Confirm screen sharing and keyboard and mouse control separately in Desktop.
+
+### Changed
+
+- Make mobile chat navigation more compact and open Mico settings at full width.
+- Label pending computer handoffs with the action to take control.
+
+### Fixed
+
+- A queued message shows one send action. Add it to the current turn when the Mico can take it, or send it next when it cannot.
+- Keep message actions within Desktop chat panels. Narrow panels put reactions and replies in one menu beside each bubble.
+- Make mobile plan approvals easier to scan, with a full-width Start button and collapsible details for long plans.
+- Make message search and pinned messages accessible from Chat tools on narrow mobile screens.
+- Show a clear local computer view with a way back to chat, and hide screen control when the local session has no live preview.
+
 ## [0.53.1] - 2026-12-02
 
 ### Fixed
