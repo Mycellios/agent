@@ -101,23 +101,25 @@ it("lists the waiting messages with why they wait and Steer now while a turn can
   expect([...node.querySelectorAll("[data-testid=queued-message]")].map((item) => item.textContent)).toEqual([
     expect.stringContaining("Check the invoices"), expect.stringContaining("Then email Ana"),
   ]);
+  expect(button("Send now")).toBeUndefined();
   await click("Steer now");
   expect(rpc.threads.queueSteer).toHaveBeenCalledWith({ botId: "mico", messageId: "m1" });
-  await click("Send now", 1);
-  expect(rpc.threads.queueSendNow).toHaveBeenCalledWith({ botId: "mico", messageId: "m2" });
+  expect(rpc.threads.queueSendNow).not.toHaveBeenCalled();
 });
 
 it("supplies one mobile queue to the replies surface with the first message preview", async () => {
   viewport.mobile = true;
-  await mount(queue(), {
+  await mount(queue({ steer: { available: false, blocked: "own_work" } }), {
     renderAwaitingReplies: (queue) => <div data-testid="mobile-activity">{queue?.preview}{queue?.messages}</div>,
   });
   const activity = node.querySelector("[data-testid=mobile-activity]")!;
   expect(activity.firstChild?.textContent).toBe("Check the invoices");
   expect(activity.querySelectorAll("[data-testid=queued-message]")).toHaveLength(2);
   expect(node.querySelectorAll("[data-testid=message-queue]")).toHaveLength(1);
+  expect(button("Steer now")).toBeUndefined();
   await click("Send now", 1);
   expect(rpc.threads.queueSendNow).toHaveBeenCalledWith({ botId: "mico", messageId: "m2" });
+  expect(rpc.threads.queueSteer).not.toHaveBeenCalled();
 });
 
 it("marks the messages not steered, with the reason, during a routine", async () => {

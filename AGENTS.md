@@ -2940,8 +2940,9 @@
   drain until Save/Cancel and never expires; a usage-limit or sign-in failure leaves the
   queue waiting. The running turn must not claim them as steering or release a human
   takeover; only Steer now (refused during routine/own work) turns one into owner
-  steering. Queue controls (specs/mico-message-queue): Steer now, Send now (stops only
-  the current turn), Edit (sealed editDraft, takeover keeps it), Delete only while
+  steering. Each queue row offers Steer now when the turn can accept it and Send now
+  otherwise (stops only the current turn). Queue controls (specs/mico-message-queue)
+  include Edit (sealed editDraft, takeover keeps it), Delete only while
   queued (removes the message, thread.message.deleted), stale-checked reorder and Move
   to a new conversation (one transaction, S1 title, bot targets only). Every action takes
   the thread lock. Verify queue-panel, queued-message, events, steering-delivery and

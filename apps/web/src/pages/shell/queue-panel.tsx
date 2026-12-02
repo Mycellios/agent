@@ -69,7 +69,7 @@ function Thumbnail({ target, message }: { target: ArtifactTarget; message: Queue
 
 /**
  * The messages that wait in this conversation, with why they wait and what the person can do
- * with each: Steer now, Send now, Edit, Delete, reorder and Move to a new conversation. Queued
+ * with each: Steer now or Send now, Edit, Delete, reorder and Move to a new conversation. Queued
  * messages stay in the transcript too; this panel only manages their turn.
  */
 export function QueuePanel({ target, artifactTarget, running, sending, onUseText, onMoved, renderAwaitingReplies }: {
@@ -373,15 +373,14 @@ export function QueuePanel({ target, artifactTarget, running, sending, onUseText
           </div>
           {mineEditing ? null : <div className="ms-auto flex shrink-0 items-center gap-0.5">
             {row.editing ? null : steer.available
-              ? <Button size="sm" variant="ghost" disabled={busy} title={t`Add it to the turn that is running now`}
+              ? <Button key="steer" size="sm" variant="ghost" disabled={busy} title={t`Add it to the turn that is running now`}
                 onClick={() => void act(row.messageId, () => rpc.threads.queueSteer({ ...target, messageId: row.messageId }), t`Added to the current turn.`)}>
                 <Trans>Steer now</Trans>
               </Button>
-              : null}
-            {row.editing ? null : <Button size="sm" variant="ghost" disabled={busy} title={t`Stop the current turn and send this message next`}
-              onClick={() => void act(row.messageId, () => rpc.threads.queueSendNow({ ...target, messageId: row.messageId }), t`Sending this message now.`)}>
-              <Trans>Send now</Trans>
-            </Button>}
+              : <Button key="send-now" size="sm" variant="ghost" disabled={busy} title={t`Stop the current turn and send this message next`}
+                onClick={() => void act(row.messageId, () => rpc.threads.queueSendNow({ ...target, messageId: row.messageId }), t`Sending this message now.`)}>
+                <Trans>Send now</Trans>
+              </Button>}
             {row.canMove && !row.editing ? <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={t`Move to a new conversation`} title={t`Move to a new conversation`}
               onClick={() => void move(row)}>
               <Plus aria-hidden="true" />
