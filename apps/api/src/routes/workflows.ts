@@ -19,6 +19,7 @@ import { nextCronDate } from "@mycellios/core";
 import { stopWorkflowExecution } from "@mycellios/db";
 import type { RouterContext } from "./context.js";
 import { replaceWorkflowWebhook, revokeWorkflowWebhook, workflowWebhookPath } from "../workflow-webhooks.js";
+import { slackWorkflowNoncePrefix, validateSlackWorkflowActivation } from "../workflow-slack.js";
 
 export function workflowsRoutes({ deps, repos, authed }: RouterContext) {
   async function validateAgents(actor: Parameters<typeof repos.getBot>[0], graph: WorkflowGraph) {
@@ -50,7 +51,7 @@ export function workflowsRoutes({ deps, repos, authed }: RouterContext) {
         if (!flow) throw new ORPCError("NOT_FOUND");
         await validateAgents(context.actor, input.graph);
         let next: Date | null = null;
-        if (input.active) {
+        if (input.active && !input.graph.nodes.some(node => node.kind === "trigger" && node.trigger === "slack")) {
           try {
             const trigger = scheduledWorkflow(input.graph);
             const old = flow.graph.nodes.find(
@@ -69,7 +70,10 @@ export function workflowsRoutes({ deps, repos, authed }: RouterContext) {
             });
           }
         }
-        const saved = await deps.prisma.$transaction(tx => saveWorkflowRevision(tx, context.actor, { ...input, nextRunAt: next }));
+        const saved = await deps.prisma.$transaction(async tx => {
+          if (input.active) await validateSlackWorkflowActivation(tx, context.actor, input.id, input.graph);
+          return saveWorkflowRevision(tx, context.actor, { ...input, nextRunAt: next });
+        });
         if (!saved)
           throw new ORPCError("CONFLICT", {
             message: "This workflow changed on another device. Reload it before saving.",
@@ -84,7 +88,7 @@ export function workflowsRoutes({ deps, repos, authed }: RouterContext) {
         return { ok: true as const };
       }),
       execute: authed.workflows.execute.handler(async ({ context, input }) => {
-        if (["workflow-event:", workflowRestartNoncePrefix].some(prefix => input.clientNonce.startsWith(prefix))) throw new ORPCError("BAD_REQUEST", { message: "Reserved execution nonce" });
+        if (["workflow-event:", slackWorkflowNoncePrefix, workflowRestartNoncePrefix].some(prefix => input.clientNonce.startsWith(prefix))) throw new ORPCError("BAD_REQUEST", { message: "Reserved execution nonce" });
         return deps.prisma.$transaction(async (tx) => {
           const flow = (
             await tx.$queryRaw<

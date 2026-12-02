@@ -46,7 +46,9 @@ export const WorkflowNodeSchema = z.object({
   title: z.string().max(160).default(""),
   text: z.string().max(16_000).default(""),
   botId: Key.optional(),
-  trigger: z.enum(["manual", "schedule", "webhook"]).optional(),
+  trigger: z.enum(["manual", "schedule", "webhook", "slack"]).optional(),
+  slackWorkspaceId: z.string().max(32).optional(),
+  slackChannelId: z.string().max(32).optional(),
   answerFields: z.array(WorkflowAnswerFieldSchema).max(12).optional(),
   fieldCondition: z.object({
     field: FieldName,

@@ -82,6 +82,10 @@ export function WorkflowWorkspace({
     if (renaming) nameInput.current?.focus();
   }, [renaming]);
   const locked = state.busy || state.running;
+  const hasSlackTrigger = doc.graph.nodes.some(node => node.kind === "trigger" && node.trigger === "slack");
+  const activationLabel = hasSlackTrigger
+    ? (doc.active ? t`Pause Slack trigger` : t`Activate Slack trigger`)
+    : (doc.active ? t`Pause schedule` : t`Activate schedule`);
   const name = doc.name === "Untitled workflow" ? t`Untitled workflow` : doc.name;
   const summaryTemplate = t({ id: "workflow.template.summary", message: "Summarize a text" });
   const reviewTemplate = t({ id: "workflow.template.review", message: "Draft and review" });
@@ -292,13 +296,13 @@ export function WorkflowWorkspace({
           >
             <Save size={16} />
           </Button>
-          {doc.active ||
+          {doc.active || hasSlackTrigger ||
           doc.graph.nodes.some((node) => node.kind === "trigger" && node.trigger === "schedule") ? (
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={doc.active ? t`Pause schedule` : t`Activate schedule`}
-              title={doc.active ? t`Pause schedule` : t`Activate schedule`}
+              aria-label={activationLabel}
+              title={activationLabel}
               disabled={!state.available || locked}
               onClick={() => void state.activate()}
             >

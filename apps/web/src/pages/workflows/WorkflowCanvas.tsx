@@ -594,7 +594,8 @@ export function WorkflowCanvas({
                     : item.kind === "trigger"
                       ? item.trigger === "schedule"
                         ? `${item.cron} · ${item.timezone}`
-                        : item.trigger === "webhook" ? t`Webhook` : t`Manual trigger`
+                        : item.trigger === "slack" ? t`Slack mention`
+                          : item.trigger === "webhook" ? t`Webhook` : t`Manual trigger`
                       : ""}
                   {item.text ? `\n${item.text}` : ""}
                 </p>
@@ -825,14 +826,42 @@ export function WorkflowCanvas({
                         className="rk-workflow-input"
                         value={node.trigger ?? "manual"}
                         onChange={(event) =>
-                          update(node, { trigger: event.target.value as "manual" | "schedule" | "webhook" })
+                          update(node, { trigger: event.target.value as WorkflowNode["trigger"] })
                         }
                       >
                         <NativeSelectOption value="manual">{t`Manual`}</NativeSelectOption>
                         <NativeSelectOption value="schedule">{t`Schedule`}</NativeSelectOption>
                         <NativeSelectOption value="webhook">{t`Webhook`}</NativeSelectOption>
+                        <NativeSelectOption value="slack">{t`Slack mention`}</NativeSelectOption>
                       </NativeSelect>
                     </label>
+                    {node.trigger === "slack" ? (
+                      <>
+                        <label className="grid gap-2">
+                          {t`Slack workspace ID`}
+                          <Input
+                            disabled={locked}
+                            className="rk-workflow-input"
+                            value={node.slackWorkspaceId ?? ""}
+                            maxLength={32}
+                            onChange={(event) => update(node, { slackWorkspaceId: event.target.value.trim() })}
+                          />
+                        </label>
+                        <label className="grid gap-2">
+                          {t`Slack channel ID`}
+                          <Input
+                            disabled={locked}
+                            className="rk-workflow-input"
+                            value={node.slackChannelId ?? ""}
+                            maxLength={32}
+                            onChange={(event) => update(node, { slackChannelId: event.target.value.trim() })}
+                          />
+                        </label>
+                        <p className="text-xs text-muted-foreground">
+                          {t`Mention the connected bot from your linked Slack account. Output steps post a reply in the same thread.`}
+                        </p>
+                      </>
+                    ) : null}
                     {node.trigger === "schedule" ? (
                       <>
                         <label className="grid gap-2">

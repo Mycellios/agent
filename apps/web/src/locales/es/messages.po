@@ -18050,3 +18050,27 @@ msgstr "El Mico no pudo terminar su última respuesta."
 #: src/pages/SharedChannelsPanel.tsx
 msgid "Ask Mico"
 msgstr "Preguntar al Mico"
+
+#: src/pages/workflows/WorkflowCanvas.tsx
+msgid "Slack mention"
+msgstr "Mención en Slack"
+
+#: src/pages/workflows/WorkflowCanvas.tsx
+msgid "Slack workspace ID"
+msgstr "ID del espacio de Slack"
+
+#: src/pages/workflows/WorkflowCanvas.tsx
+msgid "Slack channel ID"
+msgstr "ID del canal de Slack"
+
+#: src/pages/workflows/WorkflowCanvas.tsx
+msgid "Mention the connected bot from your linked Slack account. Output steps post a reply in the same thread."
+msgstr "Menciona al bot conectado desde tu cuenta vinculada de Slack. Los pasos de salida responden en el mismo hilo."
+
+#: src/pages/workflows/WorkflowWorkspace.tsx
+msgid "Pause Slack trigger"
+msgstr "Pausar el disparador de Slack"
+
+#: src/pages/workflows/WorkflowWorkspace.tsx
+msgid "Activate Slack trigger"
+msgstr "Activar el disparador de Slack"

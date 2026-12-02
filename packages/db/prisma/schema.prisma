@@ -981,6 +981,7 @@ model WorkflowExecution {
   graph Json
   triggerId String
   clientNonce String
+  slackReplyThreadId String?
   status String @default("queued")
   steps Json @default("{}")
   error String?

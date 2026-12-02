@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { JobPublisher } from "@mycellios/adapter-kit";
-import { runContinueJob } from "@mycellios/adapter-kit";
+import { messagingDeliverJob, runContinueJob } from "@mycellios/adapter-kit";
 import type {
   Actor,
   Workflow,
@@ -11,6 +11,7 @@ import type {
 } from "@mycellios/contracts";
 import { validateWorkflowAnswer, WorkflowGraphSchema, workflowCondition, workflowLoop, workflowPlan, workflowRestartSteps, type WorkflowValues } from "@mycellios/contracts";
 import { workflowAnswerEffect } from "./workflow-answers.js";
+import { enqueueSlackWorkflowOutput } from "./workflow-slack-reply.js";
 import { nextCronDate } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { Prisma, cancelWorkflowStepRunsInTransaction } from "@mycellios/db";
@@ -26,6 +27,7 @@ export type ExecutionRow = Omit<WorkflowExecution, "createdAt" | "updatedAt"> & 
   graph: WorkflowGraph;
   triggerId: string;
   clientNonce: string;
+  slackReplyThreadId?: string | null;
   userId: string;
   spaceId: string;
   createdAt: Date;
@@ -147,6 +149,7 @@ export async function createWorkflowExecution(
   triggerId: string,
   nonce: string,
   triggerOutput?: string,
+  slackReplyThreadId?: string,
 ): Promise<ExecutionRow> {
   const previous = (
     await tx.$queryRaw<
@@ -160,7 +163,7 @@ export async function createWorkflowExecution(
   }
   workflowPlan(workflow.graph, triggerId);
   const steps = triggerOutput === undefined ? {} : { [triggerId]: { status: "completed" as const, output: triggerOutput } };
-  return insertWorkflowExecution(tx, workflow, triggerId, nonce, steps);
+  return insertWorkflowExecution(tx, workflow, triggerId, nonce, steps, slackReplyThreadId);
 }
 
 class WorkflowAlreadyRunning extends Error {
@@ -175,6 +178,7 @@ async function insertWorkflowExecution(
   triggerId: string,
   nonce: string,
   steps: Record<string, WorkflowStep>,
+  slackReplyThreadId?: string,
 ): Promise<ExecutionRow> {
   const active = await tx.$queryRaw<
     Array<{ id: string }>
@@ -185,7 +189,7 @@ async function insertWorkflowExecution(
   return (
     await tx.$queryRaw<
       ExecutionRow[]
-    >`INSERT INTO workflow_executions (id,"workflowId","spaceId","userId",version,graph,"triggerId","clientNonce",steps) VALUES (${id},${workflow.id},${workflow.spaceId},${workflow.userId},${workflow.version},${JSON.stringify(workflow.graph)}::jsonb,${triggerId},${nonce},${JSON.stringify(steps)}::jsonb) RETURNING *`
+    >`INSERT INTO workflow_executions (id,"workflowId","spaceId","userId",version,graph,"triggerId","clientNonce",steps,"slackReplyThreadId") VALUES (${id},${workflow.id},${workflow.spaceId},${workflow.userId},${workflow.version},${JSON.stringify(workflow.graph)}::jsonb,${triggerId},${nonce},${JSON.stringify(steps)}::jsonb,${slackReplyThreadId ?? null}) RETURNING *`
   )[0]!;
 }
 
@@ -278,6 +282,7 @@ export async function decideWorkflowApproval(
 
 async function advanceWorkflow(prisma: PrismaClient, id: string, jobs: JobPublisher) {
   const queued: string[] = [];
+  let slackReplyQueued = false;
   await prisma.$transaction(async (tx) => {
     const row = (
       await tx.$queryRaw<
@@ -500,14 +505,19 @@ async function advanceWorkflow(prisma: PrismaClient, id: string, jobs: JobPublis
       queued.length = 0;
       changed = true;
     }
+    if (status === "completed" && row.slackReplyThreadId)
+      slackReplyQueued = await enqueueSlackWorkflowOutput(tx, row, steps);
     if (changed)
       await tx.$executeRaw`UPDATE workflow_executions SET status=${status},steps=${JSON.stringify(steps)}::jsonb,error=${error},"updatedAt"=now() WHERE id=${id}`;
     else await tx.$executeRaw`UPDATE workflow_executions SET "updatedAt"=now() WHERE id=${id}`;
   });
   // The existing run reconciler also recovers queued runs if publication fails after commit.
-  const publications = await Promise.allSettled(queued.map(runId => jobs.enqueue(runContinueJob(runId))));
+  const publications = await Promise.allSettled([
+    ...queued.map(runId => jobs.enqueue(runContinueJob(runId))),
+    ...(slackReplyQueued ? [jobs.enqueue(messagingDeliverJob())] : []),
+  ]);
   if (publications.some(result => result.status === "rejected"))
-    getLogger().error("A workflow step wake could not be published", { executionId: id });
+    getLogger().error("A workflow follow-up job could not be published", { executionId: id });
 }
 
 export async function reconcileWorkflowExecutions(prisma: PrismaClient, jobs: JobPublisher) {

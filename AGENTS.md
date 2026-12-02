@@ -1553,6 +1553,10 @@
   deliveries share an execution bound to the sender's id. Workflow answer receipts bind the
   run lease. A corrective turn offers only the answer tool and does not replay the instruction.
   A bounded loop has one entry and exit, and never resets work outside that region.
+  Slack workflow mentions require an active owner-linked workspace/channel. Deduplicate by
+  installation, channel and message in the workflow execution transaction. Post only completed
+  Output steps through the durable messaging outbox, scoped to the original Slack thread.
+  Portable workflow drafts omit Slack workspace and channel IDs. Verify with verify-workflow-thread-db.
   Workflow templates create paused, unassigned drafts. Step tests and restarts create a
   new execution from the current saved version and reuse only settled checkpoint data.
   Keep original run IDs and authorization receipts in their source execution. Ask

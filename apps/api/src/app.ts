@@ -202,6 +202,7 @@ import { mountRealtimeCallRoutes } from "./voice-realtime.js";
 import { mountWebhookHttpRoutes } from "./webhook.js";
 import { mountMicoScriptsHttp } from "./mico-scripts-http.js";
 import { mountWorkflowWebhooks } from "./workflow-webhooks.js";
+import { receiveSlackWorkflowMention } from "./workflow-slack.js";
 
 /**
  * Default API PostgreSQL pool size when DB_POOL_MAX is unset. Every Desktop relay
@@ -1450,6 +1451,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           botId: event.installationBotId,
           workspaceId: event.workspaceId,
         };
+        if (await receiveSlackWorkflowMention(prisma, event)) return;
         await handleTeamChatInbound(await installedBridge(installation), event);
         return;
       }

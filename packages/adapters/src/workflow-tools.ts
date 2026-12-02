@@ -32,19 +32,19 @@ export const workflowTools: ConnectorTool[] = [
   {
     name: "list_workflows",
     description:
-      "List the current owner's workflows in this Space, including their saved graph and version.",
+      "List owned Space workflows with graphs and versions.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "save_workflow",
     description:
-      "Create or update an explicitly requested workflow using existing Micos. Inspect saved versions first; updates require expectedVersion. Include a trigger and agent step, and yes/no branches for conditions. Never put credentials in graph text. Does not execute the workflow. No deletion tool is provided.",
-    inputSchema: z.toJSONSchema(saveInput),
+      "Save an owner-requested workflow using existing Micos. Read before updating and pass expectedVersion. Include a trigger, an agent step, and yes/no condition branches. Keep credentials out of graph text. Saving does not run it.",
+    inputSchema: z.toJSONSchema(saveInput, { io: "input" }),
   },
   {
     name: "run_workflow",
     description:
-      "Run a saved workflow only when the owner requested execution. Its selected Micos retain existing model permissions and billing. Requires the exact saved version and trigger id.",
+      "Run on owner request with the saved version and trigger ID. Mico permissions and billing apply.",
     inputSchema: z.toJSONSchema(runInput),
   },
 ];
@@ -67,6 +67,8 @@ export async function executeWorkflowTool(
     const args = saveInput.parse(input);
     const triggers = args.graph.nodes.filter((node) => node.kind === "trigger");
     if (!triggers.length) throw new Error("A workflow needs a trigger");
+    if (args.active && triggers.some(node => node.trigger === "slack"))
+      throw new Error("The owner must activate Slack triggers in the Workflows editor.");
     for (const trigger of triggers) workflowPlan(args.graph, trigger.id);
     for (const id of new Set(args.graph.nodes.flatMap((node) => (node.botId ? [node.botId] : []))))
       if (

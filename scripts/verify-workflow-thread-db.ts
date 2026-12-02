@@ -9,12 +9,17 @@ import { promisify } from "node:util";
 import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
 import { Hono } from "hono";
+import type { MessagingInboundMessage } from "@mycellios/adapter-kit";
+import { receiveSlackWorkflowMention, validateSlackWorkflowActivation } from "../apps/api/src/workflow-slack.js";
+import { deliverMessagingOutbound } from "../packages/adapters/src/messaging-delivery.js";
+import { InstalledMessagingSurface } from "../packages/adapters/src/installed-messaging-surface.js";
+import { MessagingTeamChatEmulator } from "../packages/adapters/src/messaging-team-chat-emulator.js";
 import { EncryptedSecretStore } from "../packages/adapters/src/secrets.js";
 import { mountWorkflowWebhooks, replaceWorkflowWebhook, revokeWorkflowWebhook, workflowWebhookPath } from "../apps/api/src/workflow-webhooks.js";
 import { signRoutineEvent } from "../apps/api/src/routine-events.js";
 import { saveWorkflowAnswer, workflowAnswerFields } from "../packages/adapters/src/workflow-answers.js";
 import { WorkflowGraphSchema } from "@mycellios/contracts";
-import { createDb, asSystem, isOwnedWorkflowThread } from "@mycellios/db";
+import { createDb, asSystem, isOwnedWorkflowThread, runAsSystem } from "@mycellios/db";
 import { createWorkflowExecution, decideWorkflowApproval, ownedWorkflow, reconcileWorkflowExecutions, restartWorkflowExecution, restoreWorkflowVersion, saveWorkflowRevision, snapshotWorkflow } from "../packages/adapters/src/workflows.js";
 
 // Fresh synthetic loopback database only; never load existing accounts or .env.
@@ -39,6 +44,8 @@ try {
     await migrationClient.query(await readFile("packages/db/prisma/migrations/20261125200000_workflow_revision_history/migration.sql", "utf8"));
     await migrationClient.query(await readFile("packages/db/prisma/migrations/20261125210000_workflow_signed_webhooks/migration.sql", "utf8"));
     await migrationClient.query(await readFile("packages/db/prisma/migrations/20261125220000_routine_isolated_browser/migration.sql", "utf8"));
+    await migrationClient.query('ALTER TABLE workflow_executions DROP COLUMN "slackReplyThreadId"');
+    await migrationClient.query(await readFile("packages/db/prisma/migrations/20261202120000_slack_workflow_reply/migration.sql", "utf8"));
   } finally { await migrationClient.end(); }
   db = createDb(url, { encryptContent: false, applicationName: "synthetic-workflow-thread-regression" });
   const prisma = asSystem(db.prisma, "isolated workflow thread regression");
@@ -377,7 +384,99 @@ try {
   assert.equal(await revokeWorkflowWebhook(deps.prisma, hookFlow.id, scope), true);
   assert.equal((await send("revoked", replacement.secret)).status, 401);
   assert.equal(await prisma.workflowExecution.count({ where: { workflowId: hookFlow.id } }), 1);
-  console.log(JSON.stringify({ passed: true, checks: ["ownership", "approval replay", "parallel dependencies and cancellation", "version migration, RLS, snapshots, restore and retention", "signed webhook, replay, version, redaction and revocation", "typed answer lease, correction, replay, comparison and references", "bounded loop exit, price-safe pass cap and replay"], fullRunActor: true, existingAccounts: false, modelsCalled: false }));
+  const slackGraph = WorkflowGraphSchema.parse({
+    nodes: [
+      { id: "slack", kind: "trigger", trigger: "slack", slackWorkspaceId: "TQA1", slackChannelId: "CQA1", x: 0, y: 0 },
+      { id: "slack-mico", kind: "agent", x: 1, y: 0, botId: bot.id },
+      { id: "reply", kind: "output", x: 2, y: 0 },
+    ],
+    edges: [
+      { id: "slack-mico-edge", from: "slack", to: "slack-mico" },
+      { id: "reply-edge", from: "slack-mico", to: "reply" },
+    ],
+  });
+  const slackFlow = await prisma.workflow.create({ data: { ...scope, id: randomUUID(), name: "Slack", graph: slackGraph } });
+  const activateSlack = () => prisma.$transaction(async tx => {
+    await validateSlackWorkflowActivation(tx, scope, slackFlow.id, slackGraph);
+    return saveWorkflowRevision(tx, scope, {
+      id: slackFlow.id, expectedVersion: slackFlow.version, name: slackFlow.name, graph: slackGraph, active: true, nextRunAt: null,
+    });
+  });
+  await assert.rejects(activateSlack, /Connect Slack/);
+  const slack = await prisma.messagingInstallation.create({
+    data: { ...scope, provider: "slack", workspaceId: "TQA1", workspaceName: "Synthetic", botId: bot.id, ciphertext: "synthetic" },
+  });
+  await assert.rejects(activateSlack, /Link your Slack account/);
+  await prisma.messagingIdentity.create({
+    data: { ...scope, provider: "slack", address: "TQA1:UOWNER1", botId: bot.id, installationId: slack.id },
+  });
+  assert.equal((await activateSlack())?.active, true);
+  const receive = (overrides: Partial<MessagingInboundMessage> = {}) => runAsSystem("signed Slack fixture routing", () =>
+    receiveSlackWorkflowMention(db!.prisma, {
+      type: "message", provider: "slack", handle: "TQA1:1760000001.000020",
+      threadId: `slack~${slack.id}:CQA1:1760000000.000010`, replyThreadId: "1760000000.000010",
+      isDirect: false, from: "TQA1:UOWNER1", fromLabel: null, channelName: null, participants: [],
+      content: "Synthetic request", mediaUrl: null, workspaceId: "TQA1", kind: "mention",
+      installationId: slack.id, installationSpaceId: scope.spaceId, installationBotId: bot.id, ...overrides,
+    }),
+  );
+  assert.equal(await receive({ from: "TQA1:USTRANGER" }), false);
+  assert.equal(await receive({ senderIsBot: true }), false);
+  assert.equal(await receive({ kind: "ambient" }), false);
+  assert.equal(await receive({ threadId: `slack~${slack.id}:COTHER:1760000000.000010` }), false);
+  assert.equal(await receive({ installationSpaceId: "other-space" }), false);
+  assert.equal(await prisma.workflowExecution.count({ where: { workflowId: slackFlow.id } }), 0);
+  assert.deepEqual(await Promise.all([receive(), receive()]), [true, true]);
+  assert.equal(await prisma.workflowExecution.count({ where: { workflowId: slackFlow.id } }), 1);
+  const slackExecution = await prisma.workflowExecution.findFirstOrThrow({ where: { workflowId: slackFlow.id } });
+  async function completeSlackMico(executionId: string) {
+    await reconcileWorkflowExecutions(prisma, jobs);
+    const micoRun = await branchRun(executionId, "slack-mico");
+    assert.ok(micoRun);
+    assert.equal(await prisma.messagingOutbound.count({ where: { idempotencyKey: `workflow-slack-reply:${executionId}` } }), 0);
+    await prisma.message.create({ data: { threadId: micoRun.threadId, runId: micoRun.id, role: "bot", seq: 1,
+      blocks: [{ kind: "text", text: "Synthetic Slack workflow result" }] } });
+    await prisma.run.update({ where: { id: micoRun.id }, data: { status: "completed" } });
+    await reconcileWorkflowExecutions(prisma, jobs);
+    assert.equal((await prisma.workflowExecution.findUniqueOrThrow({ where: { id: executionId } })).status, "completed");
+  }
+  await completeSlackMico(slackExecution.id);
+  assert.equal(await receive(), true);
+  await reconcileWorkflowExecutions(prisma, jobs);
+  const outgoing = await prisma.messagingOutbound.findMany({ where: { idempotencyKey: `workflow-slack-reply:${slackExecution.id}` } });
+  assert.equal(outgoing.length, 1);
+  assert.equal(outgoing[0]?.threadId, `slack~${slack.id}:CQA1:1760000000.000010`);
+  assert.match(outgoing[0]!.body, /Synthetic Slack workflow result/);
+  const slackEmulator = new MessagingTeamChatEmulator({ provider: "slack" });
+  const testInstallation = { ...slack, credential: "test-only" };
+  const messaging = new InstalledMessagingSurface({
+    get: async () => testInstallation,
+    getById: async id => id === slack.id ? testInstallation : null,
+    removeWorkspace: async () => {},
+  }, {
+    provider: "slack", capabilities: { direct: true, groups: true, receipt: null },
+    parseWebhook: async request => ({ request }), surface: () => slackEmulator,
+  });
+  const delivery = {
+    prisma, messaging, jobs,
+    events: { sendUserMessage: async () => { throw new Error("No external agent run expected"); }, notify: async () => {} },
+    artifacts: { get: async () => { throw new Error("No workflow attachment expected"); } },
+  };
+  const deliveryContext = { ...scope, operationId: "slack-qa", traceId: "slack-qa", signal: AbortSignal.timeout(5000) };
+  await deliverMessagingOutbound(delivery, {}, deliveryContext);
+  await deliverMessagingOutbound(delivery, {}, deliveryContext);
+  assert.equal(slackEmulator.sent.length, 1);
+  assert.equal(slackEmulator.sent[0]?.threadId, "slack:CQA1:1760000000.000010");
+  assert.equal(slackEmulator.sent[0]?.body, outgoing[0]?.body);
+  assert.equal(await receive({ handle: "TQA1:1760000002.000021", replyThreadId: null, threadId: `slack~${slack.id}:CQA1:` }), true);
+  const rootSlackExecution = await prisma.workflowExecution.findFirstOrThrow({
+    where: { workflowId: slackFlow.id, status: "queued" },
+  });
+  assert.equal(rootSlackExecution.slackReplyThreadId, `slack~${slack.id}:CQA1:1760000002.000021`);
+  await prisma.workflow.update({ where: { id: slackFlow.id }, data: { active: false } });
+  await completeSlackMico(rootSlackExecution.id);
+  assert.equal(await prisma.messagingOutbound.count({ where: { idempotencyKey: `workflow-slack-reply:${rootSlackExecution.id}` } }), 0);
+  console.log(JSON.stringify({ passed: true, checks: ["Slack owner activation, dedupe and threaded outbox", "ownership", "approval replay", "parallel dependencies and cancellation", "version migration, RLS, snapshots, restore and retention", "signed webhook, replay, version, redaction and revocation", "typed answer lease, correction, replay, comparison and references", "bounded loop exit, price-safe pass cap and replay"], fullRunActor: true, existingAccounts: false, modelsCalled: false }));
 } finally {
   try {
     await db?.prisma.$disconnect();
