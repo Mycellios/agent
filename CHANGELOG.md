@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-02
+
+### Added
+
+- Android can lock Mycellios when you leave the app and use the phone's screen lock to reopen it.
+
 ## [0.54.0] - 2026-12-02
 
 ### Added
