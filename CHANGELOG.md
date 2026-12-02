@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-02
+
+### Changed
+
+- Natural chat replies keep the answer, files and approvals visible while grouping plans, tool steps and Mico updates under Activity. On phones, tap the running status to open the activity panel.
+
 ## [0.52.0] - 2026-12-01
 
 ### Added
