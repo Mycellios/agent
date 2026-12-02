@@ -444,7 +444,12 @@ it("offers only email codes even when legacy providers are configured or a reset
     providers: { email: true, google: true, twitter: true },
   });
   await render();
-  expect(host.querySelector('[name="email"]')?.getAttribute("autocomplete")).toBe("username");
+  const emailField = host.querySelector<HTMLInputElement>('input[name="email"]');
+  expect(emailField?.getAttribute("autocomplete")).toBe("username");
+  expect(emailField?.labels?.[0]?.textContent).toBe("Email address");
+  expect(emailField?.labels?.[0]?.querySelector(".login-label")).toBeNull();
+  const hintId = emailField?.getAttribute("aria-describedby");
+  expect(host.querySelector(`#${hintId}`)?.textContent).toBe("We’ll email you a six-digit code.");
   expect(host.querySelector("h1")?.textContent).toBe("Continue with email");
   expect(host.querySelector('[name="password"]')).toBeNull();
   expect(host.textContent).not.toMatch(/password|Create account|Google|Continue with X/i);

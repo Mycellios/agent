@@ -465,15 +465,30 @@ export function OAuthConsent() {
               }
             }}>
               {codeSent ? (
-                <label>
+                <label className="login-code-field">
                   <span>{text("Six-digit code", "Código de seis dígitos")}</span>
                   <input key="email-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required autoFocus disabled={busy} />
                 </label>
               ) : (
-                <label>
-                  <span className="login-label">{text("Email address", "Correo electrónico")}</span>
-                  <input key="email-address" name="email" type="email" autoComplete="username" defaultValue={email} onChange={(event) => setEmail(event.target.value)} required disabled={busy} />
-                </label>
+                <>
+                  <label className="login-code-field">
+                    <span>{text("Email address", "Correo electrónico")}</span>
+                    <input
+                      key="email-address"
+                      name="email"
+                      type="email"
+                      autoComplete="username"
+                      defaultValue={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      aria-describedby="login-email-hint"
+                      required
+                      disabled={busy}
+                    />
+                  </label>
+                  <p id="login-email-hint" className="login-description login-email-hint">
+                    {text("We’ll email you a six-digit code.", "Te enviaremos un código de seis dígitos.")}
+                  </p>
+                </>
               )}
               {captchaSiteKey && <><div ref={setCaptchaElement} />
                 {captchaFailed && <button type="button" onClick={resetCaptcha}>

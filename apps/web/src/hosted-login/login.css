@@ -71,6 +71,13 @@ body {
 .oauth-consent label {
   display: grid;
 }
+.login-code-field {
+  gap: 6px;
+  font-weight: 600;
+}
+.login-email-hint {
+  margin: 0;
+}
 /* Fields keep accessible names; the placeholder carries the visible hint. */
 .login-label {
   position: absolute;
