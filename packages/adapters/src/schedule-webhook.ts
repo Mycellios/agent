@@ -12,11 +12,12 @@ import { MAX_ACTIVE_ROUTINES_PER_BOT, userTimeZone } from "./schedule-tools.js";
 
 const sourceEventTypes = {
   email_reply: "email.reply",
+  gmail_new_message: "email.received",
   stripe_invoice_paid: "invoice.paid",
 } as const;
 
 const input = z.strictObject({
-  source: z.enum(["email_reply", "stripe_invoice_paid"]).optional(),
+  source: z.enum(["email_reply", "gmail_new_message", "stripe_invoice_paid"]).optional(),
   name: z.string().trim().min(1).max(80),
   prompt: z.string().trim().min(1).max(16_000),
   eventType: RoutineEventTypeSchema.optional(),
@@ -25,7 +26,7 @@ const input = z.strictObject({
 
 export const createWebhookRoutineTool: ConnectorTool = {
   name: "schedule_create_webhook",
-  description: "Create a signed webhook routine only when the person explicitly asks for one in this chat. The chat card gives the person the URL and a one-time secret. Use source email_reply or stripe_invoice_paid to select the event type. The corresponding external relay must be connected before events can arrive. Never ask for or repeat the secret.",
+  description: "Create a signed webhook routine only when the person explicitly asks for one in this chat. The chat card gives the person the URL and a one-time secret. Use source gmail_new_message for new Gmail messages delivered by Composio, email_reply for forwarded replies, or stripe_invoice_paid for a paid Stripe invoice. The corresponding external relay must be connected before events can arrive. Never ask for or repeat the secret.",
   inputSchema: z.toJSONSchema(input),
 };
 

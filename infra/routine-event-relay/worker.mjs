@@ -1,9 +1,10 @@
 /**
  * A dedicated Cloudflare Worker for one signed Mycellios routine. Configure its
- * bindings separately for the Stripe webhook or the Email Routing recipient.
+ * bindings separately for Stripe, Composio Gmail or Email Routing.
  */
 const encoder = new TextEncoder();
 const maxStripeBytes = 512 * 1024;
+const maxComposioBytes = 1024 * 1024;
 const maxClockSkewSeconds = 300;
 
 function hex(bytes) {
@@ -51,10 +52,10 @@ async function sendRoutineEvent(env, id, type, data) {
   }
 }
 
-async function readStripeBody(request) {
+async function readBody(request, limit) {
   if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
-  const buffer = new Uint8Array(maxStripeBytes);
+  const buffer = new Uint8Array(limit);
   let length = 0;
   try {
     for (;;) {
@@ -72,21 +73,29 @@ async function readStripeBody(request) {
   }
 }
 
+function freshTimestamp(value) {
+  return /^\d{1,12}$/.test(value) && Math.abs(Date.now() / 1_000 - Number(value)) <= maxClockSkewSeconds;
+}
+
+function prefixedBody(prefix, body) {
+  const bytes = encoder.encode(prefix);
+  const signed = new Uint8Array(bytes.length + body.length);
+  signed.set(bytes);
+  signed.set(body, bytes.length);
+  return signed;
+}
+
 async function validStripeSignature(header, body, secret) {
   if (!header || header.length > 2_048) return false;
   const fields = header.split(",").map((field) => field.trim());
   const timestamps = fields.filter((field) => field.startsWith("t="));
   if (timestamps.length !== 1) return false;
   const timestamp = timestamps[0].slice(2);
-  if (!/^\d{1,12}$/.test(timestamp) ||
-      Math.abs(Date.now() / 1_000 - Number(timestamp)) > maxClockSkewSeconds) return false;
+  if (!freshTimestamp(timestamp)) return false;
   const signatures = fields.filter((field) => /^v1=[a-f0-9]{64}$/i.test(field)).slice(0, 8);
   if (!signatures.length) return false;
 
-  const prefix = encoder.encode(timestamp + ".");
-  const signed = new Uint8Array(prefix.length + body.length);
-  signed.set(prefix);
-  signed.set(body, prefix.length);
+  const signed = prefixedBody(timestamp + ".", body);
   const key = await hmacKey(encoder.encode(secret), "verify");
   const matches = await Promise.all(signatures.map((field) => {
     const digest = Uint8Array.from(field.slice(3).match(/../g), (byte) => Number.parseInt(byte, 16));
@@ -102,7 +111,7 @@ async function stripe(request, env) {
   if (env.STRIPE_MODE !== "test" && env.STRIPE_MODE !== "live") {
     return new Response(null, { status: 503 });
   }
-  const body = await readStripeBody(request);
+  const body = await readBody(request, maxStripeBytes);
   if (body === null) return new Response(null, { status: 413 });
   if (!await validStripeSignature(request.headers.get("stripe-signature"), body, env.STRIPE_WEBHOOK_SECRET)) {
     return new Response(null, { status: 401 });
@@ -135,6 +144,76 @@ async function stripe(request, env) {
   }
 }
 
+function composioSignatureHeaders(request) {
+  const id = request.headers.get("webhook-id");
+  const timestamp = request.headers.get("webhook-timestamp");
+  const signature = request.headers.get("webhook-signature");
+  if (request.headers.get("x-composio-webhook-version") !== "V3" ||
+      !/^msg_[A-Za-z0-9_-]{1,128}$/.test(id ?? "") || !freshTimestamp(timestamp ?? "") ||
+      !signature || signature.length > 2_048) return null;
+  const signatures = signature.trim().split(/\s+/)
+    .filter((value) => /^v1,[A-Za-z0-9+/]{43}=$/.test(value)).slice(0, 8);
+  if (!signatures.length) return null;
+  return { id, timestamp, signatures };
+}
+
+async function validComposioSignature({ id, timestamp, signatures }, body, secret) {
+  if (!freshTimestamp(timestamp)) return false;
+  const key = await hmacKey(encoder.encode(secret), "verify");
+  const signed = prefixedBody(`${id}.${timestamp}.`, body);
+  const matches = await Promise.all(signatures.map((value) => crypto.subtle.verify(
+    "HMAC", key, Uint8Array.from(atob(value.slice(3)), (character) => character.charCodeAt(0)), signed,
+  )));
+  return matches.includes(true);
+}
+
+function gmailIdentifier(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value) ? value : undefined;
+}
+
+async function composio(request, env) {
+  if (request.method !== "POST" || !env.COMPOSIO_WEBHOOK_SECRET) return new Response(null, { status: 404 });
+  const { COMPOSIO_GMAIL_ACCOUNT_ID: account, COMPOSIO_TRIGGER_ID: trigger, COMPOSIO_USER_ID: user } = env;
+  if (!/^ca_[A-Za-z0-9_-]{1,125}$/.test(account ?? "") ||
+      !/^ti_[A-Za-z0-9_-]{1,125}$/.test(trigger ?? "") ||
+      !user?.trim() || user.length > 256) return new Response(null, { status: 503 });
+
+  const headers = composioSignatureHeaders(request);
+  if (!headers) return new Response(null, { status: 401 });
+  const body = await readBody(request, maxComposioBytes);
+  if (body === null) return new Response(null, { status: 413 });
+  if (!await validComposioSignature(headers, body, env.COMPOSIO_WEBHOOK_SECRET)) {
+    return new Response(null, { status: 401 });
+  }
+  const { id } = headers;
+  let event;
+  try {
+    event = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  if (event?.id !== id || typeof event.type !== "string") return new Response(null, { status: 400 });
+  const metadata = event.metadata;
+  if (event.type !== "composio.trigger.message" || metadata?.trigger_slug !== "GMAIL_NEW_GMAIL_MESSAGE" ||
+      metadata.connected_account_id !== account || metadata.trigger_id !== trigger ||
+      metadata.user_id !== user) return new Response(null, { status: 204 });
+
+  // Keep the envelope as a fallback identity. Only allow Gmail identifiers into the routine.
+  const messageId = gmailIdentifier(event.data?.id) ?? gmailIdentifier(event.data?.message_id);
+  const threadId = gmailIdentifier(event.data?.threadId) ?? gmailIdentifier(event.data?.thread_id);
+  const eventId = messageId ? `composio:gmail:message:${messageId}` : `composio:gmail:delivery:${id}`;
+  try {
+    await sendRoutineEvent(env, eventId, "email.received", {
+      source: "gmail",
+      ...(messageId ? { messageId } : {}),
+      ...(threadId ? { threadId } : {}),
+    });
+    return new Response(null, { status: 204 });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}
+
 async function email(message, env) {
   const to = message.to.toLowerCase();
   if (!env.EMAIL_RECIPIENT || to !== env.EMAIL_RECIPIENT.toLowerCase()) {
@@ -158,4 +237,10 @@ async function email(message, env) {
   });
 }
 
-export default { fetch: stripe, email };
+export default {
+  fetch(request, env) {
+    if (new URL(request.url).pathname === "/composio") return composio(request, env);
+    return stripe(request, env);
+  },
+  email,
+};

@@ -111,3 +111,86 @@ test("email propagates temporary relay failures to the mail server", async (t) =
   captureFetch(t, 429);
   await assert.rejects(worker.email(mail(), settings), /could not accept/);
 });
+
+const composioSettings = {
+  ...settings,
+  COMPOSIO_WEBHOOK_SECRET: "whsec_composio_text_fixture",
+  COMPOSIO_GMAIL_ACCOUNT_ID: "ca_gmail",
+  COMPOSIO_TRIGGER_ID: "ti_inbox",
+  COMPOSIO_USER_ID: "owner-in-this-project",
+};
+
+const gmailDelivery = {
+  id: "msg_event_1",
+  type: "composio.trigger.message",
+  metadata: {
+    trigger_slug: "GMAIL_NEW_GMAIL_MESSAGE",
+    connected_account_id: "ca_gmail",
+    trigger_id: "ti_inbox",
+    user_id: "owner-in-this-project",
+  },
+  data: {
+    id: "184abc", threadId: "184def", subject: "private subject",
+    from: "private@example.test", body: "private body", attachments: ["private attachment"],
+  },
+};
+
+function composioRequest(event, { age = 0, signedBody, headerId = event.id, version = "V3" } = {}) {
+  const body = JSON.stringify(event);
+  const timestamp = Math.floor(Date.now() / 1_000) - age;
+  const signature = createHmac("sha256", composioSettings.COMPOSIO_WEBHOOK_SECRET)
+    .update(`${headerId}.${timestamp}.${signedBody ?? body}`).digest("base64");
+  return new Request("https://relay.example.test/composio", {
+    method: "POST", body, headers: {
+      "webhook-id": headerId,
+      "webhook-timestamp": timestamp,
+      "webhook-signature": `v1,${signature}`,
+      "x-composio-webhook-version": version,
+    },
+  });
+}
+
+test("Composio verifies the signed V3 envelope before dispatch and rejects malformed deliveries", async (t) => {
+  const captured = captureFetch(t);
+  const cases = [
+    [composioRequest(gmailDelivery, { signedBody: "{}" }), 401],
+    [composioRequest(gmailDelivery, { age: 301 }), 401],
+    [composioRequest(gmailDelivery, { version: "V2" }), 401],
+    [composioRequest(gmailDelivery, { headerId: "msg_other" }), 400],
+    [composioRequest({ ...gmailDelivery, data: "a".repeat(1024 * 1024) }), 413],
+  ];
+  for (const [request, status] of cases) {
+    assert.equal((await worker.fetch(request, composioSettings)).status, status);
+  }
+  assert.equal((await worker.fetch(composioRequest(gmailDelivery), { ...composioSettings, COMPOSIO_USER_ID: "" })).status, 503);
+  assert.deepEqual(captured, []);
+});
+
+test("Composio Gmail matches the account, user, trigger and type before forwarding only identifiers", async (t) => {
+  const captured = captureFetch(t);
+  for (const [field, value] of Object.entries({
+    connected_account_id: "ca_other", trigger_id: "ti_other", user_id: "someone_else", trigger_slug: "GMAIL_EMAIL_SENT_TRIGGER",
+  })) {
+    const other = { ...gmailDelivery, metadata: { ...gmailDelivery.metadata, [field]: value } };
+    assert.equal((await worker.fetch(composioRequest(other), composioSettings)).status, 204);
+  }
+  assert.equal((await worker.fetch(composioRequest({ ...gmailDelivery, type: "composio.trigger.disabled" }), composioSettings)).status, 204);
+  assert.deepEqual(captured, []);
+
+  assert.equal((await worker.fetch(composioRequest(gmailDelivery), composioSettings)).status, 204);
+  const retry = { ...gmailDelivery, id: "msg_event_2" };
+  assert.equal((await worker.fetch(composioRequest(retry), composioSettings)).status, 204);
+  const expected = { id: "composio:gmail:message:184abc", body: { type: "email.received", data: {
+    source: "gmail", messageId: "184abc", threadId: "184def",
+  } } };
+  assert.deepEqual(captured, [expected, expected]);
+});
+
+test("Composio reports a retryable failure and falls back to the delivery identity", async (t) => {
+  const captured = captureFetch(t, 503);
+  const noIdentifiers = { ...gmailDelivery, data: { body: "private body" } };
+  assert.equal((await worker.fetch(composioRequest(noIdentifiers), composioSettings)).status, 503);
+  assert.deepEqual(captured, [{
+    id: "composio:gmail:delivery:msg_event_1", body: { type: "email.received", data: { source: "gmail" } },
+  }]);
+});

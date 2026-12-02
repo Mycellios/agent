@@ -1698,9 +1698,12 @@
   it with its history. Verify with verify-routine-isolation-db.ts and the routine tests above.
   `runIn` (thread default/chat; group is kept, never moved) is set by the editor switch and the
   schedule tools; moving back reuses the conversation found by key, never a second one.
-- Email-reply and paid-Stripe presets are signed routines with fixed event types.
+- Email-reply, Gmail (Composio) and paid-Stripe presets are signed routines with fixed event types.
   Creating one returns a destination and still requires the owner to connect the
-  source. Keep Stripe credentials in the relay's secret store and email delivery
+  source. Bind Composio V3 deliveries to the exact configured account, user and
+  Gmail trigger and relay only message and thread identifiers. Check the actual
+  provider delivery mode before reporting webhook delivery. Keep provider
+  credentials in the relay's secret store and Email Routing delivery
   limited to metadata from the configured recipient. Keep the ordinary routine
   filtering, deduplication and unattended approval policy. Check the Agent
   schedule tests and `node --test infra/routine-event-relay/worker.test.mjs`.

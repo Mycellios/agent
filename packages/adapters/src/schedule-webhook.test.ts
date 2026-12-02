@@ -24,6 +24,7 @@ function fixture() {
 describe("signed routine source presets", () => {
   it.each([
     ["email_reply", "email.reply"],
+    ["gmail_new_message", "email.received"],
     ["stripe_invoice_paid", "invoice.paid"],
   ])("configures %s with a fixed event type and signals that connection is still required", async (source, eventType) => {
     const deps = fixture();
