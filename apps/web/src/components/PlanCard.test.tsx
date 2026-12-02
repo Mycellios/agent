@@ -16,6 +16,7 @@ vi.mock("@mycellios/chat-ui/web", () => ({
   ChatMarkdown: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 vi.mock("../lib/rpc", () => ({ rpc: {} }));
+vi.mock("@mycellios/ui-web/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 
 import type { AskBlock } from "./AskCard";
 import { AskCard } from "./AskCard";

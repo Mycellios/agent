@@ -156,6 +156,7 @@ export function MessageHoverActions({
   const { compactMessageActions } = useGeneralPreferences();
   const memoryRecall = useMemoryRecall();
   const recallable = Boolean(memoryRecall && message.role === "bot" && !message.id.includes(":") && !message.progress);
+  const reactable = canReactToThreadMessage(message);
   const [moreOpen, setMoreOpen] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
 
@@ -165,14 +166,15 @@ export function MessageHoverActions({
 
   const iconButtonClass =
     "grid h-11 w-11 place-items-center text-muted-foreground transition-colors hover:text-foreground [@media(hover:hover)_and_(pointer:fine)]:h-7 [@media(hover:hover)_and_(pointer:fine)]:w-7";
+  const directButtonClass = `${iconButtonClass} rk-message-direct-action`;
 
   return (
     <MessageHoverMetadata pinned={moreOpen || reactionsOpen} side={side}>
       {!compactMessageActions && <time className="text-xs text-muted-foreground" dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString(i18n.locale || "en", { hour: "2-digit", minute: "2-digit" })}</time>}
       <div data-testid="message-hover-actions" className="flex items-center gap-0.5">
-        {canReactToThreadMessage(message) ? (
+        {reactable ? (
           <Popover open={reactionsOpen} onOpenChange={setReactionsOpen}>
-            <PopoverTrigger aria-label={t`React`} className={iconButtonClass}>
+            <PopoverTrigger aria-label={t`React`} className={directButtonClass}>
               <Smile size={15} strokeWidth={1.7} />
             </PopoverTrigger>
             <PopoverContent
@@ -201,7 +203,7 @@ export function MessageHoverActions({
           type="button"
           aria-label={t`Reply`}
           onClick={() => onReply(message)}
-          className={iconButtonClass}
+          className={directButtonClass}
         >
           <Reply size={15} strokeWidth={1.7} />
         </button>
@@ -211,6 +213,19 @@ export function MessageHoverActions({
           </DropdownMenuTrigger>
           <DropdownMenuContent align={side === "end" ? "start" : "end"} className="w-auto">
             {pinnable?<DropdownMenuItem disabled={pins!.busy} onClick={()=>{setMoreOpen(false);pins!.set(message.id,!pinned);}}>{pinned?<PinOff size={14}/>:<Pin size={14}/>}<span>{pinned?t`Unpin message`:t`Pin message`}</span></DropdownMenuItem>:null}
+            {reactable ? (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger><Smile size={14} /><Trans>Reactions</Trans></DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {MESSAGE_REACTIONS.map(emoji => (
+                    <DropdownMenuItem key={emoji} aria-label={emoji} onClick={() => {
+                      setMoreOpen(false);
+                      void onReact(message, emoji);
+                    }}>{emoji}</DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ) : null}
             <DropdownMenuItem
               onClick={() => {
                 setMoreOpen(false);

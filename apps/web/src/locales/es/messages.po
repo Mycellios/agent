@@ -13717,6 +13717,10 @@ msgstr "Iniciado (nadie respondió a tiempo)"
 msgid "Start · {left} s"
 msgstr "Empezar · {left} s"
 
+#: src/components/PlanCard.tsx
+msgid "Plan details"
+msgstr "Detalles del plan"
+
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Before a long task, the Mico shows its plan in a card with Start and Cancel. Without an answer it can start by itself. Simple replies stay direct."
 msgstr "Antes de una tarea larga, el Mico muestra su plan en una tarjeta con Empezar y Cancelar. Si no respondes, puede empezar solo. Las respuestas simples siguen siendo directas."

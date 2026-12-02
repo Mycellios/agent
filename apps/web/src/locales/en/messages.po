@@ -13333,6 +13333,10 @@ msgstr "Started (nobody answered in time)"
 msgid "Start · {left} s"
 msgstr "Start · {left} s"
 
+#: src/components/PlanCard.tsx
+msgid "Plan details"
+msgstr "Plan details"
+
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Before a long task, the Mico shows its plan in a card with Start and Cancel. Without an answer it can start by itself. Simple replies stay direct."
 msgstr "Before a long task, the Mico shows its plan in a card with Start and Cancel. Without an answer it can start by itself. Simple replies stay direct."

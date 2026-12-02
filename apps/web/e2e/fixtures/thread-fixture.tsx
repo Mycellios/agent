@@ -57,6 +57,7 @@ export function FixtureTranscript({
   header,
   footer,
   pendingMessages,
+  answerableAskIds = NO_IDS,
   scrollRequest = null,
   onScrollRequestHandled = noop,
 }: {
@@ -68,6 +69,7 @@ export function FixtureTranscript({
   header?: ReactNode;
   footer?: ReactNode;
   pendingMessages?: readonly PendingThreadSend[];
+  answerableAskIds?: Set<string>;
   unreadAfterSeq?: number | null;
   scrollRequest?: { messageId: string; nonce: number } | null;
   onScrollRequestHandled?: () => void;
@@ -91,7 +93,7 @@ export function FixtureTranscript({
         olderCursor={null}
         unreadAfterSeq={unreadAfterSeq}
         loadingOlder={false}
-        answerableAskIds={NO_IDS}
+        answerableAskIds={answerableAskIds}
         dismissableAskIds={NO_IDS}
         running={running}
         activeRun={activeRun}

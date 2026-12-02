@@ -55,7 +55,11 @@ const activeRun: Run | undefined = withRun ? {
 // A live run that has only called tools so far, or the finished reply with its tool card.
 const messages: ThreadMessage[] = params.has("grouped") ? [
   ...["Find recent news.", "Include the sources."].map((text, i): ThreadMessage => ({id:`user-${i}`,threadId:"thread-1",seq:i+1,role:"user",blocks:[{kind:"text",text}],createdAt:observedAt})),
-  ...["I will check the latest news and compare the sources.", "Here is what I found.\n\n- The first story includes the original source.\n- The second story provides more context.", "I am checking one more source."].map((text, i): ThreadMessage => ({id:`bot-${i}`,threadId:"thread-1",botId:"bot-1",runId:"run-1",seq:i+3,role:"bot",blocks:[{kind:"text",text}],createdAt:observedAt})),
+  ...[
+    params.has("long-reply") ? "These are the sources I checked before writing the report. ".repeat(8) : "I will check the latest news and compare the sources.",
+    "Here is what I found.\n\n- The first story includes the original source.\n- The second story provides more context.",
+    "I am checking one more source.",
+  ].map((text, i): ThreadMessage => ({id:`bot-${i}`,threadId:"thread-1",botId:"bot-1",runId:"run-1",seq:i+3,role:"bot",blocks:[{kind:"text",text}],createdAt:observedAt})),
 ] : [
   {
     id: "user-1",

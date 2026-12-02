@@ -8,6 +8,7 @@ import { FixtureTranscript } from "./thread-fixture";
 
 const params = new URLSearchParams(location.search);
 const live = params.has("live");
+const longPlan = params.has("long-plan");
 const at = new Date().toISOString();
 const message = (id: string, seq: number, role: ThreadMessage["role"], blocks: ThreadMessage["blocks"], runId?: string): ThreadMessage =>
   ({ id, threadId: "thread-1", botId: role === "bot" ? "chief" : undefined, seq, role, createdAt: at, blocks, runId });
@@ -47,7 +48,11 @@ const messages: ThreadMessage[] = [
     kind: "ask", text: "On it: rerunning the deploy on the fixed commit.", status: "pending",
     actions: [{ id: "start", label: "Start" }, { id: "alternative", label: "Only check the logs" }, { id: "cancel", label: "Cancel" }],
     plan: {
-      steps: [{ label: "First", text: "Rerun the image build" }, { label: "Then", text: "Check the smoke test" }],
+      steps: [
+        { label: "First", text: "Rerun the image build" },
+        { label: "Then", text: "Check the smoke test" },
+        ...(longPlan ? [{ label: "Finally", text: "Record the build revision, worker readiness, and smoke test results before closing the task." }] : []),
+      ],
       autoStartAt: new Date(Date.now() + 60_000).toISOString(),
     },
   }])] : []),
@@ -57,7 +62,8 @@ void bootstrapI18n(params.has("es") ? "es" : "en").then(() => {
   createRoot(document.getElementById("root")!).render(
     <I18nProvider i18n={i18n}>
       <ResponseStyleContext.Provider value="natural">
-        <FixtureTranscript messages={messages} running={live} showToolActivity activeRun={activeRun} />
+        <FixtureTranscript messages={messages} running={live} showToolActivity activeRun={activeRun}
+          answerableAskIds={longPlan ? new Set(["bot-5"]) : undefined} />
       </ResponseStyleContext.Provider>
     </I18nProvider>,
   );

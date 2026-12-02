@@ -1,6 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { PLAN_ALTERNATIVE, PLAN_CANCEL, PLAN_START } from "@mycellios/core";
 import { Button } from "@mycellios/ui-web";
+import { Disclosure } from "@mycellios/ui-web/components/ui/disclosure";
+import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
 import { useEffect, useState } from "react";
 import type { AskBlock } from "./AskCard";
 
@@ -24,6 +26,7 @@ export function PlanCard({
   onAnswer: (answer: string) => Promise<void>;
 }) {
   const { t } = useLingui();
+  const mobile = useIsMobile();
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -56,30 +59,42 @@ export function PlanCard({
         : block.answer === PLAN_ALTERNATIVE && alternative
           ? alternative.label
           : block.answer;
+  const steps = block.plan?.steps ?? [];
+  const longPlan = steps.length > 2 || steps.reduce((length, step) => length + step.label.length + step.text.length, 0) > 160;
+  const planSteps = (
+    <ol className="space-y-1 text-sm">
+      {steps.map((step, index) => (
+        <li key={index} className="text-foreground wrap-anywhere" dir="auto">
+          <span className="me-1 font-medium text-muted-foreground">{step.label}</span>{" "}
+          <span>{step.text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+  const actionClass = "max-w-full min-w-0 whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11 max-md:py-2";
   return (
     <div data-testid="plan-card" className="w-full min-w-0 max-w-md rounded-2xl bg-card px-4 py-3">
-      <p className="text-[15px] leading-relaxed text-foreground" dir="auto">{block.text}</p>
-      <ol className="mt-2 space-y-1 text-sm">
-        {block.plan?.steps.map((step, index) => (
-          <li key={index} className="flex gap-2" dir="auto">
-            <span className="shrink-0 font-medium text-muted-foreground">{step.label}</span>
-            <span className="min-w-0 break-words text-foreground">{step.text}</span>
-          </li>
-        ))}
-      </ol>
+      <p className="text-[15px] leading-relaxed text-foreground wrap-anywhere" dir="auto">{block.text}</p>
+      {steps.length ? (
+        mobile && longPlan ? (
+          <Disclosure className="mt-2" summaryClassName="min-h-11 text-sm text-muted-foreground" summary={<Trans>Plan details</Trans>}>
+            {planSteps}
+          </Disclosure>
+        ) : <div className="mt-2">{planSteps}</div>
+      ) : null}
       {answered ? (
         <p data-testid="plan-card-outcome" className="mt-3 text-sm text-muted-foreground" dir="auto">{outcome}</p>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={!canAnswer || pending !== null} onClick={() => void answer(PLAN_START)}>
+          <Button type="button" size="sm" className={`${actionClass} max-md:w-full`} disabled={!canAnswer || pending !== null} onClick={() => void answer(PLAN_START)}>
             {left !== undefined && left > 0 ? <Trans>Start · {left} s</Trans> : <Trans>Start</Trans>}
           </Button>
           {alternative ? (
-            <Button type="button" size="sm" variant="secondary" disabled={!canAnswer || pending !== null} onClick={() => void answer(PLAN_ALTERNATIVE)}>
+            <Button type="button" size="sm" variant="secondary" className={actionClass} disabled={!canAnswer || pending !== null} onClick={() => void answer(PLAN_ALTERNATIVE)}>
               {alternative.label}
             </Button>
           ) : null}
-          <Button type="button" size="sm" variant="ghost" disabled={!canAnswer || pending !== null} onClick={() => void answer(PLAN_CANCEL)}>
+          <Button type="button" size="sm" variant="ghost" className={actionClass} disabled={!canAnswer || pending !== null} onClick={() => void answer(PLAN_CANCEL)}>
             <Trans>Cancel</Trans>
           </Button>
         </div>

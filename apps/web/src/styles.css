@@ -422,10 +422,17 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 
 /* The chat can be narrow beside Browser even on a wide desktop. Keep actions inside it. */
 .rk-chat-canvas { container-type: inline-size; container-name: chat; }
-@container chat (max-width: 48rem) {
-  .rk-message-hover-rail { position: static; width: 100%; translate: none; transform: none; margin-block-start: 4px; margin-inline: 0; }
-  .rk-message-hover-rail[data-message-side="start"] { justify-content: flex-end; }
-  .rk-message-hover-rail[data-message-side="end"] { justify-content: flex-start; }
+@container chat (max-width: 52rem) {
+  @media (hover: hover) and (pointer: fine) {
+    /* One 28px menu button and its 4px gap fit beside even a full-width bubble. */
+    [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
+      max-inline-size: min(92%, 42rem, calc(100% - 2rem));
+    }
+    [data-message-role="user"] [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
+      max-inline-size: min(84%, 39rem, calc(100% - 2rem));
+    }
+    .rk-message-hover-rail .rk-message-direct-action { display: none; }
+  }
 }
 
 .rk-workflow-input[data-slot="native-select-wrapper"] { padding: 0; border: 0; width: 100%; }

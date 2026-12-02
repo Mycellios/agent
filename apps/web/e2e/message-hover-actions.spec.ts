@@ -68,6 +68,53 @@ async function expectRailAtRest(page: Page, row: Locator) {
   await expect(rail).toHaveCSS("pointer-events", "none");
 }
 
+test("a narrow desktop chat keeps one accessible menu beside grouped messages", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1120, height: 700 });
+  await page.goto("/e2e/fixtures/tool-activity.html?phase=done&grouped&long-reply");
+  const chat = page.locator("main");
+  await chat.evaluate((element) => {
+    element.classList.add("rk-chat-canvas");
+    element.style.inlineSize = "482px";
+  });
+
+  const row = chat.locator('[data-message-id="user-0"]');
+  const bubble = row.getByTestId("message-user-bubble");
+  const next = chat.locator('[data-message-id="user-1"]').getByTestId("message-user-bubble");
+  const rail = row.getByTestId("message-hover-rail");
+  await expect(rail).toHaveCSS("opacity", "0");
+  const [bubbleBox, nextBox] = await Promise.all([bubble.boundingBox(), next.boundingBox()]);
+  expect(nextBox!.y - (bubbleBox!.y + bubbleBox!.height)).toBeLessThanOrEqual(4);
+
+  await page.keyboard.press("Tab");
+  const more = rail.getByRole("button", { name: "More", exact: true });
+  await expect(more).toBeFocused();
+  await expect(rail).toHaveCSS("opacity", "1");
+  await expect(rail.getByRole("button")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Reply", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Reactions", exact: true }).press("ArrowRight");
+  await expect(page.getByRole("menuitem", { name: "🎉", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "🎉", exact: true }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  const bot = chat.locator('[data-message-id="bot-0"]');
+  for (const width of [482, 769, 780, 790, 832, 833, 1000]) {
+    await chat.evaluate((element, width) => { element.style.inlineSize = `${width}px`; }, width);
+    const botRail = await revealHoverRail(bot);
+    await expect(botRail.getByRole("button")).toHaveCount(width <= 832 ? 1 : 3);
+    const railBox = (await botRail.boundingBox())!;
+    const botBox = (await bot.getByTestId("message-bot-bubble").boundingBox())!;
+    const chatBox = (await chat.boundingBox())!;
+    expect(railBox.x).toBeGreaterThanOrEqual(botBox.x + botBox.width);
+    expect(railBox.x + railBox.width).toBeLessThanOrEqual(chatBox.x + chatBox.width);
+    if (width === 482 || width === 1000) await captureScreenshot(page, testInfo, `message-actions-panel-${width}`);
+  }
+  await bot.getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
 test("message hover shows beside-bubble actions; reply links to parent", async ({
   page,
 }, testInfo) => {
@@ -285,12 +332,9 @@ test("message hover shows beside-bubble actions; reply links to parent", async (
   await expect(parentRow).toBeInViewport();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await botRow.scrollIntoViewIfNeeded();
-  await revealHoverRail(botRow);
-  await captureScreenshot(page, testInfo, "message-bot-actions-mobile");
+  await expect(transcript.getByTestId("message-hover-rail")).toHaveCount(0);
   await parentRow.scrollIntoViewIfNeeded();
-  await revealHoverRail(parentRow);
-  await captureScreenshot(page, testInfo, "message-user-actions-mobile");
+  await captureScreenshot(page, testInfo, "message-bubbles-mobile");
 });
 
 test("a message with an attachment centers hover actions on its text bubble", async ({

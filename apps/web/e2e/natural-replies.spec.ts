@@ -3,6 +3,7 @@ import { captureScreenshot } from "./helpers";
 
 const viewports = [
   { name: "desktop-1440x900", width: 1440, height: 900 },
+  { name: "mobile-320x640", width: 320, height: 640 },
   { name: "mobile-360x800", width: 360, height: 800 },
   { name: "mobile-390x844", width: 390, height: 844 },
 ];
@@ -46,6 +47,30 @@ for (const viewport of viewports) {
       await captureScreenshot(page, testInfo, `natural-replies-expanded-${viewport.name}`);
       await trigger.press("Enter");
       await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("long plan approvals keep Start accessible and fold details on mobile", async ({ page }, testInfo) => {
+      await page.goto("/e2e/fixtures/natural-replies.html?long-plan");
+      const card = page.getByTestId("plan-card");
+      const start = card.getByRole("button", { name: /^Start/ });
+      const details = card.getByRole("button", { name: "Plan details" });
+      const step = card.getByText("Rerun the image build", { exact: true });
+      await expect(start).toBeEnabled();
+      if (mobile) {
+        await expect(details).toHaveAttribute("aria-expanded", "false");
+        await expect(step).toBeHidden();
+        expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        expect((await start.boundingBox())!.width).toBeGreaterThan((await card.boundingBox())!.width - 36);
+        await captureScreenshot(page, testInfo, `plan-approval-compact-${viewport.name}`);
+        await details.tap();
+        await expect(step).toBeVisible();
+        await expect(details).toHaveAttribute("aria-expanded", "true");
+      } else {
+        await expect(details).toHaveCount(0);
+        await expect(step).toBeVisible();
+      }
+      await expect(page.locator("body")).toHaveJSProperty("scrollWidth", viewport.width);
+      await captureScreenshot(page, testInfo, `plan-approval-expanded-${viewport.name}`);
     });
   });
 }

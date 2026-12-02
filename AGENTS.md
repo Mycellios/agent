@@ -2641,7 +2641,9 @@
 
 - Narrow chat transcripts keep message actions in a sheet opened by holding a
   message, with a focusable trigger for assistive input. Keep scroll, links and
-  desktop hover actions usable. Verify message-hover-actions.spec.ts.
+  desktop hover actions usable. Narrow Desktop panels show one adjacent menu
+  with the same actions, without reserving a row between bubbles. Verify
+  message-hover-actions.spec.ts at the panel-width boundary.
 - Narrow workspace navigation fills the viewport and keeps search at the bottom.
   Keep account tools behind the overflow and folder expansion scoped to the
   mobile layout. Verify mobile-sidebar-swipe.spec.ts.
