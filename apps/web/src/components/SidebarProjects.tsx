@@ -64,7 +64,7 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
         <span><Trans>Projects</Trans></span>
         <ChevronDown aria-hidden="true" size={13} className={`shrink-0 transition-transform motion-reduce:transition-none ${sectionCollapsed ? "-rotate-90" : "opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100"}`} />
       </button>
-      <Button variant="ghost" size="icon-sm" aria-label={t`New project`} onClick={() => onCreating(true)}><Plus size={14} /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label={t`New project`} title={t`New project`} onClick={() => onCreating(true)}><Plus size={14} /></Button>
     </div>
     {creating ? <form className="space-y-2 p-2" onSubmit={async event => {
       event.preventDefault(); if (saving.current || !name.trim()) return;
@@ -83,7 +83,7 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
       {failed ? <p role="alert" className="text-xs text-destructive"><Trans>Projects are unavailable. Try again.</Trans></p> : null}
     </form> : null}
     {sectionCollapsed ? null : projects.map(project => <div key={project.id} className="min-w-0">
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="group/project flex min-w-0 items-center gap-1">
         <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2" aria-expanded={expanded.includes(project.id)}
           onPointerEnter={() => setIntendedProjectId(project.id)} onPointerLeave={() => clearProjectIntent(project.id)}
           onFocus={() => setIntendedProjectId(project.id)} onBlur={() => clearProjectIntent(project.id)}
@@ -93,7 +93,7 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
         <NewProjectConversation project={project} bots={bots} rpc={rpc} onCreated={(botId, threadId) => { onRefresh(); onSelect(botId, threadId); }} />
       </div>
       {expanded.includes(project.id) ? <div className="ms-4 space-y-0.5 border-s border-border ps-1">
-        {project.conversations.map(chat => <Button key={chat.threadId} variant={chat.threadId === activeThread ? "secondary" : "ghost"} size="sm" className="w-full min-w-0 justify-start gap-2"
+        {project.conversations.map(chat => <Button key={chat.threadId} variant={chat.threadId === activeThread ? "secondary" : "ghost"} size="sm" className="w-full min-w-0 justify-start gap-2 aria-[current=page]:font-semibold"
           onPointerEnter={() => warmFromIntent(chat.botId, chat.threadId)} onFocus={() => warmFromIntent(chat.botId, chat.threadId)}
           aria-current={chat.threadId === activeThread ? "page" : undefined} onClick={() => onSelect(chat.botId, chat.threadId)} title={chat.title}>
           <MessageSquare size={14} className="shrink-0" /><span className="truncate">{chat.title}</span>{chat.unread ? <span aria-label={t`Unread`} className="size-1.5 shrink-0 rounded-full bg-primary" /> : null}
@@ -114,7 +114,10 @@ function NewProjectConversation({ project, bots, rpc, onCreated }: {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const bot = bots.some(b => b.id === botId) ? botId : bots[0]?.id ?? "";
   return <Popover open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
-    <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t`New conversation in ${project.name}`} />}><Plus size={14} /></PopoverTrigger>
+    <PopoverTrigger render={<Button variant="ghost" size="icon-sm"
+      aria-label={t`New conversation in ${project.name}`} title={t`New conversation in ${project.name}`}
+      className="shrink-0 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/project:opacity-100! group-focus-within/project:opacity-100! data-[popup-open]:opacity-100!" />}
+    ><Plus size={14} /></PopoverTrigger>
     <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
       <form className="space-y-3" onSubmit={async event => {
         event.preventDefault(); if (pending.current || !title.trim() || !bot) return;
