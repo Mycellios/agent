@@ -12,13 +12,25 @@ export function endDesktopUpdateCall(): void {
   closeContinuousVoice();
 }
 
+function isOpenUpdateDialog(dialog: Element): boolean {
+  if (dialog.closest("dialog:not([open]), [hidden]")) return false;
+  const view = dialog.ownerDocument.defaultView;
+  if (!view) return true;
+  const visibility = view.getComputedStyle(dialog).visibility;
+  if (visibility === "hidden" || visibility === "collapse") return false;
+  for (let element: Element | null = dialog; element; element = element.parentElement) {
+    if (view.getComputedStyle(element).display === "none") return false;
+  }
+  return true;
+}
+
 function canInterrupt(allowCall: boolean): boolean {
   const hasCall = desktopUpdateHasCall();
   if ((!allowCall && hasCall) ||
       (dictation.state.status !== "idle" && !(allowCall && hasCall)) ||
       !flushComposerDrafts() || composerHoldsUnsavedWork()) return false;
   return ![...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')]
-    .some(dialog => !dialog.matches("dialog[data-desktop-update-gate]") &&
+    .some(dialog => isOpenUpdateDialog(dialog) && !dialog.matches("dialog[data-desktop-update-gate]") &&
       !(allowCall && hasCall && dialog.matches("[data-continuous-voice]")) &&
       !dialog.querySelector('[data-testid="desktop-update-settings"], [data-testid="desktop-server-menu"]'));
 }

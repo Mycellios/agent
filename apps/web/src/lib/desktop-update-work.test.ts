@@ -31,6 +31,16 @@ it("keeps a failed storage write in memory and retries persistence before permit
   expect(canRestartDesktop()).toBe(true);
   expect(readComposerDraft("update-fixture")).toBe("Recovered text");
 });
+it("ignores closed and hidden dialogs but protects them once visible", () => {
+  document.body.innerHTML = '<dialog role="dialog"><input></dialog><section style="display:none"><div role="alertdialog"></div></section>';
+  expect(canShowDesktopUpdate()).toBe(true);
+  expect(canRestartDesktop()).toBe(true);
+  document.querySelector("dialog")!.setAttribute("open", "");
+  expect(canRestartDesktop()).toBe(false);
+  document.querySelector("dialog")!.removeAttribute("open");
+  document.querySelector("section")!.removeAttribute("style");
+  expect(canRestartDesktop()).toBe(false);
+});
 it("lets the update screen cover an active call, but requires audio to close before restarting", () => {
   state.call = {};
   expect(canShowDesktopUpdate()).toBe(true);
