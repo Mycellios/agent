@@ -107,6 +107,7 @@ export const BUILTIN_TOOL_NAMES = [
   "close_task",
   "routine_report_failure",
   "list_workflows",
+  "read_workflow_run",
   "save_workflow",
   "run_workflow",
   "workflow_answer",

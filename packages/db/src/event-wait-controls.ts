@@ -51,6 +51,8 @@ export type EventWaitView = {
   routineName?: string;
   runId?: string;
   resumeAt?: string;
+  workflowId?: string;
+  workflowExecutionId?: string;
   status: EventWaitStatus;
   outcome?: EventWait["outcome"];
   settledAt?: string;
@@ -114,6 +116,7 @@ export async function listEventWaits(
       ...(plan.routineId ? { routineId: plan.routineId, ...(routineName ? { routineName } : {}) } : {}),
       ...(plan.runId ? { runId: plan.runId } : {}),
       ...(plan.resumeAt ? { resumeAt: plan.resumeAt } : {}),
+      ...(plan.workflowExecutionId ? { workflowId: plan.workflowId, workflowExecutionId: plan.workflowExecutionId } : {}),
       status,
       ...(plan.outcome ? { outcome: plan.outcome } : {}),
       ...(plan.settledAt ? { settledAt: plan.settledAt } : {}),
@@ -178,7 +181,8 @@ export async function closeEventWait(
     });
     // Also when a pause was still being torn down and the control skipped it: resume must not revive it.
     await tx.task.update({ where: { id: wait.id }, data: {
-      status: "cancelled", delegationState: "cancelled", paused: true, workPlan: closedPlan,
+      // A closed wait is no longer an unreported dependency of its request.
+      status: "cancelled", delegationState: "cancelled", paused: true, workPlan: closedPlan, returnedToParentAt: now,
     } });
     const parent = wait.workParent;
     if (parent?.delegationState === "waiting" && !parent.paused) {

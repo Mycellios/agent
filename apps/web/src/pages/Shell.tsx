@@ -4578,6 +4578,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const exitRoutineView = () => {
     const next = new URLSearchParams(searchParams); next.delete("view"); next.delete("flow"); next.delete("task"); next.delete("usageBot");
     next.delete("file"); next.delete("libraryBot"); next.delete("note"); next.delete("memory");
+    next.delete("workflow"); next.delete("execution");
     setSearchParams(next); setPanel(null);
   };
   const showRoutines = () => {

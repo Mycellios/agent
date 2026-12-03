@@ -1584,6 +1584,12 @@
   use production accounts, credentials or models in these fixtures.
   Workflow approvals pause admission of new steps. Independent branches join only after their
   inputs settle; stop, rejection and failure preserve exact teardown receipts. Workflow
+  launches from an owner's private chat (run_workflow) pair the execution with an event
+  wait in the same transaction, and only when the owner's original message names that
+  workflow as an instruction (requestedWorkflowRun). A return can launch it from that same
+  message after verifying its conditions. Enforce the saved revision and reuse the exact
+  execution on retry; read_workflow_run lets the returned turn check actual outputs and
+  the wait card links the execution. Verify workflow-tools and event-waits tests. Workflow
   history keeps 50 revisions, and restore writes a paused version. Signed workflow webhooks
   authorize only the revision the owner enabled; secret rotation is immediate and concurrent
   deliveries share an execution bound to the sender's id. Workflow answer receipts bind the

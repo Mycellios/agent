@@ -1,8 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
 import type { OpenWait } from "@mycellios/contracts";
-import { Button, Disclosure } from "@mycellios/ui-web";
+import { Button, buttonVariants, Disclosure } from "@mycellios/ui-web";
 import { Hourglass } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import type { RpcClient } from "../lib/rpc";
 
 /** While waits are shown, how often the card checks whether one woke or was closed elsewhere. */
@@ -59,6 +60,7 @@ export function OpenWaits({ rpc, botId, threadId, refreshKey }: {
   const when = (iso: string) => new Date(iso).toLocaleString(i18n.locale || "en",
     { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const target = (wait: OpenWait) => {
+    if (wait.workflowExecutionId) return t`Waits for a workflow to finish`;
     if (wait.resumeAt) { const time = when(wait.resumeAt); return t`Waits until ${time}`; }
     if (wait.routineId) {
       const routine = wait.routineName;
@@ -122,6 +124,12 @@ export function OpenWaits({ rpc, botId, threadId, refreshKey }: {
               <p className="whitespace-pre-wrap break-words" dir="auto">{wait.request}</p>
             </div> : null}
           </Disclosure>
+          {wait.workflowId && wait.workflowExecutionId ? (
+            <Link className={buttonVariants({ size: "xs", variant: "ghost" })}
+              to={`/app/${encodeURIComponent(botId)}?${new URLSearchParams({
+                view: "workflows", workflow: wait.workflowId, execution: wait.workflowExecutionId,
+              })}`}>{t`Open execution`}</Link>
+          ) : null}
           {cancellable ? <Button size="xs" variant="ghost" className="ms-auto shrink-0" disabled={busy !== null}
             onClick={() => void cancel(wait)}>
             {busy === wait.waitId ? t`Cancelling…` : t`Cancel the wait`}

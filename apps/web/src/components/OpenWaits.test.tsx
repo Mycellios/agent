@@ -2,6 +2,7 @@
 import type { OpenWait } from "@mycellios/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lingui/react/macro", () => ({
@@ -42,7 +43,7 @@ function render(lists: OpenWait[][], cancel = vi.fn()) {
   waits.mockResolvedValue(lists.at(-1) ?? []);
   const rpc = { tasks: { waits, cancelWait: cancel } } as never;
   const draw = (refreshKey = "run-1:completed", threadId = "main") =>
-    act(() => root.render(<OpenWaits rpc={rpc} botId="mico" threadId={threadId} refreshKey={refreshKey} />));
+    act(() => root.render(<MemoryRouter><OpenWaits rpc={rpc} botId="mico" threadId={threadId} refreshKey={refreshKey} /></MemoryRouter>));
   return { host, waits, cancel, draw };
 }
 const button = (host: HTMLElement, label: string) =>
@@ -86,6 +87,17 @@ describe("Open waits card", () => {
     expect(row.textContent).toContain(routineWait.note);
     expect(row.textContent).toContain("Original request");
     expect(row.textContent).toContain(routineWait.request);
+  });
+
+  it("links a workflow wait to the exact saved flow and execution", async () => {
+    const view = render([[{ ...routineWait, routineId: undefined, routineName: undefined,
+      workflowId: "workflow-1", workflowExecutionId: "execution-3" }]]);
+    await view.draw();
+    await flush();
+    expect(view.host.textContent).toContain("Waits for a workflow to finish");
+    const link = view.host.querySelector("a");
+    expect(link?.textContent).toBe("Open execution");
+    expect(link?.getAttribute("href")).toBe("/app/mico?view=workflows&workflow=workflow-1&execution=execution-3");
   });
 
   it("removes a cancelled wait and reads the list again", async () => {

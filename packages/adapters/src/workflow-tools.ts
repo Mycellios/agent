@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ConnectorTool } from "@mycellios/adapter-kit";
-import { WorkflowGraphSchema, workflowPlan } from "@mycellios/contracts";
-import type { PrismaClient } from "@mycellios/db";
+import { WorkflowGraphSchema, workflowPlan, type MessageBlock } from "@mycellios/contracts";
+import { eventWaitState, openEventWaitInTransaction, withTransactionRetry, type PrismaClient } from "@mycellios/db";
 import { z } from "zod";
 import {
   createWorkflowExecution,
@@ -11,11 +11,46 @@ import {
   snapshotWorkflow,
   workflowDto,
   workflowExecutionDto,
+  type ExecutionRow,
   type WorkflowRow,
 } from "./workflows.js";
 import { nextCronDate } from "@mycellios/core";
 
-export const WORKFLOW_TOOL_NAMES = ["list_workflows", "save_workflow", "run_workflow"] as const;
+export const WORKFLOW_TOOL_NAMES = ["list_workflows", "read_workflow_run", "save_workflow", "run_workflow"] as const;
+const workflowKey = z.string().trim().min(1).max(160);
+const listInput = z.object({ name: workflowKey.optional() });
+const readInput = z.object({ executionId: workflowKey });
+
+/** The Workflows page with this execution open, in the Mico's own app route. */
+export function workflowExecutionLink(botId: string, workflowId: string, executionId: string) {
+  const search = new URLSearchParams({ view: "workflows", workflow: workflowId, execution: executionId });
+  return `/app/${encodeURIComponent(botId)}?${search}`;
+}
+
+/**
+ * Whether the person's message asks to run this saved workflow by name. A mention, a question,
+ * a negation, a quote or a code block is not an instruction; a conditional step ("if both match,
+ * run X") is, and the Mico verifies the condition before calling run_workflow.
+ */
+export function requestedWorkflowRun(request: string, workflowName: string): boolean {
+  const name = workflowName.normalize("NFKC").toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const words = request.normalize("NFKC").toLowerCase()
+    .replace(/\r\n/g, "\n")
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))/gmu, "")
+    .replace(/^\s*>[^\n]*/gmu, "");
+  const invoke = "(?:ejecuta(?:r)?|lanza(?:r)?|inicia(?:r)?|pasa(?:r)?|procesa(?:r)?|run|start|launch)";
+  const prefix = "(?:(?:el flujo(?: de trabajo)?|el workflow|the workflow|flujo|workflow)\\s+)?";
+  const target = "(?:[«\"“]" + name + "[»\"”]|" + name + ")";
+  const end = "(?=$|\\s*[,.;!?]|\\s+(?:y|and|si|if|cuando|when|para|then)\\b)";
+  const denied = new RegExp("\\b(?:no|nunca|never|do not|don't)\\s+(?:ejecutes?|lances?|inicies?|pases?|proceses?|run|start|launch)\\s+" + prefix + target + end, "u");
+  if (denied.test(words)) return false;
+  const command = new RegExp("^\\s*¿?(?:(?:sí|yes),\\s*)?(?:(?:por favor|please)[, ]+)?(?:(?:puedes|podrías|can you|could you)\\s+)?" + invoke + "\\s+" + prefix + target + end, "u");
+  // The saved name must be the target of an affirmative instruction, not just a mention.
+  const clauses = words.replace(/(por favor|please),\s+/gu, "$1 ")
+    .split(/\r?\n|(?<=[.!?;])\s+|\s+(?:(?:y|and),?\s+(?=(?:si|if)\s)|(?:(?:y )?(?:luego|después)|(?:and )?then)\s+)/u);
+  return clauses.some(clause => command.test(clause) ||
+    command.test(clause.match(/^\s*(?:si|if|cuando|when|once)\s+[^,]+,\s*(.+)$/u)?.[1] ?? ""));
+}
 const saveInput = z.object({
   id: z.string().min(1).max(160).optional(),
   expectedVersion: z.number().int().positive().optional(),
@@ -32,8 +67,15 @@ export const workflowTools: ConnectorTool[] = [
   {
     name: "list_workflows",
     description:
-      "List owned Space workflows with graphs and versions.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      "Find owned Space workflows by name, also when the person names one without saying workflow. Returns graphs and versions.",
+    readOnly: true,
+    inputSchema: z.toJSONSchema(listInput, { io: "input" }),
+  },
+  {
+    name: "read_workflow_run",
+    description: "Read the status, error and completed outputs of an owned workflow execution, such as one whose return woke this chat.",
+    readOnly: true,
+    inputSchema: z.toJSONSchema(readInput),
   },
   {
     name: "save_workflow",
@@ -44,25 +86,51 @@ export const workflowTools: ConnectorTool[] = [
   {
     name: "run_workflow",
     description:
-      "Run on owner request with the saved version and trigger ID. Mico permissions and billing apply.",
+      "Run a workflow the owner's original request names, with the saved version and trigger ID. On a return, verify any condition the owner set first. A new execution saves a wait and its result wakes this chat; a repeat reads the same execution. Mico permissions and billing apply.",
     inputSchema: z.toJSONSchema(runInput),
   },
 ];
 
 export async function executeWorkflowTool(
   prisma: PrismaClient,
-  actorInput: { userId: string; spaceId: string },
+  actorInput: { userId: string; spaceId: string; botId?: string },
   name: string,
   input: unknown,
   effectKey: string,
+  /** The fenced chat run that may start a workflow and wait for its result. */
+  source?: Parameters<typeof openEventWaitInTransaction>[1],
 ) {
   const actor = { userId: actorInput.userId, spaceId: actorInput.spaceId };
-  if (name === "list_workflows")
+  if (name === "list_workflows") {
+    const { name: query } = listInput.parse(input ?? {});
     return (
       await prisma.$queryRaw<
         WorkflowRow[]
-      >`SELECT * FROM workflows WHERE "userId"=${actor.userId} AND "spaceId"=${actor.spaceId} AND "archivedAt" IS NULL ORDER BY "updatedAt" DESC LIMIT 100`
+      >`SELECT * FROM workflows WHERE "userId"=${actor.userId} AND "spaceId"=${actor.spaceId} AND "archivedAt" IS NULL
+          AND (${query ?? null}::text IS NULL OR strpos(lower(name), lower(${query ?? ""})) > 0)
+          ORDER BY "updatedAt" DESC LIMIT 100`
     ).map(workflowDto);
+  }
+  if (name === "read_workflow_run") {
+    const { executionId } = readInput.parse(input);
+    const [execution] = await prisma.$queryRaw<ExecutionRow[]>`
+      SELECT * FROM workflow_executions WHERE id=${executionId} AND "userId"=${actor.userId} AND "spaceId"=${actor.spaceId}
+    `;
+    if (!execution) throw new Error("Workflow execution unavailable");
+    // Output steps are the result; a workflow without them reports its Mico steps.
+    const outputNodes = execution.graph.nodes.filter(node =>
+      node.kind === "output" && execution.steps[node.id]?.status === "completed");
+    const resultNodes = outputNodes.length ? outputNodes : execution.graph.nodes.filter(node => node.kind === "agent");
+    const outputs = resultNodes.slice(0, 8).flatMap(node => {
+      const step = execution.steps[node.id];
+      return step?.status === "completed" && step.output
+        ? [{ nodeId: node.id, output: step.output.slice(0, 4_000) }] : [];
+    });
+    return {
+      id: execution.id, workflowId: execution.workflowId, status: execution.status, error: execution.error, outputs,
+      ...(actorInput.botId ? { link: workflowExecutionLink(actorInput.botId, execution.workflowId, execution.id) } : {}),
+    };
+  }
   if (name === "save_workflow") {
     const args = saveInput.parse(input);
     const triggers = args.graph.nodes.filter((node) => node.kind === "trigger");
@@ -113,24 +181,63 @@ export async function executeWorkflowTool(
     return workflowDto(row);
   }
   if (name === "run_workflow") {
+    if (!source) throw new Error("Workflow execution needs the owner's direct request in a Mico conversation");
     const args = runInput.parse(input);
-    return prisma.$transaction(async (tx) => {
+    return withTransactionRetry(() => prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`work:${actor.spaceId}:${actor.userId}`}, 0))`;
+      // The person's own message authorizes the run: this turn's, or the one whose work returns here.
+      const origin = await tx.run.findFirst({
+        where: { ...actor, taskId: source.taskId, botId: source.botId, threadId: source.threadId,
+          trigger: { in: ["user", "follow_up"] }, requestedByUserId: null, sourceMessageId: { not: null },
+          OR: [{ id: source.id }, { status: { in: ["completed", "failed"] }, task: { parentTaskId: null, returnRunId: source.id } }],
+        }, select: { id: true, sourceMessageId: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
+      const request = origin?.sourceMessageId ? await tx.message.findFirst({
+        where: { id: origin.sourceMessageId, threadId: source.threadId, role: "user", authorUserId: null },
+        select: { id: true, createdAt: true, blocks: true },
+      }) : null;
+      if (!request) throw new Error("No original owner request can authorize this workflow");
       const flow = (
         await tx.$queryRaw<
           WorkflowRow[]
         >`SELECT * FROM workflows WHERE id=${args.id} AND "spaceId"=${actor.spaceId} AND "userId"=${actor.userId} AND "archivedAt" IS NULL FOR UPDATE`
       )[0];
-      if (!flow || flow.version !== args.expectedVersion)
-        throw new Error("Reload the saved workflow before executing it");
-      return workflowExecutionDto(
-        await createWorkflowExecution(
-          tx,
-          flow,
-          args.triggerId,
-          `tool:${createHash("sha256").update(effectKey).digest("hex")}`,
-        ),
-      );
-    });
+      const words = (request.blocks as MessageBlock[]).flatMap(block => block.kind === "text" ? [block.text] : []).join("\n");
+      if (!flow || !requestedWorkflowRun(words, flow.name))
+        throw new Error("The owner must request execution of this workflow by name");
+      // One execution per request and workflow: a repeat reads it instead of starting another.
+      const existing = await tx.task.findFirst({ where: { ...actor, parentTaskId: source.taskId,
+        delegationKey: { startsWith: "event-wait:" }, workPlan: { path: ["workflowId"], equals: flow.id } },
+        select: { id: true, workPlan: true, delegationState: true },
+      });
+      const priorWait = eventWaitState(existing?.workPlan);
+      if (existing && priorWait?.workflowExecutionId) {
+        const [execution] = await tx.$queryRaw<ExecutionRow[]>`
+          SELECT * FROM workflow_executions WHERE id=${priorWait.workflowExecutionId} AND "workflowId"=${flow.id}
+          AND "userId"=${actor.userId} AND "spaceId"=${actor.spaceId}`;
+        if (!execution) throw new Error("The previous execution is unavailable. It was not started again.");
+        return { ...workflowExecutionDto(execution), waitId: existing.id, replayed: true,
+          waitingForTasks: existing.delegationState === "waiting_event" && !priorWait.closedAt,
+          link: workflowExecutionLink(source.botId, flow.id, execution.id) };
+      }
+      if (await tx.task.count({ where: { ...actor, parentTaskId: source.taskId, returnedToParentAt: null } }))
+        throw new Error("This request still has unreported dependencies. Check their results on the automatic return before launching the workflow.");
+      if (flow.version !== args.expectedVersion) throw new Error("Reload the saved workflow before executing it");
+      // On a return, the version the person named must already have existed when they asked.
+      if (origin?.id !== source.id && flow.updatedAt > request.createdAt && !await tx.workflowVersion.findFirst({
+        where: { ...actor, workflowId: flow.id, version: flow.version, createdAt: { lte: request.createdAt } },
+        select: { version: true },
+      })) throw new Error("This saved workflow changed after the original request. Ask the owner to confirm its new version.");
+      const matchingNames = await tx.workflow.count({ where: { ...actor, archivedAt: null, name: { equals: flow.name, mode: "insensitive" } } });
+      if (matchingNames !== 1) throw new Error("Several saved workflows have this name. Ask the owner which one to run.");
+      const key = createHash("sha256").update(JSON.stringify([source.taskId, request.id, flow.id])).digest("hex");
+      const execution = await createWorkflowExecution(tx, flow, args.triggerId, `tool:${key}`);
+      const wait = await openEventWaitInTransaction(tx, source, {
+        key, workflowExecutionId: execution.id,
+        note: `Read workflow execution ${execution.id} with read_workflow_run. Check its status and outputs against the original request, then report the outcome with the execution link. Do not start it again.`,
+      });
+      return { ...workflowExecutionDto(execution), ...wait, link: workflowExecutionLink(source.botId, flow.id, execution.id) };
+    }, { maxWait: 5000, timeout: 20000 }));
   }
   throw new Error("Unknown workflow tool");
 }

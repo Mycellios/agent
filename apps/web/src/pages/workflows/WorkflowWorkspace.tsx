@@ -32,6 +32,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { desktopDragClass } from "../../lib/desktop";
 import type { RpcClient } from "../../lib/rpc";
 import { selectedSpaceLabel, spaceLabel } from "../../lib/space-label";
@@ -61,13 +62,26 @@ export function WorkflowWorkspace({
   onSpace: (id: string, path: string) => void;
 }) {
   const { t, i18n } = useLingui();
-  const state = useWorkflows(client, scope),
+  // A chat links here with ?workflow=<id>&execution=<id> to show the run it started.
+  const [search] = useSearchParams();
+  const workflowLink = search.get("workflow");
+  const executionLink = search.get("execution");
+  const state = useWorkflows(client, scope,
+      workflowLink && executionLink ? { workflowId: workflowLink, executionId: executionLink } : undefined),
     { doc } = state;
   const [history, setHistory] = useState(false),
     [versions, setVersions] = useState(false),
     [webhook, setWebhook] = useState(false),
     [renaming, setRenaming] = useState(false);
   const [shownRunId, setShownRunId] = useState<string>();
+  const { select } = state;
+  useEffect(() => {
+    if (workflowLink) select(workflowLink);
+    if (executionLink) {
+      setShownRunId(executionLink);
+      setHistory(true);
+    }
+  }, [workflowLink, executionLink, select]);
   const [restart, setRestart] = useState<Omit<WorkflowRestartRequest, "clientNonce">>();
   const shownRun = state.runs.find(run => run.id === shownRunId) ?? state.execution;
   const canvasExecution = shownRun?.workflowId === doc.id && shownRun.version === doc.version && !doc.dirty

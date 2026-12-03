@@ -130,10 +130,22 @@ export function workflowsRoutes({ deps, repos, authed }: RouterContext) {
       runs: authed.workflows.runs.handler(async ({ context, input }) => {
         if (!(await ownedWorkflow(deps.prisma, context.actor, input.id)))
           throw new ORPCError("NOT_FOUND");
+        // The latest 20, plus an older execution of this owned workflow that a chat link opens.
         return (
           await deps.prisma.$queryRaw<
             ExecutionRow[]
-          >`SELECT * FROM workflow_executions WHERE "workflowId"=${input.id} AND "userId"=${context.actor.userId} AND "spaceId"=${context.actor.spaceId} ORDER BY "createdAt" DESC LIMIT 20`
+          >`WITH recent AS (
+              SELECT * FROM workflow_executions
+              WHERE "workflowId"=${input.id} AND "userId"=${context.actor.userId} AND "spaceId"=${context.actor.spaceId}
+              ORDER BY "createdAt" DESC LIMIT 20
+            )
+            SELECT * FROM recent
+            UNION ALL
+            SELECT * FROM workflow_executions
+            WHERE id=${input.executionId ?? ""} AND "workflowId"=${input.id}
+              AND "userId"=${context.actor.userId} AND "spaceId"=${context.actor.spaceId}
+              AND NOT EXISTS (SELECT 1 FROM recent WHERE recent.id=workflow_executions.id)
+            ORDER BY "createdAt" DESC`
         ).map(workflowExecutionDto);
       }),
       webhook: authed.workflows.webhook.handler(async ({ context, input }) => {

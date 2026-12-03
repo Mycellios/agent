@@ -30,6 +30,26 @@ describe("durable event wait resolution",()=>{
     const waiting=task();await resolveEventWaitTasks(database({id:"event",status}) as never,[waiting],now);
     expect(waiting.delegationState).toBe("failed");
   });
+  it.each([["completed", "ready"], ["failed", "failed"], ["cancelled", "failed"]])(
+    "returns a terminal workflow (%s) once with outcome %s",
+    async (status, outcome) => {
+      const tx = { ...database(), $queryRaw: vi.fn(async () => [{ id: "execution", status }]) };
+      const waiting = task({ workPlan: state({ routineId: undefined, workflowId: "flow", workflowExecutionId: "execution" }) });
+      await resolveEventWaitTasks(tx as never, [waiting], now);
+      await resolveEventWaitTasks(tx as never, [waiting], now);
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(tx.$queryRaw.mock.calls[0]).toContain("execution");
+      expect(tx.$queryRaw.mock.calls[0]).toContain("owner");
+      expect(tx.$queryRaw.mock.calls[0]).toContain("space");
+      expect(tx.run.findFirst).not.toHaveBeenCalled();
+      expect(eventWaitState(waiting.workPlan)?.outcome).toBe(outcome);
+      expect(eventWaitReceipt(waiting.workPlan)).toContain("workflowExecution=execution");
+    },
+  );
+  it("keeps a workflow wait without its workflow out of the work tree", () => {
+    expect(eventWaitState(state({ routineId: undefined, workflowExecutionId: "execution" }))).toBeUndefined();
+    expect(eventWaitState(state({ workflowId: "flow", workflowExecutionId: "execution" }))).toBeUndefined();
+  });
   it("wakes an expired wait with an expired outcome",async()=>{
     const waiting=task({workPlan:state({expiresAt:"2026-11-16T11:59:00Z"})});
     await resolveEventWaitTasks(database() as never,[waiting],now);

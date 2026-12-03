@@ -34,7 +34,8 @@ function readPendingRestart(key: string) {
   }
 }
 
-export function useWorkflows(client: RpcClient, scope: string) {
+/** `link` opens an execution named by a chat link, even when it is older than the latest 20. */
+export function useWorkflows(client: RpcClient, scope: string, link?: { workflowId: string; executionId: string }) {
   const key = `mycellios:workflows:${scope}`;
   const [docs, setDocs] = useState<Draft[]>(() => {
     try {
@@ -53,6 +54,7 @@ export function useWorkflows(client: RpcClient, scope: string) {
   });
   const [selected, select] = useState(() => localStorage.getItem(`${key}:selected`) ?? docs[0]!.id);
   const doc = docs.find((item) => item.id === selected) ?? docs[0]!;
+  const linkedExecution = doc.id === link?.workflowId ? link.executionId : undefined;
   const current = useRef(doc);
   current.current = doc;
   const [available, setAvailable] = useState<boolean | null>(null),
@@ -105,7 +107,7 @@ export function useWorkflows(client: RpcClient, scope: string) {
       timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const result = await client.workflows.runs({ id: doc.id });
+        const result = await client.workflows.runs({ id: doc.id, ...(linkedExecution ? { executionId: linkedExecution } : {}) });
         if (live) {
           setRuns(result);
           setHistoryError(false);
@@ -121,7 +123,7 @@ export function useWorkflows(client: RpcClient, scope: string) {
       live = false;
       clearTimeout(timer);
     };
-  }, [client, available, doc.id, doc.version]);
+  }, [client, available, doc.id, doc.version, linkedExecution]);
   function update(patch: Partial<Pick<Workflow, "name" | "graph" | "active">>) {
     setDocs((items) =>
       items.map((item) =>

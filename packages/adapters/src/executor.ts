@@ -670,7 +670,8 @@ function eventWaitForModel(wait: EventWaitView, currentThreadId: string) {
     status: wait.status,
     waitsFor: wait.routineId
       ? { routineId: wait.routineId, ...(wait.routineName ? { routineName: wait.routineName } : {}) }
-      : wait.runId ? { runId: wait.runId } : { resumeAt: wait.resumeAt },
+      : wait.workflowExecutionId ? { workflowId: wait.workflowId, executionId: wait.workflowExecutionId }
+        : wait.runId ? { runId: wait.runId } : { resumeAt: wait.resumeAt },
     note: wait.note,
     openedAt: wait.openedAt,
     expiresAt: wait.expiresAt,
@@ -721,7 +722,7 @@ const READ_ONLY_AGENT_TOOLS = new Set([
   "cloud_agent_status",
 ]);
 const WORK_COORDINATION_TOOLS = new Set([
-  "delegate_task", "list_fleet", "list_agents",
+  "delegate_task", "list_fleet", "list_agents", "list_workflows", "read_workflow_run",
   "search_history", "read_history", "recall_memory", "search_local_memory", "read_local_memory",
 ]);
 /** Added to the turn prompt when the user spoke this message on a live voice call. */
@@ -5298,16 +5299,28 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // The normal user takeover panel controls the assigned computer, not the
         // separate server workspace. Keep that control off this run.
         if (cloudComputer) disabledBuiltinTools.add("request_takeover");
-        const workflowToolsAllowed = ownerStartedRun && !thread.groupId && /\b(workflows?|flujos?)\b/i.test(task.prompt);
-        if (!workflowToolsAllowed) for (const name of WORKFLOW_TOOL_NAMES) disabledBuiltinTools.add(name);
         const privateWorkCoordination = !thread.groupId && !isSharedChannelThread(thread) &&
           !thread.externalConversationId && !restrictedRun && !memberRun && !routineConversation;
+        // A conversation the Mico opened finishes with a report; it never parks on a wait.
+        const agentStartedThread = thread.taskBotId === bot.id && thread.startedBy === "agent";
+        // Saved workflows are found and read in the owner's private chats, and on the return of
+        // work they started. Running one also needs the person's request naming it (run_workflow).
+        const privateWorkflowChat = privateWorkCoordination && !agentStartedThread;
+        const workflowReadAllowed = privateWorkflowChat && (ownerStartedRun || run.trigger === "task_return");
+        const workflowRunAllowed = privateWorkflowChat && (ownerStartedRun ||
+          (run.trigger === "task_return" && !task.parentTaskId && task.returnRunId === runId));
+        const workflowSaveAllowed = privateWorkflowChat && ownerStartedRun && /\b(workflows?|flujos?)\b/i.test(task.prompt);
+        if (!workflowReadAllowed) for (const name of WORKFLOW_TOOL_NAMES) disabledBuiltinTools.add(name);
+        if (!workflowRunAllowed) disabledBuiltinTools.add("run_workflow");
+        if (!workflowSaveAllowed) disabledBuiltinTools.add("save_workflow");
         const outstandingWork = task.delegationState === "waiting" || run.trigger === "task_return"
           ? await deps.prisma.task.findMany({ where: { parentTaskId: task.id, userId: run.userId, spaceId: run.spaceId,
             returnedToParentAt: null }, select: { workPlan: true } }) : [];
         let awaitingEvent = outstandingWork.some(child => eventWaitState(child.workPlan));
+        // A workflow started from this chat reports back by itself; the turn ends without a reply.
+        let awaitingSilentEvent = outstandingWork.some(child => eventWaitState(child.workPlan)?.workflowExecutionId);
         let awaitingDelegatedWork = outstandingWork.some(child => !eventWaitState(child.workPlan));
-        const parkWithoutReply = () => privateWorkCoordination && awaitingDelegatedWork;
+        const parkWithoutReply = () => privateWorkCoordination && (awaitingDelegatedWork || awaitingSilentEvent);
         if (thread.taskBotId) disabledBuiltinTools.add("call_user");
         // Tasks belong to the Mico's own main chat and routine conversations only.
         const agentTasksAllowed = await agentTasksAllowedPromise;
@@ -5325,8 +5338,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           !isBackgroundRunTrigger(run.trigger) &&
           (thread.botId === bot.id || (!thread.botId && thread.taskBotId === bot.id));
         if (!pinAllowed) disabledBuiltinTools.add("pin_message");
-        // A conversation the Mico opened finishes with a report; it never parks on a wait.
-        const agentStartedThread = thread.taskBotId === bot.id && thread.startedBy === "agent";
         if (agentStartedThread) for (const name of EVENT_WAIT_TOOL_NAMES) disabledBuiltinTools.add(name);
         // A routine's own run may mark itself failed; nothing else can.
         const routineFailureAllowed =
@@ -5598,6 +5609,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           tools.some(tool => tool.name === "await_event") ? EVENT_WAIT_GUIDANCE : "",
           privateWorkCoordination && tools.some(tool => tool.name === "delegate_task") && tools.some(tool => tool.name === "list_agents")
             ? "Own the original objective until it is verified or genuinely blocked. Use list_agents and delegate_task for parts that need another owned Mico. Assign independent parts in the same turn with separate briefs, expected evidence and appropriate resource reservations. After dispatch, finish independent evidence checks. Results and failures wake this chat without a new person message. On return, inspect work_status. Act on useful arrivals even while another Mico works. If one fails or its answer does not meet the requirement, try a different qualified Mico or an independent check in scope. Do not replay an action with an uncertain outcome. While only pending work remains, end quietly with NO_RESPONSE. Give one final result once verified, or ask for the concrete decision you actually need."
+            : "",
+          tools.some(tool => tool.name === "run_workflow")
+            ? "When the owner asks to run a saved process by name, find it with list_workflows and use its saved version and trigger. If that step follows a check or delegation, verify the owner's condition on the return and run the named workflow only if it is met. Its result returns to this chat. Once run_workflow saves a wait, end with NO_RESPONSE. On the next return, read the existing execution with read_workflow_run and report the outcome with its link instead of launching it again."
             : "",
         ].filter(Boolean).join(" ");
         const agentTaskInstruction = agentTaskInstructions({
@@ -9437,8 +9451,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               text => redactSecrets(text, runSecrets)));
           }
           if ((WORKFLOW_TOOL_NAMES as readonly string[]).includes(name)) {
-            if (!workflowToolsAllowed) return finish({ error: "Workflow changes and execution require the owner's direct request in a Mico conversation." });
-            return finish(await executeWorkflowTool(deps.prisma, run, name, args, effectKey));
+            if (!workflowReadAllowed) return finish({ error: "Workflow changes and execution require the owner's direct request in a Mico conversation." });
+            const result = await executeWorkflowTool(deps.prisma, run, name, args, effectKey,
+              name === "run_workflow" && workflowRunAllowed
+                ? { ...run, leaseOwner: workerId, leaseFence: fence }
+                : undefined);
+            if (name === "run_workflow" && "waitingForTasks" in result) {
+              awaitingEvent = result.waitingForTasks;
+              awaitingSilentEvent = result.waitingForTasks;
+            }
+            return finish(result);
           }
           if (name === "message_bot") {
             const paths = Array.isArray(args.paths)
@@ -10128,7 +10150,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               history: runtimeHistory,
               currentTurnImages,
               tools,
-              eagerToolNames: privateWorkCoordination ? ["list_agents", "delegate_task", "work_status"] : undefined,
+              eagerToolNames: [
+                ...(privateWorkCoordination ? ["list_agents", "delegate_task", "work_status"] : []),
+                ...(workflowReadAllowed ? ["list_workflows"] : []),
+                ...(workflowReadAllowed && run.trigger === "task_return" ? ["read_workflow_run", "run_workflow"] : []),
+              ],
               model: {
                 provider: runModelProvider,
                 id: resolved.pairedAntseed?.modelId ?? runModelId,

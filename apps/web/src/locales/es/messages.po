@@ -14643,6 +14643,14 @@ msgid "Waits for a run to finish"
 msgstr "Espera a que termine una ejecución"
 
 #: src/components/OpenWaits.tsx
+msgid "Waits for a workflow to finish"
+msgstr "Espera a que termine el flujo"
+
+#: src/components/OpenWaits.tsx
+msgid "Open execution"
+msgstr "Abrir ejecución"
+
+#: src/components/OpenWaits.tsx
 msgid "Woke"
 msgstr "Despertó"
 

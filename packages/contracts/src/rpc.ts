@@ -1485,7 +1485,8 @@ export const appContract = {
     archive: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
     execute: oc.input(z.object({ id: Id, triggerId: Id, expectedVersion: z.number().int().positive(), clientNonce: z.string().min(1).max(160) })).output(WorkflowExecutionSchema),
     restart: oc.input(WorkflowRestartRequestSchema).output(WorkflowExecutionSchema),
-    runs: oc.input(z.object({ id: Id })).output(z.array(WorkflowExecutionSchema)),
+    /** The latest executions, plus an older one that a chat link names. */
+    runs: oc.input(z.object({ id: Id, executionId: Id.optional() })).output(z.array(WorkflowExecutionSchema)),
     versions: oc.input(z.object({ id: Id })).output(z.array(WorkflowVersionSchema)),
     webhook: oc.input(z.object({ id: Id })).output(z.object({ version: z.number().int().nullable(), path: z.string() })),
     rotateWebhook: oc.input(z.object({ id: Id, expectedVersion: z.number().int().positive() }))

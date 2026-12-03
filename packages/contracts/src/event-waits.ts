@@ -20,11 +20,14 @@ export const OpenWaitSchema = z.object({
   openedAt: IsoDate,
   expiresAt: IsoDate,
   timeoutMinutes: z.number().int().positive(),
-  /** Exactly one of routineId, runId and resumeAt names what it waits for. */
+  /** Exactly one of routineId, runId, resumeAt and workflowExecutionId names what it waits for. */
   routineId: Id.optional(),
   routineName: z.string().optional(),
   runId: Id.optional(),
   resumeAt: IsoDate.optional(),
+  /** A workflow execution started from this chat, and the saved workflow that opens it. */
+  workflowId: Id.optional(),
+  workflowExecutionId: Id.optional(),
   status: OpenWaitStatusSchema,
   outcome: z.enum(["ready", "failed", "expired"]).optional(),
   settledAt: IsoDate.optional(),
