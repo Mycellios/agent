@@ -747,6 +747,13 @@ export class PiAgentRuntime implements AgentRuntime {
             host.apiKey = target.credentials?.accessToken ?? target.apiKey;
           },
         };
+        const images = toPiImages([
+          ...(request.currentTurnImages ?? []),
+          ...initialSteering.flatMap((item) => item.images ?? []),
+        ]);
+        const reminder = this.light || request.allowSilentEmpty || request.script
+          || request.usageOperationKind === "compaction" ? null : turnStyleReminder(systemPrompt);
+        const firstPrompt = reminder ? `${reminder}\n\n${initialPrompt}` : initialPrompt;
         const initialTools = runtimeToolsForInitialState(
           toolDefs,
           host,
@@ -754,6 +761,10 @@ export class PiAgentRuntime implements AgentRuntime {
           completionModel,
           history,
           () => agent,
+          restored ? 0 : estimateContextTokens(
+            [{ type: "text", text: firstPrompt }, ...(images ?? [])],
+            estimatePiImageTokens,
+          ),
         );
         const steerAtBoundary = async () => {
           if (!request.claimSteering) return false;
@@ -1175,10 +1186,6 @@ export class PiAgentRuntime implements AgentRuntime {
 
         // No "working…" progress push here: the shell already renders its own
         // placeholder while a run is active, and emitting one here shows two.
-        const images = toPiImages([
-          ...(request.currentTurnImages ?? []),
-          ...initialSteering.flatMap((item) => item.images ?? []),
-        ]);
         try {
           if (restored) {
             // Complete unresolved calls before another model choice. The executor
@@ -1376,9 +1383,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 ),
             });
             // The reference app pattern: repeat the natural style's first line in front of each user turn.
-            const reminder = this.light || request.allowSilentEmpty || request.script
-              || request.usageOperationKind === "compaction" ? null : turnStyleReminder(systemPrompt);
-            await agent.prompt(reminder ? `${reminder}\n\n${initialPrompt}` : initialPrompt, images?.length ? images : undefined);
+            await agent.prompt(firstPrompt, images?.length ? images : undefined);
           }
         } finally {
           try {
@@ -1666,18 +1671,26 @@ function runtimeToolsForInitialState(
   model: Model<Api>,
   messages: readonly Message[],
   getAgent: () => Agent | undefined,
+  promptTokens: number,
 ): AgentTool[] {
   const allTools = toAgentTools(definitions, host);
   // The canonical admission check can shrink an output reservation. Keep
   // mandatory tools here and let that check reject them only if they still fail.
   const toolCount = definitions.filter(tool => tool.name !== WORK_PLAN_TOOL).length;
   if (toolCount <= 1) return allTools;
-  const available = model.contextWindow - resolveCompletionMaxTokens(
-    model.maxTokens, host.activeModel.config.maxTokens, undefined, model.reasoning, model.contextWindow,
-  );
+  const systemTokens = estimateContextTokens(systemPrompt);
+  const inputHeadroom = Math.max(1024, promptTokens + 256);
+  const fits = (tools: AgentTool[], currentModel = model) => {
+    const reserve = resolveCompletionMaxTokens(
+      currentModel.maxTokens, host.activeModel.config.maxTokens, undefined,
+      currentModel.reasoning, currentModel.contextWindow,
+    );
+    return systemTokens + estimateContextTokens(tools) + inputHeadroom
+      <= currentModel.contextWindow - reserve;
+  };
   if (
     toolCount <= (host.maxEagerToolSchemas ?? maxEagerToolSchemas()) &&
-    estimateContextTokens(systemPrompt) + estimateContextTokens(allTools) <= available
+    fits(allTools)
   )
     return allTools;
   const named = namedAgentTools(definitions);
@@ -1705,14 +1718,9 @@ function runtimeToolsForInitialState(
             return tool ? [tool] : [];
           }),
         ),
+      fits: (tools) => fits(bind(tools), getAgent()?.state.model ?? host.model),
       accept: (tools) => {
-        const currentModel = getAgent()?.state.model ?? host.model;
-        const fixed = estimateContextTokens(systemPrompt) + estimateContextTokens(bind(tools));
-        const reserve = resolveCompletionMaxTokens(
-          currentModel.maxTokens, host.activeModel.config.maxTokens, undefined,
-          currentModel.reasoning, currentModel.contextWindow,
-        );
-        if (fixed + 1024 > currentModel.contextWindow - reserve)
+        if (!fits(bind(tools), getAgent()?.state.model ?? host.model))
           throw new Error("This tool schema needs a model with a larger context window.");
       },
     },
@@ -2537,6 +2545,7 @@ async function executeSubagent(host: ToolHost, executionId: string, args: Record
   ]
     .filter(Boolean)
     .join(" ");
+  const childPrompt = `Task from the parent bot (not from the user):\n${task || "Complete the delegated task."}`;
   const childTools = runtimeToolsForInitialState(
     childDefs,
     nestedHost,
@@ -2544,6 +2553,7 @@ async function executeSubagent(host: ToolHost, executionId: string, args: Record
     subagentModel,
     [],
     () => nested,
+    estimateContextTokens(childPrompt),
   );
   nested = new Agent({
     prepareNextTurnWithContext: ({ context }) =>
@@ -2639,9 +2649,7 @@ async function executeSubagent(host: ToolHost, executionId: string, args: Record
     const onAbort = () => nested.abort();
     host.signal.addEventListener("abort", onAbort);
     try {
-      await nested.prompt(
-        `Task from the parent bot (not from the user):\n${task || "Complete the delegated task."}`,
-      );
+      await nested.prompt(childPrompt);
     } finally {
       try {
         await nested.waitForIdle();

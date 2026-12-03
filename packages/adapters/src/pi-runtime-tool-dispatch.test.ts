@@ -533,6 +533,39 @@ describe("Pi connector tool dispatch", () => {
     delete process.env.MAX_TOOL_CALLS_PER_TURN;
   });
 
+  it("pages tool schemas to fit the first user prompt in a 16k chat", async () => {
+    fakeAgentState.mode = "empty";
+    const runtime = new PiAgentRuntime();
+    const tools = [
+      { name: "ask_user", description: "Ask a question.", inputSchema: { type: "object" } },
+      {
+        name: "browser_act",
+        description: "Detailed schema ".repeat(3_000),
+        inputSchema: { type: "object" },
+      },
+    ];
+    for await (const _event of runtime.run(
+      {
+        botId: "b",
+        threadId: "t",
+        runId: "small-window",
+        prompt: "Test text ".repeat(3_000),
+        instructions: "Answer the user.",
+        history: [],
+        tools,
+        model: { provider: "test", id: "dispatch-test-model", contextWindow: 16_384 },
+      },
+      { signal: new AbortController().signal },
+    )) {
+      // Exhaust the runtime event stream.
+    }
+    const offered = fakeAgentState.tools.map((tool) => tool.name);
+    expect(offered).toContain("ask_user");
+    expect(offered).toContain("__agent_search_tools");
+    expect(offered).toContain("__agent_load_tool");
+    expect(offered).not.toContain("browser_act");
+  });
+
   it("injects durable steering at Pi's next safe turn boundary", async () => {
     fakeAgentState.mode = "empty";
     let claimCount = 0;

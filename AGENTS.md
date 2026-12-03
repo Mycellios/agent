@@ -2384,7 +2384,9 @@
   buffered; do not fabricate incremental timing for them.
   Runtime schema paging preserves the full authorized tool catalog and original
   executors. Keep initial declarations compact and update them before the next
-  turn; changing only `agent.state.tools` leaves old transcript declarations.
+  turn. Page eager schemas when the prompt and output reserve leave too little
+  space, retaining unresolved tools and the requested schema ahead of eager
+  defaults. Changing only `agent.state.tools` leaves old transcript declarations.
   Refresh the executable snapshot before continuing a restored turn: the SDK's
   next-turn hook has not run when checkpointed schema controls are recovered.
   Restored turns must synchronize transcript tool deltas before continue(). Budget

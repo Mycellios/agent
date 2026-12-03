@@ -64,6 +64,27 @@ describe("runtime schema catalog", () => {
     expect(catalog.definitionsForModel()).toEqual([...pageTools, other, ...catalog.controls]);
   });
 
+  it("leaves room for the prompt and swaps eager tools out when a deferred tool loads", () => {
+    const ask = definition("ask_user");
+    const browser = definition("browser_act");
+    const shell = definition("shell");
+    const pending = definition("read_history");
+    const fits = (tools: ConnectorTool[]) => tools.length <= 4;
+    const catalog = new RuntimeToolCatalog([ask, browser, shell, pending], {
+      wireName: (tool) => tool.name,
+      pendingTools: () => new Set([pending]),
+      fits,
+      accept: (tools) => {
+        if (!fits(tools)) throw new Error("too large");
+      },
+    });
+    expect(catalog.definitionsForModel()).toEqual([ask, pending, ...catalog.controls]);
+    expect(catalog.search({ query: "browser_act" })).toMatchObject({ tools: [{ id: "browser_act" }] });
+    catalog.load({ id: "browser_act" });
+    expect(catalog.definitionsForModel()).toEqual([browser, pending, ...catalog.controls]);
+    expect(() => catalog.load({ id: "unauthorized" })).toThrow();
+  });
+
   it("retains in-flight tool definitions and pages out only resolved schemas", () => {
     const tools = [definition("list_fleet"), definition("render_plot"), definition("run_subagent")];
     const pending = new Set<ConnectorTool>([tools[1]!]);

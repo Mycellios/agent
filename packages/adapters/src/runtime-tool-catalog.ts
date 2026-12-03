@@ -47,7 +47,7 @@ export class RuntimeToolCatalog {
   private readonly entries;
   private readonly originals = new Map<string, ConnectorTool>();
   readonly controls: ConnectorTool[];
-  private active: ConnectorTool[];
+  private active?: ConnectorTool[];
   private readonly common: ConnectorTool[];
 
   constructor(
@@ -55,6 +55,7 @@ export class RuntimeToolCatalog {
     private readonly options: {
       wireName: (tool: ConnectorTool) => string;
       pendingTools: () => Set<ConnectorTool>;
+      fits?: (definitions: ConnectorTool[]) => boolean;
       accept: (definitions: ConnectorTool[]) => void;
     },
   ) {
@@ -82,11 +83,10 @@ export class RuntimeToolCatalog {
         "Make one authorized tool available for the next call. Use the id from search. This does not execute it.",
     };
     this.common = definitions.filter((tool) => CORE_TOOL_NAMES.has(tool.name));
-    this.active = this.withPending(this.common);
   }
 
   definitionsForModel(): ConnectorTool[] {
-    return [...this.active, ...this.controls];
+    return [...(this.active ??= this.page([])), ...this.controls];
   }
   search(args: Record<string, unknown>) {
     return searchCatalog(this.entries, args);
@@ -96,10 +96,22 @@ export class RuntimeToolCatalog {
     const entry = loadCatalogEntry(this.entries, args);
     const original = this.originals.get(entry.id);
     if (!original) throw new Error("Tool is not authorized for this agent.");
-    const next = this.withPending([...this.common, original]);
+    const next = this.page([original]);
     this.options.accept([...next, ...this.controls]);
     this.active = next;
     return { name: entry.id, ready: true };
+  }
+
+  private page(required: ConnectorTool[]): ConnectorTool[] {
+    const { fits } = this.options;
+    const full = this.withPending([...this.common, ...required]);
+    if (!fits || fits([...full, ...this.controls])) return full;
+
+    const selected = this.withPending(required);
+    for (const tool of this.common) {
+      if (!selected.includes(tool) && fits([...selected, tool, ...this.controls])) selected.push(tool);
+    }
+    return this.withPending(selected);
   }
 
   private withPending(selected: ConnectorTool[]): ConnectorTool[] {
