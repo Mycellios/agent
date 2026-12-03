@@ -311,7 +311,8 @@ export function sharedMicoRoutes(ctx: RouterContext) {
     }),
     markRead: onSharedMico.sharedMicos.markRead.handler(async ({ context, input }) => {
       const target = await conversation(context, input);
-      return { ok: true as const, unreadAfterSeq: await markThreadRead(deps.prisma, context.actor, target) };
+      const { unreadAfterSeq } = await markThreadRead(deps.prisma, context.actor, target);
+      return { ok: true as const, unreadAfterSeq };
     }),
     upload: onSharedMico.sharedMicos.upload.handler(async ({ context, input }) => {
       const target = await conversation(context, input);

@@ -63,6 +63,8 @@ export class AndroidFcm {
       title: message.title.slice(0, 100), body: message.body.slice(0, 180), expiresAt: String(Date.now() + 300_000) };
     if (message.groupId) data.groupId = message.groupId;
     else if (message.taskThreadId) data.taskThreadId = message.taskThreadId;
+    if (message.throughSeq !== undefined && Number.isSafeInteger(message.throughSeq) && message.throughSeq >= 0)
+      data.throughSeq = String(message.throughSeq);
     if (message.requestId && /^[a-zA-Z0-9_-]{1,160}$/.test(message.requestId)) data.requestId = message.requestId;
     // Data-only: the native receiver must check account binding and deduplicate before displaying.
     return this.post(token, data, context.signal);

@@ -719,8 +719,16 @@ export function threadsRoutes(ctx: RouterContext) {
         });
         // A member's conversation keeps the member's own read state when its owner looks in.
         if (target.kind === "bot" && target.memberUserId) return { ok: true as const, unreadAfterSeq: null };
-        const unreadAfterSeq = await markThreadRead(deps.prisma, context.actor, target);
-        return { ok: true as const, unreadAfterSeq };
+        const { unreadAfterSeq, throughSeq } = await markThreadRead(deps.prisma, context.actor, target);
+        return {
+          ok: true as const,
+          unreadAfterSeq,
+          ...(throughSeq === null ? {} : {
+            notificationRead: {
+              accountId: context.actor.userId, spaceId: context.actor.spaceId, threadId: target.threadId, throughSeq,
+            },
+          }),
+        };
       }),
       markUnread: authed.threads.markUnread.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);

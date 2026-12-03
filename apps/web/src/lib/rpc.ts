@@ -9,9 +9,10 @@ import { createORPCClient, RECURSIVE_CLIENT_UNWRAP_KEYS } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 import type { AppContract, ProductEvent } from "@mycellios/contracts";
-import { CLIENT_BUILD_HEADER, formatClientBuild } from "@mycellios/contracts";
+import { ChatNotificationReadSchema, CLIENT_BUILD_HEADER, formatClientBuild } from "@mycellios/contracts";
 import { displayIdentityEvent, displayIdentityResult } from "@mycellios/core";
 import { clientCorrelationHeaders, responseCorrelation } from "@mycellios/logging/monitoring";
+import { androidHostNotice, isAndroidHost } from "./android-host";
 import { appPath } from "./app-path";
 import { authClient } from "./auth";
 import { CLIENT_BUILD } from "./client-build";
@@ -175,6 +176,11 @@ const displayLink = {
     // A guest has no Agent account: the guest data layer answers locally and never calls the API.
     if (guestModeActive()) return (await import("./guest-rpc")).guestCall(path, input, options);
     const result = await link.call(path, input, options);
+    if (isAndroidHost() && path[1] === "markRead" && (path[0] === "threads" || path[0] === "taskInbox") &&
+        typeof result === "object" && result !== null && "notificationRead" in result) {
+      const read = ChatNotificationReadSchema.safeParse(result.notificationRead);
+      if (read.success) androidHostNotice("notification-chat-read", read.data);
+    }
     if (path.join("/") === "threads/subscribe") {
       return (async function* () {
         for await (const event of result as AsyncIterable<ProductEvent>) {

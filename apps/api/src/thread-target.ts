@@ -1717,22 +1717,22 @@ export async function markThreadRead(
   prisma: PrismaClient,
   actor: Actor,
   target: ThreadTarget,
-): Promise<number | null> {
+): Promise<{ unreadAfterSeq: number | null; throughSeq: number | null }> {
   const where = { id: target.threadId, spaceId: actor.spaceId, userId: actor.userId };
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const thread = await prisma.thread.findFirst({
       where,
       select: { unread: true, lastReadSeq: true, nextMessageSeq: true },
     });
-    if (!thread) return null;
+    if (!thread) return { unreadAfterSeq: null, throughSeq: null };
     const latestSeq = thread.nextMessageSeq - 1;
-    if (!thread.unread && thread.lastReadSeq >= latestSeq) return null;
+    if (!thread.unread && thread.lastReadSeq >= latestSeq) return { unreadAfterSeq: null, throughSeq: latestSeq };
     const result = await prisma.thread.updateMany({
       where: { ...where, lastReadSeq: thread.lastReadSeq, nextMessageSeq: thread.nextMessageSeq },
       data: { unread: false, lastReadSeq: latestSeq },
     });
     if (result.count > 1) throw new IsolationError();
-    if (result.count === 1) return dividerSeq(thread, latestSeq);
+    if (result.count === 1) return { unreadAfterSeq: dividerSeq(thread, latestSeq), throughSeq: latestSeq };
   }
   // New messages take the same row lock, so none can land between this read and write.
   return prisma.$transaction(async (tx) => {
@@ -1741,15 +1741,17 @@ export async function markThreadRead(
       where,
       select: { unread: true, lastReadSeq: true, nextMessageSeq: true },
     });
-    if (!thread) return null;
+    if (!thread) return { unreadAfterSeq: null, throughSeq: null };
     const latestSeq = thread.nextMessageSeq - 1;
-    if (!thread.unread && thread.lastReadSeq >= latestSeq) return null;
+    if (!thread.unread && thread.lastReadSeq >= latestSeq) return { unreadAfterSeq: null, throughSeq: latestSeq };
     const result = await tx.thread.updateMany({
       where,
       data: { unread: false, lastReadSeq: latestSeq },
     });
     if (result.count > 1) throw new IsolationError();
-    return dividerSeq(thread, latestSeq);
+    return result.count === 1
+      ? { unreadAfterSeq: dividerSeq(thread, latestSeq), throughSeq: latestSeq }
+      : { unreadAfterSeq: null, throughSeq: null };
   });
 }
 

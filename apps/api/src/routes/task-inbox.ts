@@ -273,9 +273,18 @@ export function taskInboxRoutes({ deps, repos, authed }: RouterContext) {
       }),
       markRead: authed.taskInbox.markRead.handler(async ({ context, input }) => {
         const row = await owned(context.actor, input.id);
-        await deps.prisma
-          .$executeRaw`UPDATE task_inbox SET "readSeq"=GREATEST("readSeq",LEAST(${input.seq},(SELECT "nextMessageSeq"-1 FROM threads WHERE id=${row.threadId}))) WHERE id=${row.id} AND "spaceId"=${context.actor.spaceId} AND "userId"=${context.actor.userId}`;
-        return { ok: true as const };
+        const [read] = await deps.prisma.$queryRaw<Array<{ readSeq: number }>>`
+          UPDATE task_inbox SET "readSeq"=GREATEST("readSeq",LEAST(${input.seq},(SELECT "nextMessageSeq"-1 FROM threads WHERE id=${row.threadId})))
+          WHERE id=${row.id} AND "spaceId"=${context.actor.spaceId} AND "userId"=${context.actor.userId}
+          RETURNING "readSeq"`;
+        return {
+          ok: true as const,
+          ...(read ? {
+            notificationRead: {
+              accountId: context.actor.userId, spaceId: context.actor.spaceId, threadId: row.threadId, throughSeq: read.readSeq,
+            },
+          } : {}),
+        };
       }),
       followUp: authed.taskInbox.followUp.handler(async ({context,input}) => {
         const row = await owned(context.actor,input.id);

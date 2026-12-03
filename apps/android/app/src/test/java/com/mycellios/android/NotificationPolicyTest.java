@@ -52,6 +52,33 @@ public class NotificationPolicyTest {
     assertEquals("A usage limit stopped the task.", NotificationPolicy.hiddenBody("usage_limit", false));
     assertEquals("Your Mico has an update.", NotificationPolicy.hiddenBody(null, false));
   }
+  @Test public void groupsMicoChatsWithinOneSpaceAndKeepsGroupConversationsSeparate() {
+    Map<String, String> first = payload();
+    Map<String, String> second = payload();
+    second.put("threadId", "side-thread");
+    second.put("taskThreadId", "side-thread");
+    assertEquals(NotificationPolicy.group(first), NotificationPolicy.group(second));
+    second.put("spaceId", "other-space");
+    assertNotEquals(NotificationPolicy.group(first), NotificationPolicy.group(second));
+    second.put("spaceId", "space");
+    second.put("groupId", "bot");
+    assertNotEquals(NotificationPolicy.group(first), NotificationPolicy.group(second));
+    second.put("botId", "different-member");
+    assertEquals("mico:space:group:bot", NotificationPolicy.group(second));
+  }
+
+  @Test public void onlySequencedRepliesCanBeDismissedJustByReadingTheChat() {
+    Map<String, String> value = payload();
+    value.put("kind", "completion");
+    value.put("throughSeq", "12");
+    assertEquals(12, NotificationPolicy.replySeq(value));
+    value.put("kind", "help");
+    assertEquals(-1, NotificationPolicy.replySeq(value));
+    value.put("kind", "completion");
+    value.remove("throughSeq");
+    assertEquals(-1, NotificationPolicy.replySeq(value));
+  }
+
   @Test public void keepsAnIndefinitePauseAndBoundsTimedOnes(){
     assertEquals(Long.MAX_VALUE,NotificationPolicy.pauseUntil(NotificationPolicy.PAUSED_UNTIL_RESUMED,1000));
     assertEquals(1000+7*86400000L,NotificationPolicy.pauseUntil(1000+30*86400000L,1000));

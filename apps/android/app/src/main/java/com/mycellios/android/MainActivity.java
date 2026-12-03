@@ -105,6 +105,10 @@ public class MainActivity extends Activity {
         if(type.equals("chat-ready")){page=reply;chatReady=true;dispatchShortcut();dispatchShare();return;}
         if(type.equals("chat-not-ready")){chatReady=false;finishSpeech();return;}
         if (appLock.locked()) return;
+        if (type.equals("notification-chat-read")) {
+          NativePush.markChatRead(this, msg);
+          return;
+        }
         if ((type.equals("app-lock-status") || type.equals("app-lock-set")) && foreground && id.matches("[a-zA-Z0-9-]{1,64}")) {
           if (type.equals("app-lock-status")) replyAppLock(reply, id, true);
           else if (msg.opt("enabled") instanceof Integer && (msg.getInt("enabled") == 0 || msg.getInt("enabled") == 1))
@@ -364,7 +368,7 @@ public class MainActivity extends Activity {
 
   private void resumeUnlockedApp() {
     if (!canInteract()) return;
-    NativePush.foreground(true);
+    NativePush.foreground(this, true);
     NativePush.scheduleRefresh(this);
     if (!bootstrapped) {
       bootstrapped = true;
@@ -396,8 +400,8 @@ public class MainActivity extends Activity {
     if (appLock != null) appLock.background();
     super.onStop();
   }
-  @Override protected void onPause(){foreground=false;NativePush.foreground(false);if(!awaitingPermission)finishSpeech();if(webPermission!=null){webPermission.deny();webPermission=null;}if(web!=null){CookieManager.getInstance().flush();web.onPause();}super.onPause();}
-  @Override protected void onDestroy(){if(appLock!=null)appLock.destroy();pushRequest=null;pushExecutor.shutdownNow();shareExecutor.shutdownNow();share=null;NativePush.foreground(false);stopSpeech();if(web!=null){web.removeAllViews();web.destroy();}super.onDestroy();}
+  @Override protected void onPause(){foreground=false;NativePush.foreground(this, false);if(!awaitingPermission)finishSpeech();if(webPermission!=null){webPermission.deny();webPermission=null;}if(web!=null){CookieManager.getInstance().flush();web.onPause();}super.onPause();}
+  @Override protected void onDestroy(){if(appLock!=null)appLock.destroy();pushRequest=null;pushExecutor.shutdownNow();shareExecutor.shutdownNow();share=null;NativePush.foreground(this, false);stopSpeech();if(web!=null){web.removeAllViews();web.destroy();}super.onDestroy();}
   @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);web.saveState(state);}
   @Override public void onBackPressed(){if(appLock!=null && appLock.locked()){super.onBackPressed();return;}if(captureId!=null){finishSpeech();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
   private boolean hasLocationPermission(){

@@ -1281,10 +1281,10 @@ describe("run notification preference", () => {
   it("silences direct messages but leaves group notifications enabled", async () => {
     let source: {
       bot: { notifyOnFinish: boolean };
-      thread: { groupId: string | null; memberUserId?: string | null };
+      thread: { groupId: string | null; memberUserId?: string | null; nextMessageSeq: number };
     } | null = {
       bot: { notifyOnFinish: false },
-      thread: { groupId: null },
+      thread: { groupId: null, nextMessageSeq: 7 },
     };
     const findFirst = vi.fn(async () => source);
     const prisma = {
@@ -1313,11 +1313,11 @@ describe("run notification preference", () => {
       },
       select: {
         bot: { select: { notifyOnFinish: true } },
-        thread: { select: { groupId: true, taskBotId: true, taskKey: true, memberUserId: true } },
+        thread: { select: { groupId: true, taskBotId: true, taskKey: true, memberUserId: true, nextMessageSeq: true } },
       },
     });
 
-    source = { bot: { notifyOnFinish: false }, thread: { groupId: "group-1" } };
+    source = { bot: { notifyOnFinish: false }, thread: { groupId: "group-1", nextMessageSeq: 7 } };
     await expect(
       runNotificationsEnabled(prisma, {
         botId: "bot-1",
@@ -1331,7 +1331,7 @@ describe("run notification preference", () => {
   it("never notifies the owner about a Space member's conversation with a shared Mico", async () => {
     const findFirst = vi.fn(async () => ({
       bot: { notifyOnFinish: true },
-      thread: { groupId: null, taskBotId: "bot-1", taskKey: "mico-task:bot-1:member:ben:k", memberUserId: "ben" },
+      thread: { groupId: null, taskBotId: "bot-1", taskKey: "mico-task:bot-1:member:ben:k", memberUserId: "ben", nextMessageSeq: 7 },
     }));
     const prisma = { run: { findFirst } } as unknown as PrismaClient;
     await expect(

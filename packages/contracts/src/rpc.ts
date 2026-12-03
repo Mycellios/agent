@@ -309,6 +309,13 @@ import { AgentUsageReportSchema, ConversationContextSchema, LastModelCallSchema,
 const botId = z.object({ botId: Id });
 const groupId = z.object({ groupId: Id });
 
+export const ChatNotificationReadSchema = z.object({
+  accountId: Id,
+  spaceId: Id,
+  threadId: Id,
+  throughSeq: z.number().int().min(-1),
+});
+
 const threadTarget = z
   .object({
     botId: Id.optional(),
@@ -1282,7 +1289,11 @@ export const appContract = {
     /** `unreadAfterSeq`: the seq read up to before this call, null when nothing was unread. */
     markRead: oc
       .input(threadTarget)
-      .output(z.object({ ok: z.literal(true), unreadAfterSeq: z.number().int().nullable() })),
+      .output(z.object({
+        ok: z.literal(true),
+        unreadAfterSeq: z.number().int().nullable(),
+        notificationRead: ChatNotificationReadSchema.optional(),
+      })),
     /**
      * With `messageId`, the chat reads as unread from that message: the next open puts New above it.
      * Without it, the newest reply becomes unread.
@@ -2072,7 +2083,10 @@ export const appContract = {
     read: oc.input(z.object({ id: Id })).output(z.object({ item: InboxTaskSchema, thread: ThreadSnapshotSchema })),
     messages: oc.input(z.object({ id: Id, before: z.number().int().nonnegative() })).output(ThreadMessagePageSchema),
     send: oc.input(TaskInboxSendSchema.extend({ id: Id })).output(z.object({ ok: z.literal(true) })),
-    markRead: oc.input(z.object({ id: Id, seq: z.number().int().min(-1) })).output(z.object({ ok: z.literal(true) })),
+    markRead: oc.input(z.object({ id: Id, seq: z.number().int().min(-1) })).output(z.object({
+      ok: z.literal(true),
+      notificationRead: ChatNotificationReadSchema.optional(),
+    })),
     followUp: oc.input(z.object({ id: Id, pinned: z.boolean().optional(), remindAt: IsoDate.nullable().optional() }).refine(v => v.pinned !== undefined || v.remindAt !== undefined)).output(z.object({ ok: z.literal(true) })),
     archive: oc.input(z.object({ id: Id, archived: z.boolean() })).output(z.object({ ok: z.literal(true) })),
     stop: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),

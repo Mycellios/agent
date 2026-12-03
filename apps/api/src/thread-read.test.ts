@@ -44,7 +44,9 @@ function threadStore(initial: Row, beforeWrite?: (row: Row) => void) {
 describe("markThreadRead", () => {
   it("returns where the user had read up to and moves the cursor to the latest message", async () => {
     const store = threadStore({ unread: true, lastReadSeq: 3, nextMessageSeq: 7 });
-    await expect(markThreadRead(store.prisma, actor, target)).resolves.toBe(3);
+    await expect(markThreadRead(store.prisma, actor, target)).resolves.toEqual({
+      unreadAfterSeq: 3, throughSeq: 6,
+    });
     expect(store.row()).toEqual({ unread: false, lastReadSeq: 6, nextMessageSeq: 7 });
     expect(store.updateMany).toHaveBeenCalledWith({
       where: {
@@ -56,12 +58,16 @@ describe("markThreadRead", () => {
       },
       data: { unread: false, lastReadSeq: 6 },
     });
-    await expect(markThreadRead(store.prisma, actor, target)).resolves.toBeNull();
+    await expect(markThreadRead(store.prisma, actor, target)).resolves.toEqual({
+      unreadAfterSeq: null, throughSeq: 6,
+    });
   });
 
   it("clears a chat marked unread by hand without inventing a divider", async () => {
     const store = threadStore({ unread: true, lastReadSeq: 6, nextMessageSeq: 7 });
-    await expect(markThreadRead(store.prisma, actor, target)).resolves.toBeNull();
+    await expect(markThreadRead(store.prisma, actor, target)).resolves.toEqual({
+      unreadAfterSeq: null, throughSeq: 6,
+    });
     expect(store.row().unread).toBe(false);
   });
 
@@ -69,7 +75,9 @@ describe("markThreadRead", () => {
     const store = threadStore({ unread: true, lastReadSeq: 3, nextMessageSeq: 7 }, (row) => {
       row.nextMessageSeq = 8;
     });
-    await expect(markThreadRead(store.prisma, actor, target)).resolves.toBe(3);
+    await expect(markThreadRead(store.prisma, actor, target)).resolves.toEqual({
+      unreadAfterSeq: 3, throughSeq: 7,
+    });
     expect(store.row()).toEqual({ unread: false, lastReadSeq: 7, nextMessageSeq: 8 });
     expect(store.updateMany).toHaveBeenCalledTimes(2);
   });
@@ -104,7 +112,9 @@ describe("markThreadRead", () => {
       $transaction: vi.fn(async (run: (client: typeof tx) => Promise<unknown>) => run(tx)),
     } as unknown as PrismaClient;
 
-    await expect(markThreadRead(prisma, actor, target)).resolves.toBe(3);
+    await expect(markThreadRead(prisma, actor, target)).resolves.toEqual({
+      unreadAfterSeq: 3, throughSeq: 9,
+    });
     expect(updateMany).toHaveBeenCalledTimes(3);
     expect(queryRaw).toHaveBeenCalledOnce();
     expect(row).toEqual({ unread: false, lastReadSeq: 9, nextMessageSeq: 10 });
@@ -112,7 +122,9 @@ describe("markThreadRead", () => {
 
   it("moves the cursor of a chat that wasn't unread without placing a divider", async () => {
     const store = threadStore({ unread: false, lastReadSeq: -1, nextMessageSeq: 1 });
-    await expect(markThreadRead(store.prisma, actor, target)).resolves.toBeNull();
+    await expect(markThreadRead(store.prisma, actor, target)).resolves.toEqual({
+      unreadAfterSeq: null, throughSeq: 0,
+    });
     expect(store.row()).toEqual({ unread: false, lastReadSeq: 0, nextMessageSeq: 1 });
   });
 
@@ -120,7 +132,7 @@ describe("markThreadRead", () => {
     const store = threadStore({ unread: true, lastReadSeq: 3, nextMessageSeq: 7 });
     await expect(
       markThreadRead(store.prisma, { ...actor, spaceId: "space-2" }, target),
-    ).resolves.toBeNull();
+    ).resolves.toEqual({ unreadAfterSeq: null, throughSeq: null });
     expect(store.updateMany).not.toHaveBeenCalled();
   });
 });
@@ -130,7 +142,9 @@ describe("markThreadUnreadFrom", () => {
     const store = threadStore({ unread: false, lastReadSeq: 6, nextMessageSeq: 7 });
     await markThreadUnreadFrom(store.prisma, actor, target, "message-4");
     expect(store.row()).toEqual({ unread: true, lastReadSeq: 3, nextMessageSeq: 7 });
-    await expect(markThreadRead(store.prisma, actor, target)).resolves.toBe(3);
+    await expect(markThreadRead(store.prisma, actor, target)).resolves.toEqual({
+      unreadAfterSeq: 3, throughSeq: 6,
+    });
   });
 
   it("refuses a message that isn't in the thread", async () => {

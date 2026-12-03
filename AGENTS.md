@@ -58,8 +58,13 @@
   tokens separate. Build with the four MYCELLIOS_FIREBASE_* public client values;
   ANDROID_FCM_SERVICE_ACCOUNT_JSON belongs only to API/worker secrets. Initialize
   Firebase in Application for background process starts. Never return tokens or
-  cookies over the WebView bridge. Preserve account/epoch checks, deduplication,
-  foreground suppression and validated internal notification destinations.
+  cookies over the WebView bridge. Preserve account/epoch checks, deduplication
+  and validated internal notification destinations. Keep recent foreground pushes
+  in a bounded in-memory buffer and flush unseen entries on backgrounding.
+  Confirmed reads carry the actor, Space, chat and message sequence to the
+  Android host. They clear only covered reply notices, while an answered
+  request uses its separate close signal. Group notifications per Space and Mico
+  or group conversation, preserving each child's chat target.
   Keep com.mycellios.android separate from the legacy Expo preview and use a durable
   release signing key, never the preview/debug certificate. Native capabilities use
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route

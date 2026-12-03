@@ -3,7 +3,12 @@ package com.mycellios.android;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.service.notification.StatusBarNotification;
 import android.webkit.CookieManager;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
@@ -21,7 +26,15 @@ import java.util.concurrent.TimeUnit;
 public final class NativePush {
   public static final String CLICK="com.mycellios.android.NOTIFICATION", URL="notificationUrl", OWNER="notificationOwner";
   private static final String CHANNEL="mico-activity", RPC="https://www.mycellios.com/agent/rpc/notifications/registerAndroidPush";
-  private static volatile boolean foreground;
+  private static final String THREAD_TAG = "mico-thread:";
+  private static final String SUMMARY_TAG = "mico-summary:";
+  private static final String READ_SEQUENCE = "mycellios.readSequence";
+  private static final long READ_WINDOW_MS = 10 * 60_000;
+  private static final int MAX_READ_THREADS = 100;
+  private static final Handler MAIN = new Handler(Looper.getMainLooper());
+  private static final PendingPushNotifications PENDING = new PendingPushNotifications();
+  private static boolean foreground;
+  private static Runnable backgroundFlush;
   private static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("mycellios-native-push",Context.MODE_PRIVATE);}
   public static boolean configured(){return !BuildConfig.FIREBASE_PROJECT_ID.isEmpty() && !BuildConfig.FIREBASE_APP_ID.isEmpty() && !BuildConfig.FIREBASE_API_KEY.isEmpty() && !BuildConfig.FIREBASE_SENDER_ID.isEmpty();}
   public static synchronized void initialize(Context c){
@@ -32,14 +45,38 @@ public final class NativePush {
   }
   public static boolean allowed(Context c){return c.getSystemService(NotificationManager.class).areNotificationsEnabled() && (Build.VERSION.SDK_INT<33 || c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED);}
   public static String owner(Context c){return prefs(c).getString("owner","");}
-  public static void foreground(boolean value){foreground=value;}
+  public static synchronized void foreground(Context context, boolean value) {
+    if (value) {
+      foreground = true;
+      if (backgroundFlush != null) MAIN.removeCallbacks(backgroundFlush);
+      backgroundFlush = null;
+      return;
+    }
+    if (!foreground || backgroundFlush != null) return;
+    Context app = context.getApplicationContext();
+    backgroundFlush = () -> flush(app);
+    // Give a read already in flight one last chance to retire its reply.
+    MAIN.postDelayed(backgroundFlush, 500);
+  }
+  private static synchronized void flush(Context context) {
+    foreground = false;
+    backgroundFlush = null;
+    for (Map<String, String> notice : PENDING.drain(System.currentTimeMillis())) {
+      receive(context, notice, false);
+    }
+  }
   public static synchronized long begin(Context c,String owner){
     long epoch=prefs(c).getLong("epoch",0)+1;
-    if(!owner.equals(owner(c)))c.getSystemService(NotificationManager.class).cancelAll();
+    if (!owner.equals(owner(c))) {
+      PENDING.clear();
+      prefs(c).edit().remove("reads").commit();
+      c.getSystemService(NotificationManager.class).cancelAll();
+    }
     prefs(c).edit().putLong("epoch",epoch).remove("owner").commit(); return epoch;
   }
   public static synchronized void clear(Context c){
-    prefs(c).edit().putLong("epoch",prefs(c).getLong("epoch",0)+1).remove("owner").remove("receipts").remove("requests").remove("closedRequests").commit();
+    PENDING.clear();
+    prefs(c).edit().putLong("epoch",prefs(c).getLong("epoch",0)+1).remove("owner").remove("receipts").remove("requests").remove("closedRequests").remove("reads").commit();
     c.getSystemService(NotificationManager.class).cancelAll();
     WorkManager.getInstance(c).cancelUniqueWork("mycellios-push-registration");
     if(configured()) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
@@ -83,8 +120,9 @@ public final class NativePush {
   public static long epoch(Context c){return prefs(c).getLong("epoch",0);}
   public static synchronized void receive(Context c,Map<String,String> data,boolean test){
     if("dismiss".equals(data.get("type"))){dismiss(c,data);return;}
-    String url=NotificationPolicy.target(data,owner(c),System.currentTimeMillis());
-    if(url==null || !allowed(c) || (!test && foreground))return;
+    long now = System.currentTimeMillis();
+    String url=NotificationPolicy.target(data,owner(c),now);
+    if(url==null || !allowed(c))return;
     android.content.SharedPreferences prefs=prefs(c);
     if(!test && (prefs.getLong("mutedUntil",0)>System.currentTimeMillis() || prefs.getBoolean("attention",false)&&"completion".equals(data.get("kind"))))return;
     try {
@@ -92,21 +130,103 @@ public final class NativePush {
       if(request!=null && new JSONObject(prefs.getString("closedRequests","{}")).optLong(request,0)>System.currentTimeMillis())return;
       JSONArray receipts=new JSONArray(prefs.getString("receipts","[]"));
       for(int i=0;i<receipts.length();i++)if(data.get("deliveryId").equals(receipts.optString(i)))return;
+      String thread = data.get("threadId");
+      int replySeq = NotificationPolicy.replySeq(data);
+      if (replySeq >= 0 && readThrough(prefs, data.get("spaceId"), thread, now) >= replySeq) return;
+      if (!test && foreground) {
+        PENDING.retain(data, now);
+        return;
+      }
       if(test)url="https://www.mycellios.com/agent/app";
-      Intent intent=new Intent(c,MainActivity.class).setAction(CLICK).putExtra(URL,url).putExtra(OWNER,owner(c)).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-      int id=data.get("threadId").hashCode();
-      PendingIntent click=PendingIntent.getActivity(c,id,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+      Intent intent = new Intent(c, MainActivity.class).setAction(CLICK)
+        .setData(Uri.parse("mycellios-notification:" + thread))
+        .putExtra(URL, url).putExtra(OWNER, owner(c))
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+      PendingIntent click = PendingIntent.getActivity(c, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
       boolean preview=prefs.getBoolean("preview",false) && !NativeAppLock.enabled(c);
       boolean es=c.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("es");
       String body=preview||test?NotificationPolicy.text(data.get("body"),180):NotificationPolicy.hiddenBody(data.get("kind"),es);
-      Notification notification=new NotificationCompat.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(preview?NotificationPolicy.text(data.get("title"),100):"Mycellios").setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-        .setContentIntent(click).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).setSilent(!prefs.getBoolean("sound",true)).build();
-      c.getSystemService(NotificationManager.class).notify(id,notification);
-      rememberRequest(c,data.get("threadId"),test?null:data.get("requestId"));
+      NotificationManager manager = c.getSystemService(NotificationManager.class);
+      String group = test ? null : NotificationPolicy.group(data);
+      Bundle metadata = new Bundle();
+      metadata.putInt(READ_SEQUENCE, replySeq);
+      NotificationCompat.Builder notice = new NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle(preview ? NotificationPolicy.text(data.get("title"), 100) : "Mycellios")
+        .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+        .setContentIntent(click).setAutoCancel(true).setOnlyAlertOnce(true)
+        .setVisibility(Notification.VISIBILITY_PRIVATE).addExtras(metadata);
+      if (!prefs.getBoolean("sound", true)) notice.setSilent(true);
+      if (group != null) notice.setGroup(group).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
+      manager.cancel(thread.hashCode()); // Remove the untagged notice from an older app version.
+      manager.notify(THREAD_TAG + thread, 0, notice.build());
+      if (group != null) postGroupSummary(c, manager, group, es);
+      rememberRequest(c, thread, test ? null : request);
       JSONArray next=new JSONArray();for(int i=Math.max(0,receipts.length()-99);i<receipts.length();i++)next.put(receipts.get(i));next.put(data.get("deliveryId"));prefs.edit().putString("receipts",next.toString()).commit();
     } catch(Exception ignored){ /* Payload and credentials must not enter Android logs. */ }
   }
+  private static void postGroupSummary(Context context, NotificationManager manager, String group, boolean es) {
+    Notification summary = new NotificationCompat.Builder(context, CHANNEL)
+      .setSmallIcon(R.drawable.ic_notification).setContentTitle("Mycellios")
+      .setContentText(es ? "Actividad de Micos" : "Mico activity")
+      .setVisibility(Notification.VISIBILITY_PRIVATE).setGroup(group).setGroupSummary(true)
+      .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setOnlyAlertOnce(true).build();
+    manager.notify(SUMMARY_TAG + group, 0, summary);
+  }
+
+  private static String readKey(String space, String thread) {
+    return space + ":" + thread;
+  }
+
+  private static int readThrough(android.content.SharedPreferences prefs, String space, String thread, long now)
+      throws JSONException {
+    JSONObject read = new JSONObject(prefs.getString("reads", "{}")).optJSONObject(readKey(space, thread));
+    return read != null && read.optLong("until", 0) > now ? read.optInt("seq", -1) : -1;
+  }
+
+  public static synchronized void markChatRead(Context context, JSONObject message) throws JSONException {
+    String account = message.optString("accountId");
+    String space = message.optString("spaceId");
+    String thread = message.optString("threadId");
+    Object seq = message.opt("throughSeq");
+    if (!NotificationPolicy.id(account) || !account.equals(owner(context)) ||
+        !NotificationPolicy.id(space) || !NotificationPolicy.id(thread) || !(seq instanceof Integer) || (int) seq < 0) return;
+
+    long now = System.currentTimeMillis();
+    var prefs = prefs(context);
+    JSONObject reads = new JSONObject(prefs.getString("reads", "{}"));
+    Iterator<String> keys = reads.keys();
+    while (keys.hasNext()) {
+      if (reads.getJSONObject(keys.next()).optLong("until", 0) <= now) keys.remove();
+    }
+    int through = Math.max((int) seq, readThrough(prefs, space, thread, now));
+    String key = readKey(space, thread);
+    reads.remove(key);
+    reads.put(key, new JSONObject().put("seq", through).put("until", now + READ_WINDOW_MS));
+    while (reads.length() > MAX_READ_THREADS) reads.remove(reads.keys().next());
+    prefs.edit().putString("reads", reads.toString()).commit();
+    PENDING.removeRead(space, thread, through);
+
+    NotificationManager manager = context.getSystemService(NotificationManager.class);
+    StatusBarNotification[] active = manager.getActiveNotifications();
+    for (StatusBarNotification entry : active) {
+      if (!(THREAD_TAG + thread).equals(entry.getTag())) continue;
+      int shown = entry.getNotification().extras.getInt(READ_SEQUENCE, -1);
+      if (shown >= 0 && shown <= through) cancelNotice(manager, entry, active);
+      break;
+    }
+  }
+
+  private static void cancelNotice(NotificationManager manager, StatusBarNotification child, StatusBarNotification[] active) {
+    manager.cancel(child.getTag(), child.getId());
+    String group = child.getNotification().getGroup();
+    if (group == null) return;
+    for (StatusBarNotification other : active) {
+      if (!child.getKey().equals(other.getKey()) && other.getTag() != null && other.getTag().startsWith(THREAD_TAG) &&
+          group.equals(other.getNotification().getGroup())) return;
+    }
+    manager.cancel(SUMMARY_TAG + group, 0);
+  }
+
   /** Which request each thread's notice shows, so only that notice closes when it is answered. */
   private static void rememberRequest(Context c,String thread,String request){
     try {
@@ -130,8 +250,17 @@ public final class NativePush {
       closed.put(request,Long.parseLong(data.get("expiresAt")));
       while(closed.length()>100)closed.remove(closed.keys().next());
       android.content.SharedPreferences.Editor editor=prefs(c).edit().putString("closedRequests",closed.toString());
+      PENDING.removeRequest(thread, request);
       if(request.equals(requests.optString(thread,null))){
-        c.getSystemService(NotificationManager.class).cancel(thread.hashCode());
+        NotificationManager manager = c.getSystemService(NotificationManager.class);
+        StatusBarNotification[] active = manager.getActiveNotifications();
+        for (StatusBarNotification entry : active) {
+          if ((THREAD_TAG + thread).equals(entry.getTag())) {
+            cancelNotice(manager, entry, active);
+            break;
+          }
+        }
+        manager.cancel(thread.hashCode());
         requests.remove(thread);
         editor.putString("requests",requests.toString());
       }

@@ -11378,6 +11378,7 @@ async function runNotice(
   groupId: string | null;
   taskThreadId?: string;
   taskConversation?: boolean;
+  throughSeq?: number;
 }> {
   // A routine carries its own notify setting, which decides on its failures.
   const routine = routineId
@@ -11392,7 +11393,7 @@ async function runNotice(
     },
     select: {
       bot: { select: { notifyOnFinish: true } },
-      thread: { select: { groupId: true, taskBotId: true, taskKey: true, memberUserId: true } },
+      thread: { select: { groupId: true, taskBotId: true, taskKey: true, memberUserId: true, nextMessageSeq: true } },
     },
   });
   // A Space member's conversation is theirs: its turns never notify the Mico's owner.
@@ -11400,6 +11401,7 @@ async function runNotice(
   return {
     enabled: routine ? routine.notify : Boolean(source.thread.groupId || source.bot.notifyOnFinish),
     groupId: source.thread.groupId,
+    throughSeq: source.thread.nextMessageSeq - 1,
     ...(!source.thread.groupId && source.thread.taskBotId === run.botId ? { taskThreadId: run.threadId } : {}),
     // The account's task-replies switch covers these; a routine's own conversation is exempt.
     ...(isTaskConversation(source.thread, run.botId) ? { taskConversation: true } : {}),
@@ -11720,6 +11722,9 @@ async function notifyRun(
         ...(notice.groupId ? { groupId: notice.groupId } : {}),
         ...(notice.taskThreadId ? { taskThreadId: notice.taskThreadId } : {}),
         ...(notice.taskConversation ? { taskConversation: true } : {}),
+        ...(message.kind === "completion" && notice.throughSeq !== undefined
+          ? { throughSeq: notice.throughSeq }
+          : {}),
         ...(badge === undefined ? {} : { badge }),
       },
       {

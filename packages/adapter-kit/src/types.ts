@@ -967,6 +967,8 @@ export interface NotificationMessage {
   taskConversation?: boolean;
   /** The waiting event a question or takeover notice is about, so other devices can close it. */
   requestId?: string;
+  /** Latest chat message covered by a reply notice, used to suppress it after a confirmed read. */
+  throughSeq?: number;
   /** Unread chats to show on the app icon, when the sender knows them. */
   badge?: number;
 }
