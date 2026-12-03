@@ -7,7 +7,7 @@ it("keeps caller instructions verbatim and adds a stable default only once", () 
   expect(prepared.startsWith(owner)).toBe(true);
   expect(withConversationStyle(prepared)).toBe(prepared);
   expect(prepared.endsWith(CONVERSATION_STYLE)).toBe(true);
-  expect(CONVERSATION_STYLE.length).toBeLessThan(2400);
+  expect(CONVERSATION_STYLE.length).toBeLessThan(2500);
 });
 
 it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes the previous question guidance without changing the selected style", (style) => {
@@ -17,6 +17,14 @@ it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes the previou
   expect(withConversationStyle(`Owner instructions\n\n${previous}`)).toBe(`Owner instructions\n\n${style}`);
   expect(style).toContain("Ask only when a decision or access blocks safe progress");
   expect(style).toContain("Honor approvals. Skip is no consent.");
+});
+
+it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes saved recovery guidance so Micos finish independent work before a blocker", (style) => {
+  const previous = style.replace(/^Use context, make reversible choices.*$/m,
+    "Use context, make reversible choices and try another route after a recoverable failure. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.");
+  expect(previous).not.toBe(style);
+  expect(withConversationStyle(`Owner instructions\n\n${previous}`)).toBe(`Owner instructions\n\n${style}`);
+  expect(style).toContain("try another authorized route and finish independent work before reporting a blocker");
 });
 
 it("refreshes the exact legacy host policy while preserving owner and later tool guidance", () => {
