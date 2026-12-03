@@ -17802,3 +17802,35 @@ msgstr "Set a screen lock in Android Settings to use this option."
 #: src/pages/settings/AndroidAppLockSettings.tsx
 msgid "The lock setting was not changed. Confirm with your device to try again."
 msgstr "The lock setting was not changed. Confirm with your device to try again."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Server notifications"
+msgstr "Server notifications"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Questions, approvals and other requests for your help can alert in “If I’m needed” mode."
+msgstr "Questions, approvals and other requests for your help can alert in “If I’m needed” mode."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Server notifications are off."
+msgstr "Server notifications are off."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Uses the server setting."
+msgstr "Uses the server setting."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Use server setting"
+msgstr "Use server setting"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Include finishes and failures from a Mico’s own task conversations. Requests for your help still follow the notification level above."
+msgstr "Include finishes and failures from a Mico’s own task conversations. Requests for your help still follow the notification level above."
+
+#: src/lib/browser-notifications.ts
+msgid "Reconnect the model provider."
+msgstr "Reconnect the model provider."
+
+#: src/lib/browser-notifications.ts
+msgid "A usage limit stopped the task."
+msgstr "A usage limit stopped the task."

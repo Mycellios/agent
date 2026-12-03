@@ -39,7 +39,7 @@ public final class NativePush {
     prefs(c).edit().putLong("epoch",epoch).remove("owner").commit(); return epoch;
   }
   public static synchronized void clear(Context c){
-    prefs(c).edit().putLong("epoch",prefs(c).getLong("epoch",0)+1).remove("owner").remove("receipts").remove("requests").commit();
+    prefs(c).edit().putLong("epoch",prefs(c).getLong("epoch",0)+1).remove("owner").remove("receipts").remove("requests").remove("closedRequests").commit();
     c.getSystemService(NotificationManager.class).cancelAll();
     WorkManager.getInstance(c).cancelUniqueWork("mycellios-push-registration");
     if(configured()) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
@@ -88,6 +88,8 @@ public final class NativePush {
     android.content.SharedPreferences prefs=prefs(c);
     if(!test && (prefs.getLong("mutedUntil",0)>System.currentTimeMillis() || prefs.getBoolean("attention",false)&&"completion".equals(data.get("kind"))))return;
     try {
+      String request=data.get("requestId");
+      if(request!=null && new JSONObject(prefs.getString("closedRequests","{}")).optLong(request,0)>System.currentTimeMillis())return;
       JSONArray receipts=new JSONArray(prefs.getString("receipts","[]"));
       for(int i=0;i<receipts.length();i++)if(data.get("deliveryId").equals(receipts.optString(i)))return;
       if(test)url="https://www.mycellios.com/agent/app";
@@ -96,7 +98,7 @@ public final class NativePush {
       PendingIntent click=PendingIntent.getActivity(c,id,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
       boolean preview=prefs.getBoolean("preview",false) && !NativeAppLock.enabled(c);
       boolean es=c.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("es");
-      String body=preview?NotificationPolicy.text(data.get("body"),180):(es?"Tu Mico tiene novedades. Abre el chat para verlas.":"Your Mico has an update. Open the chat to see it.");
+      String body=preview||test?NotificationPolicy.text(data.get("body"),180):NotificationPolicy.hiddenBody(data.get("kind"),es);
       Notification notification=new NotificationCompat.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(preview?NotificationPolicy.text(data.get("title"),100):"Mycellios").setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
         .setContentIntent(click).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).setSilent(!prefs.getBoolean("sound",true)).build();
@@ -120,10 +122,20 @@ public final class NativePush {
     if(thread==null)return;
     try {
       JSONObject requests=new JSONObject(prefs(c).getString("requests","{}"));
-      if(!data.get("requestId").equals(requests.optString(thread,null)))return;
-      c.getSystemService(NotificationManager.class).cancel(thread.hashCode());
-      requests.remove(thread);
-      prefs(c).edit().putString("requests",requests.toString()).commit();
+      String request=data.get("requestId");
+      JSONObject closed=new JSONObject(prefs(c).getString("closedRequests","{}"));
+      long now=System.currentTimeMillis();
+      Iterator<String> keys=closed.keys();
+      while(keys.hasNext())if(closed.optLong(keys.next(),0)<=now)keys.remove();
+      closed.put(request,Long.parseLong(data.get("expiresAt")));
+      while(closed.length()>100)closed.remove(closed.keys().next());
+      android.content.SharedPreferences.Editor editor=prefs(c).edit().putString("closedRequests",closed.toString());
+      if(request.equals(requests.optString(thread,null))){
+        c.getSystemService(NotificationManager.class).cancel(thread.hashCode());
+        requests.remove(thread);
+        editor.putString("requests",requests.toString());
+      }
+      editor.commit();
     } catch(Exception ignored){ /* Payload and credentials must not enter Android logs. */ }
   }
   public static void test(Context c) throws Exception {

@@ -19,6 +19,7 @@ import { ServerConnectionName, ServerConnections } from "./ServerConnections";
 import { ServerConnectionDialogs } from "./ServerConnectionDialogs";
 import { closeServerDialog } from "../lib/server-dialogs";
 import { readBrowserServers } from "../lib/server-connections";
+import { notificationPreferences } from "../lib/notification-preferences";
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{
  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);vi.clearAllMocks();localStorage.clear();closeServerDialog();f.bridge=null;f.owner="alice";
@@ -54,22 +55,22 @@ it("does not read or change another server's notification settings",async()=>{
  f.bridge={servers:{list:vi.fn(async()=>({servers:[{mode:"existing",serverUrl:"https://a.test",name:"A"},{mode:"existing",serverUrl:"https://b.test",name:"B"}],current:"https://a.test"})),manage:vi.fn()}};
  await render();expect(host.querySelectorAll("button").length).toBeGreaterThan(0);expect(f.read).not.toHaveBeenCalled();
  expect([...host.querySelectorAll("button")].filter(el=>el.textContent==="For 1 hour")).toHaveLength(1);
- await click("For 1 hour");expect(f.save).toHaveBeenCalledWith(expect.objectContaining({bots:{mico:"off"},level:"all",mutedUntil:expect.any(String)}));
+ await click("For 1 hour");expect(notificationPreferences("alice").mutedUntil).toBeGreaterThan(Date.now());expect(f.save).not.toHaveBeenCalled();
 });
 it("does not save an old account's settings after the signed-in account changes",async()=>{
- let resolve!:(value:unknown)=>void;f.read.mockReturnValue(new Promise(r=>{resolve=r;}));await render();await click("For 1 hour");
+ let resolve!:(value:unknown)=>void;f.read.mockReturnValue(new Promise(r=>{resolve=r;}));await render();await click("All activity");
  f.owner="bob";await render();await act(async()=>resolve({level:"all",previews:false,bots:{},mutedUntil:null}));expect(f.save).not.toHaveBeenCalled();
 });
 it("supports an indefinite mute without losing the previous level or Mico overrides",async()=>{
- await render();await click("Until I turn it back on");expect(f.save).toHaveBeenCalledWith({level:"all",previews:false,bots:{mico:"off"},mutedUntil:"9999-12-31T23:59:59.999Z"});
- await click("Resume notifications");expect(f.save).toHaveBeenLastCalledWith(expect.objectContaining({level:"all",bots:{mico:"off"},mutedUntil:null}));
+ await render();await click("Until I turn it back on");expect(notificationPreferences("alice").mutedUntil).toBe(Date.parse("9999-12-31T23:59:59.999Z"));
+ await click("Resume notifications");expect(notificationPreferences("alice").mutedUntil).toBe(0);expect(f.save).not.toHaveBeenCalled();
 });
 it("opens an inactive browser server in a separate origin with no opener or account data",async()=>{
  localStorage.setItem("mycellios.servers.v1",JSON.stringify([{serverUrl:"https://b.test/agent",name:"B"}]));const open=vi.spyOn(window,"open").mockReturnValue(null);
  await render();await click("Open in a new tab");expect(open).toHaveBeenCalledWith("https://b.test/agent/app","_blank","noopener,noreferrer");
 });
 it("keeps notification failures visible and does not report a successful change",async()=>{
- f.read.mockRejectedValue(Error("offline"));await render();await click("For 15 minutes");expect(f.save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();
+ f.read.mockRejectedValue(Error("offline"));await render();await click("All activity");expect(f.save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();
 });
 it("preserves the open dialog and its unsaved draft when responsive navigation unmounts",async()=>{
  await render();await click("Server settings");const input=host.querySelector<HTMLInputElement>('[aria-label="identity draft"]')!;

@@ -6,6 +6,7 @@ import {
   botMessageContext,
   displayName,
   isLocationAnswerPrompt,
+  runErrorNotice,
 } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 
@@ -97,24 +98,28 @@ export async function listSpaceRuns(
     take: filter === "recent" ? RECENT_LIMIT : undefined,
   });
 
-  return rows.map((row) => ({
-    runId: row.id,
-    botId: row.botId,
-    botName: row.bot.name,
-    groupId: row.thread.groupId,
-    groupName: row.thread.group ? row.thread.group.name : null,
-    threadId: row.threadId,
-    status: row.status as RunActivityRow["status"],
-    trigger: row.trigger as RunActivityRow["trigger"],
-    notificationsEnabled: activityNotificationsEnabled(row.thread.groupId, row.bot.notifyOnFinish),
-    ...activityPreview({
-      trigger: row.trigger,
-      prompt: row.task.prompt,
-      sourceBlocks: row.sourceMessage?.blocks,
-    }),
-    updatedAt: (filter === "recent" && row.completedAt
-      ? row.completedAt
-      : row.updatedAt
-    ).toISOString(),
-  }));
+  return rows.map((row) => {
+    const failureKind = row.status === "failed" ? runErrorNotice(row.error) : undefined;
+    return {
+      runId: row.id,
+      botId: row.botId,
+      botName: row.bot.name,
+      groupId: row.thread.groupId,
+      groupName: row.thread.group ? row.thread.group.name : null,
+      threadId: row.threadId,
+      status: row.status as RunActivityRow["status"],
+      trigger: row.trigger as RunActivityRow["trigger"],
+      notificationsEnabled: activityNotificationsEnabled(row.thread.groupId, row.bot.notifyOnFinish),
+      ...(failureKind && failureKind !== "failure" ? { failureKind } : {}),
+      ...activityPreview({
+        trigger: row.trigger,
+        prompt: row.task.prompt,
+        sourceBlocks: row.sourceMessage?.blocks,
+      }),
+      updatedAt: (filter === "recent" && row.completedAt
+        ? row.completedAt
+        : row.updatedAt
+      ).toISOString(),
+    };
+  });
 }

@@ -65,7 +65,7 @@ export class AndroidFcm {
     else if (message.taskThreadId) data.taskThreadId = message.taskThreadId;
     if (message.requestId && /^[a-zA-Z0-9_-]{1,160}$/.test(message.requestId)) data.requestId = message.requestId;
     // Data-only: the native receiver must check account binding and deduplicate before displaying.
-    return this.post(token, data, message.threadId, context.signal);
+    return this.post(token, data, context.signal);
   }
   /**
    * Asks the host to close the notice it showed for this request. The host ignores it when it
@@ -76,16 +76,16 @@ export class AndroidFcm {
       deliveryId: createHash("sha256").update(randomUUID()).digest("hex"), accountId: request.userId,
       threadId: request.threadId, requestId: request.requestId, expiresAt: String(Date.now() + 300_000) };
     // Normal priority: a close is not urgent and must not spend the high-priority allowance.
-    return this.post(token, data, request.threadId, AbortSignal.timeout(30_000), "normal");
+    return this.post(token, data, AbortSignal.timeout(30_000), "normal");
   }
-  private async post(token: string, data: Record<string, string>, threadId: string, signal: AbortSignal, priority: "high" | "normal" = "high"): Promise<"delivered" | "unregistered"> {
+  private async post(token: string, data: Record<string, string>, signal: AbortSignal, priority: "high" | "normal" = "high"): Promise<"delivered" | "unregistered"> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const accessToken = await this.token();
       let response: Response;
       try { response = await this.request(`https://fcm.googleapis.com/v1/projects/${this.credentials.projectId}/messages:send`, {
         method: "POST", redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(15_000), signal]),
         headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ message: { token, data, android: { priority, ttl: "300s", collapse_key: createHash("sha256").update(threadId).digest("hex").slice(0, 32) } } }),
+        body: JSON.stringify({ message: { token, data, android: { priority, ttl: "300s" } } }),
       }); } catch {
         if (attempt >= 2 || signal.aborted) throw new Error("Android push could not reach FCM");
         await delay(500 * (2 ** attempt), undefined, { signal }); continue;

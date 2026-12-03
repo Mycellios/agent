@@ -93,6 +93,24 @@ describe("expo push", () => {
     expect(await push.deliver({ kind: "completion", title: "Done", body: "Result", botId: "b", threadId: "t" }, notifyContext)).toBe("delivered");
     expect(fetchMock.mock.calls.map(call => JSON.parse(String((call as unknown as [string, RequestInit])[1].body)).to).sort()).toEqual(["ExponentPushToken[phone]", "ExponentPushToken[tablet]"].sort());
   });
+  it("preserves acceptance when a second live destination fails", async () => {
+    const tokens = Object.assign(new MemoryPushTokenStore(), {
+      list: async () => [
+        { token: "ExponentPushToken[phone]", sessionId: "phone" },
+        { token: "ExponentPushToken[tablet]", sessionId: "tablet" },
+      ],
+    });
+    const fetchMock = vi.fn(async (_url: unknown, init: RequestInit) => {
+      const token = JSON.parse(String(init.body)).to;
+      return token === "ExponentPushToken[phone]"
+        ? jsonResponse({ data: { status: "ok", id: "accepted" } })
+        : jsonResponse({ errors: [{ message: "Temporary failure" }] }, 503);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new ExpoPushProvider(tokens, { retryDelaysMs: [], sessionExpiresAt: async () => new Date(Date.now() + 60_000) });
+    await expect(provider.deliver({ kind: "help", title: "Question", body: "Review", botId: "bot", threadId: "thread" }, notifyContext)).resolves.toBe("delivered");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
   it("does not call Expo when the user has no token", async () => {
     const tokens = new MemoryPushTokenStore();
     const fetchMock = vi.fn();

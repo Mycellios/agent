@@ -68,4 +68,10 @@ it("closes only the answered request's notice when another device answers it", a
   await dispatch("push", { data: { json: () => close } });
   expect(getNotifications).toHaveBeenLastCalledWith({ tag: "mycellios:thread" });
   expect(answered.close).toHaveBeenCalledOnce(); expect(newer.close).not.toHaveBeenCalled(); expect(shown).not.toHaveBeenCalled();
+  // The answer can overtake the original notice in the transport, even across restarts.
+  installPushWorker(scope as unknown as ServiceWorkerGlobalScope);
+  await dispatch("push", { data: { json: () => ({ ...payload(), id: "event-ask", kind: "help" }) } });
+  expect(shown).not.toHaveBeenCalled();
+  await dispatch("push", { data: { json: () => ({ ...payload(), id: "event-new", kind: "help" }) } });
+  expect(shown).toHaveBeenCalledOnce();
 });

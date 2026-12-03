@@ -45,6 +45,13 @@ public class NotificationPolicyTest {
     // A close never opens anything: it lacks the fields a shown notice needs.
     assertNull(NotificationPolicy.target(dismissal(),"owner",1000));
   }
+  @Test public void distinguishesRepliesQuestionsAndBlockersWithoutPreviews() {
+    assertEquals("Tu Mico ha terminado.", NotificationPolicy.hiddenBody("completion", true));
+    assertEquals("Tu Mico espera una respuesta.", NotificationPolicy.hiddenBody("help", true));
+    assertEquals("Reconnect the model provider.", NotificationPolicy.hiddenBody("sign_in", false));
+    assertEquals("A usage limit stopped the task.", NotificationPolicy.hiddenBody("usage_limit", false));
+    assertEquals("Your Mico has an update.", NotificationPolicy.hiddenBody(null, false));
+  }
   @Test public void keepsAnIndefinitePauseAndBoundsTimedOnes(){
     assertEquals(Long.MAX_VALUE,NotificationPolicy.pauseUntil(NotificationPolicy.PAUSED_UNTIL_RESUMED,1000));
     assertEquals(1000+7*86400000L,NotificationPolicy.pauseUntil(1000+30*86400000L,1000));

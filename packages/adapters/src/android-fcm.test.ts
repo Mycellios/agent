@@ -95,4 +95,5 @@ it("tags a request notice and closes it later with a normal-priority data messag
   expect(sent[1]!.data).not.toHaveProperty("title");
   expect(sent[1]!.data).not.toHaveProperty("botId");
   expect(sent[1]!.android.priority).toBe("normal");
+  for (const message of sent) expect(message.android).not.toHaveProperty("collapse_key");
 });

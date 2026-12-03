@@ -105,7 +105,7 @@ export type NotificationScope = {
   taskConversation?: boolean;
 };
 
-/** Kinds that still alert from a task conversation while task replies are off. */
+/** Kinds that need action from the person, including Mycellios provider and credit blockers. */
 const NEEDS_PERSON = new Set<NotificationKind>(["help", "takeover", "usage_limit", "sign_in"]);
 
 /** A global pause/off remains authoritative over individual Mico overrides. */
@@ -121,5 +121,5 @@ export function notificationAllowed(
   if (scope.taskConversation && settings.taskReplies === false && !NEEDS_PERSON.has(kind))
     return false;
   const level = settings.bots[botId] ?? settings.level;
-  return level === "all" || (level === "needs_me" && kind !== "completion");
+  return level === "all" || (level === "needs_me" && NEEDS_PERSON.has(kind));
 }

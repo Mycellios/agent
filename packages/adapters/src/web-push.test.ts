@@ -39,10 +39,13 @@ describe("notification policy and privacy", () => {
       body: expect.not.stringContaining("Confidential"),
     });
   });
-  it.each(["failure", "help", "takeover"] as const)("needs-me includes %s", (kind) => {
+  it.each(["help", "takeover", "usage_limit", "sign_in"] as const)("needs-me includes %s", (kind) => {
     expect(
       notificationAllowed(NotificationSettingsSchema.parse({ level: "needs_me" }), "bot", kind),
     ).toBe(true);
+  });
+  it.each(["completion", "failure", "not_started", "helper_failed"] as const)("needs-me keeps %s quiet", (kind) => {
+    expect(notificationAllowed(NotificationSettingsSchema.parse({ level: "needs_me" }), "bot", kind)).toBe(false);
   });
   it("honors per-Mico overrides, but never bypasses master off or pause", () => {
     const settings = NotificationSettingsSchema.parse({

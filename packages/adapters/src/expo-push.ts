@@ -195,9 +195,10 @@ export class ExpoPushProvider implements NotificationProvider {
     const tokens = await this.deliverableTokens(context.userId);
     if (!tokens.length) return "undeliverable";
     const outcomes = await Promise.allSettled(tokens.map(token => this.deliverToToken(token, message, context)));
+    if (outcomes.some(result => result.status === "fulfilled" && result.value === "delivered")) return "delivered";
     const failure = outcomes.find(result => result.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;
-    return outcomes.some(result => result.status === "fulfilled" && result.value === "delivered") ? "delivered" : "undeliverable";
+    return "undeliverable";
   }
 
   private async deliverToToken(token: string, message: NotificationMessage, context: AdapterContext): Promise<ExpoPushDelivery> {

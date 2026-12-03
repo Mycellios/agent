@@ -205,6 +205,15 @@ export function installPushWorker(scope: ServiceWorkerGlobalScope) {
       })(),
     );
   });
+  const pushReceiptUrl = (path: string) => new URL(`__push_receipt/${path}`, scope.registration.scope).href;
+  const closedRequestKey = (accountId: string, notice: string) =>
+    pushReceiptUrl(`closed/${encodeURIComponent(accountId)}/${encodeURIComponent(notice)}`);
+  const pruneReceipts = async (receipts: Cache) => {
+    for (const receipt of await receipts.keys()) {
+      const expiry = Number(await (await receipts.match(receipt))?.text());
+      if (expiry < Date.now()) await receipts.delete(receipt);
+    }
+  };
   let pendingPush: Promise<void> = Promise.resolve();
   scope.addEventListener("push", (event) => {
     const delivery = pendingPush.then(async () => {
@@ -217,18 +226,24 @@ export function installPushWorker(scope: ServiceWorkerGlobalScope) {
       const dismissal = parseDismissPayload(value);
       if (dismissal) {
         if ((await getAccount()) !== dismissal.accountId) return;
+        // A provider can deliver the close before the original alert, including across restarts.
+        const receipts = await scope.caches.open("mycellios-push-receipts-v1");
+        await receipts.put(closedRequestKey(dismissal.accountId, dismissal.notice),
+          new Response(String(dismissal.expiresAt)));
         for (const notice of await scope.registration.getNotifications({ tag: `mycellios:${dismissal.threadId}` })) {
           if (notice.data?.noticeId === dismissal.notice) notice.close();
         }
+        await pruneReceipts(receipts);
         return;
       }
       const p = parsePushPayload(value);
       if (!p || (await getAccount()) !== p.accountId) return;
       // Serial SW events use a persistent receipt; a restart cannot replay a delivered event.
       const receipts = await scope.caches.open("mycellios-push-receipts-v1");
-      const key = new URL(`__push_receipt/${encodeURIComponent(p.id)}`, scope.registration.scope)
-        .href;
+      const key = pushReceiptUrl(encodeURIComponent(p.id));
       if (await receipts.match(key)) return;
+      const closed = await receipts.match(closedRequestKey(p.accountId, p.id));
+      if (closed && Number(await closed.text()) > Date.now()) return;
       // Foreground suppression happens in the server presence hold before transport.
       const device = await getPreferences();
       const notice = devicePushNotification(p, scope.registration.scope, scope.navigator.language,
@@ -236,10 +251,7 @@ export function installPushWorker(scope: ServiceWorkerGlobalScope) {
       if (!notice) return;
       await scope.registration.showNotification(notice.title, notice.options);
       await receipts.put(key, new Response(String(p.expiresAt)));
-      for (const receipt of await receipts.keys()) {
-        const expiry = Number(await (await receipts.match(receipt))?.text());
-        if (expiry < Date.now()) await receipts.delete(receipt);
-      }
+      await pruneReceipts(receipts);
     });
     pendingPush = delivery.catch(() => undefined);
     event.waitUntil(delivery);

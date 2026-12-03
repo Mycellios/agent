@@ -299,7 +299,7 @@ export class WebPushService {
       });
       if (!run) return 0;
       const event = message.taskReminder ? {id:message.taskReminder.at,createdAt:new Date()} : await this.notificationEvent(runId, message.kind);
-      if (!event || event.createdAt.getTime() < Date.now() - 300_000) return 0;
+      if (!event || (message.requestId && event.id !== message.requestId) || event.createdAt.getTime() < Date.now() - 300_000) return 0;
       const expiresAt = event.createdAt.getTime() + 300_000;
       const eventKey = message.taskReminder ? `${runId}:${event.id}` : event.id;
       const name = run.thread.group?.name ?? run.bot.name;
@@ -347,7 +347,19 @@ export class WebPushService {
   async requestEvent(message: NotificationMessage, context: AdapterContext) {
     if (message.taskReminder || !context.runId || !REQUEST_KINDS.has(message.kind)) return undefined;
     const runId = context.runId;
-    return system(async () => (await this.notificationEvent(runId, message.kind))?.id);
+    return system(async () => {
+      const run = await this.db.run.findFirst({
+        where: {
+          id: runId, userId: context.userId, spaceId: context.spaceId,
+          botId: message.botId, threadId: message.threadId,
+          status: message.kind === "takeover" ? "waiting_takeover" : "waiting_input",
+        },
+        select: { id: true },
+      });
+      if (!run) return undefined;
+      const event = await this.notificationEvent(runId, message.kind);
+      return event && (!message.requestId || message.requestId === event.id) ? event.id : undefined;
+    });
   }
   /** Remember a request notice that reached a channel, so its answer can close it elsewhere. */
   async recordRequest(message: NotificationMessage, context: AdapterContext) {
@@ -371,7 +383,15 @@ export class WebPushService {
         WHERE q.id IN (
           SELECT o.id FROM notification_requests o LEFT JOIN runs r ON r.id = o."runId"
           WHERE o."resolvedAt" IS NULL AND o."createdAt" > now() - interval '1 day'
-            AND (r.id IS NULL OR r.status <> CASE WHEN o.kind = 'takeover' THEN 'waiting_takeover' ELSE 'waiting_input' END)
+            AND (
+              r.id IS NULL OR r.status <> CASE WHEN o.kind = 'takeover' THEN 'waiting_takeover' ELSE 'waiting_input' END
+              OR o."eventId" IS DISTINCT FROM (
+                SELECT e.id FROM events e
+                WHERE e."runId" = o."runId"
+                  AND e.type = CASE WHEN o.kind = 'takeover' THEN 'computer.takeover.requested' ELSE 'run.waiting_input' END
+                ORDER BY e.seq DESC LIMIT 1
+              )
+            )
           ORDER BY o."createdAt" LIMIT 100 FOR UPDATE OF o SKIP LOCKED)
         RETURNING q."userId", q."spaceId", q."botId", q."threadId", q."runId", q."eventId" AS "requestId"`;
       for (const request of resolved) {
@@ -523,6 +543,13 @@ export class WebPushService {
         await this.sender(subscription, payload, this.config!);
         await this.db
           .$executeRaw`UPDATE web_push_deliveries SET "finishedAt" = now(), "sentAt" = now(), "leaseUntil" = NULL WHERE id = ${id}`;
+        if (row.kind !== "dismiss" && REQUEST_KINDS.has(row.kind)) {
+          // The request may have been resolved while its push was in flight. Reconcile
+          // after recording acceptance so either order queues the same idempotent close.
+          await this.closeLateRequestDelivery(row, device).catch(() =>
+            getLogger().warn("Late Web Push dismissal unavailable"),
+          );
+        }
       } catch (error) {
         const status =
           typeof error === "object" && error !== null && "statusCode" in error
@@ -538,6 +565,14 @@ export class WebPushService {
         }
       }
     });
+  }
+  private async closeLateRequestDelivery(row: Delivery, device: Device) {
+    const [request] = await this.db.$queryRaw<Array<NotificationDismissal & { runId: string }>>`
+      SELECT "userId", "spaceId", "botId", "threadId", "runId", "eventId" AS "requestId"
+      FROM notification_requests
+      WHERE "userId" = ${device.userId} AND "runId" = ${row.runId} AND "eventId" = ${row.eventId}
+        AND "resolvedAt" IS NOT NULL`;
+    if (request) await this.queueDismissals(request);
   }
   private async liveSession(device: Device) {
     return Boolean(await this.db.session.findFirst({
@@ -574,8 +609,7 @@ export class WebPushService {
       }) ||
       !run.space.memberships.length ||
       run.bot.archivedAt ||
-      (!run.bot.notifyOnFinish && !run.thread.groupId) ||
-      !run.thread.unread
+      (!run.bot.notifyOnFinish && !run.thread.groupId)
     )
       return false;
     if (row.kind === "help" || row.kind === "takeover") {
@@ -584,6 +618,7 @@ export class WebPushService {
         (await this.notificationEvent(row.runId, row.kind))?.id === row.eventId
       );
     }
+    if (!run.thread.unread) return false;
     // A helper can fail while its turn keeps working; its card is the unread message.
     if (row.kind === "helper_failed") return true;
     return row.kind === "completion" ? run.status === "completed" : FAILED_RUN_KINDS.has(row.kind) && run.status === "failed";
@@ -642,9 +677,11 @@ export function notificationChannels(
     context: AdapterContext,
   ): Promise<"delivered" | "undeliverable"> => {
     // A request notice names its waiting event so an answer on any device can close it.
-    const requestId = REQUEST_KINDS.has(message.kind)
-      ? await web.requestEvent(message, context).catch(() => undefined)
+    const requestId = REQUEST_KINDS.has(message.kind) && context.runId && !message.taskReminder
+      ? await web.requestEvent(message, context)
       : undefined;
+    if (REQUEST_KINDS.has(message.kind) && context.runId && !message.taskReminder && !requestId)
+      return "undeliverable";
     const notice = requestId ? { ...message, requestId } : message;
     const outcomes = await Promise.allSettled([
       legacy(notice, context),

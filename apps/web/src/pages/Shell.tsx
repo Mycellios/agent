@@ -1498,7 +1498,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           const bot = botsRef.current.find((item) => item.id === run.botId);
           deliverBrowserNotification({
             event: { id: `notice:${run.runId}:${run.status}:${run.updatedAt}`, type,
-              botId: run.botId, runId: run.runId, threadId: run.threadId, payload: {} },
+              botId: run.botId, runId: run.runId, threadId: run.threadId, payload: { failureKind: run.failureKind } },
             botId: run.botId,
             botName: run.groupName ?? run.botName,
             groupId: run.groupId ?? undefined,

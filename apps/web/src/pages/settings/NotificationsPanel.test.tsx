@@ -31,7 +31,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const render = async (scope = "owner") => { await act(async () => root.render(<NotificationsPanel scope={scope} />)); };
 const button = (label: string, within: ParentNode = host) => [...within.querySelectorAll("button")].find(b => b.textContent === label)!;
 it("saves a global filter with no optimistic success and preserves it on failure", async () => {
-  await render(); const group = host.querySelector('[role="group"][aria-label="Account notifications"]')!;
+  await render(); const group = host.querySelector('[role="group"][aria-label="Server notifications"]')!;
   api.save.mockRejectedValueOnce(Error("offline"));
   await act(async () => button("If I’m needed", group).click());
   expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ level: "needs_me", previews: false }));
@@ -49,15 +49,15 @@ it("keeps local switches separate from account filters and reports requested rat
 });
 it("shows a load failure and retries without fabricating account defaults", async () => {
   api.status.mockRejectedValueOnce(Error("offline")); await render();
-  expect(host.querySelector('[aria-label="Account notifications"]')).toBeNull();
-  await act(async () => button("Retry").click()); expect(host.querySelector('[aria-label="Account notifications"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="Server notifications"]')).toBeNull();
+  await act(async () => button("Retry").click()); expect(host.querySelector('[aria-label="Server notifications"]')).not.toBeNull();
 });
 it("does not show another account's late settings after switching scope", async () => {
   let finish!: (value: ReturnType<typeof state>) => void;
   api.status.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })); await render("old");
   api.status.mockResolvedValueOnce({ ...state(), settings: { ...state().settings, level: "off" } }); await render("new");
   await act(async () => finish(state()));
-  const group = host.querySelector('[aria-label="Account notifications"]')!;
+  const group = host.querySelector('[aria-label="Server notifications"]')!;
   expect(button("No alerts", group).getAttribute("aria-pressed")).toBe("true");
 });
 it("reports a native settings failure instead of silently accepting a false result", async () => {
@@ -66,21 +66,24 @@ it("reports a native settings failure instead of silently accepting a false resu
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Try again");
 });
 
-it("saves a Mico exception, changes its filter and restores account inheritance", async () => {
-  await render(); const chooser = host.querySelector<HTMLSelectElement>('select[aria-label="Choose for a Mico"]')!;
-  await act(async () => { chooser.value = "mico"; chooser.dispatchEvent(new Event("change", { bubbles: true })); });
-  expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ bots: { mico: "all" } }));
+it("shows the inherited level, saves a Mico exception and restores server inheritance", async () => {
+  await render();
   const group = host.querySelector('[role="group"][aria-label="Notifications: Research"]')!;
+  expect(button("All", group).getAttribute("aria-pressed")).toBe("true");
+  expect(host.textContent).toContain("Uses the server setting.");
   await act(async () => button("No alerts", group).click());
   expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ bots: { mico: "off" } }));
-  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Use account setting: Research"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Use server setting: Research"]')!.click());
   expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ bots: {} }));
-  expect(host.querySelector('[aria-label="Notifications: Research"]')).toBeNull();
+  expect(button("All", group).getAttribute("aria-pressed")).toBe("true");
+  const server = host.querySelector('[role="group"][aria-label="Server notifications"]')!;
+  await act(async () => button("No alerts", server).click());
+  expect(button("All", group).disabled).toBe(true);
 });
 it("serializes saves and disables conflicting controls until the server confirms", async () => {
   await render(); let finish!: (value: object) => void;
   api.save.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  const group = host.querySelector('[aria-label="Account notifications"]')!;
+  const group = host.querySelector('[aria-label="Server notifications"]')!;
   await act(async () => button("If I’m needed", group).click());
   expect(button("All", group).disabled).toBe(true);
   await act(async () => button("No alerts", group).click()); expect(api.save).toHaveBeenCalledOnce();

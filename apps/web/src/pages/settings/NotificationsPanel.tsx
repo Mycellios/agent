@@ -3,7 +3,7 @@ import { SoundSettings } from "./SoundSettings";
 import { useLingui } from "@lingui/react/macro";
 import { NOTIFICATION_PAUSE_MINUTES, NOTIFICATIONS_PAUSED_UNTIL_RESUMED, NOTIFICATIONS_PAUSED_UNTIL_RESUMED_MS, notificationPauseIsIndefinite, type Bot, type NotificationSettings } from "@mycellios/contracts";
 import { BotAvatar, Button, Label, Switch, OptionSelect } from "@mycellios/ui-web";
-import { Bell, Plus, RotateCcw } from "lucide-react";
+import { Bell, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { rpc } from "../../lib/rpc";
@@ -18,7 +18,7 @@ import { notificationPreferences, notificationSnapshot, saveNotificationPreferen
 type Status = Awaited<ReturnType<typeof rpc.notifications.webStatus>>;
 function LevelPicker({ label, value, disabled, onChange }: { label: string; value: NotificationSettings["level"]; disabled: boolean; onChange: (value: NotificationSettings["level"]) => void }) {
   const { t } = useLingui();
-  return <div role="group" aria-label={label} className="inline-flex max-w-full rounded-lg bg-background/60 p-1">
+  return <div role="group" aria-label={label} className="inline-flex min-w-0 max-w-full flex-wrap rounded-lg bg-background/60 p-1">
     {([{ value: "all", label: t`All` }, { value: "needs_me", label: t`If I’m needed` }, { value: "off", label: t`No alerts` }] as const).map(item =>
       <Button key={item.value} variant="ghost" size="sm" aria-pressed={value === item.value} disabled={disabled}
         className={value === item.value ? "bg-background text-foreground" : "text-muted-foreground"}
@@ -45,9 +45,9 @@ function usePauseUntilText() {
     return t`Until ${time}.`;
   };
 }
-type NotificationPanelProps = { scope: string; bots?: Bot[]; onUpdate?: (id: string, enabled: boolean) => Promise<void>; onBusyChange?: (value: boolean) => void };
+type NotificationPanelProps = { scope: string; serverName?: string; bots?: Bot[]; onUpdate?: (id: string, enabled: boolean) => Promise<void>; onBusyChange?: (value: boolean) => void };
 export function NotificationsPanel(props: NotificationPanelProps) { return <NotificationControls key={props.scope} {...props} />; }
-function NotificationControls({ scope, bots = [], onUpdate, onBusyChange }: NotificationPanelProps) {
+function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyChange }: NotificationPanelProps) {
   const { t } = useLingui(), id = useId();
   useSyncExternalStore(useCallback(listener => subscribeNotifications(scope, listener), [scope]), useCallback(() => notificationSnapshot(scope), [scope]), () => "");
   const value = notificationPreferences(scope);
@@ -130,8 +130,6 @@ function NotificationControls({ scope, bots = [], onUpdate, onBusyChange }: Noti
     });
   }
   const eligibleBots = push?.bots ?? bots;
-  const overrides = Object.entries(push?.settings.bots ?? {});
-  const available = eligibleBots.filter(bot => !(bot.id in (push?.settings.bots ?? {})));
   const changeMico = (botId: string, level: NotificationSettings["level"] | null) => {
     if (!push) return;
     const next = { ...push.settings.bots }; if (level === null) delete next[botId]; else next[botId] = level;
@@ -139,20 +137,26 @@ function NotificationControls({ scope, bots = [], onUpdate, onBusyChange }: Noti
   };
   const canTest = nativeStatus?.supported || permission === "granted" && (!android || androidStatus?.registered);
   return <div className="rk-general-settings space-y-6">
-    <SettingsGroup title={<span className="flex flex-wrap items-center gap-2">{t`What to notify you about`}<span className="rounded-full bg-accent px-2 py-0.5 text-xs font-normal">{t`All my devices`}</span></span>}>
+    <SettingsGroup title={t`What to notify you about`}>
       {!push ? (loadError ? <div className="px-4 py-3" role="alert">{t`Could not load account notification settings.`} <Button size="sm" variant="outline" onClick={() => setRetry(v => v + 1)}>{t`Retry`}</Button></div> : <LoadingSkeleton layout="settings" className="px-4 py-3" />) : <>
-        <SettingsRow label={<span className="flex items-center gap-3"><Bell className="size-5" aria-hidden />Mycellios</span>}
-          control={<LevelPicker label={t`Account notifications`} value={push.settings.level} disabled={busy !== null} onChange={level => void saveAccount({ level })} />} />
-        {overrides.map(([botId, level]) => <SettingsRow key={botId}
-          label={<span className="flex items-center gap-3"><BotAvatar color={bots.find(bot => bot.id === botId)?.color ?? "green"} identity={botId} size={28} />{eligibleBots.find(bot => bot.id === botId)?.name ?? t`Unavailable Mico`}</span>}
-          control={<><LevelPicker label={`${t`Notifications`}: ${eligibleBots.find(bot => bot.id === botId)?.name ?? botId}`} value={level} disabled={busy !== null} onChange={next => changeMico(botId, next)} />
-            <Button variant="ghost" size="icon" aria-label={`${t`Use account setting`}: ${eligibleBots.find(bot => bot.id === botId)?.name ?? botId}`} disabled={busy !== null} onClick={() => changeMico(botId, null)}><RotateCcw className="size-4" /></Button></>} />)}
-        {available.length > 0 && <SettingsRow label={<span className="flex items-center gap-2 text-muted-foreground"><Plus className="size-4" aria-hidden />{t`Choose for a Mico`}</span>}
-          control={<OptionSelect aria-label={t`Choose for a Mico`} value="" className="w-48 max-w-full" disabled={busy !== null}
-            options={[{ value: "", label: t`Choose a Mico` }, ...available.map(bot => ({ value: bot.id, label: bot.name }))]}
-            onValueChange={botId => { if (botId) changeMico(botId, push.settings.level); }} />} />}
+        <SettingsRow label={<span className="flex items-center gap-3"><Bell className="size-5 shrink-0" aria-hidden />{serverName ?? t`Current server`}</span>}
+          description={t`Questions, approvals and other requests for your help can alert in “If I’m needed” mode.`}
+          control={<LevelPicker label={t`Server notifications`} value={push.settings.level} disabled={busy !== null} onChange={level => void saveAccount({ level })} />} />
+        {eligibleBots.map(bot => {
+          const override = push.settings.bots[bot.id];
+          const serverOff = push.settings.level === "off";
+          return <SettingsRow key={bot.id}
+            label={<span className="flex items-center gap-3"><BotAvatar color={bots.find(item => item.id === bot.id)?.color ?? "green"} identity={bot.id} size={28} />{bot.name}</span>}
+            description={serverOff ? t`Server notifications are off.` : override === undefined ? t`Uses the server setting.` : undefined}
+            control={<>
+              <LevelPicker label={`${t`Notifications`}: ${bot.name}`} value={serverOff ? "off" : override ?? push.settings.level}
+                disabled={busy !== null || serverOff} onChange={next => changeMico(bot.id, next)} />
+              {override !== undefined && <Button variant="ghost" size="icon" aria-label={`${t`Use server setting`}: ${bot.name}`}
+                disabled={busy !== null || serverOff} onClick={() => changeMico(bot.id, null)}><RotateCcw className="size-4" /></Button>}
+            </>} />;
+        })}
         <SettingsRow label={<Label htmlFor={`${id}-task-replies`}>{t`Replies in task conversations`}</Label>}
-          description={t`Alert when a Mico finishes or fails in one of its own task conversations. Questions and approvals always alert; routines follow their own setting.`}
+          description={t`Include finishes and failures from a Mico’s own task conversations. Requests for your help still follow the notification level above.`}
           control={<Switch id={`${id}-task-replies`} data-testid="notification-task-replies" checked={push.settings.taskReplies !== false} disabled={busy !== null} onCheckedChange={taskReplies => void saveAccount({ taskReplies })} />} />
         <SettingsRow label={accountPaused ? t`Notifications paused on all devices` : t`Pause on all devices`}
           description={accountPaused ? pauseUntilText(accountPausedUntil) : undefined}

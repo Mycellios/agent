@@ -42,6 +42,20 @@ public final class NotificationPolicy {
       return true;
     }catch(Exception e){return false;}
   }
+  /** Event-specific system copy contains no Mico name, chat title or message. */
+  public static String hiddenBody(String kind, boolean spanish) {
+    return switch (kind == null ? "" : kind) {
+      case "help" -> spanish ? "Tu Mico espera una respuesta." : "Your Mico is waiting for an answer.";
+      case "takeover" -> spanish ? "Tu Mico necesita tu ayuda para continuar." : "Your Mico needs your help to continue.";
+      case "completion" -> spanish ? "Tu Mico ha terminado." : "Your Mico has finished.";
+      case "usage_limit" -> spanish ? "La tarea se detuvo por un límite de uso." : "A usage limit stopped the task.";
+      case "sign_in" -> spanish ? "Vuelve a conectar el proveedor del modelo." : "Reconnect the model provider.";
+      case "not_started" -> spanish ? "La tarea no pudo empezar." : "The task could not start.";
+      case "helper_failed" -> spanish ? "Una parte de la tarea no se completó." : "Part of the task could not finish.";
+      case "failure" -> spanish ? "La tarea se interrumpió." : "The task was interrupted.";
+      default -> spanish ? "Tu Mico tiene novedades." : "Your Mico has an update.";
+    };
+  }
   public static String text(String value,int max) {
     if(value==null)return "";
     String clean=value.replaceAll("[\\p{Cntrl}]"," "); return clean.substring(0,Math.min(max,clean.length()));

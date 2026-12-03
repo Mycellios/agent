@@ -1,5 +1,5 @@
 import type { ProductEvent } from "@mycellios/contracts";
-import { displayName, plainTextFromMarkdown } from "@mycellios/core";
+import { displayName, plainTextFromMarkdown, runErrorNotice, runFailureError } from "@mycellios/core";
 import { appPath } from "./app-path";
 import { i18n } from "./i18n";
 import { desktopBridge } from "./desktop";
@@ -167,6 +167,11 @@ export function requiresNotificationAttention(event: Pick<ProductEvent, "type">)
     event.type === "run.waiting_input" || event.type === "computer.takeover.requested";
 }
 
+export function runFailureNotificationKind(payload: ProductEvent["payload"]) {
+  if (payload.failureKind === "usage_limit" || payload.failureKind === "sign_in") return payload.failureKind;
+  return runErrorNotice(runFailureError({ type: "run.failed", payload }));
+}
+
 function notificationKey(event: Pick<ProductEvent, "id" | "type" | "threadId" | "payload"> & { runId?: string | null }): string {
   const helper = failedSubagent(event);
   if (event.runId && requiresNotificationAttention(event)) {
@@ -229,9 +234,12 @@ export function browserNotificationMessage(
     return { title: name, body: body || i18n._({ id: "Message", message: "Message" }) };
   }
   if (event.type === "run.failed") {
+    const kind = runFailureNotificationKind(event.payload);
     return {
       title: i18n._({ id: "{name} failed", message: "{name} failed", values: { name } }),
-      body: i18n._({ id: "Failed.", message: "Failed." }),
+      body: kind === "sign_in" ? i18n._("Reconnect the model provider.")
+        : kind === "usage_limit" ? i18n._("A usage limit stopped the task.")
+        : i18n._({ id: "Failed.", message: "Failed." }),
     };
   }
   if (event.type === "run.cancelled") {

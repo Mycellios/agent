@@ -103,6 +103,7 @@ export const RunActivityRowSchema = z.object({
   status: RunStatus,
   trigger: RunTriggerSchema,
   notificationsEnabled: z.boolean(),
+  failureKind: z.enum(["usage_limit", "sign_in"]).optional(),
   promptSnippet: z.string(),
   agentMessage: z
     .discriminatedUnion("kind", [

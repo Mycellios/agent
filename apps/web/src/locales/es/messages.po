@@ -18178,3 +18178,35 @@ msgstr "Configura un bloqueo de pantalla en los ajustes de Android para usar est
 #: src/pages/settings/AndroidAppLockSettings.tsx
 msgid "The lock setting was not changed. Confirm with your device to try again."
 msgstr "El ajuste sigue igual. Confirma con tu dispositivo para volver a intentarlo."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Server notifications"
+msgstr "Notificaciones del servidor"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Questions, approvals and other requests for your help can alert in “If I’m needed” mode."
+msgstr "El modo «Si me necesita» avisa de preguntas, aprobaciones y otras peticiones de ayuda."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Server notifications are off."
+msgstr "Las notificaciones del servidor están desactivadas."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Uses the server setting."
+msgstr "Usa el ajuste del servidor."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Use server setting"
+msgstr "Usar el ajuste del servidor"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Include finishes and failures from a Mico’s own task conversations. Requests for your help still follow the notification level above."
+msgstr "Incluye las tareas que terminan o fallan en conversaciones propias del Mico. Las peticiones de ayuda siguen el nivel de notificación de arriba."
+
+#: src/lib/browser-notifications.ts
+msgid "Reconnect the model provider."
+msgstr "Vuelve a conectar el proveedor del modelo."
+
+#: src/lib/browser-notifications.ts
+msgid "A usage limit stopped the task."
+msgstr "Un límite de uso detuvo la tarea."

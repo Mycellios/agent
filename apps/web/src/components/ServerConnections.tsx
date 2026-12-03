@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { NOTIFICATIONS_PAUSED_UNTIL_RESUMED_MS, type NotificationSettings } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@mycellios/ui-web";
 import { Bell, BellOff, Check, ChevronRight, ChevronsUpDown, ExternalLink, PanelLeft, PlusCircle, Settings, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -7,6 +8,7 @@ import { appPath } from "../lib/app-path";
 import { useQueryUserId } from "../lib/query";
 import { rpc } from "../lib/rpc";
 import { rememberNotificationSettings } from "../lib/account-notifications";
+import { notificationPreferences, saveNotificationPreferences } from "../lib/notification-preferences";
 import { forgetBrowserServer, readBrowserServers, readServerView, safeServerUrl, saveBrowserServer, saveServerView, SERVER_CONNECTIONS_CHANGED, SERVER_VIEW_CHANGED, serverDisplayName, type SavedServer } from "../lib/server-connections";
 import { openServerDialog } from "../lib/server-dialogs";
 import "./server-connections.css";
@@ -72,27 +74,31 @@ export function ServerConnections({ rail = false }: { rail?: boolean }) {
       current: server.serverUrl === data?.current, canEdit: !bridge || Boolean(bridge.updateIdentity),
       save: identity => saveIdentity(server, identity), manage: () => manage(server.serverUrl) });
   }
-  async function notifications(patch: { mutedUntil?: string | null; level?: "all" | "needs_me" | "off" }) {
+  async function notifications(level: NotificationSettings["level"]) {
     const account = owner.current;
     if (!account) return;
     const current = await rpc.notifications.settings();
     if (owner.current !== account || !alive.current) return;
-    const saved = await rpc.notifications.saveSettings({ ...current, ...patch });
+    const saved = await rpc.notifications.saveSettings({ ...current, level });
     if (owner.current !== account || !alive.current) return;
     rememberNotificationSettings(account, saved);
     window.dispatchEvent(new Event("mycellios:notifications-changed"));
+  }
+  async function muteOnThisDevice(mutedUntil: number) {
+    const account = owner.current;
+    if (account) saveNotificationPreferences(account, { ...notificationPreferences(account), mutedUntil });
   }
   function actions(entry: SavedServer) {
     const current = data?.current === entry.serverUrl;
     return <>
       <div className="px-2 py-1 text-xs text-muted-foreground">{serverDisplayName(entry)}</div>
       {current && userId && <>
-        <DropdownMenuSub><DropdownMenuSubTrigger><BellOff size={15}/>{t`Mute`}</DropdownMenuSubTrigger><DropdownMenuSubContent className="rk-server-menu w-52">
-          {[{ label: t`For 15 minutes`, duration: 900_000 }, { label: t`For 1 hour`, duration: 3_600_000 }, { label: t`For 3 hours`, duration: 10_800_000 }, { label: t`For 8 hours`, duration: 28_800_000 }, { label: t`For 24 hours`, duration: 86_400_000 }].map(item => <DropdownMenuItem key={item.duration} disabled={busy} onClick={() => void action(() => notifications({ mutedUntil: new Date(Date.now() + item.duration).toISOString() }))}>{item.label}</DropdownMenuItem>)}
-          <DropdownMenuItem disabled={busy} onClick={() => void action(() => notifications({ mutedUntil: "9999-12-31T23:59:59.999Z" }))}>{t`Until I turn it back on`}</DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem disabled={busy} onClick={() => void action(() => notifications({ mutedUntil: null }))}>{t`Resume notifications`}</DropdownMenuItem>
+        <DropdownMenuSub><DropdownMenuSubTrigger><BellOff size={15}/>{t`Pause on this device`}</DropdownMenuSubTrigger><DropdownMenuSubContent className="rk-server-menu w-52">
+          {[{ label: t`For 15 minutes`, duration: 900_000 }, { label: t`For 1 hour`, duration: 3_600_000 }, { label: t`For 3 hours`, duration: 10_800_000 }, { label: t`For 8 hours`, duration: 28_800_000 }, { label: t`For 24 hours`, duration: 86_400_000 }].map(item => <DropdownMenuItem key={item.duration} disabled={busy} onClick={() => void action(() => muteOnThisDevice(Date.now() + item.duration))}>{item.label}</DropdownMenuItem>)}
+          <DropdownMenuItem disabled={busy} onClick={() => void action(() => muteOnThisDevice(NOTIFICATIONS_PAUSED_UNTIL_RESUMED_MS))}>{t`Until I turn it back on`}</DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem disabled={busy} onClick={() => void action(() => muteOnThisDevice(0))}>{t`Resume notifications`}</DropdownMenuItem>
         </DropdownMenuSubContent></DropdownMenuSub>
         <DropdownMenuSub><DropdownMenuSubTrigger><Bell size={15}/>{t`Notification settings`}</DropdownMenuSubTrigger><DropdownMenuSubContent className="rk-server-menu w-52">
-          {[{ label: t`All activity`, value: "all" }, { label: t`Only when I’m needed`, value: "needs_me" }, { label: t`No alerts`, value: "off" }].map(item => <DropdownMenuItem key={item.value} disabled={busy} onClick={() => void action(() => notifications({ level: item.value as "all" | "needs_me" | "off" }))}>{item.label}</DropdownMenuItem>)}
+          {([{ label: t`All activity`, value: "all" }, { label: t`Only when I’m needed`, value: "needs_me" }, { label: t`No alerts`, value: "off" }] as const).map(item => <DropdownMenuItem key={item.value} disabled={busy} onClick={() => void action(() => notifications(item.value))}>{item.label}</DropdownMenuItem>)}
           <DropdownMenuSeparator/><DropdownMenuItem onClick={() => openSettings(entry, "notifications")}>{t`More notification settings`}</DropdownMenuItem>
         </DropdownMenuSubContent></DropdownMenuSub><DropdownMenuSeparator/>
       </>}

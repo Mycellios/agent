@@ -1606,8 +1606,11 @@
   AntSeed gateways. Its detail reuses endpoint-bound credentials and the model
   catalog editor. Changing gateway models never changes the account main role.
   Account notification levels and per-Mico overrides use notifications.saveSettings
-  and the shared notificationAllowed policy for both live and push delivery. Device
-  enable/preview/sound/pause preferences stay local; task-alert switches save through
+  and the shared notificationAllowed policy for both live and push delivery.
+  “If I’m needed” allows requests and provider sign-in or usage blockers.
+  The matrix shows Mico inheritance and the server menu pauses only this device.
+  Account off and account pause take precedence. Device enable/preview/sound/pause
+  preferences stay local; task-alert switches save through
   the owned Space RPC and remain an additional gate. Hidden previews never reveal
   reply text or names. The service worker persists device preferences beside its
   account binding, applies them after restart and clears them on sign-out. Account

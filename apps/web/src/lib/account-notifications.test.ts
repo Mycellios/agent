@@ -6,9 +6,12 @@ it("applies account filters to live replies, failures and requests with the same
   expect(accountNotificationAllowed("a", "normal", { type: "thread.message.created", payload: { role: "bot" } })).toBe(false);
   expect(accountNotificationAllowed("a", "loud", { type: "run.completed", payload: {} })).toBe(true);
   expect(accountNotificationAllowed("a", "quiet", { type: "thread.ask", payload: {} })).toBe(false);
-  for (const type of ["run.failed", "run.waiting_input", "thread.choice", "computer.takeover.requested"] as const)
+  for (const type of ["run.waiting_input", "thread.choice", "computer.takeover.requested"] as const)
     expect(accountNotificationAllowed("a", "normal", { type, payload: {} })).toBe(true);
-  expect(accountNotificationAllowed("a", "normal", { type: "thread.message.created", payload: { blocks: [{ kind: "subagent", status: "failed" }] } })).toBe(true);
+  expect(accountNotificationAllowed("a", "normal", { type: "run.failed", payload: { error: "Bot has no computer" } })).toBe(false);
+  expect(accountNotificationAllowed("a", "normal", { type: "thread.message.created", payload: { blocks: [{ kind: "subagent", status: "failed" }] } })).toBe(false);
+  expect(accountNotificationAllowed("a", "normal", { type: "run.failed", payload: { error: "The native agent needs you to sign in again." } })).toBe(true);
+  expect(accountNotificationAllowed("a", "normal", { type: "run.failed", payload: { failureKind: "usage_limit" } })).toBe(true);
 });
 it("never bypasses master off or pause and never reuses another account's settings", () => {
   rememberNotificationSettings("a", { level: "off", previews: true, mutedUntil: null, bots: { loud: "all" }, taskReplies: true });
