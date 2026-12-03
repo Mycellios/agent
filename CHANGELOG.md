@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.56.2] - 2026-12-03
+
+### Fixed
+
+- “If I’m needed” shows questions, approvals and blockers that need your help. The notification settings show which Micos follow the server and let you pause alerts on the current device.
+- Mycellios Desktop reconnects your PC automatically if the local Mico executor stops responding. It waits for the executor to come back before accepting more work.
+
 ## [0.56.1] - 2026-12-03
 
 ### Fixed
