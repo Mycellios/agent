@@ -22,15 +22,16 @@ import {
 } from "./index.js";
 
 describe("appearance preference", () => {
-  it("defaults missing or invalid values to light", () => {
-    expect(normalizeAppearancePreference(null)).toBe("light");
-    expect(normalizeAppearancePreference("nope")).toBe("light");
+  it("defaults missing or invalid values to system", () => {
+    expect(normalizeAppearancePreference(null)).toBe("system");
+    expect(normalizeAppearancePreference("nope")).toBe("system");
     expect(normalizeAppearancePreference("light")).toBe("light");
   });
 
   it("resolves system from the platform scheme", () => {
     expect(resolveAppearance("system", "light")).toBe("light");
     expect(resolveAppearance("system", "dark")).toBe("dark");
+    expect(resolveAppearance("system")).toBe("light");
     expect(resolveAppearance("dark", "light")).toBe("dark");
   });
 
@@ -42,7 +43,7 @@ describe("appearance preference", () => {
         store.set(key, value);
       },
     };
-    expect(resolveAppearancePreference({ storage })).toBe("light");
+    expect(resolveAppearancePreference({ storage })).toBe("system");
     persistAppearancePreference("light", storage);
     expect(store.get(UI_APPEARANCE_STORAGE_KEY)).toBe("light");
     expect(resolveAppearancePreference({ storage })).toBe("light");
@@ -109,9 +110,9 @@ describe("appearance preference", () => {
       },
     });
     try {
-      expect(resolveAppearancePreference()).toBe("light");
+      expect(resolveAppearancePreference()).toBe("system");
       persistAppearancePreference("light");
-      expect(resolveAppearancePreference()).toBe("light");
+      expect(resolveAppearancePreference()).toBe("system");
     } finally {
       if (desc) Object.defineProperty(globalThis, "localStorage", desc);
       else delete (globalThis as { localStorage?: Storage }).localStorage;

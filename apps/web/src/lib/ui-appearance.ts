@@ -15,6 +15,7 @@ import {
 export type { AppearancePreference, ResolvedAppearance };
 
 const THEME_COLOR_META = 'meta[name="theme-color"]';
+const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 const themeMascot = {
   light: withMicoAvatarShape("", MICO_AVATAR_SHAPES[0].index),
   dark: withMicoAvatarShape("", MICO_AVATAR_SHAPES[4].index),
@@ -22,11 +23,12 @@ const themeMascot = {
 let stopAppearanceTransition: (() => void) | undefined;
 
 export function readSystemAppearance(
-  media: Pick<MediaQueryList, "matches"> | null = typeof window !== "undefined"
-    ? window.matchMedia("(prefers-color-scheme: light)")
-    : null,
+  media: Pick<MediaQueryList, "matches"> | null =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(SYSTEM_DARK_QUERY)
+      : null,
 ): ResolvedAppearance {
-  return media?.matches ? "light" : "dark";
+  return media?.matches ? "dark" : "light";
 }
 
 export function applyResolvedAppearance(
@@ -121,8 +123,8 @@ export function watchSystemAppearance(
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return () => undefined;
   }
-  const media = window.matchMedia("(prefers-color-scheme: light)");
-  const handler = () => onChange(media.matches ? "light" : "dark");
+  const media = window.matchMedia(SYSTEM_DARK_QUERY);
+  const handler = () => onChange(readSystemAppearance(media));
   media.addEventListener("change", handler);
   return () => media.removeEventListener("change", handler);
 }

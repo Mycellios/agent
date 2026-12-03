@@ -62,16 +62,19 @@ public class MainActivity extends Activity {
     NativePush.initialize(this);
     getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     web=new WebView(this);
-    FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(0xfff8f6f2);
+    int background=getColor(R.color.mycellios_window_background);
+    FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(background);
     frame.addView(web,new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT));
     // WebView padding does not resize its HTML viewport. Reserve real parent space.
     if(android.os.Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
-    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    int systemUi=View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    if(getResources().getBoolean(R.bool.mycellios_light_system_bars))systemUi|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+    getWindow().getDecorView().setSystemUiVisibility(systemUi);
     frame.setOnApplyWindowInsetsListener((view,insets)->{
       if(android.os.Build.VERSION.SDK_INT>=30){android.graphics.Insets system=insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());view.setPadding(system.left,system.top,system.right,system.bottom);return android.view.WindowInsets.CONSUMED;}
       view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets.consumeSystemWindowInsets();
     });
-    web.setBackgroundColor(0xfff8f6f2);
+    web.setBackgroundColor(background);
     WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
     s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     s.setMediaPlaybackRequiresUserGesture(true);

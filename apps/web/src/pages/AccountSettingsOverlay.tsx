@@ -307,7 +307,7 @@ export function GeneralSettingsPanels({
         ) : null}
       </SettingsGroup> : null}
       {mode === "profile" && signOutError && <p role="alert" className="text-sm text-destructive">{signOutError}</p>}
-      {mode === "profile" && accountId && <MobileSessions key={accountId} accountId={accountId} allDevices />}
+      {mode === "profile" && accountId && <MobileSessions key={`sessions:${accountId}`} accountId={accountId} allDevices />}
 
       {mode !== "profile" ? <><SettingsGroup title={<Trans>Appearance</Trans>}>
         <SettingsRow
@@ -533,7 +533,7 @@ export function GeneralSettingsPanels({
         </SettingsGroup>
       ) : null}
 
-      {mode !== "general" && accountId ? <SignInMethodsSettings key={accountId} accountId={accountId} /> : null}
+      {mode !== "general" && accountId ? <SignInMethodsSettings key={`sign-in:${accountId}`} accountId={accountId} /> : null}
       {mode === "all" ? <SkillLibrarySettings /> : null}
       {mode !== "general" ? <Disclosure alwaysVisible summary={t`Account access`} className="rk-settings-details" summaryClassName="w-full py-2 text-sm text-muted-foreground"><AccountAccess onSecurity={setAccountSecurity} /></Disclosure> : null}
     </div>

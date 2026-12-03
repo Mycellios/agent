@@ -470,7 +470,7 @@ export function SettingsOverlay({
         initialFocus={() =>
           requestedSection === "usage" ? (usageRef.current ?? panelRef.current) : panelRef.current
         }
-        className="inset-0 top-0 left-0 flex h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none bg-background p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] ring-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
+        className="inset-0 top-0 left-0 flex max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none bg-background p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] ring-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
       >
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div className="flex min-h-0 shrink-0 flex-col border-b border-border md:w-[220px] md:border-b-0 md:border-e">

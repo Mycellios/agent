@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="mycellios_window_background">#202023</color>
+  <bool name="mycellios_light_system_bars">false</bool>
+  <style name="MycelliosTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/mycellios_window_background</item>
+  </style>
+</resources>

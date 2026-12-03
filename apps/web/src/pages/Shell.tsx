@@ -6120,6 +6120,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             usage={usage}
             onUsageOpen={refreshUsage}
             section={overlay.section}
+            onSectionChange={(section) => setOverlay({ ...overlay, section })}
             billingEnabled={bootstrapMe?.billingEnabled === true}
             sandboxProvider={bootstrapMe?.sandboxProvider}
             onSandboxProviderChange={(sandboxProvider) =>

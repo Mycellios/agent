@@ -21,34 +21,47 @@ describe("index.html theme bootstrap", () => {
     );
   });
 
+  it("declares both schemes for Android WebView", () => {
+    expect(html).toContain('<meta name="color-scheme" content="light dark" />');
+  });
+
   it("loads the bootstrap as a file so the CSP needs no inline scripts", () => {
     expect(html).toContain('<script src="/theme.js"></script>');
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
   });
   it.each([
+    [null, true, "dark"],
     [null, false, "light"],
-    [null, true, "light"],
-    ["invalid", false, "light"],
-    ["dark", true, "dark"],
-    ["light", false, "light"],
-    ["system", false, "dark"],
-    ["system", true, "light"],
-  ])("bootstraps preference %s with system light %s as %s", (stored, systemLight, expected) => {
+    ["invalid", true, "dark"],
+    ["dark", false, "dark"],
+    ["light", true, "light"],
+    ["system", true, "dark"],
+    ["system", false, "light"],
+  ])("bootstraps preference %s with system dark %s as %s", (stored, systemDark, expected) => {
     const root = { dataset: {} as Record<string, string>, style: { colorScheme: "" } };
     runInNewContext(script, {
       localStorage: { getItem: () => stored },
-      matchMedia: () => ({ matches: systemLight }),
+      matchMedia: (query: string) => ({ matches: query === "(prefers-color-scheme: dark)" && systemDark }),
       document: { documentElement: root, querySelector: () => null },
     });
     expect(root.dataset.theme).toBe(expected);
     expect(root.style.colorScheme).toBe(expected);
   });
 
-  it("starts light even when browser storage is unavailable", () => {
+  it("still follows the system when browser storage is unavailable", () => {
     const root = { dataset: {} as Record<string, string>, style: { colorScheme: "" } };
     runInNewContext(script, {
       localStorage: { getItem: () => { throw new Error("blocked"); } },
-      matchMedia: () => ({ matches: false }),
+      matchMedia: () => ({ matches: true }),
+      document: { documentElement: root, querySelector: () => null },
+    });
+    expect(root.dataset.theme).toBe("dark");
+  });
+
+  it("starts light when the system appearance is unavailable", () => {
+    const root = { dataset: {} as Record<string, string>, style: { colorScheme: "" } };
+    runInNewContext(script, {
+      localStorage: { getItem: () => null },
       document: { documentElement: root, querySelector: () => null },
     });
     expect(root.dataset.theme).toBe("light");

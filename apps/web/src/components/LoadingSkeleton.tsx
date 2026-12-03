@@ -58,7 +58,7 @@ export function SettingsLoading({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent
-        className="inset-0 top-0 left-0 flex h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 overflow-hidden rounded-none bg-background p-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
+        className="inset-0 top-0 left-0 flex max-h-none w-full max-w-none translate-x-0 translate-y-0 overflow-hidden rounded-none bg-background p-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
       >
         <aside aria-hidden="true" className="hidden w-[232px] shrink-0 space-y-4 border-e border-border p-4 md:block">
           <Skeleton className="h-4 w-24" />

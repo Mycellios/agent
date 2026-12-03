@@ -10,7 +10,7 @@ import "./login.css";
 applyHostedChrome();
 if (typeof matchMedia === "function") {
   window
-    .matchMedia("(prefers-color-scheme: light)")
+    .matchMedia("(prefers-color-scheme: dark)")
     .addEventListener("change", () => applyHostedChrome());
 }
 createRoot(document.getElementById("root")!).render(<OAuthConsent />);

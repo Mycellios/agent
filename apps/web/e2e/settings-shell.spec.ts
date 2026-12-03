@@ -274,11 +274,23 @@ test("shell overlays open from the URL and keep it in sync", async ({ page }, te
 
   await page.goto("/app?settings=usage");
   const settings = page.getByTestId("user-settings");
-  await expect(settings).toHaveAttribute("data-settings-section", "usage");
+  await expect(settings).toHaveAttribute("data-settings-section", "profile");
+  await expect(settings.getByTestId("profile-usage-panel")).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === botPath);
   await settings.getByTestId("settings-nav-general").click();
   await expect(page).toHaveURL((url) => url.searchParams.get("settings") === "general");
   await captureScreenshot(page, testInfo, "settings-from-url");
+  await page.setViewportSize({ width: 390, height: 700 });
+  await settings.getByRole("combobox", { name: "Interface size", exact: true }).click();
+  await page.getByRole("option", { name: "110 %", exact: true }).click();
+  await expect.poll(() => settings.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 700 });
+  await settings.getByTestId("settings-nav-notifications").click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("settings") === "notifications");
+  await page.reload();
+  await expect(settings).toHaveAttribute("data-settings-section", "notifications");
+  await settings.getByTestId("settings-nav-profile").click();
+  await expect(settings.getByRole("heading", { name: "Account sessions", exact: true })).toHaveCount(1);
+  await expect(settings.getByRole("button", { name: "This session", exact: true })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
   await expect(page).toHaveURL((url) => url.pathname === botPath && url.search === "");

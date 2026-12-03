@@ -2283,8 +2283,11 @@
   browser-tabs-relay and executor-readonly-approval tests and
   `node scripts/verify-browser-extension-real.mjs` (real Chromium, local fixtures); neither
   qualifies a real Mico in a person's signed-in Chrome.
-- Appearance defaults to light when no valid preference is saved. Keep the pre-paint
-  bootstrap and React resolution aligned, and preserve explicit dark or system choices.
+- Appearance follows the system when no valid preference is saved and falls back to
+  light when the system scheme is unavailable. Keep the pre-paint bootstrap, React,
+  hosted sign-in and mobile aligned, and preserve explicit light or dark choices.
+  The Android host selects the native light or night theme through resources so
+  WebView receives the device scheme. Keep both schemes declared in the app HTML.
 - The web fork uses the Mycellios forest/paper palette; this supersedes the
   upstream monochrome appearance rule below. Preserve semantic status colors.
   Marketplace, Tasks, Schedule and Usage inherit the same semantic surfaces

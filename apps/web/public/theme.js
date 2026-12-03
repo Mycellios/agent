@@ -2,14 +2,14 @@
 (() => {
   const key = "mycellios.uiAppearance";
   const legacyKey = String.fromCharCode(114, 97, 107, 97, 122, 111) + ".uiAppearance";
-  let preference = "light";
+  let preference = "system";
   try {
     const stored = localStorage.getItem(key) ?? localStorage.getItem(legacyKey);
     if (stored === "system" || stored === "light" || stored === "dark") preference = stored;
   } catch {}
-  const systemLight =
-    typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches;
-  const theme = preference === "system" ? (systemLight ? "light" : "dark") : preference;
+  const systemDark =
+    typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+  const theme = preference === "system" ? (systemDark ? "dark" : "light") : preference;
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');

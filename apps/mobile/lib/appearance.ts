@@ -16,7 +16,7 @@ let writeGeneration = 0;
 const listeners = new Set<() => void>();
 
 function systemAppearance(scheme?: ColorSchemeName | null): ResolvedAppearance {
-  return (scheme ?? Appearance.getColorScheme()) === "light" ? "light" : "dark";
+  return (scheme ?? Appearance.getColorScheme()) === "dark" ? "dark" : "light";
 }
 
 export function getCachedAppearancePreference(): AppearancePreference {

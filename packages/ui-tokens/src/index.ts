@@ -247,7 +247,7 @@ export function isAppearancePreference(
 export function normalizeAppearancePreference(
   raw: string | null | undefined,
 ): AppearancePreference {
-  return isAppearancePreference(raw) ? raw : "light";
+  return isAppearancePreference(raw) ? raw : "system";
 }
 
 export type ResolveAppearancePreferenceOptions = {
@@ -269,7 +269,7 @@ export function resolveAppearancePreference(
   const stored =
     options.stored !== undefined
       ? options.stored
-      : readStoredAppearance(options.storage ?? getLocalStorage());
+      : readStoredAppearance(options.storage === undefined ? getLocalStorage() : options.storage);
   return normalizeAppearancePreference(stored);
 }
 
@@ -287,7 +287,7 @@ export function persistAppearancePreference(
 
 export function resolveAppearance(
   preference: AppearancePreference,
-  system: ResolvedAppearance = "dark",
+  system: ResolvedAppearance = "light",
 ): ResolvedAppearance {
   if (preference === "system") return system;
   return preference;

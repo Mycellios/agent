@@ -39,15 +39,18 @@ describe("mobile appearance", () => {
   });
 
   it("defaults to system and resolves light or dark from the scheme", async () => {
-    const { getCachedAppearancePreference, resolveMobileAppearance, setAppearancePreference } =
+    const { getCachedAppearancePreference, loadAppearancePreference, resolveMobileAppearance, setAppearancePreference } =
       await import("./appearance");
     expect(getCachedAppearancePreference()).toBe("system");
+    expect(await loadAppearancePreference()).toBe("system");
     expect(resolveMobileAppearance("system", "light")).toBe("light");
     expect(resolveMobileAppearance("system", "dark")).toBe("dark");
     await setAppearancePreference("light");
     expect(getCachedAppearancePreference()).toBe("light");
     expect(resolveMobileAppearance("light", "dark")).toBe("light");
     await setAppearancePreference("system");
+    colorScheme = null;
+    expect(resolveMobileAppearance()).toBe("light");
   });
 
   it("overrides the native scheme for an explicit choice and hands it back for System", async () => {
