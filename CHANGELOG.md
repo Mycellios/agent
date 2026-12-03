@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.56.1] - 2026-12-03
+
+### Fixed
+
+- Mico voice calls follow the selected dictation language for replies, even when the interface is in another language.
+- In calls with Kokoro through AntSeed, Mico prepares the next sentence while the current one plays, reducing pauses in spoken replies.
+
 ## [0.56.0] - 2026-12-02
 
 ### Added
