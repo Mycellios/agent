@@ -7793,3 +7793,51 @@ msgstr "无法保存私密副本。该 Mico 仍保留在云端。"
 #: src/pages/shell/chat-header-model.tsx
 msgid "Model set in {cliName}"
 msgstr "在 {cliName} 中设置的模型"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications by Mico"
+msgstr "按 Mico 设置通知"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Every reply, finished task and request for your help."
+msgstr "每条回复、完成的任务和需要你帮忙的请求。"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Only questions, approvals and other requests for your help."
+msgstr "只有提问、审批和其他需要你帮忙的请求。"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "No alerts from this server. Everything stays in the app."
+msgstr "不接收此服务器的通知。所有内容都保留在应用中。"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are off"
+msgstr "通知已关闭"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "One more step"
+msgstr "还差一步"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are on"
+msgstr "通知已开启"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are blocked"
+msgstr "通知已被阻止"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are not available"
+msgstr "通知不可用"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Turn them on to get alerts on this device."
+msgstr "开启后即可在此设备上收到通知。"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications on this device"
+msgstr "此设备上的通知"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Applies to every Mico unless you change one below."
+msgstr "适用于所有 Mico，除非你在下方单独更改。"

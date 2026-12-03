@@ -41,22 +41,27 @@ export function SettingsGroup({
   );
 }
 
-/** One setting: label then control, side by side when they fit, optional detail below. */
+/**
+ * One setting: label then control, side by side when they fit, optional detail below.
+ * Phones stack a wide control under its label; `layout="inline"` keeps a compact one beside it.
+ */
 export function SettingsRow({
   label,
   control,
   children,
   help,
   description,
+  layout,
 }: {
   label: ReactNode;
   control?: ReactNode;
   children?: ReactNode;
   help?: SettingHelp;
   description?: ReactNode;
+  layout?: "inline";
 }) {
   return (
-    <div className="rk-settings-row px-4 py-3">
+    <div className="rk-settings-row px-4 py-3" data-layout={layout}>
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 items-center gap-2 break-words text-[14px] text-foreground">
           <div className="min-w-0">{label}{description ? <p className="rk-settings-description mt-1 text-[13px] leading-[1.4] text-muted-foreground">{description}</p> : null}</div>

@@ -7794,3 +7794,51 @@ msgstr "निजी कॉपी सहेजी नहीं जा सकी�
 #: src/pages/shell/chat-header-model.tsx
 msgid "Model set in {cliName}"
 msgstr "{cliName} में सेट किया गया मॉडल"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications by Mico"
+msgstr "Mico के अनुसार सूचनाएँ"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Every reply, finished task and request for your help."
+msgstr "हर जवाब, पूरा हुआ काम और आपकी मदद का हर अनुरोध।"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Only questions, approvals and other requests for your help."
+msgstr "केवल सवाल, अनुमोदन और आपकी मदद के अन्य अनुरोध।"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "No alerts from this server. Everything stays in the app."
+msgstr "इस सर्वर से कोई अलर्ट नहीं। सब कुछ ऐप में रहता है।"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are off"
+msgstr "सूचनाएँ बंद हैं"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "One more step"
+msgstr "बस एक कदम और"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are on"
+msgstr "सूचनाएँ चालू हैं"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are blocked"
+msgstr "सूचनाएँ अवरुद्ध हैं"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are not available"
+msgstr "सूचनाएँ उपलब्ध नहीं हैं"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Turn them on to get alerts on this device."
+msgstr "इस डिवाइस पर अलर्ट पाने के लिए इन्हें चालू करें।"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications on this device"
+msgstr "इस डिवाइस पर सूचनाएँ"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Applies to every Mico unless you change one below."
+msgstr "सभी Micos पर लागू होता है, जब तक आप नीचे किसी को न बदलें।"

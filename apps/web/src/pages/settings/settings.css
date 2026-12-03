@@ -15,8 +15,35 @@
 .rk-settings-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
 .rk-settings-shortcuts > button { min-height: 36px; }
 @media (max-width: 767px) {
+  /* The phone's section list: grouped cards of full-width rows, as native settings show them. */
+  .rk-settings-nav-group { overflow: hidden; border-radius: 14px; background: var(--muted); }
+  .rk-settings-nav-group > .rk-settings-nav-item { min-height: 48px; border-radius: 0; color: var(--foreground); }
+  .rk-settings-nav-group > .rk-settings-nav-item { position: relative; }
+  .rk-settings-nav-group > .rk-settings-nav-item + .rk-settings-nav-item::before {
+    content: ""; position: absolute; top: 0; inset-inline: 42px 0; height: 1px; background: var(--border);
+  }
+  .rk-settings-nav-group > .rk-settings-nav-item:active:not(:disabled) { background: color-mix(in srgb, var(--foreground) 7%, var(--muted)); }
   .rk-settings-page .rk-settings-row > div:first-child { flex-wrap: wrap; gap: 10px; }
   .rk-settings-page .rk-settings-row > div:first-child > div:first-child { flex-basis: 100%; }
   .rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child) { max-width: 100%; }
   .rk-settings-page [data-slot="select-trigger"], .rk-settings-page .rk-settings-row button:not([role="switch"]) { min-height: 44px; }
+  /* A lone switch, or a row that asks for it, stays beside its label instead of dropping under it. */
+  .rk-settings-page .rk-settings-row:is([data-layout="inline"], :has(> div:first-child > div:last-child:not(:first-child) > [role="switch"]):not(:has(> div:first-child > div:last-child:not(:first-child) > :is(button, [data-slot="select-trigger"])))) > div:first-child { flex-wrap: nowrap; gap: 16px; }
+  .rk-settings-page .rk-settings-row:is([data-layout="inline"], :has(> div:first-child > div:last-child:not(:first-child) > [role="switch"]):not(:has(> div:first-child > div:last-child:not(:first-child) > :is(button, [data-slot="select-trigger"])))) > div:first-child > div:first-child { flex: 1 1 auto; flex-basis: auto; }
+  .rk-settings-page .rk-settings-row:is([data-layout="inline"], :has(> div:first-child > div:last-child:not(:first-child) > [role="switch"]):not(:has(> div:first-child > div:last-child:not(:first-child) > :is(button, [data-slot="select-trigger"])))) > div:first-child > div:last-child:not(:first-child) { flex: 0 0 auto; flex-basis: auto; max-width: 55%; }
 }
+/* Phones move between the list and a section the way native settings do: forward slides in, Back returns. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  [data-mobile-motion="push"] > .rk-settings-detail { animation: rk-settings-push 300ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  [data-mobile-motion="pop"] > .rk-settings-master { animation: rk-settings-pop 300ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .rk-settings-nav-group > .rk-settings-nav-item { transition: background-color 120ms ease-out; }
+  .rk-settings-nav-group > .rk-settings-nav-item > svg:last-child { transition: transform 160ms ease-out; }
+  .rk-settings-nav-group > .rk-settings-nav-item:active:not(:disabled) > svg:last-child { transform: translateX(3px); }
+  .rk-settings-nav-group > .rk-settings-nav-item:active:not(:disabled):dir(rtl) > svg:last-child { transform: translateX(-3px); }
+}
+@keyframes rk-settings-push { from { opacity: 0; transform: translateX(32px); } }
+@keyframes rk-settings-pop { from { opacity: 0.4; transform: translateX(-24px); } }
+[dir="rtl"] [data-mobile-motion="push"] > .rk-settings-detail { animation-name: rk-settings-push-rtl; }
+[dir="rtl"] [data-mobile-motion="pop"] > .rk-settings-master { animation-name: rk-settings-pop-rtl; }
+@keyframes rk-settings-push-rtl { from { opacity: 0; transform: translateX(-32px); } }
+@keyframes rk-settings-pop-rtl { from { opacity: 0.4; transform: translateX(24px); } }

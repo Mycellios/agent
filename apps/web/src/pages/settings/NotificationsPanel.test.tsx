@@ -2,6 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Bot } from "@mycellios/contracts";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { notificationPreferences } from "../../lib/notification-preferences";
 const api = vi.hoisted(() => ({ status: vi.fn(), save: vi.fn(), show: vi.fn(), android: false, androidRequest: vi.fn(), androidStatus: vi.fn(), native: null as any }));
@@ -68,17 +69,34 @@ it("reports a native settings failure instead of silently accepting a false resu
 
 it("shows the inherited level, saves a Mico exception and restores server inheritance", async () => {
   await render();
-  const group = host.querySelector('[role="group"][aria-label="Notifications: Research"]')!;
-  expect(button("All", group).getAttribute("aria-pressed")).toBe("true");
+  const mico = () => host.querySelector<HTMLSelectElement>('select[aria-label="Notifications: Research"]')!;
+  const choose = async (value: string) => { await act(async () => { mico().value = value; mico().dispatchEvent(new Event("change", { bubbles: true })); }); };
+  expect([...mico().options].map(option => option.textContent)).toEqual(["Default", "All", "If I’m needed", "No alerts"]);
+  expect(mico().value).toBe("inherit");
   expect(host.textContent).toContain("Uses the server setting.");
-  await act(async () => button("No alerts", group).click());
+  await choose("off");
   expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ bots: { mico: "off" } }));
-  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Use server setting: Research"]')!.click());
+  expect(mico().value).toBe("off");
+  expect(host.textContent).not.toContain("Uses the server setting.");
+  await choose("inherit");
   expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ bots: {} }));
-  expect(button("All", group).getAttribute("aria-pressed")).toBe("true");
+  expect(mico().value).toBe("inherit");
   const server = host.querySelector('[role="group"][aria-label="Server notifications"]')!;
   await act(async () => button("No alerts", server).click());
-  expect(button("All", group).disabled).toBe(true);
+  expect(mico().disabled).toBe(true);
+  expect(mico().value).toBe("off");
+  expect(host.textContent).toContain("Server notifications are off.");
+});
+it("answers a device action beside the device controls and an account save at the end", async () => {
+  await render();
+  const status = host.querySelector(".rk-notification-status")!;
+  await act(async () => button("Send test").click());
+  expect(status.textContent).toContain("Test requested");
+  api.save.mockRejectedValueOnce(Error("offline"));
+  await act(async () => button("If I’m needed", host.querySelector('[aria-label="Server notifications"]')!).click());
+  expect(status.querySelector('[role="alert"]')).toBeNull();
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  expect(host.lastElementChild?.lastElementChild?.textContent).toContain("Try again");
 });
 it("serializes saves and disables conflicting controls until the server confirms", async () => {
   await render(); let finish!: (value: object) => void;
@@ -124,4 +142,46 @@ it("saves the task-replies switch for all devices and pauses for a chosen length
   expect(notificationPreferences("owner").mutedUntil).toBeGreaterThanOrEqual(before + 180 * 60_000);
   expect(notificationPreferences("owner").mutedUntil).toBeLessThan(before + 181 * 60_000);
   expect(host.textContent).toContain("Paused on this device");
+});
+it("folds the device rows away while this device is off and explains each level as it is chosen", async () => {
+  await render();
+  const enabled = () => host.querySelector<HTMLElement>('[data-testid="notification-enabled"]')!;
+  const folded = () => host.querySelector(".rk-collapse")!;
+  const title = () => host.querySelector(".rk-notification-status-title")?.textContent;
+  expect(title()).toBe("Notifications are on");
+  expect(folded().hasAttribute("data-open")).toBe(true);
+  await act(async () => enabled().click());
+  expect(notificationPreferences("owner").enabled).toBe(false);
+  expect(title()).toBe("Notifications are off");
+  expect(folded().hasAttribute("data-open")).toBe(false);
+  expect(folded().hasAttribute("inert")).toBe(true);
+  expect(button("Send test")).toBeUndefined();
+  await act(async () => enabled().click());
+  expect(folded().hasAttribute("data-open")).toBe(true);
+  const group = host.querySelector('[role="group"][aria-label="Server notifications"]')!;
+  expect(host.querySelector(".rk-level-hint")?.textContent).toContain("Every reply");
+  await act(async () => button("If I’m needed", group).click());
+  expect(host.querySelector(".rk-level-hint")?.textContent).toContain("Only questions");
+});
+it("keeps each Mico's level and task alerts in one row", async () => {
+  const onUpdate = vi.fn(async () => {});
+  const bots = [{ id: "mico", name: "Research", color: "#3366aa", notifyOnFinish: true }] as unknown as Bot[];
+  await act(async () => root.render(<NotificationsPanel scope="owner" bots={bots} onUpdate={onUpdate} />));
+  const rows = [...host.querySelectorAll(".rk-settings-row")].filter(row => row.textContent?.includes("Research"));
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.querySelector('select[aria-label="Notifications: Research"]')).not.toBeNull();
+  await act(async () => rows[0]!.querySelector<HTMLElement>('[aria-label="Task alerts: Research"]')!.click());
+  expect(onUpdate).toHaveBeenCalledWith("mico", false);
+});
+it("slides the level thumb at once and back when the save fails, while aria-pressed waits for the server", async () => {
+  await render(); let fail!: (error: Error) => void;
+  api.save.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  const group = host.querySelector<HTMLElement>('[role="group"][aria-label="Server notifications"]')!;
+  await act(async () => button("No alerts", group).click());
+  expect(group.style.getPropertyValue("--level-index")).toBe("2");
+  expect(button("All", group).getAttribute("aria-pressed")).toBe("true");
+  expect(host.querySelector(".rk-level-hint")?.textContent).toContain("No alerts from this server");
+  await act(async () => fail(Error("offline")));
+  expect(group.style.getPropertyValue("--level-index")).toBe("0");
+  expect(host.querySelector(".rk-level-hint")?.textContent).toContain("Every reply");
 });

@@ -305,10 +305,20 @@ test("unified settings persist real local changes, guard drafts and keep every s
       animations: "disabled",
     });
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({
+      path: info.outputPath("settings-notifications-mobile-es.png"),
+      animations: "disabled",
+    });
+    // Phones show one section at a time; the section list holds the search.
+    const back = settings.getByTestId("settings-header").getByRole("button", { name: "Atrás", exact: true });
+    await back.click();
     await page.getByTestId("settings-search").fill("modelo");
     await page.getByTestId("settings-search").press("Enter");
     await expect(settings).toHaveAttribute("data-settings-section", "models");
+    await back.click();
     await page.getByTestId("settings-search").press("Escape");
+    await expect(page.getByTestId("settings-search")).toHaveValue("");
+    await page.getByTestId("settings-nav-models").click();
     await expect(page.getByTestId("model-settings").locator('[data-slot="spinner"]')).toHaveCount(
       0,
     );

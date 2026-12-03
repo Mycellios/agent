@@ -1,0 +1,114 @@
+/* Notification settings: a device headline with its switch, one level chooser and one row per Mico. */
+.rk-notification-settings {
+  --rk-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The device headline: an icon tinted by state, what is true now, and the switch that changes it. */
+.rk-notification-status { display: flex; flex-direction: column; gap: 14px; padding: 18px 0 16px; }
+.rk-notification-status-main { display: flex; align-items: center; gap: 14px; }
+.rk-notification-status-main > [role="switch"] { flex: none; align-self: center; }
+.rk-notification-status-icon {
+  --tone: var(--muted-foreground);
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone);
+}
+.rk-notification-status[data-state="on"] .rk-notification-status-icon { --tone: var(--success); }
+.rk-notification-status[data-state="setup"] .rk-notification-status-icon,
+.rk-notification-status[data-state="paused"] .rk-notification-status-icon { --tone: var(--warning); }
+.rk-notification-status[data-state="blocked"] .rk-notification-status-icon { --tone: var(--destructive); }
+.rk-notification-status-icon svg { width: 22px; height: 22px; stroke-width: 1.75; transform-origin: 50% 12%; }
+.rk-notification-status-title { font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--foreground); }
+.rk-notification-status-text { margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--muted-foreground); }
+.rk-notification-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-inline-start: 58px; }
+.rk-notification-status > .rk-notification-feedback { padding-inline-start: 58px; }
+.rk-notification-feedback { font-size: 13px; line-height: 1.45; }
+.rk-notification-settings > .rk-notification-feedback { padding-inline: 4px; }
+.rk-notification-load { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 0; font-size: 14px; }
+
+/* Rows that depend on the device switch fold away under the headline instead of sitting disabled. */
+.rk-settings-page [data-slot="settings-group-content"] > .rk-notification-status:has(+ .rk-collapse) { border-bottom-width: 0; }
+.rk-collapse { display: grid; grid-template-rows: 1fr; }
+.rk-collapse:not([data-open]) { grid-template-rows: 0fr; }
+.rk-collapse-inner { min-height: 0; overflow: hidden; }
+.rk-collapse-inner > * { border-top: 1px solid var(--border); }
+
+/* One row per Mico: its level beside the name, its task alerts on a line of their own. */
+.rk-notification-mico { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.rk-notification-mico > :first-child { flex: none; }
+.rk-notification-mico-task {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin-top: 8px; padding-inline-start: 44px;
+}
+.rk-settings-page .rk-notification-mico-task > .rk-notification-mico-task-label { font-size: 13px; font-weight: 400; color: var(--muted-foreground); }
+
+/* The level chooser: equal choices on a recessed track; a raised thumb slides to the chosen one. */
+.rk-settings-page .rk-settings-row:has(.rk-level) > div:first-child { flex-wrap: wrap; gap: 12px; }
+.rk-settings-page .rk-settings-row:has(.rk-level) > div:first-child > div:first-child { flex: 1 1 100%; }
+.rk-settings-page .rk-settings-row:has(.rk-level) > div:first-child > div:last-child:not(:first-child) { flex: 1 1 100%; max-width: none; }
+.rk-level { width: 100%; }
+.rk-level-picker {
+  --gap: 2px; --pad: 3px;
+  position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: var(--gap); padding: var(--pad); border-radius: 12px; background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.rk-level-picker-thumb {
+  position: absolute; z-index: -1; top: var(--pad); bottom: var(--pad); inset-inline-start: var(--pad);
+  width: calc((100% - 2 * var(--pad) - 2 * var(--gap)) / 3); border-radius: 9px;
+  background: var(--background); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  transform: translateX(calc(var(--level-index, 0) * (100% + var(--gap))));
+}
+.rk-level-picker:dir(rtl) .rk-level-picker-thumb { transform: translateX(calc(var(--level-index, 0) * -1 * (100% + var(--gap)))); }
+[data-theme="dark"] .rk-level-picker-thumb {
+  background: color-mix(in srgb, var(--foreground) 14%, var(--muted)); box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+.rk-settings-page .rk-level-picker-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  height: auto; min-height: 58px; padding: 8px 6px; border-radius: 9px; white-space: normal; line-height: 1.2; text-align: center;
+  font-size: 13px; font-weight: 500; color: var(--muted-foreground); background: transparent;
+}
+.rk-settings-page .rk-level-picker-item svg { width: 18px; height: 18px; stroke-width: 1.75; }
+.rk-settings-page .rk-level-picker-item:hover:not(:disabled) { color: var(--foreground); background: transparent; }
+.rk-settings-page .rk-level-picker-item[data-shown] { color: var(--foreground); background: transparent; }
+/* While its own choice saves, the chooser stays legible rather than dimming like a blocked control. */
+.rk-settings-page .rk-level-picker[data-pending] .rk-level-picker-item:disabled { opacity: 1; }
+.rk-level-hint { margin-top: 10px; padding-inline: 2px; font-size: 13px; line-height: 1.45; color: var(--muted-foreground); }
+
+@media (max-width: 767px) {
+  .rk-notification-status-main { gap: 12px; }
+  .rk-notification-actions { padding-inline-start: 0; }
+  .rk-notification-actions > button { flex: 1 1 calc(50% - 4px); }
+  .rk-notification-status > .rk-notification-feedback { padding-inline-start: 0; }
+  .rk-settings-page .rk-settings-row .rk-level-picker-item { min-height: 62px; }
+  .rk-settings-page .rk-settings-row[data-layout="inline"] [data-slot="select-trigger"] { width: 9.5rem; min-height: 40px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rk-level-picker-thumb { transition: transform 320ms var(--rk-ease-out), background-color 160ms ease-out; }
+  .rk-settings-page .rk-level-picker-item { transition: color 160ms ease-out; }
+  .rk-settings-page .rk-level-picker-item svg { transition: transform 220ms var(--rk-ease-out); }
+  .rk-settings-page .rk-level-picker-item:active:not(:disabled) svg { transform: scale(0.88); }
+  .rk-settings-page .rk-level-picker-item[data-shown] svg { animation: rk-level-pick 360ms var(--rk-ease-out); }
+  .rk-level-hint { animation: rk-notification-rise 260ms var(--rk-ease-out) backwards; }
+
+  .rk-notification-status-icon { animation: rk-notification-pop 320ms var(--rk-ease-out) backwards; transition: background-color 200ms ease-out, color 200ms ease-out; }
+  .rk-notification-status-icon[data-ring] svg { animation: rk-notification-ring 900ms ease-in-out 120ms backwards; }
+  .rk-notification-status-title { animation: rk-notification-rise 260ms var(--rk-ease-out) backwards; }
+
+  .rk-collapse { transition: grid-template-rows 300ms var(--rk-ease-out); }
+  .rk-collapse-inner { transition: opacity 220ms ease-out; }
+  .rk-collapse:not([data-open]) > .rk-collapse-inner { opacity: 0; }
+
+  /* Groups arrive one after another when the section opens. */
+  .rk-notification-settings > * { animation: rk-notification-rise 320ms var(--rk-ease-out) backwards; }
+  .rk-notification-settings > :nth-child(2) { animation-delay: 40ms; }
+  .rk-notification-settings > :nth-child(3) { animation-delay: 80ms; }
+  .rk-notification-settings > :nth-child(n + 4) { animation-delay: 120ms; }
+}
+@keyframes rk-notification-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes rk-notification-pop { from { opacity: 0; transform: scale(0.82); } }
+@keyframes rk-level-pick { 40% { transform: scale(1.18); } }
+@keyframes rk-notification-ring {
+  0%, 100% { transform: rotate(0); }
+  12% { transform: rotate(16deg); } 26% { transform: rotate(-14deg); } 40% { transform: rotate(10deg); }
+  54% { transform: rotate(-7deg); } 68% { transform: rotate(4deg); } 82% { transform: rotate(-2deg); }
+}

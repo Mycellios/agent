@@ -54,7 +54,7 @@ import {
   XIcon,
 } from "lucide-react";
 import type { ComponentType } from "react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApprovalRulesSettings } from "../components/ApprovalRulesSettings";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useDeveloperMode } from "../lib/developer-mode";
@@ -89,6 +89,9 @@ import { UpdatesPanel } from "./settings/UpdatesPanel";
 import type { SettingsSpace } from "./shell/dialogs";
 import { spaceSettingsSections, type SettingsSection } from "./shell-overlay";
 import { VoiceSettingsOverlay } from "./VoiceSettingsOverlay";
+
+/** Front pages that open on the section list on phones. */
+const mobileListFirst: ReadonlySet<SettingsSection> = new Set(["general", "space"]);
 
 /** Account settings that also display data from a selected space. */
 const accountSectionsWithSpaceData: ReadonlySet<SettingsSection> = new Set([
@@ -186,7 +189,11 @@ export function SettingsOverlay({
   const [developerMode] = useDeveloperMode();
   const panelRef = useRef<HTMLDivElement>(null);
   const [navElement, setNavElement] = useState<HTMLElement | null>(null);
-  const [navOverflow, setNavOverflow] = useState({ previous: false, next: false });
+  // Phones show either the section list or one section, as native settings do. Opening the
+  // panel's front page starts on the list; a deep link opens its section with a way back.
+  const [mobileList, setMobileList] = useState(() => mobileListFirst.has(initialSection));
+  // Which way the phone moved last: into a section slides it in, Back slides the list back.
+  const [mobileMotion, setMobileMotion] = useState<"push" | "pop">();
   const usageRef = useRef<HTMLDivElement>(null);
   const [memoryBusy, setMemoryBusy] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -203,9 +210,12 @@ export function SettingsOverlay({
   if (shownInitial !== initialSection) {
     setShownInitial(initialSection);
     setRequestedSection(initialSection);
+    setMobileList(false);
   }
   const changeSection = (next: SettingsSection) => {
     setRequestedSection(next);
+    if (mobileList) setMobileMotion("push");
+    setMobileList(false);
     onSectionChange?.(next);
   };
   const [, setKeepComputerRecovery] = useState(false);
@@ -353,32 +363,20 @@ export function SettingsOverlay({
   useEffect(() => {
     const nav = navElement;
     if (!nav) return;
-    const measure = () => {
-      const offset = Math.abs(nav.scrollLeft);
-      const previous = offset > 1;
-      const next = nav.scrollWidth - nav.clientWidth - offset > 1;
-      setNavOverflow((current) => current.previous === previous && current.next === next
-        ? current
-        : { previous, next });
-    };
+    // A long list scrolls: keep the selected section in view after deep links and resizes.
     const revealSection = () => {
-      if (nav.scrollWidth > nav.clientWidth) {
+      if (nav.scrollHeight > nav.clientHeight || nav.scrollWidth > nav.clientWidth) {
         nav.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({
           block: "nearest",
           inline: "nearest",
         });
       }
-      measure();
     };
     revealSection();
-    nav.addEventListener("scroll", measure);
     const observer =
       typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(revealSection);
     observer?.observe(nav);
-    return () => {
-      nav.removeEventListener("scroll", measure);
-      observer?.disconnect();
-    };
+    return () => observer?.disconnect();
   }, [navElement, section, showComputer, billingEnabled, showUpdates, i18n.locale, search]);
 
   function renderNavItem(item: NavItem) {
@@ -392,14 +390,15 @@ export function SettingsOverlay({
         aria-current={active ? "page" : undefined}
         disabled={panelBusy}
         onClick={() => leaveSettings(() => changeSection(item.id))}
-        className={`flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[13.5px] transition-colors md:gap-2 md:rounded-md md:px-2 md:py-[5px] md:text-[13px] md:leading-tight disabled:pointer-events-none disabled:opacity-50 ${
+        className={`rk-settings-nav-item flex shrink-0 items-center gap-3 rounded-[10px] px-3 py-2.5 text-start text-[15px] transition-colors md:gap-2 md:rounded-md md:px-2 md:py-[5px] md:text-[13px] md:leading-tight disabled:pointer-events-none disabled:opacity-50 ${
           active
-            ? "bg-accent text-accent-foreground"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground"
+            ? "md:bg-accent md:text-accent-foreground"
+            : "md:text-muted-foreground md:hover:bg-accent md:hover:text-foreground"
         }`}
       >
-        <Icon className="size-4 shrink-0 md:size-[15px]" strokeWidth={1.75} />
-        <span className="whitespace-nowrap md:whitespace-normal">{item.label}</span>
+        <Icon className="size-[18px] shrink-0 text-muted-foreground md:size-[15px] md:text-current" strokeWidth={1.75} />
+        <span className="min-w-0 flex-1 break-words">{item.label}</span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground md:hidden rtl:rotate-180" />
       </button>
     );
   }
@@ -413,13 +412,6 @@ export function SettingsOverlay({
     const frame = requestAnimationFrame(() => row.scrollIntoView?.({ block: "center", behavior: "instant" }));
     return () => { cancelAnimationFrame(frame); row.removeAttribute("data-settings-match"); };
   }, [search, section, panelBusy]);
-
-  function scrollSections(direction: number) {
-    const nav = navElement;
-    if (!nav) return;
-    const rtl = getComputedStyle(nav).direction === "rtl";
-    nav.scrollBy({ left: nav.clientWidth * 0.75 * direction * (rtl ? -1 : 1), behavior: "smooth" });
-  }
 
   const sectionTitle =
     navItems.find((item) => item.id === section)?.label ??
@@ -472,12 +464,22 @@ export function SettingsOverlay({
         }
         className="inset-0 top-0 left-0 flex max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none bg-background p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] ring-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
       >
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <div className="flex min-h-0 shrink-0 flex-col border-b border-border md:w-[220px] md:border-b-0 md:border-e">
-            <div className="space-y-3 px-4 pt-4 pb-2 md:space-y-2 md:px-3 md:pt-3 md:pb-1">
-              <p className={macWindowButtons ? "rk-settings-title app-drag text-sm font-semibold" : "text-sm font-semibold"}>{settingsTitle}</p>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row" data-mobile-view={mobileList ? "list" : "section"} data-mobile-motion={mobileMotion}>
+          <div className={`rk-settings-master flex min-h-0 flex-col md:w-[220px] md:shrink-0 md:border-e md:border-border ${mobileList ? "max-md:flex-1" : "max-md:hidden"}`}>
+            <div className="space-y-3 px-4 pt-3 pb-3 md:space-y-2 md:px-3 md:pt-3 md:pb-1">
+              <div className="flex min-h-10 items-center justify-between gap-2 md:min-h-0">
+                <p className={macWindowButtons ? "rk-settings-title app-drag text-[22px] font-semibold tracking-[-0.01em] md:text-sm" : "text-[22px] font-semibold tracking-[-0.01em] md:text-sm"}>{settingsTitle}</p>
+                <DialogClose
+                  aria-label={closeLabel}
+                  disabled={panelBusy}
+                  className="md:hidden"
+                  render={<Button variant="ghost" size="icon" className="size-11" />}
+                >
+                  <XIcon />
+                </DialogClose>
+              </div>
               <div className="relative">
-                <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground md:start-2.5 md:size-3.5" />
                 <Input
                   data-testid="settings-search"
                   aria-label={t`Search settings`}
@@ -494,12 +496,12 @@ export function SettingsOverlay({
                       leaveSettings(() => changeSection(visibleItems[0]!.id));
                     }
                   }}
-                  className="h-8 rounded-lg bg-muted/50 ps-8 pe-8 text-xs max-md:h-11 max-md:pe-12 max-md:text-base"
+                  className="h-11 rounded-[10px] bg-muted/70 ps-9 pe-12 text-base md:h-8 md:rounded-lg md:bg-muted/50 md:ps-8 md:pe-8 md:text-xs"
                 />
                 {search ? (
                   <button
                     type="button"
-                    className="absolute end-1 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring max-md:size-11"
+                    className="absolute end-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring md:size-7"
                     aria-label={t`Clear settings search`}
                     onClick={() => setSearch("")}
                   >
@@ -508,83 +510,74 @@ export function SettingsOverlay({
                 ) : null}
               </div>
             </div>
-            <div className="flex min-h-0 items-center gap-1 px-3 md:flex-1 md:px-0">
-              {/* Reserve arrow space so showing controls does not change the overflow measurement. */}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={`shrink-0 md:hidden ${navOverflow.previous || navOverflow.next ? "" : "invisible"}`}
-                aria-label={t`Previous settings sections`}
-                disabled={!navOverflow.previous || panelBusy}
-                onClick={() => scrollSections(-1)}
-              >
-                <ChevronLeft className="rtl:rotate-180" />
-              </Button>
-              <nav
-                ref={setNavElement}
-                data-testid="settings-nav"
-                aria-label={settingsTitle}
-                className="flex min-h-0 min-w-0 flex-1 flex-row gap-1 overflow-x-auto py-2 max-md:[scrollbar-width:none] md:h-full md:w-full md:flex-col md:gap-px md:overflow-y-auto md:px-2 md:py-1"
-              >
-                {navGroups.map(({ id, label }) => {
-                  const items = visibleItems.filter(item => item.group === id);
-                  if (!items.length) return null;
-                  return <Fragment key={id ?? "main"}>
-                    {label ? <p className="hidden px-2 pt-3 pb-0.5 text-[11px] font-medium text-muted-foreground md:block">{label}</p> : null}
+            <nav
+              ref={setNavElement}
+              data-testid="settings-nav"
+              aria-label={settingsTitle}
+              className="rk-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 md:gap-px md:px-2 md:py-1"
+            >
+              {navGroups.map(({ id, label }) => {
+                const items = visibleItems.filter(item => item.group === id);
+                if (!items.length) return null;
+                return <div key={id ?? "main"} className="flex flex-col md:contents">
+                  {label ? <p className="px-1 pb-1.5 text-[13px] font-medium text-muted-foreground md:px-2 md:pt-3 md:pb-0.5 md:text-[11px]">{label}</p> : null}
+                  <div className="rk-settings-nav-group flex flex-col md:contents">
                     {items.filter(item => !extraSections.has(item.id)).map(renderNavItem)}
                     {items.filter(item => extraSections.has(item.id)).map(renderNavItem)}
-                  </Fragment>;
-                })}
-                {!visibleItems.length ? (
-                  <p
-                    role="status"
-                    className="px-2 py-3 text-sm text-muted-foreground"
-                  >{t`No settings found.`}</p>
-                ) : null}
-              </nav>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={`shrink-0 md:hidden ${navOverflow.previous || navOverflow.next ? "" : "invisible"}`}
-                aria-label={t`Next settings sections`}
-                disabled={!navOverflow.next || panelBusy}
-                onClick={() => scrollSections(1)}
-              >
-                <ChevronRight className="rtl:rotate-180" />
-              </Button>
-            </div>
+                  </div>
+                </div>;
+              })}
+              {!visibleItems.length ? (
+                <p
+                  role="status"
+                  className="px-2 py-3 text-sm text-muted-foreground"
+                >{t`No settings found.`}</p>
+              ) : null}
+            </nav>
           </div>
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className={`rk-settings-detail flex min-h-0 min-w-0 flex-1 flex-col ${mobileList ? "max-md:hidden" : ""}`}>
             <div
               data-testid="settings-header"
               // On macOS the panel covers the top row, so its header moves the window instead.
-              className={`${macWindowButtons ? "app-drag " : ""}flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 pb-5 pt-6 sm:px-8 sm:pt-7`}
+              className={`${macWindowButtons ? "app-drag " : ""}flex shrink-0 items-center justify-between gap-2 border-b border-border px-2 py-2 md:items-start md:gap-4 md:px-8 md:pb-5 md:pt-7`}
             >
-              <div className="flex min-w-0 flex-col gap-2">
-                <DialogTitle className="text-heading2 font-medium text-foreground">
-                  {sectionTitle}
-                </DialogTitle>
-                {!spaceScoped ? null : space && !sharedSpace && spaces.length > 1 && onSpaceChange ? (
-                  <OptionSelect
-                    className="w-56 max-w-full"
-                    data-testid="settings-space"
-                    aria-label={t`Space`}
-                    options={spaces.map((option) => ({ value: option.id, label: spaceLabel(option.name) }))}
-                    value={space.id}
-                    disabled={panelBusy}
-                    onValueChange={(next) => {
-                      if (next !== space.id) leaveSettings(() => onSpaceChange(next));
-                    }}
-                  />
-                ) : space && (serverSettings || spaces.length > 1) ? (
-                  <p
-                    data-testid="settings-space"
-                    className="break-words text-sm text-muted-foreground"
-                  >
-                    {spaceLabel(space.name)}
-                  </p>
-                ) : null}
+              <div className="flex min-w-0 flex-1 items-center gap-1 md:items-start">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0 md:hidden"
+                  aria-label={t`Back`}
+                  disabled={panelBusy}
+                  onClick={() => leaveSettings(() => { setMobileMotion("pop"); setMobileList(true); })}
+                >
+                  <ChevronLeft className="size-5 rtl:rotate-180" />
+                </Button>
+                <div className="flex min-w-0 flex-col gap-1 md:gap-2">
+                  <DialogTitle className="truncate text-[17px] font-semibold text-foreground md:whitespace-normal md:text-heading2 md:font-medium">
+                    {sectionTitle}
+                  </DialogTitle>
+                  {!spaceScoped ? null : space && !sharedSpace && spaces.length > 1 && onSpaceChange ? (
+                    <OptionSelect
+                      className="w-56 max-w-full"
+                      data-testid="settings-space"
+                      aria-label={t`Space`}
+                      options={spaces.map((option) => ({ value: option.id, label: spaceLabel(option.name) }))}
+                      value={space.id}
+                      disabled={panelBusy}
+                      onValueChange={(next) => {
+                        if (next !== space.id) leaveSettings(() => onSpaceChange(next));
+                      }}
+                    />
+                  ) : space && (serverSettings || spaces.length > 1) ? (
+                    <p
+                      data-testid="settings-space"
+                      className="break-words text-[13px] text-muted-foreground md:text-sm"
+                    >
+                      {spaceLabel(space.name)}
+                    </p>
+                  ) : null}
+                </div>
               </div>
               <DialogClose
                 aria-label={closeLabel}
@@ -602,7 +595,7 @@ export function SettingsOverlay({
                 className={`rk-settings-page min-h-0 flex-1 ${
                   section === "memory"
                     ? "flex flex-col overflow-hidden"
-                    : "rk-scroll overflow-y-auto overscroll-contain px-6 pb-6 pt-6 sm:px-8 sm:pb-8"
+                    : "rk-scroll overflow-y-auto overscroll-contain px-4 pb-8 pt-5 md:px-8 md:pb-8 md:pt-6"
                 }`}
               >
                 {section === "general" || section === "profile" ? (

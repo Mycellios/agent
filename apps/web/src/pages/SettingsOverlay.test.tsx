@@ -237,10 +237,6 @@ it("reveals the active section after the settings portal mounts", async () => {
     expect(reveal.mock.contexts).toContain(
       view.container.querySelector('[data-testid="settings-nav-logs"]'),
     );
-    expect(
-      view.container.querySelector<HTMLButtonElement>('[aria-label="Next settings sections"]')
-        ?.disabled,
-    ).toBe(false);
   } finally {
     await view?.cleanup();
     delayedDialog.enabled = false;
@@ -376,6 +372,28 @@ it("reports a section picked in the nav so the shell can keep it in the URL", as
     expect(onSectionChange).toHaveBeenCalledWith("profile");
   } finally {
     await cleanup();
+  }
+});
+
+it("opens phones on the section list, then shows one section with a way back", async () => {
+  const view = () => document.querySelector('[data-testid="user-settings"] [data-mobile-view]');
+  const front = await render({});
+  try {
+    expect(view()?.getAttribute("data-mobile-view")).toBe("list");
+    const models = document.querySelector<HTMLButtonElement>('[data-testid="settings-nav-models"]');
+    await act(async () => models?.click());
+    expect(view()?.getAttribute("data-mobile-view")).toBe("section");
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="settings-header"] button[aria-label="Back"]')?.click());
+    expect(view()?.getAttribute("data-mobile-view")).toBe("list");
+  } finally {
+    await front.cleanup();
+  }
+  // A link to a section opens that section directly.
+  const linked = await render({ section: "models" });
+  try {
+    expect(view()?.getAttribute("data-mobile-view")).toBe("section");
+  } finally {
+    await linked.cleanup();
   }
 });
 

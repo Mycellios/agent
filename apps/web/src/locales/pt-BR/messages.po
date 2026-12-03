@@ -7793,3 +7793,51 @@ msgstr "Não foi possível salvar a cópia privada. O Mico continua na nuvem."
 #: src/pages/shell/chat-header-model.tsx
 msgid "Model set in {cliName}"
 msgstr "Modelo definido no {cliName}"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications by Mico"
+msgstr "Notificações por Mico"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Every reply, finished task and request for your help."
+msgstr "Cada resposta, tarefa concluída e pedido de ajuda."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Only questions, approvals and other requests for your help."
+msgstr "Só perguntas, aprovações e outros pedidos de ajuda."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "No alerts from this server. Everything stays in the app."
+msgstr "Nenhum alerta deste servidor. Tudo fica no app."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are off"
+msgstr "Notificações desativadas"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "One more step"
+msgstr "Falta só um passo"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are on"
+msgstr "Notificações ativadas"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are blocked"
+msgstr "Notificações bloqueadas"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are not available"
+msgstr "Notificações indisponíveis"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Turn them on to get alerts on this device."
+msgstr "Ative para receber alertas neste dispositivo."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications on this device"
+msgstr "Notificações neste dispositivo"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Applies to every Mico unless you change one below."
+msgstr "Vale para todos os Micos, exceto os que você mudar abaixo."

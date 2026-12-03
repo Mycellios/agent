@@ -7793,3 +7793,51 @@ msgstr "לא ניתן היה לשמור את העותק הפרטי. ה-Mico נש
 #: src/pages/shell/chat-header-model.tsx
 msgid "Model set in {cliName}"
 msgstr "המודל שהוגדר ב-{cliName}"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications by Mico"
+msgstr "התראות לפי Mico"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Every reply, finished task and request for your help."
+msgstr "כל תשובה, משימה שהסתיימה ובקשה לעזרתך."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Only questions, approvals and other requests for your help."
+msgstr "רק שאלות, אישורים ובקשות אחרות לעזרתך."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "No alerts from this server. Everything stays in the app."
+msgstr "אין התראות מהשרת הזה. הכול נשאר באפליקציה."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are off"
+msgstr "ההתראות כבויות"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "One more step"
+msgstr "עוד צעד אחד"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are on"
+msgstr "ההתראות פועלות"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are blocked"
+msgstr "ההתראות חסומות"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are not available"
+msgstr "התראות אינן זמינות"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Turn them on to get alerts on this device."
+msgstr "יש להפעיל אותן כדי לקבל התראות במכשיר הזה."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications on this device"
+msgstr "התראות במכשיר הזה"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Applies to every Mico unless you change one below."
+msgstr "חל על כל ה-Micos, אלא אם משנים אחד מהם למטה."

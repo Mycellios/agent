@@ -7793,3 +7793,51 @@ msgstr "비공개 사본을 저장하지 못했습니다. Mico는 클라우드�
 #: src/pages/shell/chat-header-model.tsx
 msgid "Model set in {cliName}"
 msgstr "{cliName}에서 설정한 모델"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications by Mico"
+msgstr "Mico별 알림"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Every reply, finished task and request for your help."
+msgstr "모든 답장, 완료된 작업, 도움 요청."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Only questions, approvals and other requests for your help."
+msgstr "질문, 승인 등 도움이 필요한 요청만."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "No alerts from this server. Everything stays in the app."
+msgstr "이 서버의 알림을 받지 않습니다. 모든 내용은 앱에 남아 있습니다."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are off"
+msgstr "알림이 꺼져 있습니다"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "One more step"
+msgstr "한 단계만 더"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are on"
+msgstr "알림이 켜져 있습니다"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are blocked"
+msgstr "알림이 차단되어 있습니다"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are not available"
+msgstr "알림을 사용할 수 없습니다"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Turn them on to get alerts on this device."
+msgstr "켜면 이 기기에서 알림을 받을 수 있습니다."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications on this device"
+msgstr "이 기기의 알림"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Applies to every Mico unless you change one below."
+msgstr "아래에서 따로 바꾸지 않으면 모든 Mico에 적용됩니다."

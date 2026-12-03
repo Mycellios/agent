@@ -18290,6 +18290,50 @@ msgstr "El proyecto desaparecerá de la lista de Proyectos. Sus conversaciones y
 msgid "Could not delete the project. Try again."
 msgstr "No se pudo eliminar el proyecto. Inténtalo de nuevo."
 
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Every reply, finished task and request for your help."
+msgstr "Cada respuesta, tarea terminada y petición de ayuda."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Only questions, approvals and other requests for your help."
+msgstr "Solo preguntas, aprobaciones y otras peticiones de ayuda."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "No alerts from this server. Everything stays in the app."
+msgstr "Ningún aviso de este servidor. Todo te espera en la app."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are off"
+msgstr "Notificaciones desactivadas"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "One more step"
+msgstr "Falta un paso"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are on"
+msgstr "Notificaciones activadas"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are blocked"
+msgstr "Notificaciones bloqueadas"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are not available"
+msgstr "Notificaciones no disponibles"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Turn them on to get alerts on this device."
+msgstr "Actívalas para recibir avisos en este dispositivo."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications on this device"
+msgstr "Notificaciones en este dispositivo"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Applies to every Mico unless you change one below."
+msgstr "Se aplica a todos tus Micos salvo los que cambies abajo."
+
 #: src/pages/Shell.tsx
 msgid "We could not confirm delivery. Check the conversation before sending the message again."
 msgstr "No pudimos confirmar el envío. Revisa la conversación antes de volver a enviar el mensaje."

@@ -9,93 +9,76 @@ import {
   signup,
 } from "./helpers";
 
-test("changing language updates settings overflow without resizing", async ({ page }, testInfo) => {
+test("changing language keeps the phone section list readable", async ({ page }, testInfo) => {
   const stamp = Date.now();
   await signup(page, `settings-language-${stamp}@mycellios.test`, "password12", "Settings");
   await completeOnboarding(page);
   const settings = await openUserSettings(page);
-  // Below the desktop breakpoint, where the section list scrolls sideways.
+  // Below the desktop breakpoint the panel shows either the section list or one section.
   await page.setViewportSize({ width: 767, height: 700 });
   const nav = settings.getByTestId("settings-nav");
-  const next = settings.getByRole("button", { name: "Next settings sections" });
-  const overflow = () => nav.evaluate((node) => node.scrollWidth - node.clientWidth);
-  const english = await overflow();
+  const back = settings.getByTestId("settings-header").getByRole("button", { name: "Back", exact: true });
+  await expect(nav).toBeVisible();
+  await settings.getByTestId("settings-nav-general").click();
+  await expect(nav).toBeHidden();
 
   const language = settings.getByTestId("ui-locale-select");
   await language.click();
   await page.getByRole("option", { name: "Deutsch", exact: true }).click();
   await expect(settings.getByRole("heading", { name: "Allgemein", exact: true })).toBeVisible();
-  // Longer German labels overflow further, and the scroll control follows without a resize.
-  await expect.poll(overflow).toBeGreaterThan(english);
-  await expect(next).toBeVisible();
-  await expect(next).toBeEnabled();
-  await captureScreenshot(page, testInfo, "settings-tabs-language-overflow");
+  await settings.getByTestId("settings-header").getByRole("button").first().click();
+  // Longer German labels wrap inside their rows instead of scrolling sideways.
+  await expect(nav).toBeVisible();
+  expect(await nav.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await captureScreenshot(page, testInfo, "settings-list-language");
 
+  await settings.getByTestId("settings-nav-general").click();
   await language.click();
   await page.getByRole("option", { name: "English", exact: true }).click();
   await expect(settings.getByRole("heading", { name: "General", exact: true })).toBeVisible();
-  await expect.poll(overflow).toBe(english);
+  await expect(back).toBeVisible();
 });
 
-test("narrow settings reveals the active section and offers scroll controls", async ({
+test("narrow settings show the section list, one section and a way back", async ({
   page,
 }, testInfo) => {
   const stamp = Date.now();
   await signup(page, `settings-narrow-${stamp}@mycellios.test`, "password12", "Settings");
   await completeOnboarding(page);
-  const settings = await openUserSettings(page, "usage");
+  const settings = await openUserSettings(page);
   const nav = settings.getByTestId("settings-nav");
-  const usage = settings.getByTestId("settings-nav-usage");
-  const previous = settings.getByRole("button", { name: "Previous settings sections" });
-  const next = settings.getByRole("button", { name: "Next settings sections" });
+  const notifications = settings.getByTestId("settings-nav-notifications");
+  const header = settings.getByTestId("settings-header");
+  const back = header.getByRole("button", { name: "Back", exact: true });
 
   for (const width of [640, 390]) {
     await page.setViewportSize({ width, height: 700 });
-    await expect(usage).toHaveAttribute("aria-current", "page");
-    // Deep links and resizing must reveal the whole selected section.
-    await expect
-      .poll(async () => {
-        const viewport = await nav.boundingBox();
-        const active = await usage.boundingBox();
-        return Boolean(
-          viewport &&
-            active &&
-            active.x >= viewport.x - 1 &&
-            active.x + active.width <= viewport.x + viewport.width + 1,
-        );
-      })
-      .toBe(true);
-    await expect(previous).toBeEnabled();
-    await expect(next).toBeDisabled();
-    await captureScreenshot(page, testInfo, `settings-tabs-${width}`);
-    const offset = await nav.evaluate((node) => node.scrollLeft);
-    await previous.click();
-    await expect.poll(() => nav.evaluate((node) => node.scrollLeft)).toBeLessThan(offset);
-    await settings.getByTestId("settings-nav-general").click();
-    await expect(settings).toHaveAttribute("data-settings-section", "general");
-    await expect(next).toBeEnabled();
-    await next.click();
-    await expect.poll(() => nav.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
-    const header = settings.getByTestId("settings-header");
+    if (!(await nav.isVisible())) await back.click();
+    await expect(nav).toBeVisible();
+    await expect(settings.getByRole("button", { name: "Close user settings" })).toBeVisible();
+    expect(await settings.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await captureScreenshot(page, testInfo, `settings-list-${width}`);
+    await notifications.click();
+    await expect(settings).toHaveAttribute("data-settings-section", "notifications");
+    await expect(nav).toBeHidden();
+    await expect(back).toBeVisible();
     const before = await header.boundingBox();
-    await settings
-      .getByRole("button", { name: "Delete account", exact: true })
-      .scrollIntoViewIfNeeded();
+    await settings.getByTestId("settings-scroll").evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
     await expect
       .poll(() => settings.getByTestId("settings-scroll").evaluate((node) => node.scrollTop))
       .toBeGreaterThan(0);
     expect(await header.boundingBox()).toEqual(before);
     expect(await settings.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     await expect(settings.getByRole("button", { name: "Close user settings" })).toBeVisible();
-    await captureScreenshot(page, testInfo, `settings-narrow-scrolled-${width}`);
-    await usage.click();
-    await expect(settings).toHaveAttribute("data-settings-section", "usage");
+    await captureScreenshot(page, testInfo, `settings-section-${width}`);
+    await back.click();
+    await expect(nav).toBeVisible();
+    await expect(notifications).toHaveAttribute("aria-current", "page");
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(previous).toBeHidden();
-  await expect(next).toBeHidden();
-  await expect(usage).toBeVisible();
-  await expect(usage).toHaveAttribute("aria-current", "page");
+  await expect(back).toBeHidden();
+  await expect(nav).toBeVisible();
+  await expect(notifications).toHaveAttribute("aria-current", "page");
 });
 
 test("settings shell is two-pane and deep-links Models Memory Voice Usage", async ({
@@ -284,10 +267,13 @@ test("shell overlays open from the URL and keep it in sync", async ({ page }, te
   await settings.getByRole("combobox", { name: "Interface size", exact: true }).click();
   await page.getByRole("option", { name: "110 %", exact: true }).click();
   await expect.poll(() => settings.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 700 });
+  // Phones show one section at a time; Back returns to the section list.
+  await settings.getByTestId("settings-header").getByRole("button", { name: "Back", exact: true }).click();
   await settings.getByTestId("settings-nav-notifications").click();
   await expect(page).toHaveURL((url) => url.searchParams.get("settings") === "notifications");
   await page.reload();
   await expect(settings).toHaveAttribute("data-settings-section", "notifications");
+  await settings.getByTestId("settings-header").getByRole("button", { name: "Back", exact: true }).click();
   await settings.getByTestId("settings-nav-profile").click();
   await expect(settings.getByRole("heading", { name: "Account sessions", exact: true })).toHaveCount(1);
   await expect(settings.getByRole("button", { name: "This session", exact: true })).toBeDisabled();

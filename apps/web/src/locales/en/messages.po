@@ -17914,6 +17914,54 @@ msgstr "The project will disappear from Projects. Its conversations and files wi
 msgid "Could not delete the project. Try again."
 msgstr "Could not delete the project. Try again."
 
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications by Mico"
+msgstr "Notifications by Mico"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Every reply, finished task and request for your help."
+msgstr "Every reply, finished task and request for your help."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Only questions, approvals and other requests for your help."
+msgstr "Only questions, approvals and other requests for your help."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "No alerts from this server. Everything stays in the app."
+msgstr "No alerts from this server. Everything stays in the app."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are off"
+msgstr "Notifications are off"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "One more step"
+msgstr "One more step"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are on"
+msgstr "Notifications are on"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are blocked"
+msgstr "Notifications are blocked"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications are not available"
+msgstr "Notifications are not available"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Turn them on to get alerts on this device."
+msgstr "Turn them on to get alerts on this device."
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Notifications on this device"
+msgstr "Notifications on this device"
+
+#: src/pages/settings/NotificationsPanel.tsx
+msgid "Applies to every Mico unless you change one below."
+msgstr "Applies to every Mico unless you change one below."
+
 #: src/pages/Shell.tsx
 msgid "We could not confirm delivery. Check the conversation before sending the message again."
 msgstr "We could not confirm delivery. Check the conversation before sending the message again."
