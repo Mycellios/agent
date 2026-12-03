@@ -169,7 +169,7 @@ describe("desktop preload bridge", () => {
       "state",
       "toggleMaximize",
     ]);
-    expect(Object.keys(bridge.update).sort()).toEqual(["cancelInstall", "cancelRestart", "check", "download", "forceInstall", "install", "onPrepare", "preferences", "restartWhenIdle", "savePreferences", "state"]);
+    expect(Object.keys(bridge.update).sort()).toEqual(["cancelInstall", "cancelRestart", "check", "download", "forceInstall", "install", "onPrepare", "preferences", "relaunchWhenIdle", "restartWhenIdle", "savePreferences", "state"]);
     expect(Object.keys(bridge.runtime!).sort()).toEqual(["enroll", "identify", "repair", "status", "upgrade"]);
 
     expect(Object.keys(bridge.localVoice!).sort()).toEqual(["prepare", "prepareModel", "removeModel", "speak", "status", "stop", "transcribe"]);
@@ -254,10 +254,10 @@ describe("desktop preload bridge", () => {
     const bridge = exposeInMainWorld.mock.calls[0]![1] as MycelliosDesktop;
     await bridge.update.preferences!();
     await bridge.update.savePreferences!({ autoDownload: false });
-    await bridge.update.restartWhenIdle!(); await bridge.update.cancelRestart!();
+    await bridge.update.restartWhenIdle!(); await bridge.update.relaunchWhenIdle!(); await bridge.update.cancelRestart!();
     expect(invoke.mock.calls).toEqual([
       ["desktop.update.preferences"], ["desktop.update.savePreferences", { autoDownload: false }],
-      ["desktop.update.restartWhenIdle"], ["desktop.update.cancelRestart"],
+      ["desktop.update.restartWhenIdle"], ["desktop.update.relaunchWhenIdle"], ["desktop.update.cancelRestart"],
     ]);
   });
 

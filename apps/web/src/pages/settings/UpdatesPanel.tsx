@@ -54,6 +54,13 @@ export function UpdatesPanel({ onWhatsNew, onClose, onBusyChange }: {
   const restarting = state?.relaunchPending || state?.installPending;
   const phase = state?.phase;
   const systemInstaller = state?.installAction === "system-installer";
+  const updateReady = phase === "ready" && !state?.handoffComplete;
+  const updateOnRestart = !restarting && updateReady;
+  const restartDescription = updateOnRestart
+    ? systemInstaller ? t`The installer will open when Micos are idle, after saving drafts and finishing calls.`
+      : t`The update will install when Micos are idle, after saving drafts and finishing calls.`
+    : t`Restart when Micos are idle, after saving drafts and finishing calls.`;
+  const legacyRestartMayUpdate = !restarting && !updateOnRestart && !bridge?.relaunchWhenIdle && preferences?.channel !== "development";
   const nativeMessage = restarting ? (state?.relaunchWaitingFor === "update_download" ? t`Waiting for the update download to finish.` : state?.relaunchWaitingFor === "unsaved_work" || state?.waitingFor === "unsaved_work"
       ? t`Save changes or finish the call to restart.` : t`Waiting for Micos to finish. You can keep working.`)
     : state?.relaunchError ? t`Could not restart. Try again.`
@@ -80,12 +87,14 @@ export function UpdatesPanel({ onWhatsNew, onClose, onBusyChange }: {
           control={<span className="rk-settings-value">{channel}</span>} />
         {bridge && state ? <>
           <SettingsRow label={`${t`Version`} ${state.currentVersion}`} description={<span role="status">{nativeMessage}</span>}
-            control={<Button variant="outline" size="sm" disabled={pending || restarting || !supported || phase === "checking" || phase === "downloading"}
+            control={<Button variant="outline" size="sm" disabled={pending || restarting || !supported || state.handoffComplete || phase === "checking" || phase === "downloading"}
               onClick={() => void native?.act(action)}>{phase === "downloading" ? `${Math.round(state.percent ?? 0)} %` : phase === "checking" ? t`Checking…` : phase === "ready" ? (systemInstaller ? t`Open installer` : t`Restart to update`) : phase === "available" ? t`Download update` : t`Check for updates`}</Button>} />
           {phase === "downloading" && <div className="px-4 pb-3"><progress aria-label={t`Download progress`} max={100} value={Math.max(0, Math.min(100, state.percent ?? 0))} className="h-1.5 w-full accent-primary" /></div>}
-          {bridge.restartWhenIdle && <SettingsRow label={t`Restart Mycellios`} description={t`Restart when Micos are idle, after saving drafts and finishing calls.`}
-            control={<Button variant="outline" size="sm" disabled={pending} onClick={() => void native?.act(restarting ? "cancelRestart" : "restartWhenIdle")}>
-              {restarting ? t`Cancel restart` : t`Restart when idle`}</Button>} />}
+          {(bridge.relaunchWhenIdle || bridge.restartWhenIdle) && <SettingsRow label={t`Restart Mycellios`}
+            description={<span id={`${id}-restart`}>{restartDescription}{legacyRestartMayUpdate && <> {t`If an update is ready when you click, this can also start the update.`}</>}</span>}
+            control={<Button variant="outline" size="sm" disabled={pending} aria-describedby={`${id}-restart`}
+              onClick={() => void native?.act(restarting ? "cancelRestart" : updateOnRestart ? "installWhenIdle" : "restartWhenIdle")}>
+              {restarting ? t`Cancel restart` : updateOnRestart ? (systemInstaller ? t`Open installer when idle` : t`Update and restart when idle`) : t`Restart when idle`}</Button>} />}
           {preferences && <>
             <SettingsRow label={<Label htmlFor={`${id}-download`}>{t`Download updates automatically`}</Label>} description={preferences.supported ? t`Download new versions in the background.` : t`This installation is updated from the project or its system installer.`}
               control={<Switch id={`${id}-download`} checked={preferences.autoDownload} disabled={pending || !preferences.supported}

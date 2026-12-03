@@ -193,6 +193,7 @@ const desktopBridge = {
     preferences: () => ipcRenderer.invoke("desktop.update.preferences"),
     savePreferences: patch => ipcRenderer.invoke("desktop.update.savePreferences", patch),
     restartWhenIdle: () => ipcRenderer.invoke("desktop.update.restartWhenIdle"),
+    relaunchWhenIdle: () => ipcRenderer.invoke("desktop.update.relaunchWhenIdle"),
     cancelRestart: () => ipcRenderer.invoke("desktop.update.cancelRestart"),
     state: () => ipcRenderer.invoke("desktop.update.state"),
     check: () => ipcRenderer.invoke("desktop.update.check"),

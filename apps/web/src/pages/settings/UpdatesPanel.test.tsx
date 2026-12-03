@@ -3,12 +3,13 @@ import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DesktopUpdateState, DesktopUpdatePreferences } from "@mycellios/contracts";
-const mock = vi.hoisted(() => ({ desktop: false, modern: false, build: "20261029170000",
+const mock = vi.hoisted(() => ({ desktop: false, modern: false, explicitRelaunch: false, build: "20261029170000",
   native: { state: null as DesktopUpdateState | null, busy: false, message: null as string | null, confirmedCheck: null as string | null, act: vi.fn() },
   preferences: { channel: "stable", supported: true, autoDownload: true, autoInstall: false } as DesktopUpdatePreferences,
   save: vi.fn(), check: vi.fn(async () => "20261029170000"),
 }));
-const bridge = { preferences: async () => mock.preferences, savePreferences: mock.save, restartWhenIdle: vi.fn() };
+const bridge = { preferences: async () => mock.preferences, savePreferences: mock.save, restartWhenIdle: vi.fn(),
+  get relaunchWhenIdle() { return mock.explicitRelaunch ? this.restartWhenIdle : undefined; } };
 vi.mock("../../lib/desktop", () => ({ desktopBridge: () => mock.desktop ? { update: mock.modern ? bridge : {} } : null }));
 vi.mock("../../lib/client-build", () => ({ get CLIENT_BUILD() { return mock.build; } }));
 const webUpdates = { getSnapshot: () => null, subscribe: () => () => {}, checkForUpdates: mock.check };
@@ -35,7 +36,7 @@ let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.clearAllMocks();
   mock.native.message = null; mock.native.confirmedCheck = null; mock.native.busy = false;
-  mock.desktop = false; mock.modern = false; mock.build = "20261029170000"; mock.check.mockResolvedValue("20261029170000");
+  mock.desktop = false; mock.modern = false; mock.explicitRelaunch = false; mock.build = "20261029170000"; mock.check.mockResolvedValue("20261029170000");
   mock.native.state = { phase: "idle", currentVersion: "0.3.27", availableVersion: null, message: null, checkedAt: null, percent: null };
   mock.preferences = { channel: "stable", supported: true, autoDownload: true, autoInstall: false };
   mock.save.mockImplementation(async patch => ({ ...mock.preferences, ...patch }));
@@ -78,6 +79,43 @@ it("allows cancelling a pending restart while keeping other update actions disab
   mock.desktop = mock.modern = true; mock.native.state!.relaunchPending = true; await render();
   expect(button("Check for updates").disabled).toBe(true);
   await act(async () => button("Cancel restart").click()); expect(mock.native.act).toHaveBeenCalledWith("cancelRestart");
+});
+
+it.each([
+  ["restart", "Update and restart when idle", "The update will install"],
+  ["system-installer", "Open installer when idle", "The installer will open"],
+] as const)("announces the ready %s action before queueing it", async (installAction, label, warning) => {
+  mock.desktop = mock.modern = true;
+  mock.native.state = { ...mock.native.state!, phase: "ready", installAction };
+  await render();
+
+  const restart = button(label);
+  expect(document.getElementById(restart.getAttribute("aria-describedby")!)?.textContent).toContain(warning);
+  expect(mock.native.act).not.toHaveBeenCalled();
+  await act(async () => restart.click());
+  expect(mock.native.act).toHaveBeenCalledExactlyOnceWith("installWhenIdle");
+});
+
+it("warns that an older Desktop bridge can start an update if it becomes ready", async () => {
+  mock.desktop = mock.modern = true;
+  mock.native.state!.phase = "downloading";
+  await render();
+  expect(host.textContent).toContain("If an update is ready when you click");
+
+  mock.explicitRelaunch = true;
+  await render();
+  expect(host.textContent).not.toContain("If an update is ready when you click");
+  await act(async () => button("Restart when idle").click());
+  expect(mock.native.act).toHaveBeenCalledExactlyOnceWith("restartWhenIdle");
+});
+
+it("only offers a restart after the system installer has already opened", async () => {
+  mock.desktop = mock.modern = mock.explicitRelaunch = true;
+  mock.native.state = { ...mock.native.state!, phase: "ready", installAction: "system-installer", handoffComplete: true };
+  await render();
+  expect(button("Open installer").disabled).toBe(true);
+  await act(async () => button("Restart when idle").click());
+  expect(mock.native.act).toHaveBeenCalledExactlyOnceWith("restartWhenIdle");
 });
 
 it("shows local web development clearly without a disabled release check or fake stable channel", async () => {

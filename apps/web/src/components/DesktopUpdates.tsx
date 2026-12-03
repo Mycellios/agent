@@ -106,7 +106,7 @@ function useDesktopUpdates() {
     };
   }, [bridge]);
 
-  async function act(action: "check" | "download" | "install" | "forceInstall" | "cancelInstall" | "restartWhenIdle" | "cancelRestart") {
+  async function act(action: "check" | "download" | "install" | "forceInstall" | "cancelInstall" | "restartWhenIdle" | "installWhenIdle" | "cancelRestart") {
     if (!bridge || pending.current) return;
     pending.current = true;
     revision.current++;
@@ -116,7 +116,10 @@ function useDesktopUpdates() {
     if (action === "check") setConfirmedCheck(null);
     try {
       if ((action === "install" || action === "forceInstall") && canRestartDesktop()) await playUpdateMycelium(document.activeElement);
-      const method = action === "cancelInstall" && state?.relaunchPending ? "cancelRestart" : action;
+      const method = action === "installWhenIdle" ? "install"
+        : action === "restartWhenIdle" && bridge.relaunchWhenIdle ? "relaunchWhenIdle"
+        : action === "cancelInstall" && state?.relaunchPending ? "cancelRestart"
+        : action;
       const result = await bridge[method]?.();
       if (!result) throw new Error("Update action is unavailable");
       const next = observedUpdateState(result);

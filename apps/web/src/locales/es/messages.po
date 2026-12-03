@@ -10715,6 +10715,26 @@ msgstr "Cancelar reinicio"
 msgid "Restart when idle"
 msgstr "Reiniciar sin actividad"
 
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "Update and restart when idle"
+msgstr "Actualizar y reiniciar"
+
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "Open installer when idle"
+msgstr "Abrir instalador sin actividad"
+
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "The update will install when Micos are idle, after saving drafts and finishing calls."
+msgstr "La actualización se instalará cuando terminen las tareas y las llamadas y se guarden los borradores."
+
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "The installer will open when Micos are idle, after saving drafts and finishing calls."
+msgstr "El instalador se abrirá cuando terminen las tareas y las llamadas y se guarden los borradores."
+
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "If an update is ready when you click, this can also start the update."
+msgstr "Si hay una actualización lista al pulsar, también se puede iniciar la actualización."
+
 msgid "Download updates automatically"
 msgstr "Descargar actualizaciones automáticamente"
 

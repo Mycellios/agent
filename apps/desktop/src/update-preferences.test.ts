@@ -128,6 +128,18 @@ describe("native update preferences and idle restarts", () => {
     await policy.cancel(); setState({ phase: "idle" }); await policy.tick(); expect(ports.relaunch).not.toHaveBeenCalled();
     policy.request("relaunch"); await settle(); expect(ports.relaunch).toHaveBeenCalledOnce();
   });
+  it("keeps a plain idle restart when the update finishes downloading", async () => {
+    const { policy, ports, setState } = fixture({ autoInstallByDefault: true });
+    setState({ phase: "downloading" });
+    policy.request("relaunch");
+    await settle();
+    expect(ports.relaunch).not.toHaveBeenCalled();
+
+    setState({ phase: "ready" });
+    await policy.tick();
+    expect(ports.relaunch).toHaveBeenCalledOnce();
+    expect(ports.install).not.toHaveBeenCalled();
+  });
   it("shows a failed automatic restart once and permits an explicit retry", async () => {
     const { policy, ports, advance } = fixture(); await policy.save({ autoInstall: true });
     ports.install.mockRejectedValueOnce(Error("handoff failed"));

@@ -135,6 +135,8 @@ export interface MycelliosDesktopUpdate {
   preferences?: () => Promise<DesktopUpdatePreferences>;
   savePreferences?: (patch: { autoDownload?: boolean; autoInstall?: boolean }) => Promise<DesktopUpdatePreferences>;
   restartWhenIdle?: () => Promise<DesktopUpdateState>;
+  /** Request a plain relaunch even if a downloaded update is ready. */
+  relaunchWhenIdle?: () => Promise<DesktopUpdateState>;
   cancelRestart?: () => Promise<DesktopUpdateState>;
   state: () => Promise<DesktopUpdateState>;
   check: () => Promise<DesktopUpdateState>;

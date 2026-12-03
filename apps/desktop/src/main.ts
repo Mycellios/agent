@@ -2804,6 +2804,10 @@ app.whenReady().then(async () => {
     if (!fromUpdateWindow(event)) throw new Error("Restart requires the main app window");
     return updatePreferences!.request(desktopUpdater.state().phase === "ready" ? "update" : "relaunch");
   });
+  ipcMain.handle("desktop.update.relaunchWhenIdle", event => {
+    if (!fromUpdateWindow(event)) throw new Error("Restart requires the main app window");
+    return updatePreferences!.request("relaunch");
+  });
   ipcMain.handle("desktop.update.cancelRestart", event => {
     if (!fromUpdateWindow(event)) throw new Error("Restart requires the main app window");
     return updatePreferences!.cancel();

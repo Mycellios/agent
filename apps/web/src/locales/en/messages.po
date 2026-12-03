@@ -11746,6 +11746,26 @@ msgstr "Restart Mycellios"
 msgid "Restart when idle"
 msgstr "Restart when idle"
 
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "Update and restart when idle"
+msgstr "Update and restart when idle"
+
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "Open installer when idle"
+msgstr "Open installer when idle"
+
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "The update will install when Micos are idle, after saving drafts and finishing calls."
+msgstr "The update will install when Micos are idle, after saving drafts and finishing calls."
+
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "The installer will open when Micos are idle, after saving drafts and finishing calls."
+msgstr "The installer will open when Micos are idle, after saving drafts and finishing calls."
+
+#: src/pages/settings/UpdatesPanel.tsx
+msgid "If an update is ready when you click, this can also start the update."
+msgstr "If an update is ready when you click, this can also start the update."
+
 msgid "Cancel restart"
 msgstr "Cancel restart"
 

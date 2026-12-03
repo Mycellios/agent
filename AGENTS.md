@@ -1683,6 +1683,8 @@
   Disabling automatic downloads checks metadata without fetching the installer.
   Idle restarts require both a fresh renderer acknowledgement and an idle native
   executor check, remain cancellable and never interrupt an update download.
+  Update settings name the installation or system installer before queuing it.
+  Explicit plain restarts keep their intent even if the download becomes ready.
   Development/managed installations must not offer unsupported automatic updates.
   Qualify affected settings/security/model/voice/update tests and the isolated
   `playwright.settings.config.ts` flow. No live OAuth, paid run, payment, password
