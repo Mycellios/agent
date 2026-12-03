@@ -57,6 +57,7 @@ export class RuntimeToolCatalog {
       pendingTools: () => Set<ConnectorTool>;
       fits?: (definitions: ConnectorTool[]) => boolean;
       accept: (definitions: ConnectorTool[]) => void;
+      eagerToolNames?: readonly string[];
     },
   ) {
     for (const tool of definitions) {
@@ -82,7 +83,9 @@ export class RuntimeToolCatalog {
       description:
         "Make one authorized tool available for the next call. Use the id from search. This does not execute it.",
     };
-    this.common = definitions.filter((tool) => CORE_TOOL_NAMES.has(tool.name));
+    this.common = definitions.filter((tool) =>
+      CORE_TOOL_NAMES.has(tool.name) || options.eagerToolNames?.includes(tool.name),
+    );
   }
 
   definitionsForModel(): ConnectorTool[] {

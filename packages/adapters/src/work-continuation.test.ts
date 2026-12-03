@@ -71,6 +71,38 @@ it('requires valid unique steps and respects a disabled continuation policy',()=
  expect(()=>state.update(plan('imaginary'))).toThrow('Invalid');
 });
 
+it('continues a diagnostic step announced in Spanish after tool work', () => {
+  const state = new WorkContinuation();
+  state.result({ code: 0 });
+  expect(state.next('La primera comprobación quedó incompleta. Lo próximo es comprobar la configuración.')).toContain('unfinished next step');
+});
+
+it.each([
+  'Lo próximo es comprobar la configuración cuando me des acceso.',
+  'El siguiente paso es que compruebes tu configuración.',
+])('leaves a diagnostic step that depends on the user open: %s', (answer) => {
+  const state = new WorkContinuation();
+  state.result({ code: 0 });
+  expect(state.next(answer)).toBeUndefined();
+});
+
+it('allows coordination during a partial return without checking off the request', async () => {
+  const state = new WorkContinuation();
+  const executeTool = vi.fn(async () => ({ result: 'Checked available evidence' }));
+  const request = {
+    instructions: 'Existing scope',
+    waitingForTasks: true,
+    tools: [{ name: 'work_status' }],
+    executeTool,
+  } as unknown as AgentRunRequest;
+  const wrapped = withWorkContinuation(request, state);
+  await wrapped.executeTool!(WORK_PLAN_TOOL, plan('running'), 'plan');
+  await wrapped.executeTool!('work_status', {}, 'received');
+  expect(executeTool).toHaveBeenCalledOnce();
+  expect(state.canCheckFinish('Evidence received', true)).toBe(false);
+  expect(state.next('NO_RESPONSE')).toBeUndefined();
+});
+
 it('continues a silent durable routine until its plan is complete without requiring a visible answer',async()=>{
  const saved:unknown[]=[];
  const request={instructions:'Existing authorized scope',tools:[{name:'check',description:'fixture',inputSchema:{type:'object'}}],allowSilentEmpty:true,routineId:'routine',

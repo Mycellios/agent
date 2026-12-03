@@ -13,6 +13,24 @@ const definition = (name: string): ConnectorTool => ({
 });
 
 describe("runtime schema catalog", () => {
+  it("keeps authorized work coordination tools available across pages", () => {
+    const delegate = definition("delegate_task");
+    const status = definition("work_status");
+    const other = definition("render_plot");
+    const catalog = new RuntimeToolCatalog([delegate, status, other], {
+      wireName: (tool) => tool.name,
+      pendingTools: () => new Set(),
+      accept: () => undefined,
+      eagerToolNames: ["delegate_task", "work_status", "run_workflow"],
+    });
+    expect(catalog.definitionsForModel()).toContain(delegate);
+    expect(catalog.definitionsForModel()).toContain(status);
+    expect(catalog.definitionsForModel().map((tool) => tool.name)).not.toContain("run_workflow");
+    catalog.load({ id: "render_plot" });
+    expect(catalog.definitionsForModel()).toContain(delegate);
+    expect(catalog.definitionsForModel()).toContain(status);
+  });
+
   it("declares authorized memory and clarification schemas immediately and retains them while paging", () => {
     const memory = definition("remember");
     const clarification = definition("ask_user");

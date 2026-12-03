@@ -57,9 +57,15 @@ function nextStep(answer: string): boolean {
     /(?:^|\n|[.!]\s+)(?:ahora (?:voy a|revisar[eé]|comprobar[eé]|har[eé]|probar[eé])|voy a (?:revisar|comprobar|corregir|probar|buscar|abrir|implementar)|(?:next|now)[,:]? i(?:'ll| will)|let me now)[^\n]*[.!…]?\s*$/i.test(answer);
 }
 
+function announcesDiagnosticStep(answer: string): boolean {
+  if (answer.length > 700) return false;
+  const step = answer.match(/(?:^|\n|[.!]\s+)(?:lo pr[oó]ximo|el siguiente paso|el pr[oó]ximo paso) es (?:comprobar|verificar|revisar|buscar|consultar|localizar|inspeccionar|diagnosticar)\b([^\n!?]*)$/i);
+  return Boolean(step && !/\b(?:cuando|hasta que|una vez que|en cuanto|si me|si puedes)\b/i.test(step[1] ?? ""));
+}
+
 /** Request-scoped policy. No timers, tool replay or autonomous background jobs. */
 export class WorkContinuation {
-  private waitingForTasks=false;
+  waitingForTasks = false;
   private persistence: ((state: unknown)=>Promise<void>)|undefined;
   private writes=Promise.resolve();
   snapshot() { return {version:1,steps:this.steps,count:this.count,nextCount:this.nextCount,repairs:this.repairs,finishChecks:this.finishChecks,previousOpen:this.previousOpen,changedStrategy:this.changedStrategy}; }
@@ -97,9 +103,9 @@ export class WorkContinuation {
   stop() { this.stopped=true; }
   canContinue(answer='') { return this.enabled && !this.stopped && !this.waitingForTasks && !stopAcknowledgement.test(answer.trim()); }
   pendingTitles() { return this.steps.filter(step=>step.status!=='done').map(step=>step.title); }
-  canCheckFinish(answer: string, returnedWork = false): boolean {
+  canCheckFinish(answer: string, reviewWithoutTools = false): boolean {
     return this.canContinue(answer) && !needsUser(answer) && Boolean(answer.trim()) &&
-      (this.usedTools || returnedWork) && this.finishChecks < 2 && this.count < 8;
+      (this.usedTools || reviewWithoutTools) && this.finishChecks < 2 && this.count < 8;
   }
   beginFinishCheck() {
     this.finishChecks++;
@@ -148,6 +154,7 @@ export class WorkContinuation {
   next(answer:string): string|undefined {
     if(!this.canContinue(answer)||needsUser(answer)) return undefined;
     const open=this.steps.filter(step=>step.status!=='done');
+    const announcedStep = nextStep(answer) || (this.usedTools && announcesDiagnosticStep(answer.trim()));
     let reason:string|undefined;
     if(open.length) {
       const signature=JSON.stringify(open);
@@ -159,11 +166,11 @@ export class WorkContinuation {
       this.previousOpen=signature;
       reason ??= 'Continue the pending work and verify its result. Do not repeat finished steps.';
       reason+='\nPending steps: '+open.map(step=>step.title).join('; ');
-    } else if(this.failure && (!answer.trim() || nextStep(answer))) {
+    } else if(this.failure && (!answer.trim() || announcedStep)) {
       if(this.repairs>=2) throw new Error('WORK_INCOMPLETE: Tool failures remain after two recovery turns. Report the concrete blocker and evidence.');
       this.repairs++;
       reason='The latest tool result failed. Inspect it and try a suitable alternative within the existing authorization. Verify uncertain actions before doing anything else; never blindly replay them.';
-    } else if(nextStep(answer)) {
+    } else if(announcedStep) {
       if(this.nextCount>=2) throw new Error('WORK_INCOMPLETE: The agent still announces a next step after two continuations without finishing it.');
       this.nextCount++;
       reason='Your reply announced an unfinished next step or asked whether to continue. Perform that authorized step now and check the result.';
@@ -179,6 +186,7 @@ export class WorkContinuation {
 export function withWorkContinuation(request: AgentRunRequest, state: WorkContinuation): AgentRunRequest {
   if(!workContinuationEnabled(request)) return request;
   state.configure(request.workState,request.saveWorkState);
+  state.waitingForTasks = request.waitingForTasks === true;
   const claimSteering=request.claimSteering;
   if(claimSteering) request={...request,claimSteering:async(seenIds:string[])=>{
     const messages=await claimSteering(seenIds);

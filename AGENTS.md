@@ -1539,6 +1539,10 @@
 
 
 - Mico Work controls reuse revisioned delegation controls and durable teardown.
+  Private chats can receive one return per newly settled child while independent
+  assignments continue. Keep the original request open, preserve conversation
+  scope and tool admission, and verify partial returns on isolated PostgreSQL
+  with scripts/verify-autonomy-waits-db.ts.
   Keep command/workflow/delegation tools in the canonical built-in registry so
   saved tool blocks remain enforceable. Pi shell parameters retain the declared
   bounded timeout, including its description and validation.

@@ -6,12 +6,15 @@ import { withTransactionRetry } from "./transaction-retry.js";
 import { eventWaitReceipt, eventWaitState, eventWaitWakeNote, INTERRUPTED_TURN_RECOVERY_DELAYS_MS, INTERRUPTED_TURN_RECOVERY_NOTE,
   resolveEventWaitTasks, WORK_RECOVERY_MARKER, WORK_RETURN_MARKER } from "./event-waits.js";
 import { reopenThreadForWakeInTransaction } from "./thread-lifecycle.js";
+import { isSharedChannelThread } from "./shared-channels.js";
 
 type Scope = { spaceId: string; userId: string };
 type Source = Scope & { id: string; taskId: string; botId: string; threadId: string; leaseOwner: string; leaseFence: number };
 
 const RECOVERY_NONCE = "work-recovery:";
 const RUN_ERROR_LIMIT = 500;
+const RETURNABLE_WORK_STATES = new Set(["completed", "failed", "cancelled", "paused"]);
+const DELEGATE_UNAVAILABLE = "The selected Mico became unavailable before it could start.";
 
 /** Why a delegated execution failed, as the person would read it; never a prompt or raw payload. */
 function runFailure(error: string | null | undefined): string | undefined {
@@ -50,9 +53,6 @@ export async function workReturnWillRecover(prisma: PrismaClient, runId: string,
   if (!run || run.trigger !== "task_return") return false;
   const task = await prisma.task.findUnique({ where: { id: run.taskId } });
   if (!task || task.delegationState !== "running") return false;
-  const children = await prisma.task.findMany({ where: { parentTaskId: task.id, spaceId: task.spaceId, userId: task.userId },
-    select: { delegationState: true } });
-  if (children.some(child => !["completed", "failed", "cancelled", "paused"].includes(child.delegationState ?? ""))) return false;
   return Boolean(await interruptedReturnWakeAt(prisma, task, run, now));
 }
 export async function saveWorkState(prisma: PrismaClient, source: Source, state: unknown) {
@@ -146,7 +146,8 @@ export async function workStatus(prisma: PrismaClient, source: Scope & { taskId:
       delegationRevision: true, paused: true, workStopPending: true, workPlan: true }, take: 25, orderBy: { createdAt: "asc" } });
   return Promise.all(tasks.map(async task => {
     const execution = await prisma.run.findFirst({ where: { taskId: task.id, spaceId: source.spaceId, userId: source.userId }, orderBy: { createdAt: "desc" }, select: { status: true, error: true } });
-    const error = execution?.status === "failed" ? runFailure(execution.error) : undefined;
+    const error = execution?.status === "failed" ? runFailure(execution.error)
+      : !execution && task.delegationState === "failed" ? DELEGATE_UNAVAILABLE : undefined;
     const messages = task.delegatedRunId ? await prisma.message.findMany({
       where: { runId: task.delegatedRunId, threadId: task.threadId, role: "bot", thread: { spaceId: source.spaceId, userId: source.userId } },
       select: { blocks: true }, orderBy: { seq: "desc" }, take: 2,
@@ -183,31 +184,31 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
         const run = await tx.run.findFirst({ where: { id: currentRun, ...scope, taskId: task.id } });
         if (!run || !["completed", "failed", "cancelled"].includes(run.status) ||
             (run.leaseOwner && run.leaseExpiresAt && run.leaseExpiresAt > new Date())) continue;
-        const children = tasks.filter(child => child.parentTaskId === task.id);
-        if (children.some(child => !["completed", "failed", "cancelled", "paused"].includes(child.delegationState ?? ""))) {
-          task.delegationState = "waiting";
-        } else {
-          // The turn taking this work back was cut off: a fresh turn checks what already
-          // happened and answers, instead of the request ending without a word.
-          const wakeAt = await interruptedReturnWakeAt(tx, task, run, now);
-          if (wakeAt) {
-            const recovery = await tx.run.create({ data: { ...scope, botId: task.botId, threadId: task.threadId,
-              taskId: task.id, status: "queued", trigger: "task_return", clientNonce: `${RECOVERY_NONCE}${run.id}`, wakeAt } });
-            await tx.task.update({ where: { id: task.id }, data: { status: "queued", returnRunId: recovery.id,
-              ...(task.parentTaskId ? { delegatedRunId: recovery.id } : {}), delegationRevision: { increment: 1 },
-              prompt: `${task.prompt}${WORK_RECOVERY_MARKER}${INTERRUPTED_TURN_RECOVERY_NOTE}` } });
-            queued.push(recovery.id);
-            continue;
-          }
-          task.delegationState = run.status;
+        // An interrupted return can still recover even when another child is pending.
+        const wakeAt = await interruptedReturnWakeAt(tx, task, run, now);
+        if (wakeAt) {
+          const recovery = await tx.run.create({ data: { ...scope, botId: task.botId, threadId: task.threadId,
+            taskId: task.id, status: "queued", trigger: "task_return", clientNonce: `${RECOVERY_NONCE}${run.id}`, wakeAt } });
+          await tx.task.update({ where: { id: task.id }, data: { status: "queued", returnRunId: recovery.id,
+            ...(task.parentTaskId ? { delegatedRunId: recovery.id } : {}), delegationRevision: { increment: 1 },
+            prompt: `${task.prompt}${WORK_RECOVERY_MARKER}${INTERRUPTED_TURN_RECOVERY_NOTE}` } });
+          queued.push(recovery.id);
+          continue;
         }
+        const hasUnreturnedWork = tasks.some(child => child.parentTaskId === task.id && !child.returnedToParentAt);
+        task.delegationState = hasUnreturnedWork && run.status !== "cancelled" ? "waiting" : run.status;
         await tx.task.update({ where: { id: task.id }, data: { delegationState: task.delegationState, delegationRevision: { increment: 1 } } });
         const released = reservations.findIndex(reservation => reservation.id === task.id);
         if (released >= 0) reservations.splice(released, 1);
       }
       for (const parent of tasks.filter(task => task.delegationState === "waiting")) {
-        const children = tasks.filter(child => child.parentTaskId === parent.id);
-        if (!children.length || children.some(child => !["completed", "failed", "cancelled", "paused"].includes(child.delegationState ?? ""))) continue;
+        const unreturned = tasks.filter(child => child.parentTaskId === parent.id && !child.returnedToParentAt);
+        const pending = unreturned.filter(child => !RETURNABLE_WORK_STATES.has(child.delegationState ?? ""));
+        const children = unreturned.filter(child => pending.length
+          ? child.delegationState === "completed" || child.delegationState === "failed"
+          : RETURNABLE_WORK_STATES.has(child.delegationState ?? ""));
+        if (!children.length) continue;
+        if (pending.some(child => eventWaitState(child.workPlan))) continue;
         if (parent.paused || parent.workStopPending || await tx.run.count({ where: { taskId: parent.id, OR: [
           { status: { in: [...ACTIVE_RUN_STATUSES] } }, { leaseOwner: { not: null }, leaseExpiresAt: { gt: new Date() } },
         ] } })) continue;
@@ -217,29 +218,39 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
           await tx.task.update({ where: { id: parent.id }, data: { delegationState: "cancelled" } });
           parent.delegationState = "cancelled"; continue;
         }
+        if (pending.length) {
+          const privateThread = await tx.thread.findFirst({
+            where: { id: parent.threadId, ...scope, groupId: null, externalConversationId: null, memberUserId: null },
+            select: { taskBotId: true, taskKey: true },
+          });
+          if (!privateThread || last?.routineId || isSharedChannelThread(privateThread)) continue;
+        }
         // The return includes identifiers, verified terminal states and why a child failed, as
         // data: the Mico can tell the person what stopped a teammate without guessing.
         const failedRuns = await tx.run.findMany({ where: { ...scope, id: { in: children.flatMap(child =>
           child.delegationState === "failed" && child.delegatedRunId ? [child.delegatedRunId] : []) } },
           select: { id: true, error: true } });
         const receipt = children.map(child => {
-          const failure = runFailure(failedRuns.find(row => row.id === child.delegatedRunId)?.error);
+          const failure = child.delegationState === "failed" && !child.delegatedRunId ? DELEGATE_UNAVAILABLE
+            : runFailure(failedRuns.find(row => row.id === child.delegatedRunId)?.error);
           return `${child.id}: ${child.delegationState}; run=${child.delegatedRunId ?? "none"}; ${eventWaitReceipt(child.workPlan)}` +
             (failure ? `; error (data): <run_error>${escapePromptData(failure)}</run_error>` : "");
         }).join("\n");
         // Waits that woke now: their saved notes go into this turn, and an archived conversation comes back.
-        const woken = children.filter(child => !child.returnedToParentAt && ["completed", "failed"].includes(child.delegationState ?? "") &&
+        const woken = children.filter(child => ["completed", "failed"].includes(child.delegationState ?? "") &&
           eventWaitState(child.workPlan));
         const notes = woken.map(eventWaitWakeNote).filter(Boolean).map(note => `\n${note}`).join("");
         if (woken.length) await reopenThreadForWakeInTransaction(tx, scope, parent.threadId);
         await tx.task.update({ where: { id: parent.id }, data: { status: "queued", delegationState: "running", prompt:
-          `${parent.prompt}${WORK_RETURN_MARKER}\n${receipt}${notes}\nInspect child results with thread/history tools, verify the expected outcomes and continue the authorized request. A completed provider turn alone is not evidence of acceptance.` } });
+          `${parent.prompt}${WORK_RETURN_MARKER}\n${receipt}${notes}\nRead work_status and verify child results against the original request. A completed provider turn alone is not evidence of acceptance. ` +
+          (pending.length ? "Other assignments are still on their way. Use these arrivals now, recover failures if you can, then leave the request open for the next arrival. Do not send a final response yet."
+            : "Finish the remaining authorized steps and verify the outcome before your final response.") } });
         const run = await tx.run.create({ data: { ...scope, botId: parent.botId, threadId: parent.threadId, taskId: parent.id,
           status: "queued", trigger: "task_return", clientNonce: `work-return:${parent.id}:${parent.delegationRevision}` } });
         await tx.task.update({ where: { id: parent.id }, data: { returnRunId: run.id, ...(parent.parentTaskId ? { delegatedRunId: run.id } : {}) } });
         parent.delegationState = "running";
         reservations.push({ id: parent.id, resources: parent.resources });
-        for (const child of children) await tx.task.update({ where: { id: child.id }, data: { returnedToParentAt: new Date() } });
+        await tx.task.updateMany({ where: { ...scope, id: { in: children.map(child => child.id) } }, data: { returnedToParentAt: now } });
         queued.push(run.id);
       }
       for (const task of tasks.filter(task => task.parentTaskId && task.delegationState === "queued" && !task.delegatedRunId)) {
@@ -257,11 +268,13 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
         const destination = await tx.bot.findFirst({ where: { id: task.botId, ...scope, archivedAt: null }, select: { agentEngine: true, taskConcurrency: true, thread: { select: { id: true } }, computer: { select: { scope: true, kind: true } } } });
         // Delegated work uses the Mico's conversation slots; with lanes, its main chat has one of its own.
         const nativeConcurrency = nativeConcurrencyEnabled();
-        if (!destination || await tx.run.count({ where: { botId: task.botId, ...scope, status: { in: ["queued", "leased", "running"] },
+        if (!destination) {
+          await tx.task.update({ where: { id: task.id }, data: { delegationState: "failed", status: "failed" } });
+          continue;
+        }
+        if (await tx.run.count({ where: { botId: task.botId, ...scope, status: { in: ["queued", "leased", "running"] },
           ...slotRunsWhere({ agentEngine: destination.agentEngine, mainThreadId: destination.thread?.id, computer: destination.computer }, nativeConcurrency) } }) >= micoTurnLimit(destination, nativeConcurrency)) continue;
         if (reservations.some(other => other.id !== task.id && workResourcesConflict(task.resources, other.resources))) continue;
-        const bot = await tx.bot.findFirst({ where: { id: task.botId, ...scope, archivedAt: null } });
-        if (!bot) { await tx.task.update({ where: { id: task.id }, data: { delegationState: "paused" } }); continue; }
         const run = await tx.run.create({ data: { ...scope, botId: task.botId, threadId: task.threadId,
           taskId: task.id, status: "queued", trigger: "delegated_task", clientNonce: `work-start:${task.id}:${task.delegationRevision}` } });
         await tx.task.update({ where: { id: task.id }, data: { delegatedRunId: run.id, delegationState: "running",

@@ -625,6 +625,8 @@ export interface AgentRunRequest {
   desktopToolModel?: DesktopToolModelTransport;
   /** Request metadata only; never grants new permissions or replays tools. */
   workState?: unknown;
+  /** The original request has a durable dependency and stays open for its result. */
+  waitingForTasks?: boolean;
   saveWorkState?: (state: unknown) => Promise<void>;
   /** Admit a bounded, tool-free review of an owned request or a returned result. */
   finishCheck?: "interactive" | "returned-work";
@@ -654,6 +656,8 @@ export interface AgentRunRequest {
   }>;
   currentTurnImages?: AgentInputImage[];
   tools: ConnectorTool[];
+  /** Keep these already-authorized tools visible when the runtime pages the catalog. */
+  eagerToolNames?: readonly string[];
   model: AgentRunModel;
   /** Ordered, user-selected models eligible after provider unavailability. */
   fallbackModels?: Array<Pick<AgentRunModel, "provider" | "id" | "connectionId">>;
