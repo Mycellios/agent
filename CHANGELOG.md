@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-03
+
+### Changed
+
+- Make the email sign-in page clearer: the human check appears only when it needs you and
+  fills the form's width, a failed check explains what to do with a small Retry instead of a
+  second large button, and the six-digit code field is larger and easier to read.
+
+### Fixed
+
+- Private Mico chats use the latest continuation instructions as delegated results arrive, so the final result can close the request.
+- Sign in with email in Desktop again. Before, the human verification on the sign-in page
+  always failed inside Desktop, so the code could never be sent.
+
 ## [0.58.0] - 2026-12-03
 
 ### Changed
