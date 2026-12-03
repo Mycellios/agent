@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.59.1] - 2026-12-03
+
+### Fixed
+
+- Clarify uncertain chat sends and link to the original message when the outcome of a task on your PC cannot be confirmed.
+- Fix a hang when closing a Desktop window after renderer navigation.
+
 ## [0.59.0] - 2026-12-03
 
 ### Changed
