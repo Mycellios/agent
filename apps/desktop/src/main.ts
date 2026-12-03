@@ -922,7 +922,8 @@ async function waitForMountedAppDocument(
 function trackRendererInterception(win: BrowserWindow) {
   const contents = win.webContents;
   const id = contents.id;
-  const interception = () => rendererInterceptions.get(contents.session);
+  const contentsSession = contents.session;
+  const interception = () => rendererInterceptions.get(contentsSession);
   contents.on("did-start-navigation", (details) => {
     if (details.isMainFrame) interception()?.observe(id, details.url);
   });
