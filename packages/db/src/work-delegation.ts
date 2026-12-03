@@ -247,8 +247,11 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
           eventWaitState(child.workPlan));
         const notes = woken.map(eventWaitWakeNote).filter(Boolean).map(note => `\n${note}`).join("");
         if (woken.length) await reopenThreadForWakeInTransaction(tx, scope, parent.threadId);
+        // The task tree retains earlier results for work_status. Replace the previous
+        // return block so its continuation instructions cannot conflict with this turn.
+        const request = parent.prompt.split(WORK_RETURN_MARKER, 1)[0]!;
         await tx.task.update({ where: { id: parent.id }, data: { status: "queued", delegationState: "running", prompt:
-          `${parent.prompt}${WORK_RETURN_MARKER}\n${receipt}${notes}\nRead work_status and verify child results against the original request. A completed provider turn alone is not evidence of acceptance. ` +
+          `${request}${WORK_RETURN_MARKER}\n${receipt}${notes}\nRead work_status for current and earlier assignments and verify their results against the original request. A completed provider turn alone is not evidence of acceptance. ` +
           (pending.length ? "Other assignments are still on their way. Use these arrivals now, recover failures if you can, then leave the request open for the next arrival. Do not send a final response yet."
             : "Finish the remaining authorized steps and verify the outcome before your final response.") } });
         const run = await tx.run.create({ data: { ...scope, botId: parent.botId, threadId: parent.threadId, taskId: parent.id,

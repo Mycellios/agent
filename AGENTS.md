@@ -240,7 +240,8 @@
   failures/expiry without claiming success. Pause/cancel prevent wakeups; no new
   scheduler, credentials or model polling is involved. A return that settles in
   the same sweep as another child uses the persisted delegation revision for
-  the next return nonce. Apply the additive
+  the next return nonce. Replace the previous return prompt block on each arrival
+  and use work_status to inspect earlier results from the task tree. Apply the additive
   `20261116150000_event_wait_delegation_state` migration before enabling waits;
   it extends the existing delegation-state CHECK without changing older states.
   A wait wakes its request once, in its conversation (reopened if archived), and
