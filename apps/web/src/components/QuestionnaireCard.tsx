@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@mycellios/chat-ui/web";
-import type { AgentQuestion } from "@mycellios/contracts";
+import { QUESTION_SKIPPED as SKIPPED, type AgentQuestion } from "@mycellios/contracts";
 import { Button, Input } from "@mycellios/ui-web";
 import { MessageCircleQuestion, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +11,6 @@ import { errorText } from "../lib/user-error";
 
 type Draft = { selected: string[]; text: string };
 const EMPTY: Draft = { selected: [], text: "" };
-const SKIPPED = "[Question skipped; no answer or authorization was provided.]";
 
 /** One question at a time; only the final submission resumes the existing paused run. */
 export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswer }: {
@@ -20,6 +19,7 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
   const { t } = useLingui();
   const questions: AgentQuestion[] = block.questions ?? [{ id: "question-1", question: block.text,
     options: block.actions?.map(action => ({ id: action.id, label: action.label })) ?? [] }];
+  const backupApproval = !block.questions && block.actions?.length === 1 && block.actions[0]?.id === "allow-backup";
   const [page, setPage] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [accepted, setAccepted] = useState<string>();
@@ -108,12 +108,12 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
           <span className="block text-[14px] leading-5">{option.label}</span>
           {option.description ? <span className="block text-xs leading-4 text-muted-foreground">{option.description}</span> : null}
         </QuestionOption>)}
-        <label className="flex min-h-11 items-center gap-3 rounded-lg px-1 py-2">
+        {!backupApproval && <label className="flex min-h-11 items-center gap-3 rounded-lg px-1 py-2">
           <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-border bg-background/50 text-xs font-medium text-muted-foreground">{String.fromCharCode(65 + current.options.length)}</span>
           <Input ref={input} aria-label={t`Your answer`} placeholder={t`Something else`} maxLength={1600} disabled={disabled}
             className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-sm shadow-none"
             value={draft.text} onChange={event => { clearAdvance(); setDrafts({ ...drafts, [current.id]: { selected: current.multiSelect ? draft.selected : [], text: event.target.value } }); }} />
-        </label>
+        </label>}
       </fieldset>
       {error ? <p role="alert" className="mt-2 text-xs text-destructive">{error}</p> : null}
       <div className="mt-3 flex items-center justify-end gap-2">

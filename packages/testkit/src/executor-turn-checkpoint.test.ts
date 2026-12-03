@@ -50,6 +50,7 @@ function fixture(
     modelProvider: model.provider,
     modelId: model.id,
     thinkingLevel: null,
+    micoPreferences: { automaticBackup: false },
   };
   const credential = {
     id: "fixture-credential",
@@ -320,7 +321,7 @@ function fixture(
   };
 }
 
-it.each(["approved", "after_output", "after_tool", "unrecognized_error", "changed_connection"] as const)(
+it.each(["approved", "automatic", "after_output", "after_tool", "unrecognized_error", "changed_connection"] as const)(
   "handles Claude's quota for an incoming Mico message (%s)", async (scenario) => {
     const model = await startModelEmulator({ steps: [] });
     const runtime = new PiAgentRuntime({ maxEagerToolSchemas: ALL_TOOL_SCHEMAS_EAGER });
@@ -343,8 +344,21 @@ it.each(["approved", "after_output", "after_tool", "unrecognized_error", "change
     try {
       const state = fixture(model.model, false, "read_file", false, runtime, true);
       state.botSettings.agentEngine = "claude";
+      state.botSettings.micoPreferences.automaticBackup = scenario === "automatic";
       state.run.trigger = "bot_message";
       await state.executor.continueRun(state.run.id, "fixture-worker");
+      if (scenario === "automatic") {
+        expect(state.run.status, JSON.stringify(state.finalizeRun.mock.calls)).toBe("completed");
+        expect(calls).toHaveBeenCalledTimes(2);
+        expect(state.pauseRunForInput).not.toHaveBeenCalled();
+        expect(state.run.checkpoint).toBeNull();
+        expect(state.run.modelExecution).toMatchObject({
+          agentEngine: "pi", credentialId: "fixture-credential", nativeQuotaBackup: true,
+        });
+        expect(state.botSettings.agentEngine).toBe("claude");
+        expect(state.reads).not.toHaveBeenCalled();
+        return;
+      }
       expect(calls).toHaveBeenCalledTimes(1);
       if (scenario === "after_output" || scenario === "after_tool" || scenario === "unrecognized_error") {
         expect(state.run.status).toBe("failed");

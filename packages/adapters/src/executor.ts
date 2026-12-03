@@ -11,7 +11,7 @@ import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
 import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId } from "@mycellios/contracts";
-import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
+import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, readMicoOverrides, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
 import { uncachedSecretStore, withSecretLoadCache } from "./secret-load-cache.js";
@@ -3363,6 +3363,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     thinkingLevel?: string | null,
     /** The connection a role row is pinned to. */
     credentialId?: string,
+    onResolvedCredential?: (id: string | null) => void,
   ): Promise<AgentRunRequest["model"]> => {
     // A model on the Mico's own PC: no connection, key or Credits. Desktop serves it and
     // the turn can only run there (desktop-agent-runtime refuses every server route).
@@ -3405,6 +3406,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       registerSecrets,
       { requireStoredSecret },
     );
+    onResolvedCredential?.(resolved.ownCredential ? credential?.id ?? null : null);
     return {
       provider,
       id: modelId,
@@ -9975,6 +9977,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId),
           ),
         );
+        const resolvedBackupCredentials = new Map<string, string | null>();
         const fallbackModelIds = new Set(
           fallbackModels.map((candidate) => fallbackKey(candidate.provider, candidate.modelId)),
         );
@@ -9990,6 +9993,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const mayOfferClaudeQuotaBackup = agentEngine === "claude" && !restrictedRun &&
           !thread.groupId && !thread.externalConversationId &&
           (ownerStartedRun || run.trigger === "bot_message");
+        const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
+          readMicoOverrides(bot.micoPreferences).automaticBackup === true;
         const activeModel = { "model.provider": runModelProvider, "model.id": runModelId };
         const priorExecutedTurn = await priorExecutedTurnPromise;
 
@@ -10163,23 +10168,26 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                           ) === key,
                       )?.thinkingLevel ?? null,
                       connectionId,
+                      (id) => resolvedBackupCredentials.set(key, id),
                     );
                   }
                 : undefined,
               onModelChange: async (provider, modelId, connectionId, checkpoint) => {
                 const key = fallbackKey(provider, modelId, connectionId);
                 const approvedResume = Boolean(approvedBackup || approvedNativeBackup) && !backupApprovalUsed;
-                const selected = checkpoint || approvedResume
+                const selected = checkpoint || approvedResume || automaticBackup
                   ? fallbackModelKeys.has(key)
                   : fallbackModelIds.has(fallbackKey(provider, modelId));
                 if (!selected) throw new Error("Backup model is not selected");
                 const approval = createHash("sha256").update(key).digest("hex");
-                if (checkpoint && (run.checkpoint !== `model_switch_approved:${approval}` || backupApprovalUsed)) {
+                if (checkpoint) {
                   await workspaceCheckpoint.flush();
                   await settleRunningHelpers();
                   const saved = JSON.parse(checkpoint);
                   saved.effectOccurrences = effectOccurrences;
                   await saveRunTurnCheckpoint(deps.prisma, run, workerId, fence, JSON.stringify(saved));
+                }
+                if (checkpoint && !automaticBackup && (run.checkpoint !== `model_switch_approved:${approval}` || backupApprovalUsed)) {
                   const paused = await deps.events.pauseRunForInput({
                     spaceId: run.spaceId,
                     threadId: run.threadId,
@@ -10201,27 +10209,34 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   throw new Error("Waiting for backup model approval");
                 }
                 backupApprovalUsed = true;
+                const backup = fallbackModels.find((choice) =>
+                  fallbackKey(choice.provider, choice.modelId, choice.credentialId) === key);
+                const retainSwitchedModel = Boolean(nativeBackupModel || (automaticBackup && backup)) &&
+                  capturesTurnModel(run.trigger);
+                const consumedApproval = nativeQuotaApproval || (approvedResume && retainSwitchedModel ? run.checkpoint : null);
                 const updated = await deps.prisma.run.updateMany({
                   where: {
                     id: runId,
                     status: "running",
                     leaseOwner: workerId,
                     leaseFence: fence,
-                    ...(nativeQuotaApproval ? { checkpoint: nativeQuotaApproval } : {}),
+                    ...(consumedApproval ? { checkpoint: consumedApproval } : {}),
                   },
                   data: {
                     modelProvider: provider,
                     modelId,
-                    ...(nativeQuotaApproval ? { checkpoint: null } : {}),
-                    ...(nativeBackupModel && capturesTurnModel(run.trigger) ? {
+                    ...(consumedApproval ? { checkpoint: null } : {}),
+                    ...(retainSwitchedModel ? {
                       modelExecution: {
                         agentEngine: "pi",
                         nativeConfig: null,
                         provider,
                         modelId,
-                        credentialId: nativeBackupModel.connectionId ?? null,
-                        thinkingLevel: nativeBackupModel.thinkingLevel ?? null,
-                        ...(nativeQuotaApproval ? { nativeQuotaBackup: true } : {}),
+                        credentialId: resolvedBackupCredentials.has(key)
+                          ? resolvedBackupCredentials.get(key) ?? null
+                          : nativeBackupModel?.connectionId ?? backup?.credentialId ?? null,
+                        thinkingLevel: nativeBackupModel?.thinkingLevel ?? backup?.thinkingLevel ?? null,
+                        ...(nativeQuotaApproval || (nativeBackupModel && automaticBackup) ? { nativeQuotaBackup: true } : {}),
                       },
                     } : {}),
                   },
@@ -10344,7 +10359,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 agentEngine: "pi",
                 nativeConfig: null,
                 // A new Desktop segment for the approved backup keeps the failed CLI receipt separate.
-                nativeSignInBackup: desktopRunDispatched || (nativeQuotaApproval && computerKind === "desktop") ? true : undefined,
+                nativeSignInBackup: desktopRunDispatched || ((nativeQuotaApproval || automaticBackup) && computerKind === "desktop") ? true : undefined,
                 model,
                 fallbackModels: [],
               }, context);
@@ -10378,7 +10393,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 const model = await compatibleBackup(choice.provider, choice.id, choice.connectionId);
                 if (!model) continue;
                 context.signal.throwIfAborted();
-                if (quotaRefusal) {
+                if (quotaRefusal && !automaticBackup) {
                   await workspaceCheckpoint.flush();
                   const paused = await deps.events.pauseRunForInput({
                     spaceId: nativeOriginalRun.spaceId,
@@ -10401,7 +10416,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   if (!paused) throw error;
                   approvalPausePending = true;
                 } else {
-                  yield* useBackup(model, choice.provider, choice.id);
+                  if (quotaRefusal) {
+                    yield { type: "progress", activity: true, text: `Continuing with backup model ${choice.provider}/${choice.id}.` } as const;
+                  }
+                  yield* useBackup(model, choice.provider, choice.id, choice.connectionId);
                 }
                 return;
               }

@@ -11650,6 +11650,14 @@ msgid "Back to Micos"
 msgstr "Volver a Micos"
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Switch models automatically"
+msgstr "Cambiar de modelo automáticamente"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Let each Mico use the backups saved in Models when its provider is unavailable."
+msgstr "Permite que cada Mico use los modelos de respaldo guardados en Modelos cuando su proveedor no esté disponible."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only your Micos in this space."
 msgstr "Los Micos nuevos y los que usan el valor predeterminado siguen esta opción. El valor predeterminado se aplica a tu cuenta; Aplicar a todos solo afecta a tus Micos de este espacio."
 

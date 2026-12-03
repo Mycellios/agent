@@ -36,6 +36,8 @@ type RunHooks = {
   computerLeaseRenewal?: () => Promise<boolean>;
   /** The model lists the computer's files before answering, which starts the computer. */
   useComputer?: boolean;
+  automaticBackup?: boolean;
+  backupCheckpoint?: string;
 };
 
 function deferred<T>(): Deferred<T> {
@@ -120,12 +122,7 @@ async function runWithModel(
       await hooks.runtimeGate.release.promise;
     }
     if (switchModel) {
-      const onModelChange = (
-        next as AgentRunRequest & {
-          onModelChange?: (provider: string, modelId: string) => Promise<void>;
-        }
-      ).onModelChange;
-      await onModelChange?.(switchModel.provider, switchModel.modelId);
+      await next.onModelChange?.(switchModel.provider, switchModel.modelId, switchModel.credentialId, hooks?.backupCheckpoint);
     }
     if (hooks?.useComputer) {
       const executeTool = (
@@ -165,6 +162,7 @@ async function runWithModel(
         computerId: "computer-1",
         computerSwitching: false,
         memoryScope: null,
+        micoPreferences: hooks?.automaticBackup ? { automaticBackup: true } : {},
         computer: { id: "computer-1", scope: "dedicated" },
       })),
       findMany: vi.fn(async () => []),
@@ -222,7 +220,11 @@ async function runWithModel(
     botSecret: { findMany: vi.fn(async () => []) },
     agentSkill: { findMany: vi.fn(async () => []) },
     scratchpadItem: { findMany: vi.fn(async () => []) },
-    externalEffect: { findMany: vi.fn(async () => []) },
+    externalEffect: {
+      findMany: vi.fn(async () => []),
+      upsert: vi.fn(async () => ({})),
+    },
+    $transaction: async (work: (tx: unknown) => Promise<unknown>): Promise<unknown> => work(prisma),
     spaceSettingOverride: { findUnique: async () => null },
     userActionApprovalRule: { findMany: vi.fn(async () => []) },
     userActionAutoReviewPreference: { findUnique: vi.fn(async () => null) },
@@ -429,6 +431,27 @@ describe("recent turn images follow model vision", () => {
     expect(prisma.userModelPreference.findFirst).not.toHaveBeenCalled();
     expect(prisma.secret.findFirst).toHaveBeenCalledWith({
       where: { id: "work-secret", userId: "user-1", spaceId: null },
+    });
+  });
+
+  it("retains an automatic backup on the run for later leases", async () => {
+    const backup = { provider: "openrouter", modelId: "openai/gpt-4o" };
+    const { run, prisma } = await runWithModel(TEXT_ONLY_MODEL, backup, false, false, true, {
+      automaticBackup: true,
+      backupCheckpoint: JSON.stringify({ messages: [{ role: "toolResult", toolCallId: "existing-tool" }] }),
+    });
+    expect(prisma.externalEffect.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ result: expect.stringContaining("existing-tool") }),
+    }));
+    expect(run).toMatchObject({
+      modelProvider: backup.provider,
+      modelId: backup.modelId,
+      modelExecution: {
+        agentEngine: "pi",
+        provider: backup.provider,
+        modelId: backup.modelId,
+        credentialId: null,
+      },
     });
   });
 

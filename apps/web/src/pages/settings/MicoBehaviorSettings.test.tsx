@@ -39,6 +39,26 @@ it("saves defaults and inheritance with the loaded revision; bulk changes target
   await act(async () => { all.value = "inherit"; all.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(updateMicos).toHaveBeenLastCalledWith({ kind: "all", revision: 3, key: "showPlan", value: null });
 });
+it("authorizes automatic backup for just the selected Mico", async () => {
+  const state = initial();
+  const updateMicos = vi.fn(async () => ({
+    ...state,
+    revision: 2,
+    bots: [{ id: "one", preferences: { automaticBackup: true } }, state.bots[1]!],
+  }));
+  mocked.client = { preferences: { micos: vi.fn(async () => state), updateMicos } } as unknown as RpcClient;
+  await render();
+  await open("Switch models automatically");
+  const first = el.querySelector<HTMLButtonElement>('[aria-label="Switch models automatically · Mico One"]')!;
+  expect(first.getAttribute("aria-checked")).toBe("false");
+  await act(async () => first.click());
+  expect(updateMicos).toHaveBeenCalledExactlyOnceWith({
+    kind: "bot", revision: 1, botId: "one", key: "automaticBackup", value: true,
+  });
+  expect(first.getAttribute("aria-checked")).toBe("true");
+  expect(el.querySelector('[aria-label="Switch models automatically · Mico Two"]')?.getAttribute("aria-checked")).toBe("false");
+});
+
 it("displays save conflicts and reloads actual values", async () => {
   const updateMicos = vi.fn().mockRejectedValue(new Error("conflict")); const micos = vi.fn(async () => initial());
   mocked.client = { preferences: { micos, updateMicos } } as unknown as RpcClient;

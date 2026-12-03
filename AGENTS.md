@@ -2055,6 +2055,11 @@
   an owned connection. Preserve the backup order and the existing funding checks.
   Pi's implicit reasoning default does not constrain the saved backups. Preserve
   explicit thinking preferences and image requirements, and check pi-runtime-fallback.
+  Automatic backup approval is an owner preference for one Mico. It uses the
+  existing ordered backups and retains the selected model for a resumed turn.
+  Keep checkpoint and tool safety checks active, and preserve restrictions for
+  shared, group and external conversations. Skipping a pending backup question
+  closes the waiting turn without approving a model.
   Prefer vision-capable backups when the active model has screen tools.
   A text backup can continue without images and cannot advertise or execute screen tools.
   Keep the chat picker compact by connection and list all already authorized

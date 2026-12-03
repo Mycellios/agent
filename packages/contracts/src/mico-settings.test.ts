@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { effectiveMicoSettings, MicoSettingsUpdate } from "./mico-settings.js";
+import { effectiveMicoSettings, MicoSettingsUpdate, readMicoOverrides } from "./mico-settings.js";
 import { DEFAULT_SKILL_LEARNING_MODE, LearnedSkillDraft, readSkillLearningMode } from "./learned-skills.js";
 
 it("defaults to denied automation and preserves explicit overrides", () => {
@@ -43,4 +43,13 @@ it("bounds a learned skill draft like untrusted input", () => {
   expect(LearnedSkillDraft.safeParse({ ...draft, body: "x".repeat(4001) }).success).toBe(false);
   expect(LearnedSkillDraft.safeParse({ ...draft, body: "a\n---\nb" }).success).toBe(false);
   expect(LearnedSkillDraft.safeParse({ ...draft, extra: true }).success).toBe(false);
+});
+
+it("accepts automatic backup approval only as an explicit Mico override", () => {
+  const perMico = { kind: "bot", botId: "mico", revision: 1, key: "automaticBackup", value: true };
+  expect(MicoSettingsUpdate.parse(perMico)).toEqual(perMico);
+  expect(readMicoOverrides({ automaticBackup: true, showPlan: true })).toEqual({ automaticBackup: true, showPlan: true });
+  expect(readMicoOverrides({}).automaticBackup).toBeUndefined();
+  expect(MicoSettingsUpdate.safeParse({ kind: "all", revision: 1, key: "automaticBackup", value: true }).success).toBe(false);
+  expect(MicoSettingsUpdate.safeParse({ kind: "defaults", revision: 1, patch: { automaticBackup: true } }).success).toBe(false);
 });

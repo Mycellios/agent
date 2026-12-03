@@ -11,6 +11,7 @@ import {
   MessageBlock as MessageBlockSchema,
   type MediaApprovalChoice,
   parseLocationAnswer,
+  QUESTION_SKIPPED,
   resolveMediaApprovalAnswer,
 } from "@mycellios/contracts";
 import {
@@ -861,9 +862,27 @@ async function commitAnswerRunInput(
   const choiceAsk = !approvalAsk && !secretAsk && Boolean(pendingAsk.actions?.length);
   const selectedChoice = choiceAsk ? resolveAskChoice(input.answer, pendingAsk.actions) : undefined;
   const modelSwitch = /^(model_switch|native_claude_quota)_pending:([a-f0-9]{64})$/.exec(run.checkpoint ?? "");
-  if (modelSwitch && (run.userId !== input.answeredByUserId || input.answer !== "allow-backup"))
-    return null;
   const dismissed = Boolean(input.dismiss);
+  if (modelSwitch) {
+    if (run.userId !== input.answeredByUserId) return null;
+    if ((dismissed && !input.answer) || input.answer === QUESTION_SKIPPED) {
+      const retired = await retireWaitingQuestionInTransaction(tx, {
+        spaceId: input.spaceId,
+        threadId: input.threadId,
+        runId: input.runId,
+        botId: run.botId,
+        answer: QUESTION_SKIPPED,
+      });
+      if (!retired) return null;
+      const cancelled = await tx.event.findFirstOrThrow({
+        where: { runId: input.runId, threadId: input.threadId, type: "run.cancelled" },
+        orderBy: { seq: "desc" },
+        select: { seq: true },
+      });
+      return { threadId: input.threadId, seq: cancelled.seq };
+    }
+    if (input.answer !== "allow-backup") return null;
+  }
   // Only the run's user can turn down a secret request; every other card needs an answer.
   if (dismissed && (!secretAsk || run.userId !== input.answeredByUserId || input.answer))
     return null;

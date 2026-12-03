@@ -13,7 +13,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
   const { t } = useLingui(), client = useSpaceRpc();
   const active = useRef(client); active.current = client;
   const [loaded, setLoaded] = useState<{ client: RpcClient; state: MicoSettingsState } | null>(null);
-  const [view, setView] = useState<MicoBehaviorKey | null>(null);
+  const [view, setView] = useState<MicoBehaviorKey | "automaticBackup" | null>(null);
   const [search, setSearch] = useState(""), [error, setError] = useState("");
   const [saving, setSaving] = useState(false), lock = useRef(false);
   const [memoryUsage,setMemoryUsage]=useState<Awaited<ReturnType<RpcClient["memory"]["reviewStatus"]>>|null>(null);
@@ -35,6 +35,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
   const modes = [{ value: "inherit", label: t`Use default` }, { value: "on", label: t`Enabled` }, { value: "off", label: t`Disabled` }];
   const rows = bots.filter(bot => state?.bots.some(item => item.id === bot.id));
   const total = rows.length;
+  const automaticCount = rows.filter(bot => state?.bots.find(item => item.id === bot.id)?.preferences.automaticBackup).length;
   async function save(change: Omit<Extract<MicoSettingsUpdate, { kind: "defaults" }>, "revision"> | Omit<Extract<MicoSettingsUpdate, { kind: "bot" }>, "revision"> | Omit<Extract<MicoSettingsUpdate, { kind: "all" }>, "revision">) {
     if (!state || lock.current) return;
     const source = client; lock.current = true; setSaving(true); setError("");
@@ -52,7 +53,20 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
   const chosen = settings.find(item => item.key === view);
   return <div className="space-y-6" data-testid="mico-behavior-settings">
     {error && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p>{!state && <Button variant="outline" size="sm" onClick={() => setRetry(n => n + 1)}>{t`Retry`}</Button>}</div>}
-    {!state ? !error && <LoadingSkeleton layout="settings" /> : chosen ? <>
+    {!state ? !error && <LoadingSkeleton layout="settings" /> : view === "automaticBackup" ? <>
+      <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
+      {rows.length > 5 && <Input aria-label={t`Search Micos`} placeholder={t`Search Micos…`} value={search} onChange={event => setSearch(event.target.value)} />}
+      <SettingsGroup title={t`Switch models automatically`}>
+        {rows.filter(bot => bot.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(bot => (
+          <SettingsRow key={bot.id} label={bot.name}
+            control={<Switch aria-label={`${t`Switch models automatically`} · ${bot.name}`}
+              checked={state.bots.find(item => item.id === bot.id)?.preferences.automaticBackup === true}
+              disabled={saving}
+              onCheckedChange={enabled => void save({ kind: "bot", botId: bot.id, key: "automaticBackup", value: enabled })} />} />
+        ))}
+        {!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos in this space.`}</p>}
+      </SettingsGroup>
+    </> : chosen ? <>
       <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
       <SettingsGroup title={t`Default`}><SettingsRow label={chosen.title} description={chosen.description}
         control={<Switch aria-label={chosen.title} checked={state.defaults[chosen.key]} disabled={saving} onCheckedChange={enabled => void save({ kind: "defaults", patch: { [chosen.key]: enabled } })} />} /></SettingsGroup>
@@ -85,6 +99,14 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
         control={<OptionSelect aria-label={t`Response style`} value={state.defaults.responseStyle ?? "natural"} disabled={saving}
           options={[{ value: "natural", label: t`Natural` }, { value: "classic", label: t`Classic` }]}
           onValueChange={value => { if (value === "natural" || value === "classic") void save({ kind: "defaults", patch: { responseStyle: value } }); }} />} /></SettingsGroup>
+      <SettingsGroup>
+        <SettingsRow label={t`Switch models automatically`}
+          description={t`Let each Mico use the backups saved in Models when its provider is unavailable.`}
+          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("automaticBackup")}>
+            {t`Enabled for ${automaticCount} of ${total}`}
+            <span aria-hidden="true" className="ml-2">›</span>
+          </Button>} />
+      </SettingsGroup>
       {desktopBridge() && <SettingsGroup title={t`Local programs`}>
         <SettingsRow label={t`AI Credits per Mico turn`}
           description={t`Allow programs your Micos launch on This PC to use their AI. This applies only in spaces where you own billing.`}
