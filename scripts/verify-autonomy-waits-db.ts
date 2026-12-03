@@ -394,10 +394,11 @@ try {
   assert.ok(firstReturn.prompt.includes(DESKTOP_OWNER_UNRESOLVED_ERROR));
   assert.equal(await returned(splitRequest.taskId), 1);
   assert.equal((await prisma.task.findUniqueOrThrow({ where: { id: secondChild.id } })).returnedToParentAt, null);
-  await finish(firstReturn.returnRunId);
   await reconcileWork(prisma);
   assert.equal(await returned(splitRequest.taskId), 1, 'another sweep must leave the second check running');
+  // The sibling can finish during the first return. Settle both in one sweep.
   await finish(secondChild.delegatedRunId);
+  await finish(firstReturn.returnRunId);
   await Promise.all([reconcileWork(prisma), reconcileWork(prisma)]);
   const finalReturn = await prisma.task.findUniqueOrThrow({ where: { id: splitRequest.taskId } });
   assert.ok(finalReturn.returnRunId && finalReturn.returnRunId !== firstReturn.returnRunId);
@@ -408,7 +409,7 @@ try {
   await reconcileWork(prisma);
   assert.equal((await prisma.task.findUniqueOrThrow({ where: { id: splitRequest.taskId } })).delegationState, 'completed');
   assert.equal(await returned(splitRequest.taskId), 2, 'each result wakes the request once');
-  checks.push('a failed independent check wakes a private conversation while its sibling works, then the second result wakes the same conversation once');
+  checks.push('a failed check wakes its conversation while its sibling works; a result arriving during that return wakes it once more');
 
   const result = { ok: true, isolatedPostgres: true, paidModelCalls: 0, productionAccess: false,
     verification: 'Real PostgreSQL scheduling and recovery; synthetic execution receipts, not live model inference', checks };

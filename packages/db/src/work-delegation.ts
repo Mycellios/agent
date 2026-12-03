@@ -197,7 +197,13 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
         }
         const hasUnreturnedWork = tasks.some(child => child.parentTaskId === task.id && !child.returnedToParentAt);
         task.delegationState = hasUnreturnedWork && run.status !== "cancelled" ? "waiting" : run.status;
-        await tx.task.update({ where: { id: task.id }, data: { delegationState: task.delegationState, delegationRevision: { increment: 1 } } });
+        const settled = await tx.task.update({
+          where: { id: task.id },
+          data: { delegationState: task.delegationState, delegationRevision: { increment: 1 } },
+          select: { delegationRevision: true },
+        });
+        // The next result can wake this task in this same sweep and needs a fresh nonce.
+        task.delegationRevision = settled.delegationRevision;
         const released = reservations.findIndex(reservation => reservation.id === task.id);
         if (released >= 0) reservations.splice(released, 1);
       }
