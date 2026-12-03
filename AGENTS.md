@@ -378,6 +378,9 @@
 - On Desktop startup, a bundled official cloud page that never mounts can retry
   once on the original HTTPS protocol in the same native session. Preserve
   explicit local renderers, self-hosted servers and connection-switch behavior.
+  The packaged renderer's scheme handler is suspended while a main window is
+  outside its origin/basePath (`renderer-interception.ts`): proxied sign-in pages
+  fail Cloudflare Turnstile with 600010. Never proxy /oauth/consent or OAuth pages.
 - Cold-start session/bootstrap/navigation reads use startup-fetch with a 15-second
   deadline so a stalled connection reaches existing retry/error handling. Preserve
   caller cancellation and keep auth writes, paid requests and event streams outside

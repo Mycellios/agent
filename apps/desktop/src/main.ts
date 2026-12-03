@@ -7,6 +7,7 @@ import { UpdatePreferences } from "./update-preferences.js";
 import { installedFonts, validDesktopIcon } from "./appearance-settings.js";
 import { installDesktopCompanions } from "./desktop-companions.js";
 import { windowIcon } from "./window-icon.js";
+import { RendererInterception } from "./renderer-interception.js";
 import { FloatingChats } from "./floating-chats.js";
 import { HostedAppWindows, parseOpenHostedAppArgument, type HostedAppTarget } from "./app-windows.js";
 import { HostedAppsStore, iconFileStem } from "./hosted-app-installs.js";
@@ -164,6 +165,8 @@ let bitwardenUnlock: ReturnType<typeof createBitwardenUnlockPrompt> | undefined;
 const appWindowTargets = new WeakMap<BrowserWindow, string>();
 let setupWindow: BrowserWindow | null = null;
 const configuredRendererPartitions = new Set<string>();
+/** Scheme interception of each session's packaged renderer, suspended outside it. */
+const rendererInterceptions = new WeakMap<Session, RendererInterception>();
 let currentSetup: DesktopSetup | null = null;
 let currentTargetUrl: string | null = null;
 let monitoringSession: Session | undefined;
@@ -688,6 +691,7 @@ function createWindow(url: string, partition: string | null, restoreCloudRendere
     reportDesktopError(new Error("Renderer unresponsive"), "desktop.unresponsive"),
   );
   mainWindow = win;
+  trackRendererInterception(win);
   accountComputer?.start();
   appWindowTargets.set(win, url);
   installWindowChrome(win, process.platform);
@@ -910,6 +914,25 @@ async function waitForMountedAppDocument(
   throw new AppDocumentReadyTimeout("The server page did not become ready.");
 }
 
+/**
+ * Sign-in and OAuth pages leave the packaged renderer: let their requests reach the
+ * network directly so Cloudflare Turnstile can verify a real browser (see
+ * renderer-interception.ts). Main-frame navigation decides before subresources load.
+ */
+function trackRendererInterception(win: BrowserWindow) {
+  const contents = win.webContents;
+  const id = contents.id;
+  const interception = () => rendererInterceptions.get(contents.session);
+  contents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame) interception()?.observe(id, details.url);
+  });
+  contents.on("did-redirect-navigation", (details) => {
+    if (details.isMainFrame) interception()?.observe(id, details.url);
+  });
+  contents.on("did-navigate", (_event, url) => interception()?.observe(id, url));
+  contents.once("destroyed", () => interception()?.forget(id));
+}
+
 async function installBundledRenderer(
   targetUrl: string,
   targetSession: Session,
@@ -927,7 +950,7 @@ async function installBundledRenderer(
   if (configuredRendererPartitions.has(installationKey)) return;
 
   const protocol = webUrl.protocol.slice(0, -1);
-  await targetSession.protocol.handle(protocol, async (request) => {
+  const handler = async (request: GlobalRequest): Promise<GlobalResponse> => {
     const forward = () => {
       const init = forwardedRendererRequestInit(request, webUrl.origin);
       // Page loads must reach the window as real redirects (see renderer-navigation.ts).
@@ -961,7 +984,13 @@ async function installBundledRenderer(
       return new Response(body ? new Uint8Array(body) : null, { headers: bundledRendererHeaders(file, request.url, managedLocalStack) });
     }
     return forward();
-  });
+  };
+  targetSession.protocol.handle(protocol, handler);
+  const interception = new RendererInterception({
+    handle: () => targetSession.protocol.handle(protocol, handler),
+    unhandle: () => targetSession.protocol.unhandle(protocol),
+  }, webUrl.origin, renderer.basePath);
+  rendererInterceptions.set(targetSession, interception);
   configuredRendererPartitions.add(installationKey);
   markOnce("rk:main:bundled-renderer-ready");
   if (!firstParty || localRoot) return;
@@ -969,7 +998,7 @@ async function installBundledRenderer(
   return () => {
     // Keep this partition configured for the rest of the process. Its original
     // Electron protocol will now load official pages and API calls directly.
-    targetSession.protocol.unhandle(protocol);
+    interception.disable();
   };
 }
 

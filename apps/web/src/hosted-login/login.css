@@ -34,39 +34,93 @@ body {
   display: grid;
   place-items: center;
   flex: none;
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   background: color-mix(in srgb, #3f9f78 18%, var(--background));
 }
 .login-mark {
   display: block;
-  width: 44px;
-  height: 44px;
+  width: 30px;
+  height: 30px;
 }
 .login-brand {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 12px;
   color: var(--foreground);
   font-family: inherit;
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
   letter-spacing: -0.025em;
 }
 .oauth-consent h1 {
-  margin: 32px 0 0;
-  font-size: 22px;
+  margin: 28px 0 0;
+  font-size: 26px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.2;
   letter-spacing: -0.02em;
+}
+.login-subtitle {
+  margin: 8px 0 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.login-subtitle strong {
+  color: var(--foreground);
+  font-weight: 600;
 }
 .oauth-consent form {
   display: grid;
+  gap: 16px;
+}
+.oauth-consent form > button[type="submit"] {
+  margin-top: 4px;
+}
+.login-captcha {
+  display: grid;
+  gap: 10px;
+}
+/* Zero height while Cloudflare verifies silently: cancel the form gap so it leaves no hole. */
+.login-captcha[data-visible="false"] {
+  margin-top: -16px;
+}
+.oauth-consent .login-captcha-failed[role="alert"] {
+  display: flex;
+  align-items: center;
   gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--destructive) 8%, var(--background));
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.oauth-consent .login-inline-action {
+  flex: none;
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 13px;
+}
+.oauth-consent .login-otp {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.35em;
+  text-align: center;
+}
+.oauth-consent .login-otp::placeholder {
+  letter-spacing: 0.35em;
+  opacity: 0.45;
 }
 .oauth-consent label {
   display: grid;
@@ -109,6 +163,7 @@ body {
 .oauth-consent button,
 .login-button {
   margin-top: 12px;
+  border-color: transparent;
   background: var(--primary);
   color: var(--primary-foreground);
   cursor: pointer;
@@ -118,6 +173,7 @@ body {
   font-weight: 600;
 }
 .oauth-consent .login-secondary {
+  border-color: var(--border);
   background: transparent;
   color: var(--foreground);
 }
@@ -153,7 +209,7 @@ body {
   align-items: center;
 }
 .oauth-consent button:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: wait;
 }
 .oauth-consent :focus-visible {
@@ -170,6 +226,7 @@ body {
   .oauth-consent { padding: 32px 24px; }
   .login-header { margin-bottom: 28px; }
   .oauth-consent h1 { font-size: 24px; }
+  .login-captcha-failed { flex-wrap: wrap; }
 }
 @media (max-height: 560px) {
   .oauth-consent { place-items: start center; padding-block: 24px; }

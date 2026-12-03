@@ -59,11 +59,13 @@ export function OAuthConsent() {
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaFailed, setCaptchaFailed] = useState(false);
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
+  const [captchaInteractive, setCaptchaInteractive] = useState(false);
   const captchaReady = !captchaSiteKey || Boolean(captchaToken);
 
   useEffect(() => {
     setCaptchaToken("");
     setCaptchaFailed(false);
+    setCaptchaInteractive(false);
     if (!captchaElement || !captchaSiteKey) return;
     return mountTurnstile(captchaElement, captchaSiteKey, (token) => {
       setCaptchaToken(token);
@@ -71,7 +73,7 @@ export function OAuthConsent() {
     }, () => {
       setCaptchaToken("");
       setCaptchaFailed(true);
-    });
+    }, { size: "flexible", onInteractive: setCaptchaInteractive });
   }, [captchaElement, captchaSiteKey, captchaAttempt, mode, emailCodeMode]);
 
   function resetCaptcha() {
@@ -264,6 +266,29 @@ export function OAuthConsent() {
                 </button>
               ));
 
+  // Turnstile only appears when Cloudflare needs an interaction. A failure is explained
+  // in place with a small retry, so the form keeps a single primary action.
+  const captchaWidget = captchaSiteKey ? (
+    <div className="login-captcha" data-visible={captchaInteractive || captchaFailed}>
+      <div ref={setCaptchaElement} />
+      {captchaFailed && (
+        <div className="login-captcha-failed" role="alert">
+          <span>
+            {text(
+              "We couldn’t check that you’re a person. If it happens again, turn off your VPN or content blockers.",
+              "No hemos podido comprobar que eres una persona. Si se repite, desactiva la VPN o los bloqueadores.",
+            )}
+          </span>
+          <button type="button" className="login-inline-action" onClick={resetCaptcha}>
+            {text("Retry", "Reintentar")}
+          </button>
+        </div>
+      )}
+    </div>
+  ) : null;
+  // Silent verification in progress; an interactive challenge waits for the person instead.
+  const waitingForCaptcha = Boolean(captchaSiteKey) && !captchaReady && !captchaFailed && !captchaInteractive;
+
   async function sendCode(address: string) {
     if (!config || busy || !captchaReady) return;
     setBusy(true);
@@ -313,6 +338,17 @@ export function OAuthConsent() {
                   ? text("Choose a new password", "Elige una contraseña nueva")
                   : text("Sign in", "Iniciar sesión")}
         </h1>
+        {!details && !session && emailCodeMode ? (
+          codeSent ? (
+            <p role="status" className="login-subtitle">
+              {text("We sent a code to", "Hemos enviado un código a")} <strong>{email}</strong>
+            </p>
+          ) : (
+            <p id="login-email-hint" className="login-subtitle">
+              {text("We’ll email you a six-digit code.", "Te enviaremos un código de seis dígitos.")}
+            </p>
+          )
+        ) : null}
         </header>
         {error ? <p role="alert">{error}</p> : null}
         {error && session ? (
@@ -400,16 +436,7 @@ export function OAuthConsent() {
                     />
                   </label>
                 )}
-                {mode === "reset-request" && captchaSiteKey && (
-                  <>
-                    <div ref={setCaptchaElement} />
-                    {captchaFailed && (
-                      <button type="button" onClick={resetCaptcha}>
-                        {text("Retry human verification", "Reintentar verificación humana")}
-                      </button>
-                    )}
-                  </>
-                )}
+                {mode === "reset-request" && captchaWidget}
                 <button type="submit" disabled={busy || (mode === "reset-request" && !captchaReady)}>
                   {busy
                     ? text("Please wait…", "Un momento…")
@@ -438,7 +465,6 @@ export function OAuthConsent() {
           </>
         ) : !session && emailCodeMode ? (
           <>
-            {codeSent && <p role="status">{text("Code sent to", "Código enviado a")} <strong>{email}</strong></p>}
             <form onSubmit={async (event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
@@ -467,50 +493,63 @@ export function OAuthConsent() {
               {codeSent ? (
                 <label className="login-code-field">
                   <span>{text("Six-digit code", "Código de seis dígitos")}</span>
-                  <input key="email-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required autoFocus disabled={busy} />
+                  <input
+                    key="email-code"
+                    className="login-otp"
+                    name="code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={7}
+                    placeholder="000000"
+                    required
+                    autoFocus
+                    disabled={busy}
+                  />
                 </label>
               ) : (
-                <>
-                  <label className="login-code-field">
-                    <span>{text("Email address", "Correo electrónico")}</span>
-                    <input
-                      key="email-address"
-                      name="email"
-                      type="email"
-                      autoComplete="username"
-                      defaultValue={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      aria-describedby="login-email-hint"
-                      required
-                      disabled={busy}
-                    />
-                  </label>
-                  <p id="login-email-hint" className="login-description login-email-hint">
-                    {text("We’ll email you a six-digit code.", "Te enviaremos un código de seis dígitos.")}
-                  </p>
-                </>
+                <label className="login-code-field">
+                  <span>{text("Email address", "Correo electrónico")}</span>
+                  <input
+                    key="email-address"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    placeholder={text("you@example.com", "tu@correo.com")}
+                    defaultValue={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    aria-describedby="login-email-hint"
+                    required
+                    disabled={busy}
+                  />
+                </label>
               )}
-              {captchaSiteKey && <><div ref={setCaptchaElement} />
-                {captchaFailed && <button type="button" onClick={resetCaptcha}>
-                  {text("Retry human verification", "Reintentar verificación humana")}
-                </button>}
-              </>}
+              {captchaWidget}
               <button type="submit" disabled={busy || (!codeSent && !captchaReady)}>
-                {busy ? text("Please wait…", "Un momento…") : codeSent ? text("Continue", "Continuar") : text("Send code", "Enviar código")}
+                {busy
+                  ? text("Please wait…", "Un momento…")
+                  : codeSent
+                    ? text("Continue", "Continuar")
+                    : waitingForCaptcha
+                      ? text("Verifying…", "Verificando…")
+                      : text("Send code", "Enviar código")}
               </button>
             </form>
-            {codeSent && (
-              <p className="login-switcher">
-                <button type="button" className="login-switch" disabled={busy || !captchaReady} onClick={() => void sendCode(email)}>
-                  {text("Send another code", "Reenviar código")}
-                </button>
-                <span aria-hidden="true">·</span>
-                <button type="button" className="login-switch" disabled={busy} onClick={() => { setCodeSent(false); setError(""); }}>
-                  {text("Change email", "Cambiar correo")}
-                </button>
-              </p>
-            )}
-            <p className="login-switcher"><a className="login-switch" href="/agent/">{text("Back", "Volver")}</a></p>
+            <p className="login-switcher">
+              {codeSent ? (
+                <>
+                  <button type="button" className="login-switch" disabled={busy || !captchaReady} onClick={() => void sendCode(email)}>
+                    {text("Send another code", "Reenviar código")}
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button type="button" className="login-switch" disabled={busy} onClick={() => { setCodeSent(false); setError(""); }}>
+                    {text("Change email", "Cambiar correo")}
+                  </button>
+                </>
+              ) : (
+                <a className="login-switch" href="/agent/">{text("Back", "Volver")}</a>
+              )}
+            </p>
           </>
         ) : !session ? (
           <>
@@ -607,16 +646,7 @@ export function OAuthConsent() {
                   disabled={busy}
                 />
               </label>
-              {captchaSiteKey && (
-              <>
-                <div ref={setCaptchaElement} />
-                {captchaFailed && (
-                  <button type="button" onClick={resetCaptcha}>
-                    {text("Retry human verification", "Reintentar verificación humana")}
-                  </button>
-                )}
-              </>
-            )}
+              {captchaWidget}
               <button type="submit" disabled={busy || !captchaReady}>
                 {busy
                   ? text("Please wait…", "Un momento…")
