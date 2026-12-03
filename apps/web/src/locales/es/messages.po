@@ -14691,6 +14691,14 @@ msgid "Waiting for replies"
 msgstr "Esperando respuestas"
 
 #: src/components/AwaitingReplies.tsx
+msgid "Requests finished"
+msgstr "Solicitudes terminadas"
+
+#: src/components/AwaitingReplies.tsx
+msgid "{done} answered · {failed} failed"
+msgstr "{done} respondidas · {failed} fallidas"
+
+#: src/components/AwaitingReplies.tsx
 msgid "{done} of {total} replies in"
 msgstr "{done} de {total} respuestas recibidas"
 

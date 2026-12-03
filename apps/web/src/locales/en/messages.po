@@ -14323,6 +14323,14 @@ msgid "Waiting for replies"
 msgstr "Waiting for replies"
 
 #: src/components/AwaitingReplies.tsx
+msgid "Requests finished"
+msgstr "Requests finished"
+
+#: src/components/AwaitingReplies.tsx
+msgid "{done} answered · {failed} failed"
+msgstr "{done} answered · {failed} failed"
+
+#: src/components/AwaitingReplies.tsx
 msgid "{done} of {total} replies in"
 msgstr "{done} of {total} replies in"
 

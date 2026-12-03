@@ -240,6 +240,33 @@ describe("Waiting for replies", () => {
     await act(async () => finish({ ok: true }));
   });
 
+  it("counts failed teammates apart from answers and keeps the finished list open", async () => {
+    const failed: AwaitingRepliesData = {
+      ...settled,
+      requests: settled.requests.map((request) => ({
+        ...request,
+        recipients: request.recipients.map((recipient) =>
+          recipient.botId === "writer" ? { ...recipient, state: "failed" as const } : recipient),
+      })),
+    };
+    const view = render([open, failed]);
+    await view.draw("run-1:running");
+    await flush();
+    expect(button(view.host, "Waiting for replies")?.getAttribute("aria-expanded")).toBe("true");
+    await view.draw();
+    await flush();
+    const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
+    expect(list.getAttribute("aria-label")).toBe("Requests finished");
+    const trigger = button(list, "Requests finished")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(list.querySelector("[data-recipient=analyst]")?.textContent).toBe("AnalystAnswered");
+    expect(list.querySelector("[data-recipient=writer]")?.textContent).toBe("WriterFailed");
+    expect(list.textContent).toContain("1 answered · 1 failed");
+    expect(list.textContent).toContain("1 of 2 replies in");
+    expect(list.textContent).not.toContain("Waiting for replies");
+    expect(button(list, "Hide this list")).toBeDefined();
+  });
+
   it("brings the results back and says so when hiding fails", async () => {
     const view = render([settled]);
     view.tasks.hideAwaitingReplies.mockRejectedValueOnce(new Error("offline"));

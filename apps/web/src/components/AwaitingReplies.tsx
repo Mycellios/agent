@@ -9,7 +9,7 @@ import { BotAvatar, Button, DEFAULT_BOT_AVATAR_COLOR, NativeSelect } from "@myce
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@mycellios/ui-web/components/ui/collapsible";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
 import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
-import { ChevronDown, ChevronUp, Clock, Square, X } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleAlert, Clock, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { RpcClient } from "../lib/rpc";
 
@@ -23,7 +23,6 @@ type AwaitingClient = {
   >;
 };
 
-const SETTLED = new Set(["replied", "failed", "stopped"]);
 const EMPTY: AwaitingRepliesData = { requests: [], work: [] };
 
 export type MobileReplyQueue = { preview: string; messages: ReactNode };
@@ -130,10 +129,15 @@ export function AwaitingReplies({
   }
 
   const settled = hasActivity && !data.work.length && requests.every((request) => request.settled);
-  const label = settled ? t`Replies in` : t`Waiting for replies`;
   const recipients = requests.flatMap((request) => request.recipients);
   const total = recipients.length;
   const done = recipients.filter((recipient) => recipient.state === "replied").length;
+  const failed = recipients.filter((recipient) => recipient.state === "failed").length;
+  const endedWithFailures = settled && failed > 0;
+  const label = endedWithFailures ? t`Requests finished` : settled ? t`Replies in` : t`Waiting for replies`;
+  const progress = endedWithFailures
+    ? t`${done} answered · ${failed} failed`
+    : total > 1 ? t`${done} of ${total} replies in` : null;
   const active = recipients.find((recipient) => recipient.state === "needs_you")
     ?? recipients.find((recipient) => recipient.state === "working");
   const finished = settled && done === total && !error;
@@ -248,10 +252,10 @@ export function AwaitingReplies({
           <CollapsibleTrigger
             render={<Button variant="ghost" />}
             aria-label={label}
-            aria-describedby={total > 1 ? progressId : undefined}
+            aria-describedby={progress ? progressId : undefined}
             className="group min-w-0 flex-1 justify-start gap-2 text-start"
           >
-            {total > 0 ? (
+            {endedWithFailures ? <CircleAlert className="text-destructive" aria-hidden="true" /> : total > 0 ? (
               <svg viewBox="0 0 16 16" className="size-4 shrink-0 -rotate-90" fill="none" aria-hidden="true">
                 <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="2" className="text-border" />
                 <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="2" pathLength="1"
@@ -259,9 +263,9 @@ export function AwaitingReplies({
               </svg>
             ) : <Clock className="text-muted-foreground" aria-hidden="true" />}
             <span className="min-w-0 flex-1 truncate" dir="auto">{summary}</span>
-            {total > 1 ? (
+            {progress ? (
               <span id={progressId} className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                {t`${done} of ${total} replies in`}
+                {progress}
               </span>
             ) : null}
             <ChevronDown className="text-muted-foreground group-aria-expanded:rotate-180" aria-hidden="true" />
@@ -303,7 +307,7 @@ function RequestRows({
     stopped: t`Stopped`,
   };
   const total = request.recipients.length;
-  const done = request.recipients.filter((recipient) => SETTLED.has(recipient.state)).length;
+  const done = request.recipients.filter((recipient) => recipient.state === "replied").length;
   const group = request.groupName;
   return (
     <div
