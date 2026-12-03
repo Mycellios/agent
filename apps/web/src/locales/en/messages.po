@@ -17854,3 +17854,18 @@ msgstr "Reconnect the model provider."
 #: src/lib/browser-notifications.ts
 msgid "A usage limit stopped the task."
 msgstr "A usage limit stopped the task."
+
+msgid "Contribution controls"
+msgstr "Contribution controls"
+
+msgid "Contribution engine"
+msgstr "Contribution engine"
+
+msgid "Updates install when your computers are idle."
+msgstr "Updates install when your computers are idle."
+
+msgid "Could not update this computer. Try again."
+msgstr "Could not update this computer. Try again."
+
+msgid "Required once for verified updates."
+msgstr "Required once for verified updates."

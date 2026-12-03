@@ -143,7 +143,7 @@ import { CallCard, CallReturnBar } from "../components/call/CallCard";
 import { IncomingCall } from "../components/call/IncomingCall";
 import { lazyOverlay } from "../components/ErrorBoundary";
 import { IconTooltip } from "../components/IconTooltip";
-import { MycelliosCredits } from "../components/MycelliosCredits";
+import { SidebarCredits } from "../components/SidebarCredits";
 import { SidebarContribution } from "../components/SidebarContribution";
 import { ChromeExtensionCard } from "../components/ChromeExtensionCard";
 import { ShellLoading, TranscriptLoading } from "../components/ShellLoading";
@@ -4926,10 +4926,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     <>
     {guestMode ? <GuestSidebarCard /> : null}
     <ChromeExtensionCard mico={chromeCardMico ? { id: chromeCardMico.id, color: chromeCardMico.color } : undefined} />
-    <div className="rk-wallet-card mx-3 mb-2 mt-1 flex shrink-0 flex-col">
-      <div className="w-full"><MycelliosCredits key={userId} ownerId={userId ?? ""} onConnect={() => openSettings("models")} /></div>
-      <SidebarContribution />
-    </div>
+    <SidebarCredits key={userId} ownerId={userId ?? ""} onConnect={() => openSettings("models")} />
     </>
   );
   const mobileRosterMenu = (

@@ -3,28 +3,18 @@ import { useWalletBurst } from "../lib/use-wallet-burst";
 import "./contribution.css";
 import { ContributionSpinner } from "./ContributionSpinner";
 import { useLingui } from "@lingui/react/macro";
-import { Button, Switch } from "@mycellios/ui-web";
-import { LoaderCircle, Pause, Play, RefreshCw } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "@mycellios/ui-web";
+import { Pause, Play, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { fetchAuthCapabilities } from "../lib/auth-capabilities";
 import { desktopBridge } from "../lib/desktop";
+import { needsContributionRepair, readDesktopContribution } from "../lib/desktop-contribution";
 import { rpc } from "../lib/rpc";
 import { BrowserContributionControl } from "./BrowserContributionControl";
 import { ContributionPowerPicker } from "./ContributionPower";
 import { ContributionDevice } from "./ContributionDevice";
 import type { ContributionPower, DesktopRuntimeSetupProgress, DesktopRuntimeSetupStage } from "@mycellios/contracts";
 import { setContributionActivity } from "../lib/contribution-activity";
-
-/** Desktop's refusal for a page that is not the official Mycellios app (apps/desktop main.ts). */
-/** An identity whose program or service is missing; older Desktops report only the program. */
-function needsRepair(local: { enrolled: boolean; installed: boolean; repairable?: boolean }) {
-  return local.enrolled && (local.repairable ?? !local.installed);
-}
-
-function isOfficialPageRefusal(cause: unknown) {
-  return cause instanceof Error && cause.message.includes("Contribution requires the Mycellios application");
-}
-
 
 type Status = Awaited<ReturnType<typeof rpc.models.contributionStatus>>;
 
@@ -50,12 +40,6 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
   const [needsIdentity, setNeedsIdentity] = useState(false);
   const [incomplete, setIncomplete] = useState(false);
   const [accountUnavailable, setAccountUnavailable] = useState(false);
-  const [upgradeAvailable, setUpgradeAvailable] = useState(false);
-  const [upgrading, setUpgrading] = useState(false);
-  const [upgradeFailed, setUpgradeFailed] = useState(false);
-  const [updatesBusy, setUpdatesBusy] = useState(false);
-  const [updatesFailed, setUpdatesFailed] = useState(false);
-  const updatesLabelId = useId();
   const [supported, setSupported] = useState(Boolean(runtime));
   const mounted = useRef(true);
   const reading = useRef(false);
@@ -67,30 +51,18 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
     const epoch = revision.current;
     reading.current = true;
     try {
-      // A local/password-only server cannot authorize the cloud contributor.
-      // The Desktop runtime belongs to its linked account, not this Dev login.
-      const capabilities = await fetchAuthCapabilities();
-      if (!capabilities.sso) {
-        if (mounted.current && epoch === revision.current) { setAccountUnavailable(true); setNode(null); setError(false); }
-        return;
-      }
-      let local: Awaited<ReturnType<typeof runtime.status>>;
-      try { local = await runtime.status(); }
-      catch (cause) {
-        // Desktop runs the contributor only for the official Mycellios page; another server
-        // (self-hosted or a local preview) is refused every time, so offer the browser path.
-        if (!isOfficialPageRefusal(cause)) throw cause;
+      const local = await readDesktopContribution(runtime);
+      if (!local) {
         if (mounted.current && epoch === revision.current) { setAccountUnavailable(true); setNode(null); setError(false); }
         return;
       }
       if (mounted.current && epoch === revision.current) setAccountUnavailable(false);
-      const missingRuntime = needsRepair(local);
+      const missingRuntime = needsContributionRepair(local);
       if (mounted.current && epoch === revision.current) {
         setSupported(local.supported);
         setNeedsIdentity(!missingRuntime && local.installed && local.enrolled && !local.nodeId);
         // A Desktop that can repair it reinstalls the runtime on the next click instead.
         setIncomplete(missingRuntime && !runtime.repair);
-        setUpgradeAvailable(Boolean(local.upgradeAvailable && runtime.upgrade));
       }
       const value = !missingRuntime && local.nodeId ? await rpc.models.contributionStatus({ nodeId: local.nodeId }) : null;
       if (mounted.current && epoch === revision.current) { setNode(value); setError(false); }
@@ -135,7 +107,7 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
       // A verification click stays read-only even if another process has already
       // published the identity. Starting compute always needs a separate click.
       let verifyingOnly = needsIdentity || (local.enrolled && !local.nodeId);
-      if (needsRepair(local)) {
+      if (needsContributionRepair(local)) {
         if (!runtime.repair) {
           if (mounted.current) { setIncomplete(true); setNode(null); }
           return;
@@ -180,30 +152,6 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
       if (mounted.current) setNode(next);
     } catch { if (mounted.current) setPowerFailed(true); }
     finally { operating.current = false; if (mounted.current) { setPowerBusy(false); setRequestedPower(null); } }
-  }
-  /**
-   * The owner's explicit consent for verified updates of their own computers. It never
-   * installs a package: the server sends one signed component update when the node is idle.
-   */
-  async function setAutoUpdate(enabled: boolean) {
-    if (!node?.nodeId || updatesBusy || operating.current) return;
-    operating.current = true; setUpdatesBusy(true); setUpdatesFailed(false);
-    try {
-      const next = await rpc.models.contributionAutoUpdate({ nodeId: node.nodeId, enabled });
-      if (mounted.current) setNode(next);
-    } catch { if (mounted.current) setUpdatesFailed(true); }
-    finally { operating.current = false; if (mounted.current) setUpdatesBusy(false); }
-  }
-  /** One-time, explicit lift of an older runtime to signed automatic updates. */
-  async function upgradeRuntime() {
-    if (!runtime?.upgrade || upgrading || operating.current) return;
-    revision.current++; operating.current = true;
-    setUpgrading(true); setUpgradeFailed(false);
-    try {
-      const local = await runtime.upgrade();
-      if (mounted.current) setUpgradeAvailable(Boolean(local.upgradeAvailable));
-    } catch { if (mounted.current) setUpgradeFailed(true); }
-    finally { operating.current = false; if (mounted.current) setUpgrading(false); }
   }
   const waiting = Boolean(node?.pending);
   const active = node?.enabled === true;
@@ -276,39 +224,7 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
         note={powerBusy || node.powerPending ? t`Applying…` : undefined}
         error={powerFailed || node.powerRejected ? t`The power level could not be changed. Try again.` : undefined} />
     )}
-    {/* Only a computer that carries the signed updater can update itself; older ones keep the one-time update below. */}
-    {!mini && !unavailable && !expanded && node?.nodeId && node.updates?.runtime === "ready" && (
-      <div className="rk-updates" data-testid="contribution-updates">
-        <div className="rk-updates-row">
-          <span id={updatesLabelId} className="rk-wallet-label">{t`Automatic updates`}</span>
-          <Switch size="sm" aria-labelledby={updatesLabelId} checked={node.updates.automatic === true}
-            disabled={updatesBusy || node.updates.automatic === null}
-            onCheckedChange={(checked: boolean) => { void setAutoUpdate(checked); }} />
-        </div>
-        <p role={updatesFailed ? "alert" : undefined} className={`text-[11px] ${updatesFailed ? "text-destructive" : "text-muted-foreground"}`}>
-          {updatesFailed ? t`Automatic updates could not be changed. Try again.`
-            : node.updates.automatic === null ? t`Automatic updates are not available right now.`
-            : node.updates.updating ? t`Installing a verified update…`
-            : node.updates.failed ? t`The update did not finish. This computer keeps its current version.`
-            : node.updates.automatic && !node.updates.available ? t`On. No verified update is published yet.`
-            : node.updates.automatic ? t`Signed updates install when this computer is idle.`
-            : t`Install signed updates when your computers are idle. Applies to all your computers.`}
-        </p>
-      </div>
-    )}
     {!mini && unavailable && <p className="px-2 text-[11px] text-muted-foreground">{t`Available on Desktop`}</p>}
-    {/* A computer the server reports with the signed updater never needs the package hop. */}
-    {!mini && !unavailable && upgradeAvailable && node?.updates?.runtime !== "ready" && (
-      <div className="px-2 pb-1">
-        <Button variant="outline" size="sm" className="h-auto min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-start text-xs" onClick={() => { void upgradeRuntime(); }} disabled={upgrading || busy}>
-          {upgrading ? <LoaderCircle size={16} className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <RefreshCw size={16} className="size-4" aria-hidden />}
-          <span className="min-w-0 flex-1">{upgrading ? t`Updating this computer…` : t`Update this computer`}</span>
-        </Button>
-        <p role={upgradeFailed ? "alert" : undefined} className={`pt-1 text-[11px] ${upgradeFailed ? "text-destructive" : "text-muted-foreground"}`}>
-          {upgradeFailed ? t`The update did not finish. This computer keeps its current version.` : t`A one-time update. Afterwards this computer updates itself.`}
-        </p>
-      </div>
-    )}
     {!mini && !unavailable && (hasError || (requested && (busy || needsIdentity)) || (expanded && active) || waiting) && (
       <div className="px-2 pb-1 text-[11px]">
         {stage && !hasError && (

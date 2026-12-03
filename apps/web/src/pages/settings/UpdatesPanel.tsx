@@ -8,8 +8,10 @@ import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { CLIENT_BUILD } from "../../lib/client-build";
 import { clientUpdates } from "../../lib/client-update";
 import { desktopBridge } from "../../lib/desktop";
+import { ContributionUpdates } from "./ContributionUpdates";
 
-export function UpdatesPanel({ onWhatsNew, onClose, onBusyChange }: {
+export function UpdatesPanel({ ownerId, onWhatsNew, onClose, onBusyChange }: {
+  ownerId?: string;
   onWhatsNew?: () => void; onClose: () => void; onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useLingui(); const id = useId();
@@ -111,6 +113,7 @@ export function UpdatesPanel({ onWhatsNew, onClose, onBusyChange }: {
       </SettingsGroup>
 
     </section>
+    <ContributionUpdates ownerId={ownerId} />
     {error && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p>{bridge?.preferences && !preferences && <Button variant="outline" size="sm" onClick={() => setAttempt(value => value + 1)}>{t`Retry`}</Button>}</div>}
     <div className="flex flex-wrap gap-x-5 gap-y-2 px-1 text-xs text-muted-foreground">
       <a href="https://github.com/Mycellios/mycellios/releases" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{t`Version history`}</a>

@@ -35,8 +35,6 @@ body[data-mycellios-contributing="true"]::before { content:""; position:fixed; p
 .rk-power-step:disabled { cursor:wait; }
 .rk-power-name { flex:none; min-width:3.6em; text-align:end; font-size:11px; color:var(--muted-foreground); }
 /* Owner consent for verified runtime updates: one quiet row under the power bar. */
-.rk-updates { display:flex; flex-direction:column; gap:2px; margin-top:8px; padding:0 2px; }
-.rk-updates-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 /* The stage of a running setup; the bar appears only for a measured percent. */
 .rk-setup-stage { display:flex; align-items:baseline; gap:8px; min-width:0; color:var(--foreground); }
 .rk-setup-stage-name { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

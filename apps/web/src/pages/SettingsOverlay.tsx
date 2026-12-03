@@ -713,6 +713,7 @@ export function SettingsOverlay({
                 {section === "billing" ? <div className="space-y-4"><BillingSettingsPanel enabled={billingEnabled} /><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("usage"))}>{t`View usage`}</Button></div></div> : null}
                 {section === "updates" && showUpdates ? (
                   <UpdatesPanel
+                    ownerId={userId ?? undefined}
                     onWhatsNew={onWhatsNew ? () => leaveSettings(onWhatsNew) : undefined}
                     onClose={requestClose}
                     onBusyChange={setCompanionBusy}

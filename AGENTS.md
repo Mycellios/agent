@@ -1998,8 +1998,10 @@
   SidebarContribution and root node-install-progress tests.
   A node whose snapshot carries the signed updater (`updates.capable`) updates through the
   owner's explicit "Automatic updates" consent (`contributionAutoUpdate`, account-wide, no
-  command queued) instead of the package hop; the one-time MSI update stays a manual click
-  for older runtimes. An unreadable consent is unknown, never off. Check contribution-account.
+  command queued) instead of the package hop. Settings → Updates owns this consent and the
+  one-time manual runtime update for older computers. An unreadable consent stays unknown.
+  The sidebar shows the balance initially and folds the contribution controls without
+  unmounting the contributor. Check contribution-account and ContributionUpdates.
 
 - Linux x64 unified packaging uses `apps/desktop/scripts/package-linux.mjs` with a
   pinned headless runtime DEB. Reuse its service and identity; polkit elevation is

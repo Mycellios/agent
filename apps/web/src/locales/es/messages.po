@@ -18230,3 +18230,18 @@ msgstr "Vuelve a conectar el proveedor del modelo."
 #: src/lib/browser-notifications.ts
 msgid "A usage limit stopped the task."
 msgstr "Un límite de uso detuvo la tarea."
+
+msgid "Contribution controls"
+msgstr "Controles de contribución"
+
+msgid "Contribution engine"
+msgstr "Motor de contribución"
+
+msgid "Updates install when your computers are idle."
+msgstr "Se instalan cuando tus equipos están inactivos."
+
+msgid "Could not update this computer. Try again."
+msgstr "No se pudo actualizar este equipo. Inténtalo de nuevo."
+
+msgid "Required once for verified updates."
+msgstr "Paso único para habilitar las actualizaciones verificadas."
