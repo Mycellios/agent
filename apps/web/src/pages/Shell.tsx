@@ -2792,6 +2792,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const runError = threadRunError(activeSnapshot, dismissedRunErrorIds);
   const displayedRunError = !sendError ? runError : null;
   const displayedRunErrorId = displayedRunError ? (activeSnapshot?.run?.id ?? null) : null;
+  const failedRunMessage = displayedRunErrorId
+    ? activeSnapshot?.messages.find((message) => message.role === "user" && message.runId === displayedRunErrorId)
+    : undefined;
   // A deploy drains the backend mid-turn. Retry the same saved turn a few
   // times with backoff instead of leaving a permanent error; the API still
   // refuses a retry once the turn produced output or actions.
@@ -3356,12 +3359,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       setSending(true);
       setSendError(null);
       clearReadBoundary();
-      if (plan.shouldSend && activeSnapshot && !reroutedToGroup) {
-        beginPendingSend({
+      const pendingReceipt = plan.shouldSend && activeSnapshot && !reroutedToGroup
+        ? beginPendingSend({
           scope: pendingSendScope, threadId: activeSnapshot.threadId, nonce: clientNonce,
           text: trimmed, attachments: attachments.map(attachment => attachment.file.name),
-        });
-      }
+        })
+        : undefined;
       const dropDelayedSetup = () => {
         // Only after successful engagement so a failed upload/send keeps the setup card.
         if (initialBotTarget && focusPromptBotIdRef.current === initialBotTarget) {
@@ -3371,6 +3374,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       // Keep the draft cleared once any part of the submission is confirmed accepted.
       let accepted = false;
       let messageAccepted = false;
+      let messageDispatched = false;
       try {
         if (plan.shouldRunRoutines) {
           // Settle every run first so one that was accepted is never repeated.
@@ -3419,47 +3423,32 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           );
           artifactIds.push(artifact.id);
         }
-        if (groupTarget) {
-          const sent = await rpc.threads.send({
-            groupId: groupTarget,
-            clientNonce,
-            delivery,
-            text: trimmed || undefined,
-            mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
-            artifactIds: artifactIds.length ? artifactIds : undefined,
-            replyToMessageId: reroutedToGroup ? undefined : activeReplyTarget?.id,
-            replyQuote: reroutedToGroup ? undefined : (activeReplyQuote ?? undefined),
-          });
-          accepted = true;
-          messageAccepted = true;
-          acceptPendingSend(clientNonce, sent.messageId);
-        } else if (botTarget) {
-          const sent = await rpc.threads.send({
-            botId: botTarget,
-            clientNonce,
-            delivery,
-            text: trimmed || undefined,
-            mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
-            artifactIds: artifactIds.length ? artifactIds : undefined,
-            replyToMessageId: activeReplyTarget?.id,
-            replyQuote: activeReplyQuote ?? undefined,
-          });
-          accepted = true;
-          messageAccepted = true;
-          acceptPendingSend(clientNonce, sent.messageId);
-          if (activeBotId.current === botTarget) {
-            updateSnapshot((current) =>
-              applyThreadSendReceipt(
-                current,
-                {
-                  botId: botTarget,
-                  runId: sent.runId,
-                  taskId: sent.taskId,
-                },
-                terminalRunReceipts.current,
-              ),
-            );
-          }
+        messageDispatched = true;
+        const sent = await rpc.threads.send({
+          ...(groupTarget ? { groupId: groupTarget } : { botId: botTarget! }),
+          clientNonce,
+          delivery,
+          text: trimmed || undefined,
+          mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
+          artifactIds: artifactIds.length ? artifactIds : undefined,
+          replyToMessageId: reroutedToGroup ? undefined : activeReplyTarget?.id,
+          replyQuote: reroutedToGroup ? undefined : (activeReplyQuote ?? undefined),
+        }).catch((error: unknown) => {
+          // A matching durable event can arrive before the HTTP response fails.
+          if (pendingReceipt?.confirmed) return null;
+          throw error;
+        });
+        accepted = true;
+        messageAccepted = true;
+        acceptPendingSend(clientNonce, sent?.messageId);
+        if (sent && !groupTarget && botTarget && activeBotId.current === botTarget) {
+          updateSnapshot((current) =>
+            applyThreadSendReceipt(
+              current,
+              { botId: botTarget, runId: sent.runId, taskId: sent.taskId },
+              terminalRunReceipts.current,
+            ),
+          );
         }
         dropDelayedSetup();
         clearReply();
@@ -3479,12 +3468,14 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         else if (botTarget) void refreshThreadRef.current(botTarget).catch(() => undefined);
         return true;
       } catch (error) {
-        if (reroutedToGroup && groupTarget) {
-          setSendError(errorText(error, t`Failed to send message`));
-        } else if (groupTarget && activeGroupId.current === groupTarget) {
-          setSendError(errorText(error, t`Failed to send message`));
-        } else if (botTarget && activeBotId.current === botTarget) {
-          setSendError(errorText(error, t`Failed to send message`));
+        const showingTarget = groupTarget
+          ? reroutedToGroup || activeGroupId.current === groupTarget
+          : botTarget && activeBotId.current === botTarget;
+        if (showingTarget) {
+          const status = errorStatus(error);
+          setSendError(messageDispatched && !messageAccepted && (status == null || status === 408 || status >= 500)
+            ? t`We could not confirm delivery. Check the conversation before sending the message again.`
+            : errorText(error, t`Failed to send message`));
         }
         return accepted;
       } finally {
@@ -5455,6 +5446,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 />
               ) : undefined}
               onRunErrorPresented={handleRunErrorPresented}
+              onReviewRunMessage={!newConversation && failedRunMessage ? () => jumpToReplyMessage(failedRunMessage.id) : undefined}
               onDismissError={dismissComposerError}
               onRetryError={!newConversation && failedBot && displayedRunErrorId && !unretryableRunIds.has(displayedRunErrorId) && canRetryThreadRun(activeSnapshot, displayedRunErrorId) ? () => void retryFailedRun() : undefined}
               retrying={retryingRunId === displayedRunErrorId && retryingRunId !== null}

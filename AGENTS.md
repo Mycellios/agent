@@ -3042,6 +3042,9 @@
   without another POST. An uncertain Desktop dispatch cannot be replayed even
   when no effects were recorded. The model picker in the error notice changes
   only the Mico's model settings. Verify web/API retry-thread-run and composer tests.
+  A durable user message event matching the conversation and submission nonce
+  confirms delivery even if the send response fails. A send without confirmation
+  keeps the draft available and warns the user before another attempt.
 
 - The empty routine canvas and schedule show explicitly labelled inert examples. Only Create
   opens a real draft; preview motion must pause when hidden, offscreen, on request

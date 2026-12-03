@@ -83,6 +83,7 @@ export const Composer = memo(function Composer({
   onRunErrorPresented,
   onDismissError,
   onRetryError,
+  onReviewRunMessage,
   retrying,
   sending,
   fileInputRef,
@@ -135,6 +136,7 @@ export const Composer = memo(function Composer({
   onRunErrorPresented: (runId: string) => void;
   onDismissError: () => void;
   onRetryError?: () => void;
+  onReviewRunMessage?: () => void;
   retrying?: boolean;
   sending: boolean;
   fileInputRef: RefObject<HTMLInputElement | null>;
@@ -659,6 +661,7 @@ export const Composer = memo(function Composer({
         onOpenComputerSettings={onOpenComputerSettings}
         onDismissError={onDismissError}
         onRetryError={onRetryError}
+        onReviewRunMessage={onReviewRunMessage}
         retrying={retrying}
         textareaRef={textareaRef}
       />

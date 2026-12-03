@@ -20,6 +20,7 @@ export function ComposerError({
   onOpenComputerSettings,
   onDismissError,
   onRetryError,
+  onReviewRunMessage,
   retrying = false,
   textareaRef,
 }: {
@@ -34,6 +35,7 @@ export function ComposerError({
   onOpenComputerSettings?: () => void;
   onDismissError: () => void;
   onRetryError?: () => void;
+  onReviewRunMessage?: () => void;
   retrying?: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -87,8 +89,13 @@ export function ComposerError({
   const maintenance = normalizedRunError?.kind === "maintenance";
   const missingModel = !sendError && runError?.trim() === MISSING_MODEL_RUN_ERROR;
   const modelAction = !sendError && runError && !interrupted && !maintenance && recovery !== "computer" ? runErrorModelAction : null;
+  const summary = interrupted
+    ? t`Mycellios could not confirm what your PC completed.`
+    : missingModel ? t`No model was available for this Mico.` : normalizedRunError?.summary;
   const recoveryAction =
-    recovery === "model" && !modelAction
+    !sendError && interrupted && onReviewRunMessage
+      ? { label: t`View original message`, onClick: onReviewRunMessage }
+      : recovery === "model" && !modelAction
       ? { label: t`Choose a model`, onClick: onOpenModels }
       : recovery === "connection" && !(missingModel && modelAction)
         ? {
@@ -121,7 +128,7 @@ export function ComposerError({
             {sendError}
           </button>
         ) : (
-          (sendError ?? (missingModel ? t`No model was available for this Mico.` : normalizedRunError?.summary) ?? null)
+          (sendError ?? summary ?? null)
         )}
         {recoveryAction ? (
           <>

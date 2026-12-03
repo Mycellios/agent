@@ -1,5 +1,5 @@
 import type { ProductEvent, ThreadSnapshot } from "@mycellios/contracts";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type PendingThreadSend,
   carriedPendingSends,
@@ -9,10 +9,15 @@ import {
 
 export function usePendingThreadSends(scope: string, snapshot: ThreadSnapshot | null) {
   const [sends, setSends] = useState<PendingThreadSend[]>(() => carriedPendingSends(scope));
+  const awaitingReceipt = useRef(new Map<string, { send: PendingThreadSend; confirmed: boolean }>());
   const begin = useCallback((send: PendingThreadSend) => {
+    const receipt = { send, confirmed: false };
+    if (!send.messageId) awaitingReceipt.current.set(send.nonce, receipt);
     setSends((current) => [...current.filter((item) => item.nonce !== send.nonce), send].slice(-8));
+    return receipt;
   }, []);
   const remove = useCallback((nonce: string) => {
+    awaitingReceipt.current.delete(nonce);
     setSends((current) =>
       current.some((send) => send.nonce === nonce)
         ? current.filter((send) => send.nonce !== nonce)
@@ -20,6 +25,7 @@ export function usePendingThreadSends(scope: string, snapshot: ThreadSnapshot | 
     );
   }, []);
   const accept = useCallback((nonce: string, messageId?: string) => {
+    awaitingReceipt.current.delete(nonce);
     setSends((current) =>
       current.some((send) => send.nonce === nonce)
         ? messageId
@@ -30,6 +36,9 @@ export function usePendingThreadSends(scope: string, snapshot: ThreadSnapshot | 
   }, []);
   const observe = useCallback((event: ProductEvent) => {
     if (event.type === "thread.cleared") {
+      for (const [nonce, receipt] of awaitingReceipt.current) {
+        if (receipt.send.threadId === event.threadId) awaitingReceipt.current.delete(nonce);
+      }
       setSends((current) =>
         current.some((send) => send.threadId === event.threadId)
           ? current.filter((send) => send.threadId !== event.threadId)
@@ -37,7 +46,14 @@ export function usePendingThreadSends(scope: string, snapshot: ThreadSnapshot | 
       );
       return;
     }
-    if (event.type !== "thread.message.created" || !event.payload.clientNonce) return;
+    if (event.type !== "thread.message.created") return;
+    const nonce = event.payload.clientNonce;
+    if (typeof nonce !== "string" || !nonce) return;
+    const receipt = awaitingReceipt.current.get(nonce);
+    if (receipt && pendingSendMatchesEvent(receipt.send, event)) {
+      receipt.confirmed = true;
+      awaitingReceipt.current.delete(nonce);
+    }
     setSends((current) =>
       current.some((send) => pendingSendMatchesEvent(send, event))
         ? current.filter((send) => !pendingSendMatchesEvent(send, event))

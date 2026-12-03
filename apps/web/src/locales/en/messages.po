@@ -17897,3 +17897,15 @@ msgstr "The project will disappear from Projects. Its conversations and files wi
 #: src/components/SidebarProjectActions.tsx
 msgid "Could not delete the project. Try again."
 msgstr "Could not delete the project. Try again."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "We could not confirm delivery. Check the conversation before sending the message again."
+
+#: src/pages/shell/composer-error.tsx
+msgid "Mycellios could not confirm what your PC completed."
+msgstr "Mycellios could not confirm what your PC completed."
+
+#: src/pages/shell/composer-error.tsx
+msgid "View original message"
+msgstr "View original message"

@@ -189,7 +189,8 @@ try {
   await page.context().grantPermissions(["clipboard-read","clipboard-write"],{origin:new URL(base).origin});
   await open("?diagnostic");
   const diagnostic = page.getByTestId("composer-error");
-  await expect(diagnostic).toContainText("Desktop could not confirm the result");
+  await expect(diagnostic).toContainText("Mycellios could not confirm what your PC completed.");
+  await expect(diagnostic.getByRole("button", { name: "View original message", exact: true })).toHaveCount(0);
   await page.locator("textarea").fill("Keep this unsent draft");
   await diagnostic.locator("summary").click();
   await expect(page.getByTestId("composer-error-retry")).toHaveCount(0);

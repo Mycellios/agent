@@ -18,7 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-async function mount(copy?: ReturnType<typeof vi.fn>) {
+async function mount(copy?: ReturnType<typeof vi.fn>, onReviewRunMessage?: () => void) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   i18n.load("en", {});
   i18n.activate("en");
@@ -44,6 +44,7 @@ async function mount(copy?: ReturnType<typeof vi.fn>) {
         onOpenConnections={vi.fn()}
         onDismissError={vi.fn()}
         onRetryError={retry}
+        onReviewRunMessage={onReviewRunMessage}
         textareaRef={createRef()}
       />,
     ),
@@ -76,5 +77,18 @@ it("handles unavailable clipboard and leaves the execution ID selectable", async
     "Could not copy details. Select the execution ID instead.",
   );
   expect(container!.querySelector(".select-all")?.textContent).toBe("cm00000000000000000000002");
+  expect(retry).not.toHaveBeenCalled();
+});
+it("links to the original message for an unconfirmed PC result", async () => {
+  const review = vi.fn();
+  const retry = await mount(undefined, review);
+  expect(container!.querySelector('[role="alert"]')?.textContent).toContain(
+    "Mycellios could not confirm what your PC completed.",
+  );
+  const button = container!.querySelector<HTMLButtonElement>('[data-testid="composer-error-action"]');
+  expect(button?.textContent).toBe("View original message");
+  expect(container!.querySelector('[data-testid="composer-error-retry"]')).toBeNull();
+  await act(async () => button!.click());
+  expect(review).toHaveBeenCalledOnce();
   expect(retry).not.toHaveBeenCalled();
 });
