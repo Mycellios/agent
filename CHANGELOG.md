@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-03
+
+### Changed
+
+- Micos can assign independent checks together and continue in the same chat as results arrive. A failed assignment can be investigated while other Micos finish their work.
+
+### Fixed
+
+- Mico checks that it saved a requested wait or reminder before ending its reply with a promise to return later.
+- Rename and remove projects from the sidebar while keeping their conversations and files.
+- Refresh available Mycellios network models in the chat picker while the network recovers.
+- Micos finish the original chat when another delegated reply arrives while a previous reply is being processed.
+- Wait for the computer screen to show its first picture, and retry a connection that fails without restarting the computer or interrupting its task.
+
 ## [0.57.1] - 2026-12-03
 
 ### Fixed
