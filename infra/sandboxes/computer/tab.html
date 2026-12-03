@@ -58,7 +58,7 @@
 
         const encoder = new TextEncoder();
         const send = (event) => {
-          if (socket.readyState !== WebSocket.OPEN) return;
+          if (!connected || ended || socket.readyState !== WebSocket.OPEN) return;
           const body = encoder.encode(JSON.stringify(event));
           const message = new Uint8Array(4 + body.length);
           new DataView(message.buffer).setUint32(0, body.length);
@@ -70,6 +70,7 @@
         let decoding = false;
         let waiting = null;
         const draw = async (jpeg) => {
+          if (ended) return;
           if (decoding) {
             waiting = jpeg;
             return;
@@ -77,15 +78,20 @@
           decoding = true;
           try {
             const image = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }));
-            if (canvas.width !== image.width || canvas.height !== image.height) {
-              canvas.width = image.width;
-              canvas.height = image.height;
-            }
-            context.drawImage(image, 0, 0);
-            image.close();
-            if (!connected) {
-              connected = true;
-              report("connected");
+            try {
+              if (!ended) {
+                if (canvas.width !== image.width || canvas.height !== image.height) {
+                  canvas.width = image.width;
+                  canvas.height = image.height;
+                }
+                context.drawImage(image, 0, 0);
+                if (!connected) {
+                  connected = true;
+                  report("connected");
+                }
+              }
+            } finally {
+              image.close();
             }
           } catch {}
           decoding = false;

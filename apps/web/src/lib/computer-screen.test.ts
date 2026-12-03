@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createScreenReconnect,
+  SCREEN_RECONNECT_DELAY_MS,
+  SCREEN_RECONNECT_WAIT_MS,
+  screenProbeUrl,
+} from "@mycellios/core/screen-reconnect";
+import {
   bootComputerOnce,
   createScreenRefocus,
   embeddableScreenUrl,
@@ -7,10 +13,14 @@ import {
   loadComputerScreen,
   probeScreen,
   probeScreenStatus,
+  reducedVncScreenUrl,
+  SCREEN_FIRST_PICTURE_TIMEOUT_MS,
+  SCREEN_FRAME_LOAD_TIMEOUT_MS,
   screenFrameError,
   screenFrameMessage,
   screenFrameStarted,
   screenIframeSandbox,
+  watchScreenFrame,
 } from "./computer-screen";
 
 describe("computer screen requests", () => {
@@ -218,16 +228,16 @@ describe("screen frame reports", () => {
 
   it("accepts only known states and bounds the detail", () => {
     expect(screenFrameMessage({ rakazoScreen: "connected" })).toEqual({
-      rakazoScreen: "connected",
+      state: "connected",
     });
     expect(screenFrameMessage({ rakazoScreen: "failed", detail: "  Failed to connect  " })).toEqual(
-      { rakazoScreen: "failed", detail: "Failed to connect" },
+      { state: "failed", detail: "Failed to connect" },
     );
     expect(
       screenFrameMessage({ rakazoScreen: "failed", detail: "x".repeat(300) })?.detail,
     ).toHaveLength(200);
     expect(screenFrameMessage({ rakazoScreen: "failed", detail: 5 })).toEqual({
-      rakazoScreen: "failed",
+      state: "failed",
     });
     expect(screenFrameMessage({ rakazoScreen: "exploded" })).toBeNull();
     expect(screenFrameMessage("connected")).toBeNull();
@@ -243,21 +253,21 @@ describe("screen frame reports", () => {
   });
 
   it("counts only reports past loading as a started page", () => {
-    expect(screenFrameStarted({ rakazoScreen: "loading" })).toBe(false);
-    expect(screenFrameStarted({ rakazoScreen: "connecting" })).toBe(true);
-    expect(screenFrameStarted({ rakazoScreen: "connected" })).toBe(true);
-    expect(screenFrameStarted({ rakazoScreen: "failed" })).toBe(true);
+    expect(screenFrameStarted({ state: "loading" })).toBe(false);
+    expect(screenFrameStarted({ state: "connecting" })).toBe(true);
+    expect(screenFrameStarted({ state: "connected" })).toBe(true);
+    expect(screenFrameStarted({ state: "failed" })).toBe(true);
   });
 
   it("turns failures into the error to show and keeps progress silent", () => {
-    expect(screenFrameError({ rakazoScreen: "loading" }, "fallback")).toBeNull();
-    expect(screenFrameError({ rakazoScreen: "connecting" }, "fallback")).toBeNull();
-    expect(screenFrameError({ rakazoScreen: "connected" }, "fallback")).toBeNull();
-    expect(screenFrameError({ rakazoScreen: "failed", detail: "Refused" }, "fallback")).toBe(
+    expect(screenFrameError({ state: "loading" }, "fallback")).toBeNull();
+    expect(screenFrameError({ state: "connecting" }, "fallback")).toBeNull();
+    expect(screenFrameError({ state: "connected" }, "fallback")).toBeNull();
+    expect(screenFrameError({ state: "failed", detail: "Refused" }, "fallback")).toBe(
       "fallback",
     );
-    expect(screenFrameError({ rakazoScreen: "failed" }, "fallback")).toBe("fallback");
-    expect(screenFrameError({ rakazoScreen: "disconnected" }, "fallback")).toBe(
+    expect(screenFrameError({ state: "failed" }, "fallback")).toBe("fallback");
+    expect(screenFrameError({ state: "disconnected" }, "fallback")).toBe(
       "The screen connection closed.",
     );
   });
@@ -282,6 +292,7 @@ describe("probeScreen", () => {
       credentials: "omit",
       cache: "no-store",
       redirect: "manual",
+      signal: undefined,
     });
   });
 
@@ -290,25 +301,24 @@ describe("probeScreen", () => {
       probeScreen(url, "fallback", async () =>
         response(403, "Invalid or expired screen capability"),
       ),
-    ).resolves.toBe("The screen link expired.");
+    ).resolves.toEqual({ error: "The screen link expired.", retryable: false });
     await expect(
       probeScreen(url, "fallback", async () =>
         response(502, "Screen unavailable (upstream_timeout)"),
       ),
-    ).resolves.toBe("The screen did not respond.");
+    ).resolves.toEqual({ error: "The screen did not respond.", retryable: true });
   });
 
   it("reads an access check that couldn't reach the API as a connection problem", async () => {
     await expect(
       probeScreen(url, "fallback", async () => response(503, "Screen unavailable")),
-    ).resolves.toBe("fallback");
-    await expect(probeScreen(url, "fallback", async () => response(503))).resolves.toBe("fallback");
+    ).resolves.toEqual({ error: "fallback", retryable: true });
   });
 
   it("never shows untrusted plain text", async () => {
     await expect(
       probeScreen(url, "fallback", async () => response(500, "private token")),
-    ).resolves.toBe("fallback");
+    ).resolves.toEqual({ error: "fallback", retryable: false });
   });
 
   it("never shows an upstream HTML error page as the reason", async () => {
@@ -316,12 +326,15 @@ describe("probeScreen", () => {
       probeScreen(url, "fallback", async () =>
         response(502, "<!DOCTYPE html><html><body><h1>Bad gateway</h1></body></html>"),
       ),
-    ).resolves.toBe("fallback");
+    ).resolves.toEqual({ error: "fallback", retryable: true });
     const html = {
       ...response(500, "Bad gateway"),
       headers: new Headers({ "content-type": "text/html; charset=utf-8" }),
     } as Response;
-    await expect(probeScreen(url, "fallback", async () => html)).resolves.toBe("fallback");
+    await expect(probeScreen(url, "fallback", async () => html)).resolves.toEqual({
+      error: "fallback",
+      retryable: false,
+    });
   });
 
   it("falls back when the page cannot be fetched or would leave the app", async () => {
@@ -329,10 +342,10 @@ describe("probeScreen", () => {
       probeScreen(url, "fallback", async () => {
         throw new TypeError("Failed to fetch");
       }),
-    ).resolves.toBe("fallback");
+    ).resolves.toEqual({ error: "fallback", retryable: true });
     await expect(
       probeScreen(url, "fallback", async () => response(0, "", "opaqueredirect")),
-    ).resolves.toBe("fallback");
+    ).resolves.toEqual({ error: "fallback", retryable: false });
   });
 });
 
@@ -371,6 +384,158 @@ describe("probeScreenStatus", () => {
     await expect(
       probeScreenStatus(url, async () => ({ status: 0, type: "opaqueredirect" }) as Response),
     ).resolves.toBe(0);
+  });
+});
+
+describe("watchScreenFrame", () => {
+  const url = "http://localhost:5173/agent/novnc/session/control/1.t/tab.html";
+
+  function viewer(statuses: number[], frameUrl = url) {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { location: { href: url } });
+    const document = Object.assign(new EventTarget(), { activeElement: null, body: null, hidden: false });
+    const contentWindow = { postMessage: vi.fn() };
+    const frame = { contentWindow, focus: vi.fn() } as unknown as HTMLIFrameElement;
+    const statusQueue = [...statuses];
+    const fetchPage = vi.fn(async (_url: string, _options: RequestInit) =>
+      new Response(null, { status: statusQueue.shift() ?? 204 }),
+    );
+    vi.stubGlobal("window", page);
+    vi.stubGlobal("document", document);
+    vi.stubGlobal("fetch", fetchPage);
+    const onError = vi.fn();
+    const reload = vi.fn();
+    const renew = vi.fn(async (_signal: AbortSignal) => url);
+    const reconnect = createScreenReconnect({ retryStartup: true });
+    const refocus = createScreenRefocus();
+    const mount = () => watchScreenFrame({
+      frame, url: frameUrl, reconnect, refocus, fallback: "Screen failed", onError, reload, renew,
+    });
+
+    return {
+      fetchPage, onError, reload, renew, mount,
+      setHidden(hidden: boolean) {
+        document.hidden = hidden;
+        document.dispatchEvent(new Event("visibilitychange"));
+      },
+      report(state: string, source = contentWindow) {
+        page.dispatchEvent(Object.assign(new Event("message"), {
+          source,
+          data: { mycelliosScreen: state },
+        }));
+      },
+    };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it("retries a viewer stuck connecting and reports failure if the retry never connects", async () => {
+    const screen = viewer([200, 503, 204, 200]);
+    const close = screen.mount();
+    screen.report("connecting");
+    // An unrelated frame cannot make this one ready.
+    screen.report("connected", { postMessage: vi.fn() });
+
+    await vi.advanceTimersByTimeAsync(SCREEN_FRAME_LOAD_TIMEOUT_MS);
+    expect(screen.reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(
+      SCREEN_FIRST_PICTURE_TIMEOUT_MS - SCREEN_FRAME_LOAD_TIMEOUT_MS + 2 * SCREEN_RECONNECT_DELAY_MS,
+    );
+    expect(screen.reload).toHaveBeenCalledOnce();
+    expect(screen.reload).toHaveBeenCalledWith(false);
+    expect(screen.onError).not.toHaveBeenCalled();
+    expect(screen.fetchPage).toHaveBeenLastCalledWith(
+      screenProbeUrl(url), expect.objectContaining({ credentials: "omit" }),
+    );
+    close();
+
+    // A slow failed reload should still be bounded even after the cooldown has elapsed.
+    vi.setSystemTime(Date.now() + 60_000);
+    const closeRetry = screen.mount();
+    screen.report("connecting");
+    await vi.advanceTimersByTimeAsync(SCREEN_FIRST_PICTURE_TIMEOUT_MS);
+    expect(screen.reload).toHaveBeenCalledOnce();
+    expect(screen.onError).toHaveBeenLastCalledWith("The screen did not respond.");
+    closeRetry();
+  });
+
+  it("waits for a visible viewer before starting the first-picture deadline", async () => {
+    const screen = viewer([200]);
+    const close = screen.mount();
+    screen.report("connecting");
+    screen.setHidden(true);
+    await vi.advanceTimersByTimeAsync(SCREEN_FIRST_PICTURE_TIMEOUT_MS + SCREEN_RECONNECT_DELAY_MS);
+    expect(screen.reload).not.toHaveBeenCalled();
+    screen.setHidden(false);
+    await vi.advanceTimersByTimeAsync(SCREEN_FIRST_PICTURE_TIMEOUT_MS - 1);
+    expect(screen.reload).not.toHaveBeenCalled();
+    screen.report("connected");
+    await vi.advanceTimersByTimeAsync(2);
+    expect(screen.onError.mock.calls).toEqual([[null]]);
+    expect(screen.renew).not.toHaveBeenCalled();
+    close();
+  });
+
+  it("requests reduced quality only for a managed VNC viewer that never paints", async () => {
+    const vncUrl = url.replace("/tab.html", "/embed.html") + "?view_only=1#existing=1";
+    const screen = viewer([200, 204], vncUrl);
+    const close = screen.mount();
+    screen.report("connecting");
+    await vi.advanceTimersByTimeAsync(SCREEN_FIRST_PICTURE_TIMEOUT_MS + SCREEN_RECONNECT_DELAY_MS);
+    expect(screen.reload).toHaveBeenCalledWith(true);
+    expect(reducedVncScreenUrl(vncUrl)).toBe(vncUrl + "&low_bandwidth=1");
+    expect(reducedVncScreenUrl(url)).toBeNull();
+    close();
+  });
+
+  it("recovers an initial socket failure and clears the timeout once the retried viewer connects", async () => {
+    const screen = viewer([200, 204, 200]);
+    const close = screen.mount();
+    screen.report("failed");
+    await vi.advanceTimersByTimeAsync(SCREEN_RECONNECT_DELAY_MS);
+    expect(screen.reload).toHaveBeenCalledOnce();
+    close();
+
+    const closeRetry = screen.mount();
+    screen.report("connected");
+    await vi.advanceTimersByTimeAsync(SCREEN_FRAME_LOAD_TIMEOUT_MS);
+    expect(screen.onError.mock.calls).toEqual([[null]]);
+    expect(screen.reload).toHaveBeenCalledOnce();
+    closeRetry();
+  });
+
+  it("waits for the proxy to recover a failed initial page and stops on a revoked link", async () => {
+    const screen = viewer([503, 403]);
+    const close = screen.mount();
+    await vi.advanceTimersByTimeAsync(SCREEN_RECONNECT_DELAY_MS);
+    expect(screen.fetchPage).toHaveBeenCalledTimes(2);
+    expect(screen.reload).not.toHaveBeenCalled();
+    expect(screen.renew).not.toHaveBeenCalled();
+    expect(screen.onError).toHaveBeenCalledWith("The screen link expired.");
+    close();
+  });
+
+  it("requests a fresh screen once when the authorized proxy cannot reach the computer", async () => {
+    const screen = viewer([200, ...Array<number>(15).fill(502)]);
+    const close = screen.mount();
+    screen.report("failed");
+    await vi.advanceTimersByTimeAsync(SCREEN_RECONNECT_DELAY_MS + SCREEN_RECONNECT_WAIT_MS);
+    expect(screen.renew).toHaveBeenCalledOnce();
+    expect(screen.reload).toHaveBeenCalledOnce();
+    expect(screen.onError).not.toHaveBeenCalled();
+    close();
+  });
+
+  it("cancels a pending retry when the viewer closes", async () => {
+    const screen = viewer([200]);
+    const close = screen.mount();
+    screen.report("failed");
+    close();
+    await vi.advanceTimersByTimeAsync(SCREEN_FRAME_LOAD_TIMEOUT_MS);
+    expect(screen.fetchPage).toHaveBeenCalledOnce();
+    expect(screen.fetchPage.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    expect(screen.reload).not.toHaveBeenCalled();
+    expect(screen.onError).not.toHaveBeenCalled();
   });
 });
 

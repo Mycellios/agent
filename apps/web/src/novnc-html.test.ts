@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   collectNovncHtml,
   injectNovncStorageShim,
@@ -187,6 +188,44 @@ describe("noVNC HTML read", () => {
     stream.emit("close");
     await expect(pending).rejects.toThrow(/closed/);
   });
+});
+
+it("reports a connected managed viewer only after its canvas receives a decoded frame", () => {
+  const html = readFileSync(
+    new URL("../../../infra/sandboxes/computer/embed.html", import.meta.url),
+    "utf8",
+  );
+  const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
+  expect(module).toBeTruthy();
+  const source = module!.replace(/^\s*import\s+[\s\S]*?;\s*$/gm, "");
+  const classes = new Set<string>();
+  const context = { drawImage: vi.fn() };
+  const drawImage = context.drawImage;
+  const rfb = new EventTarget();
+  const location = new URL("https://test.invalid/novnc/session/view/token/embed.html?view_only=1#low_bandwidth=1");
+  const document = {
+    location,
+    documentElement: {
+      classList: {
+        add: (name: string) => classes.add(name),
+        remove: (name: string) => classes.delete(name),
+      },
+    },
+    getElementById: () => ({}),
+    querySelector: () => ({ getContext: () => context }),
+  };
+  const execute = new Function("RFB", "document", "window", "attachRemoteClipboardCopy", source);
+  execute(function RFB() { return rfb; }, document, { location }, () => undefined);
+  rfb.dispatchEvent(new Event("connect"));
+  expect(classes).toEqual(new Set(["noVNC_connecting"]));
+  expect(rfb).toMatchObject({ viewOnly: true, qualityLevel: 3, compressionLevel: 6 });
+
+  drawImage.mockImplementationOnce(() => { throw new Error("decode incomplete"); });
+  expect(() => context.drawImage()).toThrow("decode incomplete");
+  expect(classes).toEqual(new Set(["noVNC_connecting"]));
+  context.drawImage();
+  expect(classes).toEqual(new Set(["noVNC_connected"]));
+  expect(context.drawImage).toBe(drawImage);
 });
 
 describe("noVNC frame state report", () => {

@@ -2175,6 +2175,16 @@
   account access flag. Failed reads must not become empty or active paid plans.
 - A running computer does not prove its screen is connected. Offer screen retry and
   confirmed recovery separately, preserving the recovery dialog during background refreshes.
+  Web and Desktop wait for the proxied viewer to confirm the connection. Recheck access
+  before automatically reloading a failed viewer once; keep the current control lease,
+  stop on refusal and cancel the retry when the viewer closes or changes. If the
+  authorized proxy remains unable to reach the computer, renew the screen through
+  the supervisor to restore its route. Keep scoped browser retries on the same waiting run.
+  The managed noVNC viewer and scoped tab confirm their first rendered frame before
+  reporting connected. Give a visible viewer a separate first-picture deadline.
+  If a managed VNC viewer times out waiting for that frame, retry at reduced quality
+  for that Mico. Keep the hint in the URL fragment, outside the proxy request.
+  A static desktop can legitimately go without further frame updates.
   Desktop-kind sessions retain run stop and handoff release. Without a live
   preview, offer a way back to chat and omit the screen controls.
 

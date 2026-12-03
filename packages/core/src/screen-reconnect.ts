@@ -31,7 +31,7 @@ export const SCREEN_PAGE_STATES = [
 export type ScreenPageState = (typeof SCREEN_PAGE_STATES)[number];
 
 export type ScreenReconnect = {
-  /** A new page load: only a drop after this load connected can reconnect by itself. */
+  /** A new page load has no established connection. */
   loaded(): void;
   /**
    * What to do about a reported state: load the screen again after the delay, show the
@@ -40,9 +40,10 @@ export type ScreenReconnect = {
   report(state: ScreenPageState, now?: number): "reconnect" | "error" | "none";
 };
 
-/** Reconnects a screen that dropped after connecting, once in a while, never one that never connected. */
-export function createScreenReconnect(): ScreenReconnect {
+/** Limits reconnects to one per failure until the viewer connects, with a cooldown between retries. */
+export function createScreenReconnect({ retryStartup = false } = {}): ScreenReconnect {
   let connected = false;
+  let retriedWithoutConnecting = false;
   let lastReconnectAt: number | undefined;
   return {
     loaded() {
@@ -51,17 +52,20 @@ export function createScreenReconnect(): ScreenReconnect {
     report(state, now = Date.now()) {
       if (state === "connected") {
         connected = true;
+        retriedWithoutConnecting = false;
         return "none";
       }
       if (state !== "disconnected" && state !== "failed") return "none";
       // A screen that had connected and then dropped may report it as a failure: the computer's
       // embed page marks an unclean disconnect, such as the proxy closing the socket, as an error.
       if (
-        !connected ||
+        (!connected && !retryStartup) ||
+        retriedWithoutConnecting ||
         (lastReconnectAt !== undefined && now - lastReconnectAt < SCREEN_RECONNECT_EVERY_MS)
       )
         return "error";
       connected = false;
+      retriedWithoutConnecting = true;
       lastReconnectAt = now;
       return "reconnect";
     },
@@ -69,13 +73,13 @@ export function createScreenReconnect(): ScreenReconnect {
 }
 
 /** One reconnect allowance per computer screen, so one bot's drop doesn't use another's. */
-export function createScreenReconnects(): { for(key: string): ScreenReconnect } {
+export function createScreenReconnects(options?: { retryStartup?: boolean }): { for(key: string): ScreenReconnect } {
   const screens = new Map<string, ScreenReconnect>();
   return {
     for(key) {
       let screen = screens.get(key);
       if (!screen) {
-        screen = createScreenReconnect();
+        screen = createScreenReconnect(options);
         screens.set(key, screen);
       }
       return screen;

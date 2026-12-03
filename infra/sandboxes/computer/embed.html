@@ -141,8 +141,26 @@
       const root = document.documentElement;
       root.classList.add("noVNC_connecting");
       rfb.addEventListener("connect", () => {
-        root.classList.remove("noVNC_connecting");
-        root.classList.add("noVNC_connected");
+        const ready = () => {
+          root.classList.remove("noVNC_connecting");
+          root.classList.add("noVNC_connected");
+        };
+        const context = document.querySelector("#screen canvas")?.getContext("2d");
+        if (!context) {
+          ready();
+          return;
+        }
+        // noVNC blits its decoded framebuffer into this canvas after the RFB handshake.
+        // Observe only the first successful blit, including a legitimately black frame.
+        const drawImage = context.drawImage;
+        context.drawImage = function (...args) {
+          drawImage.apply(this, args);
+          context.drawImage = drawImage;
+          ready();
+        };
+        rfb.addEventListener("disconnect", () => {
+          context.drawImage = drawImage;
+        }, { once: true });
       });
       rfb.addEventListener("securityfailure", (event) => {
         root.setAttribute("data-rakazo-screen-error", event.detail?.reason ?? "");
@@ -154,6 +172,11 @@
         }
       });
       rfb.viewOnly = flag("view_only");
+      const viewerOptions = new URLSearchParams(window.location.hash.slice(1));
+      if (viewerOptions.get("low_bandwidth") === "1") {
+        rfb.qualityLevel = 3;
+        rfb.compressionLevel = 6;
+      }
       rfb.scaleViewport = true;
       rfb.clipViewport = false;
       attachRemoteClipboardCopy(rfb);

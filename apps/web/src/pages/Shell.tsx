@@ -76,13 +76,10 @@ import {
   reorderBotTo,
   resolveComposerSendPlan,
   runThreadSubscription,
-  SCREEN_RECONNECT_DELAY_MS,
-  screenProbeUrl,
   searchHitThreadTarget,
   settleReadBoundary,
   sidebarFolderTree,
   speechFromBlocks,
-  waitForScreenPage,
   withLiveStreamingProgress,
 } from "@mycellios/core";
 import type { GroupAvatarMember } from "@mycellios/ui-web";
@@ -214,14 +211,9 @@ import {
   bootComputerOnce,
   createScreenRefocus,
   embeddableScreenUrl,
-  isProxiedScreenUrl,
   loadComputerScreen,
-  probeScreen,
-  probeScreenStatus,
-  SCREEN_FRAME_LOAD_TIMEOUT_MS,
-  screenFrameError,
-  screenFrameMessage,
-  screenFrameStarted,
+  reducedVncScreenUrl,
+  watchScreenFrame,
 } from "../lib/computer-screen";
 import { connectedAppMarks } from "../lib/connected-apps";
 import { InviteFriends } from "../components/InviteFriends";
@@ -944,16 +936,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const [computerErrorFromScreen, setComputerErrorFromScreen] = useState(false);
   const computerErrorFromScreenRef = useRef(false);
   computerErrorFromScreenRef.current = computerErrorFromScreen;
-  // The framed screen cannot be inspected from here. The proxy says when it refuses the page,
-  // and the page reports its own state; nothing past "loading" by the timeout means it stalled.
   const [screenFrame, setScreenFrame] = useState<HTMLIFrameElement | null>(null);
   const [screenLoadError, setScreenLoadError] = useState<string | null>(null);
-  const screenFrameReported = useRef(false);
-  // A screen that drops after connecting loads again by itself now and then, through the proxy's
-  // full check, by remounting its frame.
-  // Each bot's screen has its own allowance.
-  const screenReconnects = useRef(createScreenReconnects());
-  const screenReconnect = () => screenReconnects.current.for(computerBotIdRef.current ?? "");
+  const [screenLowBandwidthBot, setScreenLowBandwidthBot] = useState<string>();
+  const screenReconnects = useRef(createScreenReconnects({ retryStartup: true }));
   const [screenFrameKey, setScreenFrameKey] = useState(0);
   // Typing goes back into a reconnected screen that had the keyboard when it dropped.
   const screenRefocus = useRef(createScreenRefocus());
@@ -961,82 +947,24 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     screenRefocus.current.forget();
   }, [screenUrl, computerOpen]);
   useEffect(() => {
-    // Only a mounted frame resets the error: its own failure unmounts it, and Retry remounts it.
     if (!screenFrame) return;
+    const botId = computerBotIdRef.current;
     setScreenLoadError(null);
-    screenFrameReported.current = false;
-    screenReconnect().loaded();
-    const url = embeddableScreenUrl(screenUrl);
-    if (!isProxiedScreenUrl(url)) return;
-    let cancelled = false;
-    const fallback = t`Could not connect to the computer screen`;
-    void probeScreen(url, fallback).then((error) => {
-      if (!cancelled && error && !screenFrameReported.current) setScreenLoadError(error);
+    return watchScreenFrame({
+      frame: screenFrame,
+      url: embeddableScreenUrl(screenUrl),
+      reconnect: screenReconnects.current.for(botId ?? ""),
+      refocus: screenRefocus.current,
+      fallback: t`Could not connect to the computer screen`,
+      onError: setScreenLoadError,
+      reload: (reduceQuality) => {
+        if (reduceQuality) setScreenLowBandwidthBot(botId);
+        setScreenFrameKey((key) => key + 1);
+      },
+      renew: (signal) => botId
+        ? refreshComputerScreen(botId, { renewTab: true, signal })
+        : Promise.resolve(null),
     });
-    const timer = setTimeout(() => {
-      if (!cancelled && !screenFrameReported.current) setScreenLoadError(fallback);
-    }, SCREEN_FRAME_LOAD_TIMEOUT_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [screenFrame, screenUrl]);
-  useEffect(() => {
-    if (!screenFrame) return;
-    const fallback = t`Could not connect to the computer screen`;
-    let reconnect: ReturnType<typeof setTimeout> | undefined;
-    const stopped = new AbortController();
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== screenFrame.contentWindow) return;
-      const message = screenFrameMessage(event.data);
-      if (!message) return;
-      if (screenFrameStarted(message)) screenFrameReported.current = true;
-      if (
-        message.rakazoScreen === "connected" &&
-        screenRefocus.current.connected(document.activeElement, screenFrame, document.body)
-      ) {
-        screenFrame.focus();
-        screenFrame.contentWindow?.postMessage({ rakazoScreenFocus: true }, "*");
-      }
-      if (screenReconnect().report(message.rakazoScreen) === "reconnect") {
-        screenRefocus.current.dropped(document.activeElement === screenFrame);
-        clearTimeout(reconnect);
-        const url = embeddableScreenUrl(screenUrl);
-        reconnect = setTimeout(() => {
-          // Wait out an API that can't be reached, so the one reconnect isn't spent on it.
-          void waitForScreenPage(
-            async (signal) =>
-              isProxiedScreenUrl(url) ? probeScreenStatus(screenProbeUrl(url), fetch, signal) : 200,
-            { signal: stopped.signal },
-          ).then((outcome) => {
-            if (outcome === "cancelled") return;
-            if (outcome === "timeout") {
-              screenRefocus.current.forget();
-              setScreenLoadError(fallback);
-            }
-            // A refusal shows once the new frame's own check runs.
-            else setScreenFrameKey((key) => key + 1);
-          });
-        }, SCREEN_RECONNECT_DELAY_MS);
-        return;
-      }
-      const error = screenFrameError(message, fallback);
-      if (error) screenRefocus.current.forget();
-      setScreenLoadError(error);
-    };
-    // Moving to anything else in the app (the chat box, say) keeps the keyboard there.
-    const onFocusIn = (event: FocusEvent) => {
-      if (event.target !== screenFrame) screenRefocus.current.forget();
-    };
-    window.addEventListener("message", onMessage);
-    document.addEventListener("focusin", onFocusIn);
-    return () => {
-      // Closing the screen or a new screen URL (taking or releasing control) cancels a reconnect.
-      stopped.abort();
-      clearTimeout(reconnect);
-      window.removeEventListener("message", onMessage);
-      document.removeEventListener("focusin", onFocusIn);
-    };
   }, [screenFrame, screenUrl]);
   useEffect(() => {
     if (!computerOpen) {
@@ -1653,8 +1581,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     return snap;
   }
 
-  async function refreshComputerScreen(id: string) {
-    if (!computerVisible.current) return null;
+  async function refreshComputerScreen(
+    id: string,
+    { renewTab = false, signal }: { renewTab?: boolean; signal?: AbortSignal } = {},
+  ) {
+    if (!computerVisible.current || signal?.aborted) return null;
     if (computerRef.current?.botId === id && computerRef.current.kind === "desktop") return null;
     const request = ++screenRequest.current;
     const issuedState = computerRef.current?.botId === id ? computerRef.current.state : undefined;
@@ -1666,23 +1597,30 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           if (!view.ready) return { url: null };
           if (userHoldsComputerControl(computerRef.current, id)) {
             // One stream per handoff: refreshes reuse it until its hour-long seal nears expiry.
-            if (view.url && Date.now() - (view.issuedAt ?? 0) < TAB_VIEW_REUSE_MS) {
+            if (!view.pending && !renewTab && view.url && Date.now() - (view.issuedAt ?? 0) < TAB_VIEW_REUSE_MS) {
               return { url: view.url };
             }
-            const tab = await rpc.computer
-              .tabViewUrl({ botId: id, runId: view.runId })
-              .catch(() => null);
+            const pending = view.pending ?? rpc.computer.tabViewUrl({ botId: id, runId: view.runId });
+            view.pending = pending;
+            const tab = await pending.catch((error: unknown) => {
+              if (renewTab || view.url) throw error;
+              return null;
+            }).finally(() => {
+              if (view.pending === pending) view.pending = undefined;
+            });
             if (tab?.url && tabViewRef.current === view) {
               view.url = tab.url;
               view.issuedAt = Date.now();
               return tab;
             }
           }
+          if (renewTab) return { url: null };
           endTabView(view);
         }
-        return rpc.computer.screenUrl({ botId: id });
+        return rpc.computer.screenUrl({ botId: id }, { signal });
       },
       isCurrent: () =>
+        !signal?.aborted &&
         request === screenRequest.current &&
         (activeBotId.current === id || computerBotIdRef.current === id) &&
         computerVisible.current,
@@ -4319,7 +4257,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     }
   }
 
-  const embeddedScreenUrl = embeddableScreenUrl(screenUrl);
+  const normalScreenUrl = embeddableScreenUrl(screenUrl);
+  const embeddedScreenUrl =
+    screenLowBandwidthBot && screenLowBandwidthBot === computerBot?.id
+      ? reducedVncScreenUrl(normalScreenUrl) ?? normalScreenUrl
+      : normalScreenUrl;
   const hasControl = userHoldsComputerControl(computer, computerBot?.id);
   const screenFailure =
     Boolean(screenLoadError) ||
@@ -4358,7 +4300,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             // An explicit retry clears any error; background screen reads clear only their own.
             setComputerError(null);
             setComputerErrorFromScreen(false);
-            void refreshComputerScreen(computerBot.id);
+            setScreenUrl(null);
+            setScreenUrlLoadedBotId(null);
+            void refreshComputerScreen(computerBot.id, { renewTab: true });
           } else
             void bootComputer({
               botId: computerBot.id,
@@ -6199,7 +6143,14 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
 }
 
 /** A browser handoff showing only the waiting conversation's tab instead of the desktop. */
-type TabView = { botId: string; runId: string; ready: boolean; url?: string; issuedAt?: number };
+type TabView = {
+  botId: string;
+  runId: string;
+  ready: boolean;
+  url?: string;
+  issuedAt?: number;
+  pending?: Promise<{ url: string | null }>;
+};
 /** Screen capabilities are sealed for an hour; reuse a tab view URL for less than that. */
 const TAB_VIEW_REUSE_MS = 50 * 60_000;
 
