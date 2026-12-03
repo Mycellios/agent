@@ -95,12 +95,19 @@ export class LocalArtifactStore implements ArtifactStore {
     const dir = path.join(this.root, "artifacts", context.spaceId);
     await mkdir(dir, { recursive: true });
     const key = this.keys?.encryptWrites ? await this.keys.current(context.spaceId) : undefined;
-    const handle = await open(path.join(dir, id), CREATE_FLAGS, 0o600);
+    const filename = path.join(dir, id);
+    const handle = await open(filename, CREATE_FLAGS, 0o600);
     try {
-      if (key) await writeAll(handle, sealArtifact(key, id, once(artifact.bytes)));
-      else await handle.writeFile(artifact.bytes);
-    } finally {
-      await handle.close();
+      try {
+        if (key) await writeAll(handle, sealArtifact(key, id, once(artifact.bytes)));
+        else await handle.writeFile(artifact.bytes);
+      } finally {
+        await handle.close();
+      }
+    } catch (error) {
+      // The caller has not received this id yet and cannot clean up a partial write.
+      await rm(filename, { force: true }).catch(() => undefined);
+      throw error;
     }
     return { id, hash: String(artifact.bytes.byteLength) };
   }

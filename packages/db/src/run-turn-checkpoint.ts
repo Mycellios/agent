@@ -45,10 +45,7 @@ export async function saveRunTurnCheckpoint(
   leaseFence: number,
   blob: string,
 ): Promise<void> {
-  const encryption = contentEncryptionOf(prisma);
-  const result = encryption?.ring.encryptWrites
-    ? encryptText(await encryption.ring.current(run.spaceId), locationOf(run.id), blob)
-    : blob;
+  const write = await prepareRunTurnCheckpoint(prisma, run, blob);
   await prisma.$transaction(async (tx) => {
     // Lock and fence the run before writing: cancellation/finalization must either
     // follow this write and remove it, or win first and reject it.
@@ -57,6 +54,21 @@ export async function saveRunTurnCheckpoint(
       data: { leaseFence },
     });
     if (locked.count !== 1) throw new Error("Run lease expired before checkpoint");
+    await write(tx);
+  });
+}
+
+/** Encrypt before the transaction. The caller must first lock the owning run under its fence. */
+export async function prepareRunTurnCheckpoint(
+  prisma: PrismaClient,
+  run: { id: string; spaceId: string },
+  blob: string,
+) {
+  const encryption = contentEncryptionOf(prisma);
+  const result = encryption?.ring.encryptWrites
+    ? encryptText(await encryption.ring.current(run.spaceId), locationOf(run.id), blob)
+    : blob;
+  return async (tx: Pick<PrismaClient, "externalEffect">) => {
     await tx.externalEffect.upsert({
       where: { idempotencyKey: keyOf(run.id) },
       create: {
@@ -70,7 +82,7 @@ export async function saveRunTurnCheckpoint(
       },
       update: { result },
     });
-  });
+  };
 }
 
 /** Drop a running run's saved turn, only while this worker still holds its lease. */

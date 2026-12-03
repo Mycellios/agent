@@ -16,6 +16,19 @@ const node = (id: string, kind: "trigger" | "agent" | "condition" | "approval" |
   text: "",
   ...(kind === "agent" ? { botId: "mico" } : {}),
 });
+
+describe("workflow messaging destination", () => {
+  it("accepts an opaque binding only on an Output and rejects credential fields", () => {
+    const outputDestination = { kind: "channel", id: "approved-membership" };
+    const graph = (step: Record<string, unknown>) => ({ nodes: [step], edges: [] });
+    expect(WorkflowGraphSchema.parse(graph({ ...node("result", "output"), outputDestination })).nodes[0]?.outputDestination)
+      .toEqual(outputDestination);
+    expect(WorkflowGraphSchema.safeParse(graph({ ...node("start", "trigger"), outputDestination })).success).toBe(false);
+    expect(WorkflowGraphSchema.safeParse(graph({
+      ...node("result", "output"), outputDestination: { ...outputDestination, botToken: "fixture" },
+    })).success).toBe(false);
+  });
+});
 describe("workflow answer fields", () => {
   it("does not coerce values or accept extra fields", () => {
     const fields = [{ name: "count", type: "integer" }, { name: "ready", type: "boolean" }] as const;
@@ -94,12 +107,14 @@ describe("workflow execution plan", () => {
 
 it("tests one reached step or restarts its downstream branch without repeating siblings", () => {
   const graph: WorkflowGraph = {
-    nodes: [node("start", "trigger"), node("selected", "agent"), node("sibling", "agent"), node("join", "output")],
+    nodes: [node("start", "trigger"), node("selected", "agent"), node("sibling", "agent"), node("join", "output"),
+      { ...node("already-sent", "output"), outputDestination: { kind: "channel", id: "approved-membership" } }],
     edges: [
       { id: "a", from: "start", to: "selected" },
       { id: "b", from: "start", to: "sibling" },
       { id: "c", from: "selected", to: "join" },
       { id: "d", from: "sibling", to: "join" },
+      { id: "e", from: "sibling", to: "already-sent" },
     ],
   };
   const source = {
@@ -109,12 +124,15 @@ it("tests one reached step or restarts its downstream branch without repeating s
       start: { status: "completed" as const, output: "Original input" },
       selected: { status: "failed" as const, runId: "original-selected" },
       sibling: { status: "completed" as const, runId: "original-sibling", output: "Keep this" },
+      "already-sent": { status: "completed" as const, output: "Already sent", deliverOutput: true as const },
     },
   };
   const restart = workflowRestartSteps(graph, source, "selected", "downstream");
   expect(restart?.start?.output).toBe("Original input");
   expect(restart?.sibling?.output).toBe("Keep this");
   expect(restart?.sibling?.runId).toBeUndefined();
+  expect(restart?.["already-sent"]?.output).toBe("Already sent");
+  expect(restart?.["already-sent"]?.deliverOutput).toBeUndefined();
   expect(restart?.selected).toBeUndefined();
   expect(restart?.join).toBeUndefined();
   expect(workflowRestartSteps(graph, source, "selected", "step")?.join).toEqual({ status: "skipped" });

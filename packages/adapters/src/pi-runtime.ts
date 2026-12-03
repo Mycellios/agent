@@ -139,6 +139,7 @@ import {
   serializeTurnCheckpoint,
   unresolvedTurnCheckpointCalls,
 } from "./turn-checkpoint.js";
+import { providerQuotaReset } from "./provider-quota-wake.js";
 import { fetchPairedWithDispatcher } from "./undici-fetch.js";
 import { desktopModelCatalog } from "./desktop-model-stream.js";
 import { argumentGiven } from "./update-bot-patch.js";
@@ -471,6 +472,10 @@ export class PiAgentRuntime implements AgentRuntime {
               id: model.id,
             })
           : undefined;
+        if (restored?.toolBudget) {
+          trackedBudget.taskCount = Math.max(trackedBudget.taskCount, restored.toolBudget.taskCount);
+          trackedBudget.bookkeepingCount = Math.max(trackedBudget.bookkeepingCount, restored.toolBudget.bookkeepingCount);
+        }
         let history =
           restored?.messages ??
           toHistory(
@@ -588,6 +593,7 @@ export class PiAgentRuntime implements AgentRuntime {
         };
         // The idle watchdog may clone a terminal message, preserving its content array.
         const providerFailures = new WeakSet<AssistantMessage["content"]>();
+        const quotaRefusals = new WeakMap<AssistantMessage["content"], number>();
         const hasBackups = Boolean(request.fallbackModels?.length);
         let agent: Agent;
         let activeStreamTarget = host.activeModel;
@@ -709,7 +715,8 @@ export class PiAgentRuntime implements AgentRuntime {
             agent.state.model = target.model;
             contextPolicy = contextPolicyFor(target);
           },
-          onSwitch: async (target) => {
+          onQuotaRefusal: (message, resetAt) => quotaRefusals.set(message.content, resetAt),
+          onSwitch: async (target, resetAt) => {
             if (request.onModelChange) {
               const messages = [...agent.state.messages];
               const checkpoint = messages.length && !unresolvedTurnCheckpointCalls(messages).length
@@ -729,7 +736,9 @@ export class PiAgentRuntime implements AgentRuntime {
                   "The provider stopped while an action was unresolved. Check its result before continuing.",
                 );
               }
-              await request.onModelChange(target.config.provider, target.config.id, target.config.connectionId, checkpoint);
+              const choice = [target.config.provider, target.config.id, target.config.connectionId, checkpoint] as const;
+              if (resetAt === undefined) await request.onModelChange(...choice);
+              else await request.onModelChange(...choice, resetAt);
             }
             queue.push({
               type: "progress",
@@ -928,6 +937,7 @@ export class PiAgentRuntime implements AgentRuntime {
             executionMode: sequential ? ("sequential" as const) : ("parallel" as const),
             messages: messages as Message[],
             historyMessageIds: [...representedHistoryIds],
+              toolBudget: { taskCount: host.toolCallBudget.taskCount, bookkeepingCount: host.toolCallBudget.bookkeepingCount },
           };
           await request.onCheckpoint(() => {
             const unresolved = new Set(unresolvedTurnCheckpointCalls(messages as Message[]));
@@ -1427,6 +1437,21 @@ export class PiAgentRuntime implements AgentRuntime {
           ? MODEL_OUTPUT_CUT_ERROR
           : agent.state.errorMessage || providerFailure;
         if (error && !budgetExceeded && (!host.pausePending || signal.aborted)) {
+          const resetAt = terminalMessage?.role === "assistant" ? quotaRefusals.get(terminalMessage.content) : undefined;
+          if (resetAt !== undefined && request.onQuotaWait && !signal.aborted && !host.pausePending &&
+              !trackedBudget.inFlight && !unresolvedTurnCheckpointCalls(agent.state.messages).length) {
+            await request.onQuotaWait(resetAt, serializeTurnCheckpoint({
+              version: 1,
+              restartInterrupted: true,
+              provider: activeStreamTarget.model.provider,
+              model: activeStreamTarget.model.id,
+              systemPrompt,
+              pendingToolCallId: "",
+              messages: agent.state.messages.slice(0, -1),
+              historyMessageIds: [...representedHistoryIds],
+              toolBudget: { taskCount: trackedBudget.taskCount, bookkeepingCount: trackedBudget.bookkeepingCount },
+            }));
+          }
           let message = sanitizeProviderError(activeStreamTarget.model.provider, error);
           if (
             !signal.aborted &&
@@ -3423,6 +3448,7 @@ interface FallbackStreamState {
   nextIndex: number;
   deferredTextBackups?: RuntimeModelTarget[];
   primaryFailure?: string;
+  primaryQuotaResetAt?: number;
   backupOutcomes: Map<string, ModelBackupOutcome>;
   /** Calls repeated, given more room or continued after a cut; bounded per run. */
   selfRecoveries: number;
@@ -3437,7 +3463,8 @@ interface FallbackStreamState {
   cutReplies?: WeakMap<AssistantMessage["content"], CutReplyReason>;
   /** The next call continues a cut reply, so a dropped connection there is not continued again. */
   continuingCutReply?: boolean;
-  onSwitch(target: RuntimeModelTarget): Promise<void>;
+  onSwitch(target: RuntimeModelTarget, primaryQuotaResetAt?: number): Promise<void>;
+  onQuotaRefusal?: (message: AssistantMessage, resetAt: number) => void;
   onContextLimit(contextWindow: number): void;
   /** One bounded retry of a rejected input; never restarts the agent or tools. */
   onContextOverflow?: () => boolean;
@@ -3980,11 +4007,15 @@ function fallbackAwareModelStream(
                 target.config.provider,
                 event.error.errorMessage ?? "Model request failed.",
               );
+              const quotaReset = sameModelTarget(target.config, state.request.model)
+                ? providerQuotaReset(target.config.provider, event.error.errorMessage ?? "", Date.now())
+                : undefined;
+              state.primaryQuotaResetAt ??= quotaReset;
               const next = await resolveNext(target);
               if (failIfAborted(target)) return;
               if (next) {
                 state.messagesBeforeSwitch = context.messages.length;
-                await state.onSwitch(next);
+                await state.onSwitch(next, state.primaryQuotaResetAt);
                 if (failIfAborted(target)) return;
                 // A raised budget or lower thinking level fitted the failed model, not this one.
                 outputBudget = undefined;
@@ -3993,9 +4024,12 @@ function fallbackAwareModelStream(
                 restart = true;
                 break;
               }
+              if (quotaReset !== undefined) {
+                state.onQuotaRefusal?.(event.error, quotaReset);
+              }
               // An exhausted quota or usage window can move to a backup but will not clear
               // within the retry budget, so only transient failures retry the same model.
-              if (isTransientModelError(event.error)) {
+              if (quotaReset === undefined && isTransientModelError(event.error)) {
                 firstRetryableError ??= event;
                 const idle = event.error.errorMessage === MODEL_STREAM_IDLE_TIMEOUT_MESSAGE;
                 const backoff = idle

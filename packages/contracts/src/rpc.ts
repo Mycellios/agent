@@ -96,7 +96,8 @@ import { RoutineCalendarInputSchema, RoutineCalendarSchema } from "./routine-cal
 import { UsageDashboardInputSchema, UsageDashboardSchema } from "./usage-dashboard.js";
 import { SporeRewardsSchema } from "./spore-rewards.js";
 import { ProjectId, ProjectName, ProjectSummary } from "./projects.js";
-import { WorkflowSchema, WorkflowGraphSchema, WorkflowExecutionSchema, WorkflowRestartRequestSchema, WorkflowVersionSchema } from "./workflows.js";
+import { WorkflowSchema, WorkflowGraphSchema, WorkflowExecutionSchema, WorkflowOutputDestinationOptionSchema, WorkflowRestartRequestSchema, WorkflowVersionSchema } from "./workflows.js";
+import { WorkflowFileSchema, WorkflowNameSchema } from "./workflow-transfer.js";
 import { ContributionEnrollmentSchema, ContributionNodeInput, ContributionPowerSchema, ContributionStateSchema } from "./contribution.js";
 import {
   AgentImportCreateInput,
@@ -1478,7 +1479,13 @@ export const appContract = {
     },
   },
   workflows: {
+    exportDraft: oc.input(z.object({ name: WorkflowNameSchema, graph: WorkflowGraphSchema })).output(WorkflowFileSchema),
+    importDraft: oc.input(z.object({ draft: z.unknown() })).output(WorkflowSchema),
+    attachmentOptions: oc.input(z.object({ selected: z.array(Id.max(160)).max(ATTACHMENT_MAX_COUNT) })).output(z.array(
+      z.object({ id: Id, name: z.string() }),
+    )),
     list: oc.output(z.array(WorkflowSchema)),
+    outputDestinations: oc.output(z.array(WorkflowOutputDestinationOptionSchema)),
     available: oc.output(z.object({ enabled: z.literal(true) })),
     create: oc.input(z.object({ id: Id.optional(), name: z.string().trim().min(1).max(160), graph: WorkflowGraphSchema })).output(WorkflowSchema),
     save: oc.input(z.object({ id: Id, expectedVersion: z.number().int().positive(), name: z.string().trim().min(1).max(160), graph: WorkflowGraphSchema, active: z.boolean() })).output(WorkflowSchema),

@@ -21,6 +21,8 @@ import { getLogger } from "@mycellios/logging";
 import { MessagingSendError } from "./chat-sdk-surface.js";
 import { splitOutboundBody } from "./messaging-platforms.js";
 import { mirrorWhatsAppDeviceRun } from "./whatsapp-device-delivery.js";
+import { authorizeWorkflowOutputDelivery } from "./workflow-output-messaging.js";
+import { authorizeMentionsReplyDelivery } from "./workflow-slack-reply.js";
 
 /**
  * Margin under vendor consecutive-outbound caps (sendblue enforces one hard):
@@ -439,8 +441,11 @@ async function drain(deps: MessagingDeliveryDeps, context: AdapterContext): Prom
     let attachmentName: string | null = null;
     let accepted = false;
     try {
-      if (row.kind === "group" || row.kind === "intro") {
-        if (!row.threadId) {
+      if (row.kind === "group" || row.kind === "intro" || row.kind === "workflow-output") {
+        const workflowTarget = row.kind === "workflow-output" ? await authorizeWorkflowOutputDelivery(
+          deps.prisma, row, deps.messaging.platforms().map(platform => platform.provider),
+        ) : await authorizeMentionsReplyDelivery(deps.prisma, row);
+        if (!row.threadId || workflowTarget === null) {
           await deps.prisma.messagingOutbound.update({
             where: { id: row.id },
             data: { status: "failed" },
@@ -449,7 +454,7 @@ async function drain(deps: MessagingDeliveryDeps, context: AdapterContext): Prom
         }
         const sent = await deps.messaging.sendToThread(
           { threadId: row.threadId, body: row.body },
-          context,
+          workflowTarget ? { ...context, userId: workflowTarget.userId, spaceId: workflowTarget.spaceId } : context,
         );
         accepted = true;
         await deps.prisma.messagingOutbound.update({

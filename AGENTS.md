@@ -682,6 +682,11 @@
   identity. The idle bridge refuses every call; each turn binds its own executor and
   clears earlier call ids. Failed, stopped or paused turns, a waiting slot, an update,
   sign-in/out or install, and host disable never keep it.
+  Before a reused restricted Claude turn, check the managed MCP bridge and reconnect it
+  in place when failed. Share one two-second deadline and cool down unsuccessful probes.
+  Keep tool calls closed during preflight, recheck turn authorization and never replay a
+  prompt or tool from recovery. Leave user-loaded MCP configurations alone.
+  Verify native-agent-runtime with failed, unresponsive and mismatched bridge fixtures.
   Only the stable part of the instructions binds a Claude Code or Codex session
   (sessionInstructions drops memory, open notes and the teammate list), so a routine
   that updates a note resumes the session with the new instructions instead of
@@ -1599,6 +1604,10 @@
   installation, channel and message in the workflow execution transaction. Post only completed
   Output steps through the durable messaging outbox, scoped to the original Slack thread.
   Portable workflow drafts omit Slack workspace and channel IDs. Verify with verify-workflow-thread-db.
+  Explicit Output destinations follow specs/workflow-output-messaging/spec.md. List only the
+  Space owner's linked chats, verify the binding at enqueue and delivery, and keep one outbox
+  row per execution and Output step. Step tests send nothing. Keep provider credentials in
+  the existing messaging adapters and default Slack replies in the original mention thread.
   Workflow templates create paused, unassigned drafts. Step tests and restarts create a
   new execution from the current saved version and reuse only settled checkpoint data.
   Keep original run IDs and authorization receipts in their source execution. Ask
@@ -1606,6 +1615,10 @@
   Verify the synthetic workflow PostgreSQL and workspace browser fixtures.
   Workflow thread ownership queries project only userId/spaceId from a Run actor;
   preserve execution identity and verify scripts/verify-workflow-thread-db.ts.
+  Portable workflow files follow specs/portable-workflows/spec.md. Import assigns
+  new owner/Space artifact references, saves a paused draft and leaves Micos and
+  channels for local assignment. Recheck ownership at dispatch and bind the
+  attachments to the run's source message for the existing Mico input path.
   Delegation from ordinary Mico tabs uses internal work scope; explicit project
   delegation keeps its independent native project binding and admission.
 
@@ -2085,6 +2098,13 @@
   explicit thinking preferences and image requirements, and check pi-runtime-fallback.
   Automatic backup approval is an owner preference for one Mico. It uses the
   existing ordered backups and retains the selected model for a resumed turn.
+  A provider-confirmed quota window records the exact route and backup connection
+  on the source run. New owned turns revalidate the Mico preference, settings,
+  payer and capabilities before using it. With no usable backup, server Pi may
+  park the same task once through `wakeAt` with settled tool results and its saved
+  budget. An approved messaging channel must retain the same owned identity.
+  Keep ambiguous effects and dispatched Desktop turns out of timed replay.
+  Verify provider-quota-wake, pi-runtime-fallback and executor-turn-checkpoint.
   Keep checkpoint and tool safety checks active, and preserve restrictions for
   shared, group and external conversations. Skipping a pending backup question
   closes the waiting turn without approving a model.

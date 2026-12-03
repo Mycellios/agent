@@ -41,11 +41,19 @@ if (finishCheck && engine === "codex" && process.argv.includes("exec")) {
 setInterval(() => {}, 1000);
 const lines = readline.createInterface({ input: process.stdin });
 let bridge;
+let claudeBridgeName;
 let codexTurnNumber = 0;
 let codexTurnId;
+let claudeBridgeLost = false;
+const recoveryIndex = process.argv.indexOf("--fixture-claude-mcp-recovery");
+const recoveryMode = recoveryIndex < 0 ? undefined : process.argv[recoveryIndex + 1];
+const recoveryLog = recoveryIndex < 0 ? undefined : process.argv[recoveryIndex + 2];
 const codexFileTool = "rakazo_0";
-if (engine === "claude")
-  bridge = JSON.parse(process.argv[process.argv.indexOf("--mcp-config") + 1]).mcpServers.rakazo;
+if (engine === "claude") {
+  const config = JSON.parse(process.argv[process.argv.indexOf("--mcp-config") + 1]);
+  // The model catalog probe starts without MCP servers.
+  [claudeBridgeName, bridge] = Object.entries(config.mcpServers)[0] ?? [];
+}
 lines.on("line", (line) => {
   const message = JSON.parse(line);
   const logIndex = process.argv.indexOf("--protocol-log");
@@ -190,7 +198,30 @@ lines.on("line", (line) => {
           { value: "fixture-plain", displayName: "Fixture Plain" },
         ],
       } } });
+    } else if (engine === "claude" && message.type === "control_request") {
+      const request = message.request;
+      if (recoveryLog) appendFileSync(recoveryLog, request.subtype + "\n");
+      const respond = (response, requestId = message.request_id) => send({
+        type: "control_response", response: { request_id: requestId, ...response },
+      });
+      if (request.subtype === "mcp_status") {
+        respond({ subtype: "success", response: { mcpServers: [{
+          name: claudeBridgeName,
+          status: claudeBridgeLost ? "failed" : "connected",
+          config: { type: "http", url: recoveryMode === "foreign" ? "http://127.0.0.1:1/mcp" : bridge.url },
+        }] } });
+      } else if (request.subtype === "mcp_reconnect") {
+        if (recoveryMode === "timeout") return;
+        if (recoveryMode === "recover" && request.serverName === claudeBridgeName) {
+          respond({ subtype: "error" }, "mycellios-mcp-stale");
+          claudeBridgeLost = false;
+          respond({ subtype: "success", response: {} });
+        } else {
+          respond({ subtype: "error", error: "Fixture server is unavailable" });
+        }
+      }
     } else if (engine === "claude" && message.type === "user") {
+      if (recoveryLog) appendFileSync(recoveryLog, "user\n");
       if (process.argv.includes("--fixture-claude-auth-envelope")) {
         send({ type: "assistant", error: "authentication_failed" });
         send({ type: "result", subtype: "error_during_execution", is_error: true });
@@ -228,7 +259,7 @@ lines.on("line", (line) => {
           throw new Error("Unexpected MCP tool catalog");
         await client.callTool({ name: "tool_0", arguments: toolArguments });
         await client.close();
-      } else {
+      } else if (!claudeBridgeLost) {
         const response = await fetch(bridge.url, {
           method: "POST",
           headers: {
@@ -275,6 +306,7 @@ lines.on("line", (line) => {
           delta: { type: "text_delta", text: "Fixture complete" },
         },
       });
+      if (recoveryMode) claudeBridgeLost = true;
       send({ type: "result", subtype: "success", is_error: false });
     } else if (engine === "acp") {
       // A sign-in that `authenticate` completes: the file stands for the CLI's own credential store.

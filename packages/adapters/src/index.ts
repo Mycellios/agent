@@ -194,6 +194,8 @@ export * from "./web-tools.js";
 export * from "./video-reader.js";
 export * from "./work-stop-reconciler.js";
 export * from "./workflows.js";
+export { workflowOutputDestinationError, workflowOutputDestinations, workflowOutputDestinationsAuthorized } from "./workflow-output-messaging.js";
+export * from "./workflow-attachments.js";
 
 export * from "./provider-plan-limits.js";
 

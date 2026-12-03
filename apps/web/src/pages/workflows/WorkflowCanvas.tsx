@@ -39,6 +39,9 @@ import {
 } from "lucide-react";
 import type { PointerEvent } from "react";
 import { WorkflowAnswerFields } from "./WorkflowAnswerFields";
+import { WorkflowOutputDestination } from "./WorkflowOutputDestination";
+import { WorkflowAttachments } from "./WorkflowAttachments";
+import type { RpcClient } from "../../lib/rpc";
 import { useEffect, useRef, useState } from "react";
 
 type Point = { x: number; y: number };
@@ -47,19 +50,23 @@ type Tool = "select" | "hand" | "drawing";
 const W = 252,
   H = 170;
 export function WorkflowCanvas({
+  client,
   graph,
   onChange,
   bots,
   execution,
   onRestart,
   locked,
+  micoHints,
 }: {
+  client: RpcClient;
   graph: WorkflowGraph;
   onChange: (graph: WorkflowGraph) => void;
   bots: Bot[];
   execution?: WorkflowExecution;
   onRestart?: (stepId: string, mode: WorkflowRestartMode) => void;
   locked: boolean;
+  micoHints?: Record<string, string>;
 }) {
   const { t } = useLingui();
   const root = useRef<HTMLElement>(null),
@@ -906,7 +913,20 @@ export function WorkflowCanvas({
                       ))}
                     </NativeSelect>
                     <span className="text-xs text-muted-foreground">{t`Uses this Mico’s model, tools and permissions.`}</span>
+                    {!node.botId && micoHints && Object.hasOwn(micoHints, node.id) ? (
+                      <span className="text-xs text-muted-foreground">{t`Original Mico: ${micoHints[node.id]}`}</span>
+                    ) : null}
                   </label>
+                ) : null}
+                {node.kind === "prompt" || node.kind === "agent" ? (
+                  <WorkflowAttachments
+                    key={node.id}
+                    client={client}
+                    botId={node.botId || bots[0]?.id}
+                    attachmentIds={node.attachmentIds}
+                    disabled={locked}
+                    onChange={attachmentIds => update(node, { attachmentIds })}
+                  />
                 ) : null}
                 {node.kind === "agent" ? <WorkflowAnswerFields key={node.id} fields={node.answerFields ?? []} disabled={locked} onChange={answerFields => update(node, { answerFields })} /> : null}
                 {node.kind !== "drawing" ? (
@@ -920,6 +940,18 @@ export function WorkflowCanvas({
                       onChange={(event) => update(node, { text: event.target.value })}
                     />
                   </label>
+                ) : null}
+                {node.kind === "output" ? (
+                  <WorkflowOutputDestination
+                    key={node.id}
+                    client={client}
+                    value={node.outputDestination}
+                    needsDestination={node.outputNeedsDestination}
+                    disabled={locked}
+                    onChange={outputDestination => update(node, {
+                      outputDestination, outputNeedsDestination: outputDestination ? undefined : node.outputNeedsDestination,
+                    })}
+                  />
                 ) : null}
                 {node.kind === "condition" ? <>
                   <label className="grid gap-2">{t`Condition`}<NativeSelect aria-label={t`Condition`} value={node.fieldCondition ? "field" : node.condition?.operator ?? "nonempty"} disabled={locked}

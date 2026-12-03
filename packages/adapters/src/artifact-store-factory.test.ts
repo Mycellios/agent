@@ -5,7 +5,7 @@ import path from "node:path";
 import type { AdapterContext } from "@mycellios/adapter-kit";
 import type { DataKey, PrismaClient } from "@mycellios/db";
 import { isSealedArtifact } from "@mycellios/db";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createArtifactStore,
   DeploymentArtifactStore,
@@ -51,6 +51,18 @@ function setup(encryptWrites = true) {
 }
 
 describe("object artifacts", () => {
+  it("removes an object when its write failed before returning an id to the caller", async () => {
+    const { store, storage } = setup();
+    const original = storage.put.bind(storage);
+    const failure = new Error("Synthetic write acknowledgement loss");
+    vi.spyOn(storage, "put").mockImplementationOnce(async (key, body) => {
+      await original(key, body);
+      throw failure;
+    });
+    await expect(store.put(artifact(), context())).rejects.toBe(failure);
+    expect(storage.objects.size).toBe(0);
+  });
+
   it.each([0, 20, 200_000])("encrypts and reads %i bytes through another replica", async (size) => {
     const { store, keys, storage } = setup(false);
     const bytes = Buffer.alloc(size, 65);

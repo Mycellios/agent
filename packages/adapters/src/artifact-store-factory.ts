@@ -47,10 +47,15 @@ export class ObjectArtifactStore implements ArtifactStore {
     context.signal.throwIfAborted();
     const id = `object:${randomUUID()}`;
     const key = await this.keys.current(context.spaceId);
+    const objectKey = this.key(id, context.spaceId);
     await this.storage.put(
-      this.key(id, context.spaceId),
+      objectKey,
       sealArtifact(key, id, Readable.from([artifact.bytes])),
-    );
+    ).catch(async error => {
+      // An interrupted acknowledgement can leave the new object present.
+      await this.storage.delete([objectKey]).catch(() => undefined);
+      throw error;
+    });
     return { id, hash: String(artifact.bytes.byteLength) };
   }
 

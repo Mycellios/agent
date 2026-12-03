@@ -126,6 +126,32 @@ it.each([
 });
 
 describe("native agent protocol integration", () => {
+  it.each([
+    { mode: "recover", controls: ["mcp_status", "mcp_reconnect", "user", "mcp_status", "mcp_reconnect", "user"], calls: 3 },
+    { mode: "failed", controls: ["mcp_status", "mcp_reconnect", "user", "user"], calls: 1 },
+    { mode: "timeout", controls: ["mcp_status", "mcp_reconnect", "user", "user"], calls: 1 },
+    { mode: "foreign", controls: ["mcp_status", "user", "mcp_status", "user"], calls: 1 },
+  ])("handles Claude MCP recovery on the retained session ($mode)", async ({ mode, controls, calls }) => {
+    const root = await mkdtemp(join(tmpdir(), "mycellios-claude-mcp-"));
+    roots.push(root);
+    const log = join(root, "controls");
+    const pids = join(root, "pids");
+    const test = await setup("claude", ["--fixture-claude-mcp-recovery", mode, log, "--fixture-pid-log", pids]);
+    try {
+      for (const runId of ["first", "second", "third"]) {
+        const events: AgentRuntimeEvent[] = [];
+        for await (const event of test.runtime.run({ ...test.request, runId }, test.context)) events.push(event);
+        expect(events.at(-1)?.type).toBe("done");
+      }
+      expect((await readFile(pids, "utf8")).trim().split("\n")).toHaveLength(1);
+      expect((await readFile(log, "utf8")).trim().split("\n")).toEqual(["user", ...controls]);
+      expect(test.executeTool).toHaveBeenCalledTimes(calls);
+      expect(new Set(test.executeTool.mock.calls.map(call => call[2])).size).toBe(calls);
+    } finally {
+      await test.runtime.releaseIdleNativeProcesses();
+    }
+  });
+
   it("reuses only the matching Codex process and rejects events from its previous turn", async () => {
     const root = await mkdtemp(join(tmpdir(), "mycellios-codex-process-"));
     roots.push(root);

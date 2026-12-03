@@ -12,6 +12,7 @@ export interface TurnCheckpoint {
   pendingToolCallId: string;
   messages: Message[];
   historyMessageIds?: string[];
+  toolBudget?: { taskCount: number; bookkeepingCount: number };
   /** Executor-assigned occurrences include canonical arguments and the paused call. */
   effectOccurrences?: Array<{ executionId: string; fingerprint: string; occurrence: number }>;
   /** Only explicit sequential checkpoints guarantee an unstarted tail. */

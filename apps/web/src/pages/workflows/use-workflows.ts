@@ -180,7 +180,7 @@ export function useWorkflows(client: RpcClient, scope: string, link?: { workflow
     return saved;
   }
   async function action(work: () => Promise<unknown>) {
-    if (inFlight.current) return;
+    if (!mounted.current || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -249,6 +249,19 @@ export function useWorkflows(client: RpcClient, scope: string, link?: { workflow
       setError("");
       return item.id;
     },
+    importFile: (draft: unknown, onImported: (item: Workflow) => void) => action(async () => {
+      const item = await client.workflows.importDraft({ draft });
+      if (!mounted.current) return;
+      setDocs(items => [...items.filter(row => row.id !== item.id), item]);
+      select(item.id);
+      onImported(item);
+    }),
+    exportFile: (onExported: (file: Awaited<ReturnType<RpcClient["workflows"]["exportDraft"]>>) => void) =>
+      action(async () => {
+        const { name, graph } = current.current;
+        const file = await client.workflows.exportDraft({ name, graph });
+        if (mounted.current) onExported(file);
+      }),
     save: () => action(() => persist()),
     restoreVersion: (version: number) => action(async () => {
       const source = current.current;

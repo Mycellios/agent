@@ -184,6 +184,7 @@ import {
   listApprovalRules,
   samePromptPeerRunIds,
   loadRunTurnCheckpoint,
+  prepareRunTurnCheckpoint,
   parseComputerMode,
   RUN_TURN_CHECKPOINT_KIND,
   RunHistoryWriteError,
@@ -260,7 +261,7 @@ import {
   resolveAutoReviewProviderKind,
 } from "./auto-review.js";
 import { reviewWithBackups } from "./auto-review-backups.js";
-import { codexQuotaWakeAt } from "./provider-quota-wake.js";
+import { MAX_QUOTA_WINDOW_MS, providerQuotaReset, quotaBackupChoice, quotaBackupReceipt, quotaBackupScope, quotaWakeAt } from "./provider-quota-wake.js";
 import { createAutoReviewProvider } from "./auto-review-factory.js";
 import { PARTIAL_REPLY_NOTE } from "./automated-messages.js";
 import { attachedImageArtifactIds, resolveUpdateBotAvatar } from "./bot-avatar.js";
@@ -345,7 +346,7 @@ import { projectExecutionLeaseKey, PROJECT_SHARED_SCREEN_TOOLS } from "./project
 import { delegateWork, workStatus, workReturnWillRecover, saveWorkState, settleObservedShell, eventWaitState, openEventWait, listEventWaits, closeEventWait, isSharedChannelThread, IsolationError, type EventWaitView } from "@mycellios/db";
 import type { NativeCommandReceipt } from "./native-command-journal.js";
 import { isNativeSignInRefusal } from "./native-acp-agents.js";
-import { isNativeUsageLimit } from "./native-agent-errors.js";
+import { isNativeUsageLimit, nativeQuotaResetAt } from "./native-agent-errors.js";
 import { connectApp } from "./connect-app.js";
 import { connectedContext, selectRunConnections } from "./connection-context.js";
 import { redactConnectorPayload, sanitizeConnectorError } from "./connector-safety.js";
@@ -9994,14 +9995,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }
 
         let fallbackModels: ModelRoleChoice[] = [];
+        let backupListKnown = false;
         // Backups may be the owner's own keys or sign-ins, which never serve a member's turn.
         if (!scripted && !memberRun) {
           try {
             fallbackModels = await backupModelsPromise;
+            backupListKnown = true;
           } catch (error) {
             getLogger().warn("Backup models could not be loaded", { runId, error });
           }
         }
+        const configuredBackups = fallbackModels;
         // The running model is not its own backup, unless another account serves it.
         fallbackModels = fallbackModels.filter(
           (candidate) =>
@@ -10034,11 +10038,52 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           (ownerStartedRun || run.trigger === "bot_message");
         const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
           readMicoOverrides(bot.micoPreferences).automaticBackup === true;
+        const quotaBackupEligible = automaticBackup && !scripted && !run.modelPinned &&
+          run.userId === bot.userId && run.spaceId === bot.spaceId &&
+          capturesTurnModel(run.trigger) && ownerStartedRun;
+        const quotaScope = quotaBackupScope(
+          [bot.updatedAt, storedComputer.id, storedComputer.providerRef, context.projectSessionId,
+            agentEngine, nativeConfig, runModelProvider, runModelId, credential?.id, effectiveThinkingLevel],
+          configuredBackups,
+        );
+        const stillAllowsQuotaBackup = async () => {
+          const savedBot = await deps.prisma.bot.findFirst({
+            where: { id: bot.id, userId: run.userId, spaceId: run.spaceId, archivedAt: null, updatedAt: bot.updatedAt },
+            select: { micoPreferences: true },
+          });
+          if (!savedBot || readMicoOverrides(savedBot.micoPreferences).automaticBackup !== true) return false;
+          const role = await effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment });
+          return quotaBackupScope([], role.backups) === quotaBackupScope([], configuredBackups);
+        };
+        const quotaWaitEligible = !scripted && !memberRun && !thread.groupId && !thread.externalConversationId &&
+          !takeoverResume && !heldForTakeover && run.userId === bot.userId && run.spaceId === bot.spaceId &&
+          ((ownerStartedRun && capturesTurnModel(run.trigger)) || (messagingChannelRun && !nativeEngine));
+        const channelIdentityForQuota = async () => {
+          if (!channelId || !messagingChannelRun || run.messagingMirroredAt) return undefined;
+          const identity = await deps.prisma.messagingIdentity.findFirst({
+            where: { botId: run.botId, spaceId: run.spaceId, userId: run.userId, verifiedAt: { not: null } },
+            select: { id: true, provider: true },
+          });
+          if (!identity) return undefined;
+          const membership = await deps.prisma.messagingChannelMember.findFirst({
+            where: { channelId, identityId: identity.id, status: "approved", channel: { provider: identity.provider } },
+            select: { id: true },
+          });
+          return membership ? identity.id : undefined;
+        };
+        let quotaWait: { resetAt: number; checkpoint: string } | undefined;
         const activeModel = { "model.provider": runModelProvider, "model.id": runModelId };
         const priorExecutedTurn = await priorExecutedTurnPromise;
 
         try {
           if (checkpointLoadError) throw checkpointLoadError;
+          if (turnModel?.quotaResume &&
+              (!quotaWaitEligible || run.status === "running" || run.status === "leased" ||
+                (turnModel.quotaResume.checkpoint && !turnCheckpoint) ||
+                (messagingChannelRun && (!turnModel.quotaResume.channelIdentityId ||
+                  turnModel.quotaResume.channelIdentityId !== await channelIdentityForQuota())))) {
+            throw new ModelAccountError("The saved quota continuation is no longer available.");
+          }
           if (run.checkpoint?.startsWith("model_switch_approved:") && (!approvedBackup || !turnCheckpoint || nativeEngine)) {
             throw new ModelAccountError("The approved backup or saved turn is no longer available.");
           }
@@ -10113,9 +10158,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             "run.warm_tools": turnShape.tools,
             "run.warm_instructions": turnShape.instructions,
           });
-          let nativeBackupModel: AgentRunRequest["model"] | undefined;
+          let startingBackupModel: AgentRunRequest["model"] | undefined;
           const nativeOriginalRun = run;
-          const runtimeEvents = runWithNativeBackup(
+          const runtimeEvents = runWithProviderBackup(
             {
               botId: bot.id,
               agentEngine,
@@ -10217,7 +10262,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     );
                   }
                 : undefined,
-              onModelChange: async (provider, modelId, connectionId, checkpoint) => {
+              onModelChange: async (provider, modelId, connectionId, checkpoint, primaryQuotaResetAt) => {
                 const key = fallbackKey(provider, modelId, connectionId);
                 const approvedResume = Boolean(approvedBackup || approvedNativeBackup) && !backupApprovalUsed;
                 const selected = checkpoint || approvedResume || automaticBackup
@@ -10232,7 +10277,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   saved.effectOccurrences = effectOccurrences;
                   await saveRunTurnCheckpoint(deps.prisma, run, workerId, fence, JSON.stringify(saved));
                 }
-                if (checkpoint && !automaticBackup && (run.checkpoint !== `model_switch_approved:${approval}` || backupApprovalUsed)) {
+                const automaticForSwitch = automaticBackup && (!quotaBackupEligible || primaryQuotaResetAt === undefined ||
+                  await stillAllowsQuotaBackup().catch(() => false));
+                if (primaryQuotaResetAt !== undefined && nativeEngine && !automaticForSwitch && !approvedResume) {
+                  throw new ModelAccountError("The automatic backup permission changed before the switch.");
+                }
+                if (checkpoint && !automaticForSwitch && (run.checkpoint !== `model_switch_approved:${approval}` || backupApprovalUsed)) {
                   const paused = await deps.events.pauseRunForInput({
                     spaceId: run.spaceId,
                     threadId: run.threadId,
@@ -10256,7 +10306,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 backupApprovalUsed = true;
                 const backup = fallbackModels.find((choice) =>
                   fallbackKey(choice.provider, choice.modelId, choice.credentialId) === key);
-                const retainSwitchedModel = Boolean(nativeBackupModel || (automaticBackup && backup)) &&
+                const servedBy = resolvedBackupCredentials.get(key);
+                const now = Date.now();
+                const quotaBackup = quotaBackupEligible && automaticForSwitch && backup && servedBy !== undefined &&
+                  primaryQuotaResetAt !== undefined && Number.isSafeInteger(primaryQuotaResetAt) &&
+                  primaryQuotaResetAt > now && primaryQuotaResetAt <= now + MAX_QUOTA_WINDOW_MS
+                  ? quotaBackupReceipt(quotaScope, backup, servedBy, primaryQuotaResetAt) : undefined;
+                const retainSwitchedModel = Boolean(startingBackupModel || (automaticBackup && backup)) &&
                   capturesTurnModel(run.trigger);
                 const consumedApproval = nativeQuotaApproval || (approvedResume && retainSwitchedModel ? run.checkpoint : null);
                 const updated = await deps.prisma.run.updateMany({
@@ -10279,9 +10335,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         modelId,
                         credentialId: resolvedBackupCredentials.has(key)
                           ? resolvedBackupCredentials.get(key) ?? null
-                          : nativeBackupModel?.connectionId ?? backup?.credentialId ?? null,
-                        thinkingLevel: nativeBackupModel?.thinkingLevel ?? backup?.thinkingLevel ?? null,
-                        ...(nativeQuotaApproval || (nativeBackupModel && automaticBackup) ? { nativeQuotaBackup: true } : {}),
+                          : startingBackupModel?.connectionId ?? backup?.credentialId ?? null,
+                        thinkingLevel: startingBackupModel?.thinkingLevel ?? backup?.thinkingLevel ?? null,
+                        ...(nativeQuotaApproval || (nativeEngine && startingBackupModel && automaticBackup) ? { nativeQuotaBackup: true } : {}),
+                        ...(quotaBackup ? { quotaBackup } : {}),
                       },
                     } : {}),
                   },
@@ -10292,6 +10349,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 activeModel["model.provider"] = provider;
                 activeModel["model.id"] = modelId;
               },
+              onQuotaWait: quotaWaitEligible && backupListKnown && computerKind !== "desktop" && !turnModel?.quotaResume
+                ? async (resetAt, checkpoint) => { quotaWait = { resetAt, checkpoint }; }
+                : undefined,
               resumeFromCheckpoint: takeoverResume?.checkpoint,
               turnCheckpoint,
               onCheckpoint: async (capture, executionId) => {
@@ -10383,7 +10443,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               },
             },
           );
-          async function* runWithNativeBackup(runtimeRequest: AgentRunRequest) {
+          async function* runWithProviderBackup(runtimeRequest: AgentRunRequest) {
             let imageCount: number | undefined;
             const compatibleBackup = async (provider: string, id: string, connectionId?: string) => {
               context.signal.throwIfAborted();
@@ -10394,17 +10454,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return model && (imageCount === 0 || (model.acceptsImages === true &&
                 imageCount <= (model.maxImagesPerPrompt ?? Infinity))) ? model : undefined;
             };
-            const useBackup = async function* (model: AgentRunRequest["model"], provider: string, id: string, connectionId?: string) {
+            const useBackup = async function* (model: AgentRunRequest["model"], provider: string, id: string, connectionId?: string, resetAt?: number) {
               context.signal.throwIfAborted();
-              nativeBackupModel = model;
-              await runtimeRequest.onModelChange!(provider, id, connectionId);
+              startingBackupModel = model;
+              await runtimeRequest.onModelChange!(provider, id, connectionId, undefined, resetAt);
               context.signal.throwIfAborted();
               yield* deps.runtime.run({
                 ...runtimeRequest,
                 agentEngine: "pi",
                 nativeConfig: null,
                 // A new Desktop segment for the approved backup keeps the failed CLI receipt separate.
-                nativeSignInBackup: desktopRunDispatched || ((nativeQuotaApproval || automaticBackup) && computerKind === "desktop") ? true : undefined,
+                nativeSignInBackup: nativeEngine && (desktopRunDispatched || ((nativeQuotaApproval || automaticBackup) && computerKind === "desktop")) ? true : undefined,
                 model,
                 fallbackModels: [],
               }, context);
@@ -10416,11 +10476,39 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               yield* useBackup(model, provider, modelId, credentialId);
               return;
             }
+            if (quotaBackupEligible && !turnModel && !nativeOriginalRun.checkpoint && !turnCheckpoint && !takeoverResume &&
+                fallbackModels.length && runtimeRequest.resolveFallbackModel && runtimeRequest.onModelChange &&
+                !(await receivedOutsideMessage())) {
+              const observed = await deps.prisma.run.findFirst({
+                where: {
+                  botId: nativeOriginalRun.botId, spaceId: nativeOriginalRun.spaceId, userId: nativeOriginalRun.userId, requestedByUserId: null,
+                  id: { not: runId }, status: { in: ["running", "waiting_input", "completed"] },
+                  updatedAt: { gte: new Date(Date.now() - MAX_QUOTA_WINDOW_MS) },
+                  modelExecution: { path: ["quotaBackup", "scope"], equals: quotaScope },
+                },
+                orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+                select: { modelExecution: true },
+              }).catch(() => null);
+              const held = quotaBackupChoice(observed?.modelExecution, quotaScope, fallbackModels, Date.now());
+              if (held && !await isRunTainted()) {
+                const { provider, modelId, credentialId } = held.choice;
+                const model = await compatibleBackup(provider, modelId, credentialId);
+                if (model && resolvedBackupCredentials.get(fallbackKey(provider, modelId, credentialId)) === held.credentialId &&
+                    await stillAllowsQuotaBackup().catch(() => false) &&
+                    quotaBackupChoice(observed?.modelExecution, quotaScope, fallbackModels, Date.now())) {
+                  yield { type: "progress", activity: true, text: `Continuing with backup model ${provider}/${modelId}.` } as const;
+                  yield* useBackup(model, provider, modelId, credentialId);
+                  return;
+                }
+              }
+            }
             try {
               yield* deps.runtime.run(runtimeRequest, context);
               return;
             } catch (error) {
-              const quotaRefusal = mayOfferClaudeQuotaBackup && isNativeUsageLimit(error);
+              const resetAt = nativeQuotaResetAt(error, Date.now());
+              const quotaRefusal = isNativeUsageLimit(error) && (mayOfferClaudeQuotaBackup ||
+                (agentEngine === "codex" && quotaBackupEligible && resetAt !== undefined));
               if (!nativeEngine || (!quotaRefusal && !isNativeSignInRefusal(error)) ||
                 !runtimeRequest.onModelChange || !runtimeRequest.resolveFallbackModel ||
                 !runtimeRequest.fallbackModels?.length ||
@@ -10464,7 +10552,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   if (quotaRefusal) {
                     yield { type: "progress", activity: true, text: `Continuing with backup model ${choice.provider}/${choice.id}.` } as const;
                   }
-                  yield* useBackup(model, choice.provider, choice.id, choice.connectionId);
+                  yield* useBackup(model, choice.provider, choice.id, choice.connectionId, quotaRefusal ? resetAt : undefined);
                 }
                 return;
               }
@@ -11163,28 +11251,55 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (!terminalCheckpointComplete) {
             await workspaceCheckpoint.flush().catch(() => undefined);
           }
-          // Requeue the original turn only before any user-visible reply or tool execution.
-          // Work already in progress needs a model continuation checkpoint.
-          if (
-            error instanceof ModelAccountError &&
-            runModelProvider === "openai-codex" &&
-            fallbackModels.length === 0 &&
-            !desktopRunDispatched &&
-            !turnStarted &&
-            leaseValid &&
-            !(await isRunTainted())
-          ) {
-            const wakeAt = codexQuotaWakeAt(error.message, Date.now());
-            if (wakeAt) {
+          const quotaNow = Date.now();
+          const initialReset = !turnStarted && !turnCheckpoint && fallbackModels.length === 0
+            ? nativeQuotaResetAt(error, quotaNow) ?? (error instanceof ModelAccountError &&
+                runModelProvider === "openai-codex"
+                ? providerQuotaReset(runModelProvider, error.message, quotaNow) : undefined)
+            : undefined;
+          const resetAt = quotaWait?.resetAt ?? initialReset;
+          if (quotaWaitEligible && backupListKnown && resetAt !== undefined && Number.isSafeInteger(resetAt) &&
+              resetAt > quotaNow && resetAt <= quotaNow + MAX_QUOTA_WINDOW_MS && !desktopRunDispatched &&
+              !turnModel?.quotaResume && !run.checkpoint && !checkpointLoadError && !runningHelpers.size &&
+              leaseValid && !deps.shutdownSignal?.aborted &&
+              (quotaWait || (await deps.prisma.attempt.count({ where: { runId } })) === 1) &&
+              !await receivedOutsideMessage()) {
+            const channelIdentityId = messagingChannelRun ? await channelIdentityForQuota() : undefined;
+            const snapshot = quotaWait ? restoreTurnCheckpoint(quotaWait.checkpoint, {
+              provider: runModelProvider, id: runModelId,
+            }) : undefined;
+            if ((!messagingChannelRun || channelIdentityId) &&
+                (!quotaWait || (snapshot?.restartInterrupted && snapshot.provider === runModelProvider &&
+                  snapshot.model === runModelId && snapshot.messages.length > 0 &&
+                  unresolvedTurnCheckpointCalls(snapshot.messages).length === 0))) {
+              let writeCheckpoint: Awaited<ReturnType<typeof prepareRunTurnCheckpoint>> | undefined;
+              if (snapshot) {
+                await workspaceCheckpoint.flush();
+                snapshot.effectOccurrences = effectOccurrences;
+                writeCheckpoint = await prepareRunTurnCheckpoint(deps.prisma, run, JSON.stringify(snapshot));
+              }
+              const wakeAt = quotaWakeAt(resetAt);
               const released = await deps.prisma.$transaction(async (tx) => {
                 const updated = await tx.run.updateMany({
                   where: {
                     id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
-                    firstResponseAt: null, effects: { none: {} },
+                    task: { paused: false },
+                    ...(messagingChannelRun ? { messagingMirroredAt: null } : {}),
+                    ...(snapshot ? { effects: { none: { status: { in: ["intended", "executing", "ambiguous", "approved"] } } } }
+                      : { firstResponseAt: null, effects: { none: {} } }),
                   },
-                  data: { status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null },
+                  data: {
+                    status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null,
+                    modelExecution: {
+                      agentEngine, nativeConfig: nativeConfig ?? null, provider: runModelProvider, modelId: runModelId,
+                      credentialId: resolved.ownCredential ? credential?.id ?? null : null,
+                      thinkingLevel: effectiveThinkingLevel,
+                      quotaResume: { checkpoint: Boolean(snapshot), ...(channelIdentityId ? { channelIdentityId } : {}) },
+                    },
+                  },
                 });
                 if (updated.count !== 1) return false;
+                await writeCheckpoint?.(tx);
                 await tx.attempt.update({
                   where: { id: attempt.id },
                   data: { status: "interrupted", finishedAt: new Date() },
@@ -13621,7 +13736,7 @@ function cloudflareRunFields(resolved: { accountId?: string; gatewayId?: string 
 }
 
 export async function loadCurrentTurnImages(
-  deps: ExecutorDeps,
+  deps: Pick<ExecutorDeps, "artifacts" | "prisma">,
   blocks: MessageBlock[] | undefined,
   context: {
     operationId: string;

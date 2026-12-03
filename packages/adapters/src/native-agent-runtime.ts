@@ -22,7 +22,8 @@ import type {
 import { finishCheckInput } from "./finish-check.js";
 import { NATIVE_REVIEW_TIMEOUT_MS, reviewNativeCompletion } from "./native-finish-check.js";
 import { toolFailed, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
-import { nativeAgentProtocolError } from "./native-agent-errors.js";
+import { nativeAgentProtocolError, withNativeQuotaReset } from "./native-agent-errors.js";
+import { explicitQuotaReset } from "./provider-quota-wake.js";
 import { BACKGROUND_WAIT_PROGRESS, deliverFinishedShells } from "./shell-command-stream.js";
 import { steeringToolContent, watchSteeringDuringTool } from "./steering-delivery.js";
 import { isToolPauseResult } from "./approval-effect.js";
@@ -552,10 +553,41 @@ type ClaudeProcess = {
   notify?: (message: WireMessage) => void;
   fail?: (error: Error) => void;
   turns: number;
+  mcpRetryAt?: number;
   releaseSlot?: () => void;
 };
 type IdleClaude = { key: string; sessionId: string; child: ClaudeProcess; timer: ReturnType<typeof setTimeout> };
 const CLAUDE_RETAINED_TURNS = 32;
+const CLAUDE_BRIDGE_NAME = "rakazo";
+const CLAUDE_MCP_RECOVERY_MS = 2000;
+const CLAUDE_MCP_RETRY_MS = 60_000;
+
+async function recoverClaudeBridge(child: ClaudeProcess, signal: AbortSignal) {
+  if (signal.aborted || Date.now() < (child.mcpRetryAt ?? 0)) return;
+  const deadline = performance.now() + CLAUDE_MCP_RECOVERY_MS;
+  try {
+    const result = await child.process.requestClaudeMcp<{ mcpServers?: unknown }>(
+      { subtype: "mcp_status" }, CLAUDE_MCP_RECOVERY_MS,
+    );
+    const matches = Array.isArray(result?.mcpServers)
+      ? result.mcpServers.map(object).filter(server => server.name === CLAUDE_BRIDGE_NAME)
+      : [];
+    if (matches.length !== 1 || signal.aborted) return;
+    const [server] = matches;
+    const config = object(server?.config);
+    // The restricted CLI only receives our bridge. Refuse conflicting details if reported.
+    if ((config.url !== undefined && config.url !== child.bridge.url) ||
+        (config.type !== undefined && config.type !== "http")) return;
+    if (server?.status !== "failed" && server?.status !== "needs-auth") return;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw new Error("Claude MCP recovery timed out");
+    await child.process.requestClaudeMcp({ subtype: "mcp_reconnect", serverName: CLAUDE_BRIDGE_NAME }, remaining);
+    child.mcpRetryAt = 0;
+  } catch {
+    // Older CLIs might ignore these commands. Keep accepting turns and bound retries.
+    child.mcpRetryAt = Date.now() + CLAUDE_MCP_RETRY_MS;
+  }
+}
 
 async function stopClaudeProcess(child: ClaudeProcess) {
   try {
@@ -1257,15 +1289,21 @@ export class NativeAgentRuntime implements AgentRuntime {
           ]);
         } else if (engine === "claude") {
           let assistantError: { code: string; details: string[] } | undefined;
-          let quotaRejected = false;
+          const rejectedWindows = new Map<string, number | undefined>();
           const handle = (message: WireMessage) => {
+            if (!startedModelTurn) return;
             const raw = message as unknown as Record<string, unknown>;
             if (raw.type === "system" && raw.subtype === "init")
               sessionId = text(raw.session_id) || sessionId;
             if (raw.type === "rate_limit_event") {
               const limit = object(raw.rate_limit_info);
-              quotaRejected = limit.status === "rejected" &&
-                limit.overageStatus !== "allowed" && limit.overageStatus !== "allowed_warning";
+              const window = text(limit.rateLimitType);
+              if (limit.status === "rejected" &&
+                  limit.overageStatus !== "allowed" && limit.overageStatus !== "allowed_warning") {
+                rejectedWindows.set(window, explicitQuotaReset(limit.resetsAt, Date.now()));
+              } else {
+                rejectedWindows.delete(window);
+              }
             }
             if (raw.type === "assistant" && text(raw.error)) {
               const content = object(raw.message).content;
@@ -1292,20 +1330,21 @@ export class NativeAgentRuntime implements AgentRuntime {
                   errors: raw.errors,
                   message: raw.result,
                   status: raw.api_error_status,
-                  ...(quotaRejected && (!assistantError || assistantError.code === "rate_limit")
+                  ...(rejectedWindows.size && (!assistantError || assistantError.code === "rate_limit")
                     ? { code: "insufficient_quota" } : {}),
                 }, "The native Claude turn did not complete");
-                failure(error);
+                const resets = [...rejectedWindows.values()];
+                const resetAt = resets.length > 0 && resets.every((reset) => reset !== undefined)
+                  ? Math.max(...resets) : undefined;
+                failure(withNativeQuotaReset(error, resetAt));
               } else void finish(sessionId).catch(failure);
             }
           };
-          if (claude) {
-            claude.bridge.bind(orderedCall);
-          } else {
+          if (!claude) {
             bridge = await toolBridge(tools, orderedCall);
             const config = JSON.stringify({
               mcpServers: {
-                rakazo: {
+                [CLAUDE_BRIDGE_NAME]: {
                   type: "http",
                   url: bridge.url,
                   headers: { Authorization: `Bearer ${bridge.token}` },
@@ -1342,7 +1381,7 @@ export class NativeAgentRuntime implements AgentRuntime {
               // Behind the command sandbox flag: Claude Code's own sandbox and bypass lock too.
               ...(commandSandboxFeatureEnabled() ? claudeCodeSandboxArgs() : []),
               "--allowedTools",
-              "mcp__rakazo__*",
+              `mcp__${CLAUDE_BRIDGE_NAME}__*`,
               "--system-prompt-file",
               systemPromptFile,
             ];
@@ -1362,8 +1401,15 @@ export class NativeAgentRuntime implements AgentRuntime {
           if (reusedClaude && request.nativeConfig?.modelId) claudeReviewArgs = ["--model", request.nativeConfig.modelId];
           claude.notify = handle;
           claude.fail = failure;
-          claude.turns += 1;
           process = claude.process;
+          if (reusedClaude) {
+            if (!claudeUserSettings) await recoverClaudeBridge(claude, signal);
+            signal.throwIfAborted();
+            if (!await authorized()) throw new Error("Native agent access changed before execution.");
+            signal.throwIfAborted();
+            claude.bridge.bind(orderedCall);
+          }
+          claude.turns += 1;
           {
             startedModelTurn = true;
             continueTurn = async (note) => {

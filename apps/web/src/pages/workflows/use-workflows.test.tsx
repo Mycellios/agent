@@ -46,6 +46,7 @@ const api = {
   list: vi.fn(),
   save: vi.fn(),
   create: vi.fn(),
+  importDraft: vi.fn(),
   runs: vi.fn(),
   execute: vi.fn(),
   restart: vi.fn(),
@@ -74,6 +75,24 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
+});
+
+it("selects the imported paused draft only after the server confirms it", async () => {
+  const file = { format: "mycellios-workflow/2", name: "Imported", graph: saved.graph, micos: {}, assets: [] };
+  const draft = { ...saved, id: "imported", name: file.name };
+  const onImported = vi.fn();
+  api.importDraft.mockRejectedValueOnce(new Error("Invalid import")).mockResolvedValueOnce(draft);
+
+  await act(async () => state.importFile(file, onImported));
+  expect(state.doc).toMatchObject({ id: saved.id });
+  expect(onImported).not.toHaveBeenCalled();
+
+  await act(async () => state.importFile(file, onImported));
+  expect(state.doc).toMatchObject({ id: draft.id, active: false, version: 1 });
+  expect(onImported).toHaveBeenCalledWith(draft);
+  expect(api.importDraft).toHaveBeenLastCalledWith({ draft: file });
+  expect(api.create).not.toHaveBeenCalled();
+  expect(api.execute).not.toHaveBeenCalled();
 });
 
 it("retains an uncertain nonce across remount and only retries when requested", async () => {

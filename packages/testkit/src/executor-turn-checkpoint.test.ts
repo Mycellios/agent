@@ -1,6 +1,6 @@
 import type { PrismaClient as AdmissionPrismaClient } from "@mycellios/db";
 import { ComputerUpdatingError } from "../../adapters/src/computer-errors.js";
-import type { AdapterContext, AgentRunModel } from "@mycellios/adapter-kit";
+import { ModelAccountError, type AdapterContext, type AgentRunModel } from "@mycellios/adapter-kit";
 import { APPROVED_ACTION_NOT_RUN_ERROR } from "@mycellios/core";
 import { desktopDiagnosticMessage } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ import type * as ComputerLifecycle from "../../adapters/src/computer-lifecycle.j
 import { createRunExecutor } from "../../adapters/src/executor.js";
 import { ALL_TOOL_SCHEMAS_EAGER, PiAgentRuntime } from "../../adapters/src/pi-runtime.js";
 import { startModelEmulator } from "./model-emulator.js";
-import { nativeAgentProtocolError } from "../../adapters/src/native-agent-errors.js";
+import { nativeAgentProtocolError, withNativeQuotaReset } from "../../adapters/src/native-agent-errors.js";
 
 vi.mock("../../adapters/src/computer-lifecycle.js", async (original) => ({
   ...(await original<typeof ComputerLifecycle>()),
@@ -44,6 +44,7 @@ function fixture(
     leaseFence: 0,
     checkpoint: null as string | null,
     modelExecution: null as unknown,
+    wakeAt: null as Date | null,
   };
   const botSettings = {
     agentEngine: "pi",
@@ -60,6 +61,11 @@ function fixture(
     userPreferences: [],
   };
   const task = { id: run.taskId, prompt: "Read evidence then complete the fixture." };
+  const quotaRuns: { modelExecution: unknown }[] = [];
+  const channel = { id: "", identityId: "verified-identity", approved: true };
+  const connection = { available: true };
+  const admission = { checkWakeAt: false };
+  let attempts = 0;
   const effects: Record<string, unknown>[] = [];
   const empty = {
     findMany: async () => [],
@@ -97,6 +103,8 @@ function fixture(
       },
       message: {
         ...empty,
+        findUnique: async () => channel.id
+          ? { role: "user", blocks: [{ kind: "channel_message", channelId: channel.id }] } : null,
         create: async ({ data }: { data: object }) => ({ id: "fixture-message", ...data }),
       },
       event: { ...empty, create: async ({ data }: { data: object }) => ({ seq: 1, ...data }) },
@@ -104,8 +112,12 @@ function fixture(
       run: {
         findUnique: async () => ({ ...run }),
         findUniqueOrThrow: async () => ({ ...run }),
-        findFirst: async () => null,
-        updateMany: async ({ data }: { data: object }) => {
+        findFirst: async ({ where }: { where: { modelExecution?: { equals: string } } }) =>
+          where.modelExecution ? quotaRuns.findLast(({ modelExecution }) =>
+            (modelExecution as { quotaBackup?: { scope: string } })?.quotaBackup?.scope === where.modelExecution!.equals,
+          ) ?? null : null,
+        updateMany: async ({ data, where }: { data: { status?: string }; where?: { AND?: unknown[] } }) => {
+          if (admission.checkWakeAt && where?.AND && run.wakeAt && run.wakeAt > new Date()) return { count: 0 };
           Object.assign(run, data);
           return { count: 1 };
         },
@@ -113,6 +125,7 @@ function fixture(
       task: { findUniqueOrThrow: async () => task, updateMany: async () => ({ count: 1 }) },
       bot: {
         ...empty,
+        findFirst: async () => ({ micoPreferences: botSettings.micoPreferences }),
         update: async () => ({}),
         findUniqueOrThrow: async () => ({
           id: run.botId,
@@ -120,6 +133,9 @@ function fixture(
           title: "Fixture",
           description: "Fixture",
           ...botSettings,
+          spaceId: run.spaceId,
+          userId: run.userId,
+          updatedAt: new Date(0),
           computerId: "fixture-computer",
           computerSwitching: false,
           memoryScope: null,
@@ -133,11 +149,13 @@ function fixture(
       },
       attempt: {
         ...empty,
-        create: async () => ({ id: "fixture-attempt" }),
+        create: async () => ({ id: `fixture-attempt-${++attempts}` }),
         update: async () => ({}),
         updateMany: async () => ({ count: 1 }),
-        count: async () => nativeQuota ? 1 : 2,
+        count: async () => nativeQuota ? 1 : Math.max(1, attempts),
       },
+      messagingIdentity: { findFirst: async () => ({ id: channel.identityId, provider: "fixture" }) },
+      messagingChannelMember: { findFirst: async () => channel.approved ? { id: "membership" } : null },
       thread: {
         findFirst: async () => null,
         update: async () => ({ nextEventSeq: 1, nextMessageSeq: 1 }),
@@ -157,8 +175,9 @@ function fixture(
       },
       userModelCredential: {
         ...empty,
-        findMany: async () => [credential],
-        findFirst: async ({ where }: { where: { id?: string } }) => where.id === credential.id ? credential : null,
+        findMany: async () => connection.available ? [credential] : [],
+        findFirst: async ({ where }: { where: { id?: string } }) =>
+          connection.available && where.id === credential.id ? credential : null,
       },
       userModelRoleChoice: {
         findMany: async () => nativeQuota ? [{
@@ -252,6 +271,7 @@ function fixture(
   const reads = vi.fn(async (_computer: unknown, _path: string, _context?: AdapterContext) =>
     new TextEncoder().encode("unique-executor-evidence"),
   );
+  const enqueue = vi.fn(async (_job: { name: string; availableAt?: Date }) => undefined);
   const executor = createRunExecutor({
     prisma,
     runtime,
@@ -303,7 +323,7 @@ function fixture(
       pauseRunForInput,
       pauseRunForTakeover,
     },
-    jobs: { enqueue: vi.fn(async () => undefined) },
+    jobs: { enqueue },
     notifications: { send: vi.fn(async () => undefined) },
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
@@ -318,8 +338,100 @@ function fixture(
     pauseRunForTakeover,
     writes,
     reads,
+    channel,
+    connection,
+    admission,
+    quotaRuns,
+    enqueue,
   };
 }
+
+it.each(["expiry", "preference", "connection revocation"] as const)("starts multiple new owner turns on the exact quota backup until %s", async (end) => {
+  const model = await startModelEmulator({ steps: [] });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const start = Date.UTC(2030, 0, 1);
+    vi.setSystemTime(start);
+    const runtime = new PiAgentRuntime();
+    const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request) {
+      if (request.agentEngine === "claude" && Date.now() === start) {
+        throw withNativeQuotaReset(nativeAgentProtocolError({ message: "You've hit your limit" }), start + 60_000);
+      }
+      yield { type: "done", text: "Fixture reply." };
+    });
+    const state = fixture(model.model, false, "read_file", false, runtime, true);
+    state.botSettings.agentEngine = "claude";
+    state.botSettings.micoPreferences.automaticBackup = true;
+    state.run.trigger = "user";
+    await state.executor.continueRun(state.run.id, "worker");
+    expect(state.run.modelExecution).toMatchObject({ quotaBackup: { credentialId: "fixture-credential", resetAt: start + 60_000 } });
+    state.quotaRuns.push({ modelExecution: state.run.modelExecution });
+    for (const elapsed of [10_000, 59_999, 60_000, 70_000]) {
+      vi.setSystemTime(start + (end !== "expiry" && elapsed >= 60_000 ? 59_999 : elapsed));
+      if (end === "preference" && elapsed === 60_000) state.botSettings.micoPreferences.automaticBackup = false;
+      if (end === "connection revocation" && elapsed === 60_000) state.connection.available = false;
+      Object.assign(state.run, { id: `new-${elapsed}`, status: "queued", modelExecution: null });
+      await state.executor.continueRun(state.run.id, "worker");
+      expect(state.run.status).toBe("completed");
+    }
+    expect(calls.mock.calls.map(([request]) => request.agentEngine)).toEqual(["claude", "pi", "pi", "pi", "claude", "claude"]);
+    expect(calls.mock.calls.slice(1, 4).map(([request]) => request.model.connectionId))
+      .toEqual(["fixture-credential", "fixture-credential", "fixture-credential"]);
+  } finally {
+    vi.useRealTimers();
+    await model.close();
+  }
+});
+
+it.each(["owner", "channel", "revoked channel", "second refusal"] as const)("resumes the same quota-waiting task with completed work (%s)", async (surface) => {
+  const model = await startModelEmulator({ steps: [] });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const start = Date.UTC(2030, 0, 1);
+    vi.setSystemTime(start);
+    const runtime = new PiAgentRuntime();
+    const calls = vi.spyOn(runtime, "run")
+      .mockImplementationOnce(async function* (request) {
+        const result = await request.executeTool!("read_file", { path: "evidence.txt" }, "read-once");
+        await request.onQuotaWait!(start + 60_000, JSON.stringify({
+          version: 1, restartInterrupted: true, provider: request.model.provider, model: request.model.id,
+          systemPrompt: "", pendingToolCallId: "",
+          messages: [{ role: "toolResult", toolCallId: "read-once", content: [{ type: "text", text: JSON.stringify(result) }] }],
+        }));
+        throw new ModelAccountError("The provider declined the next model call.");
+      })
+      .mockImplementationOnce(async function* (request) {
+        expect(request.turnCheckpoint).toContain("unique-executor-evidence");
+        if (surface === "second refusal") {
+          expect(request.onQuotaWait).toBeUndefined();
+          throw new ModelAccountError("The provider refused again.");
+        }
+        yield { type: "done", text: "Continued using the saved result." };
+      });
+    const state = fixture(model.model, false, "read_file", false, runtime);
+    state.admission.checkWakeAt = true;
+    if (surface === "channel" || surface === "revoked channel") {
+      Object.assign(state.run, { trigger: "messaging", sourceMessageId: "channel-source" });
+      state.channel.id = "fixture-channel";
+    } else state.run.trigger = "user";
+    await state.executor.continueRun(state.run.id, "worker");
+    expect(state.run.status, JSON.stringify(state.finalizeRun.mock.calls)).toBe("queued");
+    expect(state.enqueue).toHaveBeenCalledWith(expect.objectContaining({ availableAt: new Date(start + 120_000) }));
+    vi.setSystemTime(start + 119_999);
+    await state.executor.continueRun(state.run.id, "early-worker");
+    expect(calls).toHaveBeenCalledOnce();
+    if (surface === "revoked channel") state.channel.approved = false;
+    vi.setSystemTime(start + 120_000);
+    await state.executor.continueRun(state.run.id, "worker");
+    expect(state.run.status).toBe(surface === "revoked channel" || surface === "second refusal" ? "failed" : "completed");
+    expect(calls).toHaveBeenCalledTimes(surface === "revoked channel" ? 1 : 2);
+    expect(state.reads).toHaveBeenCalledOnce();
+    expect(state.enqueue.mock.calls.filter(([job]) => job.name === "run.continue" && job.availableAt)).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+    await model.close();
+  }
+});
 
 it.each(["approved", "automatic", "after_output", "after_tool", "unrecognized_error", "changed_connection"] as const)(
   "handles Claude's quota for an incoming Mico message (%s)", async (scenario) => {

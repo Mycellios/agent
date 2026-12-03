@@ -15,6 +15,7 @@ import {
   type WorkflowRow,
 } from "./workflows.js";
 import { nextCronDate } from "@mycellios/core";
+import { resolveWorkflowAttachments, workflowAttachmentIds } from "./workflow-attachments.js";
 
 export const WORKFLOW_TOOL_NAMES = ["list_workflows", "read_workflow_run", "save_workflow", "run_workflow"] as const;
 const workflowKey = z.string().trim().min(1).max(160);
@@ -63,31 +64,45 @@ const runInput = z.object({
   expectedVersion: z.number().int().positive(),
   triggerId: z.string().min(1).max(160),
 });
+
+function toolInputSchema(schema: z.ZodType) {
+  // Providers take the parameter schema inline, so it needs no standalone dialect declaration.
+  const { $schema: _dialect, ...parameters } = z.toJSONSchema(schema, {
+    io: "input",
+    override: ({ jsonSchema }) => {
+      // Keep argument shape and choices visible. The parsers still enforce length limits.
+      delete jsonSchema.minLength;
+      delete jsonSchema.maxLength;
+      delete jsonSchema.maxItems;
+    },
+  });
+  return parameters;
+}
+
 export const workflowTools: ConnectorTool[] = [
   {
     name: "list_workflows",
-    description:
-      "Find owned Space workflows by name, also when the person names one without saying workflow. Returns graphs and versions.",
+    description: "Find owned workflows by name. Returns graphs and versions.",
     readOnly: true,
-    inputSchema: z.toJSONSchema(listInput, { io: "input" }),
+    inputSchema: toolInputSchema(listInput),
   },
   {
     name: "read_workflow_run",
-    description: "Read the status, error and completed outputs of an owned workflow execution, such as one whose return woke this chat.",
+    description: "Read an owned workflow execution's status, error and completed outputs.",
     readOnly: true,
-    inputSchema: z.toJSONSchema(readInput),
+    inputSchema: toolInputSchema(readInput),
   },
   {
     name: "save_workflow",
     description:
-      "Save an owner-requested workflow using existing Micos. Read before updating and pass expectedVersion. Include a trigger, an agent step, and yes/no condition branches. Keep credentials out of graph text. Saving does not run it.",
-    inputSchema: z.toJSONSchema(saveInput, { io: "input" }),
+      "Save on owner request. Include a trigger and an existing Mico. Branch on yes/no. Keep credentials out. Read and pass expectedVersion for edits. Saving never runs it.",
+    inputSchema: toolInputSchema(saveInput),
   },
   {
     name: "run_workflow",
     description:
-      "Run a workflow the owner's original request names, with the saved version and trigger ID. On a return, verify any condition the owner set first. A new execution saves a wait and its result wakes this chat; a repeat reads the same execution. Mico permissions and billing apply.",
-    inputSchema: z.toJSONSchema(runInput),
+      "Run the workflow named by the owner. Check any condition on return. The result wakes this chat. Repeats reuse the execution. Mico permissions and billing apply.",
+    inputSchema: toolInputSchema(runInput),
   },
 ];
 
@@ -146,6 +161,7 @@ export async function executeWorkflowTool(
         }))
       )
         throw new Error("The selected Mico is unavailable in this Space");
+    await resolveWorkflowAttachments(prisma, actor, workflowAttachmentIds(args.graph));
     const id =
       args.id ??
       `workflow-${createHash("sha256")

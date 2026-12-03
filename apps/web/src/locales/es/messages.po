@@ -18270,6 +18270,72 @@ msgstr "No se pudo actualizar este equipo. Inténtalo de nuevo."
 msgid "Required once for verified updates."
 msgstr "Paso único para habilitar las actualizaciones verificadas."
 
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Send result to"
+msgstr "Enviar resultado a"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Workflow default"
+msgstr "Destino predeterminado del flujo"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Destination unavailable"
+msgstr "Destino no disponible"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Saved destination"
+msgstr "Destino guardado"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Direct chat ({chat})"
+msgstr "Chat directo ({chat})"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Could not load messaging destinations."
+msgstr "No se pudieron cargar los destinos de mensajería."
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Loading messaging destinations…"
+msgstr "Cargando destinos de mensajería…"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Link a Telegram chat or approve a Slack or Telegram group in this Space."
+msgstr "Vincula un chat de Telegram o aprueba un grupo de Slack o Telegram en este espacio."
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "By default, Slack mentions get a reply in the same thread. Other triggers keep the result in the workflow."
+msgstr "Las menciones de Slack reciben la respuesta en el mismo hilo por defecto. Los demás disparadores guardan el resultado en el flujo."
+msgid "Attached file"
+msgstr "Archivo adjunto"
+
+msgid "Choose from Library"
+msgstr "Elegir de la biblioteca"
+
+msgid "Choose a file"
+msgstr "Elige un archivo"
+
+msgid "Upload to Library"
+msgstr "Subir a la biblioteca"
+
+msgid "Unsupported file type"
+msgstr "Tipo de archivo no compatible"
+
+msgid "Choose a file up to 10 MiB."
+msgstr "Elige un archivo de hasta 10 MiB."
+
+msgid "Workflow imported as a paused draft."
+msgstr "El flujo se importó como borrador pausado."
+
+msgid "Choose a Mico for each unassigned step."
+msgstr "Elige un Mico para cada paso sin asignar."
+
+msgid "Choose a messaging destination"
+msgstr "Elige un destino para el mensaje"
+
+
+msgid "Open each unassigned step and choose a channel connected to this Space."
+msgstr "Abre cada paso sin asignar y elige un canal conectado a este espacio."
+
 #: src/components/SidebarProjectActions.tsx
 msgid "Project options"
 msgstr "Opciones del proyecto"

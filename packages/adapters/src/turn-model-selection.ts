@@ -10,6 +10,7 @@ const TurnModelSelectionSchema = z.object({
   thinkingLevel: ThinkingLevelSchema.nullable(),
   /** Keep the approved quota backup on its own Desktop segment on a later lease. */
   nativeQuotaBackup: z.literal(true).optional(),
+  quotaResume: z.object({ checkpoint: z.boolean(), channelIdentityId: z.string().optional() }).optional(),
 });
 
 export type TurnModelSelection = z.infer<typeof TurnModelSelectionSchema>;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,7 +10,8 @@ import { promisify } from "node:util";
 import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
 import { Hono } from "hono";
-import type { MessagingInboundMessage } from "@mycellios/adapter-kit";
+import type { ArtifactStore, MessagingInboundMessage } from "@mycellios/adapter-kit";
+import { exportWorkflowDraft, importWorkflowDraft } from "../apps/api/src/workflow-transfer.js";
 import { receiveSlackWorkflowMention, validateSlackWorkflowActivation } from "../apps/api/src/workflow-slack.js";
 import { deliverMessagingOutbound } from "../packages/adapters/src/messaging-delivery.js";
 import { InstalledMessagingSurface } from "../packages/adapters/src/installed-messaging-surface.js";
@@ -18,7 +20,10 @@ import { EncryptedSecretStore } from "../packages/adapters/src/secrets.js";
 import { mountWorkflowWebhooks, replaceWorkflowWebhook, revokeWorkflowWebhook, workflowWebhookPath } from "../apps/api/src/workflow-webhooks.js";
 import { signRoutineEvent } from "../apps/api/src/routine-events.js";
 import { saveWorkflowAnswer, workflowAnswerFields } from "../packages/adapters/src/workflow-answers.js";
+import { workflowOutputDestinations, workflowOutputDestinationsAuthorized } from "../packages/adapters/src/workflow-output-messaging.js";
 import { WorkflowGraphSchema } from "@mycellios/contracts";
+import { userTurnMessageForRun } from "@mycellios/core";
+import { loadCurrentTurnImages } from "../packages/adapters/src/executor.js";
 import { createDb, asSystem, isOwnedWorkflowThread, runAsSystem } from "@mycellios/db";
 import { createWorkflowExecution, decideWorkflowApproval, ownedWorkflow, reconcileWorkflowExecutions, restartWorkflowExecution, restoreWorkflowVersion, saveWorkflowRevision, snapshotWorkflow } from "../packages/adapters/src/workflows.js";
 
@@ -92,6 +97,55 @@ try {
     } });
   }
   const jobs = { enqueue: async () => {}, cancel: async () => {}, close: async () => {} };
+  const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSg0AAAAASUVORK5CYII=", "base64");
+  const stored = new Map<string, Uint8Array>();
+  const artifacts: ArtifactStore = {
+    describe: () => ({ id: "test-artifacts", contractVersion: "1", adapterVersion: "1", capabilities: { stream: false } }),
+    put: async ({ bytes }, context) => {
+      assert.equal(context.spaceId, scope.spaceId);
+      const id = randomUUID();
+      stored.set(id, bytes);
+      return { id, hash: "fixture" };
+    },
+    get: async (id, context) => {
+      assert.equal(context.userId, scope.userId);
+      assert.equal(context.spaceId, scope.spaceId);
+      return stored.get(id)!;
+    },
+    remove: async id => { stored.delete(id); },
+  };
+  const portable = await importWorkflowDraft({ prisma, artifacts, maxUploadSizeBytes: 1_000_000 }, scope, {
+    format: "mycellios-workflow/2", name: "Synthetic photo", micos: { mico: "Synthetic" },
+    assets: [{ key: "file-1", name: "sample.png", mimeType: "image/png", size: photo.byteLength,
+      sha256: createHash("sha256").update(photo).digest("hex"), contentBase64: photo.toString("base64") }],
+    graph: { nodes: [
+      { id: "start", kind: "trigger", x: 0, y: 0, trigger: "manual" },
+      { id: "input", kind: "prompt", x: 1, y: 0, attachmentIds: ["file-1"] },
+      { id: "mico", kind: "agent", x: 2, y: 0, text: "Describe the photo." },
+    ], edges: [{ id: "a", from: "start", to: "input" }, { id: "b", from: "input", to: "mico" }] },
+  });
+  assert.equal(portable.active, false);
+  const photoDraft = await ownedWorkflow(prisma, scope, portable.id);
+  assert.ok(photoDraft);
+  await assert.rejects(prisma.$transaction(tx =>
+    createWorkflowExecution(tx, photoDraft, "start", randomUUID())), /Choose an agent/);
+  const boundGraph = { ...portable.graph, nodes: portable.graph.nodes.map(node => node.id === "mico" ? { ...node, botId: bot.id } : node) };
+  const bound = await prisma.$transaction(tx => saveWorkflowRevision(tx, scope, {
+    id: portable.id, expectedVersion: portable.version, name: portable.name, graph: boundGraph, active: false, nextRunAt: null,
+  }));
+  assert.ok(bound);
+  const photoExecution = await prisma.$transaction(tx => createWorkflowExecution(tx, bound, "start", randomUUID()));
+  await reconcileWorkflowExecutions(prisma, jobs);
+  const photoRun = await prisma.run.findFirstOrThrow({ where: { ...scope, clientNonce: `workflow:${photoExecution.id}:mico` } });
+  assert.ok(photoRun.sourceMessageId);
+  const source = await prisma.message.findUniqueOrThrow({ where: { id: photoRun.sourceMessageId } });
+  const turn = userTurnMessageForRun(photoRun.trigger, photoRun.id, [{ ...source, blocks: source.blocks as import("@mycellios/contracts").MessageBlock[] }], photoRun.sourceMessageId);
+  const photoContext = { ...scope, botId: bot.id, runId: photoRun.id, operationId: "workflow-photo", traceId: "workflow-photo", signal: new AbortController().signal };
+  const images = await loadCurrentTurnImages({ prisma, artifacts }, turn?.blocks, photoContext);
+  assert.deepEqual(images?.map(image => Buffer.from(image.data)), [photo]);
+  assert.equal(await loadCurrentTurnImages({ prisma, artifacts }, turn?.blocks, { ...photoContext, spaceId: "foreign" }), undefined);
+  await prisma.run.update({ where: { id: photoRun.id }, data: { status: "completed" } });
+  await reconcileWorkflowExecutions(prisma, jobs);
   const toApprove = await createReview();
   const toReject = await createReview();
   await reconcileWorkflowExecutions(prisma, jobs);
@@ -407,7 +461,7 @@ try {
     data: { ...scope, provider: "slack", workspaceId: "TQA1", workspaceName: "Synthetic", botId: bot.id, ciphertext: "synthetic" },
   });
   await assert.rejects(activateSlack, /Link your Slack account/);
-  await prisma.messagingIdentity.create({
+  const slackIdentity = await prisma.messagingIdentity.create({
     data: { ...scope, provider: "slack", address: "TQA1:UOWNER1", botId: bot.id, installationId: slack.id },
   });
   assert.equal((await activateSlack())?.active, true);
@@ -476,7 +530,141 @@ try {
   await prisma.workflow.update({ where: { id: slackFlow.id }, data: { active: false } });
   await completeSlackMico(rootSlackExecution.id);
   assert.equal(await prisma.messagingOutbound.count({ where: { idempotencyKey: `workflow-slack-reply:${rootSlackExecution.id}` } }), 0);
-  console.log(JSON.stringify({ passed: true, checks: ["Slack owner activation, dedupe and threaded outbox", "ownership", "approval replay", "parallel dependencies and cancellation", "version migration, RLS, snapshots, restore and retention", "signed webhook, replay, version, redaction and revocation", "typed answer lease, correction, replay, comparison and references", "bounded loop exit, price-safe pass cap and replay"], fullRunActor: true, existingAccounts: false, modelsCalled: false }));
+
+  const slackChannel = await prisma.messagingChannel.create({
+    data: { provider: "slack", threadId: `slack~${slack.id}:COUTPUT:`, name: "Reports" },
+  });
+  const approvedSlack = await prisma.messagingChannelMember.create({
+    data: { channelId: slackChannel.id, identityId: slackIdentity.id, address: slackIdentity.address, status: "approved" },
+  });
+  const telegramBot = await prisma.bot.create({ data: { ...scope, name: "Synthetic Telegram", color: "green" } });
+  const telegramIdentity = await prisma.messagingIdentity.create({
+    data: { ...scope, provider: "telegram", address: "12345", dmThreadId: "telegram:12345", botId: telegramBot.id },
+  });
+  const telegramChannel = await prisma.messagingChannel.create({
+    data: { provider: "telegram", threadId: "telegram:-10012345", name: "Team Reports" },
+  });
+  const approvedTelegram = await prisma.messagingChannelMember.create({
+    data: { channelId: telegramChannel.id, identityId: telegramIdentity.id, address: telegramIdentity.address, status: "approved" },
+  });
+  const slackRef = { kind: "channel", id: approvedSlack.id } as const;
+  const telegramRef = { kind: "channel", id: approvedTelegram.id } as const;
+  const directRef = { kind: "direct", id: telegramIdentity.id } as const;
+  const platforms = ["slack", "telegram"];
+  const destinations = await workflowOutputDestinations(prisma, scope, platforms);
+  assert.equal(destinations.length, 3);
+  assert.deepEqual(Object.keys(destinations[0]!).sort(), ["id", "kind", "label", "provider"]);
+  assert.equal(await workflowOutputDestinationsAuthorized(prisma, scope, [slackRef, telegramRef, directRef], platforms), true);
+  assert.equal(await workflowOutputDestinationsAuthorized(prisma, { ...scope, spaceId: "other-space" }, [slackRef], platforms), false);
+  assert.equal(await workflowOutputDestinationsAuthorized(prisma, scope, [{ kind: "channel", id: slackChannel.threadId }], platforms), false);
+  assert.equal(await workflowOutputDestinationsAuthorized(prisma, scope, [directRef], ["slack"]), false);
+
+  const telegramEmulator = new MessagingTeamChatEmulator({ provider: "telegram" });
+  const outputDelivery = { ...delivery, messaging: new InstalledMessagingSurface({
+    get: async () => testInstallation,
+    getById: async id => id === slack.id ? testInstallation : null,
+    removeWorkspace: async () => {},
+  }, {
+    provider: "slack", capabilities: { direct: true, groups: true, receipt: null },
+    parseWebhook: async request => ({ request }), surface: () => slackEmulator,
+  }, telegramEmulator) };
+
+  const makeOutputGraph = (trigger: "manual" | "schedule", ...refs: (typeof slackRef | typeof directRef)[]) => WorkflowGraphSchema.parse({
+    nodes: [
+      { id: "start", kind: "trigger", trigger, cron: "0 8 * * *", timezone: "UTC", x: 0, y: 0 },
+      { id: "output-mico", kind: "agent", botId: bot.id, text: "Synthetic input", x: 1, y: 0 },
+      ...refs.map((ref, index) => ({ id: `result:${index}`, kind: "output", text: `Synthetic result ${index}`, outputDestination: ref, x: 2, y: index })),
+    ],
+    edges: [
+      { id: "mico-edge", from: "start", to: "output-mico" },
+      ...refs.map((_, index) => ({ id: `edge-${index}`, from: "output-mico", to: `result:${index}` })),
+    ],
+  });
+  async function completeOutputMico(executionId: string) {
+    const run = await branchRun(executionId, "output-mico");
+    assert.ok(run);
+    await prisma.message.create({ data: {
+      threadId: run.threadId, runId: run.id, role: "bot", seq: run.sourceMessageId ? 2 : 1,
+      blocks: [{ kind: "text", text: "Synthetic workflow response" }],
+    } });
+    await prisma.run.update({ where: { id: run.id }, data: { status: "completed" } });
+  }
+  const manualGraph = makeOutputGraph("manual", slackRef, directRef);
+  const manualFlow = await prisma.workflow.create({ data: { ...scope, id: randomUUID(), name: "Manual output", graph: manualGraph } });
+  const manualRun = await prisma.$transaction(tx => createWorkflowExecution(tx, { ...manualFlow, graph: manualGraph }, "start", randomUUID()));
+  const scheduledGraph = makeOutputGraph("schedule", telegramRef);
+  scheduledGraph.nodes[1]!.attachmentIds = boundGraph.nodes.find(node => node.id === "input")?.attachmentIds;
+  const transfer = { prisma, artifacts, maxUploadSizeBytes: 1_000_000 };
+  const scheduledFile = await exportWorkflowDraft(transfer, scope, { name: "Scheduled output", graph: scheduledGraph });
+  const scheduledDraft = await importWorkflowDraft(transfer, scope, scheduledFile);
+  assert.equal(scheduledDraft.active, false);
+  assert.equal(scheduledDraft.graph.nodes[2]?.outputNeedsDestination, true);
+  assert.equal(scheduledDraft.graph.nodes[2]?.outputDestination, undefined);
+  const scheduledBoundGraph = {
+    ...scheduledDraft.graph,
+    nodes: scheduledDraft.graph.nodes.map(node => {
+      if (node.kind === "agent") return { ...node, botId: bot.id };
+      if (node.kind === "output") return { ...node, outputDestination: telegramRef, outputNeedsDestination: undefined };
+      return node;
+    }),
+  };
+  const scheduledFlow = await prisma.$transaction(tx => saveWorkflowRevision(tx, scope, {
+    id: scheduledDraft.id, expectedVersion: scheduledDraft.version, name: scheduledDraft.name,
+    graph: scheduledBoundGraph, active: true, nextRunAt: new Date(),
+  }));
+  assert.ok(scheduledFlow);
+  await reconcileWorkflowExecutions(prisma, jobs);
+  const scheduledRun = await prisma.workflowExecution.findFirstOrThrow({ where: { workflowId: scheduledFlow.id } });
+  const scheduledMico = await branchRun(scheduledRun.id, "output-mico");
+  assert.ok(scheduledMico?.sourceMessageId);
+  const scheduledSource = await prisma.message.findUniqueOrThrow({ where: { id: scheduledMico.sourceMessageId } });
+  const scheduledImages = await loadCurrentTurnImages({ prisma, artifacts },
+    scheduledSource.blocks as import("@mycellios/contracts").MessageBlock[], { ...photoContext, runId: scheduledMico.id });
+  assert.deepEqual(scheduledImages?.map(image => Buffer.from(image.data)), [photo]);
+  await completeOutputMico(manualRun.id);
+  await completeOutputMico(scheduledRun.id);
+  await reconcileWorkflowExecutions(prisma, jobs);
+  await reconcileWorkflowExecutions(prisma, jobs);
+  assert.equal((await prisma.workflowExecution.findUniqueOrThrow({ where: { id: manualRun.id } })).status, "completed");
+  assert.equal((await prisma.workflowExecution.findFirstOrThrow({ where: { workflowId: scheduledFlow.id } })).status, "completed");
+  assert.equal(await prisma.messagingOutbound.count({ where: { kind: "workflow-output" } }), 3);
+  await Promise.all([
+    deliverMessagingOutbound(outputDelivery, {}, deliveryContext),
+    deliverMessagingOutbound(outputDelivery, {}, deliveryContext),
+  ]);
+  assert.equal(slackEmulator.sent.length, 2);
+  assert.equal(slackEmulator.sent[1]?.threadId, "slack:COUTPUT:");
+  assert.deepEqual(telegramEmulator.sent.map(post => post.threadId).sort(), ["telegram:-10012345", "telegram:12345"]);
+
+  const stepTest = await restartWorkflowExecution(prisma, scope, {
+    id: manualFlow.id, executionId: manualRun.id, expectedVersion: manualFlow.version,
+    stepId: "result:0", mode: "step", clientNonce: randomUUID(),
+  });
+  assert.ok(typeof stepTest === "object");
+  await reconcileWorkflowExecutions(prisma, jobs);
+  assert.equal((await prisma.workflowExecution.findUniqueOrThrow({ where: { id: stepTest.id } })).status, "completed");
+  assert.equal(await prisma.messagingOutbound.count({ where: { kind: "workflow-output" } }), 3);
+
+  const revocationGraph = makeOutputGraph("manual", telegramRef);
+  const revocationFlow = await prisma.workflow.create({ data: { ...scope, id: randomUUID(), name: "Revocation", graph: revocationGraph } });
+  const executeRevocationFlow = () => prisma.$transaction(tx =>
+    createWorkflowExecution(tx, { ...revocationFlow, graph: revocationGraph }, "start", randomUUID()));
+  const pendingRevocation = await executeRevocationFlow();
+  await reconcileWorkflowExecutions(prisma, jobs);
+  await completeOutputMico(pendingRevocation.id);
+  await reconcileWorkflowExecutions(prisma, jobs);
+  // Revocation after enqueue prevents sending. A later run fails before enqueue.
+  await prisma.messagingChannelMember.update({ where: { id: approvedTelegram.id }, data: { status: "left" } });
+  await deliverMessagingOutbound(outputDelivery, {}, deliveryContext);
+  assert.equal(telegramEmulator.sent.length, 2);
+  assert.equal(await prisma.messagingOutbound.count({ where: { kind: "workflow-output", status: "failed" } }), 1);
+  const revokedRun = await executeRevocationFlow();
+  await reconcileWorkflowExecutions(prisma, jobs);
+  await completeOutputMico(revokedRun.id);
+  await reconcileWorkflowExecutions(prisma, jobs);
+  assert.equal((await prisma.workflowExecution.findUniqueOrThrow({ where: { id: revokedRun.id } })).status, "failed");
+  assert.equal(await prisma.messagingOutbound.count({ where: { kind: "workflow-output" } }), 4);
+  console.log(JSON.stringify({ passed: true, checks: ["Slack owner activation, dedupe and threaded outbox", "manual and scheduled messaging output, scope, idempotency and revocation", "ownership", "approval replay", "parallel dependencies and cancellation", "version migration, RLS, snapshots, restore and retention", "signed webhook, replay, version, redaction and revocation", "typed answer lease, correction, replay, comparison and references", "bounded loop exit, price-safe pass cap and replay"], fullRunActor: true, existingAccounts: false, modelsCalled: false }));
 } finally {
   try {
     await db?.prisma.$disconnect();

@@ -17894,6 +17894,50 @@ msgstr "Could not update this computer. Try again."
 msgid "Required once for verified updates."
 msgstr "Required once for verified updates."
 
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Send result to"
+msgstr "Send result to"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Workflow default"
+msgstr "Workflow default"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Destination unavailable"
+msgstr "Destination unavailable"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Saved destination"
+msgstr "Saved destination"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Direct chat ({chat})"
+msgstr "Direct chat ({chat})"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Could not load messaging destinations."
+msgstr "Could not load messaging destinations."
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Loading messaging destinations…"
+msgstr "Loading messaging destinations…"
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Link a Telegram chat or approve a Slack or Telegram group in this Space."
+msgstr "Link a Telegram chat or approve a Slack or Telegram group in this Space."
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "By default, Slack mentions get a reply in the same thread. Other triggers keep the result in the workflow."
+msgstr "By default, Slack mentions get a reply in the same thread. Other triggers keep the result in the workflow."
+
+
+msgid "Choose a messaging destination"
+msgstr "Choose a messaging destination"
+
+
+msgid "Open each unassigned step and choose a channel connected to this Space."
+msgstr "Open each unassigned step and choose a channel connected to this Space."
+
 #: src/components/SidebarProjectActions.tsx
 msgid "Project options"
 msgstr "Project options"

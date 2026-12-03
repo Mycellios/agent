@@ -21,11 +21,14 @@ export function nativeCommandAvailable(command: NativeCommand | null | undefined
 }
 export type WireMessage = {
   id?: number | string;
+  type?: string;
   method?: string;
   params?: Record<string, unknown>;
   result?: unknown;
   error?: unknown;
+  response?: { request_id?: string; subtype?: string; response?: unknown };
 };
+const CLAUDE_MCP_REQUEST_PREFIX = "mycellios-mcp-";
 
 /**
  * The environment a CLI process starts with: an allowlist of the host's variables, never its
@@ -146,7 +149,7 @@ export class NativeAgentProcess {
   readonly closed: Promise<void>;
   private sequence = 0;
   private pending = new Map<
-    number,
+    number | string,
     {
       resolve: (value: unknown) => void;
       reject: (error: Error) => void;
@@ -204,7 +207,16 @@ export class NativeAgentProcess {
         if (!line.trim()) continue;
         try {
           const message = JSON.parse(line) as WireMessage;
-          if (typeof message.id === "number" && !message.method && this.pending.has(message.id)) {
+          const control = message.type === "control_response" ? message.response : undefined;
+          const controlId = control?.request_id;
+          if (typeof controlId === "string" && controlId.startsWith(CLAUDE_MCP_REQUEST_PREFIX)) {
+            const waiter = this.pending.get(controlId);
+            if (!waiter) continue;
+            this.pending.delete(controlId);
+            clearTimeout(waiter.timer);
+            if (control?.subtype === "success") waiter.resolve(control.response);
+            else waiter.reject(new Error("Claude Code declined the MCP control request"));
+          } else if (typeof message.id === "number" && !message.method && this.pending.has(message.id)) {
             const waiter = this.pending.get(message.id)!;
             this.pending.delete(message.id);
             clearTimeout(waiter.timer);
@@ -227,15 +239,25 @@ export class NativeAgentProcess {
       this.child.exitCode === null && this.child.signalCode === null;
   }
   request<T>(method: string, params: unknown, timeoutMs = 30000): Promise<T> {
-    if (this.failure) return Promise.reject(this.failure);
     const id = ++this.sequence;
+    return this.requestMessage(id, { jsonrpc: "2.0", id, method, params }, method, timeoutMs);
+  }
+  requestClaudeMcp<T>(
+    request: { subtype: "mcp_status" } | { subtype: "mcp_reconnect"; serverName: string },
+    timeoutMs: number,
+  ): Promise<T> {
+    const id = `${CLAUDE_MCP_REQUEST_PREFIX}${++this.sequence}`;
+    return this.requestMessage(id, { type: "control_request", request_id: id, request }, request.subtype, timeoutMs);
+  }
+  private requestMessage<T>(id: string | number, frame: unknown, method: string, timeoutMs: number): Promise<T> {
+    if (this.failure) return Promise.reject(this.failure);
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`Native agent request timed out: ${method}`));
       }, timeoutMs);
       this.pending.set(id, { resolve: (value) => resolve(value as T), reject, timer });
-      this.send({ jsonrpc: "2.0", id, method, params });
+      this.send(frame);
     });
   }
   private rejectPending(error: Error) {

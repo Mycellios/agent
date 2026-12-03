@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { ATTACHMENT_MAX_COUNT } from "./attachments.js";
 const Key = z.string().min(1).max(160);
 const FieldName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,47}$/);
 export const WorkflowAnswerFieldSchema = z.discriminatedUnion("type", [
@@ -27,6 +28,17 @@ export function validateWorkflowAnswer(fields: readonly WorkflowAnswerField[], i
   const result = workflowAnswerSchema(fields).safeParse(input);
   return result.success && JSON.stringify(result.data).length <= 16_000 ? result.data as WorkflowValues : null;
 }
+export const WorkflowOutputDestinationSchema = z.strictObject({
+  kind: z.enum(["channel", "direct"]),
+  id: Key,
+});
+export type WorkflowOutputDestination = z.infer<typeof WorkflowOutputDestinationSchema>;
+export const WorkflowOutputDestinationOptionSchema = WorkflowOutputDestinationSchema.extend({
+  provider: z.enum(["slack", "telegram"]),
+  label: z.string().max(160),
+});
+export type WorkflowOutputDestinationOption = z.infer<typeof WorkflowOutputDestinationOptionSchema>;
+
 export const WorkflowNodeSchema = z.object({
   id: Key,
   kind: z.enum([
@@ -46,9 +58,12 @@ export const WorkflowNodeSchema = z.object({
   title: z.string().max(160).default(""),
   text: z.string().max(16_000).default(""),
   botId: Key.optional(),
+  attachmentIds: z.array(Key).max(ATTACHMENT_MAX_COUNT).optional(),
   trigger: z.enum(["manual", "schedule", "webhook", "slack"]).optional(),
   slackWorkspaceId: z.string().max(32).optional(),
   slackChannelId: z.string().max(32).optional(),
+  outputDestination: WorkflowOutputDestinationSchema.optional(),
+  outputNeedsDestination: z.literal(true).optional(),
   answerFields: z.array(WorkflowAnswerFieldSchema).max(12).optional(),
   fieldCondition: z.object({
     field: FieldName,
@@ -79,6 +94,15 @@ export const WorkflowGraphSchema = z
       .max(120),
   })
   .superRefine((graph, ctx) => {
+    if (graph.nodes.some(node =>
+      node.kind !== "output" && (node.outputDestination || node.outputNeedsDestination) ||
+      node.outputDestination && node.outputNeedsDestination
+    ))
+      ctx.addIssue({ code: "custom", message: "Only Output steps can select a messaging destination" });
+    const attachments = new Set(graph.nodes.flatMap(node => node.attachmentIds ?? []));
+    if (attachments.size > ATTACHMENT_MAX_COUNT || graph.nodes.some(node =>
+      node.attachmentIds?.length && node.kind !== "prompt" && node.kind !== "agent"
+    )) ctx.addIssue({ code: "custom", message: "Attach up to 20 different files to Instructions or Mico steps" });
     const ids = new Set(graph.nodes.map((node) => node.id));
     if (ids.size !== graph.nodes.length)
       ctx.addIssue({ code: "custom", message: "Node IDs must be unique" });
@@ -113,6 +137,8 @@ export const WorkflowStepSchema = z.object({
   status: z.enum(["pending", "running", "completed", "failed", "cancelled", "skipped"]),
   runId: Key.optional(),
   output: z.string().max(32_000).optional(),
+  /** Set when this execution computes a configured Output. Restart seeds omit it. */
+  deliverOutput: z.literal(true).optional(),
   error: z.string().optional(),
   fields: z.record(FieldName, WorkflowValueSchema).optional(),
   correction: z.literal(1).optional(),

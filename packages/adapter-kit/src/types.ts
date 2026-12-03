@@ -670,7 +670,9 @@ export interface AgentRunRequest {
     connectionId?: string,
   ) => Promise<AgentRunModel>;
   /** Persist the selected backup against the active run lease before requesting it. */
-  onModelChange?: (provider: string, modelId: string, connectionId?: string, checkpoint?: string) => Promise<void>;
+  onModelChange?: (provider: string, modelId: string, connectionId?: string, checkpoint?: string, primaryQuotaResetAt?: number) => Promise<void>;
+  /** An explicit provider reset with a settled transcript from the current turn. */
+  onQuotaWait?: (resetAt: number, checkpoint: string) => Promise<void>;
   requireBackupApproval?: boolean;
   /** Exact target already approved for the persisted turn checkpoint. */
   approvedBackup?: Pick<AgentRunModel, "provider" | "id" | "connectionId">;

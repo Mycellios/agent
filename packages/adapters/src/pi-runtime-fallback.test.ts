@@ -877,6 +877,41 @@ describe("Pi runtime ordered model fallback", () => {
     expect(providerState.delay).not.toHaveBeenCalled();
   });
 
+  it("captures a timed quota refusal after a completed effect and resumes without replaying it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = Date.UTC(2030, 0, 1);
+      vi.setSystemTime(start);
+      const codex = { ...primary, provider: "openai-codex", api: "openai-codex-responses" as const };
+      providerState.models.set(`${codex.provider}/${codex.id}`, codex);
+      const input = request();
+      input.model.provider = codex.provider;
+      const onQuotaWait = vi.fn<NonNullable<AgentRunRequest["onQuotaWait"]>>(async () => undefined);
+      input.onQuotaWait = onQuotaWait;
+      providerState.stream
+        .mockImplementationOnce((target) => stream(target, message(target, [{
+          type: "toolCall", id: "finished-effect", name: "write_effect", arguments: { value: "once" },
+        }], "toolUse")))
+        .mockImplementationOnce((target) => stream(target, message(target, [], "error",
+          "You have hit your ChatGPT usage limit. Try again in 5 minutes.")))
+        .mockImplementationOnce((target, context: Context) => {
+          expect(context.messages).toContainEqual(expect.objectContaining({
+            role: "toolResult", toolCallId: "finished-effect",
+          }));
+          return stream(target, message(target, [{ type: "text", text: "Finished after reset." }], "stop"));
+        });
+      await expect(run(input)).rejects.toThrow("usage limit");
+      expect(onQuotaWait).toHaveBeenCalledExactlyOnceWith(start + 300_000, expect.any(String));
+      const [, checkpoint] = onQuotaWait.mock.calls[0]!;
+      vi.setSystemTime(start + 360_000);
+      const events = await run({ ...input, turnCheckpoint: checkpoint, onQuotaWait: undefined });
+      expect(events.at(-1)).toEqual({ type: "done", text: "Finished after reset." });
+      expect(input.executeTool).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("uses the configured backup for an explicit insufficient-balance error", async () => {
     const balanceError =
       '402: {"message":"Insufficient Balance","type":"insufficient_balance_error","code":"invalid_request_error"}';
