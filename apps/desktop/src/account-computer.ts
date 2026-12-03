@@ -41,6 +41,7 @@ type Host = {
   grant(scope: string): Promise<void>;
   activate(value: boolean): void;
   isEnabled(): boolean;
+  unavailableSignal?: () => AbortSignal;
   /** Keys of the Mico folders on this PC; the server routes those Micos here. */
   workspaceKeys?(): string[];
 };
@@ -228,6 +229,7 @@ export class AccountComputerConnection {
             fetch: transport(spaceId),
             localUrl: this.options.localUrl,
             localToken: this.options.localToken,
+            executorUnavailable: this.options.host.unavailableSignal,
             deviceId: this.deviceId,
             agentExecution: this.options.agentExecution,
             nativeScreen: this.options.nativeScreen,

@@ -10,6 +10,7 @@ import {
   type PasswordUseApproval,
 } from "@mycellios/adapters/password-manager-host";
 import { readPrivateFile, writePrivateFile } from "./setup-store.js";
+import { desktopExceptionFields, recordDesktopDiagnostic } from "./diagnostics.js";
 
 /** Remember the account and server, independently of sessions, Spaces and host credentials. */
 export function computerConsentScope(serverUrl: string, identity: { userId: string }) {
@@ -68,7 +69,7 @@ export async function prepareHostComputer(
     /* Invalid local configuration is replaced. */
   }
   let server: Awaited<ReturnType<typeof startHostComputerServer>>;
-  const options = {
+  const options: Parameters<typeof startHostComputerServer>[0] = {
     root: path.join(userDataDir, "computers"),
     token,
     agentRuntime,
@@ -76,6 +77,8 @@ export async function prepareHostComputer(
     ...(micoFolders ? { micoFolders } : {}),
     commandSandbox: storedCommandSandbox,
     nativeScreen,
+    onListenerRecovery: (event, error) =>
+      recordDesktopDiagnostic(`executor_listener_${event}`, error ? desktopExceptionFields(error) : undefined),
     ...(passwordPrompts ? { passwordManager: new PasswordManagerHost(passwordPrompts) } : {}),
     ...(appControlComponent
       ? { appControl: { ...appControlComponent, stateDir: path.join(userDataDir, "app-control") } }
@@ -140,6 +143,7 @@ export async function prepareHostComputer(
   }
   return {
     connection: { url: `http://host.docker.internal:${server.port}`, token },
+    unavailableSignal: server.unavailableSignal,
     selectProject: server.selectProject,
     bindTaskProject: server.bindTaskProject,
     taskProject: server.taskProject,

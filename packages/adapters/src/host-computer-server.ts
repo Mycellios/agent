@@ -22,6 +22,7 @@ import {
 import { lowIntegrityLabels } from "./desktop-command-sandbox.js";
 import type { DesktopWorkspaceFile } from "./desktop-sandbox.js";
 import { MicoFolders } from "./mico-folders.js";
+import { startHostComputerListener, type HostComputerListenerEvent } from "./host-computer-listener.js";
 import type { PasswordManagerHost } from "./password-manager-host.js";
 import type { HostComputerExportFrame, HostComputerRequest } from "./host-computer-protocol.js";
 import {
@@ -99,6 +100,7 @@ export async function startHostComputerServer(options: {
   token: string;
   port?: number;
   hostname?: string;
+  onListenerRecovery?: (event: HostComputerListenerEvent, error?: unknown) => void;
   agentRuntime?: AgentRuntime;
   /** Pinned accessibility runner; offered only while the owner's separate consent is on. */
   appControl?: { binary: string; sha256: string; stateDir: string };
@@ -376,15 +378,9 @@ export async function startHostComputerServer(options: {
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
   server.maxHeadersCount = 32;
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(options.port ?? 0, options.hostname ?? "0.0.0.0", () => {
-      server.removeListener("error", reject);
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Local computer unavailable");
+  const listener = await startHostComputerListener(
+    server, options.port ?? 0, options.hostname ?? "0.0.0.0", options.onListenerRecovery,
+  );
 
   // Reconstruct only our own workspace path. Never trust a caller's providerRef or filesystem root.
   // An existing home stays where it is; only a new Mico home may get a visible folder.
@@ -838,7 +834,8 @@ export async function startHostComputerServer(options: {
     }
   }
   return {
-    port: address.port,
+    port: listener.port,
+    unavailableSignal: listener.signal,
     async bindTaskProject(
       sessionId: string,
       botId: string,
@@ -1082,6 +1079,7 @@ export async function startHostComputerServer(options: {
       }
     },
     async close() {
+      listener.stopRecovery();
       enabled = false;
       options.nativeScreen?.stop();
       passwords?.forgetAll();
@@ -1090,8 +1088,7 @@ export async function startHostComputerServer(options: {
       await Promise.all([...providers.values()].map(provider => provider.settleCommands()));
       for (const controller of active.keys()) controller.abort();
       for (const provider of providers.values()) provider.cancelAllCommands();
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await listener.close();
     },
   };
 }

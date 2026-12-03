@@ -2315,6 +2315,7 @@ app.whenReady().then(async () => {
         return nativeSession.fetch(url, { ...init, headers, bypassCustomProtocolHandlers: true });
       },
       localUrl: hostComputer.connection.url.replace("host.docker.internal", "127.0.0.1"), localToken: hostComputer.connection.token,
+      executorUnavailable: hostComputer.unavailableSignal,
       revoked: () => { cloudComputerOwner = undefined; if(!accountComputer?.online())hostComputer?.activate(false); },
     });
     return cloudComputer;

@@ -17,6 +17,10 @@ const EVENTS = [
   "renderer_exit",
   "child_exit",
   "main_failure",
+  "executor_listener_lost",
+  "executor_listener_retry",
+  "executor_listener_ready",
+  "executor_listener_exhausted",
   "relay_connected",
   "relay_poll_failed",
   "relay_http_failure",
@@ -43,6 +47,8 @@ const EXIT_REASONS = [
   "memory-eviction",
 ];
 const ERROR_CODES = [
+  "EACCES",
+  "EADDRINUSE",
   "ECONNRESET",
   "ECONNREFUSED",
   "EPIPE",

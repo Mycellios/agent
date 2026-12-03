@@ -136,6 +136,8 @@ export class DesktopRelayClient {
       fetch: Fetch;
       localUrl: string;
       localToken: string;
+      /** Aborts when this generation of the local listener stops; renewed after a successful bind. */
+      executorUnavailable?: () => AbortSignal;
       revoked(): void;
       now?: () => number;
       deviceId?:string;
@@ -205,11 +207,13 @@ export class DesktopRelayClient {
     return identity;
   }
   async bind(botId: string, renew = false) {
+    if (this.options.executorUnavailable?.().aborted) throw Error("Local computer unavailable");
     const intent=this.intent;
     const identity = await this.identity();
     const existing = this.grants.get(botId);
     const planned = !renew && !existing ? await this.options.restoreUpdate?.(identity, botId) : undefined;
     if(intent!==this.intent)throw Error("The local session changed");
+    if (this.options.executorUnavailable?.().aborted) throw Error("Local computer unavailable");
     const restored = planned && (!this.options.deviceId || planned.deviceId === this.options.deviceId) &&
       (!this.grants.size || planned.deviceId === this.deviceId) ? planned : undefined;
     if (restored) this.deviceId = restored.deviceId;
@@ -287,10 +291,12 @@ export class DesktopRelayClient {
     }
   }
   connected(botId: string) {
-    return !this.stopped && this.grants.has(botId) &&
-      (this.options.now ?? Date.now)() - this.lastContact < ONLINE_MS;
+    return this.online() && this.grants.has(botId);
   }
-  online() { return !this.stopped && this.lastContact>0 && (this.options.now??Date.now)()-this.lastContact<ONLINE_MS; }
+  online() {
+    return !this.stopped && !this.options.executorUnavailable?.().aborted &&
+      this.lastContact > 0 && (this.options.now ?? Date.now)() - this.lastContact < ONLINE_MS;
+  }
   resumeBindings(): UpdateResumeBinding[] {
     const identity = this.accountIdentity ?? (this.owner ? JSON.parse(this.owner) : undefined);
     if (!identity) return [];
@@ -338,7 +344,11 @@ export class DesktopRelayClient {
   }
   private async poll() {
     if (this.stopped) return;
+    const intent = this.intent;
+    const executor = this.options.executorUnavailable?.();
     const pollController = new AbortController(); this.pollController = pollController;
+    const signals = [pollController.signal, AbortSignal.timeout(25_000)];
+    if (executor) signals.push(executor);
     const previousActive = new Set(this.active.keys());
     const workspaces = this.ownedWorkspaces();
     // A held poll returns at once when work arrives, so idle PCs ask about four times a minute.
@@ -348,11 +358,15 @@ export class DesktopRelayClient {
     const pairedAntseedDeviceName = this.pairedAntseedOffered && this.options.pairedAntseed
       ? hostname().replace(/[\x00-\x1f\x7f]/g, "").slice(0, 128) || "Desktop"
       : undefined;
+    let advertised = this.lastContact > 0;
     try {
+      executor?.throwIfAborted();
+      advertised = true;
       const state = (await (
-        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any([pollController.signal, AbortSignal.timeout(25_000)]))
+        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any(signals))
       ).json()) as DesktopExecutorPoll & { identity?: unknown };
-      if(this.stopped)return;
+      if (this.stopped || intent !== this.intent) return;
+      executor?.throwIfAborted();
       // Report Mico folders only to a server that asked for them, from its next poll on.
       if (this.accountGeneration) this.reportWorkspaces = state.ownership === 1;
       if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
@@ -383,8 +397,9 @@ export class DesktopRelayClient {
         this.serverHolds = false;
         if (listed ? missing.length > 0 : now - this.lastBindingCheck >= 15_000) {
           for (const [botId, grant] of missing) {
-            await this.post("bind", { deviceId: this.deviceId, botId, generation: grant.generation });
-            if (this.stopped) return;
+            await this.post("bind", { deviceId: this.deviceId, botId, generation: grant.generation }, executor);
+            if (this.stopped || intent !== this.intent) return;
+            executor?.throwIfAborted();
           }
           this.lastBindingCheck = now;
         }
@@ -443,6 +458,17 @@ export class DesktopRelayClient {
         }
       for (const operation of state.operations) this.startOperation(operation, false);
     } catch (error) {
+      if (this.stopped || intent !== this.intent) return;
+      if (executor?.aborted) {
+        this.lastContact = 0;
+        this.serverHolds = false;
+        this.channelOffered = false;
+        this.channelController?.abort();
+        // Retain the approved generation and withdraw remote presence before advertising it again.
+        if (advertised) await this.notifyReleased(this.deviceId);
+        if (!this.stopped && intent === this.intent) this.schedulePoll(500);
+        return;
+      }
       // An older API behind the same address refuses the extra field; the next poll
       // goes without it until a server offers the report again.
       if (workspaces) this.reportWorkspaces = false;
@@ -474,10 +500,12 @@ export class DesktopRelayClient {
         for (const [id, controller] of stopping) { controller.abort(); this.active.delete(id); }
       }
     }
-    if (!this.stopped) {
-      this.timer = setTimeout(() => void this.poll(), pollRetryDelayMs(this.pollFailures, Boolean(this.options.agentExecution) || this.serverHolds));
-      this.timer.unref();
-    }
+    if (!this.stopped && intent === this.intent)
+      this.schedulePoll(pollRetryDelayMs(this.pollFailures, Boolean(this.options.agentExecution) || this.serverHolds));
+  }
+  private schedulePoll(ms: number) {
+    this.timer = setTimeout(() => void this.poll(), ms);
+    this.timer.unref();
   }
   /** Runs one delivered operation once; a redelivered one already started here is skipped. */
   private startOperation(operation: DesktopExecutorOperation, channel: boolean) {
@@ -734,6 +762,10 @@ export class DesktopRelayClient {
     this.updateNotices.set(operation.id, interrupt);
     try {
       if (this.updating) { await interrupt(false); return; }
+      if (this.options.executorUnavailable?.().aborted) {
+        failureCode = "desktop_disconnected";
+        throw Error("Local computer unavailable");
+      }
       recordDesktopDiagnostic("operation_native_started", {...correlation,stage});
       const body = JSON.stringify(operation.request);
       if (Buffer.byteLength(body) > HOST_COMPUTER_MAX_BYTES) { failureCode="desktop_request_too_large";throw new Error("Request too large"); }

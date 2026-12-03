@@ -2733,6 +2733,11 @@
   never require their renderer to bind a bot or receive the host bearer. Preserve
   physical-device, session/generation and offline-expiry fences and never replay
   uncertain commands. Saved Team/dedicated workspace policies remain unchanged.
+  A lost native HTTP listener withdraws relay presence and retries its owned
+  port with bounded backoff. Keep the enrolled account and workspace grants,
+  publish presence again only after the listener is ready, and suppress recovery
+  during intentional shutdown. Verify desktop-executor-recovery.integration.test.ts
+  with real loopback sockets.
   With remembered consent, closing Desktop hides its window and retains drafts;
   packaged Windows login startup restores the connection. On Windows, the
   Mycellios notification-area icon has Open and Quit and appears when background
