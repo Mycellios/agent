@@ -79,7 +79,7 @@ export function MarketplaceWorkspace(props: {
           onClick={toggleMenu}
         >
           {menuCollapsed ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronLeft size={14} aria-hidden="true" />}
-          {menuCollapsed ? t`Show menu` : t`Hide menu`}
+          <span className="max-[380px]:hidden">{menuCollapsed ? t`Show menu` : t`Hide menu`}</span>
         </Button>
         <Button
           variant="ghost"

@@ -73,7 +73,7 @@ const TRANSCRIPT_FILL_PAGES = 4;
 function PendingSendRow({ message }: { message: Pick<PendingThreadSend, "text" | "attachments" | "messageId"> }) {
   const { t } = useLingui();
   return <div data-testid="pending-message" aria-busy={message.messageId === undefined} className="rk-chat-pending-row flex justify-end">
-    <div className={cn("min-w-0 rounded-[20px] bg-chat-user px-3.5 py-2.5 text-body1 text-chat-user-foreground", bubbleFrameWidth("user"))}>
+    <div className={cn("rk-pending-message-bubble min-w-0 rounded-[20px] bg-chat-user px-3.5 py-2.5 text-body1 text-chat-user-foreground", bubbleFrameWidth("user"))}>
       {message.text ? <p className="whitespace-pre-wrap wrap-anywhere">{message.text}</p> : null}
       {message.attachments.map((name, index) => <p key={`${index}:${name}`} className="break-all text-xs">{name}</p>)}
       {message.messageId === undefined ? <span role="status" className="sr-only">{t`Sending…`}</span> : null}

@@ -62,7 +62,7 @@ function DialogContent({
             data-slot="dialog-close"
             // Centered on the title's first line, with the icon on the content's right edge.
             render={
-              <Button variant="ghost" className="absolute top-4.5 right-4.5" size="icon-sm" />
+              <Button variant="ghost" className="absolute end-4.5 top-4.5 max-sm:end-2.5 max-sm:top-2.5 max-sm:size-11" size="icon-sm" />
             }
           >
             <XIcon />

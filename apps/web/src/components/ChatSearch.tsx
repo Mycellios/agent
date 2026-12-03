@@ -116,11 +116,12 @@ export function ChatSearchButton({
             maxLength={200}
             placeholder={t`Search messages`}
             aria-label={t`Search messages`}
-            className="h-8 min-w-0 flex-1"
+            className="h-8 min-w-0 flex-1 max-md:h-11 max-md:text-base"
           />
           <Button
             variant="ghost"
             size="icon-sm"
+            className="max-md:size-11"
             aria-label={t`Previous match`}
             title={t`Previous match`}
             disabled={count < 2}
@@ -131,6 +132,7 @@ export function ChatSearchButton({
           <Button
             variant="ghost"
             size="icon-sm"
+            className="max-md:size-11"
             aria-label={t`Next match`}
             title={t`Next match`}
             disabled={count < 2}
@@ -159,7 +161,7 @@ export function ChatSearchButton({
           )}
         </p>
         {count > 0 ? (
-          <p className="line-clamp-2 px-1 text-xs text-foreground/80" dir="auto">
+          <p className="line-clamp-2 wrap-anywhere px-1 text-xs text-foreground/80 max-md:text-sm" dir="auto">
             {matches[index]?.snippet}
           </p>
         ) : null}

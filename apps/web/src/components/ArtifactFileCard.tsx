@@ -114,7 +114,7 @@ export function ArtifactFileCard(props: ArtifactFileCardProps) {
               )}
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-[14px] font-medium">{props.name}</span>
+              <span className="line-clamp-2 wrap-anywhere text-[14px] font-medium md:block md:truncate">{props.name}</span>
               <span className="mt-0.5 block text-[13px] text-muted-foreground">
                 {formatBytes(props.size)}
               </span>

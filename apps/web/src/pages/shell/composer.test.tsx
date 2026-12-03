@@ -889,6 +889,17 @@ it("keeps dictation disabled when the composer is unavailable", () => {
   ).toBe(true);
 });
 
+it("gives an empty phone composer a full-width writing row above its controls", () => {
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  try {
+    renderComposer(vi.fn().mockResolvedValue(true));
+    expect(container?.querySelector("[data-expanded]")?.getAttribute("data-expanded")).toBe("true");
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  }
+});
+
 it("keeps inline dictation recording when the window is hidden until Stop is clicked", async () => {
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   const listen = vi.spyOn(dictation, "listen").mockResolvedValue();

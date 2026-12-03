@@ -389,6 +389,15 @@
   }
 }
 @media (max-width: 767px) {
+  .rk-market-topbar {
+    min-height: 48px;
+    gap: 8px;
+  }
+  .rk-market-topbar :is(.rk-market-menu-toggle, .rk-market-back) {
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+  }
   .rk-market-layout {
     flex-direction: column;
   }

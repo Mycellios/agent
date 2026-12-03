@@ -484,6 +484,16 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 [data-message-role="user"][data-joins-previous="true"] [data-testid="message-user-bubble"] { border-start-end-radius: 5px; }
 [data-message-role="user"][data-joins-next="true"] [data-testid="message-user-bubble"] { border-end-end-radius: 5px; }
 
+@media (width < 48rem) {
+  .rk-transcript-stack > [data-message-id] { margin-block-start: 8px; }
+  .rk-transcript-stack > [data-message-id][data-joins-previous="true"] { margin-block-start: 2px; }
+  .rk-transcript-stack > [data-testid="time-separator"] + [data-message-id] { margin-block-start: 2px; }
+  .rk-transcript-stack :is(.rk-message-bubble, [data-testid="message-user-bubble"], .rk-pending-message-bubble) {
+    font-size: 1.125rem;
+    line-height: 1.45;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .rk-unread-divider { animation: rk-unread-arrive 160ms ease-out; }
   @keyframes rk-unread-arrive { from { opacity: 0; } to { opacity: 1; } }

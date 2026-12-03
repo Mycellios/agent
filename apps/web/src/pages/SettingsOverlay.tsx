@@ -477,7 +477,7 @@ export function SettingsOverlay({
             <div className="space-y-3 px-4 pt-4 pb-2 md:space-y-2 md:px-3 md:pt-3 md:pb-1">
               <p className={macWindowButtons ? "rk-settings-title app-drag text-sm font-semibold" : "text-sm font-semibold"}>{settingsTitle}</p>
               <div className="relative">
-                <Search className="pointer-events-none absolute start-2.5 top-2.5 size-3.5 text-muted-foreground" />
+                <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   data-testid="settings-search"
                   aria-label={t`Search settings`}
@@ -494,12 +494,12 @@ export function SettingsOverlay({
                       leaveSettings(() => changeSection(visibleItems[0]!.id));
                     }
                   }}
-                  className="h-8 rounded-lg bg-muted/50 ps-8 pe-8 text-xs"
+                  className="h-8 rounded-lg bg-muted/50 ps-8 pe-8 text-xs max-md:h-11 max-md:pe-12 max-md:text-base"
                 />
                 {search ? (
                   <button
                     type="button"
-                    className="absolute end-1 top-0.5 grid size-7 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute end-1 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring max-md:size-11"
                     aria-label={t`Clear settings search`}
                     onClick={() => setSearch("")}
                   >
@@ -524,7 +524,7 @@ export function SettingsOverlay({
                 ref={setNavElement}
                 data-testid="settings-nav"
                 aria-label={settingsTitle}
-                className="flex min-h-0 min-w-0 flex-1 flex-row gap-1 overflow-x-auto py-2 md:h-full md:w-full md:flex-col md:gap-px md:overflow-y-auto md:px-2 md:py-1"
+                className="flex min-h-0 min-w-0 flex-1 flex-row gap-1 overflow-x-auto py-2 max-md:[scrollbar-width:none] md:h-full md:w-full md:flex-col md:gap-px md:overflow-y-auto md:px-2 md:py-1"
               >
                 {navGroups.map(({ id, label }) => {
                   const items = visibleItems.filter(item => item.group === id);
@@ -589,7 +589,7 @@ export function SettingsOverlay({
               <DialogClose
                 aria-label={closeLabel}
                 disabled={panelBusy}
-                render={<Button variant="ghost" size="icon-sm" />}
+                render={<Button variant="ghost" size="icon-sm" className="max-md:size-11" />}
               >
                 <XIcon />
               </DialogClose>

@@ -39,7 +39,7 @@ function measureTextareaHeight(textarea: HTMLTextAreaElement, width?: number) {
   return height;
 }
 
-export function useComposerLayout(draft: string, hasChips: boolean) {
+export function useComposerLayout(draft: string, forceExpanded: boolean) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const attachButtonRef = useRef<HTMLButtonElement>(null);
@@ -49,7 +49,9 @@ export function useComposerLayout(draft: string, hasChips: boolean) {
   const composerLayoutRef = useRef<ComposerLayout | null>(null);
   const previousExpandedRef = useRef(false);
   const composerAnimationsRef = useRef<Animation[]>([]);
-  const expanded = composerExpanded || hasChips;
+  const expanded = composerExpanded || forceExpanded;
+  const forceExpandedRef = useRef(forceExpanded);
+  forceExpandedRef.current = forceExpanded;
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const expandedRef = useRef(composerExpanded);
@@ -64,13 +66,14 @@ export function useComposerLayout(draft: string, hasChips: boolean) {
       const textarea = textareaRef.current;
       if (!textarea) return;
       const bar = composerBarRef.current;
-      // A chip can switch the grid in this commit; keep the previous box as the animation start.
+      // Keep the previous box when the grid switches during this commit.
       if ((bar?.dataset.expanded === "true") === previousExpandedRef.current) {
         const layout = readComposerLayout(bar, composerFieldRef.current);
         if (layout) composerLayoutRef.current = layout;
       }
       const contentHeight = measureTextareaHeight(textarea);
       textarea.style.height = `${contentHeight}px`;
+      if (forceExpandedRef.current) return;
       if (draftRef.current.length === 0) {
         setComposerExpanded(false);
         return;
@@ -119,7 +122,7 @@ export function useComposerLayout(draft: string, hasChips: boolean) {
     };
   }, []);
 
-  useLayoutEffect(() => { scheduleHeightRef.current?.(); }, [draft, hasChips]);
+  useLayoutEffect(() => { scheduleHeightRef.current?.(); }, [draft, forceExpanded]);
 
   useLayoutEffect(() => {
     if (previousExpandedRef.current === expanded) return;
