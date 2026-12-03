@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-03
+
+### Added
+
+- Start a saved workflow by name in a Mico chat, open its execution, and get the outcome back in the original conversation.
+- Export and import workflows with their files and images. Imported workflows start paused so you can choose the Micos and Slack channels in the destination Space before running them.
+- Send a workflow Output to an approved Slack or Telegram chat, including from manual and scheduled runs.
+
+### Changed
+
+- Make Settings easier to use on phones: they open on the list of sections, then show one
+  section at a time with a Back button, sliding in and out like the phone's own settings.
+  Before, the sections were a strip that scrolled sideways above each page.
+- Redesign notification settings. A headline says whether this device shows alerts and holds
+  its switch, the options that depend on it fold away while it is off, the alert level shows
+  icons and explains each choice, and each Mico's alert level and task alerts share one row.
+  The animations stop when the system asks to reduce motion.
+
+### Fixed
+
+- Show separate reply and failure counts when teammate requests finish with errors. Before,
+  failed teammates were counted as replies in.
+- After a failed step, a Mico tries another authorized route and finishes the work that does not depend on it before
+  reporting a blocker. Chats that already exist get the updated guidance on their next turn.
+- Give the mobile chat composer larger text and a full-width writing area above its controls.
+- Make mobile chat messages easier to read with larger text and tighter spacing between consecutive bubbles.
+- Enlarge mobile chat search and question controls, and make settings navigation and dialog close buttons easier to use.
+- Keep the Marketplace return-to-chat action visible on narrow phones.
+- Show up to two lines of an attachment filename in mobile chat.
+- Keep the web update notice in progress while Mycellios reloads, including when an automatic
+  update check was already running.
+- Claude Code can reconnect to the Mycellios tool bridge before the next turn when a retained session loses its connection.
+- Micos with automatic backup enabled keep using the configured backup for new eligible turns until the provider's confirmed quota reset. If a task can safely wait on the same model, it resumes once with its completed work intact.
+- Keep a running PC task connected to its original result when the Desktop executor briefly loses its local connection.
+
 ## [0.59.1] - 2026-12-03
 
 ### Fixed
