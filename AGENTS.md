@@ -2909,6 +2909,11 @@
   only unread frames from its kept window and nothing is dispatched or run again. A run that
   cannot resume in time fails exactly as before. Verify desktop-relay-resume,
   desktop-agent-resume, the Desktop relay-resume tests and apps/api desktop-agent-resume.
+  Desktop's own listener can also briefly drop. The authenticated loopback
+  observer reattaches to the same dispatch at a complete-line byte offset.
+  Keep that replay bounded and read-only. It must never start the command
+  again, outlive account revocation, or turn a missing result into success.
+  Verify desktop-executor-recovery.integration.test.ts with the real listener.
   If an active Desktop turn loses the relay without a handoff, only a correlated
   run transport interruption with a captured tool checkpoint starts a recovery
   segment. Mark pending calls uncertain and reuse the command-receipt checks.

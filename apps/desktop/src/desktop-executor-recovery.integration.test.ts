@@ -3,7 +3,8 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import type { AdapterContext } from "@mycellios/adapter-kit";
+import type { AdapterContext, AgentRuntime, AgentRuntimeEvent } from "@mycellios/adapter-kit";
+import { DesktopAgentRuntime } from "../../../packages/adapters/src/desktop-agent-runtime.js";
 import { DesktopRelayBroker } from "../../../packages/adapters/src/desktop-relay.js";
 import { HostComputerSandbox } from "../../../packages/adapters/src/host-computer-sandbox.js";
 import { DesktopRelayClient } from "./desktop-relay.js";
@@ -28,13 +29,24 @@ function loseListener(server: Server) {
   });
 }
 
-it("withdraws a PC when its real listener drops and executes new work once it recovers", async () => {
+it.each([false, true])("recovers its real listener with an observed command: %s", async observed => {
   const profile = await realpath(await mkdtemp(path.join(tmpdir(), "desktop-executor-recovery-")));
   const base = "https://fixture.test/agent";
   const owner = { userId: "owner", spaceId: "space", sessionId: "session" };
   const identity = { userId: owner.userId, spaceId: owner.spaceId, connectionId: owner.sessionId };
   const broker = new DesktopRelayBroker();
-  const host = await prepareHostComputer(profile, undefined, { hostname: "127.0.0.1" });
+  const runOnDesktop = vi.fn(async function* (input: Parameters<AgentRuntime["run"]>[0]) {
+    const text = await input.executeTool!("shell", {}, "same-command") as string;
+    yield { type: "text", text } as const;
+    yield { type: "done" } as const;
+  });
+  const engine: AgentRuntime = {
+    describe: () => ({ id: "fixture", contractVersion: "1", adapterVersion: "1",
+      capabilities: { streaming: true, tools: true, compaction: false, scripted: true } }),
+    run: runOnDesktop,
+    abort: vi.fn(),
+  };
+  const host = await prepareHostComputer(profile, engine, { hostname: "127.0.0.1" });
   const localUrl = host.connection.url.replace("host.docker.internal", "127.0.0.1");
   const registrations: string[] = [];
   const releases: string[] = [];
@@ -82,19 +94,27 @@ it("withdraws a PC when its real listener drops and executes new work once it re
     const worker = new HostComputerSandbox("", "", (request, ctx) => broker.dispatch(request, ctx));
     const marker = path.join(project, "once.txt");
     const active = worker.execute(computer, {
-      commandId: "before-crash",
-      argv: [process.execPath, "-e", "require('node:fs').appendFileSync(process.argv[1], 'x'); console.log('running'); setInterval(() => {}, 500)", marker],
+      ...(observed ? { commandId: "before-crash" } : {}),
+      argv: [process.execPath, "-e",
+        "require('node:fs').appendFileSync(process.argv[1], 'x'); console.log('running é'); setTimeout(() => console.log('finished'), 1800)", marker],
       timeoutMs: 12_000,
     }, context("active"))[Symbol.asyncIterator]();
-    expect((await active.next()).value).toMatchObject({ type: "stdout" });
-    const interrupted = active.next().then(() => false, () => true);
+    expect((await active.next()).value).toMatchObject({ type: "stdout", data: "running é\n" });
+    const completion = active.next().catch(error => error as Error);
 
     await loseListener(server);
     expect(host.unavailableSignal().aborted).toBe(true);
     expect(relay.online()).toBe(false);
     await expect(fetch(localUrl)).rejects.toThrow();
-    await vi.waitFor(() => expect(releases).toHaveLength(1), { timeout: 5_000 });
-    expect(await interrupted).toBe(true);
+    if (observed) {
+      expect(await completion).toMatchObject({ value: { type: "stdout", data: "finished\n" } });
+      expect((await active.next()).value).toEqual({ type: "exit", code: 0 });
+      expect((await active.next()).done).toBe(true);
+      expect(releases).toHaveLength(0);
+    } else {
+      await vi.waitFor(() => expect(releases).toHaveLength(1), { timeout: 5_000 });
+      expect(await completion).toBeInstanceOf(Error);
+    }
     await vi.waitFor(() => expect(relay.online()).toBe(true), { timeout: 5_000 });
     expect(new Set(registrations).size).toBe(1);
     expect(host.hasRememberedAccess(scope)).toBe(true);
@@ -106,6 +126,48 @@ it("withdraws a PC when its real listener drops and executes new work once it re
     }, context("recovered"))) events.push(event);
     expect(events).toContainEqual({ type: "exit", code: 0 });
     expect(await readFile(marker, "utf8")).toBe("x");
+
+    if (observed) {
+      const runtime = new DesktopAgentRuntime({
+        fallback: { ...engine, run: vi.fn() },
+        select: async () => ({ available: true, preferred: true }),
+        transport: (request, ctx) => broker.dispatch(request, ctx),
+      });
+      const once = path.join(project, "turn-once.txt");
+      let signalStarted!: () => void;
+      const started = new Promise<void>(resolve => { signalStarted = resolve; });
+      const executeTool = vi.fn(async () => {
+        let stdout = "";
+        for await (const event of worker.execute(computer, {
+          commandId: "same-command",
+          argv: [process.execPath, "-e",
+            "require('node:fs').appendFileSync(process.argv[1], 'x'); console.log('started'); setTimeout(() => console.log('finished'), 2300)", once],
+          timeoutMs: 8_000,
+        }, context("same-turn"))) {
+          if (event.type === "stdout") {
+            stdout += event.data;
+            signalStarted();
+          }
+        }
+        return stdout;
+      });
+      const finish = (async () => {
+        const answer: AgentRuntimeEvent[] = [];
+        for await (const event of runtime.run({
+          botId: "mico", threadId: "mobile-chat", runId: "same-turn", prompt: "run the fixture",
+          instructions: "Use the shell", history: [], tools: [], executeTool,
+          model: { provider: "openai", id: "fixture" },
+        }, context("same-turn"))) answer.push(event);
+        return answer;
+      })();
+      void finish.catch(() => undefined);
+      await Promise.race([started, finish.then(() => { throw Error("The fixture completed before starting its command"); })]);
+      await loseListener(server);
+      expect(await finish).toContainEqual({ type: "text", text: "started\nfinished\n" });
+      expect(runOnDesktop).toHaveBeenCalledTimes(1);
+      expect(executeTool).toHaveBeenCalledTimes(1);
+      expect(await readFile(once, "utf8")).toBe("x");
+    }
   } finally {
     relay.stop();
     broker.close();

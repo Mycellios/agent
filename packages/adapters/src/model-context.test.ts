@@ -20,6 +20,8 @@ function typicalBotBudget(contextWindow: number) {
     trigger: "user",
     semanticMemoryEnabled: false,
     messagingChannelRun: false,
+    // This customer question never requests workflow authoring (see the executor's tool gate).
+    disabledBuiltinTools: ["save_workflow"],
   }).map((tool) => ({
     name: tool.name,
     description: tool.description,

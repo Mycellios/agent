@@ -14,6 +14,14 @@ import {
   HOST_COMPUTER_MAX_BYTES,
   hostComputerRequest,
 } from "../../../packages/adapters/src/host-computer-protocol.js";
+import {
+  NATIVE_OBSERVER_GRACE_MS,
+  NATIVE_OBSERVER_ID,
+  NATIVE_OBSERVER_OFFSET,
+  NATIVE_OBSERVER_ROUTE,
+  canObserveNativeOperation,
+  nativeObserverId,
+} from "../../../packages/adapters/src/host-computer-observer.js";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -97,6 +105,7 @@ export class DesktopRelayClient {
   private deviceId: string = randomUUID();
   private grants = new Map<string, { generation: string }>();
   private active = new Map<string, AbortController>();
+  private observingNative = new Set<string>();
   private settled = new Set<string>();
   private pollController?: AbortController;
   private stopped = true;
@@ -462,10 +471,13 @@ export class DesktopRelayClient {
       if (executor?.aborted) {
         this.lastContact = 0;
         this.serverHolds = false;
-        this.channelOffered = false;
-        this.channelController?.abort();
-        // Retain the approved generation and withdraw remote presence before advertising it again.
-        if (advertised) await this.notifyReleased(this.deviceId);
+        // Releasing a device also ends its claimed operations at the broker.
+        // Let a native observer reconnect while its original dispatch is alive.
+        if (this.observingNative.size === 0) {
+          this.channelOffered = false;
+          this.channelController?.abort();
+          if (advertised) await this.notifyReleased(this.deviceId);
+        }
         if (!this.stopped && intent === this.intent) this.schedulePoll(500);
         return;
       }
@@ -655,6 +667,36 @@ export class DesktopRelayClient {
     let httpStatus: number | undefined;
     const request = operation.request as {runId?:unknown;method?:unknown};
     const correlation = {operationId:operation.id,runId:request.runId,method:request.method};
+    const observeNative = nativeObserverId(operation.id) && canObserveNativeOperation(operation.request);
+    const nativeHeaders = {
+      authorization: `Bearer ${this.options.localToken}`,
+      ...(observeNative ? { [NATIVE_OBSERVER_ID]: operation.id } : {}),
+    };
+    let nativeOffset = 0;
+    let observerReconnections = 0;
+    const recoverNative = async (failure: unknown) => {
+      if (!observeNative || observerReconnections++ >= 3) throw failure;
+      const deadline = Date.now() + NATIVE_OBSERVER_GRACE_MS;
+      while (!controller.signal.aborted && Date.now() < deadline) {
+        let response: Response | undefined;
+        try {
+          response = await fetch(`${this.options.localUrl}${NATIVE_OBSERVER_ROUTE}`, {
+            headers: { ...nativeHeaders, [NATIVE_OBSERVER_OFFSET]: String(nativeOffset) },
+            redirect: "error",
+            signal: controller.signal,
+          });
+        } catch {
+          // The same listener may still be rebinding its port.
+        }
+        if (response?.ok && response.body) {
+          recordDesktopDiagnostic("operation_resumed", { ...correlation, lastSequence: seq - 1 });
+          return response;
+        }
+        if (response && response.status !== 409) throw failure;
+        await pause(250, controller.signal);
+      }
+      throw failure;
+    };
     let delivery = Promise.resolve();
     // A resumable run (specs/desktop-relay-resume/spec.md) survives a relay restart: it waits
     // the grace for the relay, and keeps recent acknowledged frames to send again to a relay
@@ -769,26 +811,38 @@ export class DesktopRelayClient {
       recordDesktopDiagnostic("operation_native_started", {...correlation,stage});
       const body = JSON.stringify(operation.request);
       if (Buffer.byteLength(body) > HOST_COMPUTER_MAX_BYTES) { failureCode="desktop_request_too_large";throw new Error("Request too large"); }
-      const response = await fetch(`${this.options.localUrl}/computer`, {
+      if (observeNative) this.observingNative.add(operation.id);
+      let response = await fetch(`${this.options.localUrl}/computer`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${this.options.localToken}`,
+          ...nativeHeaders,
         },
         body,
         redirect: "error",
         signal: controller.signal,
-      });
+      }).catch(recoverNative);
       if (response.headers.get("x-mycellios-desktop-error") === "desktop_updating") { await interrupt(false); return; }
       httpStatus=response.status;
       if (!response.ok || !response.body) {failureCode="native_host_failure";throw new Error("Local computer unavailable");}
       stage = "native_stream";
-      const reader = response.body.getReader();
+      let reader = response.body.getReader();
       let pending: Buffer = Buffer.alloc(0);
       try {
         for (;;) {
           if (sendFailure) throw sendFailure;
-          const { value, done } = await reader.read();
+          let next: ReadableStreamReadResult<Uint8Array>;
+          try {
+            next = await reader.read();
+          } catch (error) {
+            if (sendFailure) throw sendFailure;
+            const recovered = await recoverNative(error);
+            reader.releaseLock();
+            reader = recovered.body!.getReader();
+            pending = Buffer.alloc(0);
+            continue;
+          }
+          const { value, done } = next;
           if (sendFailure) throw sendFailure;
           if (done) {
             if (pending.byteLength) {failureCode="stream_incomplete";throw Error("Incomplete native frame");}
@@ -800,6 +854,7 @@ export class DesktopRelayClient {
           const end = pending.lastIndexOf(10);
           if (end >= 0) {
             void forward(pending.subarray(0, end + 1), false).catch(() => undefined);
+            nativeOffset += end + 1;
             pending = pending.subarray(end + 1);
             // Bound what waits for the relay: past one frame's worth, let the POSTs catch up.
             if (outgoing.byteLength > HOST_COMPUTER_MAX_BYTES) await frames;
@@ -832,7 +887,10 @@ export class DesktopRelayClient {
           /* lease/dispatch deadline reports disconnected work */
         }
       }
-    } finally { this.updateNotices.delete(operation.id); }
+    } finally {
+      this.observingNative.delete(operation.id);
+      this.updateNotices.delete(operation.id);
+    }
   }
 }
 

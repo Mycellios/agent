@@ -23,6 +23,14 @@ import { lowIntegrityLabels } from "./desktop-command-sandbox.js";
 import type { DesktopWorkspaceFile } from "./desktop-sandbox.js";
 import { MicoFolders } from "./mico-folders.js";
 import { startHostComputerListener, type HostComputerListenerEvent } from "./host-computer-listener.js";
+import {
+  HostComputerObserver,
+  NATIVE_OBSERVER_ID,
+  NATIVE_OBSERVER_OFFSET,
+  NATIVE_OBSERVER_ROUTE,
+  canObserveNativeOperation,
+  nativeObserverId,
+} from "./host-computer-observer.js";
 import type { PasswordManagerHost } from "./password-manager-host.js";
 import type { HostComputerExportFrame, HostComputerRequest } from "./host-computer-protocol.js";
 import {
@@ -45,6 +53,7 @@ class SharedFolderError extends Error {}
 /** A file that holds a password manager value this Mico was allowed: it is never read back. */
 const PASSWORD_FILE_REFUSAL =
   "This file contains a password the owner allowed for your commands, so it cannot be read back. Remove the password from the file.";
+const MAX_NATIVE_OBSERVERS = 24;
 
 export { appControlBinary } from "./app-control-runner.js";
 
@@ -235,6 +244,7 @@ export async function startHostComputerServer(options: {
     return provider;
   }
   const secret = Buffer.from(`Bearer ${options.token}`);
+  const observations = new Map<string, HostComputerObserver>();
   const server = createServer(async (request, response) => {
     const credential = Buffer.from(request.headers.authorization ?? "");
     // Reject browser-origin requests even when they somehow obtain a credential; no CORS.
@@ -250,6 +260,21 @@ export async function startHostComputerServer(options: {
       response.writeHead(503, { "x-mycellios-desktop-error": "desktop_updating" }).end();
       return;
     }
+    const fromLoopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.socket.remoteAddress ?? "");
+    const idHeader = request.headers[NATIVE_OBSERVER_ID];
+    const observerId = fromLoopback && nativeObserverId(idHeader) ? idHeader : undefined;
+    if (request.method === "GET" && request.url === NATIVE_OBSERVER_ROUTE) {
+      const offsetHeader = request.headers[NATIVE_OBSERVER_OFFSET];
+      const offset = typeof offsetHeader === "string" && /^\d{1,16}$/.test(offsetHeader) ? Number(offsetHeader) : NaN;
+      const observation = observerId ? observations.get(observerId) : undefined;
+      if (!observation || !Number.isSafeInteger(offset)) {
+        response.writeHead(404).end();
+        return;
+      }
+      const outcome = observation.attach(response, offset);
+      if (outcome !== "attached") response.writeHead(outcome === "busy" ? 409 : 410).end();
+      return;
+    }
     if (request.method !== "POST" || request.url !== "/computer") {
       response.writeHead(404).end();
       return;
@@ -261,13 +286,19 @@ export async function startHostComputerServer(options: {
     }
     const controller = new AbortController();
     active.set(controller, undefined);
-    const destroyResponse = () => response.destroy();
+    let observation: HostComputerObserver | undefined;
+    const destroyResponse = () => {
+      if (observation) observation.close();
+      else response.destroy();
+    };
     controller.signal.addEventListener("abort", destroyResponse, { once: true });
     updateNotices.set(controller, () => {
       // End a complete native frame before aborting work. Destroying the socket
       // here would hide the planned interruption from the embedded worker.
       controller.signal.removeEventListener("abort", destroyResponse);
-      if (!response.destroyed && !response.writableEnded) {
+      if (observation) {
+        observation.finish(JSON.stringify({error:"The PC is updating; pending work will resume after reconnecting.",code:"desktop_updating",dispatched:true}) + "\n");
+      } else if (!response.destroyed && !response.writableEnded) {
         const dispatched = response.headersSent;
         if (!dispatched) response.writeHead(503, {"x-mycellios-desktop-error":"desktop_updating"});
         response.end(dispatched ? JSON.stringify({error:"The PC is updating; pending work will resume after reconnecting.",code:"desktop_updating",dispatched:true}) + "\n" : undefined);
@@ -319,15 +350,40 @@ export async function startHostComputerServer(options: {
         runId: parsed.data.runId,
         method: parsed.data.method,
       });
-      response.writeHead(200, {
-        "content-type": "application/x-ndjson",
-        "cache-control": "no-store",
-      });
-      response.flushHeaders();
+      if (observerId && canObserveNativeOperation(parsed.data)) {
+        // Only the first POST owns the dispatch. A reconnect can only read this
+        // dispatch, and may never turn a missing observer into a new operation.
+        if (observations.has(observerId)) {
+          response.writeHead(409).end();
+          return;
+        }
+        if (observations.size >= MAX_NATIVE_OBSERVERS) {
+          for (const previous of observations.values()) {
+            if (!previous.retirable) continue;
+            previous.close();
+            break;
+          }
+        }
+        if (observations.size < MAX_NATIVE_OBSERVERS) {
+          observation = new HostComputerObserver(abort, () => observations.delete(observerId));
+          observations.set(observerId, observation);
+          response.removeListener("close", abort);
+          observation.attach(response, 0);
+        }
+      }
+      if (!observation) {
+        response.writeHead(200, {
+          "content-type": "application/x-ndjson",
+          "cache-control": "no-store",
+        });
+        response.flushHeaders();
+      }
       // Quiet commands must keep HTTP clients and intermediaries from timing out between frames.
       heartbeat = setInterval(() => {
-        if (!controller.signal.aborted && !response.destroyed)
-          response.write(`${JSON.stringify({ heartbeat: true })}\n`);
+        if (controller.signal.aborted) return;
+        const frame = `${JSON.stringify({ heartbeat: true })}\n`;
+        if (observation) observation.write(frame);
+        else if (!response.destroyed) response.write(frame);
       }, 30_000);
       heartbeat.unref();
       const context: AdapterContext = {
@@ -340,10 +396,19 @@ export async function startHostComputerServer(options: {
       };
       for await (const value of dispatch(parsed.data, context)) {
         if (controller.signal.aborted) break;
-        if (!response.write(`${JSON.stringify({ value })}\n`))
+        const frame = `${JSON.stringify({ value })}\n`;
+        if (observation) {
+          observation.write(frame);
+          const drained = observation.drained();
+          if (drained) await drained;
+        } else if (!response.write(frame))
           await once(response, "drain", { signal: controller.signal });
       }
-      if (!controller.signal.aborted) response.end(`${JSON.stringify({ done: true })}\n`);
+      if (!controller.signal.aborted) {
+        const terminal = `${JSON.stringify({ done: true })}\n`;
+        if (observation) observation.finish(terminal);
+        else response.end(terminal);
+      }
     } catch (error) {
       let message = "Local computer operation failed";
       if (
@@ -364,9 +429,13 @@ export async function startHostComputerServer(options: {
       } else if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
         message = "computer file not found";
       }
-      if (!response.headersSent) response.writeHead(400);
       const missingSession = error instanceof Error && error.message === "Desktop agent session changed";
-      if (!response.destroyed && !response.writableEnded) response.end(`${JSON.stringify({ error: message, ...(missingSession ? { code: "desktop_session_missing" } : {}) })}\n`);
+      const terminal = `${JSON.stringify({ error: message, ...(missingSession ? { code: "desktop_session_missing" } : {}) })}\n`;
+      if (observation && !controller.signal.aborted) observation.finish(terminal);
+      else if (!response.destroyed && !response.writableEnded) {
+        if (!response.headersSent) response.writeHead(400);
+        response.end(terminal);
+      }
     } finally {
       clearTimeout(timer);
       clearInterval(heartbeat);
@@ -1055,6 +1124,7 @@ export async function startHostComputerServer(options: {
     cancelUpdate() { updating = false; },
     clearProjects() {
       options.nativeScreen?.stop();
+      for (const observation of observations.values()) observation.close();
       for (const provider of providers.values()) provider.cancelAllCommands();
       taskProjects.clear();
       projects.clear();
@@ -1076,6 +1146,7 @@ export async function startHostComputerServer(options: {
       if (!value && interrupt) {
         for (const controller of active.keys()) controller.abort();
         for (const provider of providers.values()) provider.cancelAllCommands();
+        for (const observation of observations.values()) observation.close();
       }
     },
     async close() {
@@ -1087,6 +1158,7 @@ export async function startHostComputerServer(options: {
       for (const provider of providers.values()) provider.cancelAllCommands();
       await Promise.all([...providers.values()].map(provider => provider.settleCommands()));
       for (const controller of active.keys()) controller.abort();
+      for (const observation of observations.values()) observation.close();
       for (const provider of providers.values()) provider.cancelAllCommands();
       await listener.close();
     },
