@@ -18253,3 +18253,23 @@ msgstr "No se pudo actualizar este equipo. Inténtalo de nuevo."
 
 msgid "Required once for verified updates."
 msgstr "Paso único para habilitar las actualizaciones verificadas."
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Project options"
+msgstr "Opciones del proyecto"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Edit project"
+msgstr "Editar proyecto"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Delete project"
+msgstr "Eliminar proyecto"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "The project will disappear from Projects. Its conversations and files will be kept."
+msgstr "El proyecto desaparecerá de la lista de Proyectos. Sus conversaciones y archivos se conservarán."
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Could not delete the project. Try again."
+msgstr "No se pudo eliminar el proyecto. Inténtalo de nuevo."

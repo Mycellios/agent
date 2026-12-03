@@ -40,6 +40,7 @@ it("warms the intended folder before opening it while another read is still pend
     await act(() => root.render(<SidebarProjects projects={[project("Second", 16), project("First", 3)]}
       rpc={{} as RpcClient} bots={[]} creating={false} onCreating={() => undefined} onRefresh={() => undefined}
       onSelect={select} onWarm={warm} failed={false} />));
+    expect(host.querySelectorAll('button[aria-label="Project options"]')).toHaveLength(2);
     expect(fetchHistory.mock.calls).toEqual([["First", "First 1"], ["First", "First 2"]]);
     expect(select).not.toHaveBeenCalled();
 

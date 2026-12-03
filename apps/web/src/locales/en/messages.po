@@ -17877,3 +17877,23 @@ msgstr "Could not update this computer. Try again."
 
 msgid "Required once for verified updates."
 msgstr "Required once for verified updates."
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Project options"
+msgstr "Project options"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Edit project"
+msgstr "Edit project"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Delete project"
+msgstr "Delete project"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "The project will disappear from Projects. Its conversations and files will be kept."
+msgstr "The project will disappear from Projects. Its conversations and files will be kept."
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Could not delete the project. Try again."
+msgstr "Could not delete the project. Try again."

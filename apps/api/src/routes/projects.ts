@@ -16,31 +16,44 @@ export function projectRoutes({ deps, authed }: RouterContext) {
     }),
     projects: authed.development.projects.handler(async ({ context }) => {
       const scope = { userId: context.actor.userId, spaceId: context.actor.spaceId };
-      const projects = await deps.prisma.developmentProject.findMany({ where: scope, orderBy: { createdAt: "asc" }, take: 100 });
+      const projects = await deps.prisma.developmentProject.findMany({ where: { ...scope, archivedAt: null }, orderBy: { createdAt: "asc" }, take: 100 });
       if (!projects.length) return [];
       const threads = await deps.prisma.thread.findMany({
         where: { ...scope, projectKey: { in: projects.map(p => `project:${p.id}`) }, taskBot: { archivedAt: null } },
         orderBy: { createdAt: "desc" }, take: 1000,
         select: { id: true, taskBotId: true, projectKey: true, title: true, unread: true },
       });
-      return projects.map(p => ({ id: p.id, name: p.name, conversations: threads.filter(t => t.projectKey === `project:${p.id}`)
+      return projects.map(p => ({ id: p.id, name: p.name, canRemove: true as const, conversations: threads.filter(t => t.projectKey === `project:${p.id}`)
         .map(t => ({ threadId: t.id, botId: t.taskBotId!, title: t.title ?? "", unread: t.unread })) }));
     }),
     saveProject: authed.development.saveProject.handler(async ({ context, input }) => {
       const scope = { userId: context.actor.userId, spaceId: context.actor.spaceId };
+      const activeScope = { ...scope, archivedAt: null };
       const row = await deps.prisma.developmentProject.findFirst({ where: { id: input.id, ...scope } });
       if (row) {
-        await deps.prisma.developmentProject.updateMany({ where: { id: row.id, ...scope }, data: { name: input.name } });
+        const updated = await deps.prisma.developmentProject.updateMany({ where: { id: row.id, ...activeScope }, data: { name: input.name } });
+        if (!updated.count) throw new ORPCError("NOT_FOUND");
       } else {
-        if (await deps.prisma.developmentProject.count({ where: scope }) >= 100) throw new ORPCError("CONFLICT", { message: "The project limit has been reached." });
+        if (await deps.prisma.developmentProject.count({ where: activeScope }) >= 100) throw new ORPCError("CONFLICT", { message: "The project limit has been reached." });
         // A foreign UUID cannot be adopted through an upsert, even during a race.
         try { await deps.prisma.developmentProject.create({ data: { ...scope, id: input.id, name: input.name } }); }
         catch (error) {
-          const owned = await deps.prisma.developmentProject.findFirst({ where: { id: input.id, ...scope } });
+          const owned = await deps.prisma.developmentProject.findFirst({ where: { id: input.id, ...activeScope } });
           if (!owned || owned.name !== input.name) throw error;
         }
       }
       return { id: input.id };
+    }),
+    removeProject: authed.development.removeProject.handler(async ({ context, input }) => {
+      const where = { id: input.id, userId: context.actor.userId, spaceId: context.actor.spaceId };
+      // Existing conversations and runs still resolve their original project workspace.
+      const removed = await deps.prisma.developmentProject.updateMany({
+        where: { ...where, archivedAt: null }, data: { archivedAt: new Date() },
+      });
+      if (!removed.count && !(await deps.prisma.developmentProject.findFirst({ where, select: { id: true } }))) {
+        throw new ORPCError("NOT_FOUND");
+      }
+      return { ok: true as const };
     }),
     projectTask: authed.development.projectTask.handler(async ({ context, input }) => {
       const scope = { userId: context.actor.userId, spaceId: context.actor.spaceId };

@@ -8,6 +8,7 @@ import {
 } from "../lib/project-history-preload";
 import type { RpcClient } from "../lib/rpc";
 import { useSidebarSectionCollapsed } from "../lib/sidebar-sections";
+import { SidebarProjectActions } from "./SidebarProjectActions";
 
 export function SidebarProjects({ projects, rpc, bots, activeThread, historyPreferenceKey, creating, onCreating, onRefresh, onSelect, onWarm, failed }: {
   projects: ProjectSummary[]; rpc: RpcClient; bots: { id: string; name: string }[];
@@ -91,6 +92,7 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
           <ChevronDown size={13} className={expanded.includes(project.id) ? "shrink-0" : "shrink-0 -rotate-90"} /><Folder size={15} className="shrink-0" /><span className="truncate">{project.name}</span>
         </Button>
         <NewProjectConversation project={project} bots={bots} rpc={rpc} onCreated={(botId, threadId) => { onRefresh(); onSelect(botId, threadId); }} />
+        <SidebarProjectActions project={project} rpc={rpc} onRefresh={onRefresh} />
       </div>
       {expanded.includes(project.id) ? <div className="ms-4 space-y-0.5 border-s border-border ps-1">
         {project.conversations.map(chat => <Button key={chat.threadId} variant={chat.threadId === activeThread ? "secondary" : "ghost"} size="sm" className="w-full min-w-0 justify-start gap-2 aria-[current=page]:font-semibold"

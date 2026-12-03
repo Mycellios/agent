@@ -35,6 +35,13 @@
   coordinator's `context_length`); never guess one, and an unknown window shows no
   warning. It only informs: do not block, hide, reorder or change saved models for it.
   Verify chat-model-picker, mico-context, model-providers and mycellios-model-catalog tests.
+  Refresh a stale Mycellios catalog when the picker opens. An open picker checks
+  for returning network models even while its external catalog still has entries.
+  Keep discovery on the authenticated, shared account catalog.
+
+- Project removal archives owner-and-Space-scoped metadata. Existing conversations
+  and their native workspaces remain addressable. Older APIs omit
+  `ProjectSummary.canRemove` and do not offer the action.
 
 - Cadencia is a trusted first-party Hifa Store app, not a published HTML bundle.
   Keep imported media, DSP workers, auditioning and codecs browser-local. Limit

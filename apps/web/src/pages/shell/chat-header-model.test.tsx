@@ -27,7 +27,10 @@ const connect = vi.hoisted(() => vi.fn());
 const account = vi.hoisted(() => vi.fn());
 const install = vi.hoisted(() => vi.fn());
 const refetch = vi.hoisted(() => vi.fn());
-const queryCalls = vi.hoisted(() => [] as Array<{ queryKey: string[]; staleTime?: number; refetchOnMount?: unknown; enabled?: boolean }>);
+const queryCalls = vi.hoisted(() => [] as Array<{
+  queryKey: string[]; staleTime?: number; refetchOnMount?: unknown; enabled?: boolean;
+  refetchInterval?: (query: { state: { data?: ModelCatalogEntry[] } }) => number | false;
+}>);
 const fetching = vi.hoisted(() => ({ value: false }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({
   t: (parts: TemplateStringsArray, ...values: unknown[]) => parts.reduce((text, part, i) => `${text}${i ? values[i - 1] : ""}${part}`, ""),
@@ -160,6 +163,28 @@ it("lists the live Mycellios catalog instead of saved enabled IDs without changi
   await render("pi");
   expect(container.querySelector('[data-choice="openai-compatible::mycellios/managed/antseed/another-model"]')).not.toBeNull();
   expect(save).not.toHaveBeenCalled();
+});
+it("refreshes a stale picker and keeps checking for the network while free models are listed", async () => {
+  queryCalls.length = 0;
+  refetch.mockClear();
+  fixtures.dataUpdatedAt = Date.now() - 61_000;
+  fixtures.credentials.push({ id: "myc", provider: "openai-compatible", label: "Mycellios", baseUrl: "https://www.mycellios.com/v1", modelId: "free", hasKey: true } as ModelCredential);
+  const entry = {
+    provider: "openai-compatible", providerName: "Mycellios", id: "free", label: "Free",
+    billing: "0 Credits", mycelliosProcessing: "external",
+  } satisfies ModelCatalogEntry;
+  try {
+    await render("pi");
+    expect(refetch).toHaveBeenCalledTimes(3);
+    const catalogQueries = queryCalls.filter(call => call.queryKey[0] === "mycellios-chat-catalog");
+    expect(catalogQueries[0]!.refetchInterval!({ state: { data: [entry] } })).toBe(false);
+    const interval = catalogQueries.at(-1)!.refetchInterval!;
+    expect(interval({ state: { data: [entry] } })).toBe(15_000);
+    expect(interval({ state: { data: [entry, { ...entry, id: "qwen", mycelliosProcessing: "network" }] } })).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+  } finally {
+    fixtures.dataUpdatedAt = Date.now();
+  }
 });
 it("hands each catalog model's reported context window to the picker without inventing one", async () => {
   fixtures.credentials.push({ id: "myc", provider: "openai-compatible", label: "Mycellios", baseUrl: "https://www.mycellios.com/v1", modelId: "mycellios/managed/antseed/small", hasKey: true } as ModelCredential);

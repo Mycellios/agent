@@ -60,6 +60,7 @@ function connectionName(connection: ModelCredential) {
 export const HEADER_MODEL_REUSE_MS = 5 * 60_000;
 /** Opening the picker rereads connections and catalog older than the usual freshness window. */
 const PICKER_FRESH_MS = 30_000;
+const MYCELLIOS_CATALOG_REUSE_MS = 60_000;
 const ENGINES_REUSE_MS = 60_000;
 
 export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, recovery = false, inMenu = false }: {
@@ -89,9 +90,6 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   const me = meQuery.data ?? initialMe;
   const credentialsQuery = useQuery({ ...queries.models.credentials.queryOptions(), ...reuse, enabled: Boolean(me) });
   const catalogQuery = useQuery({ ...queries.models.list.queryOptions(), ...reuse, enabled: Boolean(me) });
-  const refreshPicker = () => {
-    for (const query of [credentialsQuery, catalogQuery]) if (Date.now() - query.dataUpdatedAt > PICKER_FRESH_MS) void query.refetch();
-  };
   // The PC's engines and models are asked for as soon as the pointer or focus reaches the button,
   // so the list is usually there when the picker opens; a recent answer is reused for a minute.
   const [wantEngines, setWantEngines] = useState(false);
@@ -123,12 +121,19 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
     // The last catalog read on this device shows at once while the live one loads.
     placeholderData: () => readCachedMycelliosCatalog(catalogScope),
     enabled: (open || Boolean((bot.modelId ?? me?.defaultModel)?.startsWith("mycellios/"))) && Boolean(me && mycelliosConnection),
-    staleTime: 60_000,
+    staleTime: MYCELLIOS_CATALOG_REUSE_MS,
     // A coordinator restart lasts minutes: try again a few times before saying anything.
     retry: 3,
     retryDelay: attempt => Math.min(2_000 * 2 ** attempt, 15_000),
-    refetchInterval: query => query.state.data?.length === 0 ? 5_000 : false,
+    // The Free and AntSeed sections can stay populated while the network recovers.
+    refetchInterval: query => open && query.state.data?.every(entry => entry.mycelliosProcessing === "external")
+      ? 15_000 : false,
   });
+  const refreshPicker = () => {
+    for (const query of [credentialsQuery, catalogQuery]) if (Date.now() - query.dataUpdatedAt > PICKER_FRESH_MS) void query.refetch();
+    if (mycelliosConnection && mycelliosCatalog.dataUpdatedAt &&
+      Date.now() - mycelliosCatalog.dataUpdatedAt >= MYCELLIOS_CATALOG_REUSE_MS) void mycelliosCatalog.refetch();
+  };
   const catalog = [
     ...(catalogQuery.data ?? EMPTY_CATALOG).filter(entry => entry.providerName !== "Mycellios" && !entry.id.startsWith("mycellios/")),
     ...(mycelliosCatalog.data ?? []),

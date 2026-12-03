@@ -58,34 +58,49 @@ export function developmentRoutes(ctx: RouterContext) {
         if (["routine:", "workflow:"].some(prefix => input.taskKey.startsWith(prefix) || input.projectKey.startsWith(prefix)))
           throw new ORPCError("BAD_REQUEST", { message: "Routine conversation identities are managed by the server." });
         await createRepos(deps.prisma).getBot(actor, input.botId);
-        if (input.projectKey.startsWith("project:") && !(await deps.prisma.developmentProject.findFirst({
-          where: { id: input.projectKey.slice(8), userId: actor.userId, spaceId: actor.spaceId },
-        }))) throw new ORPCError("NOT_FOUND");
-        const row = await deps.prisma.thread.upsert({
-          where: {
-            spaceId_userId_taskKey: {
-              spaceId: actor.spaceId,
-              userId: actor.userId,
+        const scope = { userId: actor.userId, spaceId: actor.spaceId };
+        const openThread = async (db: Pick<typeof deps.prisma, "thread">) => {
+          // A retried open can race the original insert, including inside the project transaction.
+          await db.thread.createMany({
+            data: [{
+              ...scope,
+              taskBotId: input.botId,
+              projectKey: input.projectKey,
               taskKey: input.taskKey,
-            },
-          },
-          create: {
-            spaceId: actor.spaceId,
-            userId: actor.userId,
-            taskBotId: input.botId,
-            projectKey: input.projectKey,
-            taskKey: input.taskKey,
-            title: input.title ?? null,
-            titleSource: input.title ? "user" : null,
-            startedBy: "user",
-          },
-          update: {},
-        });
-        if (row.taskBotId !== input.botId || row.projectKey !== input.projectKey)
-          throw new ORPCError("CONFLICT", {
-            message: "This task already belongs to a different Mico or project.",
+              title: input.title ?? null,
+              titleSource: input.title ? "user" : null,
+              startedBy: "user",
+            }],
+            skipDuplicates: true,
           });
-        return { threadId: row.id };
+          const row = await db.thread.findUniqueOrThrow({
+            where: { spaceId_userId_taskKey: { ...scope, taskKey: input.taskKey } },
+            select: { id: true, taskBotId: true, projectKey: true },
+          });
+          if (row.taskBotId !== input.botId || row.projectKey !== input.projectKey)
+            throw new ORPCError("CONFLICT", {
+              message: "This task already belongs to a different Mico or project.",
+            });
+          return { threadId: row.id };
+        };
+        if (!input.projectKey.startsWith("project:")) return openThread(deps.prisma);
+        return deps.prisma.$transaction(async tx => {
+          // Keep creation and an archive of the same project ordered.
+          const [project] = await tx.$queryRaw<{ archivedAt: Date | null }[]>`
+            SELECT "archivedAt" FROM "development_projects"
+            WHERE "id" = ${input.projectKey.slice(8)} AND "userId" = ${scope.userId} AND "spaceId" = ${scope.spaceId}
+            FOR SHARE
+          `;
+          if (!project) throw new ORPCError("NOT_FOUND");
+          if (!project.archivedAt) return openThread(tx);
+          // A committed creation can be retried after the project was removed.
+          const existing = await tx.thread.findFirst({
+            where: { ...scope, taskKey: input.taskKey, projectKey: input.projectKey, taskBotId: input.botId },
+            select: { id: true },
+          });
+          if (!existing) throw new ORPCError("NOT_FOUND");
+          return { threadId: existing.id };
+        });
       }),
       rename: authed.development.rename.handler(async ({ context, input }) => {
         const actor = context.actor;

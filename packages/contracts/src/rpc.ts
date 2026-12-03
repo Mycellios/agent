@@ -1085,6 +1085,7 @@ export const appContract = {
     projects: oc.input(z.object({})).output(z.array(ProjectSummary)),
     primaryRun: oc.input(z.object({ botId: Id, runId: Id })).output(z.boolean()),
     saveProject: oc.input(z.object({ id: ProjectId, name: ProjectName })).output(z.object({ id: ProjectId })),
+    removeProject: oc.input(z.object({ id: ProjectId })).output(z.object({ ok: z.literal(true) })),
     projectTask: oc.input(z.object({ botId: Id, taskThreadId: Id })).output(z.object({ projectId: ProjectId, name: ProjectName, userId: Id, spaceId: Id }).nullable()),
     status: oc.input(z.object({botId:Id,taskThreadId:Id,runId:Id})).output(z.object({status:z.string(),detail:z.string().max(128000),error:z.string().nullable()})),
     open: oc.input(z.object({botId:Id,projectKey:z.string().min(1).max(240),taskKey:z.string().min(1).max(240),title:z.string().trim().min(1).max(240).optional()})).output(z.object({threadId:Id})),

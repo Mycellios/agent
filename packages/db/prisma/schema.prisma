@@ -1245,6 +1245,7 @@ model DevelopmentProject {
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   name String
+  archivedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

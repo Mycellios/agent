@@ -40,7 +40,7 @@ it("keeps ordinary Mico chat targets unchanged", async () => {
   const target = await resolveThreadTarget({} as never, actor, { botId: "mico" });
   expect(target.threadId).toBe("primary");
 });
-const ROUTES = ["open", "rename", "list", "requests", "status", "projects", "saveProject", "projectTask", "primaryRun", "archive", "restore", "remove", "branch"];
+const ROUTES = ["open", "rename", "list", "requests", "status", "projects", "saveProject", "removeProject", "projectTask", "primaryRun", "archive", "restore", "remove", "branch"];
 function routesFor(prisma: object) {
   const handler = { handler: (fn: unknown) => fn };
   const routes = developmentRoutes({
@@ -50,7 +50,11 @@ function routesFor(prisma: object) {
   return routes.development as unknown as Record<string, (v: unknown) => Promise<any>>;
 }
 function fixture(row: object) {
-  const prisma = { thread: { upsert: vi.fn().mockResolvedValue(row), updateMany: vi.fn().mockResolvedValue({count:1}) } };
+  const prisma = { thread: {
+    createMany: vi.fn(),
+    findUniqueOrThrow: vi.fn().mockResolvedValue(row),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+  } };
   const routes = routesFor(prisma);
   return { prisma, open: routes.open!, rename: routes.rename! };
 }
@@ -63,9 +67,8 @@ it("opens an idempotent separate thread on the existing Mico without copying its
     }),
   ).resolves.toEqual({ threadId: "task-thread" });
   expect(getBot).toHaveBeenCalledWith(actor, "mico");
-  expect(f.prisma.thread.upsert).toHaveBeenCalledWith({
-    where: { spaceId_userId_taskKey: { spaceId: "space", userId: "owner", taskKey: "task" } },
-    create: {
+  expect(f.prisma.thread.createMany).toHaveBeenCalledWith({
+    data: [{
       spaceId: "space",
       userId: "owner",
       taskBotId: "mico",
@@ -74,8 +77,12 @@ it("opens an idempotent separate thread on the existing Mico without copying its
       title: "Change",
       titleSource: "user",
       startedBy: "user",
-    },
-    update: {},
+    }],
+    skipDuplicates: true,
+  });
+  expect(f.prisma.thread.findUniqueOrThrow).toHaveBeenCalledWith({
+    where: { spaceId_userId_taskKey: { spaceId: "space", userId: "owner", taskKey: "task" } },
+    select: { id: true, taskBotId: true, projectKey: true },
   });
 });
 it("does not reassign an existing task to a different Mico or project", async () => {
@@ -88,10 +95,32 @@ it("does not reassign an existing task to a different Mico or project", async ()
   ).rejects.toThrow("different Mico");
 });
 
+it("does not create conversations after removing a project and keeps exact retries addressable", async () => {
+  const tx = {
+    $queryRaw: vi.fn().mockResolvedValue([{ archivedAt: new Date() }]),
+    thread: { createMany: vi.fn(), findFirst: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "existing" }) },
+  };
+  const prisma = { $transaction: async (run: (client: typeof tx) => Promise<unknown>) => run(tx) };
+  const open = routesFor(prisma).open!;
+  const input = { botId: "mico", taskKey: "task", projectKey: "project:app" };
+
+  await expect(open({ context: { actor }, input })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(open({ context: { actor }, input })).resolves.toEqual({ threadId: "existing" });
+  expect(tx.$queryRaw.mock.calls[0]!.slice(1)).toEqual(["app", "owner", "space"]);
+  expect(tx.thread.findFirst).toHaveBeenCalledWith({
+    where: { userId: "owner", spaceId: "space", projectKey: "project:app", taskKey: "task", taskBotId: "mico" },
+    select: { id: true },
+  });
+  expect(tx.thread.createMany).not.toHaveBeenCalled();
+});
+
 it("creates an untitled conversation without inventing a permanent title", async () => {
   const f=fixture({id:"task-thread",taskBotId:"mico",projectKey:"mico:mico"});
   await f.open({context:{actor},input:{botId:"mico",projectKey:"mico:mico",taskKey:"mico-task:mico:new"}});
-  expect(f.prisma.thread.upsert).toHaveBeenCalledWith(expect.objectContaining({create:expect.objectContaining({title:null,titleSource:null,startedBy:"user"}),update:{}}));
+  expect(f.prisma.thread.createMany).toHaveBeenCalledWith({
+    data: [expect.objectContaining({ title: null, titleSource: null, startedBy: "user" })],
+    skipDuplicates: true,
+  });
 });
 
 it("lists each side thread's kind, archive, live state, outcome and who opened it", async () => {
