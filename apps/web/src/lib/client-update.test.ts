@@ -118,6 +118,25 @@ describe("client updates", () => {
     stop();
   });
 
+  it("joins a background update when the user clicks, even with a saved draft", async () => {
+    const { updates, deps } = setup();
+    const stop = updates.subscribe(vi.fn());
+    await flush();
+    let finish!: (build: string) => void;
+    vi.mocked(deps.servedBuild).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = resolve;
+    }));
+    updates.navigated();
+    vi.mocked(deps.hasUnsentDraft).mockReturnValue(true);
+    const manual = updates.applyUpdate();
+    finish(NEW);
+    expect(await manual).toBe("reloading");
+    expect(await updates.applyUpdate()).toBe("reloading");
+    expect(deps.servedBuild).toHaveBeenCalledTimes(2);
+    expect(deps.reload).toHaveBeenCalledOnce();
+    stop();
+  });
+
   it("protects unsaved work but allows a manual update with a saved draft", async () => {
     let held = false;
     let draft = false;

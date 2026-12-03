@@ -8,7 +8,7 @@ import { getSnapshot as activeCall } from "./call-session";
 import { CLIENT_BUILD } from "./client-build";
 import { composerHoldsUnsavedWork, hasUnsentComposerDraft } from "./composer-draft";
 import { dictation } from "./dictation";
-import { recoveryReload } from "./preload-recovery";
+import { recoveringByReload, recoveryReload } from "./preload-recovery";
 import { onRpcResponse } from "./rpc";
 
 const ATTEMPT_KEY = "rk:client-update-attempt";
@@ -32,7 +32,7 @@ export type ClientUpdateDeps = {
   responses: (listener: (response: Response) => void) => () => void;
   /** The build the web server serves right now, from `/build-id`. */
   servedBuild: () => Promise<string | null>;
-  /** The shared recovery reload; false when its loop guard refused. */
+  /** The shared recovery reload; true if a reload is already under way or can start. */
   reload: () => boolean;
   /** Work a reload would lose at any moment: a call, a send in flight, attachments in memory. */
   holdsUnsavedWork: () => boolean;
@@ -59,7 +59,8 @@ export function createClientUpdates(deps: ClientUpdateDeps) {
   let target: string | null = null;
   let lastInput = deps.now();
   let lastCheck = Number.NEGATIVE_INFINITY;
-  let checking = false;
+  let reloadRequest: Promise<UpdateResult> | undefined;
+  let reloadMoment: Moment;
   let requiredRetries = 0;
   let ready: string | null = null;
   let probeRequest: Promise<string | null | undefined> | undefined;
@@ -68,7 +69,7 @@ export function createClientUpdates(deps: ClientUpdateDeps) {
     // The web can deploy independently of the API. Do not require a newer API
     // header before checking the actual shell served to browsers and PWAs.
     if (probeRequest) return probeRequest;
-    if (!deps.build || checking || !subscribers.size || deps.document.visibilityState === "hidden") return Promise.resolve(undefined);
+    if (!deps.build || reloadRequest || !subscribers.size || deps.document.visibilityState === "hidden") return Promise.resolve(undefined);
     probeRequest = (async () => {
     try {
       const served = await deps.servedBuild().catch(() => null);
@@ -129,33 +130,43 @@ export function createClientUpdates(deps: ClientUpdateDeps) {
    * Reload only onto a build the server already serves, and only once per build pair. A soft
    * update and refused build both re-check that the moment is still safe after the fetch.
    */
-  const reloadOntoServedBuild = async (moment: Moment): Promise<UpdateResult> => {
-    checking = true;
+  const checkAndReload = async (): Promise<UpdateResult> => {
     lastCheck = deps.now();
+    const served = await deps.servedBuild().catch(() => null);
+    if (!newer(served) || attempted(served)) return "unavailable";
+    // Even a required upgrade must not discard an attachment, a recording,
+    // an in-flight send or a form edited while the version request was pending.
+    if (!safe(reloadMoment)) return "work-pending";
+    let previous: string | null = null;
     try {
-      const served = await deps.servedBuild().catch(() => null);
-      if (!newer(served) || attempted(served)) return "unavailable";
-      // Even a required upgrade must not discard an attachment, a recording,
-      // an in-flight send or a form edited while the version request was pending.
-      if (!safe(moment)) return "work-pending";
-      let previous: string | null = null;
-      try {
-        previous = deps.storage?.getItem(ATTEMPT_KEY) ?? null;
-      } catch {
-        // Nothing to restore.
-      }
-      remember(JSON.stringify({ from: deps.build, to: served }));
-      if (deps.reload()) return "reloading";
-      // The recovery guard refused (offline, or cooling down): this pair was never tried.
-      remember(previous);
-      return "unavailable";
-    } finally {
-      checking = false;
+      previous = deps.storage?.getItem(ATTEMPT_KEY) ?? null;
+    } catch {
+      // Nothing to restore.
     }
+    remember(JSON.stringify({ from: deps.build, to: served }));
+    if (deps.reload()) return "reloading";
+    // The recovery guard refused (offline, or cooling down): this pair was never tried.
+    remember(previous);
+    return "unavailable";
+  };
+
+  const reloadOntoServedBuild = (moment: Moment): Promise<UpdateResult> => {
+    // A click can join a background check and explicitly allow a persisted draft.
+    // The safety check still runs after the server confirms the new build.
+    if (moment === "manual" || !reloadRequest) reloadMoment = moment;
+    reloadRequest ??= checkAndReload().then((result) => {
+      // Keep returning success while the browser replaces this document.
+      if (result !== "reloading") reloadRequest = undefined;
+      return result;
+    }, (error: unknown) => {
+      reloadRequest = undefined;
+      throw error;
+    });
+    return reloadRequest;
   };
 
   const tryAt = (moment: Moment) => {
-    if (!target || checking || !safe(moment)) return;
+    if (!target || reloadRequest || !safe(moment)) return;
     if (deps.now() - lastCheck < CLIENT_UPDATE_CHECK_SPACING_MS) return;
     void reloadOntoServedBuild(moment);
   };
@@ -169,7 +180,7 @@ export function createClientUpdates(deps: ClientUpdateDeps) {
       return () => { subscribers.delete(notify); };
     },
     async applyUpdate(): Promise<UpdateResult> {
-      if (checking || !ready) return "unavailable";
+      if (!ready) return "unavailable";
       if (!safe("manual")) return "work-pending";
       return reloadOntoServedBuild("manual");
     },
@@ -188,7 +199,7 @@ export function createClientUpdates(deps: ClientUpdateDeps) {
     updateRequired() {
       if (!deps.build) return;
       requiredRetries = CLIENT_UPDATE_REQUIRED_RETRIES;
-      if (!checking) void reloadOntoServedBuild("required");
+      if (!reloadRequest) void reloadOntoServedBuild("required");
     },
     navigated() {
       tryAt("navigation");
@@ -210,7 +221,7 @@ export function createClientUpdates(deps: ClientUpdateDeps) {
         }),
       ];
       const idle = deps.setInterval(() => {
-        if (requiredRetries > 0 && !checking) {
+        if (requiredRetries > 0 && !reloadRequest) {
           requiredRetries--;
           void reloadOntoServedBuild("required");
         } else {
@@ -257,7 +268,7 @@ export function clientUpdates(): ReturnType<typeof createClientUpdates> {
       });
       return response.ok ? (await response.text()).trim() : null;
     },
-    reload: recoveryReload,
+    reload: () => recoveringByReload() || recoveryReload(),
     holdsUnsavedWork: () => activeCall() !== null || dictation.state.status !== "idle" || composerHoldsUnsavedWork(),
     hasUnsentDraft: () => hasUnsentComposerDraft(),
     now: () => Date.now(),

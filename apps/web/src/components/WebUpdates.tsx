@@ -64,12 +64,12 @@ function BrowserWebUpdates() {
             setError(null);
             try {
               const result = await updates.applyUpdate();
-              if (result !== "reloading") setError(result);
+              if (result === "reloading") return;
+              setError(result);
             } catch {
               setError("unavailable");
-            } finally {
-              setBusy(false);
             }
+            setBusy(false);
           }}
         >
           {busy ? <Trans>Updating…</Trans> : <Trans>Update</Trans>}

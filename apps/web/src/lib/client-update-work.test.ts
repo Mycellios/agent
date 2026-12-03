@@ -9,7 +9,7 @@ vi.mock("./client-build", () => ({ CLIENT_BUILD: "20261022090000" }));
 vi.mock("./rpc", () => ({ onRpcResponse: () => () => {} }));
 vi.mock("./call-session", () => ({ getSnapshot: () => state.call }));
 vi.mock("./dictation", () => ({ dictation: { get state() { return { status: state.dictation }; } } }));
-vi.mock("./preload-recovery", () => ({ recoveryReload: vi.fn(() => true) }));
+vi.mock("./preload-recovery", () => ({ recoveringByReload: vi.fn(() => false), recoveryReload: vi.fn(() => true) }));
 
 import { clientUpdates } from "./client-update";
 import { readComposerDraft, setComposerUnsavedWork, writeComposerDraft } from "./composer-draft";

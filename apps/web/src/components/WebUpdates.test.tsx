@@ -38,6 +38,9 @@ it("shows a persistent PWA prompt and updates only when clicked", async () => {
     expect(mock.apply).not.toHaveBeenCalled();
     await act(async () => update().click());
     expect(mock.apply).toHaveBeenCalledOnce();
+    expect(document.querySelector('[role="status"]')).toBeNull();
+    const pending = [...document.querySelectorAll("button")].find(b => b.textContent === "Updating…");
+    expect(pending?.disabled).toBe(true);
   });
 });
 it("dismisses only the current version without applying it", async () => {
