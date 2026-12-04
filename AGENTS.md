@@ -3115,7 +3115,10 @@
 
 - Continuous voice uses a flush 50px header, a scrollable body and fixed controls.
   An explicit dictation language also sets the response language for the call
-  turn. Automatic dictation keeps the interface locale for replies.
+  turn and the language of the local or device voice that reads it (a matching
+  device voice wins over a preferred one in another language; with none, the
+  reply is still read). Automatic dictation keeps the interface locale for replies.
+  Recheck the network dictation opt-in, not only the session, before uploading.
   Local model preparation is single-flight and must never start capture after
   the owning panel closes. Native ASR and TTS share a worker; stop capture before
   local synthesis. Contribution uses the existing verified-account controls and

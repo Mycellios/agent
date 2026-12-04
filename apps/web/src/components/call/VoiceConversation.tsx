@@ -113,6 +113,9 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
       setCaption(text);
     }
     setPhase("thinking");
+    // An explicit dictation language is also the reply language of the turn (responseLocale).
+    const explicitLanguage = preferences.dictationLanguage === "auto" ? undefined : preferences.dictationLanguage.split("-")[0];
+    const language = explicitLanguage ?? i18n.locale.split("-")[0]!;
     if (native && localReplies) {
       // Capture and synthesis share one local worker. Stop capture before inference.
       dictation.stop("cancel");
@@ -120,7 +123,7 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
       for (const part of toUtterances(text, { minChars: 12, maxChars: 1200 })) {
         if (!alive.current || own !== generation.current) return;
         setPhase("thinking");
-        const audio = await native.speak({ text: part, language: i18n.locale.slice(0, 2), speed: rate.current });
+        const audio = await native.speak({ text: part, language, speed: rate.current });
         if (!alive.current || own !== generation.current) return;
         if (!audio.samples || !audio.sampleRate) throw new Error("No audio");
         const ctx = new AudioContext(); output.current = ctx; await ctx.resume();
@@ -134,7 +137,6 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
         clearInterval(timer); if (ctx.state !== "closed") await ctx.close();
       }
     } else {
-      const language = (preferences.dictationLanguage === "auto" ? i18n.locale : preferences.dictationLanguage).split("-")[0];
       if (networkReplies && language !== "es" && language !== "en") {
         stopWithError(t`Mycellios network voice supports Spanish and English. Set a dictation language in Voice settings.`);
         return;
@@ -142,6 +144,7 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
       const failure = await speaker.speak(speakable(text), {
         browser: !networkReplies && (preferences.speechEngine === "device" || !voiceReady) && browserSpeechAvailable(),
         networkLanguage: networkReplies ? language as "en" | "es" : undefined,
+        language: explicitLanguage,
         networkProvider: antseedReplies ? "antseed" : undefined,
         confirmOpening, prefetchFollowups: antseedReplies,
         botId: speakerId,

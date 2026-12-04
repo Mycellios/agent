@@ -29,6 +29,8 @@ interface SpeakOptions {
   botId?: string;
   messageId?: string;
   networkLanguage?: "en" | "es";
+  /** The reply's chosen language; device voices prefer it over the browser language. */
+  language?: string;
   networkProvider?: "antseed";
   /** A prefetched sentence and its continuation may play once the chat confirms the reply. */
   confirmOpening?: Promise<VoiceOpeningConfirmation>;
@@ -249,9 +251,12 @@ export class Speaker {
   private async speakBrowser(text: string, opts: SpeakOptions): Promise<string | undefined> {
     if (!browserSpeechAvailable()) return "Read aloud is not available on this device.";
     const voices = window.speechSynthesis.getVoices().filter((voice) => voice.localService);
-    const language = navigator.language.split("-")[0];
-    const preferred = getGeneralPreferences().deviceVoice;
-    const voice = voices.find(item => item.voiceURI === preferred) ?? voices.find((item) => item.lang.split("-")[0] === language) ?? voices[0];
+    const language = (opts.language ?? navigator.language).split(/[-_]/)[0]?.toLowerCase();
+    const matchesLanguage = (item: SpeechSynthesisVoice) => item.lang.split(/[-_]/)[0]?.toLowerCase() === language;
+    const preferred = voices.find(item => item.voiceURI === getGeneralPreferences().deviceVoice);
+    // A chosen reply language wins over a preferred voice in another language; never leave the reply unread.
+    const voice = (preferred && (!opts.language || matchesLanguage(preferred)) ? preferred : undefined)
+      ?? voices.find(matchesLanguage) ?? preferred ?? voices[0];
     if (!voice) return "No device voice is available. You can still read the reply.";
     const mine = this.token;
     const utterance = new SpeechSynthesisUtterance(text);

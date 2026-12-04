@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_VOICE_AUDIO_BYTES, Speaker, VOICE_RESPONSE_TIMEOUT_MS, type VoiceOpeningConfirmation } from "./tts.js";
+import { GENERAL_PREFERENCES_KEY } from "./general-preferences";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -113,6 +114,28 @@ describe("Speaker", () => {
     );
     expect(speak).not.toHaveBeenCalled();
     expect(speaker.state.status).toBe("idle");
+  });
+
+  it("reads a reply in its chosen language with a matching device voice", async () => {
+    const spoken: Array<{ voice?: { lang: string } }> = [];
+    vi.stubGlobal("navigator", { language: "es-ES" });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { voice?: { lang: string }; constructor(public text: string) {} });
+    const voices = [
+      { localService: true, lang: "es-ES", voiceURI: "monica" },
+      { localService: true, lang: "en_GB", voiceURI: "oliver-gb" },
+    ];
+    vi.stubGlobal("window", { speechSynthesis: { getVoices: () => voices, speak: (u: { voice?: { lang: string } }) => spoken.push(u), cancel: vi.fn() } });
+    const saved = JSON.stringify({ deviceVoice: "monica" });
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === GENERAL_PREFERENCES_KEY ? saved : null, setItem: vi.fn(), removeItem: vi.fn() });
+    const speaker = new Speaker();
+    void speaker.speak("Ready.", { browser: true, language: "en" });
+    void speaker.speak("Listo.", { browser: true });
+    voices.splice(1, 1);
+    void speaker.speak("Ready.", { browser: true, language: "en" });
+    speaker.stop();
+    // English reply: the English voice, not the preferred Spanish one; otherwise the preference.
+    // Without any English voice the reply is still read with the preferred voice.
+    expect(spoken.map(u => u.voice?.lang)).toEqual(["en_GB", "es-ES", "es-ES"]);
   });
 
   it("interrupting before audio arrives leaves the speaker idle", async () => {

@@ -822,6 +822,10 @@ export class Dictation {
         const session = await authClient.getSession({ query: { disableCookieCache: true } });
         if (this.token !== mine) return;
         if (session.data?.user.id !== network.accountId) throw new Error("The account changed. Record again after signing in.");
+        // Network dictation may have been turned off while recording: never upload under the old consent.
+        if (getGeneralPreferences().networkTranscriptionAccount !== network.accountId) {
+          throw new Error("Select Mycellios dictation for this account in Voice settings, then open a Mico.");
+        }
       }
       const audioBase64 = await blobToBase64(upload);
       if (this.token !== mine) return;

@@ -147,6 +147,30 @@ it("shows a microphone error and restarts capture without resending a message", 
   expect(send).not.toHaveBeenCalled();
 });
 
+it("reads the reply in the chosen dictation language when the menus use another one", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const get = vi.fn().mockResolvedValue({ cursor: 1, messages: [] });
+  const send = vi.fn(async (_input: unknown, _options?: unknown) => {
+    get.mockResolvedValue({
+      cursor: 3, activeRuns: [], run: { id: "voice-run", taskId: "voice-turn", status: "completed" },
+      messages: [{ id: "reply", runId: "voice-run", role: "bot", blocks: [{ kind: "text", text: "Son las tres." }] }],
+    });
+    return { taskId: "voice-turn", runId: "voice-run", seq: 2 };
+  });
+  setGeneralPreferences({ dictationLanguage: "es" });
+  try {
+    root = createRoot(document.createElement("div"));
+    await act(async () => root!.render(<VoiceConversation rpc={{ threads: { get, send } } as unknown as RpcClient} bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} transcribe />));
+    await act(async () => { audio.listen.mock.calls[0]![0].onFinal("¿Qué hora es?"); });
+    expect(send.mock.calls[0]![1]).toMatchObject({ context: { responseLocale: "es" } });
+    await act(async () => {
+      await vi.waitFor(() => expect(audio.speak).toHaveBeenCalledWith("Son las tres.", expect.objectContaining({ language: "es", networkLanguage: undefined })));
+    });
+  } finally {
+    await act(async () => setGeneralPreferences({ dictationLanguage: "auto" }));
+  }
+});
+
 it("prepares local models once and never starts the microphone after the panel closes", async () => {
  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
  let complete!: ()=>void;
