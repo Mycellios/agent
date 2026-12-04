@@ -61,6 +61,8 @@ export interface AuthEnv {
   passwordAuth?: boolean;
   /** Opt-in: rejects new passwords found in Have I Been Pwned. Calls an outside service. */
   breachedPasswordCheck?: boolean;
+  /** Explicit sign-in attempt limits; unset keeps them on only under NODE_ENV=production. */
+  rateLimit?: boolean;
   oidc?: OidcConfig;
   secret: string;
   baseURL: string;
@@ -139,11 +141,14 @@ const ACCOUNT_EVENT_PATHS: Record<string, SecurityEventType> = {
   "/passkey/delete-passkey": "auth.passkey.removed",
 };
 
-/** Shared across API processes. Off outside production so tests can sign in freely. */
-export function authRateLimitOptions(nodeEnv = process.env.NODE_ENV) {
+/**
+ * Shared across API processes. Off outside production so tests can sign in freely,
+ * unless the operator sets it explicitly (AUTH_RATE_LIMIT_ENABLED).
+ */
+export function authRateLimitOptions(nodeEnv = process.env.NODE_ENV, explicit?: boolean) {
   const rule = { window: 15 * 60, max: 10 };
   return {
-    enabled: nodeEnv === "production",
+    enabled: explicit ?? nodeEnv === "production",
     storage: "database" as const,
     customRules: {
       ...Object.fromEntries(CREDENTIAL_PATHS.map((path) => [path, rule])),
@@ -202,7 +207,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         overrides: { "reset-password:": "hashed", "delete-account-": "hashed" },
       },
     },
-    rateLimit: authRateLimitOptions(),
+    rateLimit: authRateLimitOptions(process.env.NODE_ENV, env.rateLimit),
     advanced: {
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       defaultCookieAttributes: {

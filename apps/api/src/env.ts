@@ -42,6 +42,8 @@ export interface AppEnv {
   passwordAuth?: boolean;
   /** Opt-in Have I Been Pwned check for new passwords. Default off: it calls an outside service. */
   breachedPasswordCheck?: boolean;
+  /** AUTH_RATE_LIMIT_ENABLED; unset keeps sign-in limits tied to NODE_ENV=production. */
+  authRateLimit?: boolean;
   oidc?: OidcConfig;
   mycelliosSso?: boolean;
   /** Desktop releases below this version are asked to update before continuing. */
@@ -204,6 +206,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   for (const key of [
     "AUTH_PASSWORD_ENABLED",
     "AUTH_BREACHED_PASSWORD_CHECK_ENABLED",
+    "AUTH_RATE_LIMIT_ENABLED",
     "OIDC_ALLOW_SIGNUP_BYPASS",
     "MYCELLIOS_SSO_ENABLED",
   ]) {
@@ -263,6 +266,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     authSessionDurationSeconds,
     passwordAuth,
     breachedPasswordCheck: source.AUTH_BREACHED_PASSWORD_CHECK_ENABLED === "true",
+    authRateLimit: source.AUTH_RATE_LIMIT_ENABLED
+      ? source.AUTH_RATE_LIMIT_ENABLED === "true"
+      : undefined,
     oidc,
     mycelliosSso: source.MYCELLIOS_SSO_ENABLED === "true" && Boolean(oidc),
     desktopMinimumVersion,

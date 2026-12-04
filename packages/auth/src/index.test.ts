@@ -137,6 +137,14 @@ describe("authRateLimitOptions", () => {
   it("stays off outside production so the test suite can sign in", () => {
     expect(authRateLimitOptions("test").enabled).toBe(false);
   });
+
+  it("follows an explicit operator setting whatever NODE_ENV says", () => {
+    expect(authRateLimitOptions(undefined, true).enabled).toBe(true);
+    expect(authRateLimitOptions("development", true).enabled).toBe(true);
+    expect(authRateLimitOptions("production", false).enabled).toBe(false);
+    expect(authRateLimitOptions(undefined).enabled).toBe(false);
+    expect(authRateLimitOptions("production", undefined).enabled).toBe(true);
+  });
 });
 
 describe("buildTrustedOrigins", () => {

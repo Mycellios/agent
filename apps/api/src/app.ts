@@ -559,6 +559,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     analytics,
     passwordAuth: env.passwordAuth,
     breachedPasswordCheck: env.breachedPasswordCheck,
+    rateLimit: env.authRateLimit,
     oidc: env.oidc,
     secret: env.authSecret,
     baseURL: env.authUrl,

@@ -516,6 +516,14 @@ This queries the Have I Been Pwned range API, sending only the first five charac
 password's SHA-1 hash. It is off by default so the server makes no outside request. If the service
 is unreachable or takes longer than three seconds, the password is accepted and the failure logged.
 
+Sign-in, sign-up, password reset, email codes and passkeys allow 10 attempts per 15 minutes from
+one address. The limit is on when `NODE_ENV=production`. A server started without it, for example
+from a source checkout, can turn the limit on (or off for testing) explicitly:
+
+```env
+AUTH_RATE_LIMIT_ENABLED=true
+```
+
 ### Billing
 
 Billing stays off unless `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are both set (see

@@ -387,6 +387,15 @@ describe("OIDC environment", () => {
       "AUTH_BREACHED_PASSWORD_CHECK_ENABLED must be true or false",
     );
   });
+  it("leaves sign-in limits to NODE_ENV unless AUTH_RATE_LIMIT_ENABLED is set", () => {
+    expect(loadEnv(base).authRateLimit).toBeUndefined();
+    expect(loadEnv({ ...base, AUTH_RATE_LIMIT_ENABLED: "" }).authRateLimit).toBeUndefined();
+    expect(loadEnv({ ...base, AUTH_RATE_LIMIT_ENABLED: "true" }).authRateLimit).toBe(true);
+    expect(loadEnv({ ...base, AUTH_RATE_LIMIT_ENABLED: "false" }).authRateLimit).toBe(false);
+    expect(() => loadEnv({ ...base, AUTH_RATE_LIMIT_ENABLED: "on" })).toThrow(
+      "AUTH_RATE_LIMIT_ENABLED must be true or false",
+    );
+  });
   it("defaults to SSO with no policy bypass", () => {
     expect(loadEnv({ ...base, ...oidc }).oidc).toMatchObject({
       name: "SSO",
