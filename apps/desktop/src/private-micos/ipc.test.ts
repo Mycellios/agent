@@ -244,15 +244,13 @@ describe("private Mico bridge", () => {
     const conversation = await f.call("createConversation", mico.id) as { id: string };
     const picked = path.join(f.dir, "Report March.pdf");
     await writeFile(picked, "%PDF-1.7 private");
-    const program = path.join(f.dir, "tool.exe");
-    await writeFile(program, "MZ");
+    const opaque = path.join(f.dir, "backup.custom");
+    await writeFile(opaque, "opaque data");
     const large = path.join(f.dir, "large.pdf");
     await writeFile(large, "");
     await truncate(large, 10 * 1024 * 1024 + 1);
 
-    f.chooseAttachments.mockResolvedValueOnce([picked, program]);
-    await expect(f.call("attach", conversation.id)).rejects.toThrow("This type of file cannot be attached.");
-    f.chooseAttachments.mockResolvedValueOnce([large]);
+    f.chooseAttachments.mockResolvedValueOnce([picked, large]);
     await expect(f.call("attach", conversation.id)).rejects.toThrow("larger than 10 MiB");
     const folder = path.join(f.dir, "private-micos", "workspaces", A, mico.id, "attachments");
     await expect(readdir(folder).catch(() => [])).resolves.toEqual([]);
@@ -260,9 +258,10 @@ describe("private Mico bridge", () => {
     f.chooseAttachments.mockResolvedValueOnce([picked]);
     const [first] = await f.call("attach", conversation.id) as Array<{ path: string; name: string; mimeType: string; bytes: number }>;
     expect(first).toEqual({ path: "attachments/Report March.pdf", name: "Report March.pdf", mimeType: "application/pdf", bytes: 16 });
-    f.chooseAttachments.mockResolvedValueOnce([picked]);
-    const [second] = await f.call("attach", conversation.id) as Array<{ path: string }>;
+    f.chooseAttachments.mockResolvedValueOnce([picked, opaque]);
+    const [second, generic] = await f.call("attach", conversation.id) as Array<{ path: string }>;
     expect(second!.path).toBe("attachments/Report March (2).pdf");
+    expect(generic).toMatchObject({ path: "attachments/backup.custom", mimeType: "application/octet-stream" });
     expect(await readFile(path.join(folder, "Report March.pdf"), "utf8")).toBe("%PDF-1.7 private");
 
     await expect(f.call("send", { conversationId: conversation.id, text: "", clientId: "00000000-0000-4000-8000-000000000020", attachments: ["attachments/../secret.pdf"] }))

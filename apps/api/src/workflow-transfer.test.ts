@@ -98,6 +98,17 @@ describe("portable workflow transfer", () => {
     expect(again.assets).toEqual(file.assets);
   });
 
+  it("round trips an opaque attachment such as a legacy Excel workbook", async () => {
+    const f = fixtures();
+    const bytes = new TextEncoder().encode("legacy workbook");
+    f.rows[0] = { ...image, name: "budget.xls", mimeType: "application/octet-stream", size: bytes.byteLength, hash: digest(bytes) };
+    f.blobs.set(image.storageKey, bytes);
+    const file = await exportWorkflowDraft(f.deps, owner, draft);
+    expect(file.assets[0]).toMatchObject({ name: "budget.xls", mimeType: "application/octet-stream" });
+    await importWorkflowDraft(f.deps, recipient, JSON.parse(JSON.stringify(file)));
+    expect(f.rows[1]).toMatchObject({ ...recipient, name: "budget.xls", mimeType: "application/octet-stream" });
+  });
+
   it("refuses foreign owner, foreign Space, group and member files before reading storage", async () => {
     const f = fixtures();
     for (const actor of [{ ...owner, userId: "other" }, { ...owner, spaceId: "other" }]) {

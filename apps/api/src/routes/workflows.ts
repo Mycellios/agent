@@ -19,7 +19,7 @@ import {
   workflowOutputDestinationsAuthorized,
 } from "@mycellios/adapters";
 import type { ExecutionRow, WorkflowRow } from "@mycellios/adapters";
-import { ATTACHMENT_ALLOWED_MIME_TYPES, ATTACHMENT_MAX_BYTES, attachmentMaxBytes, workflowBindingsNeeded, type Actor, type WorkflowGraph, type WorkflowOutputDestination } from "@mycellios/contracts";
+import { ATTACHMENT_STORED_MIME_TYPES, ATTACHMENT_MAX_BYTES, attachmentMaxBytes, workflowBindingsNeeded, type Actor, type WorkflowGraph, type WorkflowOutputDestination } from "@mycellios/contracts";
 import { AttachmentValidationError, nextCronDate } from "@mycellios/core";
 import { type Prisma, stopWorkflowExecution } from "@mycellios/db";
 import type { RouterContext } from "./context.js";
@@ -73,7 +73,7 @@ export function workflowsRoutes({ deps, repos, authed }: RouterContext) {
         const [recent, selected] = await Promise.all([
           deps.prisma.artifact.findMany({
             where: { ...scope, size: { gt: 0, lte: Math.min(ATTACHMENT_MAX_BYTES, transferDeps.maxUploadSizeBytes) },
-              mimeType: { in: [...ATTACHMENT_ALLOWED_MIME_TYPES] } },
+              mimeType: { in: [...ATTACHMENT_STORED_MIME_TYPES] } },
             orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 60, select,
           }),
           input.selected.length ? deps.prisma.artifact.findMany({

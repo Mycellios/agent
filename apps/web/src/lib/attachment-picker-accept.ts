@@ -1,11 +1,7 @@
-import { ATTACHMENT_ALLOWED_MIME_TYPES } from "@mycellios/contracts";
-
 /**
- * Android's document picker can filter out CSV files when the accept attribute
- * combines many MIME types. Allow the picker to show files on Android; the
- * attachment preparation and API still reject unsupported formats and sizes.
+ * The composer admits any file. Attachment preparation and the API still enforce
+ * the size and count limits, and previews stay limited to known types.
  */
-export function attachmentPickerAccept(userAgent: string): string {
-  if (/\bAndroid\b/i.test(userAgent)) return "*/*";
-  return [...ATTACHMENT_ALLOWED_MIME_TYPES, ".zip", ".csv", ".docx"].join(",");
+export function attachmentPickerAccept(_userAgent: string): string {
+  return "*/*";
 }

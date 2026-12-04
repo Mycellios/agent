@@ -219,6 +219,9 @@ describe("current-turn thread files", () => {
     ["application/pdf", ".pdf"],
     ["application/zip", ".zip"],
     ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"],
+    ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"],
+    // Opaque files keep their own suffix so tools that choose a reader by extension work.
+    ["application/octet-stream", ".xls"],
   ])(
     "copies %s attachments into the bot workspace and describes their paths",
     async (mimeType, extension) => {

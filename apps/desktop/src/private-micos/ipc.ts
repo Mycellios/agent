@@ -364,7 +364,7 @@ export function installPrivateMicos(deps: PrivateMicosDeps) {
       const name = relative.slice(PRIVATE_ATTACHMENT_DIR.length + 1);
       const mimeType = privateAttachmentMimeType(name);
       const info = await lstat(path.join(folder, PRIVATE_ATTACHMENT_DIR, name)).catch(() => undefined);
-      if (!mimeType || !info?.isFile() || info.size > ATTACHMENT_MAX_BYTES) throw new Error("An attached file is no longer available.");
+      if (!info?.isFile() || info.size > ATTACHMENT_MAX_BYTES) throw new Error("An attached file is no longer available.");
       files.push({ path: relative, name, mimeType, bytes: info.size });
     }
     return files;
@@ -393,7 +393,6 @@ export function installPrivateMicos(deps: PrivateMicosDeps) {
     const sources = await Promise.all(chosen.map(async (source) => {
       const mimeType = privateAttachmentMimeType(source);
       const info = await stat(source).catch(() => undefined);
-      if (!mimeType) throw new Error("This type of file cannot be attached.");
       if (!info?.isFile()) throw new Error("This file could not be read.");
       if (info.size > ATTACHMENT_MAX_BYTES) throw new Error("This file is larger than 10 MiB.");
       return { source, mimeType };

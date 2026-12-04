@@ -32,6 +32,10 @@ export const ATTACHMENT_AUDIO_MIME_TYPES = [
 export const ATTACHMENT_DOCX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+/** Excel workbooks (.xlsx). Attached as a file; previews stay a download, never parsed HTML. */
+export const ATTACHMENT_XLSX_MIME_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export const ATTACHMENT_FILE_MIME_TYPES = [
   ...ATTACHMENT_AUDIO_MIME_TYPES,
   "video/mp4",
@@ -43,6 +47,7 @@ export const ATTACHMENT_FILE_MIME_TYPES = [
   "application/json",
   "application/zip",
   ATTACHMENT_DOCX_MIME_TYPE,
+  ATTACHMENT_XLSX_MIME_TYPE,
 ] as const;
 
 export const ATTACHMENT_ALLOWED_MIME_TYPES = [
@@ -50,7 +55,27 @@ export const ATTACHMENT_ALLOWED_MIME_TYPES = [
   ...ATTACHMENT_FILE_MIME_TYPES,
 ] as const;
 
-export type AttachmentMimeType = (typeof ATTACHMENT_ALLOWED_MIME_TYPES)[number];
+/** Stored type of a file outside the known list: always downloaded, never previewed. */
+export const ATTACHMENT_OPAQUE_MIME_TYPE = "application/octet-stream";
+
+/** Every type an attachment is stored with: the known list plus the opaque type. */
+export const ATTACHMENT_STORED_MIME_TYPES = [
+  ...ATTACHMENT_ALLOWED_MIME_TYPES,
+  ATTACHMENT_OPAQUE_MIME_TYPE,
+] as const;
+
+/** Attachments accept any well-formed type; these lists only drive previews and warnings. */
+export type AttachmentMimeType = string;
+
+const ATTACHMENT_MIME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*\/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$/;
+
+export function isAcceptableAttachmentMimeType(mimeType: string): boolean {
+  return (
+    mimeType.length <= 255 &&
+    mimeType === mimeType.trim() &&
+    ATTACHMENT_MIME_PATTERN.test(mimeType)
+  );
+}
 
 export function isAttachmentImageMimeType(mimeType: string): boolean {
   return (ATTACHMENT_IMAGE_MIME_TYPES as readonly string[]).includes(mimeType);
@@ -60,7 +85,9 @@ export function isAttachmentAudioMimeType(mimeType: string): boolean {
   return (ATTACHMENT_AUDIO_MIME_TYPES as readonly string[]).includes(mimeType);
 }
 
-export function isAllowedAttachmentMimeType(mimeType: string): mimeType is AttachmentMimeType {
+export function isAllowedAttachmentMimeType(
+  mimeType: string,
+): mimeType is (typeof ATTACHMENT_ALLOWED_MIME_TYPES)[number] {
   return (ATTACHMENT_ALLOWED_MIME_TYPES as readonly string[]).includes(mimeType);
 }
 

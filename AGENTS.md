@@ -180,6 +180,15 @@
   safe types; everything else downloads. Verify artifact-shares and
   ArtifactShareButton tests plus scripts/verify-artifact-shares-db.ts.
 
+- Chats accept arbitrary files within the existing upload size and count limits.
+  Keep known media types for previews, including when a picker reports
+  application/octet-stream, and use opaque downloads for other types. Excel
+  (.xlsx) keeps its MIME type and suffix without a workbook preview; the server
+  never parses workbooks. Stored types stay ATTACHMENT_STORED_MIME_TYPES (known
+  list plus the opaque type), also in workflow files. Opaque copies on a Mico's
+  computer keep only a short alphanumeric suffix from the name. Verify attachment
+  core, thread-artifacts, API, workflow-transfer, mobile picker and Private Mico IPC tests.
+
 - Word (.docx) attachments preview in the chat file card, review workspace and
   Library, as the reference app's file preview does (behavior reference only; no
   copied code). `lib/docx-preview.ts` bounds the file (20 MiB, declared ZIP

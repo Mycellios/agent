@@ -1,5 +1,6 @@
 import type { ArtifactStore } from "@mycellios/adapter-kit";
 import type { Actor } from "@mycellios/contracts";
+import { ATTACHMENT_XLSX_MIME_TYPE } from "@mycellios/contracts";
 import type { PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -389,6 +390,9 @@ describe("configured artifact upload limit", () => {
     ["song.ogg", "", "audio/ogg"],
     ["song.m4a", "audio/x-m4a", "audio/mp4"],
     ["song.m4a", "audio/aac", "audio/mp4"],
+    ["song.flac", "audio/flac", "application/octet-stream"],
+    ["workbook.XLSX", "application/octet-stream", ATTACHMENT_XLSX_MIME_TYPE],
+    ["backup.custom", "application/octet-stream", "application/octet-stream"],
   ])("normalizes %s uploads before validation/storage", async (name, mimeType, expected) => {
     const reachedStorage = new Error("reached storage");
     const put = vi.fn().mockRejectedValue(reachedStorage);
@@ -405,16 +409,6 @@ describe("configured artifact upload limit", () => {
       expect.objectContaining({ mimeType: expected }),
       expect.anything(),
     );
-    put.mockClear();
-    await expect(
-      createOwnedArtifact(deps, actor, {
-        botId: "bot-1",
-        name: "song.flac",
-        mimeType: "audio/flac",
-        contentBase64: "YXVkaW8=",
-      }),
-    ).rejects.toThrow("Unsupported attachment type");
-    expect(put).not.toHaveBeenCalled();
   });
   it("rejects oversized attachments before storage and accepts uploads above the old cap", async () => {
     const stored = new Error("reached storage");
@@ -502,17 +496,16 @@ describe("storeInboundAttachment", () => {
     expect(put).not.toHaveBeenCalled();
   });
 
-  it("rejects unsupported types and oversize downloads before storage", async () => {
+  it("enforces the download limit and stores unknown files as opaque attachments", async () => {
     const { put, store } = setup();
     const fetch = vi.fn(async () => new Uint8Array(9));
-    await expect(
-      store({ name: "a.exe", mimeType: "application/x-msdownload", fetch }),
-    ).rejects.toThrow("Unsupported");
     await expect(store({ name: "a.png", mimeType: "image/png", fetch })).rejects.toThrow("limit");
     expect(put).not.toHaveBeenCalled();
     fetch.mockResolvedValueOnce(new Uint8Array(8));
-    await expect(store({ name: "a.png", mimeType: "image/png", fetch })).rejects.toBe(
-      reachedStorage,
+    await expect(store({ name: "backup.custom", mimeType: "", fetch })).rejects.toBe(reachedStorage);
+    expect(put).toHaveBeenCalledWith(
+      expect.objectContaining({ mimeType: "application/octet-stream" }),
+      expect.anything(),
     );
   });
 

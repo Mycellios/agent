@@ -135,10 +135,23 @@ describeAttachments("chat attachments", () => {
     });
     expect(Buffer.from(fetchedZip.contentBase64, "base64")).toEqual(zipBytes);
 
+    const opaque = await rpc<{ id: string; mimeType: string }>(app, cookie, "artifacts/create", {
+      botId: bot.id,
+      name: "backup.custom",
+      mimeType: "application/octet-stream",
+      contentBase64: Buffer.from("opaque bytes").toString("base64"),
+    });
+    expect(opaque.mimeType).toBe("application/octet-stream");
+    const fetchedOpaque = await rpc<{ contentBase64: string }>(app, cookie, "artifacts/get", {
+      botId: bot.id,
+      artifactId: opaque.id,
+    });
+    expect(Buffer.from(fetchedOpaque.contentBase64, "base64").toString()).toBe("opaque bytes");
+
     const badMime = await raw(app, cookie, "artifacts/create", {
       botId: bot.id,
-      name: "payload.exe",
-      mimeType: "application/octet-stream",
+      name: "backup.custom",
+      mimeType: "invalid type",
       contentBase64: Buffer.from("nope").toString("base64"),
     });
     expect(badMime.status).toBeGreaterThanOrEqual(400);

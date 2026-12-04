@@ -1,8 +1,9 @@
-import { ATTACHMENT_DOCX_MIME_TYPE } from "@mycellios/contracts";
+import { ATTACHMENT_DOCX_MIME_TYPE, ATTACHMENT_XLSX_MIME_TYPE } from "@mycellios/contracts";
 import { describe, expect, it } from "vitest";
 import {
   AttachmentValidationError,
   attachmentExtensionForMimeType,
+  attachmentWorkspaceExtension,
   attachmentsForBot,
   blocksToAgentHistoryText,
   decodeAttachmentBase64,
@@ -35,14 +36,14 @@ describe("attachment helpers", () => {
   ])("normalizes %s without needing an extension", (alias, expected) => {
     expect(inferAttachmentMimeType("clip", alias)).toBe(expected);
   });
-  it("uses M4A's container for an AAC codec report but does not allow raw AAC or FLAC", () => {
+  it("uses M4A's container for an AAC codec report and accepts other audio as opaque files", () => {
     expect(inferAttachmentMimeType("clip.m4a", "audio/aac")).toBe("audio/mp4");
     expect(inferAttachmentMimeType("clip.m4a", "audio/x-m4a")).toBe("audio/mp4");
-    expect(inferAttachmentMimeType("clip.aac", "audio/aac")).toBeNull();
-    expect(inferAttachmentMimeType("clip.flac", "audio/flac")).toBeNull();
+    expect(inferAttachmentMimeType("clip.aac", "audio/aac")).toBe("application/octet-stream");
+    expect(inferAttachmentMimeType("clip.flac", "audio/flac")).toBe("application/octet-stream");
     expect(attachmentExtensionForMimeType("audio/flac")).toBe("");
     for (const reportedType of ["__proto__", "constructor", "toString"]) {
-      expect(inferAttachmentMimeType("clip", reportedType)).toBeNull();
+      expect(inferAttachmentMimeType("clip", reportedType)).toBe("application/octet-stream");
     }
   });
   it("enforces configured limits before and after base64 decoding", () => {
@@ -56,9 +57,10 @@ describe("attachment helpers", () => {
     expect(decodeAttachmentBase64(larger, 12 * limit).byteLength).toBe(11 * limit);
     expect(() => decodeAttachmentBase64(larger)).toThrow("10 MiB limit");
   });
-  it("accepts zip archives and rejects unsupported mime types and empty payloads", () => {
+  it("accepts opaque files and rejects malformed mime types and empty payloads", () => {
     expect(() => validateAttachmentMimeType("application/zip")).not.toThrow();
-    expect(() => validateAttachmentMimeType("application/octet-stream")).toThrow(
+    expect(() => validateAttachmentMimeType("application/octet-stream")).not.toThrow();
+    expect(() => validateAttachmentMimeType("application/octet-stream\n")).toThrow(
       AttachmentValidationError,
     );
     expect(() => decodeAttachmentBase64("")).toThrow(AttachmentValidationError);
@@ -66,6 +68,21 @@ describe("attachment helpers", () => {
       AttachmentValidationError,
     );
     expect(() => decodeAttachmentBase64("aGVsbG8")).toThrow(AttachmentValidationError);
+  });
+
+  it("keeps a short suffix from the name only for opaque workspace copies", () => {
+    expect(attachmentWorkspaceExtension("Budget 2019.XLS", "application/octet-stream")).toBe(".xls");
+    expect(attachmentWorkspaceExtension("macros.xlsm", "application/octet-stream")).toBe(".xlsm");
+    expect(attachmentWorkspaceExtension("Report.xlsx", ATTACHMENT_XLSX_MIME_TYPE)).toBe(".xlsx");
+    expect(attachmentWorkspaceExtension("photo.exe", "image/png")).toBe(".png");
+    for (const name of ["no-suffix", "trailing.", "../x/..", "a.tar.gz/", "long.abcdefghijk", "odd.x-y", "evil.$(id)"]) {
+      expect(attachmentWorkspaceExtension(name, "application/octet-stream")).toBe("");
+    }
+    expect(attachmentWorkspaceExtension("unknown.bin", "audio/flac")).toBe("");
+  });
+
+  it("keeps unrecognized types opaque even when another surface can render them", () => {
+    expect(inferAttachmentMimeType("drawing.svg", "image/svg+xml")).toBe("application/octet-stream");
   });
 
   it("validates a large base64 payload without blowing the stack", () => {
@@ -138,6 +155,14 @@ describe("attachment helpers", () => {
       expect(inferAttachmentMimeType("Report.DOCX", reportedType)).toBe(ATTACHMENT_DOCX_MIME_TYPE);
       expect(() => validateAttachmentMimeType(ATTACHMENT_DOCX_MIME_TYPE)).not.toThrow();
       expect(attachmentExtensionForMimeType(ATTACHMENT_DOCX_MIME_TYPE)).toBe(".docx");
+    },
+  );
+
+  it.each(["", "application/octet-stream", ATTACHMENT_XLSX_MIME_TYPE])(
+    "accepts Excel workbooks reported as %s",
+    (reportedType) => {
+      expect(inferAttachmentMimeType("Report.XLSX", reportedType)).toBe(ATTACHMENT_XLSX_MIME_TYPE);
+      expect(attachmentExtensionForMimeType(ATTACHMENT_XLSX_MIME_TYPE)).toBe(".xlsx");
     },
   );
 

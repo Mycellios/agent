@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { ATTACHMENT_ALLOWED_MIME_TYPES, ATTACHMENT_MAX_COUNT, type AttachmentMimeType } from "./attachments.js";
+import { ATTACHMENT_DOCX_MIME_TYPE, ATTACHMENT_MAX_COUNT, ATTACHMENT_XLSX_MIME_TYPE, type AttachmentMimeType } from "./attachments.js";
 import { isDeviceModelId } from "./device-models.js";
 import { BOT_INSTRUCTIONS_MAX_LENGTH, BOT_NAME_MAX_LENGTH, NativeCodingEngineSchema, type NativeCodingEngineId } from "./domain.js";
 
@@ -205,7 +205,7 @@ export const PRIVATE_ATTACHMENT_EXTENSIONS: Readonly<Record<string, AttachmentMi
   mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", mp4: "video/mp4",
   pdf: "application/pdf", txt: "text/plain", md: "text/markdown", markdown: "text/markdown",
   csv: "text/csv", html: "text/html", htm: "text/html", json: "application/json", zip: "application/zip",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  docx: ATTACHMENT_DOCX_MIME_TYPE, xlsx: ATTACHMENT_XLSX_MIME_TYPE,
 });
 export const PRIVATE_ATTACHMENT_DIR = "attachments";
 /** One file directly inside the Mico folder's attachments directory. */
@@ -223,11 +223,11 @@ export interface PrivateAttachment {
   bytes: number;
 }
 
-/** The normal chat's type for a file name, or undefined when the chat does not accept it. */
-export function privateAttachmentMimeType(fileName: string): AttachmentMimeType | undefined {
+/** Use known types for previews and an opaque type for other files. */
+export function privateAttachmentMimeType(fileName: string): AttachmentMimeType {
   const extension = /\.([a-z0-9]{1,10})$/i.exec(fileName)?.[1]?.toLowerCase();
   const type = extension && Object.hasOwn(PRIVATE_ATTACHMENT_EXTENSIONS, extension) ? PRIVATE_ATTACHMENT_EXTENSIONS[extension] : undefined;
-  return type && (ATTACHMENT_ALLOWED_MIME_TYPES as readonly string[]).includes(type) ? type : undefined;
+  return type ?? "application/octet-stream";
 }
 
 export const PrivateSendSchema = z

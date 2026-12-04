@@ -2,7 +2,10 @@ import type { AttachmentMimeType, MessageBlock } from "@mycellios/contracts";
 import {
   ATTACHMENT_DOCX_MIME_TYPE,
   ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_OPAQUE_MIME_TYPE,
+  ATTACHMENT_XLSX_MIME_TYPE,
   attachmentSizeLabel,
+  isAcceptableAttachmentMimeType,
   isAllowedAttachmentMimeType,
   isAttachmentImageMimeType,
 } from "@mycellios/contracts";
@@ -82,7 +85,7 @@ export function decodeAttachmentBase64(
 }
 
 export function validateAttachmentMimeType(mimeType: string): void {
-  if (!isAllowedAttachmentMimeType(mimeType)) {
+  if (!isAcceptableAttachmentMimeType(mimeType)) {
     throw new AttachmentValidationError(`Unsupported attachment type: ${mimeType}`);
   }
 }
@@ -210,6 +213,7 @@ const EXTENSION_MIME_TYPES: Record<string, AttachmentMimeType> = {
   ".json": "application/json",
   ".zip": "application/zip",
   ".docx": ATTACHMENT_DOCX_MIME_TYPE,
+  ".xlsx": ATTACHMENT_XLSX_MIME_TYPE,
 };
 
 const MIME_TYPE_EXTENSIONS: Record<AttachmentMimeType, string> = {
@@ -230,12 +234,13 @@ const MIME_TYPE_EXTENSIONS: Record<AttachmentMimeType, string> = {
   "application/json": ".json",
   "application/zip": ".zip",
   [ATTACHMENT_DOCX_MIME_TYPE]: ".docx",
+  [ATTACHMENT_XLSX_MIME_TYPE]: ".xlsx",
 };
 
 export function inferAttachmentMimeType(
   name: string,
   reportedType?: string,
-): AttachmentMimeType | null {
+): AttachmentMimeType {
   if (
     reportedType === "application/x-zip-compressed" ||
     reportedType === "application/x-zip" ||
@@ -259,12 +264,27 @@ export function inferAttachmentMimeType(
   if (extensionType === "text/markdown" && (!reportedType || reportedType === "text/plain")) {
     return extensionType;
   }
+  if (extensionType === "audio/mp4" && reportedType === "audio/aac") return extensionType;
+  // A new file type is uploadable as opaque bytes. It must not opt into serving
+  // content inline merely by reporting a type accepted by another surface.
   if (reportedType && isAllowedAttachmentMimeType(reportedType)) return reportedType;
-  return extensionType ?? null;
+  return extensionType ?? ATTACHMENT_OPAQUE_MIME_TYPE;
 }
 
 export function attachmentExtensionForMimeType(mimeType: string): string {
-  return isAllowedAttachmentMimeType(mimeType) ? MIME_TYPE_EXTENSIONS[mimeType] : "";
+  return (isAllowedAttachmentMimeType(mimeType) && MIME_TYPE_EXTENSIONS[mimeType]) || "";
+}
+
+/**
+ * Suffix for an attachment's copy on a Mico's computer. Known types use their
+ * canonical suffix; opaque files keep a short alphanumeric suffix from their name
+ * (.xls, .xlsm, .tar.gz's .gz) so tools that pick a reader by extension still work.
+ */
+export function attachmentWorkspaceExtension(name: string, mimeType: string): string {
+  const known = attachmentExtensionForMimeType(mimeType);
+  if (known || mimeType !== ATTACHMENT_OPAQUE_MIME_TYPE) return known;
+  const suffix = /\.([A-Za-z0-9]{1,10})$/.exec(name)?.[1];
+  return suffix ? `.${suffix.toLowerCase()}` : "";
 }
 
 export function attachmentsForThread<T extends { threadKey: string }>(

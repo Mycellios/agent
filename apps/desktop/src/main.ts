@@ -33,7 +33,7 @@ import path from "node:path";
 import { localResourcePaths } from "./local-resource-paths.js";
 import { nativeEnvironment } from "@mycellios/adapters/native-agent-process";
 import type { DesktopMicoFolder, DesktopReachability, DesktopSetup } from "@mycellios/contracts";
-import { PRIVATE_ATTACHMENT_EXTENSIONS, videoStudioEnabled } from "@mycellios/contracts";
+import { videoStudioEnabled } from "@mycellios/contracts";
 import type { Session } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { startDesktopDiagnostics, recordDesktopDiagnostic, desktopDiagnosticsText, desktopExceptionFields, type DesktopDiagnostics } from "./diagnostics.js";
@@ -2317,7 +2317,6 @@ app.whenReady().then(async () => {
     chooseAttachments: async event => {
       const owner = windowFrom(event), options = {
         properties: ["openFile" as const, "multiSelections" as const],
-        filters: [{ name: "Files", extensions: Object.keys(PRIVATE_ATTACHMENT_EXTENSIONS) }],
       };
       const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
       return result.canceled ? [] : result.filePaths;

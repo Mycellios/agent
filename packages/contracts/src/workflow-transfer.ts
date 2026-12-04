@@ -1,6 +1,6 @@
 import * as z from "zod";
 import {
-  ARTIFACT_NAME_MAX_LENGTH, ATTACHMENT_ALLOWED_MIME_TYPES, ATTACHMENT_MAX_BASE64_LENGTH,
+  ARTIFACT_NAME_MAX_LENGTH, ATTACHMENT_STORED_MIME_TYPES, ATTACHMENT_MAX_BASE64_LENGTH,
   ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT,
 } from "./attachments.js";
 import { WorkflowGraphSchema, WorkflowNodeSchema, WorkflowSchema, type WorkflowGraph } from "./workflows.js";
@@ -37,7 +37,7 @@ const Asset = z.strictObject({
   key: AssetKey,
   name: z.string().min(1).max(ARTIFACT_NAME_MAX_LENGTH)
     .refine(name => !/[/\\\x00-\x1f]/.test(name) && name !== "." && name !== ".."),
-  mimeType: z.enum(ATTACHMENT_ALLOWED_MIME_TYPES),
+  mimeType: z.enum(ATTACHMENT_STORED_MIME_TYPES),
   size: z.number().int().positive().max(ATTACHMENT_MAX_BYTES),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   contentBase64: z.string().min(4).max(ATTACHMENT_MAX_BASE64_LENGTH),

@@ -2,7 +2,7 @@ import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, InboxTask, Space } from "@mycellios/contracts";
 import { ATTACHMENT_MAX_BYTES } from "@mycellios/contracts";
-import { automaticThreadTitle, validateAttachmentMimeType } from "@mycellios/core";
+import { automaticThreadTitle, inferAttachmentMimeType } from "@mycellios/core";
 import { botColors } from "@mycellios/ui-tokens";
 import {
   BotAvatar,
@@ -180,11 +180,10 @@ export function TasksWorkspace({
       if (files.length + incoming.length > 10) throw new Error(t`You can attach up to 10 files.`);
       for (const file of incoming) {
         if (file.size > ATTACHMENT_MAX_BYTES) throw new Error(t`This file is too large.`);
-        validateAttachmentMimeType(file.type);
         const saved = await client.artifacts.create({
           botId: state.botId,
           name: file.name,
-          mimeType: file.type,
+          mimeType: inferAttachmentMimeType(file.name, file.type),
           contentBase64: await readFileAsBase64(file),
           clientNonce: crypto.randomUUID(),
         });

@@ -6,7 +6,6 @@ import {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_COUNT,
   attachmentSizeLabel,
-  isAttachmentAudioMimeType,
 } from "@mycellios/contracts";
 import {
   AttachmentValidationError,
@@ -51,12 +50,8 @@ export async function createOwnedArtifact(
 ) {
   const replayed = await findReplayedArtifact(deps.prisma, actor, input);
   if (replayed) return createdArtifact(replayed);
-  const inferredType = inferAttachmentMimeType(input.name, input.mimeType);
-  const mimeType =
-    inferredType && (inferredType === "application/zip" || isAttachmentAudioMimeType(inferredType))
-      ? inferredType
-      : input.mimeType;
-  validateAttachmentMimeType(mimeType);
+  if (input.mimeType) validateAttachmentMimeType(input.mimeType);
+  const mimeType = inferAttachmentMimeType(input.name, input.mimeType);
   const bytes = decodeAttachmentBase64(input.contentBase64, deps.maxUploadSizeBytes);
   return storeOwnedArtifact(deps, actor, { ...input, mimeType, bytes });
 }
@@ -79,8 +74,7 @@ export async function storeInboundAttachment(
   if (replayed) return createdArtifact(replayed);
   const { attachment } = input;
   const name = attachment.name.slice(0, ARTIFACT_NAME_MAX_LENGTH);
-  const mimeType = inferAttachmentMimeType(name, attachment.mimeType) ?? attachment.mimeType;
-  validateAttachmentMimeType(mimeType);
+  const mimeType = inferAttachmentMimeType(name, attachment.mimeType);
   const maxBytes = deps.maxUploadSizeBytes ?? ATTACHMENT_MAX_BYTES;
   const tooLarge = new AttachmentValidationError(
     `Attachment exceeds the ${attachmentSizeLabel(maxBytes)} limit`,

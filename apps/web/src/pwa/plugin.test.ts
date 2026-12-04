@@ -2,7 +2,6 @@ import { webDarkTokens } from "@mycellios/ui-tokens";
 import { Script } from "node:vm";
 import type { Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
-import { ATTACHMENT_ALLOWED_MIME_TYPES } from "@mycellios/contracts";
 import { buildClassicServiceWorker, injectShell, SHARE_TARGET_ACCEPT, shellFiles, webManifest } from "./plugin.js";
 
 function chunk(fileName: string, imports: string[], css: string[] = [], isEntry = false) {
@@ -110,5 +109,5 @@ it("declares a POST multipart share target the service worker answers inside the
   });
   expect(manifest.id).toBe("/");
   expect(manifest.scope).toBe("/");
-  expect(SHARE_TARGET_ACCEPT.filter((type) => type.includes("/"))).toEqual([...ATTACHMENT_ALLOWED_MIME_TYPES]);
+  expect(SHARE_TARGET_ACCEPT.filter((type) => type.includes("/"))).toEqual(["*/*"]);
 });

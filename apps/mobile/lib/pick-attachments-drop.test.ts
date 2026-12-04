@@ -77,12 +77,14 @@ describe("dropped file attachments", () => {
     ]);
   });
 
-  it("rejects an unsupported file without reading it", async () => {
+  it("attaches an unrecognized file type without a preview", async () => {
     const result = await readDroppedFiles([dropped("notes.xyz", 1024)]);
 
-    expect(result.attachments).toEqual([]);
-    expect(result.skipped).toEqual([{ name: "notes.xyz", reason: "unsupported type" }]);
-    expect(state.base64).not.toHaveBeenCalled();
+    expect(result.attachments).toHaveLength(1);
+    expect(result.attachments[0]).toMatchObject({ name: "notes.xyz", mimeType: "application/octet-stream" });
+    expect(result.attachments[0]?.previewUri).toBeUndefined();
+    expect(result.skipped).toEqual([]);
+    expect(state.base64).toHaveBeenCalledOnce();
   });
 
   it("reports uncopied oversized files with the normal size reason without reading", async () => {

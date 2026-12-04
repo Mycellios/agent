@@ -15,7 +15,7 @@ import {
   attachmentSizeLabel,
 } from "@mycellios/contracts";
 import {
-  attachmentExtensionForMimeType,
+  attachmentWorkspaceExtension,
   inferAttachmentMimeType,
   messageBlockForArtifact,
   validateAttachmentMimeType,
@@ -144,7 +144,7 @@ function threadFileMetadata(
     name: row.name,
     mimeType: row.mimeType,
     size: row.size,
-    path: `attachments/${row.id}${attachmentExtensionForMimeType(row.mimeType)}`,
+    path: `attachments/${row.id}${attachmentWorkspaceExtension(row.name, row.mimeType)}`,
   };
 }
 
