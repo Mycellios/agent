@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, writeFile, readFile } from "node:fs/promises";
+import { chmod, mkdtemp, writeFile, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,9 +17,12 @@ process.env.CONTENT_ENCRYPTION = "off";
 const server = createServer(); await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
 const port = (server.address() as {port:number}).port; await new Promise<void>(resolve => server.close(()=>resolve()));
 const directory = await mkdtemp(path.join(tmpdir(), "mycellios-work-db-"));
+// The temporary cluster's dedicated OS user must be able to traverse its parent.
+if (process.platform !== "win32" && process.getuid?.() === 0) await chmod(directory, 0o755);
 const password = randomBytes(24).toString("hex");
 const database = new EmbeddedPostgres({ databaseDir: path.join(directory, "pg"), port, user: "postgres",
-  password, persistent: true, autoRehydrateSymlinks: true, onLog: ()=>{}, onError: ()=>{} });
+  password, persistent: true, createPostgresUser: process.platform !== "win32" && process.getuid?.() === 0,
+  autoRehydrateSymlinks: true, onLog: ()=>{}, onError: ()=>{} });
 let db: ReturnType<typeof createDb> | undefined;
 const checks: string[] = [];
 try {
@@ -125,11 +128,13 @@ try {
   assert.equal(childThread.projectKey,`work:${micoTask.id}`);
   assert.equal(nativeWorkProjectSession(childThread,childTask),undefined);
   checks.push("delegation from an ordinary Mico tab retains the receiving Mico workspace without inventing a local project binding");
-  await prisma.thread.update({where:{id:micoThread.id},data:{projectKey:"explicit-project",taskKey:"explicit-project-task"}});
+  // Development project conversations use the product's `project:<id>` / `project-task:<key>` keys.
+  const projectKey=`project:synthetic-${suffix}`;
+  await prisma.thread.update({where:{id:micoThread.id},data:{projectKey,taskKey:`project-task:${suffix}`}});
   const projectChild=await delegateWork(prisma,{...micoRun,leaseOwner:"synthetic-worker"},{key:`project-${suffix}`,botId:bots[1]!.id,instruction:"Synthetic explicit project task",expectedResult:"Project result",resources:["none"]});
   const projectChildTask=await prisma.task.findUniqueOrThrow({where:{id:projectChild.taskId}});
   const projectChildThread=await prisma.thread.findUniqueOrThrow({where:{id:projectChildTask.threadId}});
-  assert.equal(projectChildThread.projectKey,"explicit-project");
+  assert.equal(projectChildThread.projectKey,projectKey);
   assert.equal(nativeWorkProjectSession(projectChildThread,projectChildTask),projectChildThread.id);
   checks.push("explicit project delegation still requires its independently admitted native binding");
   await writeFile(path.join(directory,"result.json"),JSON.stringify({passed:true,checks,productionAccess:false},null,2));
