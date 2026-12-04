@@ -18064,3 +18064,11 @@ msgstr "Workflow imported as a paused draft."
 #: src/pages/workflows/WorkflowWorkspace.tsx
 msgid "Choose a Mico for each unassigned step."
 msgstr "Choose a Mico for each unassigned step."
+
+#: src/pages/shell/composer-error.tsx
+msgid "Draft a continuation"
+msgstr "Draft a continuation"
+
+#: src/pages/shell/composer.tsx
+msgid "Continue with the unfinished work. Check the previous results before repeating any actions."
+msgstr "Continue with the unfinished work. Check the previous results before repeating any actions."

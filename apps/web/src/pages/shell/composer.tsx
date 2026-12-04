@@ -662,6 +662,11 @@ export const Composer = memo(function Composer({
         onDismissError={onDismissError}
         onRetryError={onRetryError}
         onReviewRunMessage={onReviewRunMessage}
+        // Only into an idle, empty composer, so nothing the person wrote is replaced.
+        onDraftContinuation={!disabled && !busyMessages && !sending && !voice.state && !canSend && !replyTarget ? () => {
+          updateDraft(t`Continue with the unfinished work. Check the previous results before repeating any actions.`);
+          focusComposer();
+        } : undefined}
         retrying={retrying}
         textareaRef={textareaRef}
       />

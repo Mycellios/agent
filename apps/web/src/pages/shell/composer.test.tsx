@@ -302,6 +302,63 @@ it("keeps the draft and hides model changes and replay for an uncertain Desktop 
   expect(retry).not.toHaveBeenCalled();
 });
 
+it("prepares an editable continuation for unfinished work without replaying the run or sending", () => {
+  const onSend = vi.fn(async () => true);
+  const onRetryError = vi.fn();
+  const textarea = renderComposer(onSend, {
+    runError: "WORK_INCOMPLETE: No progress after a change of approach. Pending: Check the routine",
+    runErrorId: "failed-run",
+    runErrorModelAction: <button type="button">Change model</button>,
+    onRetryError,
+  });
+  const notice = container!.querySelector('[data-testid="composer-error"]')!;
+  const draftContinuation = notice.querySelector<HTMLButtonElement>('[data-testid="composer-error-draft-continuation"]')!;
+
+  expect(notice.getAttribute("role")).toBe("status");
+  expect(notice.getAttribute("data-tone")).toBe("neutral");
+  expect(notice.textContent).toContain("The Mico stopped before it finished the task.");
+  expect(notice.textContent).not.toContain("Change model");
+  expect(notice.querySelector('[data-testid="composer-error-retry"]')).toBeNull();
+  expect(notice.querySelector('[data-testid="composer-error-action"]')).toBeNull();
+  expect(notice.querySelector("details")?.open).toBe(false);
+
+  act(() => draftContinuation.click());
+
+  expect(textarea.value).toBe("Continue with the unfinished work. Check the previous results before repeating any actions.");
+  expect(notice.querySelector('[data-testid="composer-error-draft-continuation"]')).toBeNull();
+  expect(onRetryError).not.toHaveBeenCalled();
+  expect(onSend).not.toHaveBeenCalled();
+});
+
+it("never replaces a draft the person is writing with the continuation", () => {
+  const textarea = renderComposer(async () => true, {
+    runError: "WORK_INCOMPLETE: Automatic continuation budget reached.",
+    runErrorId: "failed-run",
+  });
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  act(() => {
+    setValue.call(textarea, "My own follow-up");
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(container!.querySelector('[data-testid="composer-error-draft-continuation"]')).toBeNull();
+  expect(textarea.value).toBe("My own follow-up");
+});
+
+it("keeps the model change and replay for a quota error, where another model is the fix", () => {
+  renderComposer(async () => true, {
+    runError: '429: {"error":{"code":"insufficient_quota","message":"You exceeded your current quota."}}',
+    runErrorId: "failed-run",
+    runErrorModelAction: <button type="button">Change model</button>,
+    onRetryError: vi.fn(),
+  });
+  const notice = container!.querySelector('[data-testid="composer-error"]')!;
+  expect(notice.getAttribute("role")).toBe("alert");
+  expect(notice.getAttribute("data-tone")).toBeNull();
+  expect(notice.textContent).toContain("Change model");
+  expect(notice.querySelector('[data-testid="composer-error-retry"]')).not.toBeNull();
+  expect(notice.querySelector('[data-testid="composer-error-draft-continuation"]')).toBeNull();
+});
+
 it("shows a readable run error with raw details, while preserving send errors", () => {
   const runError = '429: {"message":"Too many requests","metadata":{"provider":"OpenRouter"}}';
   renderComposer(async () => true, { runError, runErrorId: "failed-run" });

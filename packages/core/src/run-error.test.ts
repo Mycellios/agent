@@ -618,8 +618,16 @@ describe("normalizeRunError plain copy", () => {
   });
 
   it("explains an unfinished task in one sentence", () => {
-    expect(normalizeRunError("WORK_INCOMPLETE: Automatic continuation budget reached.").summary)
-      .toBe("The Mico stopped before it finished the task. Ask it to continue.");
+    const unfinished = normalizeRunError("WORK_INCOMPLETE: Automatic continuation budget reached.");
+    expect(unfinished.summary).toBe("The Mico stopped before it finished the task. Ask it to continue.");
+    // Its own kind: the composer offers a follow-up, not a model change, and it is no usage limit.
+    expect(unfinished.kind).toBe("incomplete");
+    expect(unfinished.recovery).toBeUndefined();
+    expect(runErrorNotice("WORK_INCOMPLETE: Tool failures remain after two recovery turns.")).toBe("failure");
+  });
+
+  it("keeps the model's kind for provider errors that merely mention unfinished work", () => {
+    expect(normalizeRunError('429 {"error":{"message":"Quota exceeded. WORK_INCOMPLETE: retry"}}').kind).not.toBe("incomplete");
   });
 });
 

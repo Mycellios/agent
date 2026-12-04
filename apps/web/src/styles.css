@@ -77,6 +77,10 @@
 [data-testid="composer-error"] {
   background-color: color-mix(in srgb, var(--destructive) 10%, var(--background));
 }
+/* Maintenance and unfinished work are not failures: the same opaque surface, neutral tint. */
+[data-testid="composer-error"][data-tone="neutral"] {
+  background-color: color-mix(in srgb, var(--muted) 50%, var(--background));
+}
 
 html,
 body,

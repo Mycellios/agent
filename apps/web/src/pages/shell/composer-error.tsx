@@ -21,6 +21,7 @@ export function ComposerError({
   onDismissError,
   onRetryError,
   onReviewRunMessage,
+  onDraftContinuation,
   retrying = false,
   textareaRef,
 }: {
@@ -36,6 +37,8 @@ export function ComposerError({
   onDismissError: () => void;
   onRetryError?: () => void;
   onReviewRunMessage?: () => void;
+  /** Writes an editable follow-up into the empty composer; never sends it. */
+  onDraftContinuation?: () => void;
   retrying?: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -87,8 +90,13 @@ export function ComposerError({
   // A deploy interruption is not a model problem: keep the message neutral and
   // do not offer a model change; the turn can be retried as-is.
   const maintenance = normalizedRunError?.kind === "maintenance";
+  // The Mico's own continuation limits ended the turn (WORK_INCOMPLETE): the model and
+  // provider worked, so neither a model change nor a replay of the whole run is the fix.
+  // The person asks it to continue from what it already did, with a draft they can edit.
+  const incomplete = !sendError && normalizedRunError?.kind === "incomplete";
+  const neutral = maintenance || incomplete;
   const missingModel = !sendError && runError?.trim() === MISSING_MODEL_RUN_ERROR;
-  const modelAction = !sendError && runError && !interrupted && !maintenance && recovery !== "computer" ? runErrorModelAction : null;
+  const modelAction = !sendError && runError && !interrupted && !neutral && recovery !== "computer" ? runErrorModelAction : null;
   const summary = interrupted
     ? t`Mycellios could not confirm what your PC completed.`
     : missingModel ? t`No model was available for this Mico.` : normalizedRunError?.summary;
@@ -109,10 +117,11 @@ export function ComposerError({
   return sendError || runError ? (
     <div
       ref={runErrorRef}
-      role="alert"
+      role={incomplete ? "status" : "alert"}
       data-testid="composer-error"
+      data-tone={neutral ? "neutral" : undefined}
       className={`mb-3 flex items-center gap-2 rounded-[14px] border px-4 py-2 text-[13px] animate-in fade-in-0 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none ${
-        maintenance
+        neutral
           ? "border-border bg-muted/50 text-foreground"
           : "border-destructive/40 bg-destructive/10 text-destructive"
       }`}
@@ -145,7 +154,18 @@ export function ComposerError({
         ) : null}
         {/* Guests have one free model: changing it needs an account. */}
         {guestMode ? null : modelAction}
-        {!interrupted && !(recovery === "computer" && recoveryAction) && !sendError && runError && runErrorId && onRetryError ? (
+        {incomplete && onDraftContinuation ? (
+          <button
+            type="button"
+            data-testid="composer-error-draft-continuation"
+            data-guest-allowed
+            onClick={onDraftContinuation}
+            className="ml-2 font-medium underline underline-offset-2 hover:text-foreground"
+          >
+            {t`Draft a continuation`}
+          </button>
+        ) : null}
+        {!interrupted && !incomplete && !(recovery === "computer" && recoveryAction) && !sendError && runError && runErrorId && onRetryError ? (
           <button
             type="button"
             data-testid="composer-error-retry"
@@ -182,7 +202,7 @@ export function ComposerError({
           onDismissError();
           window.requestAnimationFrame(() => textareaRef.current?.focus());
         }}
-        className={`shrink-0 ${maintenance ? "text-muted-foreground" : "text-destructive"} hover:text-foreground`}
+        className={`shrink-0 ${neutral ? "text-muted-foreground" : "text-destructive"} hover:text-foreground`}
       >
         <X size={13} strokeWidth={2} />
       </button>

@@ -185,7 +185,9 @@ export type RunErrorKind =
   | "output"
   | "quota"
   | "interrupted"
-  | "maintenance";
+  | "maintenance"
+  /** The Mico's own continuation limits ended the turn (WORK_INCOMPLETE): not a model fault. */
+  | "incomplete";
 
 export const DESKTOP_RUN_INTERRUPTED_ERROR =
   "Desktop execution interrupted; check existing results before retrying";
@@ -522,6 +524,7 @@ export function normalizeRunError(
       signals,
     );
   if (/^WORK_INCOMPLETE:/.test(trimmed)) {
+    kind = "incomplete";
     summary = translate("The Mico stopped before it finished the task. Ask it to continue.");
   } else if (status === 413 && shortRateWindow && /\brequest too large\b/i.test(message)) {
     kind = "context";

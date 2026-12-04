@@ -444,7 +444,10 @@
   (withLivePlan in web and core projections). The Android host and PWA use the web
   transcript; the legacy Expo preview shows plan-card steps on its ask card.
   Unknown run errors show their own text only when short and not technical or vague;
-  WORK_INCOMPLETE has its own sentence. Notifications use notificationLead (whole
+  WORK_INCOMPLETE has its own sentence and kind `incomplete`; the composer shows it as
+  a neutral status whose only action writes an editable follow-up into an idle, empty
+  composer (never sent, details folded). No model picker or failed-run replay there;
+  quota, credit and model errors keep theirs. Notifications use notificationLead (whole
   leading sentences, 200 characters). Verify natural-turn, message-view,
   peer-exchange-groups, PlanCard, plan-card, user-progress, run-error,
   markdown-plain, conversation-style and bot-messages tests.

@@ -18426,3 +18426,11 @@ msgstr "Ver mensaje original"
 #: src/pages/workflows/WorkflowAttachments.tsx
 msgid "Attachments"
 msgstr "Adjuntos"
+
+#: src/pages/shell/composer-error.tsx
+msgid "Draft a continuation"
+msgstr "Preparar continuación"
+
+#: src/pages/shell/composer.tsx
+msgid "Continue with the unfinished work. Check the previous results before repeating any actions."
+msgstr "Continúa con lo que quedó pendiente. Revisa los resultados anteriores antes de repetir acciones."
