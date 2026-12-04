@@ -239,6 +239,7 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   "list_waits",
   "message_task",
   "message_user",
+  "react_to_user_message",
   "pin_message",
   "read_history",
   "recall_memory",

@@ -101,3 +101,10 @@ it("repeats the natural first-line rule with each turn, but not for the classic 
   expect(turnStyleReminder(withConversationStyle("Owner"))).toBe(NATURAL_TURN_REMINDER);
   expect(turnStyleReminder(`Owner\n\n${CLASSIC_CONVERSATION_STYLE}`)).toBeNull();
 });
+
+it("lets a reaction-only natural turn skip its opening line", () => {
+  const reminder = turnStyleReminder(withConversationStyle("Owner"), true);
+  expect(reminder).toContain("If you only use react_to_user_message, skip the opening line");
+  expect(reminder?.endsWith("</mycellios_turn_style>")).toBe(true);
+  expect(turnStyleReminder(`Owner\n\n${CLASSIC_CONVERSATION_STYLE}`, true)).toBeNull();
+});

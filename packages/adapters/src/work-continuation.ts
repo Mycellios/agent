@@ -1,5 +1,6 @@
 import type {AgentRunRequest, ConnectorTool} from '@mycellios/adapter-kit';
 import type {MessageBlock} from '@mycellios/contracts';
+import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 
 type Step = {id: string; title: string; status: 'pending'|'running'|'done'};
 export const WORK_PLAN_TOOL = 'update_work_plan';
@@ -206,7 +207,9 @@ export function withWorkContinuation(request: AgentRunRequest, state: WorkContin
         return {error:'The same call returned the same result three times. This additional action was not executed. Inspect the existing evidence and change approach; do not repeat it unchanged.'};
       }
       try {
-        const result=await request.executeTool?.(name,args,id,route,observer);state.result(result);
+        const result=await request.executeTool?.(name,args,id,route,observer);
+        if (name === QUICK_CHAT_REACTION_TOOL && record(result)?.ok === true) return result;
+        state.result(result);
         try {
           const serialized=JSON.stringify(result) ?? '';
           const fingerprint=serialized.length>16000 ? serialized.slice(0,8000)+serialized.slice(-8000) : serialized;

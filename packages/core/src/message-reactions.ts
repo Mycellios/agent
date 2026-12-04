@@ -7,14 +7,16 @@ type ReactionMessage = {
   replyToMessageId?: string | null;
 };
 
-/** Emoji-only user replies are conversation messages displayed compactly beneath their target. */
+/** Human emoji replies and explicit Mico reactions share the compact display. */
 export function messageReaction(
   message: Pick<ReactionMessage, "role" | "blocks" | "replyToMessageId">,
 ): MessageReaction | null {
-  if (message.role !== "user" || !message.replyToMessageId || message.blocks.length !== 1)
+  if (!message.replyToMessageId || message.blocks.length !== 1)
     return null;
   const block = message.blocks[0];
-  return block?.kind === "text" ? (MessageReactionSchema.safeParse(block.text).data ?? null) : null;
+  if (block?.kind !== "text" ||
+      (message.role !== "user" && !(message.role === "bot" && block.reaction))) return null;
+  return MessageReactionSchema.safeParse(block.text).data ?? null;
 }
 
 export function projectMessageReactions<Message extends ReactionMessage>(

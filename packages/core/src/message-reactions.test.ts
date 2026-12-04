@@ -35,4 +35,12 @@ describe("reaction conversation presentation", () => {
     expect(messageReaction(message("two", "❤️ thank you", "parent"))).toBeNull();
     expect(messageReaction({ ...message("three", "❤️", "parent"), role: "bot" })).toBeNull();
   });
+  it("renders an explicit Mico reaction on the person's message without a second bubble", () => {
+    const parent = message("parent", "¡Muchas gracias!");
+    const blocks: MessageBlock[] = [{ kind: "text", text: "❤️", reaction: true }];
+    const reaction = { id: "reaction", role: "bot", blocks, replyToMessageId: parent.id };
+    expect(projectMessageReactions([parent, reaction]).visibleMessages).toEqual([parent]);
+    expect(projectMessageReactions([parent, reaction]).reactions.get(parent.id)?.get("❤️")).toBe(1);
+    expect(projectMessageReactions([reaction]).visibleMessages).toEqual([reaction]);
+  });
 });

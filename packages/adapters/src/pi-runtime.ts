@@ -1,6 +1,7 @@
 import { isPausingAskTool, pausingQuestionnaire } from "./ask-user-questionnaire.js";
 import { createHash, randomUUID } from "node:crypto";
 import { turnStyleReminder, withConversationStyle } from "./conversation-style.js";
+import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 import { finishCheckGap, finishCheckInput, requestsTimedFollowup } from "./finish-check.js";
 import { WORK_PLAN_TOOL, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
@@ -764,7 +765,8 @@ export class PiAgentRuntime implements AgentRuntime {
           ...initialSteering.flatMap((item) => item.images ?? []),
         ]);
         const reminder = this.light || request.allowSilentEmpty || request.script
-          || request.usageOperationKind === "compaction" ? null : turnStyleReminder(systemPrompt);
+          || request.usageOperationKind === "compaction" ? null
+          : turnStyleReminder(systemPrompt, request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
         const firstPrompt = reminder ? `${reminder}\n\n${initialPrompt}` : initialPrompt;
         const initialTools = runtimeToolsForInitialState(
           toolDefs,

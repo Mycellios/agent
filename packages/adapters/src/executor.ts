@@ -290,6 +290,9 @@ import {
   browserSnapshotFromTool,
 } from "./browser-tools.js";
 import { agentConnectionTools, builtinAgentTools, sharedMemorySaveError } from "./builtin-tools.js";
+import {
+  QUICK_CHAT_REACTION_EMOJIS, QUICK_CHAT_REACTION_TOOL, quickChatReactionReply, quickChatReactionTarget,
+} from "./quick-chat-reaction.js";
 import { applyFileEdit, sliceFileContent } from "./file-edit.js";
 import { requestUserCall } from "./call-request.js";
 import { archiveSpawnedBot, spawnBot } from "./child-bots.js";
@@ -4676,6 +4679,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           role: message.role,
           runId: message.runId,
           blocks: message.blocks as MessageBlock[],
+          replyToMessageId: message.replyToMessageId,
         }));
         const currentTurnMessage = userTurnMessageForRun(
           run.trigger,
@@ -5390,6 +5394,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const savedPlanWait = ownerDefaults.planAutoStartSeconds;
         const planWaitSeconds = savedPlanWait === undefined ? DEFAULT_PLAN_AUTO_START_SECONDS : savedPlanWait;
         const answerFields = await answerFieldsPromise;
+        const reactionTarget = run.trigger === "user" && !restrictedRun &&
+          !thread.groupId && !thread.externalConversationId && !voiceCall &&
+          !disabledBuiltinTools.has(QUICK_CHAT_REACTION_TOOL)
+          ? quickChatReactionTarget(run.sourceMessageId, historyMessages)
+          : undefined;
+        let quickReaction: (typeof QUICK_CHAT_REACTION_EMOJIS)[number] | undefined;
+        let reactionBlocked = false;
         const builtins = [
           ...(projectPatchAllowed ? [{
             name: "apply_project_patch",
@@ -5427,6 +5438,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             disabledBuiltinTools: [...disabledBuiltinTools],
             fleetManagement: bot.fleetManagement,
             followUpFromUser: sourceMessage?.role === "user",
+            quickReactionEnabled: Boolean(reactionTarget),
           }),
           // Cross-owner agent connections only exist for chat-linked bots.
           ...(hasMessagingIdentity &&
@@ -5809,12 +5821,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         let progressRedactor = createStreamingRedactor(runSecrets);
         const scripted = deps.runtime.describe().capabilities.scripted;
         const script = scripted ? inferScript(task.prompt, takeoverResume?.checkpoint) : undefined;
+        const holdingReactionSentinel = () => Boolean(quickReaction &&
+          (NO_RESPONSE.startsWith(assistantTurnText.trim()) || isExactNoResponse(assistantTurnText)));
         const flushProgress = async () => {
           // Routines may finish silently. Do not leak narration or a partial silence
           // sentinel before the final outcome is known.
           if (
             scripted ||
             !pendingProgress ||
+            holdingReactionSentinel() ||
             run.trigger === "routine" ||
             isBackgroundRunTrigger(run.trigger)
           )
@@ -9413,6 +9428,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               notifyOnFinish: updated.notifyOnFinish,
             });
           }
+          if (name === QUICK_CHAT_REACTION_TOOL) {
+            const emoji = QUICK_CHAT_REACTION_EMOJIS.find(value => value === args.emoji);
+            if (!reactionTarget || !emoji || reactionBlocked || (quickReaction && quickReaction !== emoji)) {
+              return finish({ error: "A standalone reaction is unavailable for this reply. Reply normally." });
+            }
+            quickReaction = emoji;
+            return finish({ ok: true, next: `End this turn with exactly ${NO_RESPONSE} to send the reaction.` });
+          }
           if (name === "message_user") {
             const rawMessage = redactSecrets(String(args.message ?? ""), runSecrets);
             const maxLength = messageUserMaxLength();
@@ -9789,6 +9812,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         };
         const applyTool = async (...params: Parameters<typeof dispatchTool>) => {
           turnStarted = true;
+          if (params[0] !== QUICK_CHAT_REACTION_TOOL) reactionBlocked = true;
           if (desktopUpdateRequested) return pauseForRestart();
           try {
             try {
@@ -10482,6 +10506,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   leaseFence: fence,
                   seenIds,
                 });
+                if (steering.length > 0) reactionBlocked = true;
                 return Promise.all(
                   steering.map(async (item) => {
                     const { images, files, unavailableInstruction } =
@@ -10703,7 +10728,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               assistantTurnBreakPending = true;
             } else if (event.type === "progress") {
               toolCallStreak = { key: undefined, count: 0 };
-              if (run.trigger === "routine" || isBackgroundRunTrigger(run.trigger)) continue;
+              if (holdingReactionSentinel() || run.trigger === "routine" || isBackgroundRunTrigger(run.trigger)) continue;
               // Flush batched text deltas first so an activity line cannot land
               // ahead of text the model streamed before the tool call.
               if (pendingProgress) {
@@ -10885,6 +10910,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               });
               return;
             } else if (event.type === "tool") {
+              if (event.name === QUICK_CHAT_REACTION_TOOL) {
+                if (scripted) await applyTool(event.name, event.args, event.executionId);
+                continue;
+              }
               if (event.name === WORK_PLAN_TOOL) {
                 latestPlan =
                   workPlanBlock(event.args, (text) => hideLocation(redactSecrets(text, runSecrets))) ??
@@ -11122,6 +11151,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             currentTextSegment = assembled;
           }
           flushPendingTools();
+          // A reaction replaces the reply only when the turn did nothing else.
+          const reactionBlocks = !handedOff && !parkWithoutReply() && !publishedMidTurnUserMessage &&
+            !reactionBlocked && !latestPlan
+            ? quickChatReactionReply(quickReaction, assembled, messageSegments)
+            : undefined;
           // Silent-allowed runs can choose an explicit NO_RESPONSE or finish empty.
           // Other runs still drop a stray sentinel at the edges of a real reply.
           const silentReply = allowSilentEmptyRun
@@ -11151,8 +11185,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun),
               );
           // The turn's task list leads its final message; a silent turn stays silent.
-          const blocks = latestPlan && finalBlocks.length > 0 ? [latestPlan, ...finalBlocks] : finalBlocks;
-          const text = handedOff || parkWithoutReply()
+          const blocks = reactionBlocks ?? (latestPlan && finalBlocks.length > 0 ? [latestPlan, ...finalBlocks] : finalBlocks);
+          const text = handedOff || parkWithoutReply() || reactionBlocks
             ? ""
             : redactSecrets(completionNotificationBody(silentReply.assembled, blocks), runSecrets);
           if (containsSecret(text, runSecrets)) {
@@ -11162,7 +11196,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // empty notice. That is a missed final answer or a swallowed provider
           // failure, not a successful delegated summary.
           if (
-            !handedOff && !awaitingEvent && !parkWithoutReply() &&
+            !handedOff && !awaitingEvent && !parkWithoutReply() && !reactionBlocks &&
             !silentReply.assembled.trim() &&
             emptyDelegatedToolTurnShouldFail(completionBlocks)
           ) {
@@ -11185,6 +11219,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             leaseFence: fence,
             outcome: "completed",
             blocks,
+            ...(reactionBlocks && reactionTarget ? { reactionToMessageId: reactionTarget } : {}),
             markUnread: completionMarksUnread(
               run.trigger,
               text,
@@ -12114,6 +12149,7 @@ export function selectBuiltinToolsForRun(options: {
   fleetManagement?: boolean;
   /** A follow-up run whose source message the user wrote. */
   followUpFromUser?: boolean;
+  quickReactionEnabled?: boolean;
 }) {
   const disabled = disabledBuiltinToolSet(options.disabledBuiltinTools);
   const fleetToolsAllowed = isOwnerStartedRun(options.trigger, Boolean(options.followUpFromUser));
@@ -12137,6 +12173,7 @@ export function selectBuiltinToolsForRun(options: {
   ).filter(
     (tool) =>
       (!options.memberRun || MEMBER_RUN_TOOL_NAMES.has(tool.name)) &&
+      (options.quickReactionEnabled || tool.name !== QUICK_CHAT_REACTION_TOOL) &&
       !disabled.has(tool.name) &&
       (options.computerAvailable !== false || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool.name)) &&
       (options.trigger !== "created" || CREATED_RUN_TOOL_NAMES.has(tool.name)) &&

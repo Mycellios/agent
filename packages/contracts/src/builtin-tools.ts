@@ -53,6 +53,7 @@ export const BUILTIN_TOOL_NAMES = [
   "close_wait",
   "connect_app",
   "message_user",
+  "react_to_user_message",
   "request_secret",
   "list_secrets",
   "secret_request",

@@ -127,7 +127,7 @@ export type SecretAskPurpose = z.infer<typeof SecretAskPurpose>;
 
 export const MessageBlock = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("context_reset") }),
-  z.object({ kind: z.literal("text"), text: z.string() }),
+  z.object({ kind: z.literal("text"), text: z.string(), reaction: z.literal(true).optional() }),
   z.object({
     /** A user message points at another conversation of the same Mico; the title is the one it had then. */
     kind: z.literal("thread_link"),

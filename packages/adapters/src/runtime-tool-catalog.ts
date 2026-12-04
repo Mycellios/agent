@@ -1,5 +1,6 @@
 import type { ConnectorTool } from "@mycellios/adapter-kit";
 import { lazyCatalogTools, loadCatalogEntry, searchCatalog } from "./lazy-tool-catalog.js";
+import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 
 export const RUNTIME_TOOL_SEARCH = "__agent_search_tools";
 export const RUNTIME_TOOL_LOAD = "__agent_load_tool";
@@ -10,6 +11,7 @@ export const RUNTIME_TOOL_GUIDANCE =
 const CORE_TOOL_NAMES = new Set([
   "acknowledge_request",
   "ask_user",
+  QUICK_CHAT_REACTION_TOOL,
   "ask_location",
   "remember",
   "list_fleet",

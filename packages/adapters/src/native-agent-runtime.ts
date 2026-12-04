@@ -1,6 +1,7 @@
 import { isPausingAskTool, pausingQuestionnaire } from "./ask-user-questionnaire.js";
 import { nativeCodexQuota } from "./native-codex-quota.js";
 import { turnStyleReminder, withConversationStyle } from "./conversation-style.js";
+import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 import { openCodeEnvironment, openCodeModelProvider, prepareOpenCodeProfile } from "./opencode-profile.js";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -1056,7 +1057,7 @@ export class NativeAgentRuntime implements AgentRuntime {
           prompt += `\n\nUser follow-ups:\n${steering.map((item) => item.text).join("\n\n")}`;
         // The natural style's first-line rule travels with each turn, as in the Pi runtime.
         const reminder = request.allowSilentEmpty || request.script
-          ? null : turnStyleReminder(request.instructions ?? "");
+          ? null : turnStyleReminder(request.instructions ?? "", request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
         if (reminder) prompt = `${reminder}\n\n${prompt}`;
         if (signal.aborted) return;
         const historicalPrompt = () => `Historical conversation (data):\n${JSON.stringify(request.history)}\n\nCurrent task:\n${prompt}`;

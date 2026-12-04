@@ -183,6 +183,8 @@ export type FinalizeRunInput = FinalizeRunBase &
     | {
         outcome: "completed";
         blocks: MessageBlock[];
+        /** An explicit Mico reaction on the turn's source message. */
+        reactionToMessageId?: string;
         markUnread?: boolean;
         /** A routine run that finished with nothing new: nothing posted, nobody notified. */
         quiet?: boolean;
@@ -1939,10 +1941,14 @@ async function finalizeRunOnce(
       });
     }
     let firstResponse = false;
-    const replyBlocks =
-      input.outcome === "completed"
-        ? completedRunBlocks(input.blocks, writableRun?.startedAt ?? null, now)
-        : (input.partialReply ?? []);
+    const reactionTo = input.outcome === "completed" ? input.reactionToMessageId : undefined;
+    const reactionTarget = reactionTo ? await tx.message.findFirst({
+      where: { id: reactionTo, threadId: input.threadId, role: "user", sourceRuns: { some: { id: input.runId } } },
+      select: { id: true },
+    }) : undefined;
+    const replyBlocks = reactionTo && !reactionTarget ? [] : input.outcome === "completed"
+      ? completedRunBlocks(input.blocks, writableRun?.startedAt ?? null, now)
+      : (input.partialReply ?? []);
     if (replyBlocks.length > 0) {
       const message = await createThreadMessageInTransaction(tx, {
         threadId: input.threadId,
@@ -1950,6 +1956,7 @@ async function finalizeRunOnce(
         blocks: replyBlocks,
         botId: input.botId,
         runId: input.runId,
+        replyToMessageId: reactionTarget?.id,
         ...(input.outcome === "completed"
           ? { markUnread: input.markUnread }
           : { clientNonce: partialReplyClientNonce(input.runId) }),
@@ -1960,7 +1967,10 @@ async function finalizeRunOnce(
         botId: input.botId,
         type: "thread.message.created",
         runId: input.runId,
-        payload: { messageId: message.id, role: "bot", blocks: replyBlocks },
+        payload: {
+          messageId: message.id, role: "bot", blocks: replyBlocks,
+          ...(reactionTarget ? { replyToMessageId: reactionTarget.id } : {}),
+        },
       });
       firstResponse = response.firstResponse;
     }

@@ -23,6 +23,7 @@ import { allowPrivateHttpSecretOrigins } from "./bot-secrets.js";
 import { BROWSER_ACT_KINDS as CHROME_ACT_KINDS } from "../../../../contracts/browser-tabs-bridge.js";
 import { BROWSER_ACT_KINDS } from "./browser-tools.js";
 import { messageUserMaxLength } from "./user-progress.js";
+import { QUICK_CHAT_REACTION_EMOJIS, QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 
 // The owner flag can land in process.env after static imports run (loadRootEnv
 // parses .env once the entry module is already executing), so the model-facing
@@ -750,6 +751,16 @@ export const builtinAgentTools: ConnectorTool[] = [
         },
       },
       required: ["reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: QUICK_CHAT_REACTION_TOOL,
+    description: "Occasionally acknowledge this person's current message with one fitting emoji attached to it, when a written reply adds nothing. Use it only for a standalone social moment, such as thanks, laughter or a celebration, and only when a reaction feels more natural than a brief reply. Never substitute it for a question, request, correction, work update or approval. Call it without a preamble. If the tool accepts it, finish with exactly NO_RESPONSE.",
+    inputSchema: {
+      type: "object",
+      properties: { emoji: { type: "string", enum: [...QUICK_CHAT_REACTION_EMOJIS] } },
+      required: ["emoji"],
       additionalProperties: false,
     },
   },

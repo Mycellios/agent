@@ -88,8 +88,12 @@ export const NATURAL_TURN_REMINDER = [
 ].join("\n");
 
 /** The reminder for the style that these instructions select; classic gets none. */
-export function turnStyleReminder(instructions: string): string | null {
-  return selectedStyle(instructions) === "natural" ? NATURAL_TURN_REMINDER : null;
+export function turnStyleReminder(instructions: string, quickReaction = false): string | null {
+  if (selectedStyle(instructions) !== "natural") return null;
+  return quickReaction ? NATURAL_TURN_REMINDER.replace(
+    "</mycellios_turn_style>",
+    "If you only use react_to_user_message, skip the opening line and all narration.\n</mycellios_turn_style>",
+  ) : NATURAL_TURN_REMINDER;
 }
 
 export function conversationStyle(style: "natural" | "classic" = "natural"): string {

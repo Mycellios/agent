@@ -152,12 +152,13 @@ describe("finalizeRun", () => {
     },
   );
 
-  it("saves the reply a failure cut short before the error, as no answer to steering", async () => {
+  it.each(["partial", "reaction"] as const)("saves a %s reply with its terminal event", async kind => {
+    const reaction = kind === "reaction";
     const tx = {
       externalEffect: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       $queryRaw: vi.fn(async () => []),
       run: {
-        findUnique: vi.fn(async () => ({ status: "failed", startedAt: null })),
+        findUnique: vi.fn(async () => ({ status: reaction ? "running" : "failed", startedAt: null, userId: "user-1" })),
         findUniqueOrThrow: vi.fn(async () => ({ sourceMessage: null })),
         findFirst: vi.fn(async () => null),
         updateMany: vi.fn(async () => ({ count: 1 })),
@@ -177,11 +178,13 @@ describe("finalizeRun", () => {
         findMany: vi.fn(async () => []),
       },
       steeringMessage: {
+        deleteMany: vi.fn(async () => ({ count: 0 })),
         findMany: vi.fn(async () => []),
         updateMany: vi.fn(async () => ({ count: 0 })),
       },
       message: {
-        findFirst: vi.fn(async () => null),
+        findFirst: vi.fn(async ({ where }: { where: { id?: string } }) =>
+          reaction && where.id === "person-message" ? { id: "person-message" } : null),
         create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
           ...data,
           id: "message-partial",
@@ -192,7 +195,9 @@ describe("finalizeRun", () => {
     const prisma = {
       $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
     } as unknown as PrismaClient;
-    const partialReply = [{ kind: "text" as const, text: "Part one. Part tw" }];
+    const blocks = reaction
+      ? [{ kind: "text" as const, text: "❤️", reaction: true as const }]
+      : [{ kind: "text" as const, text: "Part one. Part tw" }];
 
     await finalizeRun(prisma, {
       spaceId: "space-1",
@@ -203,27 +208,39 @@ describe("finalizeRun", () => {
       attemptId: "attempt-1",
       leaseOwner: "worker-1",
       leaseFence: 1,
-      outcome: "failed",
-      error: "terminated",
-      partialReply,
+      ...(reaction
+        ? { outcome: "completed", blocks, reactionToMessageId: "person-message" }
+        : { outcome: "failed", error: "terminated", partialReply: blocks }),
     });
 
     expect(tx.message.create).toHaveBeenCalledExactlyOnceWith({
       data: expect.objectContaining({
         role: "bot",
-        blocks: partialReply,
+        blocks,
         runId: "run-1",
-        clientNonce: partialReplyClientNonce("run-1"),
+        ...(reaction ? { replyToMessageId: "person-message" } : { clientNonce: partialReplyClientNonce("run-1") }),
       }),
     });
     expect(tx.event.create.mock.calls.map(([{ data }]) => data.type)).toEqual([
       "thread.message.created",
-      "run.failed",
+      reaction ? "run.completed" : "run.failed",
     ]);
-    // Steering is settled before the kept reply exists, so the reply cannot count as its answer.
-    expect(tx.message.findFirst.mock.invocationCallOrder[0]).toBeLessThan(
-      tx.message.create.mock.invocationCallOrder[0]!,
-    );
+    if (reaction) {
+      expect(tx.message.findFirst).toHaveBeenCalledWith({
+        where: { id: "person-message", threadId: "thread-1", role: "user", sourceRuns: { some: { id: "run-1" } } },
+        select: { id: true },
+      });
+      expect(tx.event.create).toHaveBeenNthCalledWith(1, expect.objectContaining({
+        data: expect.objectContaining({
+          payload: expect.objectContaining({ replyToMessageId: "person-message", blocks }),
+        }),
+      }));
+    } else {
+      // Steering is settled before the kept partial reply can count as its answer.
+      expect(tx.message.findFirst.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.message.create.mock.invocationCallOrder[0]!,
+      );
+    }
   });
 
   it("saves no message for a failure without a partial reply", async () => {
