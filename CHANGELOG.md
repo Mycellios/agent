@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.61.3] - 2026-12-04
+
+### Fixed
+
+- Clarify the sign-in verification error and explain that Desktop can be updated without signing in.
+
 ## [0.61.2] - 2026-12-04
 
 ### Fixed
