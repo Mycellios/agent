@@ -178,7 +178,8 @@ try {
     } };
   });
   await desktop.goto('http://127.0.0.1:'+server.address().port+'/oauth/consent?authorization_id=fixture-authorization-12345');
-  await desktop.getByRole('alert').filter({hasText:'We couldn’t check that you’re a person'}).waitFor();
+  await desktop.getByRole('alert').filter({hasText:'The security check couldn’t be completed.'}).waitFor();
+  await desktop.getByText('You can update Mycellios without signing in.',{exact:true}).waitFor();
   assert.equal(await desktop.getByRole('button',{name:'Send code',exact:true}).isEnabled(),false);
   await desktop.getByRole('button',{name:'Check for Desktop updates',exact:true}).click();
   await desktop.getByRole('button',{name:'Download update',exact:true}).click();

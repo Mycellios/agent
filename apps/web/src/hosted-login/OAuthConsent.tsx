@@ -299,8 +299,8 @@ export function OAuthConsent() {
         <div className="login-captcha-failed" role="alert">
           <span>
             {text(
-              "We couldn’t check that you’re a person. If it happens again, turn off your VPN or content blockers.",
-              "No hemos podido comprobar que eres una persona. Si se repite, desactiva la VPN o los bloqueadores.",
+              "The security check couldn’t be completed. Please try again.",
+              "No se ha podido completar la verificación de seguridad. Vuelve a intentarlo.",
             )}
           </span>
           <button type="button" className="login-inline-action" onClick={resetCaptcha}>

@@ -70,7 +70,11 @@ export function DesktopLoginUpdate({ update, locale, disabled }: {
         {label}
       </button>
       {error ? <p role="alert">{text("Could not update Mycellios Desktop. Try again.", "No se ha podido actualizar Mycellios Desktop. Inténtalo de nuevo.")}</p>
-        : status ? <p role="status">{status}</p> : null}
+        : status ? <p role="status">{status}</p>
+        : <p className="login-desktop-update-hint">{text(
+          "You can update Mycellios without signing in.",
+          "Puedes actualizar Mycellios sin iniciar sesión.",
+        )}</p>}
     </div>
   );
 }
