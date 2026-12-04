@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, writeFile, mkdir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { verifyDesktopRelease } from './release-continuity.mjs';
+import { assertWindowsSignatureReceipt, windowsSigningConfiguration } from './windows-signing.mjs';
 
 const SHA = /^[a-f0-9]{40}$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -72,12 +73,21 @@ export async function writeWindowsRelease(directory, identity, smoke) {
       !['fresh','legacy-to-compact'].every(label=>installation.measurements?.some(m=>m.label===label && m.exitCode===0 && Number.isFinite(m.elapsedMs) && m.elapsedMs>0 && m.elapsedMs<60000 && m.draftsPreserved===5 && m.taskMarkersPreserved===5))))
     throw Error('Real Windows installation timing/preservation qualification is missing');
   const blockmap = {fileName: fileName + '.blockmap', ...await hashes(path.join(directory, fileName + '.blockmap'))};
+  // Only an explicitly enabled publisher release reads a signature receipt; the
+  // unsigned preview manifest stays exactly as before.
+  const signing = windowsSigningConfiguration();
+  let signed = null;
+  if (signing.mode !== 'unsigned-preview') {
+    const receiptFile = path.join(directory, 'windows-signature.json');
+    assertWindowsSignatureReceipt(JSON.parse(await readFile(receiptFile, 'utf8')), artifact.sha256, signing.publisher);
+    signed = {signature: 'authenticode', publisher: signing.publisher, signatureReceiptSha256: (await hashes(receiptFile)).sha256};
+  }
   const entry = {id: 'windows-x64', version: identity.version, format: 'EXE', fileName,
     path: `/downloads/desktop/releases/${identity.version}/${fileName}`, bytes: artifact.bytes, sha256: artifact.sha256};
   const manifest = {...identity,
     schema: 'mycellios-desktop-release-package/1', tag: releaseTag(identity.version), artifact, blockmap,
     catalogEntry: entry, qualifiedStartup: true, qualifiedInstallation:requireInstallation && !expedited,expedited,
-    ...(requireInstallation?{installation}:{}),signature: 'unsigned-preview'};
+    ...(requireInstallation?{installation}:{}),signature: 'unsigned-preview', ...(signed ?? {})};
   const previous = await readFile(path.join(directory, 'desktop-release.json'), 'utf8').then(JSON.parse).catch(e => {
     if (e.code === 'ENOENT') return null;
     throw e;
@@ -90,6 +100,7 @@ export async function writeWindowsRelease(directory, identity, smoke) {
   let sums=`${artifact.sha256}  ${fileName}\n${blockmap.sha256}  ${blockmap.fileName}\n`;
   if(requireInstallation)for(const file of ['latest.yml','desktop-build.json','desktop-release.json','packaged-smoke.json','installer-qualification.json'])
     sums+=`${(await hashes(path.join(directory,file))).sha256}  ${file}\n`;
+  if(signed)sums+=`${signed.signatureReceiptSha256}  windows-signature.json\n`;
   await writeFile(path.join(directory, 'SHA256SUMS.txt'), sums);
   return manifest;
 }

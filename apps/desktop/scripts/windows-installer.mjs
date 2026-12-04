@@ -5,6 +5,7 @@ import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {writeStandaloneInstallerConfig} from './standalone-installer-config.mjs';
 import {compactResourceLayout} from './compact-resource-layout.mjs';
+import {windowsSigningConfiguration} from './windows-signing.mjs';
 
 // electron-builder concatenates resource arrays from package.json and API
 // options. Load one complete file instead, preserving base settings (voice
@@ -26,6 +27,7 @@ export async function verifyAppControlBinary(file) {
 
 export async function prepareWindowsInstaller({ desktopRoot, runtimeMsi, runtimeSha256, output, version, development, compact, buildIdentity, separateRuntime=false, appControlBinary }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Desktop version');
+  const signing = windowsSigningConfiguration();
   if (!/^[a-f0-9]{64}$/.test(runtimeSha256)) throw new Error('A pinned runtime hash is required');
   const info = await lstat(runtimeMsi);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error('Runtime payload must be a regular MSI');
@@ -74,9 +76,10 @@ export async function prepareWindowsInstaller({ desktopRoot, runtimeMsi, runtime
       { from: path.join(desktopRoot, '../../infra/compose/stack-env.example'), to: 'stack/stack-env.example' },
     ],
     // Manual previews must not discover an ambient signing identity or depend on
-    // a certificate service. Keep executable resource/icon editing enabled.
-    forceCodeSigning: false,
-    win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: path.join(desktopRoot, 'assets/icon.ico'), verifyUpdateCodeSignature: true, signExecutable: false },
+    // a certificate service. Keep executable resource/icon editing enabled. Only an
+    // explicitly enabled publisher release (windows-signing.mjs) forces Azure signing.
+    forceCodeSigning: signing.build.forceCodeSigning,
+    win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: path.join(desktopRoot, 'assets/icon.ico'), verifyUpdateCodeSignature: true, ...signing.build.win },
     // The legacy loose tree exceeds ZIP32's entry limit. Compact ASAR resources
     // use bounded ZIP32/Deflate to reduce install-time decompression; afterPack
     // checks the actual payload before nsisunz receives it. Never emit ZIP64.
