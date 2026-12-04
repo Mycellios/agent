@@ -11,8 +11,10 @@ vi.mock("./rpc", () => {
   };
 });
 vi.mock("./performance", () => ({ markOnce: vi.fn() }));
+vi.mock("./conversation-preload", () => ({ warmRememberedConversation: vi.fn() }));
 
 import { rpc, selectedSpaceId } from "./rpc";
+import { warmRememberedConversation } from "./conversation-preload";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,6 +32,27 @@ describe("bootstrap upload configuration", () => {
       const { takeInitialBootstrap, getMaxUploadSizeBytes } = await import("./bootstrap");
       await takeInitialBootstrap();
       expect(getMaxUploadSizeBytes()).toBe(maxUploadSizeBytes ?? 10 * 1024 * 1024);
+    },
+  );
+});
+
+describe("desktop startup history", () => {
+  it.each([["current-space", true], ["other-space", false]] as const)(
+    "warms a remembered conversation only when the startup reply confirms the selected Space (%s)",
+    async (spaceId, shouldWarm) => {
+      vi.stubGlobal("window", { location: { pathname: "/app", search: "" }, mycelliosDesktop: {} });
+      vi.mocked(selectedSpaceId).mockReturnValue("current-space");
+      vi.mocked(warmRememberedConversation).mockClear();
+      vi.mocked(rpc.bootstrap).mockResolvedValue({
+        me: { userId: "owner", spaceId }, bots: [{ id: "current-bot" }],
+      } as Awaited<ReturnType<typeof rpc.bootstrap>>);
+      const { peekInitialBootstrap } = await import("./bootstrap");
+      await peekInitialBootstrap();
+      if (shouldWarm) {
+        expect(warmRememberedConversation).toHaveBeenCalledExactlyOnceWith("owner", "current-space", "current-bot");
+      } else {
+        expect(warmRememberedConversation).not.toHaveBeenCalled();
+      }
     },
   );
 });

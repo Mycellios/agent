@@ -2,12 +2,12 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Button, ContextMenu, ContextMenuTrigger, Input, Popover, PopoverContent, PopoverTrigger, toast } from "@mycellios/ui-web";
 import { ArchiveRestore, ChevronDown, MessageCircle, MessageCirclePlus, Pencil, Plus, X } from "lucide-react";
 import { isRetryableError } from "@mycellios/core";
-import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RpcClient } from "../lib/rpc";
 import { queryClient } from "../lib/query";
 import { formatRelativeTime } from "../lib/relative-time";
 import {
-  closeOtherTabs, closeTab, closeTabsToRight, type ConversationRow, conversationStatus, type ConversationTabs,
+  closeOtherTabs, closeTab, closeTabsToRight, type ConversationRow, conversationStatus, type ConversationTabs, conversationWarmTargets,
   isClosedConversation, moveTab, NEW_CONVERSATION_TAB, openTab, parkTab, pickerConversations, placeTab,
   readConversationTabs, reconcileConversationTabs, unparkTab, updateConversationTabs,
   useConversationRows, useConversationTabs, writeConversationRows,
@@ -120,7 +120,9 @@ export function MicoTaskTabs({
       if (taskThreadId) next = openTab(next, taskThreadId);
       if (newConversationOpen) next = openTab(next, NEW_CONVERSATION_TAB);
       const active = current ?? null;
-      return next.active === active ? next : { ...next, active };
+      const lastOpened = taskThreadId ?? next.lastOpened ??
+        (next.active && next.active !== NEW_CONVERSATION_TAB ? next.active : undefined);
+      return next.active === active && next.lastOpened === lastOpened ? next : { ...next, active, lastOpened };
     });
   }, [scope, taskThreadId, newConversationOpen]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -205,12 +207,10 @@ export function MicoTaskTabs({
     return tab ? [tab] : threadId === taskThreadId ? [{ threadId, title: "" }] : [];
   });
   const displayedTabs = fitConversationTabs(visibleTabs, current, availableWidth);
-  // On a phone only the active tab may fit. Include picker destinations so
-  // responsive layout does not disable preloading the next conversation.
-  const warmCandidates = threadPickerOpen ? tabs : inMenu ? [] : [...displayedTabs, ...tabs];
-  const warmTabs = JSON.stringify([...new Set(warmCandidates
-    .filter(tab => tab.threadId !== current && tab.threadId !== NEW_CONVERSATION_TAB && !tab.deleteAfter)
-    .map(tab => tab.threadId))].slice(0, 2));
+  const picker = useMemo(() => pickerConversations(tabs), [tabs]);
+  const warmTabs = JSON.stringify(inMenu && !threadPickerOpen ? [] : conversationWarmTargets(
+    tabState, current, tabs.length ? picker.open : undefined,
+  ));
 
   function warmThread(threadId: string) {
     if (threadId !== current && threadId !== NEW_CONVERSATION_TAB && document.visibilityState === "visible") {
@@ -219,15 +219,20 @@ export function MicoTaskTabs({
   }
 
   useEffect(() => {
-    if (!onWarm || document.visibilityState !== "visible") return;
-    // At most two reads; one slow destination must not block the other.
-    for (const threadId of JSON.parse(warmTabs) as string[]) {
-      void onWarm(botId, threadId).catch(() => undefined);
-    }
+    if (!onWarm) return;
+    const warm = () => {
+      if (document.visibilityState !== "visible") return;
+      // At most two reads; one slow destination must not block the other.
+      for (const threadId of JSON.parse(warmTabs) as string[]) {
+        void onWarm(botId, threadId).catch(() => undefined);
+      }
+    };
+    warm();
+    document.addEventListener("visibilitychange", warm);
+    return () => document.removeEventListener("visibilitychange", warm);
   }, [botId, onWarm, warmTabs]);
   const displayedIds = new Set(displayedTabs.map(tab => tab.threadId));
   const listed = tabs.filter(row => !row.deleteAfter);
-  const picker = pickerConversations(listed);
   const unread = picker.open.filter(row => row.unread);
   const read = inMenu ? picker.open.filter(row => !row.unread) : [];
   const compact = !inMenu && availableWidth > 0 && availableWidth < COMPACT_TABS_WIDTH;

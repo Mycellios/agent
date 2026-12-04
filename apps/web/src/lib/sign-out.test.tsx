@@ -62,6 +62,20 @@ describe("signOut", () => {
     expect(await signOut()).toBe(true);
   });
 
+  it("deletes Desktop's saved conversation text only once the session has ended", async () => {
+    const clear = vi.fn().mockResolvedValue(undefined);
+    window.mycelliosDesktop = { conversationHistory: { clear } } as unknown as typeof window.mycelliosDesktop;
+    try {
+      getSession.mockResolvedValueOnce({ data: { user: { id: "user-1" } }, error: null });
+      expect(await signOut()).toBe(false);
+      expect(clear).not.toHaveBeenCalled();
+      expect(await signOut()).toBe(true);
+      expect(clear).toHaveBeenCalledOnce();
+    } finally {
+      delete window.mycelliosDesktop;
+    }
+  });
+
   it("refreshes the shared session before succeeding", async () => {
     let finishRefresh = () => {};
     refetch.mockImplementation(

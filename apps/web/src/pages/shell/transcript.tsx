@@ -37,6 +37,7 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import {
   Fragment,
   memo,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -64,6 +65,7 @@ import { useTaskCosts } from "./use-task-costs";
 import type { PendingThreadSend } from "../../lib/pending-thread-sends";
 
 const NO_PENDING_SENDS: readonly PendingThreadSend[] = [];
+const INITIAL_TRANSCRIPT_ITEMS = 8;
 /** How close to the top a scroll starts loading older messages. */
 const TRANSCRIPT_AUTOLOAD_TOP_PX = 240;
 /** Older pages read by themselves while a short transcript cannot scroll yet. */
@@ -109,6 +111,7 @@ export const Transcript = memo(function Transcript({
   onScrollRequestHandled,
   artifactTarget,
   transcript,
+  deferEarlierMessages = false,
   pendingMessages = NO_PENDING_SENDS,
   showToolActivity,
   olderCursor,
@@ -153,6 +156,7 @@ export const Transcript = memo(function Transcript({
   renderBranchOrigin,
 }: {
   headerTabs?: boolean;
+  deferEarlierMessages?: boolean;
   /** Above the messages, e.g. who opened this conversation. */
   banner?: ReactNode;
   /** After the messages, e.g. how this conversation's last turn failed. */
@@ -332,6 +336,33 @@ export const Transcript = memo(function Transcript({
   const exchangeOf = useMemo(() => peerExchanges(threadItems), [threadItems]);
   // Routine runs that worked in their own conversation: one line per stretch of one routine.
   const routineGroupOf = useMemo(() => routineRunGroups(threadItems), [threadItems]);
+  const [renderAllMessages, setRenderAllMessages] = useState(false);
+  let firstItem = 0;
+  if (deferEarlierMessages && !renderAllMessages && !scrollRequest && unreadAfterSeq == null &&
+    threadItems.length > INITIAL_TRANSCRIPT_ITEMS) {
+    firstItem = threadItems.length - INITIAL_TRANSCRIPT_ITEMS;
+    const lastVisibleId = shownMessages.at(-1)?.id;
+    const lastVisibleIndex = threadItems.findIndex(item =>
+      item.kind === "message" && item.message.id === lastVisibleId);
+    if (lastVisibleIndex >= 0) firstItem = Math.min(firstItem, lastVisibleIndex);
+    const start = threadItems[firstItem];
+    if (start?.kind === "message") {
+      const groupStart = routineGroupOf.get(start.message.id)?.key ?? exchangeOf.get(start.message.id)?.key;
+      if (groupStart) firstItem = threadItems.findIndex(item => item.kind === "message" && item.message.id === groupStart);
+    }
+  }
+  useEffect(() => {
+    if (firstItem <= 0) return;
+    // Give the recent rows a frame before mounting the rest of the loaded history.
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => startTransition(() => setRenderAllMessages(true)));
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+    };
+  }, [firstItem]);
   const [openExchanges, setOpenExchanges] = useState<ReadonlySet<string>>(() => new Set());
   const toggleExchange = useCallback((key: string) => {
     following.current = false;
@@ -606,7 +637,8 @@ export const Transcript = memo(function Transcript({
   const fillPages = useRef(0);
   useEffect(() => {
     const element = scrollRef.current;
-    if (!element || olderCursor == null || loadingOlder || !autoLoadOlder.current || jumpScrolling.current) return;
+    // Recent rows painted first on a switch are not the whole loaded page: wait for the rest.
+    if (!element || firstItem > 0 || olderCursor == null || loadingOlder || !autoLoadOlder.current || jumpScrolling.current) return;
     if (fillPages.current >= TRANSCRIPT_FILL_PAGES) return;
     // A hidden or not yet laid out view has no height to fill.
     if (element.clientHeight <= 0 || element.scrollHeight > element.clientHeight + TRANSCRIPT_AUTOLOAD_TOP_PX) return;
@@ -623,7 +655,7 @@ export const Transcript = memo(function Transcript({
         setAtEnd(true);
       }
     }), () => { autoLoadOlder.current = false; });
-  }, [olderCursor, loadingOlder, loadOlder, scrollRef, shownMessages.length]);
+  }, [firstItem, olderCursor, loadingOlder, loadOlder, scrollRef, shownMessages.length]);
 
   useEffect(
     () => () => {
@@ -645,6 +677,7 @@ export const Transcript = memo(function Transcript({
         }}
         onWheel={(event) => {
           if (event.deltaY < 0) {
+            if (firstItem > 0) setRenderAllMessages(true);
             lastScrollTop.current = event.currentTarget.scrollTop;
             autoScrolling.current = false;
             following.current = false;
@@ -711,7 +744,8 @@ export const Transcript = memo(function Transcript({
             ) : null}
           </div>
         ) : null}
-        {threadItems.map((item, itemIndex) => {
+        {threadItems.slice(firstItem).map((item, index) => {
+          const itemIndex = firstItem + index;
           if (item.kind === "voiceChat") {
             return (
               <div key={item.key}>

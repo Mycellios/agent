@@ -35,6 +35,24 @@ const tabButton = (host: ParentNode, id: string) => host.querySelector<HTMLButto
 const flush = () => act(() => new Promise(resolve => setTimeout(resolve, 0)));
 
 describe("Mico task navigation", () => {
+  it("warms the last visited conversation after reopening the main chat without waiting for the list", async () => {
+    const { root } = mount();
+    const list = vi.fn(() => new Promise<unknown>(() => {}));
+    const rpc = { development: { list } } as unknown as RpcClient;
+    const warm = vi.fn().mockResolvedValue(undefined);
+    const select = vi.fn();
+    updateConversationTabs("owner-space-mico", state => ({ ...state, ids: ["a", "b", "c"], active: "a" }));
+    const draw = (taskThreadId?: string) => root.render(<MicoTaskTabs botId="mico" scope="owner-space-mico"
+      taskThreadId={taskThreadId} rpc={rpc} onSelect={select} onWarm={warm} />);
+    await act(() => draw("a"));
+    expect(readConversationTabs("owner-space-mico").lastOpened).toBe("a");
+    warm.mockClear();
+    await act(() => draw());
+    expect(readConversationTabs("owner-space-mico").active).toBeNull();
+    expect(warm.mock.calls).toEqual([["mico", "a"], ["mico", "c"]]);
+    expect(select).not.toHaveBeenCalled();
+  });
+
   it("preloads two picker destinations even when only the active tab fits", async () => {
     const host = document.createElement("div"); document.body.append(host);
     const root = createRoot(host); roots.push(root);

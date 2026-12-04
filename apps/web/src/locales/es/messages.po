@@ -18414,3 +18414,7 @@ msgstr "Mycellios no pudo confirmar qué llegó a completar tu PC."
 #: src/pages/shell/composer-error.tsx
 msgid "View original message"
 msgstr "Ver mensaje original"
+
+#: src/pages/workflows/WorkflowAttachments.tsx
+msgid "Attachments"
+msgstr "Adjuntos"

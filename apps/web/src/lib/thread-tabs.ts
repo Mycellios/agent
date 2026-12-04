@@ -21,6 +21,8 @@ export type ConversationTabs = Readonly<{
   ids: readonly string[];
   /** The last active tab: a thread id, NEW_CONVERSATION_TAB, or null for the main chat. */
   active: string | null;
+  /** A recently visited open conversation, even after returning to the main chat. */
+  lastOpened?: string;
   parked: readonly ParkedTab[];
   /** Mico-started conversations created up to this time have been shown or dismissed. */
   agentSince: string | null;
@@ -57,6 +59,8 @@ export function parseConversationTabs(raw: string | null): ConversationTabs {
       return capConversationTabs({
         ids: uniqueStrings(stored.ids),
         active: typeof stored.active === "string" ? stored.active : null,
+        ...(typeof stored.lastOpened === "string" && stored.lastOpened.length <= 200
+          ? { lastOpened: stored.lastOpened } : {}),
         parked: parkedTabs(stored.parked),
         agentSince: typeof stored.agentSince === "string" ? stored.agentSince : null,
       });
@@ -85,6 +89,23 @@ export function openTab(state: ConversationTabs, id: string, index?: number): Co
   const ids = [...state.ids];
   ids.splice(index === undefined ? ids.length : Math.max(0, Math.min(index, ids.length)), 0, id);
   return { ...state, ids, parked: state.parked.filter(tab => tab.id !== id) };
+}
+
+/** Identifiers learned on this device can warm a scoped read before the list arrives. */
+export function conversationWarmTargets(
+  state: ConversationTabs,
+  current?: string,
+  openRows?: readonly ConversationRow[],
+): string[] {
+  const allowed = openRows && new Set(openRows.map(row => row.threadId));
+  const recent = state.lastOpened ?? state.active;
+  const remembered = [
+    ...(recent && state.ids.includes(recent) ? [recent] : []),
+    ...state.ids.slice().reverse(),
+  ];
+  const candidates = [...remembered, ...(openRows?.map(row => row.threadId) ?? [])];
+  return [...new Set(candidates)].filter(id =>
+    id !== current && id !== NEW_CONVERSATION_TAB && (!allowed || allowed.has(id))).slice(0, 2);
 }
 
 export function closeTab(state: ConversationTabs, id: string): ConversationTabs {
@@ -261,7 +282,8 @@ export function updateConversationTabs(scope: string, update: (state: Conversati
   const current = readConversationTabs(scope);
   const next = capConversationTabs(update(current));
   if (next === current) return current;
-  const raw = JSON.stringify({ v: 2, ids: next.ids, active: next.active, parked: next.parked, agentSince: next.agentSince });
+  const raw = JSON.stringify({ v: 2, ids: next.ids, active: next.active, lastOpened: next.lastOpened,
+    parked: next.parked, agentSince: next.agentSince });
   try { localStorage.setItem(key, raw); failedWrites.delete(key); } catch { failedWrites.set(key, raw); }
   parsed.set(key, { raw, state: next });
   notify(key);

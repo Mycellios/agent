@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { useRef, useState } from "react";
 import { authClient } from "./auth";
+import { desktopBridge } from "./desktop";
 import { signOutMycelliosHost } from "./mycellios-sign-out";
 import { clearNotificationDevice } from "./web-push";
 import { privateMicosBridge } from "./private-micos";
@@ -17,6 +18,8 @@ export async function signOut(): Promise<boolean> {
     await clearNotificationDevice().catch(() => undefined);
     // Private Micos belong to the signed-in account on this PC: signing out deletes them.
     await privateMicosBridge()?.signedOut().catch(() => undefined);
+    // Desktop's saved conversation text belongs to this sign-in too.
+    await desktopBridge()?.conversationHistory?.clear().catch(() => undefined);
 
     await signOutMycelliosHost();
 

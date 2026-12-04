@@ -207,7 +207,18 @@ export interface DesktopInstalledHostedApp {
   iconDigest: string | null;
 }
 
+/** Plain recent text of one conversation, kept encrypted on this Desktop only. */
+export type DesktopConversationText = { id: string; role: "user" | "bot"; text: string };
+export type DesktopConversationScope = { userId: string; spaceId: string; botId: string; threadId: string };
+
 export interface MycelliosDesktop {
+  /** Recent text of opened conversations, sealed at rest on this PC; the server snapshot replaces it. */
+  conversationHistory?: {
+    read(scope: DesktopConversationScope): Promise<DesktopConversationText[]>;
+    save(scope: DesktopConversationScope, recent: DesktopConversationText[]): Promise<void>;
+    /** Sign-out removes every saved conversation text. */
+    clear(): Promise<void>;
+  };
   /** Chat-only window. Native settings and execution remain in the main window. */
   chatWindow?: {
     kind: "floating";

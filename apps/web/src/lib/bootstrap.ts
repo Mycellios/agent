@@ -4,6 +4,7 @@ import { ATTACHMENT_MAX_BYTES, attachmentMaxBytes } from "@mycellios/contracts";
 import { displayIdentityResult } from "@mycellios/core";
 import { appRoute } from "./app-path";
 import { initialBootstrapTarget } from "./bootstrap-target";
+import { warmRememberedConversation } from "./conversation-preload";
 import { guestModeActive } from "./guest-mode";
 import { identityLabels } from "./identity-display";
 import { markOnce } from "./performance";
@@ -39,7 +40,22 @@ const desktop = desktopBridge();
 const initialTarget = initialBootstrapTarget(initialRoute, Boolean(desktop));
 if (initialTarget) {
   const { botId } = initialTarget;
-  const promise = requestBootstrap(botId);
+  const space = selectedSpaceId() ?? null;
+  const params = new URLSearchParams(window.location.search);
+  const promise = requestBootstrap(botId).then(bootstrap => {
+    // Desktop mounts its initial cloud window hidden. Start one history read
+    // when the server confirms its scope, before waiting for the window or tabs.
+    if (desktop && !desktop.chatWindow &&
+      !["task", "view", "m", "draft", "noticeSpace", "taskSpace"].some(key => params.has(key)) &&
+      (selectedSpaceId() ?? null) === space && (!space || bootstrap.me.spaceId === space)) {
+      const target = bootstrap.thread?.botId ?? botId ?? bootstrap.bots[0]?.id;
+      if (target && bootstrap.bots.some(bot => bot.id === target)) {
+        if (space) warmRememberedConversation(bootstrap.me.userId, space, target);
+        else warmRememberedConversation(bootstrap.me.userId, null, target, bootstrap.me.spaceId);
+      }
+    }
+    return bootstrap;
+  });
   // Authentication can redirect before Shell consumes this speculative request.
   // Register a rejection handler immediately while preserving rejection for a consumer.
   void promise.catch(() => undefined);

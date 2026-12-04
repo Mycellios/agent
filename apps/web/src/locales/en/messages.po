@@ -18020,3 +18020,39 @@ msgstr "Mycellios could not confirm what your PC completed."
 #: src/pages/shell/composer-error.tsx
 msgid "View original message"
 msgstr "View original message"
+
+#: src/pages/workflows/WorkflowAttachments.tsx
+msgid "Attachments"
+msgstr "Attachments"
+
+#: src/pages/workflows/WorkflowAttachments.tsx
+msgid "Attached file"
+msgstr "Attached file"
+
+#: src/pages/workflows/WorkflowAttachments.tsx
+msgid "Choose from Library"
+msgstr "Choose from Library"
+
+#: src/pages/workflows/WorkflowAttachments.tsx
+msgid "Choose a file"
+msgstr "Choose a file"
+
+#: src/pages/workflows/WorkflowAttachments.tsx
+msgid "Choose a file up to 10 MiB."
+msgstr "Choose a file up to 10 MiB."
+
+#: src/pages/workflows/WorkflowAttachments.tsx
+msgid "Unsupported file type"
+msgstr "Unsupported file type"
+
+#: src/pages/workflows/WorkflowAttachments.tsx
+msgid "Upload to Library"
+msgstr "Upload to Library"
+
+#: src/pages/workflows/WorkflowWorkspace.tsx
+msgid "Workflow imported as a paused draft."
+msgstr "Workflow imported as a paused draft."
+
+#: src/pages/workflows/WorkflowWorkspace.tsx
+msgid "Choose a Mico for each unassigned step."
+msgstr "Choose a Mico for each unassigned step."

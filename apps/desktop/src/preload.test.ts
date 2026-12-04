@@ -141,6 +141,7 @@ describe("desktop preload bridge", () => {
       "badge",
       "companions",
       "computer",
+      "conversationHistory",
       "development",
       "hostedApps",
       "localModels",
@@ -163,6 +164,14 @@ describe("desktop preload bridge", () => {
       "window",
     ]);
     expect(Object.keys(bridge.whatsapp!).sort()).toEqual(["available", "cancel", "disconnect", "link", "onStatus", "status"]);
+    const scope = { userId: "owner", spaceId: "personal", botId: "mico", threadId: "thread" };
+    await bridge.conversationHistory!.read(scope);
+    await bridge.conversationHistory!.save(scope, []);
+    await bridge.conversationHistory!.clear();
+    expect(invoke).toHaveBeenCalledWith("desktop.conversationHistory.read", scope);
+    expect(invoke).toHaveBeenCalledWith("desktop.conversationHistory.save", scope, []);
+    expect(invoke).toHaveBeenCalledWith("desktop.conversationHistory.clear");
+    invoke.mockClear();
     expect(Object.keys(bridge.window).sort()).toEqual([
       "close",
       "minimize",

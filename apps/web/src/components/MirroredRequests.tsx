@@ -8,6 +8,7 @@ import { AskCard, type AskBlock } from "./AskCard";
 
 /** While requests are shown, how often the main chat checks whether one was answered elsewhere. */
 const REQUESTS_POLL_MS = 5_000;
+const MAX_PRELOADED_REQUEST_THREADS = 2;
 
 type BoundClient = Pick<RpcClient, "threads">;
 
@@ -20,7 +21,7 @@ export const answersInMainChat = (request: SideThreadRequest) =>
  * its main chat as compact cards. An answer goes through that conversation's own fenced answer
  * operation, with a client bound to it and read first; once answered anywhere the card leaves.
  */
-export function MirroredRequests({ botId, enabled, revision, rpc, bind, onOpenConversation }: {
+export function MirroredRequests({ botId, enabled, revision, rpc, bind, onWarmConversation, onOpenConversation }: {
   botId: string;
   /** Some conversation waits for the person, as the roster reports. */
   enabled: boolean;
@@ -28,6 +29,7 @@ export function MirroredRequests({ botId, enabled, revision, rpc, bind, onOpenCo
   revision?: string;
   rpc: Pick<RpcClient, "development">;
   bind: (threadId: string) => BoundClient;
+  onWarmConversation: (botId: string, threadId: string) => void;
   onOpenConversation: (threadId: string) => void;
 }) {
   const { t } = useLingui();
@@ -40,11 +42,18 @@ export function MirroredRequests({ botId, enabled, revision, rpc, bind, onOpenCo
     if (!enabled) { setRequests([]); return; }
     let live = true;
     let timer: number | undefined;
+    let warmedThreads = new Set<string>();
     const load = async () => {
       try {
         const listed = await rpc.development.requests({ botId });
         if (!live) return;
         setRequests(listed);
+        const distinctThreads = new Set(listed.map(request => request.threadId));
+        const threadIds = [...distinctThreads].slice(0, MAX_PRELOADED_REQUEST_THREADS);
+        for (const threadId of threadIds) {
+          if (!warmedThreads.has(threadId)) onWarmConversation(botId, threadId);
+        }
+        warmedThreads = new Set(threadIds);
         if (listed.length) timer = window.setTimeout(() => { if (document.visibilityState === "visible") void load(); }, REQUESTS_POLL_MS);
       } catch {
         // The conversation keeps its own card; the mirror tries again on the next change.
@@ -52,7 +61,7 @@ export function MirroredRequests({ botId, enabled, revision, rpc, bind, onOpenCo
     };
     void load();
     return () => { live = false; window.clearTimeout(timer); };
-  }, [enabled, rpc, botId, revision, reload]);
+  }, [enabled, rpc, botId, revision, reload, onWarmConversation]);
 
   if (!enabled || !requests.length) return null;
 

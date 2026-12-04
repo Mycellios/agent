@@ -7,6 +7,8 @@ import { createFramePublisher } from "../lib/frame-publisher";
 import { deferThreadProgressPresentation } from "../lib/thread-events";
 import { usePendingThreadSends } from "./shell/use-pending-thread-sends";
 import { useConversationMotion } from "./shell/use-conversation-motion";
+import { clearLocalConversationText, LocalConversationText, recentConversationText, showLocalConversationText,
+  useLocalConversationText } from "./shell/local-conversation-text";
 import { DesktopCompanions } from "../components/DesktopCompanions";
 import { FloatingChatButton } from "../components/FloatingChatButton";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
@@ -255,6 +257,7 @@ import { ResponseStyleContext, useSavedResponseStyle } from "../lib/response-sty
 import { ConversationOpenerContext } from "../lib/conversation-opener";
 import type { TaskThreadScope } from "../lib/task-thread-scope";
 import { MicoTaskTabs } from "../components/MicoTaskTabs";
+import { warmRememberedConversation } from "../lib/conversation-preload";
 import { ConversationFailureCard, MicoStartedBanner, NewConversationIntro } from "../components/NewConversationIntro";
 import { BranchOriginDivider } from "../components/BranchOriginDivider";
 import { type BranchOriginBlock, branchConversation, branchSource } from "../lib/conversation-branch";
@@ -2363,9 +2366,13 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             (param) => destination.searchParams.has(param),
           );
           if (chatRoute && userId && userId === me.userId && me.spaceId === spaceId) {
-            const key = spaceQueries(userId, spaceId, destinationTask).threads.get.queryKey({ input: { botId: target.botId } });
+            const input = { botId: target.botId };
+            const key = spaceQueries(userId, spaceId, destinationTask).threads.get.queryKey({ input });
             if (!queryClient.getQueryData(key)) {
               void readConversationHistory(userId, spaceId, target.botId, destinationTask).catch(() => undefined);
+            }
+            if (!destinationTask) {
+              warmRememberedConversation(userId, spaceId, target.botId);
             }
           }
         }
@@ -2697,6 +2704,40 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       : active && !searchParams.has("m")
         ? queryClient.getQueryData(cachedThreadKey({ botId: active.id })) ?? null
         : null;
+  // Desktop keeps the recent text of side conversations opened in the account's default Space
+  // (never a shared Space, where membership can end) to paint them while their history loads.
+  const desktopHistorySaved = useRef<string | undefined>(undefined);
+  const defaultDesktopHistorySpace = currentSpaceId && spaces.some(space => space.id === currentSpaceId && space.isDefault)
+    ? currentSpaceId : null;
+  const desktopHistoryScope = useMemo(() => userId && bootstrapMe?.userId === userId && defaultDesktopHistorySpace &&
+    taskScope && !guestMode && desktopBridge()?.conversationHistory
+    ? { userId, spaceId: defaultDesktopHistorySpace, botId: taskScope.botId, threadId: taskScope.taskThreadId } : null,
+  [bootstrapMe?.userId, defaultDesktopHistorySpace, guestMode, taskScope, userId]);
+  const desktopHistoryRunActive = Boolean(activeSnapshot?.run &&
+    !["completed", "failed", "cancelled"].includes(activeSnapshot.run.status));
+  useEffect(() => {
+    const scope = desktopHistoryScope;
+    const history = desktopBridge()?.conversationHistory;
+    if (!scope || !history || searchParams.has("m") || activeSnapshot?.threadId !== scope.threadId ||
+      activeSnapshot.botId !== scope.botId || activeSnapshot.groupId) return;
+    // The authorized snapshot has arrived: it replaces any saved text on screen.
+    clearLocalConversationText(scope);
+    // Save settled text only, never every streamed delta.
+    if (desktopHistoryRunActive) return;
+    const recent = recentConversationText(activeSnapshot.messages);
+    const serialized = JSON.stringify([scope, recent]);
+    if (serialized === desktopHistorySaved.current) return;
+    const timer = window.setTimeout(() => {
+      desktopHistorySaved.current = serialized;
+      void history.save(scope, recent).catch(() => {
+        if (desktopHistorySaved.current === serialized) desktopHistorySaved.current = undefined;
+      });
+    }, 1_000);
+    return () => window.clearTimeout(timer);
+  }, [activeSnapshot, desktopHistoryRunActive, desktopHistoryScope, searchParams]);
+  const localConversationText = useLocalConversationText(
+    !activeSnapshot && !searchParams.has("m") ? desktopHistoryScope : null,
+  );
   // A group's voice conversation opens on its lead; each member that answers then speaks.
   const groupVoiceTarget = useMemo(() => {
     if (!activeGroup) return null;
@@ -3109,9 +3150,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     {conversationFailure}
     {openWaits}
     <MirroredRequests botId={mirrorBotId} enabled={mirrorEnabled} revision={mirrorRevision} rpc={rpc}
-      bind={bindMirroredRequest} onOpenConversation={threadId => selectConversationRef.current(threadId)} />
+      bind={bindMirroredRequest} onWarmConversation={warmConversation}
+      onOpenConversation={threadId => selectConversationRef.current(threadId)} />
   </> : openWaits ? <>{conversationFailure}{openWaits}</> : conversationFailure,
-  [conversationFailure, openWaits, mirrorBotId, mirrorEnabled, mirrorRevision, rpc, bindMirroredRequest]);
+  [conversationFailure, openWaits, mirrorBotId, mirrorEnabled, mirrorRevision, rpc, bindMirroredRequest, warmConversation]);
   const shellReady =
     initialBotsLoaded &&
     (inGroup
@@ -4598,21 +4640,39 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     }
   };
   const openRosterChat = (spaceId: string, path: string) => openSpaceChat(spaceId, routineView && /^\/app\/[^/]+$/.test(path) ? `${path}?view=routines` : path);
+  const conversationSelection = useRef(0);
   function selectConversation(target?: string) {
+    clearLocalConversationText();
+    const selection = ++conversationSelection.current;
     const draft = target === NEW_CONVERSATION_TAB;
     const threadId = draft ? undefined : target;
     if (!active || (draft ? newConversation : !newConversation && threadId === taskScope?.taskThreadId)) return;
+    if (!draft) void warmConversation(active.id, threadId);
     const state = seedStateRef.current;
+    const destinationTask = threadId ? { botId: active.id, taskThreadId: threadId } : undefined;
     if (state?.me) {
       const { chat: _chat, me, ...lists } = state;
-      primeConversationSeed(userId ?? null, shellSpaceId, { ...lists, me }, active.id,
-        threadId ? { botId: active.id, taskThreadId: threadId } : undefined);
+      primeConversationSeed(userId ?? null, shellSpaceId, { ...lists, me }, active.id, destinationTask);
     }
     const next = new URLSearchParams(searchParamsRef.current);
     next.delete("m");
     next.delete("draft");
     if (threadId) next.set("task", threadId); else next.delete("task");
     if (draft) next.set("draft", "1");
+    // Without a snapshot in memory, Desktop paints the conversation's saved text (if any) while
+    // the authorized read started above is pending. Navigation never waits for it.
+    const history = desktopBridge()?.conversationHistory;
+    const destinationKey = destinationTask &&
+      spaceQueries(userId ?? null, shellSpaceId, destinationTask).threads.get.queryKey({ input: { botId: active.id } });
+    if (threadId && destinationKey && userId && state?.me?.userId === userId && defaultDesktopHistorySpace && history &&
+      !guestMode && !queryClient.getQueryData(destinationKey)) {
+      const scope = { userId, spaceId: defaultDesktopHistorySpace, botId: active.id, threadId };
+      void history.read(scope).then(recent => {
+        if (selection === conversationSelection.current && !queryClient.getQueryData(destinationKey)) {
+          showLocalConversationText(scope, recent);
+        }
+      }, () => undefined);
+    }
     navigate({ pathname: `/app/${encodeURIComponent(active.id)}`, search: next.toString() },
       { state: { conversationSwitch: !draft } });
   }
@@ -5297,6 +5357,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   <Trans>Try again</Trans>
                 </Button>
               </div>
+            ) : localConversationText?.length && taskScope ? (
+              <LocalConversationText threadId={taskScope.taskThreadId} recent={localConversationText} />
             ) : <TranscriptLoading />
           ) : (
             <ConversationOpenerContext.Provider value={openConversationLink}><ResponseStyleContext.Provider value={responseStyle}><MessagePinsContext.Provider value={messagePins.actions}><SendToGroupContext.Provider value={sendToGroup}><MemoryRecallGate enabled={!inGroup && Boolean(active)} botName={active?.name} onOpenNote={openMemoryNote}><Transcript
@@ -5320,6 +5382,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   : undefined
               }
               transcript={transcript}
+              deferEarlierMessages={conversationSwitch && Boolean(taskScope)}
               pendingMessages={pendingMessages}
               showToolActivity={showToolActivity}
               olderCursor={activeSnapshot?.olderCursor ?? null}

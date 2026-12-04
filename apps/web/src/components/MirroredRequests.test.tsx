@@ -38,10 +38,11 @@ function render(requests: SideThreadRequest[], enabled = true) {
   const answer = vi.fn().mockResolvedValue({ ok: true });
   const bind = vi.fn(() => ({ threads: { head, answer } }) as never);
   const open = vi.fn();
+  const warm = vi.fn();
   const rpc = { development: { requests: list } } as never;
   const draw = (on = enabled) => act(() => root.render(<MirroredRequests botId="mico" enabled={on} revision="1" rpc={rpc}
-    bind={bind} onOpenConversation={open} />));
-  return { host, list, head, answer, bind, open, draw };
+    bind={bind} onWarmConversation={warm} onOpenConversation={open} />));
+  return { host, list, head, answer, bind, open, warm, draw };
 }
 
 describe("requests from conversations in the main chat", () => {
@@ -50,7 +51,18 @@ describe("requests from conversations in the main chat", () => {
     await view.draw();
     await flush();
     expect(view.list).not.toHaveBeenCalled();
+    expect(view.warm).not.toHaveBeenCalled();
     expect(view.host.textContent).toBe("");
+  });
+
+  it("starts warming the first two distinct request conversations before selection", async () => {
+    const secondApproval = { ...approval, messageId: "message-4", runId: "run-4" };
+    const view = render([approval, secondApproval, takeover, secret]);
+    await view.draw();
+    await flush();
+    expect(view.warm.mock.calls).toEqual([["mico", "deploy"], ["mico", "form"]]);
+    expect(view.open).not.toHaveBeenCalled();
+    expect(view.bind).not.toHaveBeenCalled();
   });
 
   it("answers an approval through that conversation's own client, read first, and then lets the card go", async () => {

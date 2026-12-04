@@ -168,6 +168,11 @@ const desktopBridge = {
       return () => ipcRenderer.off("desktop.computer.configure", handler);
     },
   },
+  conversationHistory: {
+    read: (scope) => ipcRenderer.invoke("desktop.conversationHistory.read", scope),
+    save: (scope, recent) => ipcRenderer.invoke("desktop.conversationHistory.save", scope, recent),
+    clear: () => ipcRenderer.invoke("desktop.conversationHistory.clear"),
+  },
   whatsapp: {
     available: () => ipcRenderer.invoke("desktop.whatsapp.available"),
     status: () => ipcRenderer.invoke("desktop.whatsapp.status"),

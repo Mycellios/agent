@@ -125,6 +125,7 @@ import { installWindowChrome } from "./window-chrome.js";
 import { installProjectBrowser } from "./project-browser.js";
 import { installProjectRunner } from "./project-runner-ipc.js";
 import { nativePreviewContext, nativeProjectSpace } from "./project-session.js";
+import { createConversationHistoryStore, parseConversationScope } from "./conversation-history-store.js";
 import { installProjectConversations } from "./project-conversations-ipc.js";
 import { assertProjectGrant, attachedRepositoryId } from "./project-grant.js";
 import { isGitProjectRoot } from "./project-workspaces.js";
@@ -2190,6 +2191,32 @@ app.whenReady().then(async () => {
     const prefix = base.pathname.replace(/\/$/, "");
     return page.origin === base.origin && (page.pathname === prefix || page.pathname.startsWith(prefix + "/"));
   };
+  // Recent text of opened conversations, sealed with the OS secret store and bound to the
+  // window's own sign-in session (its HttpOnly cookie never reaches the renderer).
+  const conversationHistory = createConversationHistoryStore(userDataDir, process.platform, safeStorage);
+  async function conversationHistoryScope(event: Electron.IpcMainInvokeEvent, input: unknown) {
+    if (!isCloudComputerRequest(event) || !mainWindow) return null;
+    const scope = parseConversationScope(input);
+    if (!scope) return null;
+    const [owner, selectedSpace] = await nativePreviewContext(mainWindow);
+    if (owner !== scope.userId || (selectedSpace !== null && selectedSpace !== scope.spaceId)) return null;
+    const cookies = await event.sender.session.cookies.get({ url: event.senderFrame!.url });
+    const session = cookies.find(cookie => /^(?:__Secure-)?better-auth\.session_token$/.test(cookie.name));
+    if (!session?.value || (session.expirationDate && session.expirationDate <= Date.now() / 1000) ||
+      !isCloudComputerRequest(event)) return null;
+    return { scope, session: new URL(event.senderFrame!.url).origin + "\n" + session.value };
+  }
+  ipcMain.handle("desktop.conversationHistory.read", async (event, input: unknown) => {
+    const bound = await conversationHistoryScope(event, input);
+    return bound ? conversationHistory.read(bound.session, bound.scope) : [];
+  });
+  ipcMain.handle("desktop.conversationHistory.save", async (event, input: unknown, recent: unknown) => {
+    const bound = await conversationHistoryScope(event, input);
+    if (bound) await conversationHistory.save(bound.session, bound.scope, recent);
+  });
+  ipcMain.handle("desktop.conversationHistory.clear", async (event) => {
+    if (isCloudComputerRequest(event)) await conversationHistory.clear();
+  });
   const localVoice = new LocalVoice(
     path.join(app.getPath("userData"), "voice-models"),
     path.join(app.getAppPath(), "dist", process.platform === "win32" ? "voice-node.exe" : "voice-node"),

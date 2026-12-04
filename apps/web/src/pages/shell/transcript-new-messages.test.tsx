@@ -52,6 +52,23 @@ function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
 }
 
 describe("new messages in a long conversation", () => {
+  it("mounts the recent rows first on a tab switch and paints the full history after that frame", async () => {
+    vi.useFakeTimers();
+    try {
+      const host = renderTranscript({
+        deferEarlierMessages: true, unreadAfterSeq: null,
+        transcript: foldPeerReplies(Array.from({ length: 18 }, (_, seq) => message(seq))),
+      });
+      expect(host.querySelector('[data-message-id="m17"]')).not.toBeNull();
+      expect(host.querySelector('[data-message-id="m0"]')).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(90));
+      expect(host.querySelector('[data-message-id="m0"]')).not.toBeNull();
+      expect(host.querySelector('[data-message-id="m17"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says how many are new while the New divider is out of sight, with jump and Mark as read", () => {
     const onMarkRead = vi.fn();
     const scrollIntoView = vi.fn();

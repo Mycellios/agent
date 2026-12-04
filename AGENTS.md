@@ -989,6 +989,22 @@
   Preload at most two tab/picker destinations independently in the scoped memory
   cache, including when only the active tab fits on mobile; pointer/focus intent
   may warm another destination. Pending asks are preloaded without marking them read. Roster replies target the owned task thread and scroll to its loaded card.
+  When the main chat shows requests from other conversations, warm the first two
+  distinct destination histories through that same cache. Start a cold tab read
+  at selection and share it with the destination shell. Remember the last visited
+  open tab (`lastOpened`) in the account/Space/Mico-scoped tab metadata and warm it
+  first, before the conversation list responds; opening a Mico's main chat and
+  Desktop's initial bootstrap (once account and Space are confirmed) warm that one
+  conversation too. Store only ids; every preload is a regular authorized read.
+  On a tab switch the transcript mounts the recent rows first and the rest of the
+  loaded history on the next frames; jumps and unread boundaries keep the complete
+  projection. Desktop's `conversationHistory` bridge keeps up to three settled
+  plain-text messages per opened default-Space side conversation, sealed with the
+  OS secret store, bound to the session cookie (read in main only) and exact scope,
+  24 conversations and seven days at most, deleted on sign-out. Shown only while
+  that conversation's history read is pending, without actions or navigation
+  delay. Verify conversation-history-store, preload, sign-out, MicoTaskTabs,
+  MirroredRequests, bootstrap and transcript-new-messages tests.
   Read messages, active runs, and the event cursor in one Repeatable Read snapshot
   without taking a thread row lock. Verify the navigation and lock regressions in
   conversation-tab-history.spec.ts and working-bot.postgres.test.ts.
