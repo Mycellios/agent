@@ -9,7 +9,12 @@ vi.mock("@lingui/react/macro", () => ({
 }));
 vi.mock("@lingui/core/macro", () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values) }));
 import { SideConversationView } from "./SideConversationView";
-import { composerDraftStorageKey } from "../lib/composer-draft";
+import {
+  beginComposerDraftSubmission,
+  composerDraftStorageKey,
+  settleComposerDraftSubmission,
+  writeComposerDraft,
+} from "../lib/composer-draft";
 
 const roots: ReturnType<typeof createRoot>[] = [];
 beforeEach(() => {
@@ -85,10 +90,31 @@ describe("a conversation beside the main chat", () => {
       box.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(localStorage.getItem(composerDraftStorageKey("bot:mico:task:side"))).toBe("Pick the cheaper one");
-    await act(() => view.host.querySelector<HTMLFormElement>("form")!.requestSubmit());
+    // Two submits before the next render still send once.
+    await act(() => {
+      const form = view.host.querySelector<HTMLFormElement>("form")!;
+      form.requestSubmit();
+      form.requestSubmit();
+    });
     await flush();
     expect(view.send).toHaveBeenCalledWith({ botId: "mico", text: "Pick the cheaper one", clientNonce: expect.any(String) });
+    expect(view.send).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(composerDraftStorageKey("bot:mico:task:side"))).toBeNull();
+  });
+
+  it("clears a draft that another view of the same conversation sent", async () => {
+    const key = "bot:mico:task:side";
+    writeComposerDraft(key, "Pick the cheaper one");
+    const view = render();
+    await view.draw();
+    await flush();
+    const box = view.host.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(box.value).toBe("Pick the cheaper one");
+    const submission = beginComposerDraftSubmission(key, box.value);
+    await act(() => settleComposerDraftSubmission(key, submission, true));
+    expect(box.value).toBe("");
+    await act(() => view.host.querySelector<HTMLFormElement>("form")!.requestSubmit());
+    expect(view.send).not.toHaveBeenCalled();
   });
 
   it("opens the conversation in the chat or closes it from its header", async () => {

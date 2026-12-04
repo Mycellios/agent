@@ -47,11 +47,17 @@ export function mountDesktopRelay(
     /**
      * The PC (a desktopDeviceKey) the owner last chose for a Mico. It survives API
      * and Desktop restarts, which forget the volatile binding, so routines and other
-     * unattended turns still reach that PC while several PCs are online.
+     * unattended turns still reach that PC, and no other online PC takes its place.
      */
     chosenDevice?: {
       get(scope: Pick<Actor, "userId" | "spaceId">, botId: string): Promise<string | undefined>;
       remember(scope: Pick<Actor, "userId" | "spaceId">, botId: string, deviceKey: string): Promise<void>;
+      /**
+       * Without a saved choice or workspace report, the one online PC (of `deviceKeys`,
+       * all of them already assigned to owned Team/This PC Micos) whose assignments
+       * share this Mico's computer mode. Undefined when that is not unique.
+       */
+      matchMode?(scope: Pick<Actor, "userId" | "spaceId">, botId: string, deviceKeys: readonly string[]): Promise<string | undefined>;
     };
     /** The deployed revision, reported with the handoff state. */
     revision?: string;
@@ -71,6 +77,27 @@ export function mountDesktopRelay(
   /** This process's relay: a handoff's evidence names the instance it came from. */
   const instance = randomUUID();
   const replay = new Map<string, number>();
+  /**
+   * Places an unbound Mico on its saved PC, else on the PC its workspace or a unique
+   * Team/This PC match points to. A failed lookup leaves it unresolved, never guessed.
+   */
+  const connectAccountBot = async (scope: Pick<Actor, "userId" | "spaceId">, botId: string) => {
+    if (!broker.needsChoice(scope, botId)) return;
+    let chosen: string | undefined;
+    let match: { device: string; candidates: ReadonlySet<string> } | undefined;
+    try {
+      chosen = await deps.chosenDevice?.get(scope, botId);
+      if (!chosen && deps.chosenDevice?.matchMode) {
+        const candidates = broker.modeCandidates(scope, botId);
+        const device = candidates.length > 1 ? await deps.chosenDevice.matchMode(scope, botId, candidates) : undefined;
+        if (device) match = { device, candidates: new Set(candidates) };
+      }
+    } catch (error) {
+      getLogger().warn("desktop.relay.choice_unavailable", { error: error instanceof Error ? error.name : "unknown" });
+      return;
+    }
+    broker.connectAccountBot(scope, botId, chosen, match);
+  };
   const ownedOf = async (actor: Pick<Actor, "userId" | "spaceId">, botIds: readonly string[]): Promise<ReadonlySet<string>> => {
     if (!botIds.length) return new Set();
     if (deps.ownedBots) return deps.ownedBots(actor, botIds);
@@ -119,13 +146,10 @@ export function mountDesktopRelay(
         // Ending a run needs no ownership: it only stops work of this account and Space.
         if (resume.cancel) return broker.resume(resume, scope);
         if (!await deps.ownsBot(input.scope, resume.botId)) return c.json({ error: "Unavailable agent" }, 404);
-        const chosen = broker.needsChoice(input.scope, resume.botId)
-          ? await deps.chosenDevice?.get(input.scope, resume.botId).catch(() => undefined)
-          : undefined;
         if (resume.targetDesktopDeviceKey) {
           if (!broker.connectPairedAntseedBot(input.scope, resume.botId, resume.targetDesktopDeviceKey))
             throw new DesktopRelayError("desktop_disconnected", "The Desktop selected for AntSeed is unavailable.");
-        } else broker.connectAccountBot(input.scope, resume.botId, chosen);
+        } else await connectAccountBot(input.scope, resume.botId);
         return broker.resume(resume, scope);
       }
       const request = input.request && !input.probe ? hostComputerRequest.parse(input.request) : undefined;
@@ -136,19 +160,12 @@ export function mountDesktopRelay(
       // checked when it started, and revoking the Mico ends it. Everything else is checked.
       if (botId && !(request && broker.admittedMessage(input.scope, request))) {
         if (!await deps.ownsBot(input.scope,botId)) return c.json({available:false,error:"Unavailable agent"},404);
-        // Only a remembered choice may settle several online PCs; one PC needs no lookup.
-        const chosen = broker.needsChoice(input.scope, botId)
-          ? await deps.chosenDevice?.get(input.scope, botId).catch((error: unknown) => {
-            getLogger().warn("desktop.relay.choice_unavailable", { error: error instanceof Error ? error.name : "unknown" });
-            return undefined;
-          })
-          : undefined;
         if (targetDesktopDeviceKey) {
           if (!broker.connectPairedAntseedBot(input.scope, botId, targetDesktopDeviceKey)) {
             if (input.probe) return c.json({ agentExecution: 1, available: false, preferred: true });
             throw new DesktopRelayError("desktop_disconnected", "The Desktop selected for AntSeed is unavailable.");
           }
-        } else broker.connectAccountBot(input.scope,botId,chosen);
+        } else await connectAccountBot(input.scope, botId);
       }
       if (input.probe && !input.request) {
         // A PC is online but none could take this Mico: never report that as an offline PC.

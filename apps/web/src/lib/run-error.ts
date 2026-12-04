@@ -38,10 +38,10 @@ export const translateRunError: RunErrorTranslator = (message, values) => {
         message: "This Mico needs a workspace to run this task.",
         values,
       });
-    case "Several of your PCs are connected and none has been chosen for this Mico yet. In Mycellios Desktop on the PC that should run it, send the message again or choose that PC in the Mico's computer settings.":
+    case "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again.":
       return i18n._({
-        id: "Several of your PCs are connected and none has been chosen for this Mico yet. In Mycellios Desktop on the PC that should run it, send the message again or choose that PC in the Mico's computer settings.",
-        message: "Several of your PCs are connected and none has been chosen for this Mico yet. In Mycellios Desktop on the PC that should run it, send the message again or choose that PC in the Mico's computer settings.",
+        id: "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again.",
+        message: "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again.",
         values,
       });
     case "Open this chat in Mycellios Desktop on the PC with the project, then retry.":

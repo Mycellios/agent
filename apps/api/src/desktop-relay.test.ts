@@ -442,8 +442,9 @@ it("reports actual disconnection distinctly from queue pressure without acceptin
  expect(r.status).toBe(409);expect(r.headers.get("x-mycellios-desktop-error")).toBe("desktop_disconnected");expect(await r.json()).toMatchObject({code:"desktop_disconnected"});
 });
 
-it("routes a Mico to the PC that reports its folder and reports an unchosen one as unresolved", async () => {
+it("routes a Mico from its workspace or a server-confirmed mode match and reports others as unresolved", async () => {
   const app = new Hono();
+  const matchMode = vi.fn(async (): Promise<string | undefined> => undefined);
   close = mountDesktopRelay(app, {
     enabled: true,
     secret: "test-purpose-secret",
@@ -452,6 +453,7 @@ it("routes a Mico to the PC that reports its folder and reports an unchosen one 
       ? { actor: owner, sessionId: request.headers.get("x-test-session") ?? "session-a" }
       : null,
     ownsBot: async (_actor, id) => id === "test-bot" || id === "other-bot",
+    chosenDevice: { get: async () => undefined, remember: async () => {}, matchMode },
   });
   const call = (session: string, action: string, body: unknown) => app.request(`/api/desktop-relay/${action}`, {
     method: "POST",
@@ -481,6 +483,13 @@ it("routes a Mico to the PC that reports its folder and reports an unchosen one 
   expect((await call("session-b", "account", { ...mac, workspaces: [folder] })).status).toBe(200);
   expect(await probe("test-bot")).toEqual({ agentExecution: 1, available: true, preferred: true });
   expect(await probe("other-bot")).toEqual({ agentExecution: 1, available: false, preferred: true, unresolved: true });
+  // A unique Team/This PC match the server confirmed for exactly these PCs settles it.
+  matchMode.mockResolvedValueOnce(desktopDeviceKey(windows.deviceId));
+  expect(await probe("other-bot")).toEqual({ agentExecution: 1, available: true, preferred: true });
+  expect(matchMode).toHaveBeenLastCalledWith(expect.objectContaining({ userId: owner.userId, spaceId: owner.spaceId }),
+    "other-bot", [desktopDeviceKey(windows.deviceId), desktopDeviceKey(mac.deviceId)]);
+  expect(((await (await call("session-a", "poll", { deviceId: windows.deviceId })).json()) as { bindings: Array<{ botId: string }> }).bindings)
+    .toMatchObject([{ botId: "other-bot" }]);
   // Only folder keys are accepted, never names or paths.
   expect((await call("session-b", "account", { ...mac, workspaces: ["Writer"] })).status).toBe(409);
   expect((await call("session-b", "account", { ...mac, workspaces: Array.from({ length: 257 }, (_, n) => createHash("sha256").update(String(n)).digest("hex")) })).status).toBe(409);
@@ -570,6 +579,8 @@ it("remembers the PC the owner chose for a Mico after the API forgets the bindin
   close();
   api = mount();
   expect((await api.call("session-a", "account", { ...windows, workspaces: [folder] })).status).toBe(200);
+  // The Windows PC never takes the Mac's Mico, even as the only PC online with a workspace copy.
+  expect(await api.probe("test-bot")).toMatchObject({ available: false, unresolved: true });
   expect((await api.call("session-b", "account", { ...mac, workspaces: [folder] })).status).toBe(200);
   expect(await api.probe("test-bot")).toEqual({ agentExecution: 1, available: true, preferred: true });
   const bound = async (session: string, deviceId: string) =>

@@ -33,6 +33,10 @@ async function runRoutine(
     emitToolEvents?: boolean;
     takeover?: boolean;
     native?: boolean;
+    /** The native PC reports macOS instead of Windows. */
+    mac?: boolean;
+    /** A person's own chat turn instead of a routine run. */
+    interactive?: boolean;
     nativeUnavailable?: boolean;
     toolFailure?: "abort" | "recover";
     attachments?: "file" | "image";
@@ -71,9 +75,9 @@ async function runRoutine(
     spaceId: "space-1",
     userId: "user-1",
     status: "queued",
-    trigger: options.attachments && !options.steering ? "user" : "routine",
+    trigger: options.interactive || (options.attachments && !options.steering) ? "user" : "routine",
     sourceMessageId: options.attachments && !options.steering ? "message-1" : null,
-    routineId: "routine-1",
+    routineId: options.interactive ? null : "routine-1",
     retryOfRunId: null,
     leaseFence: 0,
   };
@@ -242,7 +246,9 @@ async function runRoutine(
     environment: options.native
       ? vi.fn(async () => {
           if (options.nativeUnavailable) throw new Error("native app is closed");
-          return { platform: "win32", home: "C:\\Users\\example", shell: "powershell.exe" };
+          return options.mac
+            ? { platform: "darwin", home: "/Users/example", shell: "/bin/zsh" }
+            : { platform: "win32", home: "C:\\Users\\example", shell: "powershell.exe" };
         })
       : undefined,
     listFiles: vi.fn(async () => [{ path: "notes.txt", kind: "file", size: 4 }]),
@@ -536,6 +542,15 @@ describe("run computer provisioning", () => {
       );
     },
   );
+
+  it("guides interactive Mac previews through the default browser without changing routines", async () => {
+    const interactive = await runRoutine([], { native: true, mac: true, interactive: true, attachments: "file" });
+    expect(interactive.runtimeRun.mock.calls[0]?.[0].instructions).toContain("use macOS open with the quoted URL");
+    const routine = await runRoutine([], { native: true, mac: true });
+    expect(routine.runtimeRun.mock.calls[0]?.[0].instructions).not.toContain("use macOS open with the quoted URL");
+    const windows = await runRoutine([], { native: true, interactive: true, attachments: "file" });
+    expect(windows.runtimeRun.mock.calls[0]?.[0].instructions).not.toContain("use macOS open with the quoted URL");
+  });
 
   it("starts the computer the first time a tool needs it and reuses it", async () => {
     const { finalizeRun, sandbox, sleepJobs, toolResults } = await runRoutine([

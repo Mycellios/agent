@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
+import { ORPCError } from "@orpc/client";
 const f = vi.hoisted(() => ({ status: vi.fn(), control: vi.fn(), power: vi.fn(), enrollment: vi.fn(), native: vi.fn(), enroll: vi.fn(), identify: vi.fn(), bridge: vi.fn(), capabilities: vi.fn() }));
 vi.mock("../lib/rpc", () => ({ rpc: { models: { contributionStatus: f.status, contributionControl: f.control, contributionPower: f.power, contributionEnrollment: f.enrollment } } }));
 vi.mock("../lib/auth-capabilities", () => ({ fetchAuthCapabilities: f.capabilities }));
@@ -55,6 +56,27 @@ it("explains unavailable contribution in the collapsed sidebar", async () => {
 
 it("does not offer a Desktop download inside the native app", async () => {
   await rendered(async host => { expect(host.querySelector('[aria-label="Get Mycellios Desktop"]')).toBeNull(); });
+});
+it("shows an unlinked computer as a normal state that points to device management", async () => {
+  f.status.mockRejectedValue(new ORPCError("NOT_FOUND", {
+    message: "This computer is not linked to your account. Manage its existing identity in Mycellios.",
+  }));
+  await rendered(host => {
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("This computer is not linked to your account.");
+    expect(host.querySelector('a[aria-label="Manage computer linking"]')?.getAttribute("href")).toContain("/dashboard?view=contribute");
+    // The existing identity stays intact: nothing enrolls or starts from this state.
+    expect(f.enrollment).not.toHaveBeenCalled();
+    expect(f.enroll).not.toHaveBeenCalled();
+    expect(f.control).not.toHaveBeenCalled();
+  });
+});
+it("keeps other status failures as retryable errors", async () => {
+  f.status.mockRejectedValue(new ORPCError("NOT_FOUND", { message: "Node not found" }));
+  await rendered(host => {
+    expect(host.querySelector('a[aria-label="Manage computer linking"]')).toBeNull();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  });
 });
 it("pauses confirmed contribution without inventing an earned balance", async () => {
   f.status.mockResolvedValue({ nodeId: "same-node", connected: true, enabled: true, pending: null, rejected: false });

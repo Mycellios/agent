@@ -1304,12 +1304,17 @@
   Verify desktop-agent runtime/engine and relay tests, host consent/native runtime,
   and scripts/verify-desktop-execution-db.ts against isolated PostgreSQL. Physical
   installed-Desktop/mobile acceptance is separate from fixtures and builds.
-- With several Desktops online in one account/Space, an unbound Mico goes first to
-  the PC its owner last chose (explicit Desktop bind, saved hashed in
-  desktop_bot_devices so API/Desktop restarts and routines keep it), else only to
-  the one PC whose account registration reports its folder key (SHA-256 of the bot
-  id, sent after the server's `ownership: 1`); none or several is `unresolved`, never
-  guessed or offline. One online PC still takes every Mico; explicit binds win. The
+- With Desktops online in one account/Space, an unbound Mico goes only to the PC
+  its owner last chose (explicit Desktop bind, saved hashed in desktop_bot_devices
+  so API/Desktop restarts and routines keep it), even when a different PC is the
+  only one online. Without a saved choice: the one PC whose account registration
+  reports its folder key (SHA-256 of the bot id, sent after the server's
+  `ownership: 1`); without a folder report, a unique Team/This PC match
+  (`chosenDevice.matchMode`: every online PC already holds owned Team/This PC
+  assignments and exactly one holds this Mico's mode), else a sole online PC.
+  Sessions of one PC count once. Anything else is `unresolved`, never guessed or
+  offline. Relay placements are automatic; the first explicit bind there is still
+  saved as the owner's choice, and explicit binds win. The
   offline cloud workspace needs a really offline PC, and for native engines the
   server's nativeHostAccess grant (specs/desktop-mico-ownership/spec.md).
   Without that grant a fresh turn of a native-engine Mico answers on the server
@@ -2763,6 +2768,9 @@
   owner instructions. PROJECT.md in each private workspace stores verified local
   or SSH/live destinations and runbooks, never credentials. Projects are optional.
   Verify native-computer-execution.test.ts and native-computer-workspace.test.ts.
+  In interactive Mac runs, guide requested local previews through the default
+  browser after checking the loopback URL. Keep web work in its project or Mico
+  workspace and give the path to the user. Verify executor-lazy-computer.test.ts.
 
 - Running-chat status shows the current step and elapsed time. The timeline
   lists the specific command, path or query, with live output

@@ -5,7 +5,13 @@ import { answerableAskMessageIds, isRetryableError } from "@mycellios/core";
 import { Button, Spinner, Textarea } from "@mycellios/ui-web";
 import { ArrowUp, MessageCircle, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { readComposerDraft, writeComposerDraft } from "../lib/composer-draft";
+import {
+  beginComposerDraftSubmission,
+  readComposerDraft,
+  settleComposerDraftSubmission,
+  subscribeComposerDraftAccepted,
+  writeComposerDraft,
+} from "../lib/composer-draft";
 import type { RpcClient } from "../lib/rpc";
 import { errorText } from "../lib/user-error";
 import { AskCard, type AskBlock } from "./AskCard";
@@ -36,11 +42,20 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
   const [draft, setDraft] = useState(() => readComposerDraft(draftKey));
   const [nonce, setNonce] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  /** Set synchronously, so a second submit before the next render sends nothing. */
+  const sendingRef = useRef(false);
   const [sendError, setSendError] = useState("");
   const [revision, setRevision] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const onReadRef = useRef(onRead);
   onReadRef.current = onRead;
+  // Another view of this conversation (the chat composer) sent this same draft.
+  useEffect(
+    () => subscribeComposerDraftAccepted(draftKey, text => {
+      setDraft(current => current === text ? "" : current);
+    }),
+    [draftKey],
+  );
 
   useEffect(() => {
     let live = true;
@@ -100,18 +115,25 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
 
   async function send() {
     const text = draft.trim();
-    if (!text || sending) return;
+    if (!text || sendingRef.current) return;
     const request = nonce ?? crypto.randomUUID();
+    sendingRef.current = true;
+    const submission = beginComposerDraftSubmission(draftKey, draft);
     setNonce(request); setSending(true); setSendError("");
     try {
       await client.threads.send({ botId, text, clientNonce: request });
-      setDraft(""); writeComposerDraft(draftKey, ""); setNonce(null);
+      settleComposerDraftSubmission(draftKey, submission, true);
+      setNonce(null);
       setRevision(value => value + 1);
     } catch (cause) {
+      settleComposerDraftSubmission(draftKey, submission, false);
       // A refused message was not written; a lost answer keeps its receipt for the retry.
       if (!isRetryableError(cause)) setNonce(null);
       setSendError(errorText(cause, t`Could not send the message. Try again.`));
-    } finally { setSending(false); }
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
   }
 
   return <div className="flex min-h-0 flex-1 flex-col" data-side-conversation={threadId}>

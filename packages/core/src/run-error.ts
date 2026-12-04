@@ -203,11 +203,15 @@ const DESKTOP_OFFLINE_DETAILS = [
 ];
 
 /**
- * Several of the owner's PCs are online and none was chosen for this Mico. Sending
+ * A PC of the owner is online but cannot take this Mico: the PC chosen for it is
+ * offline while another is online, or nothing identifies one of several PCs. Sending
  * from, opening or connecting the Mico in Desktop chooses that PC and the server
  * remembers it; the turn never moves to the cloud.
  */
 export const DESKTOP_OWNER_UNRESOLVED_ERROR =
+  "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again.";
+/** Stored on runs before a saved PC also applied with one PC online; shown with the current text. */
+const PREVIOUS_DESKTOP_OWNER_UNRESOLVED_ERROR =
   "Several of your PCs are connected and none has been chosen for this Mico yet. In Mycellios Desktop on the PC that should run it, send the message again or choose that PC in the Mico's computer settings.";
 /** Stored on runs before the choice was remembered; shown with the current text. */
 const LEGACY_DESKTOP_OWNER_UNRESOLVED_ERROR =
@@ -373,7 +377,8 @@ export function normalizeRunError(
       recovery: "computer",
     };
   }
-  if (trimmed === DESKTOP_OWNER_UNRESOLVED_ERROR || trimmed === LEGACY_DESKTOP_OWNER_UNRESOLVED_ERROR)
+  if (trimmed === DESKTOP_OWNER_UNRESOLVED_ERROR || trimmed === PREVIOUS_DESKTOP_OWNER_UNRESOLVED_ERROR ||
+    trimmed === LEGACY_DESKTOP_OWNER_UNRESOLVED_ERROR)
     return { summary: translate(DESKTOP_OWNER_UNRESOLVED_ERROR), details, recovery: "computer" };
   if (trimmed === DESKTOP_OFFLINE_ERROR || DESKTOP_OFFLINE_DETAILS.includes(trimmed))
     return { summary: translate(DESKTOP_OFFLINE_ERROR), details, recovery: "computer" };

@@ -65,6 +65,8 @@ describe("normalizeRunError", () => {
     // Runs stored before the choice was remembered show the current guidance.
     const legacy = "More than one of your PCs is connected and none is clearly this Mico's. Send it a message from Mycellios Desktop on the PC that should run it.";
     expect(normalizeRunError(legacy)).toMatchObject({ summary: DESKTOP_OWNER_UNRESOLVED_ERROR, recovery: "computer" });
+    const previous = "Several of your PCs are connected and none has been chosen for this Mico yet. In Mycellios Desktop on the PC that should run it, send the message again or choose that PC in the Mico's computer settings.";
+    expect(normalizeRunError(previous)).toMatchObject({ summary: DESKTOP_OWNER_UNRESOLVED_ERROR, recovery: "computer" });
     expect(isUncertainDesktopRun(DESKTOP_OWNER_UNRESOLVED_ERROR)).toBe(false);
   });
   it("names the Mico's offline PC and offers the computer settings", () => {

@@ -3,8 +3,9 @@ import { useWalletBurst } from "../lib/use-wallet-burst";
 import "./contribution.css";
 import { ContributionSpinner } from "./ContributionSpinner";
 import { useLingui } from "@lingui/react/macro";
-import { Button } from "@mycellios/ui-web";
-import { Pause, Play, RefreshCw } from "lucide-react";
+import { Button, buttonVariants } from "@mycellios/ui-web";
+import { Link2, Pause, Play, RefreshCw } from "lucide-react";
+import { ORPCError } from "@orpc/client";
 import { useEffect, useRef, useState } from "react";
 import { fetchAuthCapabilities } from "../lib/auth-capabilities";
 import { desktopBridge } from "../lib/desktop";
@@ -14,7 +15,17 @@ import { BrowserContributionControl } from "./BrowserContributionControl";
 import { ContributionPowerPicker } from "./ContributionPower";
 import { ContributionDevice } from "./ContributionDevice";
 import type { ContributionPower, DesktopRuntimeSetupProgress, DesktopRuntimeSetupStage } from "@mycellios/contracts";
+import { productBrand } from "@mycellios/contracts";
 import { setContributionActivity } from "../lib/contribution-activity";
+
+/**
+ * The server's answer for a contribution identity that is not linked to this account
+ * (apps/api contribution-account.ts). It waits for linking in the dashboard, not a retry.
+ */
+function isUnlinkedComputer(cause: unknown) {
+  return cause instanceof ORPCError && cause.code === "NOT_FOUND" &&
+    cause.message.startsWith("This computer is not linked to your account.");
+}
 
 type Status = Awaited<ReturnType<typeof rpc.models.contributionStatus>>;
 
@@ -32,6 +43,8 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
   /** The level just clicked, shown until the server answers with its own target. */
   const [requestedPower, setRequestedPower] = useState<ContributionPower | null>(null);
   const [error, setError] = useState(false);
+  /** This computer's identity belongs to no link of this account: manage it in the dashboard. */
+  const [unlinked, setUnlinked] = useState(false);
   /** Desktop is installing or repairing the runtime (one elevated run); it takes minutes. */
   const [installing, setInstalling] = useState(false);
   /** The stage Desktop reports for that setup; older Desktops report none. */
@@ -53,7 +66,7 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
     try {
       const local = await readDesktopContribution(runtime);
       if (!local) {
-        if (mounted.current && epoch === revision.current) { setAccountUnavailable(true); setNode(null); setError(false); }
+        if (mounted.current && epoch === revision.current) { setAccountUnavailable(true); setNode(null); setError(false); setUnlinked(false); }
         return;
       }
       if (mounted.current && epoch === revision.current) setAccountUnavailable(false);
@@ -65,8 +78,15 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
         setIncomplete(missingRuntime && !runtime.repair);
       }
       const value = !missingRuntime && local.nodeId ? await rpc.models.contributionStatus({ nodeId: local.nodeId }) : null;
-      if (mounted.current && epoch === revision.current) { setNode(value); setError(false); }
-    } catch { if (mounted.current && epoch === revision.current) setError(true); }
+      if (mounted.current && epoch === revision.current) { setNode(value); setError(false); setUnlinked(false); }
+    } catch (cause) {
+      if (mounted.current && epoch === revision.current) {
+        const missingLink = isUnlinkedComputer(cause);
+        setUnlinked(missingLink);
+        setError(!missingLink);
+        if (missingLink) setNode(null);
+      }
+    }
     finally { reading.current = false; }
   }
   useEffect(() => {
@@ -140,7 +160,15 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
       const next = await rpc.models.contributionControl({ nodeId: local.nodeId, action });
       if (mounted.current) setNode(next);
       window.dispatchEvent(new Event("mycellios:contribution-changed"));
-    } catch { if (mounted.current) { setError(true); setSetupFailed(settingUp); } }
+    } catch (cause) {
+      if (mounted.current) {
+        const missingLink = isUnlinkedComputer(cause);
+        setUnlinked(missingLink);
+        setError(!missingLink);
+        setSetupFailed(settingUp);
+        if (missingLink) setNode(null);
+      }
+    }
     finally { operating.current = false; if (mounted.current) { setBusy(false); setInstalling(false); } }
   }
   /** Changes the power level through the node's owner limits; one command at a time. */
@@ -166,6 +194,21 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
     setContributionActivity(key, !expanded && confirmedActive);
     return () => { setContributionActivity(key, false); };
   }, [confirmedActive, expanded]);
+  if (unlinked && !accountUnavailable) {
+    // Linking is a normal state, handled where the account manages its computers;
+    // never enroll again here, which would replace the existing identity.
+    const linkLabel = t`Manage computer linking`;
+    const linkDetail = t`This computer is not linked to your account.`;
+    return <div data-testid="contribution-control" data-state="idle" className={mini ? "shrink-0 px-2 py-1" : "rk-contribution-control min-w-0 max-w-full"}>
+      <a href={new URL("/dashboard?view=contribute", productBrand.apiBaseUrl).href}
+        target="_blank" rel="noopener noreferrer" aria-label={linkLabel} title={mini ? linkDetail : undefined}
+        className={buttonVariants({ variant: "ghost", className: mini ? "min-h-9 px-2" : "min-h-9 justify-start gap-2 px-2 text-xs" })}>
+        <Link2 size={16} aria-hidden />
+        {!mini && <span>{linkLabel}</span>}
+      </a>
+      {!mini && <p role="status" className="px-2 text-[11px] text-muted-foreground">{linkDetail}</p>}
+    </div>;
+  }
   const idleLabel = activationLabel ?? t`Earn credits`;
   const shortLabel = t`Earn with your computer`;
   const unavailable = !runtime || !supported || incomplete || accountUnavailable;

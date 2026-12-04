@@ -51,7 +51,10 @@ export class DesktopResumeConflict extends Error {
     this.name = "DesktopResumeConflict";
   }
 }
-type Binding = DesktopExecutorBinding & DesktopExecutorOwner & { seen: number; held?: boolean };
+/** `automatic`: the relay placed the Mico here; an explicit bind on it is still a new owner choice. */
+type Binding = DesktopExecutorBinding & DesktopExecutorOwner & { seen: number; held?: boolean; automatic?: boolean };
+/** A unique Team/This PC assignment the server confirmed for exactly this set of online PCs. */
+type ModeMatch = { device: string; candidates: ReadonlySet<string> };
 type Operation = {
   id: string; binding: Binding; request: HostComputerRequest; claimed: boolean;
   method: HostComputerRequest["method"]; runId?: string;
@@ -231,41 +234,57 @@ export class DesktopRelayBroker {
     return [...this.accounts.values()].filter(account => account.userId === scope.userId && account.spaceId === scope.spaceId);
   }
   /**
-   * The PC that runs a Mico nobody connected explicitly. One online PC takes every
-   * Mico, as before. With several, the PC the owner last chose for it (`chosen`, a
-   * desktopDeviceKey remembered across restarts) takes it while online; otherwise
-   * only the one PC reporting this Mico's folder may: none or several leave it
-   * unresolved, never guessed.
+   * The PC that runs a Mico nobody connected explicitly. The PC the owner last chose
+   * for it (`chosen`, a desktopDeviceKey remembered across restarts) is the only one
+   * that may take it, even when a different PC is the only one online. Without a
+   * choice, the one PC reporting this Mico's folder takes it; without a folder
+   * report, a server-confirmed Team/This PC match for exactly the online PCs, or the
+   * only online PC. Sessions of one PC count once; anything else stays unresolved.
    */
-  private owningAccount(scope: {userId:string;spaceId:string}, botId: string, chosen?: string) {
+  private owningAccount(scope: {userId:string;spaceId:string}, botId: string, chosen?: string, match?: ModeMatch) {
     const live = this.liveAccounts(scope);
-    if (live.length === 1) return live[0];
-    const newest = (accounts: typeof live) => accounts.reduce((latest, account) => account.seen > latest.seen ? account : latest);
-    const picked = chosen ? live.filter(account => desktopDeviceKey(account.deviceId) === chosen) : [];
-    if (picked.length) return newest(picked);
+    const soleDevice = (accounts: typeof live) => {
+      if (new Set(accounts.map(account => account.deviceId)).size !== 1) return undefined;
+      return accounts.reduce((latest, account) => account.seen > latest.seen ? account : latest);
+    };
+    if (chosen) return soleDevice(live.filter(account => desktopDeviceKey(account.deviceId) === chosen));
     const folder = createHash("sha256").update(botId).digest("hex");
     const holders = live.filter(account => account.workspaces?.has(folder));
-    if (new Set(holders.map(account => account.deviceId)).size !== 1) return undefined;
-    return newest(holders);
+    if (holders.length) return soleDevice(holders);
+    const devices = new Set(live.map(account => desktopDeviceKey(account.deviceId)));
+    if (match && match.candidates.size === devices.size && [...devices].every(device => match.candidates.has(device)))
+      return soleDevice(live.filter(account => desktopDeviceKey(account.deviceId) === match.device));
+    return soleDevice(live);
   }
   needsExecutionPreference(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string}) {
     const account = this.accounts.get(this.accountKey(owner, input.deviceId));
     return !account || !sameOwner(owner, account) || account.generation !== input.generation || account.agentExecution !== 1;
   }
   /**
-   * Several PCs of this account and Space are online and none holds this Mico, so
-   * only a remembered owner choice can settle which one runs it.
+   * A PC of this account and Space is online and none holds this Mico: a remembered
+   * owner choice decides, even when only a different PC is online.
    */
   needsChoice(scope: {userId:string;spaceId:string}, botId: string) {
     this.expire();
-    return !this.bindings.has(key(scope, botId)) && this.liveAccounts(scope).length > 1;
+    return !this.bindings.has(key(scope, botId)) && this.liveAccounts(scope).length > 0;
+  }
+  /**
+   * The online PCs (desktopDeviceKeys) a saved Team/This PC assignment could settle.
+   * Empty when the Mico is bound or a PC reports its workspace: that report decides.
+   */
+  modeCandidates(scope: {userId:string;spaceId:string}, botId: string) {
+    this.expire();
+    const live = this.liveAccounts(scope);
+    const folder = createHash("sha256").update(botId).digest("hex");
+    if (this.bindings.has(key(scope, botId)) || live.some(account => account.workspaces?.has(folder))) return [];
+    return [...new Set(live.map(account => desktopDeviceKey(account.deviceId)))];
   }
   /** Called only after the API rechecks ownership of this particular bot. */
-  connectAccountBot(scope: {userId:string;spaceId:string}, botId: string, chosen?: string) {
+  connectAccountBot(scope: {userId:string;spaceId:string}, botId: string, chosen?: string, match?: ModeMatch) {
     this.expire();
     if (this.bindings.has(key(scope,botId))) return;
-    const account = this.owningAccount(scope, botId, chosen);
-    if (account) this.bind(account,{deviceId:account.deviceId,generation:account.generation,botId});
+    const account = this.owningAccount(scope, botId, chosen, match);
+    if (account) this.bind(account, {deviceId:account.deviceId,generation:account.generation,botId}, true);
   }
   /**
    * A PC of this account and Space is online, but none could take this Mico.
@@ -275,8 +294,11 @@ export class DesktopRelayBroker {
     this.expire();
     return !this.bindings.has(key(scope, botId)) && this.liveAccounts(scope).length > 0;
   }
-  /** True when the Mico was not on this PC before: an explicit bind is then a new owner choice. */
-  bind(owner: DesktopExecutorOwner, input: DesktopExecutorBinding): boolean {
+  /**
+   * True when an explicit bind is a new owner choice: the Mico was not on this PC
+   * before, or only the relay had placed it there. Automatic binds never are.
+   */
+  bind(owner: DesktopExecutorOwner, input: DesktopExecutorBinding, automatic = false): boolean {
     this.expire();
     const id = key(owner, input.botId);
     const existing = this.bindings.get(id);
@@ -285,12 +307,17 @@ export class DesktopRelayBroker {
     if (existing && (!sameOwner(owner, existing) || existing.deviceId !== input.deviceId || existing.generation !== input.generation)) {
       const busy = [...this.operations.values()].some(op => op.binding === existing && !op.closed);
       if (busy) throw new Error("Agent busy on another computer");
-      this.bindings.set(id, { ...owner, ...input, seen: this.now() });
-      return existing.deviceId !== input.deviceId;
+      this.bindings.set(id, { ...owner, ...input, seen: this.now(), ...(automatic ? { automatic } : {}) });
+      return !automatic && (existing.automatic === true || existing.deviceId !== input.deviceId);
     }
     if (this.bindings.size >= 128 && !existing) throw new Error("Desktop relay is busy");
-    this.bindings.set(id, existing ?? { ...owner, ...input, seen: this.now() });
-    return !existing;
+    if (existing) {
+      if (automatic || !existing.automatic) return false;
+      existing.automatic = false;
+      return true;
+    }
+    this.bindings.set(id, { ...owner, ...input, seen: this.now(), ...(automatic ? { automatic } : {}) });
+    return !automatic;
   }
   available(scope: { userId: string; spaceId: string }, botId: string) {
     this.expire();

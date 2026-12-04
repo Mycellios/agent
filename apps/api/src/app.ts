@@ -997,6 +997,30 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         const id = { spaceId: scope.spaceId, userId: scope.userId, botId };
         await prisma.desktopBotDevice.upsert({ where: { spaceId_userId_botId: id }, create: { ...id, deviceKey }, update: { deviceKey } });
       }),
+      // A Team or This PC Mico without a saved PC goes to the one online PC whose saved
+      // Micos share its mode, and only when every online PC already has saved Micos.
+      matchMode: (scope, botId, deviceKeys) => runAsTenant(scope, async () => {
+        const owner = { spaceId: scope.spaceId, userId: scope.userId };
+        const bot = await prisma.bot.findFirst({
+          where: { ...owner, id: botId, archivedAt: null },
+          select: { computer: { select: { kind: true, scope: true } } },
+        });
+        const mode = bot?.computer?.kind === "desktop" ? bot.computer.scope : undefined;
+        if (mode !== "dedicated" && mode !== "team") return undefined;
+        const assignments = await prisma.desktopBotDevice.findMany({
+          where: {
+            ...owner, deviceKey: { in: [...deviceKeys] },
+            bot: { ...owner, archivedAt: null, computer: { is: { kind: "desktop", scope: { in: ["team", "dedicated"] } } } },
+          },
+          select: { deviceKey: true, bot: { select: { computer: { select: { scope: true } } } } },
+        });
+        const known = new Set(assignments.map(assignment => assignment.deviceKey));
+        if (!deviceKeys.every(deviceKey => known.has(deviceKey))) return undefined;
+        const matching = new Set(assignments
+          .filter(assignment => assignment.bot.computer?.scope === mode)
+          .map(assignment => assignment.deviceKey));
+        return matching.size === 1 ? [...matching][0] : undefined;
+      }),
     },
     // Only Spaces the account owns: a PC never runs anything in a Space someone else shared.
     spaces: actor => runAsSystem("native account computer memberships",async()=>

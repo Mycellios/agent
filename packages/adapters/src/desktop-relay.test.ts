@@ -566,13 +566,49 @@ it("gives a Mico to the online PC its owner chose and reports only new choices",
   expect(broker.agentAvailable(owner, "shared")).toBe(true);
   expect(broker.needsChoice(owner, "shared")).toBe(false);
 
-  // One online PC still takes every Mico without a lookup.
+  // A sole online PC runs an unassigned Mico, but never one saved for another PC.
   broker.close();
   broker = new DesktopRelayBroker();
   broker.register(owner, { deviceId: "windows-pc", generation: "windows-gen", agentExecution: 1 });
-  expect(broker.needsChoice(owner, "shared")).toBe(false);
+  expect(broker.needsChoice(owner, "shared")).toBe(true);
   broker.connectAccountBot(owner, "shared", desktopDeviceKey("mac-pc"));
-  expect(broker.ownedBindings(owner, "windows-pc")).toEqual(["shared"]);
+  expect(broker.ownedBindings(owner, "windows-pc")).toEqual([]);
+  expect(broker.unresolved(owner, "shared")).toBe(true);
+  broker.connectAccountBot(owner, "unassigned");
+  expect(broker.ownedBindings(owner, "windows-pc")).toEqual(["unassigned"]);
+  // The relay's own placement is not a choice; the owner's first explicit bind there is.
+  expect(broker.bind(owner, { deviceId: "windows-pc", generation: "windows-gen", botId: "unassigned" })).toBe(true);
+  expect(broker.bind(owner, { deviceId: "windows-pc", generation: "windows-gen", botId: "unassigned" })).toBe(false);
+});
+
+it("uses a unique server-confirmed mode match only for the same online PCs and no workspace report", () => {
+  broker = new DesktopRelayBroker();
+  const team = { ...owner, sessionId: "team-session" };
+  const another = { ...owner, sessionId: "another-session" };
+  broker.register(owner, { deviceId: "dedicated-pc", generation: "dedicated-gen" });
+  broker.register(team, { deviceId: "team-pc", generation: "team-gen", workspaces: [folder("existing")] });
+  expect(broker.modeCandidates(owner, "existing")).toEqual([]);
+  const candidates = new Set(broker.modeCandidates(owner, "new-mico"));
+  expect(candidates).toEqual(new Set([desktopDeviceKey("dedicated-pc"), desktopDeviceKey("team-pc")]));
+  const match = { device: desktopDeviceKey("dedicated-pc"), candidates };
+  broker.connectAccountBot(owner, "new-mico", undefined, match);
+  // A workspace report outranks the match.
+  broker.connectAccountBot(owner, "existing", undefined, match);
+  expect(broker.ownedBindings(owner, "dedicated-pc")).toEqual(["new-mico"]);
+  expect(broker.ownedBindings(team, "team-pc")).toEqual(["existing"]);
+  // A match read for a different set of online PCs settles nothing.
+  broker.register(another, { deviceId: "unknown-pc", generation: "unknown-gen" });
+  broker.connectAccountBot(owner, "different-mico", undefined, match);
+  expect(broker.unresolved(owner, "different-mico")).toBe(true);
+});
+
+it("counts several sessions of one PC once", () => {
+  broker = new DesktopRelayBroker();
+  broker.register(owner, { deviceId: "windows-pc", generation: "windows-gen", agentExecution: 1 });
+  broker.register({ ...owner, sessionId: "second-session" }, { deviceId: "windows-pc", generation: "windows-gen", agentExecution: 1 });
+  expect(broker.modeCandidates(owner, "bot")).toEqual([desktopDeviceKey("windows-pc")]);
+  broker.connectAccountBot(owner, "bot");
+  expect(broker.agentAvailable(owner, "bot")).toBe(true);
 });
 
 it("keeps one online PC taking every Mico and leaves older Desktops unresolved, not offline", () => {
