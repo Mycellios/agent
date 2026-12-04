@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-04
+
+### Added
+
+- A This PC Mico now stays on its own PC. Its computer settings show which PC it runs on, whether that PC is online, and let you move it to another of your PCs. Sending a message from another PC no longer moves it.
+
+### Fixed
+
+- Check available disk space before restarting to install a Mac update, and clear cached Mac installers older than the running version.
+- Moving or reinstalling Mycellios Desktop (for example on a Mac) no longer makes your Micos lose their PC.
+- When a Mico's PC is off while another of your PCs is on, the error now says so and points to the move in its computer settings.
+
 ## [0.61.3] - 2026-12-04
 
 ### Fixed
