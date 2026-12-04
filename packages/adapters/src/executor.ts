@@ -6490,6 +6490,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             };
           }
           let reviewReason: string | undefined;
+          // Set only when Auto Review was attempted and no checker could complete it.
+          let reviewUnavailable = false;
           let gateDecision: "ask" | "allow" = plan === "ask" ? "ask" : "allow";
           const needsApprovalEarly = plan === "ask" || plan === "judge";
           // A resumed approval keeps its key even if "Always allow" changed the policy.
@@ -6687,6 +6689,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               );
               if (context.signal.aborted) return;
               reviewReason = judge.reason;
+              reviewUnavailable = judge.decision === "error";
               gateDecision = applyJudgeDecision({
                 decision: judge.decision,
                 consequential: gated,
@@ -6706,6 +6709,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               if (context.signal.aborted) return;
               // Auth/refresh failures must fail closed like a checker error, not fail the run.
               reviewReason = "Checker could not authenticate.";
+              reviewUnavailable = true;
               gateDecision = applyJudgeDecision({
                 decision: "error",
                 consequential: gated,
@@ -6750,6 +6754,34 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             gateDecision = "ask";
           }
           if (context.signal.aborted) return pauseForApproval();
+          // In a person's own chat, a new site that Auto Review could not check (every checker
+          // failed or timed out) is skipped instead of pausing the turn: nothing is fetched, the
+          // effect is closed as denied and the Mico continues with the sources it can read. A
+          // checker that asked, a rule or mandatory approval, and an existing card or approval
+          // still go to the person.
+          const skippedUnavailableReview =
+            applied?.duplicate === true &&
+            applied.effect.status === "denied" &&
+            isUnavailableReviewSkip(applied.effect.result);
+          const skipUnavailableReview =
+            siteGate === "new" &&
+            (skippedUnavailableReview ||
+              (run.trigger === "user" &&
+                !applied?.duplicate &&
+                plan === "judge" &&
+                reviewUnavailable &&
+                gateDecision === "ask"));
+          if (skipUnavailableReview) {
+            if (applied && !applied.duplicate) {
+              await deps.prisma.externalEffect.updateMany({
+                where: { id: applied.effect.id, status: "intended" },
+                data: { status: "denied", result: UNAVAILABLE_REVIEW_SKIP_RESULT },
+              });
+            }
+            return {
+              error: `Automatic review is unavailable right now, so ${fetchSite} was not opened. Continue with the sources you can read and do not try this site through another tool. Tell the person that ${fetchSite} was skipped because it could not be checked; they can allow the site or ask again later.`,
+            };
+          }
           if (
             siteGate === "new" &&
             newSiteOutcome({ trigger: run.trigger, decision: gateDecision }) === "deny"
@@ -13197,6 +13229,17 @@ export function runScopedToolExecutionId(runId: string, executionId: string): st
 }
 
 export { isSubagentToolExecution, legacyPiToolCallId };
+
+/** Stored on a new-site effect skipped because Auto Review was unavailable (not a person's denial). */
+const UNAVAILABLE_REVIEW_SKIP_RESULT = { skipped: "auto_review_unavailable" } as const;
+
+function isUnavailableReviewSkip(result: unknown): boolean {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    (result as { skipped?: unknown }).skipped === UNAVAILABLE_REVIEW_SKIP_RESULT.skipped
+  );
+}
 
 export async function recordEffect(
   deps: ExecutorDeps,

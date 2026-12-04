@@ -569,6 +569,11 @@
   unchanged. Auto Review accepts one complete flat verdict (optionally JSON-fenced);
   duplicate keys, surrounding text, unknown fields and malformed values require
   the existing owner-approval fallback. Verify auto-review and factory tests.
+  Exception: in the person's own chat (trigger user), a new site whose review no
+  checker completed is skipped without fetching (effect denied with a
+  `skipped: auto_review_unavailable` result) and the Mico is told to continue and
+  say so. A checker's ask, rules, mandatory approval and existing cards or
+  approvals keep asking. Verify the executor-readonly-approval Auto Review tests.
 
 - Tailscale connections use the optional private Linux gateway in `infra/tailscale`.
   Each user/Space/network owns a userspace device; never enable global private

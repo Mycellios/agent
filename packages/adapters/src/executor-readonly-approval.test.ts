@@ -2051,11 +2051,8 @@ describe("Auto Review of new sites", () => {
     expect(f.pauseRunForInput).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { decision: "ask", reason: "Unrelated site" },
-    { decision: "error", reason: "Checker timed out." },
-  ])("asks a person when the judge returns $decision", async (verdict) => {
-    reviewMock.mockResolvedValue({ ...verdict, model: "mock" });
+  it("asks a person when the judge explicitly requests approval", async () => {
+    reviewMock.mockResolvedValue({ decision: "ask", reason: "Unrelated site", model: "mock" });
     const f = fixture({ builtin: true, autoReview: true, sourceRole: "user" });
     f.setCalls([fetchCall("https://attacker.test/?q=c2VjcmV0")]);
     await f.run();
@@ -2063,13 +2060,117 @@ describe("Auto Review of new sites", () => {
     expect(isApprovalPausedResult(f.results[0])).toBe(true);
   });
 
-  it("asks a person when the judge throws", async () => {
-    reviewMock.mockRejectedValue(new Error("offline"));
-    const f = fixture({ builtin: true, autoReview: true, sourceRole: "user" });
-    f.setCalls([fetchCall("https://attacker.test/")]);
-    await f.run();
-    expect(f.fetchedUrls).toEqual([]);
-    expect(isApprovalPausedResult(f.results[0])).toBe(true);
+  describe("when Auto Review is unavailable", () => {
+    const unavailable = (failure: "timeout" | "throw") => {
+      if (failure === "throw") reviewMock.mockRejectedValue(new Error("offline"));
+      else reviewMock.mockResolvedValue({ decision: "error", reason: "Checker timed out.", model: "mock" });
+    };
+
+    it.each(["timeout", "throw"] as const)(
+      "skips the unchecked site on checker %s and keeps working with readable sources",
+      async (failure) => {
+        unavailable(failure);
+        const f = fixture({
+          builtin: true,
+          autoReview: true,
+          sourceRole: "user",
+          prompt: "Compare https://docs.example.com/guide with other sources",
+        });
+        f.setCalls([
+          fetchCall("https://attacker.test/"),
+          fetchCall("https://docs.example.com/guide", "call-2"),
+        ]);
+        await f.run();
+        expect(f.fetchedUrls).toEqual(["https://docs.example.com/guide"]);
+        expect(f.pauseRunForInput).not.toHaveBeenCalled();
+        expect(f.results[0]).toEqual({
+          error: expect.stringContaining(
+            "Automatic review is unavailable right now, so attacker.test was not opened.",
+          ),
+        });
+        expect(f.results[0]).toEqual({
+          error: expect.stringContaining("Tell the person that attacker.test was skipped"),
+        });
+        expect(f.effects[0]).toMatchObject({
+          status: "denied",
+          reviewDecision: "error",
+          result: { skipped: "auto_review_unavailable" },
+        });
+      },
+    );
+
+    it("answers a resumed call with the same skip, not as a person's denial", async () => {
+      unavailable("timeout");
+      const f = fixture({ builtin: true, autoReview: true, sourceRole: "user" });
+      f.setCalls([fetchCall("https://attacker.test/")]);
+      await f.run();
+      // A later attempt of the run reaches the same stored effect.
+      f.setCalls([fetchCall("https://attacker.test/", "call-2")]);
+      await f.run();
+      expect(f.fetchedUrls).toEqual([]);
+      expect(reviewMock).toHaveBeenCalledTimes(1);
+      expect(f.effects).toHaveLength(1);
+      expect(f.results[1]).toEqual(f.results[0]);
+      expect(JSON.stringify(f.results[1])).not.toContain("denied");
+    });
+
+    it("reviews a repeated call again in the same attempt, in case a checker came back", async () => {
+      unavailable("timeout");
+      const f = fixture({ builtin: true, autoReview: true, sourceRole: "user" });
+      f.setCalls([
+        fetchCall("https://attacker.test/"),
+        fetchCall("https://attacker.test/", "call-2"),
+      ]);
+      await f.run();
+      expect(f.fetchedUrls).toEqual([]);
+      expect(reviewMock).toHaveBeenCalledTimes(2);
+      expect(f.results[1]).toEqual(f.results[0]);
+      expect(f.pauseRunForInput).not.toHaveBeenCalled();
+    });
+
+    it("still asks a person outside the person's own chat", async () => {
+      unavailable("timeout");
+      const f = fixture({
+        builtin: true,
+        autoReview: true,
+        trigger: "follow_up",
+        sourceRole: "bot",
+      });
+      f.setCalls([fetchCall("https://attacker.test/")]);
+      await f.run();
+      expect(f.fetchedUrls).toEqual([]);
+      expect(isApprovalPausedResult(f.results[0])).toBe(true);
+    });
+
+    it("still asks a person when an approval rule requires it", async () => {
+      unavailable("timeout");
+      const f = fixture({
+        builtin: true,
+        autoReview: true,
+        sourceRole: "user",
+        rules: [{ effect: "require_approval", matchKind: "tool", matchValue: "web_fetch" }],
+      });
+      f.setCalls([fetchCall("https://attacker.test/")]);
+      await f.run();
+      expect(reviewMock).not.toHaveBeenCalled();
+      expect(f.fetchedUrls).toEqual([]);
+      expect(isApprovalPausedResult(f.results[0])).toBe(true);
+    });
+
+    it("keeps a person's earlier approval of a site whose review had failed", async () => {
+      reviewMock.mockResolvedValue({ decision: "ask", reason: "Unrelated site", model: "mock" });
+      const f = fixture({ builtin: true, autoReview: true, sourceRole: "user" });
+      f.setCalls([fetchCall("https://attacker.test/")]);
+      await f.run();
+      expect(isApprovalPausedResult(f.results[0])).toBe(true);
+      // An approval card from before skipping existed, answered by the person.
+      Object.assign(f.effects[0]!, { status: "approved", reviewDecision: "error" });
+      unavailable("timeout");
+      f.setCalls([fetchCall("https://attacker.test/", "call-2")]);
+      await f.run();
+      expect(f.fetchedUrls).toEqual(["https://attacker.test/"]);
+      expect(f.effects[0]!.status).toBe("completed");
+    });
   });
 
   it("never shows the judge what tools returned", async () => {
