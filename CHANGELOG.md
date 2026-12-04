@@ -6,6 +6,61 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-04
+
+### Added
+
+- In the Chrome extension, choose under Appearance whether the side panel follows every tab of
+  the window (as before) or stays with the current tab. Chrome remembers the choice.
+- In your own chats, a Mico can now answer a quick "thanks", laugh or celebration with an
+  emoji reaction on your message instead of a separate reply. It does this only now and then,
+  and always answers questions, requests and work normally.
+- Settings › Micos has Instructions for all Micos: one text, such as the language to reply in
+  or a habit like planning first, that every Mico follows in all your conversations. A Mico's
+  own instructions win when the two conflict.
+- Self-hosters can turn sign-in attempt limits on with `AUTH_RATE_LIMIT_ENABLED=true` on a server
+  that does not run with `NODE_ENV=production`. Before, the limits were only on in production mode.
+- Desktop: press Ctrl+Shift+Space (Command+Shift+Space on macOS) in any app, or choose Quick
+  Ask in the app menu, to ask a Mico a question from a small prompt. The question goes to the
+  Mico open in the main window, otherwise a pinned one, and its answer appears in that Mico's
+  chat.
+
+### Changed
+
+- Attach any file within the existing size and count limits in chat, Tasks, workflows and
+  Private Micos. You can also share files from Android or Chrome into chat. Excel workbooks
+  retain their `.xlsx` format, other files reach the Mico's computer with their own extension,
+  and files without a preview appear as downloadable file cards.
+- Coordinated releases use one version and source commit for Mycellios web and Desktop downloads.
+- A message you send now glides from the text box to its place in the chat, and new replies
+  ease in. Both stay still when your device asks for reduced motion.
+
+### Fixed
+
+- Desktop now stops waiting for a silent local executor when the recovery window expires.
+- On phones, opening a Settings section moves keyboard focus to its title, and Back returns focus to its list entry.
+- In Auto, when automatic review cannot check a new web source (the reviewer is unavailable or times out), the Mico skips that source, says so in its reply and keeps working with the sources it can read. Before, the turn stopped to ask for approval. Sources that the reviewer flags, that a rule requires approving or that need approval outside your own chat still ask you.
+- Voice conversations now read replies with the local or device voice of the dictation language chosen in Voice settings. Before, a reply in that language could be read with a voice for the interface or browser language.
+- Mycellios dictation no longer sends a recording to the network if it was turned off for the account while the recording was being prepared.
+- When a Mico cannot find a file, it says which computer and folder it searched instead of guessing.
+- A disconnected PC shows its own message with a shortcut to the Mico's computer settings, separate from a missing file.
+- When asked to edit an Excel workbook or an online spreadsheet, Micos save the changes with an authorized tool, check them afterward and explain any missing access.
+- OpenCode usage-limit errors now end the chat turn with a usage-limit message instead of leaving it waiting.
+- Prepare recent messages for conversations that show a pending request in the main chat so they can display as soon as you open them.
+- Start preparing the last visited open conversation before the conversation list arrives.
+- Show the most recent messages first when switching to a long conversation.
+- On Desktop, show the last messages of a recently visited conversation from encrypted local text while its history loads.
+- Remote chats stay on the PC chosen for the Mico. Before, a different computer took the chat when it was the only one online.
+- A Team or This PC Mico without a chosen PC now runs on the one known PC for that mode. Before, it asked which PC to use.
+- A computer that is not linked to your account now shows a link to manage its linking. Before, the sidebar showed a contribution error.
+- On a Mac, Micos keep web projects in a named folder, give you its path and open a requested local preview in your default browser. Before, the files and the preview could end up in an unexpected place.
+- A side conversation sends a message once and clears a draft already sent from the chat. Before, a quick second submit could send it twice.
+- When a Mico stops before it finishes a task, the chat shows a quieter notice with a
+  button that writes a follow-up you can edit before sending. Before, it offered to change
+  the model or replay the whole run, which could repeat actions the Mico had already done.
+- The chat keeps following new replies while they grow or earlier messages load, and stops
+  following as soon as you scroll up to read.
+
 ## [0.60.0] - 2026-12-03
 
 ### Added
