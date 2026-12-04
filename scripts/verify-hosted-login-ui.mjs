@@ -84,12 +84,18 @@ try {
     };
   });
   let sent, verified;
+  let acceptCode=false, sentCount=0, verifyCount=0;
   await page.route('**/auth/v1/otp',route=>{
+    sentCount++;
     sent=route.request().postDataJSON();
     return route.fulfill({json:{}});
   });
   await page.route('**/auth/v1/verify',route=>{
+    verifyCount++;
     verified=route.request().postDataJSON();
+    if(acceptCode) return route.fulfill({json:{
+      access_token:'fixture-access',refresh_token:'fixture-refresh',user:{id:'fixture-user',email:verified.email},
+    }});
     return route.fulfill({status:403,json:{error_code:'otp_expired'}});
   });
   await page.reload();
@@ -115,8 +121,34 @@ try {
   await page.getByRole('button',{name:'Change email',exact:true}).click();
   assert.equal(await page.getByLabel('Email address',{exact:true}).inputValue(),'fixture@example.test');
   assert.equal(new URL(page.url()).searchParams.get('authorization_id'),'fixture-authorization-12345');
+
+  acceptCode=true;
+  const authorizations=[];
+  await page.route('**/auth/v1/oauth/authorizations/fixture-authorization-12345',route=>{
+    authorizations.push(route.request().headers().authorization);
+    if(authorizations.length===1) return route.fulfill({status:503,json:{}});
+    return route.fulfill({json:{
+      authorization_id:'fixture-authorization-12345',redirect_uri:'https://client.example.test/callback',
+      client:{id:'fixture-client',name:'Fixture client'},scope:'openid email',
+    }});
+  });
+  await page.getByRole('button',{name:'Send code',exact:true}).click();
+  await field.fill('123456');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Your code was accepted'}).waitFor();
+  const retry=page.getByRole('button',{name:'Retry without another code',exact:true});
+  const restart=page.getByRole('link',{name:'Sign in again',exact:true});
+  assert.equal(await restart.getAttribute('href'),'/agent/sign-in');
+  await page.screenshot({path:path.join(output,'email-code-recovery-mobile.png'),animations:'disabled'});
+  await retry.focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await restart.evaluate(node=>node===document.activeElement));
+  await retry.click();
+  await page.getByRole('heading',{name:'Authorize access',exact:true}).waitFor();
+  assert.deepEqual(authorizations,['Bearer fixture-access','Bearer fixture-access']);
+  assert.deepEqual([sentCount,verifyCount],[2,2]);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['desktop','reference-620','mobile','registration-mobile','email-code-mobile'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,pageErrors:errors,externalRequests:external},null,2));
+  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['desktop','reference-620','mobile','registration-mobile','email-code-mobile','email-code-recovery-mobile'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,emailCodeRetryUsesSameSession:true,pageErrors:errors,externalRequests:external},null,2));
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));

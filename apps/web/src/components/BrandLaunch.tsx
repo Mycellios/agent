@@ -110,7 +110,6 @@ export function BrandLaunch({
               {alert}
             </p>
           ) : null}
-          {children}
           {slow && slowHint ? <p className="brand-launch-hint">{slowHint}</p> : null}
           {showRetry && retryHref ? (
             <a className="brand-launch-retry" href={retryHref}>
@@ -122,6 +121,7 @@ export function BrandLaunch({
               {retryLabel}
             </button>
           ) : null}
+          {children}
         </div>
       </main>
     </div>

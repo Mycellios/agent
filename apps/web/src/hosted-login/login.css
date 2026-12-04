@@ -26,6 +26,11 @@ body {
   width: min(100%, 360px);
   min-width: 0;
 }
+.login-recovery-link {
+  margin-top: 10px;
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
 .login-header {
   text-align: center;
   margin-bottom: 28px;

@@ -312,8 +312,9 @@ it("keeps the saved session when the authority cannot be reached", async () => {
   vi.mocked(getOAuthAuthorization).mockRejectedValueOnce(new OAuthConsentError(401)).mockRejectedValueOnce(new TypeError("fetch failed"));
   await act(async () => root.render(<OAuthConsent />));
   expect(localStorage.getItem("mycellios.auth.session")).not.toBeNull();
-  expect(host.textContent).toContain("Could not reach Mycellios sign-in.");
+  expect(host.textContent).toContain("Mycellios couldn't finish signing you in.");
   expect(host.textContent).not.toContain("expired");
+  expect(host.querySelector('a[href="/agent/sign-in"]')?.textContent).toBe("Sign in again");
   expect(restartExpiredAuthorization).not.toHaveBeenCalled();
   vi.mocked(getOAuthAuthorization).mockResolvedValue(pending);
   await click("Retry");
@@ -432,6 +433,32 @@ it("uses one email code field and continues the same OAuth authorization", async
   await submitField("code", "123 456");
   expect(verifyEmailCode).toHaveBeenCalledWith(codeConfig, "new@example.test", "123456");
   expect(getOAuthAuthorization).toHaveBeenCalledWith(expect.anything(), session, "fixture-authorization-12345");
+});
+
+it("recovers after an accepted email code without asking for a second code", async () => {
+  vi.mocked(loadAuthConfig).mockResolvedValue({ ...config, emailCodeEnabled: true });
+  vi.mocked(requestEmailCode).mockResolvedValue(undefined);
+  vi.mocked(verifyEmailCode).mockResolvedValue(session);
+  vi.mocked(getOAuthAuthorization).mockRejectedValueOnce(new OAuthConsentError(503));
+  await render();
+  await submitField("email", "new@example.test");
+  await submitField("code", "123456");
+
+  expect(host.querySelector("[role='alert']")?.textContent).toContain("Your code was accepted");
+  expect(host.querySelector(".brand-launch-mark.is-busy")).toBeNull();
+  const actions = [...host.querySelectorAll("main button, main a")];
+  expect(actions.map((action) => action.textContent)).toEqual([
+    "Retry without another code",
+    "Sign in again",
+  ]);
+  expect(actions[1]?.getAttribute("href")).toBe("/agent/sign-in");
+  await click("Retry without another code");
+
+  expect(requestEmailCode).toHaveBeenCalledTimes(1);
+  expect(verifyEmailCode).toHaveBeenCalledTimes(1);
+  expect(getOAuthAuthorization).toHaveBeenCalledTimes(2);
+  expect(getOAuthAuthorization).toHaveBeenLastCalledWith(expect.anything(), session, "fixture-authorization-12345");
+  expect(host.querySelector("h1")?.textContent).toBe("Authorize access");
 });
 
 it("offers only email codes even when legacy providers are configured or a reset link was opened", async () => {

@@ -186,16 +186,21 @@ export function OAuthConsent() {
       }
       setExpired(false);
       setError(
-        text(
-          "Could not reach Mycellios sign-in. Please try again.",
-          "No se ha podido conectar con el acceso de Mycellios. Inténtalo de nuevo.",
-        ),
+        codeSent
+          ? text(
+              "Your code was accepted, but Mycellios couldn't finish signing you in.",
+              "El código se ha aceptado, pero Mycellios no ha podido completar el acceso.",
+            )
+          : text(
+              "Mycellios couldn't finish signing you in.",
+              "Mycellios no ha podido completar el acceso.",
+            ),
       );
     });
     return () => {
       active = false;
     };
-  }, [config, session, clients, resume]);
+  }, [config, session, clients, resume, codeSent]);
 
   async function decide(action: "approve" | "deny") {
     if (!config || !session || !details) return;
@@ -220,12 +225,13 @@ export function OAuthConsent() {
   const signingIn = Boolean(config && session && !details && !error);
   const loading = !config && !error;
   const blocked = Boolean(error && (!config || (session && !details)));
+  const canStartAgain = Boolean(blocked && session && !expired);
   if (signingIn || loading || blocked) {
     return (
       <BrandLaunch
         documentFrame
         wordAsLink
-        busy
+        busy={signingIn || loading}
         pending={signingIn || loading}
         attempt={attempt + resume}
         locale={locale}
@@ -235,7 +241,11 @@ export function OAuthConsent() {
         alert={error || undefined}
         slowHint={launchText(locale, "slow")}
         retryLabel={
-          expired && session ? text("Sign in again", "Volver a entrar") : launchText(locale, "retry")
+          expired && session
+            ? text("Sign in again", "Volver a iniciar sesión")
+            : canStartAgain && codeSent
+              ? text("Retry without another code", "Reintentar sin pedir otro código")
+              : launchText(locale, "retry")
         }
         retryHref={expired && session ? "/agent/sign-in" : undefined}
         onRetry={
@@ -247,7 +257,13 @@ export function OAuthConsent() {
                 else setAttempt((value) => value + 1);
               }
         }
-      />
+      >
+        {canStartAgain ? (
+          <a className="login-recovery-link" href="/agent/sign-in">
+            {text("Sign in again", "Volver a iniciar sesión")}
+          </a>
+        ) : null}
+      </BrandLaunch>
     );
   }
 
