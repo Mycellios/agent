@@ -31,6 +31,27 @@ body {
   color: inherit;
   text-underline-offset: 0.18em;
 }
+.login-desktop-update {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 14px;
+}
+.login-desktop-update p {
+  margin: 0;
+}
+.login-desktop-update .login-switch {
+  font: inherit;
+}
+.login-desktop-update button.login-switch {
+  color: inherit;
+}
+.brand-launch .login-desktop-update button.login-switch {
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .login-header {
   text-align: center;
   margin-bottom: 28px;

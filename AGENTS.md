@@ -3355,6 +3355,10 @@
   app with the same guarded download/restart actions and a one-hour Not now; it
   never installs on its own. A missing or unreachable minimum requires nothing.
   Verify DesktopUpdates and API env tests.
+- The standalone hosted sign-in shows the update action only through the existing
+  Desktop bridge. It answers the restart preparation handshake before sign-in,
+  while protecting active authentication. Keep compatibility with the 0.38.0
+  bridge and verify the compiled consent page.
 
 - A PC workspace belongs to that PC, as the reference app keeps a workspace on its own host
   (behavior reference only, no copied code). Provisioning seeds the saved server copy

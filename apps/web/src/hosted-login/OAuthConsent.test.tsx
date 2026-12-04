@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { DesktopUpdateState, MycelliosDesktopUpdate } from "@mycellios/contracts";
 import {
   AuthServiceError,
   completePasswordReset,
@@ -90,10 +91,19 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  delete window.mycelliosDesktop;
 });
 async function render() {
   await act(async () => root.render(<OAuthConsent />));
   expect(host.querySelector('.login-brand')?.textContent).toBe('Mycellios');
+}
+function mockDesktopUpdate(update: MycelliosDesktopUpdate) {
+  window.mycelliosDesktop = {
+    platform: "darwin",
+    window: { close: vi.fn(), minimize: vi.fn(), toggleMaximize: vi.fn(), state: vi.fn() },
+    oauth: { onCallback: vi.fn(() => () => {}) },
+    update,
+  };
 }
 async function click(text: string) {
   const b = [...host.querySelectorAll("button")].find((b) => b.textContent === text);
@@ -119,6 +129,62 @@ it("offers registration before any login, with English as the first-visit defaul
   expect(host.querySelector(".login-switch")?.textContent).toBe("Create account");
   expect(signUp).not.toHaveBeenCalled();
   expect(signIn).not.toHaveBeenCalled();
+  expect(host.textContent).not.toContain("Check for Desktop updates");
+});
+
+it("checks, downloads and acknowledges a Desktop restart from hosted sign-in without an account session", async () => {
+  vi.mocked(loadAuthConfig).mockResolvedValue({ ...config, emailCodeEnabled: true, turnstileSiteKey: "fixture-site-key" });
+  let prepare: (() => boolean | Promise<boolean>) | undefined;
+  let state: DesktopUpdateState = {
+    phase: "idle", currentVersion: "0.38.0", availableVersion: null,
+    percent: null, message: null, checkedAt: null,
+  };
+  const restart = vi.fn();
+  mockDesktopUpdate({
+    state: vi.fn(async () => state),
+    onPrepare(listener: () => boolean | Promise<boolean>) {
+      prepare = listener;
+      return () => { prepare = undefined; };
+    },
+    check: vi.fn(async () => state = { ...state, phase: "available", availableVersion: "0.61.0" }),
+    download: vi.fn(async () => state = { ...state, phase: "ready", percent: 100 }),
+    install: vi.fn(async () => {
+      expect(await prepare?.()).toBe(true);
+      restart();
+      return state = { ...state, installPending: true };
+    }),
+  });
+
+  await render();
+  expect(await prepare?.()).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('form button[type="submit"]')?.disabled).toBe(true);
+  expect(restart).not.toHaveBeenCalled();
+  await click("Check for Desktop updates");
+  await click("Download update");
+  expect(restart).not.toHaveBeenCalled();
+  await click("Restart to update");
+  expect(restart).toHaveBeenCalledOnce();
+  expect(requestEmailCode).not.toHaveBeenCalled();
+  expect(verifyEmailCode).not.toHaveBeenCalled();
+});
+
+it("waits for a sign-in request in flight before acknowledging a Desktop restart", async () => {
+  let prepare: (() => boolean | Promise<boolean>) | undefined;
+  let rejectSignIn!: (reason: Error) => void;
+  vi.mocked(signIn).mockImplementationOnce(() => new Promise((_, reject) => { rejectSignIn = reject; }));
+  mockDesktopUpdate({
+    state: async () => ({ phase: "idle", currentVersion: "0.38.0", availableVersion: null, percent: null, message: null, checkedAt: null }),
+    check: vi.fn(), download: vi.fn(), install: vi.fn(),
+    onPrepare(listener) {
+      prepare = listener;
+      return () => { prepare = undefined; };
+    },
+  });
+  await render();
+  await submit();
+  expect(await prepare?.()).toBe(false);
+  await act(async () => rejectSignIn(new Error("fixture sign-in failure")));
+  expect(await prepare?.()).toBe(true);
 });
 it("uses the primary Mycellios registration and continues the same pending authorization", async () => {
   await render();

@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import mico from "../../public/mycellios/mico.png";
 import wordmark from "../../public/mycellios/mark.png";
 import { BrandLaunch } from "../components/BrandLaunch";
+import { desktopBridge } from "../lib/desktop";
 import { resolveUiLocale } from "../lib/ui-locale";
+import { DesktopLoginUpdate } from "./DesktopLoginUpdate";
 import { launchText } from "./launch-copy";
 import type { AuthSession, PasswordRecovery, PublicAuthConfig } from "./auth";
 import {
@@ -226,6 +228,11 @@ export function OAuthConsent() {
   const loading = !config && !error;
   const blocked = Boolean(error && (!config || (session && !details)));
   const canStartAgain = Boolean(blocked && session && !expired);
+  const desktopUpdate = desktopBridge()?.update;
+  const updateBlocked = busy || loading || signingIn || Boolean(recovery || details);
+  // This standalone page is outside DesktopUpdatesProvider, but the native menu
+  // still asks its renderer to confirm that it is safe to restart.
+  useEffect(() => desktopUpdate?.onPrepare?.(() => !updateBlocked), [desktopUpdate, updateBlocked]);
   if (signingIn || loading || blocked) {
     return (
       <BrandLaunch
@@ -263,6 +270,7 @@ export function OAuthConsent() {
             {text("Sign in again", "Volver a iniciar sesión")}
           </a>
         ) : null}
+        {desktopUpdate?.onPrepare && blocked && !session && <DesktopLoginUpdate update={desktopUpdate} locale={locale} disabled={updateBlocked} />}
       </BrandLaunch>
     );
   }
@@ -737,6 +745,7 @@ export function OAuthConsent() {
             </button>
           </>
         ) : null}
+        {desktopUpdate?.onPrepare && !session && !details && <DesktopLoginUpdate update={desktopUpdate} locale={locale} disabled={updateBlocked} />}
       </section>
     </main>
   );

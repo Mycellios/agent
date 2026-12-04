@@ -148,7 +148,46 @@ try {
   assert.deepEqual(authorizations,['Bearer fixture-access','Bearer fixture-access']);
   assert.deepEqual([sentCount,verifyCount],[2,2]);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['desktop','reference-620','mobile','registration-mobile','email-code-mobile','email-code-recovery-mobile'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,emailCodeRetryUsesSameSession:true,pageErrors:errors,externalRequests:external},null,2));
+
+  const desktop = await browser.newPage({viewport:{width:900,height:760}});
+  let desktopAuthRequests = 0;
+  await desktop.route(/\/auth\/v1\/(?:otp|verify|token)(?:\?|$)/, route => {
+    desktopAuthRequests++;
+    return route.abort();
+  });
+  await desktop.route('https://challenges.cloudflare.com/**', route => route.abort());
+  await desktop.addInitScript(() => {
+    let prepare;
+    let state = { phase: 'idle', currentVersion: '0.38.0', availableVersion: null, percent: null, message: null, checkedAt: null };
+    window.turnstile = {
+      render: (_element, options) => {
+        queueMicrotask(() => options['error-callback']('600010'));
+        return 'fixture-widget';
+      },
+      remove: () => {},
+    };
+    window.mycelliosDesktop = { update: {
+      state: async () => state,
+      check: async () => state = { ...state, phase: 'available', availableVersion: '0.61.0' },
+      download: async () => state = { ...state, phase: 'ready', percent: 100 },
+      onPrepare: listener => { prepare = listener; return () => { prepare = undefined; }; },
+      install: async () => {
+        window.updateRestartAcknowledged = await prepare?.() === true;
+        return state = { ...state, installPending: window.updateRestartAcknowledged };
+      },
+    } };
+  });
+  await desktop.goto('http://127.0.0.1:'+server.address().port+'/oauth/consent?authorization_id=fixture-authorization-12345');
+  await desktop.getByRole('alert').filter({hasText:'We couldn’t check that you’re a person'}).waitFor();
+  assert.equal(await desktop.getByRole('button',{name:'Send code',exact:true}).isEnabled(),false);
+  await desktop.getByRole('button',{name:'Check for Desktop updates',exact:true}).click();
+  await desktop.getByRole('button',{name:'Download update',exact:true}).click();
+  await desktop.getByRole('button',{name:'Restart to update',exact:true}).click();
+  await desktop.getByRole('status').filter({hasText:'Waiting to restart'}).waitFor();
+  assert.equal(await desktop.evaluate(() => window.updateRestartAcknowledged),true);
+  assert.equal(desktopAuthRequests,0);
+  await desktop.screenshot({path:path.join(output,'desktop-update-before-sign-in.png'),animations:'disabled'});
+  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['desktop','reference-620','mobile','registration-mobile','email-code-mobile','email-code-recovery-mobile','desktop-update-before-sign-in'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,emailCodeRetryUsesSameSession:true,desktopUpdateRestartAcknowledgedWithoutSignIn:true,pageErrors:errors,externalRequests:external},null,2));
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));
