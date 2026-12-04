@@ -375,6 +375,12 @@ import {
   refreshGroupFolders,
 } from "./group-folders.js";
 import { sendToGroup, settleGroupRequestRun } from "./group-requests.js";
+import {
+  FILE_SEARCH_INSTRUCTION,
+  fileSearchLocation,
+  isMissingWorkspaceFile,
+  missingWorkspaceFileResult,
+} from "./workspace-file-search.js";
 import { interruptAgent, listAgents } from "./team-awareness.js";
 import {
   COMPACTION_BATCH_SIZE,
@@ -5669,6 +5675,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 : dockerToolInstruction
                   ? `${baseComputerInstruction} ${dockerToolInstruction}`
                   : baseComputerInstruction,
+              FILE_SEARCH_INSTRUCTION,
               ...(() => {
                 const text = groupFolderInstruction(
                   groupFolders.folders,
@@ -7309,15 +7316,36 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 : { ok: true, completed: result.completed };
             }, finish);
           }
+          // Names the searched workspace (never a native path) so a reply can say where it looked.
+          const searchedLocation = (kind: string, filePath: string) =>
+            fileSearchLocation(
+              {
+                computerKind: kind,
+                cloudWorkspace: Boolean(context.cloudWorkspace),
+                projectPath: Boolean(hostEnvironment?.projectPath),
+                projectRoot: Boolean(hostEnvironment?.projectRoot || context.projectSessionId),
+                groupFolders: Boolean(context.groupFolders),
+              },
+              filePath,
+            );
           if (name === "list_files") {
             const requestedPath = String(args.path ?? "");
-            const entries = await deps.sandbox.listFiles(
-              await getRunComputer("tool", name),
-              resolveBotWorkspacePath(computerMode, bot.id, requestedPath),
-              context,
-            );
+            const computer = await getRunComputer("tool", name);
+            let entries: Awaited<ReturnType<typeof deps.sandbox.listFiles>>;
+            try {
+              entries = await deps.sandbox.listFiles(
+                computer,
+                resolveBotWorkspacePath(computerMode, bot.id, requestedPath),
+                context,
+              );
+            } catch (error) {
+              if (isMissingWorkspaceFile(error))
+                return missingWorkspaceFileResult(requestedPath, searchedLocation(computer.kind, requestedPath));
+              throw error;
+            }
             return {
               path: requestedPath,
+              location: searchedLocation(computer.kind, requestedPath),
               entries: entries.map((entry) => ({
                 ...entry,
                 // A file name can carry a value an earlier command or page wrote.
@@ -7331,10 +7359,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (name === "read_file") {
             const filePath = String(args.path ?? "");
             const storedPath = resolveBotWorkspacePath(computerMode, bot.id, filePath);
+            const computer = await getRunComputer("tool", name);
             let bytes: Uint8Array;
             try {
               bytes = await deps.sandbox.readFile(
-                await getRunComputer("tool", name),
+                computer,
                 storedPath,
                 context,
                 {
@@ -7348,6 +7377,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   path: filePath,
                 };
               }
+              if (isMissingWorkspaceFile(error))
+                return missingWorkspaceFileResult(filePath, searchedLocation(computer.kind, filePath));
               throw error;
             }
             if (bytes.byteLength > MAX_MODEL_FILE_BYTES) {
@@ -7428,6 +7459,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   path: filePath,
                 };
               }
+              if (isMissingWorkspaceFile(error))
+                return missingWorkspaceFileResult(filePath, searchedLocation(computer.kind, filePath));
               throw error;
             }
             let text: string;

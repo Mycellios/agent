@@ -22,7 +22,7 @@ import type {
 import { finishCheckInput } from "./finish-check.js";
 import { NATIVE_REVIEW_TIMEOUT_MS, reviewNativeCompletion } from "./native-finish-check.js";
 import { toolFailed, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
-import { nativeAgentProtocolError, withNativeQuotaReset } from "./native-agent-errors.js";
+import { nativeAgentProtocolError, openCodeQuotaDiagnostic, withNativeQuotaReset } from "./native-agent-errors.js";
 import { explicitQuotaReset } from "./provider-quota-wake.js";
 import { BACKGROUND_WAIT_PROGRESS, deliverFinishedShells } from "./shell-command-stream.js";
 import { steeringToolContent, watchSteeringDuringTool } from "./steering-delivery.js";
@@ -1447,7 +1447,8 @@ export class NativeAgentRuntime implements AgentRuntime {
             let loadingSession = false;
             process = new NativeAgentProcess(
               command,
-              [],
+              // Error-level logs on stderr let the classifier below see a provider quota refusal.
+              engine === "opencode" ? ["--print-logs", "--log-level", "ERROR"] : [],
               projectCwd,
               (message) => {
                 const update = object(message.params?.update);
@@ -1473,6 +1474,7 @@ export class NativeAgentRuntime implements AgentRuntime {
               },
               failure,
               openCodeHome ? openCodeEnvironment(openCodeHome, openCodeConfig) : undefined,
+              engine === "opencode" ? openCodeQuotaDiagnostic : undefined,
             );
             const initialized = await process.request<{
               agentCapabilities?: { loadSession?: boolean; mcpCapabilities?: { http?: boolean } };

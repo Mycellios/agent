@@ -361,6 +361,11 @@ lines.on("line", (line) => {
           } } : {}),
         });
       } else if (message.method === "session/prompt") {
+        if (process.argv.includes("--fixture-opencode-quota")) {
+          // Older OpenCode releases log the refusal and never answer the prompt.
+          process.stderr.write('level=ERROR message="stream error" small=false error.error="AI_APICallError: Free usage limit reached. synthetic private diagnostic"\n');
+          return;
+        }
         const authorization = bridge.headers.find(
           (header) => header.name === "Authorization",
         ).value;

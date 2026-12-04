@@ -19,6 +19,7 @@ import {
   expireComputerControl,
   hasActiveComputerControl,
   isComputerScreenUnavailable,
+  isMissingWorkspaceFile,
   isSandboxGoneError,
   provisionComputer,
   queueComputerUpdate,
@@ -42,7 +43,7 @@ import {
   ComputerCommandSchema,
   foldComputerCommands,
 } from "@mycellios/contracts";
-import { ACTIVE_RUN_STATUSES } from "@mycellios/core";
+import { ACTIVE_RUN_STATUSES, DESKTOP_OFFLINE_ERROR } from "@mycellios/core";
 import type { ComputerRunEnd, PrismaClient } from "@mycellios/db";
 import { createRepos, IsolationError, parseComputerMode, recordComputerRunEnd } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -57,6 +58,17 @@ import type { RouterContext } from "./context.js";
 import { computerContext, isRecordNotFound } from "./shared.js";
 
 const MAX_COMPUTER_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+
+/** A missing file and an offline PC answer with their own error instead of a server failure. */
+function workspaceReadError(error: unknown): never {
+  if (isMissingWorkspaceFile(error)) {
+    throw new ORPCError("NOT_FOUND", { message: "File or folder not found in this workspace." });
+  }
+  if (error instanceof Error && error.message === "The paired PC is disconnected. Start Mycellios Desktop on that computer.") {
+    throw new ORPCError("CONFLICT", { message: DESKTOP_OFFLINE_ERROR });
+  }
+  throw error;
+}
 
 /** Each command writes a running and a done event, so this keeps about 100 commands. */
 const COMPUTER_COMMAND_HISTORY_EVENTS = 200;
@@ -558,10 +570,10 @@ export function computerRoutes(ctx: RouterContext) {
           });
           scheduleComputerSleep(deps.jobs, computer.id);
           const ref = toComputerRef(computer);
-          await ensureComputerWorkspaceLayout(deps.sandbox, ref, computerMode, bot.id, ctx);
-          entries = await deps.sandbox.listFiles(ref, storedPath, ctx);
+          await ensureComputerWorkspaceLayout(deps.sandbox, ref, computerMode, bot.id, ctx).catch(workspaceReadError);
+          entries = await deps.sandbox.listFiles(ref, storedPath, ctx).catch(workspaceReadError);
         } else {
-          entries = await deps.home.list(computer.homeKey, storedPath, ctx);
+          entries = await deps.home.list(computer.homeKey, storedPath, ctx).catch(workspaceReadError);
         }
         return entries.map((entry) => ({
           ...entry,
@@ -583,7 +595,7 @@ export function computerRoutes(ctx: RouterContext) {
           scheduleComputerSleep(deps.jobs, bot.computer.id);
           const bytes = await deps.sandbox.readFile(toComputerRef(bot.computer), storedPath, ctx, {
             maxBytes: MAX_COMPUTER_TEXT_FILE_BYTES,
-          });
+          }).catch(workspaceReadError);
           content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         } else {
           try {
@@ -594,7 +606,7 @@ export function computerRoutes(ctx: RouterContext) {
             if (error instanceof Error && error.message.startsWith("agent home file exceeds ")) {
               throw new ORPCError("BAD_REQUEST", { message: "file is too large to preview" });
             }
-            throw error;
+            workspaceReadError(error);
           }
         }
         return { path: input.path, content };
@@ -626,7 +638,7 @@ export function computerRoutes(ctx: RouterContext) {
                 message: `File exceeds the ${attachmentSizeLabel(attachmentMaxBytes(deps.env))} download limit.`,
               });
             }
-            throw error;
+            return workspaceReadError(error);
           });
         return { path: input.path, contentBase64: Buffer.from(bytes).toString("base64") };
       }),

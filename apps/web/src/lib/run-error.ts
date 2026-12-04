@@ -4,6 +4,8 @@ import type { RunErrorTranslator } from "@mycellios/core";
 /** Static descriptors keep shared run-error messages in Lingui extraction. */
 export const translateRunError: RunErrorTranslator = (message, values) => {
   switch (message) {
+    case "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue.":
+      return i18n._({ id: "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue.", message: "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue.", values });
     case "This server cannot run this Mico's native agent for your account. Connect your Desktop or review the Mico settings.":
       return i18n._({ id: "This server cannot run this Mico's native agent for your account. Connect your Desktop or review the Mico settings.", message: "This server cannot run this Mico's native agent for your account. Connect your Desktop or review the Mico settings.", values });
     case "The native agent is not available on this computer. Check its installation and Mico settings.":

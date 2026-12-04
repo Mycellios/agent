@@ -166,6 +166,8 @@ export class NativeAgentProcess {
     onMessage: (message: WireMessage) => void,
     onFailure: (error: Error) => void,
     isolatedEnvironment?: NodeJS.ProcessEnv,
+    /** Maps one CLI diagnostic line to a fixed error; the line itself never leaves the host. */
+    classifyDiagnostic?: (line: string) => Error | undefined,
   ) {
     if (!isAbsolute(command.command))
       throw new Error("A native agent command must be an absolute path");
@@ -180,7 +182,20 @@ export class NativeAgentProcess {
       this.child.once("close", () => resolve());
     });
     this.child.stdout.setEncoding("utf8");
-    this.child.stderr.resume(); // CLI diagnostics may contain credentials; never forward them.
+    // CLI diagnostics may contain credentials; never forward them. A classifier only
+    // turns a recognized line into its own fixed error.
+    if (classifyDiagnostic) {
+      let remainder = "";
+      this.child.stderr.setEncoding("utf8");
+      this.child.stderr.on("data", (chunk: string) => {
+        const lines = (remainder + chunk).split("\n");
+        remainder = (lines.pop() ?? "").slice(-8192);
+        for (const line of lines) {
+          const error = classifyDiagnostic(line.slice(0, 8192));
+          if (error) this.fail(error, onFailure);
+        }
+      });
+    } else this.child.stderr.resume();
     this.child.stdin.on("error", (error) => this.fail(error, onFailure));
     this.child.on("error", () =>
       this.fail(new Error("Could not start the native agent. Check its installation."), onFailure),

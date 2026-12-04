@@ -707,6 +707,9 @@
   permissions outside the approved MCP bridge. Keep the explicit MCP object
   schema root even for union schemas and expose the authorized file tools with
   descriptive bridge names so OpenCode can discover and call them.
+  Some OpenCode versions leave ACP prompts pending after a provider quota error.
+  Recognize only the primary model's quota diagnostic (openCodeQuotaDiagnostic)
+  and fail with the fixed usage-limit message; never forward CLI stderr to chat.
   For Desktop OpenCode, resolve a
   project or task worktree on the native host from the existing local grant.
   Use it for the CLI and ACP working directory, keeping the private profile and
@@ -1899,6 +1902,13 @@
   be addressed with the shell's cwd/native paths under the existing access policy.
   The optional picker changes the project file-tool mount; it is not onboarding.
   The Mico's Add folder action uses that native picker for ordinary directories.
+  File tools name the workspace they searched (workspace-file-search.ts: server,
+  PC workspace, selected project or group folder, never a native path) and return
+  a missing file as a result, not a failure. The workspace API answers NOT_FOUND
+  for a missing file and CONFLICT with DESKTOP_OFFLINE_ERROR for an offline PC.
+  Spreadsheet edit requests (mico-behavior.ts) save and recheck the requested cells
+  through an authorized connector, browser or workbook editor, keeping permission
+  prompts and the existing format, formulas and unrelated content.
   An attached Git root with HEAD can create tasks through the existing development
   project API and worktree admission. Match the native attachment by server, owner,
   Space, Mico and project ID. Keep ordinary folder grants session-scoped and send

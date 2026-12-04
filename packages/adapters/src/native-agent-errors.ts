@@ -19,6 +19,17 @@ export function withNativeQuotaReset(error: Error, resetAt: number | undefined):
     ? new Error(NATIVE_USAGE_LIMIT + RESET_MARKER + new Date(resetAt).toISOString()) : error;
 }
 
+/**
+ * Some OpenCode releases log a quota refusal of the primary model (`small=false`, not
+ * the title model) and leave the ACP prompt pending. Recognize only that diagnostic and
+ * answer with the fixed usage-limit error; the CLI line never reaches the chat.
+ */
+export function openCodeQuotaDiagnostic(line: string): Error | undefined {
+  if (/\bmessage="?stream error"?\s/.test(line) && /\bsmall=false\b/.test(line) &&
+      /free usage limit reached|FreeUsageLimitError|GoUsageLimitError/i.test(line))
+    return new Error(NATIVE_USAGE_LIMIT);
+}
+
 /** Classify structured provider refusals without exposing prompts, paths or credentials. */
 export function nativeAgentProtocolError(value: unknown, fallback = "Native agent rejected the protocol request"): Error {
   const observations: string[] = [];

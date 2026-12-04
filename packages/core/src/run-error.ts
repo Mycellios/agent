@@ -191,6 +191,18 @@ export const DESKTOP_RUN_INTERRUPTED_ERROR =
   "Desktop execution interrupted; check existing results before retrying";
 
 /**
+ * The PC that runs this Mico is not connected. The turn never moves to the cloud;
+ * the owner reconnects that PC or switches the Mico's computer explicitly.
+ */
+export const DESKTOP_OFFLINE_ERROR =
+  "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue.";
+/** The relay's and the Desktop runtime's wording of an offline PC, shown with the text above. */
+const DESKTOP_OFFLINE_DETAILS = [
+  "The paired PC is disconnected. Start Mycellios Desktop on that computer.",
+  "Your Desktop is offline. Reconnect it to continue. This Mico did not move to the cloud; switch its computer explicitly if you want to run it there.",
+];
+
+/**
  * Several of the owner's PCs are online and none was chosen for this Mico. Sending
  * from, opening or connecting the Mico in Desktop chooses that PC and the server
  * remembers it; the turn never moves to the cloud.
@@ -363,6 +375,8 @@ export function normalizeRunError(
   }
   if (trimmed === DESKTOP_OWNER_UNRESOLVED_ERROR || trimmed === LEGACY_DESKTOP_OWNER_UNRESOLVED_ERROR)
     return { summary: translate(DESKTOP_OWNER_UNRESOLVED_ERROR), details, recovery: "computer" };
+  if (trimmed === DESKTOP_OFFLINE_ERROR || DESKTOP_OFFLINE_DETAILS.includes(trimmed))
+    return { summary: translate(DESKTOP_OFFLINE_ERROR), details, recovery: "computer" };
   if (trimmed === "Bot has no computer")
     return {
       summary: translate(

@@ -10310,6 +10310,9 @@ msgstr "Model · {modelName}"
 msgid "This server cannot run this Mico's native agent for your account. Connect your Desktop or review the Mico settings."
 msgstr "This server cannot run this Mico's native agent for your account. Connect your Desktop or review the Mico settings."
 
+msgid "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue."
+msgstr "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue."
+
 msgid "The native agent is not available on this computer. Check its installation and Mico settings."
 msgstr "The native agent is not available on this computer. Check its installation and Mico settings."
 

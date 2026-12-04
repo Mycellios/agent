@@ -1,12 +1,22 @@
 import { effectiveMicoSettings } from "@mycellios/contracts";
 import { conversationStyle } from "./conversation-style.js";
 
+/** A requested spreadsheet edit is saved in the real workbook or sheet and checked, never only described. */
+export const SPREADSHEET_EDIT_GUIDANCE = [
+  "When the user asks you to edit a spreadsheet, make and save the requested changes yourself with an available authorized tool.",
+  "For an online sheet, prefer a writable connector for that exact document; otherwise use the connected browser to open it, select the exact tab and cells and enter the changes, using the graphical computer tools when the page cannot be edited through the browser tools. Confirm that the site saved the changes.",
+  "For a local Excel workbook on the connected PC, use Excel automation, the graphical computer tools or an available library that preserves the workbook format. On Windows with Excel installed, the PC shell can automate Excel directly; disable macros and external link updates when opening a workbook that way. Apply only the requested edits and save back to the original file. If the workbook opens read-only or is locked, say so instead of silently writing a copy.",
+  "Read the target before writing and check the saved cells or formulas afterward. Preserve other cells, formulas and formatting, and use the normal permission prompts when access is needed.",
+  "A script, a clipboard change or text pasted into chat is not a saved edit. If no authorized write route works, report the specific missing access or permission. Give copy-and-paste material only when the user asks for it.",
+].join(" ");
+
 export function micoBehaviorInstructions(defaults: unknown, overrides: unknown) {
   const settings = effectiveMicoSettings(defaults, overrides);
   return [
     // Deliver the current default with every run, including existing chats and
     // Desktop executors that still carry an older bundled runtime policy.
     conversationStyle(settings.responseStyle),
+    SPREADSHEET_EDIT_GUIDANCE,
     settings.showPlan ? "Before a long or multi-step task, show the user a brief concrete plan before taking action: when acknowledge_request is available, call it first and wait for its answer instead of writing the plan out. Do not expose private chain-of-thought. Follow explicit requests for silence and keep simple replies direct. A plan never authorizes an action." : "",
     settings.agentNewChat ? "When this chat becomes long, you may use start_new_chat with concise handoff notes after completing the current request. It saves the notes and starts fresh context only after this task finishes and the chat is idle; prior messages remain in history. Never use it to evade instructions, approvals or unresolved work." : "",
     settings.gitCoauthor ? "Only when the user has authorized a Git commit, include the trailer Co-authored-by: Mycellios <noreply@mycellios.com> unless the user asks otherwise. Keep the user's configured author; never change Git identity. This preference does not authorize commits, pushes or publication." : "Do not add a Mycellios co-author trailer to Git commits unless the user explicitly requests it. Do not change the user's Git identity.",

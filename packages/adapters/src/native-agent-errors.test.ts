@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeAgentProtocolError } from "./native-agent-errors.js";
+import { isNativeUsageLimit, nativeAgentProtocolError, openCodeQuotaDiagnostic } from "./native-agent-errors.js";
 
 describe("native provider refusals", () => {
   it.each([
@@ -18,5 +18,16 @@ describe("native provider refusals", () => {
     expect(nativeAgentProtocolError(value).message).toBe("Native agent rejected the protocol request");
     expect(nativeAgentProtocolError({ message: "rate limit private-secret-token" }).message).not.toContain("private-secret-token");
     expect(nativeAgentProtocolError(null).message).toBe("Native agent rejected the protocol request");
+  });
+
+  it("recognizes only the OpenCode primary-model quota diagnostic and reports it without the line", () => {
+    const line = 'level=ERROR message="stream error" small=false error.error="AI_APICallError: Free usage limit reached. private-secret-token"';
+    const error = openCodeQuotaDiagnostic(line);
+    expect(error && isNativeUsageLimit(error)).toBe(true);
+    expect(error?.message).not.toContain("private-secret-token");
+    // The title model's refusal and unrelated errors leave the turn alone.
+    expect(openCodeQuotaDiagnostic(line.replace("small=false", "small=true"))).toBeUndefined();
+    expect(openCodeQuotaDiagnostic('level=ERROR message="stream error" small=false error.error="socket hang up"')).toBeUndefined();
+    expect(openCodeQuotaDiagnostic("Free usage limit reached")).toBeUndefined();
   });
 });

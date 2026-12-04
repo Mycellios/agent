@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { micoBehaviorInstructions } from "./mico-behavior.js";
+import { micoBehaviorInstructions, SPREADSHEET_EDIT_GUIDANCE } from "./mico-behavior.js";
 import { CONVERSATION_STYLE } from "./conversation-style.js";
 
 it("delivers the current compact default for each run without changing optional plan preferences", () => {
@@ -15,6 +15,18 @@ it("requests a brief plan only when enabled and never grants action permission",
   const text = micoBehaviorInstructions({ showPlan: true }, {});
   expect(text).toContain("Before a long"); expect(text).toContain("never authorizes"); expect(text).toContain("Do not expose private chain-of-thought");
   expect(micoBehaviorInstructions({ showPlan: true }, { showPlan: false })).not.toContain("Before a long");
+});
+it("asks for spreadsheet edits to be saved and checked through an authorized tool", () => {
+  const text = micoBehaviorInstructions({}, {});
+  expect(text).toContain(SPREADSHEET_EDIT_GUIDANCE);
+  expect(text).toContain("make and save the requested changes yourself");
+  expect(text).toContain("prefer a writable connector");
+  expect(text).toContain("the PC shell can automate Excel directly");
+  expect(text).toContain("disable macros and external link updates");
+  expect(text).toContain("save back to the original file");
+  expect(text).toContain("check the saved cells or formulas afterward");
+  expect(text).toContain("use the normal permission prompts");
+  expect(text).toContain("report the specific missing access or permission");
 });
 it("co-author instructions preserve the human author and require authorized commits", () => {
   expect(micoBehaviorInstructions({}, {})).toContain("Only when the user has authorized");

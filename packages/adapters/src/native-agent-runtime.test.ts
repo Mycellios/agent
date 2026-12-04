@@ -307,6 +307,18 @@ describe("native agent protocol integration", () => {
     expect(events.some(event => event.type === "text" && event.text.includes("Fixture complete"))).toBe(false);
   }, 25000);
 
+  it("ends an OpenCode turn with the usage limit when ACP leaves the prompt pending", async () => {
+    const test = await setup("opencode", ["--fixture-opencode-quota"]);
+    const consume = async () => {
+      for await (const _event of test.runtime.run(test.request, test.context)) {
+        // Drain until the runtime reports the provider refusal.
+      }
+    };
+    const failure = consume();
+    await expect(failure).rejects.toThrow("The native agent account has reached its usage limit.");
+    await expect(failure).rejects.not.toThrow("synthetic private diagnostic");
+  }, 25000);
+
   it("uses the approved project for OpenCode and reloads only that project's session", async () => {
     const projects = await realpath(await mkdtemp(join(tmpdir(), "mycellios-opencode-project-")));
     roots.push(projects);
