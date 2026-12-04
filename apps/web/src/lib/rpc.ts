@@ -29,9 +29,20 @@ let restoreSavedSpace = shouldRestoreSavedSpace(getGeneralPreferences().restoreL
 
 type RpcClientContext = { spaceId?: string | null; responseLocale?: string };
 
+/** Floating chats and Quick Ask stay in the Space they opened with and never change the saved one. */
+function pinnedSpaceWindow(): boolean {
+  const desktop = desktopBridge();
+  return Boolean(desktop?.chatWindow || desktop?.quickAsk);
+}
+
+function pinnedWindowSpace(): string | undefined {
+  const desktop = desktopBridge();
+  return desktop?.chatWindow?.spaceId ?? desktop?.quickAsk?.spaceId;
+}
+
 export function selectedSpaceId(): string | null {
   if (eventAgentContext()) return eventAgentSpace();
-  const floatingSpace = desktopBridge()?.chatWindow?.spaceId;
+  const floatingSpace = pinnedWindowSpace();
   if (floatingSpace) return floatingSpace;
   if (typeof window === "undefined" || !restoreSavedSpace) return null;
   try {
@@ -43,8 +54,7 @@ export function selectedSpaceId(): string | null {
 
 export function selectSpace(id: string): boolean {
   if (eventAgentContext()) { eventAgentSpace(id); return true; }
-  const floatingSpace = desktopBridge()?.chatWindow?.spaceId;
-  if (floatingSpace) return id === floatingSpace;
+  if (pinnedSpaceWindow()) return id === pinnedWindowSpace();
   restoreSavedSpace = true;
   try {
     window.localStorage.setItem(SPACE_STORAGE_KEY, id);
@@ -61,7 +71,7 @@ export function selectSpace(id: string): boolean {
 
 export function clearSpaceSelection(): void {
   if (eventAgentContext()) return;
-  if (desktopBridge()?.chatWindow) return;
+  if (pinnedSpaceWindow()) return;
   try {
     window.localStorage.removeItem(SPACE_STORAGE_KEY);
   } catch {
@@ -146,7 +156,7 @@ let leavingSpace: Promise<void> | null = null;
  * spaces the user has; if the selected one is not among them, reload into their default space.
  */
 export function leaveUnavailableSpace(spaceId: string): Promise<void> {
-  if (desktopBridge()?.chatWindow) return Promise.resolve();
+  if (pinnedSpaceWindow()) return Promise.resolve();
   leavingSpace ??= (async () => {
     try {
       const { spaces } = await rpc.spaces.list(undefined, { context: { spaceId: null } });

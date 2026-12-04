@@ -16,7 +16,7 @@ function runPreload(file: string, ipc: { invoke?: unknown; on?: unknown; off?: u
 
   vm.runInNewContext(source, {
     document: { addEventListener },
-    process: { platform: "linux", argv: ["--mycellios-chat-space=space-a"] },
+    process: { platform: "linux", argv: ["--mycellios-chat-space=space-a", "--mycellios-quick-ask-space=space-q"] },
     require(moduleName: string) {
       if (moduleName !== "electron") throw new Error(`Unexpected preload import: ${moduleName}`);
       return { contextBridge: { exposeInMainWorld }, ipcRenderer: { invoke, on, off, send } };
@@ -70,6 +70,18 @@ describe("desktop preload bridge", () => {
     expect(bridge.chatWindow?.spaceId).toBe("space-a");
     await bridge.chatWindow!.returnToMain();
     expect(invoke).toHaveBeenCalledWith("desktop.chat.return");
+  });
+  it("limits Quick Ask to closing itself and naming the Mico it asked", async () => {
+    const { invoke, exposeInMainWorld } = runPreload("quick-ask-preload.cjs");
+    expect(exposeInMainWorld.mock.calls.map(([name]) => name)).toEqual(["mycelliosDesktop"]);
+    const bridge = exposeInMainWorld.mock.calls[0]![1] as MycelliosDesktop;
+    expect(Object.keys(bridge).sort()).toEqual(["nativeWindowFrame", "platform", "quickAsk"]);
+    expect(Object.keys(bridge.quickAsk!).sort()).toEqual(["close", "sent", "shortcut", "spaceId"]);
+    expect(bridge.quickAsk?.shortcut).toBe("CommandOrControl+Shift+Space");
+    expect(bridge.quickAsk?.spaceId).toBe("space-q");
+    await bridge.quickAsk!.close();
+    await bridge.quickAsk!.sent("mico");
+    expect(invoke.mock.calls).toEqual([["desktop.quickAsk.close"], ["desktop.quickAsk.sent", "mico"]]);
   });
   it("exposes settings as named IPC methods without a raw IPC capability", async () => {
     const { invoke, exposeInMainWorld } = runPreload("preload.cjs");

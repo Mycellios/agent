@@ -18446,3 +18446,27 @@ msgstr "Se añaden a todas las conversaciones con tus Micos, por ejemplo el idio
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Always reply in English. Before a long task, share a short plan."
 msgstr "Responde siempre en inglés. Antes de una tarea larga, comparte un plan breve."
+
+#: src/pages/QuickAsk.tsx
+msgid "Ask {name}"
+msgstr "Preguntar a {name}"
+
+#: src/pages/QuickAsk.tsx
+msgid "Ask a Mico"
+msgstr "Pregunta a un Mico"
+
+#: src/pages/QuickAsk.tsx
+msgid "Sign in to ask a Mico."
+msgstr "Inicia sesión para preguntar a un Mico."
+
+#: src/pages/QuickAsk.tsx
+msgid "No Mico yet."
+msgstr "Todavía no hay ningún Mico."
+
+#: src/pages/QuickAsk.tsx
+msgid "Could not send. Try again."
+msgstr "No se pudo enviar. Inténtalo de nuevo."
+
+#: src/pages/QuickAsk.tsx
+msgid "Could not open the chat."
+msgstr "No se pudo abrir el chat."

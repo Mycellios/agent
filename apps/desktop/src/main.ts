@@ -9,6 +9,7 @@ import { installDesktopCompanions } from "./desktop-companions.js";
 import { windowIcon } from "./window-icon.js";
 import { RendererInterception } from "./renderer-interception.js";
 import { FloatingChats } from "./floating-chats.js";
+import { QUICK_ASK_ACCELERATOR, QuickAsk, registerQuickAskShortcut } from "./quick-ask.js";
 import { HostedAppWindows, parseOpenHostedAppArgument, type HostedAppTarget } from "./app-windows.js";
 import { HostedAppsStore, iconFileStem } from "./hosted-app-installs.js";
 import { installHostedAppsIpc, readCover } from "./hosted-apps-ipc.js";
@@ -35,7 +36,7 @@ import { nativeEnvironment } from "@mycellios/adapters/native-agent-process";
 import type { DesktopMicoFolder, DesktopReachability, DesktopSetup } from "@mycellios/contracts";
 import { videoStudioEnabled } from "@mycellios/contracts";
 import type { Session } from "electron";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu,nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { startDesktopDiagnostics, recordDesktopDiagnostic, desktopDiagnosticsText, desktopExceptionFields, type DesktopDiagnostics } from "./diagnostics.js";
 import { createDesktopQuitGuard } from "./quit-with-active-work.js";
 import type { AppDocumentState } from "./app-document-state.js";
@@ -467,6 +468,9 @@ let hostedAppWindows: HostedAppWindows | undefined;
 // A shortcut launch, or a second launch that arrived before the app windows were ready.
 let launchHostedApp: HostedAppTarget | null = parseOpenHostedAppArgument(process.argv);
 let mainScopeSpace: string | null = null;
+/** The main window's published `[userId, spaceId]` chat scope, or "" before it is known. */
+let mainChatScope = "";
+let quickAsk: QuickAsk | undefined;
 let reopenRetainedConnection: (() => void) | undefined;
 
 async function loadBackgroundPreference(profile: string) {
@@ -1204,6 +1208,12 @@ function installApplicationMenu() {
     label: "Keep Running in the Background",
     click: (item) => setKeepRunningInBackground(item.checked),
   };
+  // No accelerator here: the global shortcut already toggles it from any app.
+  const askMico: Electron.MenuItemConstructorOptions = {
+    label: "Quick Ask",
+    toolTip: process.platform === "darwin" ? "Command+Shift+Space" : "Ctrl+Shift+Space",
+    click: () => quickAsk?.toggle(),
+  };
   const changeServer: Electron.MenuItemConstructorOptions = {
     id: "change-rakazo-server",
     label: "Advanced: change server…",
@@ -1252,6 +1262,7 @@ function installApplicationMenu() {
             label: app.name,
             submenu: [
               { role: "about" },
+              askMico,
               checkForUpdates,
               { type: "separator" },
               computerAccess,
@@ -1285,6 +1296,7 @@ function installApplicationMenu() {
           {
             label: "File",
             submenu: [
+              askMico,
               computerAccess,
               contribute,
               revokeComputerAccess,
@@ -1824,6 +1836,30 @@ app.whenReady().then(async () => {
     report: error => reportDesktopError(error, "desktop.hostedApps"),
   });
   ipcMain.handle("desktop.chat.return", event => floatingChats!.returnToMain(event.sender, event.senderFrame));
+  quickAsk = new QuickAsk({
+    main: () => mainWindow,
+    scope: () => mainChatScope,
+    load: loadAppUrl,
+    reveal: revealChat,
+    revealMain: () => {
+      const win = secondInstanceWindow(setupWindow, mainWindow);
+      if (win === null) reopenRetainedConnection?.();
+      else revealSecondInstanceWindow(win);
+    },
+    external: destination => {
+      const safe = safeExternalUrl(destination);
+      if (safe) openExternalLink(safe);
+    },
+    focusApp: () => { if (process.platform === "darwin") app.focus({ steal: true }); },
+    now: () => Date.now(),
+    display: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
+  });
+  ipcMain.handle("desktop.quickAsk.close", event => quickAsk!.closeFrom(event.sender, event.senderFrame));
+  ipcMain.handle("desktop.quickAsk.sent", (event, botId: unknown) => quickAsk!.sent(event.sender, event.senderFrame, botId));
+  if (!registerQuickAskShortcut(globalShortcut, () => { if (!quitting) quickAsk?.toggle(); })) {
+    console.warn("Quick Ask shortcut is already used by another application.");
+  }
+  app.once("will-quit", () => globalShortcut.unregister(QUICK_ASK_ACCELERATOR));
   desktopCompanions = await installDesktopCompanions({
     mainWindow: () => mainWindow,
     profile: userDataDir, allowed: fromUpdateWindow, reveal: revealChat,
@@ -1833,6 +1869,7 @@ app.whenReady().then(async () => {
     },
     openChat: target => floatingChats!.open(target),
     scopeChanged: scope => {
+      mainChatScope = scope;
       floatingChats!.account(scope);
       try {
         const parsed: unknown = scope ? JSON.parse(scope) : null;
@@ -3154,6 +3191,7 @@ app.on("before-quit", (event) => {
   appBehavior?.dispose();
   desktopCompanions?.dispose();
   floatingChats?.clear();
+  quickAsk?.reset();
   hostedAppWindows?.clear();
   clearTimeout(warmWindowTimer);
   // Containers keep running; only an in-flight pull/up is cut short.

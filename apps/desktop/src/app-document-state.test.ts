@@ -30,6 +30,15 @@ describe("app document state", () => {
     ).toBe("ready");
   });
 
+  it("accepts the Quick Ask prompt once the session is committed", () => {
+    performance.mark("rk:renderer:session-committed");
+    try {
+      expect(stateOf('<div id="root"><main data-quick-ask></main></div>')).toBe("ready");
+    } finally {
+      performance.clearMarks("rk:renderer:session-committed");
+    }
+  });
+
   it("reports the web app's error screen so launch keeps its Refresh", () => {
     expect(
       stateOf(

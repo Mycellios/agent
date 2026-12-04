@@ -18084,3 +18084,27 @@ msgstr "Added to every conversation with your Micos, for example the language to
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Always reply in English. Before a long task, share a short plan."
 msgstr "Always reply in English. Before a long task, share a short plan."
+
+#: src/pages/QuickAsk.tsx
+msgid "Ask {name}"
+msgstr "Ask {name}"
+
+#: src/pages/QuickAsk.tsx
+msgid "Ask a Mico"
+msgstr "Ask a Mico"
+
+#: src/pages/QuickAsk.tsx
+msgid "Sign in to ask a Mico."
+msgstr "Sign in to ask a Mico."
+
+#: src/pages/QuickAsk.tsx
+msgid "No Mico yet."
+msgstr "No Mico yet."
+
+#: src/pages/QuickAsk.tsx
+msgid "Could not send. Try again."
+msgstr "Could not send. Try again."
+
+#: src/pages/QuickAsk.tsx
+msgid "Could not open the chat."
+msgstr "Could not open the chat."

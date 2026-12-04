@@ -220,6 +220,14 @@ export interface MycelliosDesktop {
     clear(): Promise<void>;
   };
   /** Chat-only window. Native settings and execution remain in the main window. */
+  /** Quick Ask prompt window: it can only close itself and name the Mico it asked. */
+  quickAsk?: {
+    shortcut: string;
+    /** The main window's Space when the prompt opened. */
+    spaceId?: string;
+    close: () => Promise<void>;
+    sent: (botId: string) => Promise<void>;
+  };
   chatWindow?: {
     kind: "floating";
     spaceId: string;

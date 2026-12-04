@@ -44,6 +44,7 @@ import { completeSsoCallback, SSO_CALLBACK_PATH } from "./lib/sso-flow";
 import { IntegrationCallbackPage } from "./pages/IntegrationCallback";
 import { IntegrationSetupPage } from "./pages/IntegrationSetup";
 import { McpOAuthCallbackPage } from "./pages/McpOAuthCallback";
+import { QuickAskPage } from "./pages/QuickAsk";
 import { ShellPage } from "./pages/Shell";
 import { GuestEntry, guestShellPath } from "./pages/guest/GuestEntry";
 import { leaveGuestMode } from "./lib/guest-mode";
@@ -225,6 +226,7 @@ function SessionApp() {
               }
             />
             <Route path="/reset-password" element={<PasswordResetPage />} />
+            <Route path="/quick-ask" element={<QuickAskPage />} />
             <Route path="/join" element={<SpaceInvitePage signedIn={Boolean(user)} />} />
             <Route
               path="/mcp/oauth/callback"
