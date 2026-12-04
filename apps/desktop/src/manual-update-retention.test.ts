@@ -42,6 +42,23 @@ it("keeps the newest update jobs and installers for the running or a newer versi
   ]);
 });
 
+it("prunes old Mac disk image files for the installed architecture and preserves helper jobs", async () => {
+  for (let n = 1; n <= 4; n++) await job(n, n);
+  const names = [
+    "Mycellios-Desktop-0.54.0-macos-arm64-preview.dmg",
+    "Mycellios-Desktop-0.55.0-macos-arm64-adhoc-abc123.dmg.part",
+    "Mycellios-Desktop-0.55.0-macos-x64-preview.dmg",
+    "Mycellios-Desktop-0.56.0-macos-arm64-preview.dmg",
+    "Mycellios-Desktop-0.57.0-macos-arm64-preview.dmg",
+  ];
+  const manual = path.join(updates, "manual");
+  for (const name of names) await writeFile(path.join(manual, name), "disk image");
+
+  expect(await pruneManualUpdates(profile, "0.56.0", "macos-arm64")).toEqual({ jobs: 0, installers: 2 });
+  expect((await readdir(manual)).sort()).toEqual(names.slice(2).sort());
+  expect((await readdir(updates)).sort()).toEqual([id(1), id(2), id(3), id(4), "manual"].sort());
+});
+
 // The helper's lock is an exclusive Windows share mode, the same one this test holds.
 it.runIf(process.platform === "win32")("removes nothing while an update helper holds the install lock", async () => {
   for (let n = 1; n <= 5; n++) await job(n, n);

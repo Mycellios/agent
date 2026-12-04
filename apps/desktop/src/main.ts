@@ -367,7 +367,7 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
     prepare: prepareRendererUpdate,
     handoff: catalogPackage !== "windows-x64" && !macosSelfUpdate ? file => openSystemInstaller(file) : async (file, release, force) => {
       const profile = app.getPath("userData");
-      if (!macosSelfUpdate) await requireManualUpdateSpace(profile, process.execPath);
+      await requireManualUpdateSpace(profile, process.execPath);
       const win = mainWindow;
       if (!win || win.isDestroyed()) throw Error("The app window changed");
       const reopenUrl = () => {
@@ -433,10 +433,11 @@ app.on("web-contents-created", (_event, contents) => attachContextMenu(contents,
 let manualUpdatePruneScheduled = false;
 /** After the helper of a just-finished update has released its lock, drop older jobs and installers. */
 function scheduleManualUpdatePrune() {
-  if (manualUpdatePruneScheduled || catalogPackage !== "windows-x64") return;
+  const kind = catalogPackage;
+  if (manualUpdatePruneScheduled || (kind !== "windows-x64" && kind !== "macos-arm64" && kind !== "macos-x64")) return;
   manualUpdatePruneScheduled = true;
   setTimeout(() => {
-    void pruneManualUpdates(app.getPath("userData"), app.getVersion())
+    void pruneManualUpdates(app.getPath("userData"), app.getVersion(), kind)
       .catch(() => console.warn("Could not remove older Desktop update files"));
   }, 2 * 60_000).unref();
 }
