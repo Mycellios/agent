@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.61.2] - 2026-12-04
+
+### Fixed
+
+- Check for Desktop updates from the sign-in screen. A downloaded update can now restart Desktop from that screen even when sign-in is blocked.
+
 ## [0.61.1] - 2026-12-04
 
 ### Fixed
