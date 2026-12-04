@@ -15196,6 +15196,10 @@ msgstr "Place"
 msgid "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again."
 msgstr "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again."
 
+#: src/lib/run-error.ts
+msgid "This Mico's PC is offline. Turn that PC on and open Mycellios Desktop, or move the Mico to a PC that is online in its computer settings."
+msgstr "This Mico's PC is offline. Turn that PC on and open Mycellios Desktop, or move the Mico to a PC that is online in its computer settings."
+
 #: src/components/LocationAskCard.tsx
 msgid "Share location"
 msgstr "Share location"
@@ -18108,3 +18112,47 @@ msgstr "Could not send. Try again."
 #: src/pages/QuickAsk.tsx
 msgid "Could not open the chat."
 msgstr "Could not open the chat."
+
+#: src/components/MicoHomePc.tsx
+msgid "Online"
+msgstr "Online"
+
+#: src/components/MicoHomePc.tsx
+msgid "Offline"
+msgstr "Offline"
+
+#: src/components/MicoHomePc.tsx
+msgid "Offline · seen {seen}"
+msgstr "Offline · seen {seen}"
+
+#: src/components/MicoHomePc.tsx
+msgid "Runs on {homeName}"
+msgstr "Runs on {homeName}"
+
+#: src/components/MicoHomePc.tsx
+msgid "A PC that has not connected recently"
+msgstr "A PC that has not connected recently"
+
+#: src/components/MicoHomePc.tsx
+msgid "No PC chosen yet. The first PC you use it from keeps it."
+msgstr "No PC chosen yet. The first PC you use it from keeps it."
+
+#: src/components/MicoHomePc.tsx
+msgid "Your other PCs"
+msgstr "Your other PCs"
+
+#: src/components/MicoHomePc.tsx
+msgid "Could not move this Mico. Try again."
+msgstr "Could not move this Mico. Try again."
+
+#: src/components/MicoHomePc.tsx
+msgid "Messages from another PC run on this one. It moves only when you move it."
+msgstr "Messages from another PC run on this one. It moves only when you move it."
+
+#: src/components/MicoHomePc.tsx
+msgid "Move here"
+msgstr "Move here"
+
+#: src/components/MicoHomePc.tsx
+msgid "A PC without a name"
+msgstr "A PC without a name"

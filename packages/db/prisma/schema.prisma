@@ -669,6 +669,7 @@ model SpaceMember {
   sharedChannels SharedChannelMember[]
   desktopExecution DesktopExecutionPreference?
   desktopBotDevices DesktopBotDevice[]
+  desktopDeviceRecords DesktopDevice[]
   pairedAntseedConnections PairedAntseedConnection[]
   micoShares       MicoShareMember[]
   hostedWebShares  HostedWebMember[]
@@ -718,6 +719,22 @@ model DesktopBotDevice {
   @@id([spaceId, userId, botId])
   @@index([botId])
   @@map("desktop_bot_devices")
+}
+
+/// The owner's PCs, so a Mico's home PC has a name while it is offline
+/// (specs/desktop-mico-ownership/spec.md). deviceKey is a desktopDeviceKey, never a raw id.
+model DesktopDevice {
+  spaceId    String
+  userId     String
+  deviceKey  String
+  name       String?
+  platform   String?
+  createdAt  DateTime    @default(now())
+  lastSeenAt DateTime    @default(now())
+  membership SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+
+  @@id([spaceId, userId, deviceKey])
+  @@map("desktop_devices")
 }
 
 model PairedAntseedConnection {

@@ -1336,7 +1336,15 @@
   assignments and exactly one holds this Mico's mode), else a sole online PC.
   Sessions of one PC count once. Anything else is `unresolved`, never guessed or
   offline. Relay placements are automatic; the first explicit bind there is still
-  saved as the owner's choice, and explicit binds win. The
+  saved as the owner's choice, and explicit binds win. The saved choice is the
+  Mico's home PC: after the server's `homes: 1` a bind from another PC answers
+  `home: "elsewhere"` and moves nothing (no grant there, no task preparation);
+  only `move: 1` (This PC, Move to this PC, Dev) or `computer.moveHome` changes
+  it, refused while it works elsewhere or for an unregistered PC. A home that is
+  offline while another PC is online fails with DESKTOP_HOME_OFFLINE_ERROR and
+  never moves. Desktop freezes its instance id in `desktop-instance-id` (bound to
+  the profile path, same value as before) so moving the app keeps every device
+  key; `desktop_devices` keeps PC names and last-seen times. The
   offline cloud workspace needs a really offline PC, and for native engines the
   server's nativeHostAccess grant (specs/desktop-mico-ownership/spec.md).
   Without that grant a fresh turn of a native-engine Mico answers on the server

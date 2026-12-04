@@ -5783,7 +5783,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 onUseThisComputer={
                   desktopBridge()?.computer?.connect
                     ? async () => {
-                        await connectThisComputer(active.id);
+                        await connectThisComputer(active.id, { move: true });
                         await rpc.bots.setComputer({ botId: active.id, mode: "dedicated" });
                         await refreshBots().catch(() => undefined);
                       }
@@ -5795,7 +5795,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   if (computerMode !== undefined && computerMode !== active.computerMode) {
                     // Saving This PC must bind the running Desktop first so the
                     // server can prove the host and never fall back to Docker.
-                    if (computerMode === "dedicated") await connectThisComputer(active.id);
+                    if (computerMode === "dedicated") await connectThisComputer(active.id, { move: true });
                     await rpc.bots.setComputer({
                       botId: active.id,
                       mode: computerMode,

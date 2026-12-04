@@ -18,7 +18,7 @@ it("is absent outside developer mode, browser-only sessions and Dev itself",asyn
 });
 it("connects the current Mico before opening the separate application",async()=>{
   await render();await act(async()=>host.querySelector("button")!.click());
-  expect(state.connect).toHaveBeenCalledWith("mico");expect(state.open).toHaveBeenCalledWith("mico");
+  expect(state.connect).toHaveBeenCalledWith("mico",{move:true});expect(state.open).toHaveBeenCalledWith("mico");
   expect(state.connect.mock.invocationCallOrder[0]).toBeLessThan(state.open.mock.invocationCallOrder[0]!);
 });
 it("does not open Dev when local computer consent is denied",async()=>{

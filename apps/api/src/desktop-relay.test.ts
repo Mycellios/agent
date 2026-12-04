@@ -597,6 +597,102 @@ it("remembers the PC the owner chose for a Mico after the API forgets the bindin
   expect(await api.probe("test-bot")).toMatchObject({ available: false, unresolved: true });
 });
 
+it("keeps a Mico on its home PC until the owner moves it, and names that PC while it is offline", async () => {
+  const chosen = new Map<string, string>();
+  const registry = new Map<string, { deviceKey: string; name: string | null; platform: string | null; lastSeenAt: Date }>();
+  let storeDown = false;
+  let relay!: ReturnType<typeof mountDesktopRelay>;
+  const mount = () => {
+    const app = new Hono();
+    relay = mountDesktopRelay(app, {
+      enabled: true,
+      secret: "test-purpose-secret",
+      desktopExecution: async () => true,
+      authenticate: async (request) => request.headers.get("x-test-auth") === "yes"
+        ? { actor: owner, sessionId: request.headers.get("x-test-session") ?? "session-a" }
+        : null,
+      ownsBot: async (_actor, id) => id === "test-bot",
+      chosenDevice: {
+        get: async (_scope, botId) => {
+          if (storeDown) throw new Error("database unavailable");
+          return chosen.get(botId);
+        },
+        remember: async (_scope, botId, deviceKey) => { chosen.set(botId, deviceKey); },
+      },
+      devices: {
+        seen: async (_scope, device) => {
+          const known = registry.get(device.deviceKey);
+          registry.set(device.deviceKey, { deviceKey: device.deviceKey, name: device.name ?? known?.name ?? null, platform: device.platform ?? known?.platform ?? null, lastSeenAt: new Date() });
+        },
+        list: async () => [...registry.values()],
+      },
+    });
+    close = relay;
+    const call = (session: string, action: string, body: unknown) => app.request(`/api/desktop-relay/${action}`, {
+      method: "POST",
+      headers: { "x-mycellios-desktop": "1", "x-test-auth": "yes", "x-test-session": session, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const probe = async () => {
+      const body = JSON.stringify({ probe: "test-bot", agentExecution: 1, scope: { userId: owner.userId, spaceId: owner.spaceId }, nonce: randomUUID() });
+      const time = String(Date.now());
+      return (await app.request("/api/desktop-relay/internal", { method: "POST", headers: { "x-desktop-time": time, "x-desktop-signature": signDesktopRelay(desktopRelayKey("test-purpose-secret"), time, body) }, body })).json();
+    };
+    return { call, probe };
+  };
+  let api = mount();
+  const windows = { deviceId: randomUUID(), generation: randomUUID(), identity: await (await api.call("session-a", "identity", {})).json(), agentExecution: 1, deviceName: "DESKTOP-1", platform: "windows" };
+  const mac = { deviceId: randomUUID(), generation: randomUUID(), identity: await (await api.call("session-b", "identity", {})).json(), agentExecution: 1, deviceName: "MacBook", platform: "macos" };
+  const account = await api.call("session-a", "account", windows);
+  expect(await account.json()).toMatchObject({ homes: 1 });
+  expect((await api.call("session-b", "account", mac)).status).toBe(200);
+  await vi.waitFor(() => expect(registry.size).toBe(2));
+  const bind = async (session: string, pc: typeof windows, move?: 1) =>
+    (await api.call(session, "bind", { deviceId: pc.deviceId, botId: "test-bot", generation: pc.generation, ...(move ? { move } : {}) })).json();
+
+  // Without a home, the first PC that binds the Mico keeps it.
+  expect(await bind("session-b", mac)).toEqual({ ok: true, home: "here" });
+  expect(chosen.get("test-bot")).toBe(desktopDeviceKey(mac.deviceId));
+  // Sending from the other PC never moves it: the turn runs on its home.
+  expect(await bind("session-a", windows)).toEqual({ ok: true, home: "elsewhere" });
+  expect(chosen.get("test-bot")).toBe(desktopDeviceKey(mac.deviceId));
+  expect(relay.homes).toBeDefined();
+  expect((await relay.homes.list(owner, "test-bot")).bound).toBe(desktopDeviceKey(mac.deviceId));
+
+  // The home asleep while the other PC is online: the turn names that, and never moves.
+  close();
+  api = mount();
+  expect((await api.call("session-a", "account", windows)).status).toBe(200);
+  expect(await api.probe()).toMatchObject({ available: false, unresolved: true, homeOffline: true });
+  expect(await bind("session-a", windows)).toEqual({ ok: true, home: "elsewhere" });
+  // An unreadable home never binds the Mico to whichever PC sent: it asks for a retry.
+  storeDown = true;
+  expect(await bind("session-a", windows)).toMatchObject({ code: "desktop_home_unavailable" });
+  expect(await api.probe()).toMatchObject({ available: false, unresolved: true });
+  storeDown = false;
+  const listed = await relay.homes.list(owner, "test-bot");
+  expect(listed.home).toBe(desktopDeviceKey(mac.deviceId));
+  // The home comes first, then the PCs online.
+  expect(listed.devices).toEqual([
+    expect.objectContaining({ deviceKey: desktopDeviceKey(mac.deviceId), name: "MacBook", platform: "macos", online: false }),
+    expect.objectContaining({ deviceKey: desktopDeviceKey(windows.deviceId), name: "DESKTOP-1", platform: "windows", online: true }),
+  ]);
+
+  // An explicit move (This PC, the settings) makes this PC the home at once.
+  expect(await bind("session-a", windows, 1)).toEqual({ ok: true, home: "here" });
+  expect(chosen.get("test-bot")).toBe(desktopDeviceKey(windows.deviceId));
+  expect(await api.probe()).toEqual({ agentExecution: 1, available: true, preferred: true });
+
+  // Moving it back to the sleeping Mac from the settings drops the Windows binding.
+  expect(await relay.homes.move(owner, "test-bot", desktopDeviceKey(mac.deviceId))).toEqual({ online: false });
+  expect(chosen.get("test-bot")).toBe(desktopDeviceKey(mac.deviceId));
+  expect(await api.probe()).toMatchObject({ available: false, unresolved: true, homeOffline: true });
+  // A PC the account never registered is refused.
+  await expect(relay.homes.move(owner, "test-bot", "f".repeat(64))).rejects.toThrow("That PC is not connected to this account.");
+  expect((await api.call("session-b", "account", mac)).status).toBe(200);
+  expect(await api.probe()).toEqual({ agentExecution: 1, available: true, preferred: true });
+});
+
 it("rechecks every Mico bound to a PC in one ownership read and drops the ones no longer owned", async () => {
   const app = new Hono();
   const owned = new Set(["test-bot", "other-bot", "third-bot"]);

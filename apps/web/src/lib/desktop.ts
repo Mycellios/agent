@@ -39,7 +39,7 @@ export function defaultComputerMode(desktop?: MycelliosDesktop, installedAccount
  * never be saved without a live host binding, because the server would have to
  * fall back to a cloud container while the label still says This PC.
  */
-export async function connectThisComputer(botId: string): Promise<void> {
+export async function connectThisComputer(botId: string, options?: { move?: true }): Promise<void> {
   const computer = desktopBridge()?.computer;
   if (!computer?.connect) {
     throw new Error("Open Mycellios Desktop on this computer to use it.");
@@ -47,7 +47,11 @@ export async function connectThisComputer(botId: string): Promise<void> {
   if (!(await computer.requestAccess())) {
     throw new Error("Local computer access was not allowed.");
   }
-  await computer.connect(botId);
+  // `move` makes this PC the Mico's home (specs/desktop-mico-ownership/spec.md).
+  const bound = await computer.connect(botId, options);
+  if (bound && bound.here === false) {
+    throw new Error("This Mico stays on its own PC. Move it to this PC from its computer settings.");
+  }
   if (computer.connected && !(await computer.connected(botId))) {
     throw new Error("The local computer is disconnected.");
   }

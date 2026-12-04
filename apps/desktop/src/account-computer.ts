@@ -15,12 +15,43 @@ export function desktopInstanceId(profileId: string, installation: string): stri
 }
 
 const deviceIds = new Map<string, Promise<string>>();
+const INSTANCE_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-5[a-f0-9]{3}-a[a-f0-9]{3}-[a-f0-9]{12}$/;
+/** Beside desktop-device-id: the instance id frozen for this profile folder. */
+const INSTANCE_FILE = "desktop-instance-id";
 
-/** This installation's stable Desktop device id (profile file + executable), shared by native connectors. */
+/**
+ * The instance id saved for this profile folder, or undefined when the file is missing,
+ * damaged or was copied from a profile at another path (that copy gets its own id).
+ */
+export function savedInstanceId(stored: string | null | undefined, profile: string): string | undefined {
+  if (!stored) return undefined;
+  try {
+    const value = JSON.parse(stored) as { v?: unknown; profile?: unknown; id?: unknown };
+    return value?.v === 1 && value.profile === path.resolve(profile) &&
+      typeof value.id === "string" && INSTANCE_ID.test(value.id) ? value.id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function instanceRecord(profile: string, id: string): string {
+  return JSON.stringify({ v: 1, profile: path.resolve(profile), id });
+}
+
+/**
+ * This installation's stable Desktop device id, shared by native connectors and the relay.
+ * It is computed once from the profile file and the executable, then frozen beside them
+ * (specs/desktop-mico-ownership/spec.md, home PC): moving or reinstalling the app (a macOS
+ * copy run from another folder or translocated, a new install folder) keeps the id, so the
+ * Micos whose home is this PC stay on it. A profile copied to another path, the only way
+ * two instances run at once, still computes its own id.
+ */
 export function desktopDeviceId(profile: string): Promise<string> {
   const known = deviceIds.get(profile);
   if (known) return known;
   const loading = (async () => {
+    const saved = savedInstanceId(await readPrivateFile(path.join(profile, INSTANCE_FILE), 1024), profile);
+    if (saved) return saved;
     const file = path.join(profile, "desktop-device-id");
     const stored = await readPrivateFile(file, 128);
     const profileId =
@@ -29,7 +60,10 @@ export function desktopDeviceId(profile: string): Promise<string> {
         ? stored
         : randomUUID();
     if (stored !== profileId) await writePrivateFile(file, profileId);
-    return desktopInstanceId(profileId, `${process.execPath}\0${path.resolve(profile)}`);
+    const id = desktopInstanceId(profileId, `${process.execPath}\0${path.resolve(profile)}`);
+    // An unwritable profile keeps the id computed as before; the next start tries again.
+    await writePrivateFile(path.join(profile, INSTANCE_FILE), instanceRecord(profile, id)).catch(() => undefined);
+    return id;
   })();
   deviceIds.set(profile, loading);
   loading.catch(() => deviceIds.delete(profile));
@@ -130,13 +164,14 @@ export class AccountComputerConnection {
     this.halt(false);
     await Promise.allSettled(clients.map((c) => c.revoke()));
   }
-  async connect(botId: string, spaceId: string | null) {
+  /** False when the Mico stays on its home, another PC; `move` makes this PC its home. */
+  async connect(botId: string, spaceId: string | null, move = false): Promise<boolean> {
     await this.refresh();
     const id = spaceId ?? this.defaultSpace;
     const client = id ? this.clients.get(id) : undefined;
     if (!client || !client.online())
       throw Error("The paired PC is disconnected. Start Mycellios Desktop on that computer.");
-    await client.bind(botId);
+    return client.bind(botId, false, move);
   }
   refresh() {
     if (this.updating) return Promise.resolve();

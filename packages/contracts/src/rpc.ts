@@ -71,6 +71,7 @@ import { eventIterator, oc } from "@orpc/contract";
 import { WhatsAppLinkSchema, WhatsAppSenderAddInput, WhatsAppSenderSchema } from "./whatsapp-link.js";
 import * as z from "zod";
 import { NativeScreenRequestSchema, NativeScreenResultSchema } from "./native-screen.js";
+import { DesktopDeviceKey, DesktopHomesSchema } from "./desktop-homes.js";
 import { AccountPlanLimitSchema, AccountPlanLimitsSchema } from "./plan-limits.js";
 import { InboxTaskSchema, TaskInboxSendSchema } from "./task-inbox.js";
 import {
@@ -1313,6 +1314,15 @@ export const appContract = {
   },
   computer: {
     status: oc.input(botId).output(ComputerStatusSchema),
+    /**
+     * The Mico's home PC (a device key) and the owner's PCs, online first
+     * (specs/desktop-mico-ownership/spec.md). `bound` is the PC it is connected to now.
+     */
+    homes: oc.input(botId).output(DesktopHomesSchema),
+    /** Makes that PC the Mico's home; it connects at once when the PC is online. */
+    moveHome: oc
+      .input(z.object({ botId: Id, deviceKey: DesktopDeviceKey }))
+      .output(z.object({ online: z.boolean() })),
     boot: oc.input(botId).output(ComputerStatusSchema),
     stop: oc.input(botId).output(ComputerStatusSchema),
     recover: oc.input(botId).output(ComputerUpdateSchema),

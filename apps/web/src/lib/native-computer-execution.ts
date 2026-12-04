@@ -65,7 +65,10 @@ export function nativeComputerAdmission(
         // Prepare owned instructions before native provisioning. This admission
         // preserves the saved Team/dedicated assignment.
         if ((await prepareWorkspace(botId)) === false) return false;
-        await computer.connect!(botId);
+        // The Mico's home is another PC (specs/desktop-mico-ownership/spec.md): the turn runs
+        // there, or asks the owner to move it, so this PC prepares nothing for it.
+        const bound = await computer.connect!(botId);
+        if (bound && bound.here === false) return false;
         if (!(await computer.connected!(botId)))
           throw new Error("The local computer is disconnected. The message was not sent.");
         return true;

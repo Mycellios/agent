@@ -44,6 +44,12 @@ export const translateRunError: RunErrorTranslator = (message, values) => {
         message: "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again.",
         values,
       });
+    case "This Mico's PC is offline. Turn that PC on and open Mycellios Desktop, or move the Mico to a PC that is online in its computer settings.":
+      return i18n._({
+        id: "This Mico's PC is offline. Turn that PC on and open Mycellios Desktop, or move the Mico to a PC that is online in its computer settings.",
+        message: "This Mico's PC is offline. Turn that PC on and open Mycellios Desktop, or move the Mico to a PC that is online in its computer settings.",
+        values,
+      });
     case "Open this chat in Mycellios Desktop on the PC with the project, then retry.":
       return i18n._({
         id: "Open this chat in Mycellios Desktop on the PC with the project, then retry.",

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AdapterContext, AgentRunRequest, AgentRuntime, AgentRuntimeEvent } from "@mycellios/adapter-kit";
 import { DEVICE_MODEL_OFFLINE_ERROR, isDeviceModelProvider } from "@mycellios/contracts";
-import { DESKTOP_OWNER_UNRESOLVED_ERROR, DESKTOP_RUN_INTERRUPTED_ERROR, isUncertainDesktopRun } from "@mycellios/core";
+import { DESKTOP_HOME_OFFLINE_ERROR, DESKTOP_OWNER_UNRESOLVED_ERROR, DESKTOP_RUN_INTERRUPTED_ERROR, isUncertainDesktopRun } from "@mycellios/core";
 import { getLogger } from "@mycellios/logging";
 import { sendWhenPcHasRoom } from "./desktop-callback-wait.js";
 import { DesktopAgentRpc, type AgentRpcMessage } from "./desktop-agent-rpc.js";
@@ -146,8 +146,11 @@ export class DesktopAgentRuntime implements AgentRuntime {
   private active = new Map<string, AbortController>();
   constructor(private readonly options: {
     fallback: AgentRuntime;
-    /** unresolved: a PC of the account is online but none holds this Mico alone. */
-    select(context: AdapterContext): Promise<{ available: boolean; preferred: boolean; unresolved?: boolean }>;
+    /**
+     * unresolved: a PC of the account is online but none holds this Mico alone.
+     * homeOffline: the Mico's home PC is not among them (specs/desktop-mico-ownership/spec.md).
+     */
+    select(context: AdapterContext): Promise<{ available: boolean; preferred: boolean; unresolved?: boolean; homeOffline?: boolean }>;
     transport(request: HostComputerRequest, context: AdapterContext): Promise<Response>;
     /**
      * Reattaches to a run whose stream broke (specs/desktop-relay-resume/spec.md). Without it
@@ -191,7 +194,7 @@ export class DesktopAgentRuntime implements AgentRuntime {
       // Online PCs that cannot tell which one owns this Mico are not an offline PC:
       // never guess one and never move the turn to the server.
       if (targetDesktopDeviceKey) throw Error("The Desktop selected for AntSeed is unavailable for this Mico.");
-      if (route.unresolved) throw Error(DESKTOP_OWNER_UNRESOLVED_ERROR);
+      if (route.unresolved) throw Error(route.homeOffline ? DESKTOP_HOME_OFFLINE_ERROR : DESKTOP_OWNER_UNRESOLVED_ERROR);
       if (deviceModel) throw Error(DEVICE_MODEL_OFFLINE_ERROR);
       // The executor also supplies resumeToolResult on fresh turns. Only an
       // actual checkpoint or project binding requires the original Desktop.

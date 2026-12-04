@@ -145,7 +145,10 @@ const desktopBridge = {
     managesHostChoice: true,
     requestAccess: () => ipcRenderer.invoke("desktop.computer.requestAccess"),
     revokeAccess: () => ipcRenderer.invoke("desktop.computer.revokeAccess"),
-    connect: (botId) => ipcRenderer.invoke("desktop.computer.connect", botId),
+    // `{ move: true }` makes this PC the Mico's home; nothing else crosses the bridge.
+    connect: (botId, options) => options && options.move === true
+      ? ipcRenderer.invoke("desktop.computer.connect", botId, { move: true })
+      : ipcRenderer.invoke("desktop.computer.connect", botId),
     connected: (botId) => ipcRenderer.invoke("desktop.computer.connected", botId),
     chooseProject: (botId) => ipcRenderer.invoke("desktop.computer.chooseProject", botId),
     project: (botId) => ipcRenderer.invoke("desktop.computer.project", botId),

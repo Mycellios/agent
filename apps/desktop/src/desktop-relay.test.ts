@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
-import { DesktopRelayClient, fetchObserverHeaders, missingOperationAction, pollRetryDelayMs, relayConflictMessage } from "./desktop-relay.js";
+import { DesktopRelayClient, desktopDeviceDescription, fetchObserverHeaders, missingOperationAction, pollRetryDelayMs, relayConflictMessage } from "./desktop-relay.js";
 
 it("bounds silent observer headers without timing out a recovered stream", async () => {
   let receivedSilentRequest = false;
@@ -611,6 +611,57 @@ it("reports this PC's Mico folders only to a server that asks for them and stops
     expect(after.slice(1).some((body) => "workspaces" in body)).toBe(false);
     expect(client.online()).toBe(true);
   } finally { client.stop(); }
+});
+
+it("names this PC, asks to move a Mico and keeps no grant for one that stays on its home, only with a server that offers homes", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(50_000);
+  const identity = { userId: "owner", spaceId: "space", connectionId: "session" };
+  const registrations: Array<Record<string, unknown>> = [];
+  const binds: Array<Record<string, unknown>> = [];
+  let homes = false;
+  let home: "here" | "elsewhere" = "elsewhere";
+  const client = new DesktopRelayClient({
+    base: "https://example.test",
+    localUrl: "http://127.0.0.1:1234",
+    localToken: "unused",
+    revoked: vi.fn(),
+    fetch: async (url, init) => {
+      const action = url.split("/").at(-1);
+      if (action === "identity") return Response.json(identity);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      if (action === "bind") {
+        binds.push(body);
+        return Response.json(homes ? { ok: true, home } : { ok: true });
+      }
+      registrations.push(body);
+      return Response.json({ identity, bindings: [], active: [], operations: [], ...(homes ? { homes: 1 } : {}) });
+    },
+  });
+  try {
+    await client.registerAccount(identity);
+    // An older server: no name and no move, and every bind is a grant here.
+    expect(await client.bind("bot", false, true)).toBe(true);
+    expect(binds.at(-1)).not.toHaveProperty("move");
+    expect(registrations.some((body) => "deviceName" in body || "platform" in body)).toBe(false);
+    homes = true;
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(registrations.at(-1)).toHaveProperty("platform");
+    // The Mico stays on its home PC: no grant here, so this PC prepares nothing for it.
+    expect(await client.bind("other", false, false)).toBe(false);
+    expect(binds.at(-1)).not.toHaveProperty("move");
+    expect(client.connected("other")).toBe(false);
+    home = "here";
+    expect(await client.bind("other", false, true)).toBe(true);
+    expect(binds.at(-1)).toMatchObject({ botId: "other", move: 1 });
+  } finally { client.stop(); }
+});
+
+it("describes this PC by host name and system only", () => {
+  expect(desktopDeviceDescription("MacBook\u0007 de Ana ", "darwin")).toEqual({ deviceName: "MacBook de Ana", platform: "macos" });
+  expect(desktopDeviceDescription("", "win32")).toEqual({ platform: "windows" });
+  expect(desktopDeviceDescription("box", "freebsd")).toEqual({ deviceName: "box" });
 });
 
 it("runs agent messages from the agent channel once, acknowledges them by result and keeps them out of polls", async () => {

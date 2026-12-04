@@ -39,6 +39,19 @@ it("binds the exact project task before sending and never sends when worktree pr
   await expect(fetch(url, init)).rejects.toThrow("revoked");
   expect(f.send).not.toHaveBeenCalled();
 });
+it("sends without preparing this PC when the Mico stays on its home, another PC", async () => {
+  const f = fixture();
+  const prepareTask = vi.fn(async () => {});
+  const connect = vi.fn(async (_id: string, _options?: { move?: true }) => ({ here: false }));
+  const fetch = nativeComputerFetch(f.send, { ...f.computer, connect, prepareTask }, "https://example.test", "/agent");
+  const init = { method: "POST", body: JSON.stringify({ json: { botId: "owned-bot", taskThreadId: "one" } }) };
+  await fetch(url, init);
+  // A send is never an explicit move, and this PC holds no grant to check.
+  expect(connect).toHaveBeenCalledWith("owned-bot");
+  expect(f.computer.connected).not.toHaveBeenCalled();
+  expect(prepareTask).not.toHaveBeenCalled();
+  expect(f.send).toHaveBeenCalledWith(url, init);
+});
 const message = (botId = "owned-bot") => ({
   method: "POST",
   headers: { "content-type": "application/json" },

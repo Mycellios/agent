@@ -75,6 +75,8 @@ export interface RouterDeps {
   desktopAgentAvailable?: (scope: { userId: string; spaceId: string }) => boolean;
   pairedAntseedDevices?: ReturnType<typeof import("./desktop-relay.js").mountDesktopRelay>["pairedAntseedDevices"];
   pairedAntseedRequest?: ReturnType<typeof import("./desktop-relay.js").mountDesktopRelay>["pairedAntseedRequest"];
+  /** A Mico's home PC and the owner's PCs (specs/desktop-mico-ownership/spec.md). */
+  desktopHomes?: ReturnType<typeof import("./desktop-relay.js").mountDesktopRelay>["homes"];
   /** The runtime and deployment key behind hosted apps' `model` capability (phase 6). */
   hostedWebModel?: { runtime: AgentRuntime; apiKey?: string };
   sideQuestions?: {

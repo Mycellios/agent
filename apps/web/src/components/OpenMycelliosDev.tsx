@@ -56,7 +56,8 @@ export function OpenMycelliosDev({botId}:{botId:string}) {
     if(pending.current)return;
     pending.current=true;setBusy(true);setError("");
     try {
-      await connectThisComputer(botId);
+      // Dev runs on this PC's own stack, so opening it here makes this PC the Mico's home.
+      await connectThisComputer(botId, { move: true });
       if(!alive.current)return;
       const result=await open!(botId);
       if(!result.opened && !result.stopped)throw Error(result.error||t`Could not open Mycellios Dev. Try again.`);

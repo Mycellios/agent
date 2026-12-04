@@ -3,7 +3,7 @@ import type { AdapterContext } from "@mycellios/adapter-kit";
 import { getLogger } from "@mycellios/logging";
 import { desktopLegacyFailureCode } from "@mycellios/contracts";
 import { ComputerUpdatingError, DesktopUnreachableError } from "./computer-errors.js";
-import type { DesktopAgentResume, DesktopExecutorBinding, DesktopExecutorOwner, DesktopExecutorPoll } from "../../../../contracts/desktop-executor.js";
+import type { DesktopAgentResume, DesktopExecutorBinding, DesktopExecutorOwner, DesktopExecutorPoll, DesktopPlatform } from "../../../../contracts/desktop-executor.js";
 import { HOST_COMPUTER_MAX_BYTES, hostComputerDeadlineMs, hostComputerRequest, type HostComputerRequest } from "./host-computer-protocol.js";
 
 // Presence outlasts a stalled API: relay requests can wait 20-40 s for a busy
@@ -108,7 +108,7 @@ export function verifyDesktopRelay(secret: string, timestamp: string, body: stri
  */
 export class DesktopRelayBroker {
   /** `workspaces`: SHA-256 keys of the Mico folders this PC reported; absent from older Desktops. */
-  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; pairedAntseed?:1; pairedAntseedDeviceName?:string; nativeScreen?:1; workspaces?: ReadonlySet<string>}>();
+  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; pairedAntseed?:1; pairedAntseedDeviceName?:string; nativeScreen?:1; workspaces?: ReadonlySet<string>; deviceName?: string; platform?: DesktopPlatform}>();
   private bindings = new Map<string, Binding>();
   private operations = new Map<string, Operation>();
   private runs = new Map<string, { generation: string; until: number; agentSessions?: Record<string, string> }>();
@@ -200,7 +200,7 @@ export class DesktopRelayBroker {
   private accountKey(scope: {userId:string;spaceId:string;sessionId:string}, deviceId: string) {
     return JSON.stringify([scope.userId, scope.spaceId, deviceId, scope.sessionId]);
   }
-  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;pairedAntseed?:1;pairedAntseedDeviceName?:string;nativeScreen?:1;workspaces?:readonly string[]}) {
+  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;pairedAntseed?:1;pairedAntseedDeviceName?:string;nativeScreen?:1;workspaces?:readonly string[];deviceName?:string;platform?:DesktopPlatform}) {
     this.assertRunning();
     this.expire();
     for (const prior of [...this.accounts.values()]) {
@@ -223,7 +223,9 @@ export class DesktopRelayBroker {
     const agentExecution = input.agentExecution ?? (samePc ? current.agentExecution : undefined);
     const agentResume = input.agentResume ?? (samePc ? current.agentResume : undefined);
     const workspaces = input.workspaces ? new Set(input.workspaces) : samePc ? current.workspaces : undefined;
-    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(input.pairedAntseed ? {pairedAntseed:input.pairedAntseed,pairedAntseedDeviceName:input.pairedAntseedDeviceName} : {}),...(input.nativeScreen ? { nativeScreen: input.nativeScreen } : {}),...(workspaces ? {workspaces} : {}),seen:this.now()});
+    const deviceName = input.deviceName ?? (samePc ? current.deviceName : undefined);
+    const platform = input.platform ?? (samePc ? current.platform : undefined);
+    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(input.pairedAntseed ? {pairedAntseed:input.pairedAntseed,pairedAntseedDeviceName:input.pairedAntseedDeviceName} : {}),...(input.nativeScreen ? { nativeScreen: input.nativeScreen } : {}),...(workspaces ? {workspaces} : {}),...(deviceName ? {deviceName} : {}),...(platform ? {platform} : {}),seen:this.now()});
     // A registration is as much proof of presence as the poll it precedes, which may be refused.
     this.touch(owner, input.deviceId);
   }
@@ -282,6 +284,48 @@ export class DesktopRelayBroker {
     if (this.bindings.has(key(scope,botId))) return;
     const account = this.owningAccount(scope, botId, chosen, match);
     if (account) this.bind(account, { deviceId: account.deviceId, generation: account.generation, botId }, { seen: account.seen, automatic: true });
+  }
+  /** The online PCs of this account and Space, one per PC, with the name each reported. */
+  onlineDevices(scope: {userId:string;spaceId:string}): Array<{ deviceKey: string; name?: string; platform?: DesktopPlatform }> {
+    this.expire();
+    const devices = new Map<string, { deviceKey: string; name?: string; platform?: DesktopPlatform; seen: number }>();
+    for (const account of this.liveAccounts(scope)) {
+      const deviceKey = desktopDeviceKey(account.deviceId);
+      const known = devices.get(deviceKey);
+      if (known && known.seen >= account.seen) continue;
+      devices.set(deviceKey, { deviceKey, seen: account.seen, ...(account.deviceName ? { name: account.deviceName } : {}), ...(account.platform ? { platform: account.platform } : {}) });
+    }
+    return [...devices.values()].map(({ seen: _seen, ...device }) => device);
+  }
+  /** The PC (desktopDeviceKey) this Mico is bound to now, if any. */
+  boundDevice(scope: {userId:string;spaceId:string}, botId: string) {
+    this.expire();
+    const binding = this.bindings.get(key(scope, botId));
+    return binding ? desktopDeviceKey(binding.deviceId) : undefined;
+  }
+  /**
+   * The owner moved this Mico's home to `deviceKey` (specs/desktop-mico-ownership/spec.md).
+   * A binding to another PC ends (refused while it has open work); the Mico binds to that PC
+   * at once when it is online, otherwise it waits for it and stays unresolved meanwhile.
+   */
+  moveBot(scope: {userId:string;spaceId:string}, botId: string, deviceKey: string): "bound" | "offline" {
+    this.expire();
+    const id = key(scope, botId);
+    const existing = this.bindings.get(id);
+    if (existing && desktopDeviceKey(existing.deviceId) !== deviceKey) {
+      if ([...this.operations.values()].some(op => op.binding === existing && !op.closed)) throw new Error("Agent busy on another computer");
+      this.bindings.delete(id);
+    }
+    const current = this.bindings.get(id);
+    if (current) {
+      current.automatic = false;
+      return "bound";
+    }
+    const accounts = this.liveAccounts(scope).filter(account => desktopDeviceKey(account.deviceId) === deviceKey);
+    if (!accounts.length) return "offline";
+    const account = accounts.reduce((latest, candidate) => candidate.seen > latest.seen ? candidate : latest);
+    this.bind(account, { deviceId: account.deviceId, generation: account.generation, botId }, { seen: account.seen });
+    return this.bindings.has(id) ? "bound" : "offline";
   }
   /**
    * A PC of this account and Space is online, but none could take this Mico.
@@ -1011,14 +1055,15 @@ export function desktopRelayAvailable(url: string, secret: string) {
   return async (context?: AdapterContext) => await presence(context) === "connected";
 }
 export function desktopAgentSelection(url: string, secret: string) {
-  return async (context: AdapterContext): Promise<{ available: boolean; preferred: boolean; unresolved?: boolean }> => {
+  return async (context: AdapterContext): Promise<{ available: boolean; preferred: boolean; unresolved?: boolean; homeOffline?: boolean }> => {
     if (!context.botId) throw Error("Desktop execution requires an owned Mico");
     const state = await probeDesktopRelay(url, secret, context, { agentExecution: 1,
       ...(context.targetDesktopDeviceKey ? { targetDesktopDeviceKey: context.targetDesktopDeviceKey } : {}),
-    }) as { available?: unknown; preferred?: unknown; agentExecution?: unknown; unresolved?: unknown } | null;
+    }) as { available?: unknown; preferred?: unknown; agentExecution?: unknown; unresolved?: unknown; homeOffline?: unknown } | null;
     if (!state) throw Error("Desktop execution admission could not be checked");
     if (state.agentExecution !== 1 || typeof state.available !== "boolean" || typeof state.preferred !== "boolean") throw Error("Desktop execution protocol unavailable");
-    return { available: state.available, preferred: state.preferred, ...(state.unresolved === true ? { unresolved: true } : {}) };
+    return { available: state.available, preferred: state.preferred,
+      ...(state.unresolved === true ? { unresolved: true, ...(state.homeOffline === true ? { homeOffline: true } : {}) } : {}) };
   };
 }
 export { hostComputerRequest };

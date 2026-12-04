@@ -4,8 +4,10 @@ import type { Actor } from "@mycellios/contracts";
 import { getLogger } from "@mycellios/logging";
 import type { Context, Hono } from "hono";
 import {
-  parseDesktopBinding,
+  DESKTOP_PLATFORMS,
+  parseDesktopBindRequest,
   parseDesktopAccount,
+  type DesktopPlatform,
   parseDesktopDispatch,
   parseDesktopPoll,
   parseDesktopResult,
@@ -23,6 +25,12 @@ import { HOST_COMPUTER_MAX_BYTES } from "../../../packages/adapters/src/host-com
 import { PRIVATE_MODEL_MAX_BODY_BYTES, PrivateModelRefusal, type PrivateModelService } from "./desktop-private-model.js";
 import { readBoundedBody } from "./http-body.js";
 
+export type DesktopDeviceReport = { deviceKey: string; name?: string; platform?: DesktopPlatform };
+export type DesktopDeviceRecord = { deviceKey: string; name: string | null; platform: string | null; lastSeenAt: Date };
+/** One PC of the owner as the Mico's computer settings show it. */
+export type DesktopHomeDevice = { deviceKey: string; name: string | null; platform: DesktopPlatform | null; online: boolean; lastSeenAt: string | null };
+/** A PC's registry row is written again only after this long, or when its name changes. */
+const DEVICE_SEEN_WRITE_MS = 15 * 60_000;
 /** How often an open agent channel rechecks the PC's session and its Micos. */
 const DESKTOP_CHANNEL_RECHECK_MS = 60_000;
 /** A refused Desktop operation during a drain asks again after this long (an HTTP Retry-After). */
@@ -59,6 +67,14 @@ export function mountDesktopRelay(
        */
       matchMode?(scope: Pick<Actor, "userId" | "spaceId">, botId: string, deviceKeys: readonly string[]): Promise<string | undefined>;
     };
+    /**
+     * The owner's PCs with the name and system each last reported, so a Mico's home PC keeps
+     * its name while it is offline (specs/desktop-mico-ownership/spec.md).
+     */
+    devices?: {
+      seen(scope: Pick<Actor, "userId" | "spaceId">, device: DesktopDeviceReport): Promise<void>;
+      list(scope: Pick<Actor, "userId" | "spaceId">): Promise<DesktopDeviceRecord[]>;
+    };
     /** The deployed revision, reported with the handoff state. */
     revision?: string;
     /**
@@ -81,8 +97,9 @@ export function mountDesktopRelay(
    * Places an unbound Mico on its saved PC, else on the PC its workspace or a unique
    * Team/This PC match points to. A failed lookup leaves it unresolved, never guessed.
    */
-  const connectAccountBot = async (scope: Pick<Actor, "userId" | "spaceId">, botId: string) => {
-    if (!broker.needsChoice(scope, botId)) return;
+  /** Returns the saved PC it looked up, if any: when it stays unresolved, that PC is offline. */
+  const connectAccountBot = async (scope: Pick<Actor, "userId" | "spaceId">, botId: string): Promise<string | undefined> => {
+    if (!broker.needsChoice(scope, botId)) return undefined;
     let chosen: string | undefined;
     let match: { device: string; candidates: ReadonlySet<string> } | undefined;
     try {
@@ -94,9 +111,25 @@ export function mountDesktopRelay(
       }
     } catch (error) {
       getLogger().warn("desktop.relay.choice_unavailable", { error: error instanceof Error ? error.name : "unknown" });
-      return;
+      return undefined;
     }
     broker.connectAccountBot(scope, botId, chosen, match);
+    return chosen;
+  };
+  /** The PC registry: written at most every DEVICE_SEEN_WRITE_MS per PC, or on a new name. */
+  const deviceWrites = new Map<string, { at: number; name?: string; platform?: string }>();
+  const recordDevice = (scope: Pick<Actor, "userId" | "spaceId">, device: DesktopDeviceReport) => {
+    if (!deps.devices) return;
+    const id = JSON.stringify([scope.userId, scope.spaceId, device.deviceKey]);
+    const last = deviceWrites.get(id);
+    const now = Date.now();
+    if (last && now - last.at < DEVICE_SEEN_WRITE_MS && last.name === device.name && last.platform === device.platform) return;
+    if (deviceWrites.size >= 10_000) deviceWrites.clear();
+    deviceWrites.set(id, { at: now, ...(device.name ? { name: device.name } : {}), ...(device.platform ? { platform: device.platform } : {}) });
+    void deps.devices.seen(scope, device).catch((error: unknown) => {
+      deviceWrites.delete(id);
+      getLogger().warn("desktop.relay.device_not_saved", { error: error instanceof Error ? error.name : "unknown" });
+    });
   };
   const ownedOf = async (actor: Pick<Actor, "userId" | "spaceId">, botIds: readonly string[]): Promise<ReadonlySet<string>> => {
     if (!botIds.length) return new Set();
@@ -158,6 +191,7 @@ export function mountDesktopRelay(
         ? request.targetDesktopDeviceKey : input.targetDesktopDeviceKey;
       // A message of an agent run already admitted here skips the ownership query: that run was
       // checked when it started, and revoking the Mico ends it. Everything else is checked.
+      let home: string | undefined;
       if (botId && !(request && broker.admittedMessage(input.scope, request))) {
         if (!await deps.ownsBot(input.scope,botId)) return c.json({available:false,error:"Unavailable agent"},404);
         if (targetDesktopDeviceKey) {
@@ -165,11 +199,13 @@ export function mountDesktopRelay(
             if (input.probe) return c.json({ agentExecution: 1, available: false, preferred: true });
             throw new DesktopRelayError("desktop_disconnected", "The Desktop selected for AntSeed is unavailable.");
           }
-        } else await connectAccountBot(input.scope, botId);
+        } else home = await connectAccountBot(input.scope, botId);
       }
       if (input.probe && !input.request) {
         // A PC is online but none could take this Mico: never report that as an offline PC.
-        const unresolved = broker.unresolved(input.scope, input.probe) ? { unresolved: true } : {};
+        // With a saved PC that is the Mico's home being offline (homeOffline).
+        const unresolved = broker.unresolved(input.scope, input.probe)
+          ? { unresolved: true, ...(home ? { homeOffline: true } : {}) } : {};
         if (input.agentExecution === 1) return c.json({ agentExecution: 1, available: broker.agentAvailable(input.scope, input.probe), preferred: await deps.desktopExecution?.(input.scope) ?? false, ...unresolved });
         return c.json({ available: broker.available(input.scope, input.probe), ...unresolved });
       }
@@ -341,22 +377,46 @@ export function mountDesktopRelay(
             return c.json({error:"The account session changed"},403);
           if (value.agentExecution === 1 && broker.needsExecutionPreference(owner, value)) await deps.desktopExecution?.(session.actor, true);
           broker.register(owner,value);
+          recordDevice(owner, { deviceKey: desktopDeviceKey(value.deviceId), ...(value.deviceName ? { name: value.deviceName } : {}), ...(value.platform ? { platform: value.platform } : {}) });
           await recheckBindings(session.actor, owner, value.deviceId);
           // ownership: this server accepts the PC's Mico folder keys in later registrations.
           // agentChannel: this server carries agent messages on an agent channel (phase 3).
           // agentResume: it keeps resumable agent runs through lost connections and restarts.
-          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,nativeScreen:1,boot:broker.boot});
+          // homes: it keeps each Mico on its home PC and accepts deviceName, platform and move.
+          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,nativeScreen:1,homes:1,boot:broker.boot});
         }
         case "bind": {
-          const value = parseDesktopBinding(input);
+          const { move, ...value } = parseDesktopBindRequest(input);
           if (!(await deps.ownsBot(session.actor, value.botId)))
             return c.json({ error: "Unavailable agent" }, 404);
-          // Sending from, opening or connecting a Mico on this PC is the owner's choice.
-          if (broker.bind(owner, value))
-            await deps.chosenDevice?.remember(owner, value.botId, desktopDeviceKey(value.deviceId)).catch((error: unknown) => {
+          const here = desktopDeviceKey(value.deviceId);
+          // Home PC (specs/desktop-mico-ownership/spec.md): a Mico stays on the PC saved for it.
+          // Sending from or opening it on another PC never moves it; only `move` (choosing This
+          // PC, the computer settings) does. Without a saved PC this one becomes its home.
+          // An unreadable or unsaved home never guesses a PC: the bind is refused for a retry.
+          const unavailable = (error: unknown, event: string) => {
+            getLogger().warn(event, { error: error instanceof Error ? error.name : "unknown" });
+            c.header("retry-after", DRAIN_RETRY_AFTER_SECONDS);
+            return c.json({ error: "Could not check this Mico's PC. Try again.", code: "desktop_home_unavailable" }, 503);
+          };
+          let home: string | undefined;
+          try {
+            home = await deps.chosenDevice?.get(owner, value.botId);
+          } catch (error) {
+            return unavailable(error, "desktop.relay.choice_unavailable");
+          }
+          if (home && home !== here && move !== 1) return c.json({ ok: true, home: "elsewhere" });
+          const changed = broker.bind(owner, value);
+          if (deps.chosenDevice && (changed || home !== here)) {
+            try {
+              await deps.chosenDevice.remember(owner, value.botId, here);
+            } catch (error) {
+              // A first choice keeps the volatile binding, as before; a move must not look done.
+              if (move === 1) return unavailable(error, "desktop.relay.choice_not_saved");
               getLogger().warn("desktop.relay.choice_not_saved", { error: error instanceof Error ? error.name : "unknown" });
-            });
-          return c.json({ ok: true });
+            }
+          }
+          return c.json({ ok: true, home: "here" });
         }
         case "poll": {
           const value = parseDesktopPoll(input);
@@ -444,5 +504,49 @@ export function mountDesktopRelay(
     hasAgentDevice: (scope: { userId: string; spaceId: string }) => broker.hasAgentDevice(scope),
     pairedAntseedDevices: (scope: { userId: string; spaceId: string }) => broker.pairedAntseedDeviceChoices(scope),
     pairedAntseedRequest: broker.pairedAntseedRequest.bind(broker),
+    /**
+     * The Mico's home PC and the owner's PCs (specs/desktop-mico-ownership/spec.md). The caller
+     * has checked that the actor owns the Mico.
+     */
+    homes: {
+      list: async (scope: Pick<Actor, "userId" | "spaceId">, botId: string) => {
+        const [home, saved] = await Promise.all([
+          deps.chosenDevice?.get(scope, botId),
+          deps.devices?.list(scope) ?? Promise.resolve([] as DesktopDeviceRecord[]),
+        ]);
+        const online = new Map(broker.onlineDevices(scope).map(device => [device.deviceKey, device]));
+        const devices = new Map<string, DesktopHomeDevice>();
+        const platformOf = (value: string | null | undefined) =>
+          DESKTOP_PLATFORMS.includes(value as DesktopPlatform) ? value as DesktopPlatform : null;
+        for (const record of saved) devices.set(record.deviceKey, {
+          deviceKey: record.deviceKey, name: online.get(record.deviceKey)?.name ?? record.name,
+          platform: online.get(record.deviceKey)?.platform ?? platformOf(record.platform),
+          online: online.has(record.deviceKey), lastSeenAt: record.lastSeenAt.toISOString(),
+        });
+        for (const device of online.values()) if (!devices.has(device.deviceKey)) devices.set(device.deviceKey, {
+          deviceKey: device.deviceKey, name: device.name ?? null, platform: device.platform ?? null, online: true, lastSeenAt: null,
+        });
+        // A home PC nobody has seen since PCs were recorded (an old id) still shows, unnamed.
+        if (home && !devices.has(home)) devices.set(home, { deviceKey: home, name: null, platform: null, online: false, lastSeenAt: null });
+        // The home first, so the 32-PC limit never hides it; then online PCs, then the latest seen.
+        const order = [...devices.values()].sort((a, b) =>
+          Number(b.deviceKey === home) - Number(a.deviceKey === home) ||
+          Number(b.online) - Number(a.online) || (b.lastSeenAt ?? "").localeCompare(a.lastSeenAt ?? ""));
+        return { home: home ?? null, bound: broker.boundDevice(scope, botId) ?? null, devices: order.slice(0, 32) };
+      },
+      /**
+       * Makes `deviceKey` the Mico's home: refused for a PC the account never registered, and
+       * while the Mico works on another PC. It binds at once when that PC is online.
+       */
+      move: async (scope: Pick<Actor, "userId" | "spaceId">, botId: string, deviceKey: string) => {
+        if (!deps.chosenDevice) throw new DesktopRelayError("desktop_disconnected", "Desktop homes are unavailable");
+        const known = broker.onlineDevices(scope).some(device => device.deviceKey === deviceKey) ||
+          (await deps.devices?.list(scope) ?? []).some(device => device.deviceKey === deviceKey);
+        if (!known) throw new DesktopRelayError("desktop_disconnected", "That PC is not connected to this account.");
+        const state = broker.moveBot(scope, botId, deviceKey);
+        await deps.chosenDevice.remember(scope, botId, deviceKey);
+        return { online: state === "bound" };
+      },
+    },
   });
 }

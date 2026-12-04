@@ -743,6 +743,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   let desktopHostProbe: ((scope: { userId: string; spaceId: string }) => boolean) | undefined;
   let pairedAntseedDevices: ReturnType<typeof mountDesktopRelay>["pairedAntseedDevices"] | undefined;
   let pairedAntseedRequest: ReturnType<typeof mountDesktopRelay>["pairedAntseedRequest"] | undefined;
+  let desktopHomes: ReturnType<typeof mountDesktopRelay>["homes"] | undefined;
 
   const router = createRouter({
     sideQuestions: { runtime, resolveModel: executor.resolveModel },
@@ -761,6 +762,13 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     pairedAntseedRequest: (...args) => {
       if (!pairedAntseedRequest) throw new Error("Desktop relay is unavailable.");
       return pairedAntseedRequest(...args);
+    },
+    desktopHomes: {
+      list: (...args) => desktopHomes ? desktopHomes.list(...args) : Promise.resolve({ home: null, bound: null, devices: [] }),
+      move: (...args) => {
+        if (!desktopHomes) throw new Error("Desktop relay is unavailable.");
+        return desktopHomes.move(...args);
+      },
     },
     events,
     ticketChanges,
@@ -1023,6 +1031,23 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         return matching.size === 1 ? [...matching][0] : undefined;
       }),
     },
+    devices: {
+      seen: (scope, device) => runAsTenant(scope, async () => {
+        const id = { spaceId: scope.spaceId, userId: scope.userId, deviceKey: device.deviceKey };
+        const named = { ...(device.name ? { name: device.name } : {}), ...(device.platform ? { platform: device.platform } : {}) };
+        await prisma.desktopDevice.upsert({
+          where: { spaceId_userId_deviceKey: id },
+          create: { ...id, ...named },
+          update: { ...named, lastSeenAt: new Date() },
+        });
+      }),
+      list: (scope) => runAsTenant(scope, () => prisma.desktopDevice.findMany({
+        where: { spaceId: scope.spaceId, userId: scope.userId },
+        orderBy: { lastSeenAt: "desc" },
+        take: 32,
+        select: { deviceKey: true, name: true, platform: true, lastSeenAt: true },
+      })),
+    },
     // Only Spaces the account owns: a PC never runs anything in a Space someone else shared.
     spaces: actor => runAsSystem("native account computer memberships",async()=>
       (await prisma.spaceMember.findMany({where:{userId:actor.userId,NOT:{role:{in:["admin","member"]}}},select:{spaceId:true},take:128})).map(m=>m.spaceId)),
@@ -1063,6 +1088,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   desktopHostProbe = stopDesktopRelay.hasAgentDevice;
   pairedAntseedDevices = stopDesktopRelay.pairedAntseedDevices;
   pairedAntseedRequest = stopDesktopRelay.pairedAntseedRequest;
+  desktopHomes = stopDesktopRelay.homes;
   // Direct device channel (specs/direct-device-channel): off unless MYCELLIOS_DIRECT_CHANNEL=true
   // and a ticket key are configured; tickets and signaling only, never session content.
   const stopDirectChannel = mountDirectChannel(app, {

@@ -339,8 +339,13 @@ export interface MycelliosDesktop {
     managesHostChoice?: boolean;
     requestAccess: () => Promise<boolean>;
     revokeAccess: () => Promise<void>;
-    /** Bind this Mico to its native workspace without opening a folder chooser. */
-    connect?: (botId: string) => Promise<void>;
+    /**
+     * Bind this Mico to its native workspace without opening a folder chooser. Newer
+     * releases answer `here: false` when the Mico stays on its home, another PC, and
+     * `{ move: true }` makes this PC its home (specs/desktop-mico-ownership/spec.md);
+     * older ones answer nothing and always bind here.
+     */
+    connect?: (botId: string, options?: { move?: true }) => Promise<{ here: boolean } | void>;
     connected?: (botId: string) => Promise<boolean>;
     chooseProject?: (botId: string) => Promise<DesktopMicoFolder | null>;
     prepareTask?: (request: { botId: string; taskThreadId: string }) => Promise<void>;

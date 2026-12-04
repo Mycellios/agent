@@ -212,6 +212,13 @@ const DESKTOP_OFFLINE_DETAILS = [
  */
 export const DESKTOP_OWNER_UNRESOLVED_ERROR =
   "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again.";
+/**
+ * The Mico's home PC is offline while another PC of the owner is online
+ * (specs/desktop-mico-ownership/spec.md). It never moves by itself: the owner turns that
+ * PC on or moves the Mico in its computer settings, where its home PC is named.
+ */
+export const DESKTOP_HOME_OFFLINE_ERROR =
+  "This Mico's PC is offline. Turn that PC on and open Mycellios Desktop, or move the Mico to a PC that is online in its computer settings.";
 /** Stored on runs before a saved PC also applied with one PC online; shown with the current text. */
 const PREVIOUS_DESKTOP_OWNER_UNRESOLVED_ERROR =
   "Several of your PCs are connected and none has been chosen for this Mico yet. In Mycellios Desktop on the PC that should run it, send the message again or choose that PC in the Mico's computer settings.";
@@ -382,6 +389,8 @@ export function normalizeRunError(
   if (trimmed === DESKTOP_OWNER_UNRESOLVED_ERROR || trimmed === PREVIOUS_DESKTOP_OWNER_UNRESOLVED_ERROR ||
     trimmed === LEGACY_DESKTOP_OWNER_UNRESOLVED_ERROR)
     return { summary: translate(DESKTOP_OWNER_UNRESOLVED_ERROR), details, recovery: "computer" };
+  if (trimmed === DESKTOP_HOME_OFFLINE_ERROR)
+    return { summary: translate(DESKTOP_HOME_OFFLINE_ERROR), details, recovery: "computer" };
   if (trimmed === DESKTOP_OFFLINE_ERROR || DESKTOP_OFFLINE_DETAILS.includes(trimmed))
     return { summary: translate(DESKTOP_OFFLINE_ERROR), details, recovery: "computer" };
   if (trimmed === "Bot has no computer")

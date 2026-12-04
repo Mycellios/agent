@@ -15564,6 +15564,10 @@ msgstr "Lugar"
 msgid "Mycellios could not find the right PC for this Mico. Open the chat in Mycellios Desktop on the PC you want to use, then try again."
 msgstr "Mycellios no ha encontrado el PC de este Mico. Abre el chat en Mycellios Desktop desde el PC que quieras usar y vuelve a intentarlo."
 
+#: src/lib/run-error.ts
+msgid "This Mico's PC is offline. Turn that PC on and open Mycellios Desktop, or move the Mico to a PC that is online in its computer settings."
+msgstr "El PC de este Mico está apagado. Enciéndelo y abre Mycellios Desktop, o mueve el Mico a un PC conectado desde sus ajustes de ordenador."
+
 #: src/components/LocationAskCard.tsx
 msgid "Share location"
 msgstr "Compartir ubicación"
@@ -18470,3 +18474,43 @@ msgstr "No se pudo enviar. Inténtalo de nuevo."
 #: src/pages/QuickAsk.tsx
 msgid "Could not open the chat."
 msgstr "No se pudo abrir el chat."
+
+#: src/components/MicoHomePc.tsx
+msgid "Online"
+msgstr "Conectado"
+
+#: src/components/MicoHomePc.tsx
+msgid "Offline"
+msgstr "Desconectado"
+
+#: src/components/MicoHomePc.tsx
+msgid "Offline · seen {seen}"
+msgstr "Desconectado · visto {seen}"
+
+#: src/components/MicoHomePc.tsx
+msgid "Runs on {homeName}"
+msgstr "Funciona en {homeName}"
+
+#: src/components/MicoHomePc.tsx
+msgid "A PC that has not connected recently"
+msgstr "Un PC que no se ha conectado últimamente"
+
+#: src/components/MicoHomePc.tsx
+msgid "No PC chosen yet. The first PC you use it from keeps it."
+msgstr "Aún no tiene PC. Se quedará en el primer PC desde el que lo uses."
+
+#: src/components/MicoHomePc.tsx
+msgid "Your other PCs"
+msgstr "Tus otros PC"
+
+#: src/components/MicoHomePc.tsx
+msgid "Could not move this Mico. Try again."
+msgstr "No se pudo mover este Mico. Vuelve a intentarlo."
+
+#: src/components/MicoHomePc.tsx
+msgid "Messages from another PC run on this one. It moves only when you move it."
+msgstr "Los mensajes desde otro PC se ejecutan en este. Solo cambia de PC cuando lo mueves tú."
+
+#: src/components/MicoHomePc.tsx
+msgid "A PC without a name"
+msgstr "Un PC sin nombre"

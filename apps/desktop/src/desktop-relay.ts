@@ -9,7 +9,7 @@ import type {
   DesktopExecutorOperation,
   DesktopExecutorPoll,
 } from "../../../../contracts/desktop-executor.js";
-import {DESKTOP_WORKSPACE_REPORT_LIMIT, parseDesktopBinding} from "../../../../contracts/desktop-executor.js";
+import {DESKTOP_WORKSPACE_REPORT_LIMIT, parseDesktopBinding, type DesktopPlatform} from "../../../../contracts/desktop-executor.js";
 import {
   HOST_COMPUTER_MAX_BYTES,
   hostComputerRequest,
@@ -122,6 +122,11 @@ export class DesktopRelayClient {
   private updating = false;
   /** The server said it accepts this PC's Mico folder keys; older servers refuse unknown fields. */
   private reportWorkspaces = false;
+  /**
+   * The server keeps each Mico on its home PC (`homes: 1`): it accepts this PC's name and
+   * system in registrations and `move: 1` in binds. Older servers refuse both fields.
+   */
+  private homesOffered = false;
   private updateNotices = new Map<string, () => Promise<void>>();
   /** The server offered an agent channel (specs/desktop-agent-channel/spec.md phase 3). */
   private channelOffered = false;
@@ -215,7 +220,12 @@ export class DesktopRelayClient {
     this.owner = JSON.stringify(identity);
     return identity;
   }
-  async bind(botId: string, renew = false) {
+  /**
+   * Binds a Mico to this PC. False when the server kept it on its home, another PC
+   * (specs/desktop-mico-ownership/spec.md): then this PC holds no grant for it. `move`
+   * makes this PC its home; it is sent only to a server that offered `homes: 1`.
+   */
+  async bind(botId: string, renew = false, move = false): Promise<boolean> {
     if (this.options.executorUnavailable?.().aborted) throw Error("Local computer unavailable");
     const intent=this.intent;
     const identity = await this.identity();
@@ -229,12 +239,18 @@ export class DesktopRelayClient {
     // Reassert the same grant after an API restart; never replay an operation.
     const generation =
       existing && !renew ? existing.generation : restored?.generation ?? this.accountGeneration ?? randomUUID();
-    await this.post("bind", {
+    const response = await this.post("bind", {
       deviceId: this.deviceId,
       botId,
       generation,
+      ...(move && this.homesOffered ? { move: 1 } : {}),
     });
+    // Older servers answer { ok: true } only: the Mico is bound here. The answer is read even
+    // when this client has not seen `homes: 1` (yet, or again after a restart), so a Mico
+    // that stays on its home never leaves a grant here.
+    const answer = await Promise.resolve().then(() => response.json()).catch(() => null) as { home?: unknown } | null;
     if(intent!==this.intent)throw Error("The local session changed");
+    if (answer?.home === "elsewhere") return false;
     this.grants.set(botId, { generation });
     if (!this.lastBindingCheck) this.lastBindingCheck = (this.options.now ?? Date.now)();
     if (this.stopped) {
@@ -242,6 +258,7 @@ export class DesktopRelayClient {
       this.lastContact = (this.options.now ?? Date.now)();
       void this.poll();
     }
+    return true;
   }
   async spaces(): Promise<string[]> {
     const data=await(await this.post("spaces",{})).json() as {spaces?:unknown};
@@ -334,6 +351,7 @@ export class DesktopRelayClient {
     this.accountGeneration=undefined;
     this.accountIdentity=undefined;
     this.reportWorkspaces=false;
+    this.homesOffered=false;
     this.serverHolds=false;
     this.channelOffered=false;
     this.channelController?.abort();
@@ -367,17 +385,20 @@ export class DesktopRelayClient {
     const pairedAntseedDeviceName = this.pairedAntseedOffered && this.options.pairedAntseed
       ? hostname().replace(/[\x00-\x1f\x7f]/g, "").slice(0, 128) || "Desktop"
       : undefined;
+    // The PC's name and system, so the owner can tell the home PCs of their Micos apart.
+    const device = this.accountGeneration && this.homesOffered ? desktopDeviceDescription() : undefined;
     let advertised = this.lastContact > 0;
     try {
       executor?.throwIfAborted();
       advertised = true;
       const state = (await (
-        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any(signals))
+        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {}),...(device ?? {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any(signals))
       ).json()) as DesktopExecutorPoll & { identity?: unknown };
       if (this.stopped || intent !== this.intent) return;
       executor?.throwIfAborted();
       // Report Mico folders only to a server that asked for them, from its next poll on.
       if (this.accountGeneration) this.reportWorkspaces = state.ownership === 1;
+      if (this.accountGeneration) this.homesOffered = state.homes === 1;
       if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
       this.pairedAntseedOffered = state.pairedAntseed === 1;
       this.nativeScreenOffered = state.nativeScreen === 1;
@@ -484,9 +505,10 @@ export class DesktopRelayClient {
       // An older API behind the same address refuses the extra field; the next poll
       // goes without it until a server offers the report again.
       if (workspaces) this.reportWorkspaces = false;
-      // The same for the resume offer, but only on a refusal: a restarting server (5xx or no
-      // answer) must not make the next registration forget it.
+      // The same for the resume offer and the home PC, but only on a refusal: a restarting
+      // server (5xx or no answer) must not make the next registration forget them.
       const refused = relayStatus(error);
+      if (device && refused !== undefined && refused < 500) this.homesOffered = false;
       if (agentResume && refused !== undefined && refused < 500) this.resumeOffered = false;
       if (refused !== undefined && refused < 500) {
         this.nativeScreenOffered = false;
@@ -932,4 +954,14 @@ function pause(ms: number, signal: AbortSignal) {
 function relayStatus(error: unknown): number | undefined {
   const status = (error as { status?: unknown } | null)?.status;
   return typeof status === "number" ? status : undefined;
+}
+
+/** This PC's host name and system for the account's PC list; never a path or account data. */
+export function desktopDeviceDescription(
+  name = hostname(),
+  platform: NodeJS.Platform = process.platform,
+): { deviceName?: string; platform?: DesktopPlatform } {
+  const deviceName = name.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 128);
+  const system = platform === "win32" ? "windows" : platform === "darwin" ? "macos" : platform === "linux" ? "linux" : undefined;
+  return { ...(deviceName ? { deviceName } : {}), ...(system ? { platform: system } : {}) };
 }

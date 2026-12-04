@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { AdapterContext, AgentRunRequest, AgentRuntime, AgentRuntimeEvent, AgentToolExecutionObserver } from "@mycellios/adapter-kit";
-import { DESKTOP_OWNER_UNRESOLVED_ERROR, isUncertainDesktopRun } from "@mycellios/core";
+import { DESKTOP_HOME_OFFLINE_ERROR, DESKTOP_OWNER_UNRESOLVED_ERROR, isUncertainDesktopRun } from "@mycellios/core";
 import { DesktopAgentRuntime } from "./desktop-agent-runtime.js";
 import { desktopAgentSegmentId } from "./desktop-agent-segment.js";
 import { DesktopUnreachableError } from "./computer-errors.js";
@@ -277,6 +277,16 @@ it.each([true, false])("asks the owner to choose a PC instead of guessing or run
       for await (const _ of runtime.run({ ...request(), agentEngine }, context)) {}
     }).rejects.toThrow(DESKTOP_OWNER_UNRESOLVED_ERROR);
   }
+  expect(fallback.run).not.toHaveBeenCalled(); expect(transport).not.toHaveBeenCalled();
+});
+
+it("says the Mico's own PC is offline instead of moving it to another online PC or the server", async () => {
+  const fallback = { describe, abort: vi.fn(), run: vi.fn() };
+  const transport = vi.fn();
+  const runtime = new DesktopAgentRuntime({ fallback, transport, select: async () => ({ available: false, preferred: true, unresolved: true, homeOffline: true }) });
+  await expect(async () => {
+    for await (const _ of runtime.run({ ...request(), agentEngine: "codex" }, context)) {}
+  }).rejects.toThrow(DESKTOP_HOME_OFFLINE_ERROR);
   expect(fallback.run).not.toHaveBeenCalled(); expect(transport).not.toHaveBeenCalled();
 });
 
