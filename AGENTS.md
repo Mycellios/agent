@@ -2958,6 +2958,9 @@
   from execution slots. Claim each operation once; report only delivered IDs as
   active. Preserve owner/generation fencing, queued cancellation and distinct
   queue-pressure/disconnection errors without automatic command replay.
+  Authenticated PC polls, registrations and accepted results refresh presence.
+  Server-side placement inherits the last PC contact and probing never extends it.
+  Broker diagnostics distinguish heartbeat expiry, device release and resume timeout.
   Quitting or update restarts call the `release` action, ending presence at once
   while keeping consent and the execution preference (unlike `revoke`). Wait at
   most two seconds for pending notices before closing the windows. An offline

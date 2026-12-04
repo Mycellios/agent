@@ -88,13 +88,15 @@ describe("outbound Desktop relay", () => {
     expect(await response.text()).toContain("done");
   });
   it("keeps a streaming operation alive while its results arrive between polls", async () => {
-    let now = 0; broker = new DesktopRelayBroker(() => now); broker.bind(owner, binding);
+    let now = 0; broker = new DesktopRelayBroker(() => now);
+    broker.register(owner, { ...binding, agentExecution: 1 });
+    broker.connectAccountBot(owner, binding.botId);
     const response = broker.dispatch({ method: "environment", botId: "bot" }, context());
     const id = broker.poll(owner, "device").operations[0]!.id;
     const chunk = Buffer.from('{"progress":1}\n').toString("base64");
-    for (let seq = 0; seq < 3; seq++) { now += 30_000; broker.result(owner, "device", id, seq, chunk, false); }
-    expect(broker.available(owner, "bot")).toBe(true);
-    broker.result(owner, "device", id, 3, Buffer.from('{"done":true}\n').toString("base64"), true);
+    for (let seq = 0; seq < 4; seq++) { now += 30_000; broker.result(owner, "device", id, seq, chunk, false); }
+    expect(broker.agentAvailable(owner, "bot")).toBe(true);
+    broker.result(owner, "device", id, 4, Buffer.from('{"done":true}\n').toString("base64"), true);
     expect(await response.text()).toContain("done");
   });
   it("expires disconnected work and never moves an active agent to a different PC", async () => {
@@ -145,6 +147,42 @@ it("lazily admits all owned bots on one paired PC and expires offline presence",
  broker.connectAccountBot(owner,"new");expect(broker.available(owner,"new")).toBe(false);
  broker.register(owner,binding);broker.connectAccountBot(owner,"new");
  expect(broker.available(owner,"new")).toBe(true);
+});
+
+it("expires a silent PC at its last heartbeat even when the server keeps assigning work to it", async () => {
+  let now = 0;
+  broker = new DesktopRelayBroker(() => now);
+  const pc = { ...binding, agentExecution: 1 as const };
+  const chosen = desktopDeviceKey(binding.deviceId);
+  broker.register(owner, pc);
+
+  // A different PC is still polling. A saved PC choice must never be reassigned to it.
+  now = 50_000;
+  const other = { ...owner, sessionId: "other-session" };
+  broker.register(other, { ...pc, deviceId: "other-pc" });
+  now = 60_000;
+  broker.connectAccountBot(owner, binding.botId, chosen);
+  expect(broker.agentAvailable(owner, binding.botId)).toBe(true);
+  const request = { method: "agentRun", botId: binding.botId, runId: "run", sessionId: crypto.randomUUID(), request: {} } as const;
+  const response = broker.dispatch(request, context());
+
+  now = 85_000;
+  expect(broker.agentAvailable(owner, binding.botId)).toBe(true);
+  now = 91_000;
+  broker.connectAccountBot(owner, binding.botId, chosen);
+  expect(broker.agentAvailable(owner, binding.botId)).toBe(false);
+  expect(broker.poll(other, "other-pc").operations).toEqual([]);
+  expect(JSON.parse(await response.text())).toMatchObject({ code: "desktop_disconnected", dispatched: false });
+
+  // The selected PC can take the same start once it actually reconnects.
+  broker.register(owner, pc);
+  broker.connectAccountBot(owner, binding.botId, chosen);
+  const recovered = broker.dispatch(request, context());
+  const [operation] = broker.poll(owner, binding.deviceId).operations;
+  expect(operation?.request).toEqual(request);
+  expect(broker.poll(owner, binding.deviceId).operations).toEqual([]);
+  broker.result(owner, binding.deviceId, operation!.id, 0, Buffer.from('{"done":true}\n').toString("base64"), true);
+  expect(await recovered.text()).toContain('"done":true');
 });
 it("rotates a restarted native account without replaying an interrupted run",async()=>{
  broker=new DesktopRelayBroker();broker.register(owner,binding);broker.connectAccountBot(owner,"bot");

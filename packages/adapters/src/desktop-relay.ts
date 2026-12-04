@@ -53,6 +53,7 @@ export class DesktopResumeConflict extends Error {
 }
 /** `automatic`: the relay placed the Mico here; an explicit bind on it is still a new owner choice. */
 type Binding = DesktopExecutorBinding & DesktopExecutorOwner & { seen: number; held?: boolean; automatic?: boolean };
+type DesktopDisconnectCause = "heartbeat_expired" | "device_released" | "resume_timeout";
 /** A unique Team/This PC assignment the server confirmed for exactly this set of online PCs. */
 type ModeMatch = { device: string; candidates: ReadonlySet<string> };
 type Operation = {
@@ -148,9 +149,12 @@ export class DesktopRelayBroker {
   }
   /** An authenticated request from this PC session proves it is present, as a poll does. */
   private touch(owner: DesktopExecutorOwner, deviceId: string) {
+    const now = this.now();
+    const account = this.accounts.get(this.accountKey(owner, deviceId));
+    if (account) account.seen = now;
     for (const binding of this.bindings.values()) if (sameOwner(owner, binding) && binding.deviceId === deviceId) {
-      if (binding.held) getLogger().info("desktop.relay.agent_run_reconnected", { "desktop.silent_ms": this.now() - binding.seen });
-      binding.seen = this.now(); binding.held = false;
+      if (binding.held) getLogger().info("desktop.relay.agent_run_reconnected", { "desktop.silent_ms": now - binding.seen });
+      binding.seen = now; binding.held = false;
     }
   }
   /** A resumable agent run open on this binding: the binding outlives its lease by the grace. */
@@ -169,13 +173,6 @@ export class DesktopRelayBroker {
   }
   private expire() {
     const now = this.now();
-    // A desktop poll refreshes the binding. That heartbeat is the PC's presence:
-    // the account lease must not lapse out from under a run whose command just finished.
-    for (const account of this.accounts.values()) {
-      const heartbeat = [...this.bindings.values()].some((binding) =>
-        sameOwner(binding, account) && binding.deviceId === account.deviceId && now - binding.seen <= LEASE_MS);
-      if (heartbeat) account.seen = now;
-    }
     for (const [id, account] of this.accounts) if (now - account.seen > LEASE_MS) this.accounts.delete(id);
     for (const [id, run] of this.runs) if (run.until < this.now()) this.runs.delete(id);
     for (const [id, until] of this.ended) if (until < now) this.ended.delete(id);
@@ -187,17 +184,17 @@ export class DesktopRelayBroker {
           binding.held = true;
           getLogger().warn("desktop.relay.agent_run_held", { "desktop.silent_ms": this.now() - binding.seen, "desktop.grace_ms": this.resumeGraceMs });
         }
-        for (const op of this.operations.values()) if (op.binding === binding && !this.keptThroughGrace(op)) this.fail(op, "Desktop disconnected. Check results before retrying.");
+        for (const op of this.operations.values()) if (op.binding === binding && !this.keptThroughGrace(op)) this.fail(op, "Desktop disconnected. Check results before retrying.", "heartbeat_expired");
         continue;
       }
       this.bindings.delete(id);
-      for (const op of this.operations.values()) if (op.binding === binding) this.fail(op, "Desktop disconnected. Check results before retrying.");
+      for (const op of this.operations.values()) if (op.binding === binding) this.fail(op, "Desktop disconnected. Check results before retrying.", "heartbeat_expired");
     }
     for (const op of this.operations.values()) {
       if (op.closed || !op.resumable) continue;
       // Nobody came back for the run within the grace: it fails exactly as it did before.
       if (op.detachedAt !== undefined && now - op.detachedAt > this.resumeGraceMs) this.fail(op, "Desktop response disconnected. Check results before retrying.");
-      else if (op.awaitingPcSince !== undefined && now - op.awaitingPcSince > this.resumeGraceMs) this.fail(op, "Desktop disconnected. Check results before retrying.");
+      else if (op.awaitingPcSince !== undefined && now - op.awaitingPcSince > this.resumeGraceMs) this.fail(op, "Desktop disconnected. Check results before retrying.", "resume_timeout");
     }
   }
   private accountKey(scope: {userId:string;spaceId:string;sessionId:string}, deviceId: string) {
@@ -284,7 +281,7 @@ export class DesktopRelayBroker {
     this.expire();
     if (this.bindings.has(key(scope,botId))) return;
     const account = this.owningAccount(scope, botId, chosen, match);
-    if (account) this.bind(account, {deviceId:account.deviceId,generation:account.generation,botId}, true);
+    if (account) this.bind(account, { deviceId: account.deviceId, generation: account.generation, botId }, { seen: account.seen, automatic: true });
   }
   /**
    * A PC of this account and Space is online, but none could take this Mico.
@@ -298,8 +295,12 @@ export class DesktopRelayBroker {
    * True when an explicit bind is a new owner choice: the Mico was not on this PC
    * before, or only the relay had placed it there. Automatic binds never are.
    */
-  bind(owner: DesktopExecutorOwner, input: DesktopExecutorBinding, automatic = false): boolean {
+  bind(owner: DesktopExecutorOwner, input: DesktopExecutorBinding, placement?: { seen: number; automatic?: true }): boolean {
     this.expire();
+    // A server placement inherits the last contact from the PC. Assigning a Mico is not a heartbeat.
+    const seen = placement?.seen ?? this.now();
+    if (this.now() - seen > LEASE_MS) return false;
+    const automatic = placement?.automatic;
     const id = key(owner, input.botId);
     const existing = this.bindings.get(id);
     const sameAccount = !!existing && existing.userId === owner.userId && existing.spaceId === owner.spaceId;
@@ -307,7 +308,7 @@ export class DesktopRelayBroker {
     if (existing && (!sameOwner(owner, existing) || existing.deviceId !== input.deviceId || existing.generation !== input.generation)) {
       const busy = [...this.operations.values()].some(op => op.binding === existing && !op.closed);
       if (busy) throw new Error("Agent busy on another computer");
-      this.bindings.set(id, { ...owner, ...input, seen: this.now(), ...(automatic ? { automatic } : {}) });
+      this.bindings.set(id, { ...owner, ...input, seen, ...(automatic ? { automatic } : {}) });
       return !automatic && (existing.automatic === true || existing.deviceId !== input.deviceId);
     }
     if (this.bindings.size >= 128 && !existing) throw new Error("Desktop relay is busy");
@@ -316,7 +317,7 @@ export class DesktopRelayBroker {
       existing.automatic = false;
       return true;
     }
-    this.bindings.set(id, { ...owner, ...input, seen: this.now(), ...(automatic ? { automatic } : {}) });
+    this.bindings.set(id, { ...owner, ...input, seen, ...(automatic ? { automatic } : {}) });
     return !automatic;
   }
   available(scope: { userId: string; spaceId: string }, botId: string) {
@@ -362,7 +363,7 @@ export class DesktopRelayBroker {
       candidate.agentExecution === 1 && candidate.pairedAntseed === 1 &&
       desktopDeviceKey(candidate.deviceId) === deviceKey &&
       this.channels.has(this.pollKey(candidate, candidate.deviceId)));
-    return !!account && this.bind(account, { botId, deviceId: account.deviceId, generation: account.generation });
+    return !!account && this.bind(account, { botId, deviceId: account.deviceId, generation: account.generation }, { seen: account.seen });
   }
   async pairedAntseedRequest(
     scope: { userId: string; spaceId: string },
@@ -428,7 +429,7 @@ export class DesktopRelayBroker {
     this.closeChannel(owner, deviceId);
     for (const [id, binding] of this.bindings) if (sameOwner(owner, binding) && binding.deviceId === deviceId) {
       this.bindings.delete(id);
-      for (const op of this.operations.values()) if (op.binding === binding) this.fail(op, "Desktop disconnected. Check results before retrying.");
+      for (const op of this.operations.values()) if (op.binding === binding) this.fail(op, "Desktop disconnected. Check results before retrying.", "device_released");
     }
   }
   ownedBindings(owner: DesktopExecutorOwner, deviceId: string) {
@@ -860,7 +861,10 @@ export class DesktopRelayBroker {
     op.controller.enqueue(bytes);
     op.seq = seq; op.digest = digest; op.awaitingPcSince = undefined;
     // An accepted, owner-checked result proves the PC is alive as much as a poll does.
-    op.binding.seen = this.now(); op.binding.held = false;
+    const now = this.now();
+    op.binding.seen = now; op.binding.held = false;
+    const account = this.accounts.get(this.accountKey(owner, deviceId));
+    if (account?.generation === op.binding.generation) account.seen = now;
     if (done) {
       op.closed = true; op.dispose(); op.controller.close();
       // A held poll only needs waking for work it delivers; channel work never re-arms it.
@@ -876,10 +880,10 @@ export class DesktopRelayBroker {
       });
     }
   }
-  private fail(op: Operation, message: string) {
+  private fail(op: Operation, message: string, disconnectCause?: DesktopDisconnectCause) {
     if (!op || op.closed) return;
     // All messages passed by the broker are static and contain no request data.
-    this.logFailure(op, message);
+    this.logFailure(op, message, disconnectCause);
     op.closed = true; op.dispose(); this.operations.delete(op.id);
     this.ended.set(op.id, this.now() + ENDED_MS);
     if (this.ended.size > ENDED_LIMIT) this.ended.delete(this.ended.keys().next().value!);
@@ -919,10 +923,11 @@ export class DesktopRelayBroker {
       cancel: reason => { settle(); return reader.cancel(reason); },
     }, { highWaterMark: 0 });
   }
-  private logFailure(op: Operation, reason: string) {
+  private logFailure(op: Operation, reason: string, disconnectCause?: DesktopDisconnectCause) {
     getLogger().warn("desktop.relay.operation_failed", {
       "desktop.operation.id": op.id, "desktop.method": op.method, "run.id": op.runId,
       "desktop.reason": reason, "desktop.claimed": op.claimed, "desktop.last_sequence": op.seq,
+      "desktop.disconnect_cause": disconnectCause,
     });
   }
   close() {
