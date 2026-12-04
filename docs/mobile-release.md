@@ -17,10 +17,11 @@ your own branded build, use your own Expo and store accounts.
 4. Keep store application IDs, team IDs, signing credentials, API keys, and
    review-account credentials out of Git.
 5. Before a native iOS or Android build, run
-   `pnpm --filter @mycellios/mobile exec expo install --check`. Attachment pickers
-   and other Expo native modules must match the SDK (SDK 57 needs
-   `expo-image-picker@~57.0.11`, not 17.x). Use `pnpm exec expo install --fix`
-   from `apps/mobile` if that check fails.
+   `npm exec --workspace @mycellios/mobile -- expo install --check` from
+   `src/agent`. Attachment pickers and other Expo native modules must match the
+   SDK (SDK 57 needs `expo-image-picker@~57.0.11`, not 17.x). Use
+   `npm exec --workspace @mycellios/mobile -- expo install --fix` if that check
+   fails.
 
 From `apps/mobile`:
 
@@ -38,6 +39,44 @@ local change that is never committed.
 Before submission, verify the production API, account deletion, sign-in,
 notifications, store privacy answers, age rating, screenshots, support page,
 and review account on a physical device.
+
+## iPhone TestFlight
+
+The `testflight` profile in `apps/mobile/eas.json` is an App Store distribution
+build of bundle ID `com.mycellios.agent` on the production update channel. EAS
+compiles it on its macOS builders, so no Mac is needed. Its
+`submit.testflight.ios` entry stays empty: store identifiers and keys are
+filled in only on the runner. The `iOS TestFlight` workflow
+(`.github/workflows/ios-testflight.yml`) runs only when dispatched by hand from
+`main`, and stays skipped until the repository variable
+`MYCELLIOS_IOS_TESTFLIGHT` is `true`. It builds, then uploads the build to
+TestFlight; it never submits the app for App Store review.
+
+Once, with the Apple and Expo accounts:
+
+1. Join the Apple Developer Program with the account that will own the app.
+2. In App Store Connect, create the iOS app Mycellios Agent with bundle ID
+   `com.mycellios.agent`. Its Apple ID number (App Information) is the
+   `ASC_APP_ID` secret.
+3. In App Store Connect, Users and Access, Integrations, create an App Store
+   Connect API key with the App Manager role. Store its key ID as
+   `ASC_KEY_ID`, the issuer ID as `ASC_ISSUER_ID` and the contents of the
+   downloaded `.p8` file as `ASC_PRIVATE_KEY`.
+4. Create an Expo access token for the Mycellios Expo account and store it as
+   `EXPO_TOKEN`. The five values are repository Actions secrets.
+5. From `src/agent/apps/mobile`, run `npx eas-cli@27.11.0 login` and
+   `npx eas-cli@27.11.0 project:init`, then commit the public
+   `extra.eas.projectId` it writes to `app.json`.
+6. Set an HTTPS `EXPO_PUBLIC_API_URL` in the EAS production environment (see
+   above).
+7. Create the iOS distribution certificate and provisioning profile with
+   `npx eas-cli@27.11.0 credentials --platform ios`. This step is interactive.
+8. Set the repository variable `MYCELLIOS_IOS_TESTFLIGHT` to `true` and
+   dispatch `iOS TestFlight` from `main`. The run stops with a named error when
+   a secret, the Expo project ID or the API origin is missing.
+9. When Apple finishes processing the build, testers on the App Store Connect
+   team install it with the TestFlight app. External testers also need a test
+   group and Beta App Review.
 
 ## Android APK
 

@@ -78,6 +78,14 @@ describe("mobile app config", () => {
     });
   });
 
+  it("requires an HTTPS server for a TestFlight build", () => {
+    vi.stubEnv("EAS_BUILD_PROFILE", "testflight");
+    vi.stubEnv("EXPO_PUBLIC_API_URL", "http://app.example.com");
+    expect(() => appConfig(context(config))).toThrow(/HTTPS/);
+    vi.stubEnv("EXPO_PUBLIC_API_URL", undefined);
+    expect(() => appConfig(context(config))).toThrow(/EXPO_PUBLIC_API_URL/);
+  });
+
   it.each([
     "http://app.example.com",
     "https://localhost:3100",
