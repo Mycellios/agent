@@ -2911,6 +2911,8 @@
   desktop-agent-resume, the Desktop relay-resume tests and apps/api desktop-agent-resume.
   Desktop's own listener can also briefly drop. The authenticated loopback
   observer reattaches to the same dispatch at a complete-line byte offset.
+  Bound reattachment headers by the remaining grace period and keep operation
+  cancellation on the recovered stream after the headers arrive.
   Keep that replay bounded and read-only. It must never start the command
   again, outlive account revocation, or turn a missing result into success.
   Verify desktop-executor-recovery.integration.test.ts with the real listener.

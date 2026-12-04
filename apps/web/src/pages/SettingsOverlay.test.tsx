@@ -58,7 +58,7 @@ vi.mock("@mycellios/ui-web", () => ({
     useEffect(() => setMounted(true), []);
     return mounted ? <div {...props}>{children}</div> : null;
   },
-  DialogTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
+  DialogTitle: (props: React.ComponentProps<"h2">) => <h2 {...props} />,
   OptionSelect: ({
     options,
     value,
@@ -378,14 +378,18 @@ it("reports a section picked in the nav so the shell can keep it in the URL", as
 it("opens phones on the section list, then shows one section with a way back", async () => {
   const view = () => document.querySelector('[data-testid="user-settings"] [data-mobile-view]');
   const front = await render({});
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   try {
     expect(view()?.getAttribute("data-mobile-view")).toBe("list");
     const models = document.querySelector<HTMLButtonElement>('[data-testid="settings-nav-models"]');
     await act(async () => models?.click());
     expect(view()?.getAttribute("data-mobile-view")).toBe("section");
+    expect(document.activeElement).toBe(front.container.querySelector('[data-testid="settings-header"] h2'));
     await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="settings-header"] button[aria-label="Back"]')?.click());
     expect(view()?.getAttribute("data-mobile-view")).toBe("list");
+    expect(document.activeElement).toBe(models);
   } finally {
+    vi.unstubAllGlobals();
     await front.cleanup();
   }
   // A link to a section opens that section directly.

@@ -54,7 +54,7 @@ import {
   XIcon,
 } from "lucide-react";
 import type { ComponentType } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApprovalRulesSettings } from "../components/ApprovalRulesSettings";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useDeveloperMode } from "../lib/developer-mode";
@@ -194,6 +194,10 @@ export function SettingsOverlay({
   const [mobileList, setMobileList] = useState(() => mobileListFirst.has(initialSection));
   // Which way the phone moved last: into a section slides it in, Back slides the list back.
   const [mobileMotion, setMobileMotion] = useState<"push" | "pop">();
+  const mobileFocus = useRef<"list" | "section" | null>(null);
+  const mobileOpener = useRef<SettingsSection | null>(null);
+  const sectionTitleRef = useRef<HTMLHeadingElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const usageRef = useRef<HTMLDivElement>(null);
   const [memoryBusy, setMemoryBusy] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -214,10 +218,27 @@ export function SettingsOverlay({
   }
   const changeSection = (next: SettingsSection) => {
     setRequestedSection(next);
-    if (mobileList) setMobileMotion("push");
+    if (mobileList) {
+      setMobileMotion("push");
+      mobileFocus.current = "section";
+      mobileOpener.current = next;
+    }
     setMobileList(false);
     onSectionChange?.(next);
   };
+  useLayoutEffect(() => {
+    const target = mobileFocus.current;
+    mobileFocus.current = null;
+    if (!target || window.matchMedia?.("(min-width: 48rem)").matches !== false) return;
+    if (target === "section") {
+      sectionTitleRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const opener = mobileOpener.current
+      ? navElement?.querySelector<HTMLButtonElement>(`[data-testid="settings-nav-${mobileOpener.current}"]:not(:disabled)`)
+      : navElement?.querySelector<HTMLButtonElement>('[aria-current="page"]:not(:disabled)');
+    (opener ?? searchRef.current)?.focus();
+  }, [mobileList, navElement]);
   const [, setKeepComputerRecovery] = useState(false);
   const recoveryHoldTimer = useRef<number | undefined>(undefined);
   const showComputer = true;
@@ -481,6 +502,7 @@ export function SettingsOverlay({
               <div className="relative">
                 <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground md:start-2.5 md:size-3.5" />
                 <Input
+                  ref={searchRef}
                   data-testid="settings-search"
                   aria-label={t`Search settings`}
                   placeholder={t`Search settings…`}
@@ -549,12 +571,16 @@ export function SettingsOverlay({
                   className="size-11 shrink-0 md:hidden"
                   aria-label={t`Back`}
                   disabled={panelBusy}
-                  onClick={() => leaveSettings(() => { setMobileMotion("pop"); setMobileList(true); })}
+                  onClick={() => leaveSettings(() => {
+                    mobileFocus.current = "list";
+                    setMobileMotion("pop");
+                    setMobileList(true);
+                  })}
                 >
                   <ChevronLeft className="size-5 rtl:rotate-180" />
                 </Button>
                 <div className="flex min-w-0 flex-col gap-1 md:gap-2">
-                  <DialogTitle className="truncate text-[17px] font-semibold text-foreground md:whitespace-normal md:text-heading2 md:font-medium">
+                  <DialogTitle ref={sectionTitleRef} tabIndex={-1} className="truncate text-[17px] font-semibold text-foreground md:whitespace-normal md:text-heading2 md:font-medium">
                     {sectionTitle}
                   </DialogTitle>
                   {!spaceScoped ? null : space && !sharedSpace && spaces.length > 1 && onSpaceChange ? (

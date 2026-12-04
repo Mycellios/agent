@@ -677,14 +677,16 @@ export class DesktopRelayClient {
     const recoverNative = async (failure: unknown) => {
       if (!observeNative || observerReconnections++ >= 3) throw failure;
       const deadline = Date.now() + NATIVE_OBSERVER_GRACE_MS;
-      while (!controller.signal.aborted && Date.now() < deadline) {
+      while (!controller.signal.aborted) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) break;
         let response: Response | undefined;
         try {
-          response = await fetch(`${this.options.localUrl}${NATIVE_OBSERVER_ROUTE}`, {
+          response = await fetchObserverHeaders(`${this.options.localUrl}${NATIVE_OBSERVER_ROUTE}`, {
             headers: { ...nativeHeaders, [NATIVE_OBSERVER_OFFSET]: String(nativeOffset) },
             redirect: "error",
             signal: controller.signal,
-          });
+          }, remaining);
         } catch {
           // The same listener may still be rebinding its port.
         }
@@ -692,8 +694,13 @@ export class DesktopRelayClient {
           recordDesktopDiagnostic("operation_resumed", { ...correlation, lastSequence: seq - 1 });
           return response;
         }
-        if (response && response.status !== 409) throw failure;
-        await pause(250, controller.signal);
+        if (response) {
+          void response.body?.cancel().catch(() => undefined);
+          if (response.status !== 409) throw failure;
+        }
+        const retryDelay = Math.min(250, deadline - Date.now());
+        if (retryDelay <= 0 || controller.signal.aborted) break;
+        await pause(retryDelay, controller.signal);
       }
       throw failure;
     };
@@ -901,6 +908,17 @@ class ChannelHeldBack extends Error {
 /** A resumed relay asks for frames this PC no longer keeps. */
 class ResumeGap extends Error {
   constructor(readonly expected: number) { super("Desktop frames to resume are no longer available"); }
+}
+
+/** Keep operation cancellation on the stream, but bound only the wait for headers. */
+export async function fetchObserverHeaders(url: string, init: RequestInit & { signal: AbortSignal }, timeoutMs: number) {
+  const headers = new AbortController();
+  const timer = setTimeout(() => headers.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.any([init.signal, headers.signal]) });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function pause(ms: number, signal: AbortSignal) {

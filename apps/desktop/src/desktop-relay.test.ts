@@ -1,5 +1,44 @@
+import { createServer } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
-import { DesktopRelayClient, missingOperationAction, pollRetryDelayMs, relayConflictMessage } from "./desktop-relay.js";
+import { DesktopRelayClient, fetchObserverHeaders, missingOperationAction, pollRetryDelayMs, relayConflictMessage } from "./desktop-relay.js";
+
+it("bounds silent observer headers without timing out a recovered stream", async () => {
+  let receivedSilentRequest = false;
+  let finishStream: (() => void) | undefined;
+  const server = createServer((request, response) => {
+    if (request.url === "/silent") {
+      receivedSilentRequest = true;
+      return;
+    }
+    response.flushHeaders();
+    finishStream = () => response.end("recovered");
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const operation = new AbortController();
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("Observer fixture did not bind");
+    const url = `http://127.0.0.1:${address.port}`;
+    await expect(fetchObserverHeaders(`${url}/silent`, { signal: operation.signal }, 250))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(receivedSilentRequest).toBe(true);
+    expect(operation.signal.aborted).toBe(false);
+
+    const response = await fetchObserverHeaders(`${url}/stream`, { signal: operation.signal }, 250);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    finishStream?.();
+    expect(await response.text()).toBe("recovered");
+  } finally {
+    operation.abort();
+    await new Promise<void>(resolve => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+  }
+});
 
 it("explains a relay conflict with the server's sentence, never by asking to sign in again", async () => {
   const busy = "This Mico is working on another computer. Wait for it to finish there, or stop it, then try again.";

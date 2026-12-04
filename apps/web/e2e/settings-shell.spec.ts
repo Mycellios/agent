@@ -58,10 +58,11 @@ test("narrow settings show the section list, one section and a way back", async 
     await expect(settings.getByRole("button", { name: "Close user settings" })).toBeVisible();
     expect(await settings.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     await captureScreenshot(page, testInfo, `settings-list-${width}`);
-    await notifications.click();
+    await notifications.press("Enter");
     await expect(settings).toHaveAttribute("data-settings-section", "notifications");
     await expect(nav).toBeHidden();
     await expect(back).toBeVisible();
+    await expect(header.getByRole("heading", { name: "Notifications", exact: true })).toBeFocused();
     const before = await header.boundingBox();
     await settings.getByTestId("settings-scroll").evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
     await expect
@@ -71,8 +72,9 @@ test("narrow settings show the section list, one section and a way back", async 
     expect(await settings.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     await expect(settings.getByRole("button", { name: "Close user settings" })).toBeVisible();
     await captureScreenshot(page, testInfo, `settings-section-${width}`);
-    await back.click();
+    await back.press("Enter");
     await expect(nav).toBeVisible();
+    await expect(notifications).toBeFocused();
     await expect(notifications).toHaveAttribute("aria-current", "page");
   }
   await page.setViewportSize({ width: 1280, height: 900 });
