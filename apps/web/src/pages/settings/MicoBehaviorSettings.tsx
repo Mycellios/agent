@@ -1,15 +1,15 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
-import { DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, type Bot, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
-import { BotAvatar, Button, Input, OptionSelect, Switch } from "@mycellios/ui-web";
+import { DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, type Bot, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
+import { BotAvatar, Button, Input, OptionSelect, Switch, Textarea } from "@mycellios/ui-web";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import { desktopBridge } from "../../lib/desktop";
 import type { RpcClient } from "../../lib/rpc";
 import { announceResponseStyle } from "../../lib/response-style";
 
-export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBusyChange: (value: boolean) => void }) {
+export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bots: Bot[]; onBusyChange: (value: boolean) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const { t } = useLingui(), client = useSpaceRpc();
   const active = useRef(client); active.current = client;
   const [loaded, setLoaded] = useState<{ client: RpcClient; state: MicoSettingsState } | null>(null);
@@ -21,9 +21,16 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
   const [hostBusy, setHostBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const state = loaded?.client === client ? loaded.state : null;
+  // An unsaved edit of the account instructions; null while the saved text is shown.
+  const [instructionsDraft, setInstructionsDraft] = useState<string | null>(null);
+  const savedInstructions = state?.defaults.accountInstructions ?? "";
+  const instructionsDirty = state !== null && instructionsDraft !== null && instructionsDraft !== savedInstructions;
+  const reportDirty = useRef(onDirtyChange); reportDirty.current = onDirtyChange;
+  useEffect(() => { reportDirty.current?.(instructionsDirty); }, [instructionsDirty]);
+  useEffect(() => () => reportDirty.current?.(false), []);
   useEffect(() => { onBusyChange(saving || hostBusy); return () => onBusyChange(false); }, [saving, hostBusy, onBusyChange]);
   useEffect(() => {
-    let gone = false; setView(null); setSearch(""); setError("");
+    let gone = false; setView(null); setSearch(""); setError(""); setInstructionsDraft(null);
     void client.preferences.micos().then(state => { if (!gone) setLoaded({ client, state }); }, () => { if (!gone) setError(t`Could not load Mico preferences.`); });
     return () => { gone = true; };
   }, [client, retry]);
@@ -37,17 +44,19 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
   const total = rows.length;
   const automaticCount = rows.filter(bot => state?.bots.find(item => item.id === bot.id)?.preferences.automaticBackup).length;
   async function save(change: Omit<Extract<MicoSettingsUpdate, { kind: "defaults" }>, "revision"> | Omit<Extract<MicoSettingsUpdate, { kind: "bot" }>, "revision"> | Omit<Extract<MicoSettingsUpdate, { kind: "all" }>, "revision">) {
-    if (!state || lock.current) return;
+    if (!state || lock.current) return false;
     const source = client; lock.current = true; setSaving(true); setError("");
     try {
       const next = await source.preferences.updateMicos({ ...change, revision: state.revision });
       if (active.current === source) setLoaded({ client: source, state: next });
       if (change.kind === "defaults" && change.patch.responseStyle) announceResponseStyle(change.patch.responseStyle);
+      return active.current === source;
     } catch {
       if (active.current === source) {
         setError(t`Could not save. Preferences may have changed elsewhere. Review them and try again.`);
         try { const next = await source.preferences.micos(); if (active.current === source) setLoaded({ client: source, state: next }); } catch { if (active.current === source) setLoaded(null); }
       }
+      return false;
     } finally { lock.current = false; setSaving(false); }
   }
   const chosen = settings.find(item => item.key === view);
@@ -99,6 +108,12 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
         control={<OptionSelect aria-label={t`Response style`} value={state.defaults.responseStyle ?? "natural"} disabled={saving}
           options={[{ value: "natural", label: t`Natural` }, { value: "classic", label: t`Classic` }]}
           onValueChange={value => { if (value === "natural" || value === "classic") void save({ kind: "defaults", patch: { responseStyle: value } }); }} />} /></SettingsGroup>
+      <AccountInstructions value={instructionsDraft ?? savedInstructions} dirty={instructionsDirty} saving={saving}
+        onChange={setInstructionsDraft} onDiscard={() => setInstructionsDraft(null)}
+        onSave={async () => {
+          const accountInstructions = instructionsDraft ?? savedInstructions;
+          if (await save({ kind: "defaults", patch: { accountInstructions } })) setInstructionsDraft(current => current === accountInstructions ? null : current);
+        }} />
       <SettingsGroup>
         <SettingsRow label={t`Switch models automatically`}
           description={t`Let each Mico use the backups saved in Models when its provider is unavailable.`}
@@ -149,6 +164,25 @@ export function MicoBehaviorSettings({ bots, onBusyChange }: { bots: Bot[]; onBu
         control={<Switch aria-label={t`Mention Mycellios in commits`} checked={state.defaults.gitCoauthor} disabled={saving} onCheckedChange={gitCoauthor => void save({ kind: "defaults", patch: { gitCoauthor } })} />} /></SettingsGroup>
     </>}
   </div>;
+}
+
+/** One owner-written text for all Micos. The parent keeps the draft across subviews and other saves. */
+function AccountInstructions({ value, dirty, saving, onChange, onDiscard, onSave }: { value: string; dirty: boolean; saving: boolean; onChange: (text: string) => void; onDiscard: () => void; onSave: () => Promise<void> }) {
+  const { t } = useLingui();
+  return <SettingsGroup title={t`Instructions for all Micos`}>
+    <div className="space-y-3 px-4 py-3">
+      <p className="text-sm text-muted-foreground">{t`Added to every conversation with your Micos, for example the language to reply in or habits like planning first. A Mico's own instructions take precedence when they conflict.`}</p>
+      <Textarea aria-label={t`Instructions for all Micos`} value={value} maxLength={MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH} rows={5} disabled={saving}
+        placeholder={t`Always reply in English. Before a long task, share a short plan.`} onChange={event => onChange(event.target.value)} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs tabular-nums text-muted-foreground">{value.length} / {MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH}</span>
+        <div className="flex gap-2">
+          <Button variant="ghost" size="sm" disabled={saving || !dirty} onClick={onDiscard}>{t`Discard`}</Button>
+          <Button size="sm" disabled={saving || !dirty} onClick={() => void onSave()}>{t`Save`}</Button>
+        </div>
+      </div>
+    </div>
+  </SettingsGroup>;
 }
 
 function LocalScriptsSettings({ scope, onBusyChange }: { scope: RpcClient; onBusyChange: (value: boolean) => void }) {

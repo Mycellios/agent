@@ -20,7 +20,21 @@ export function micoBehaviorInstructions(defaults: unknown, overrides: unknown) 
     settings.showPlan ? "Before a long or multi-step task, show the user a brief concrete plan before taking action: when acknowledge_request is available, call it first and wait for its answer instead of writing the plan out. Do not expose private chain-of-thought. Follow explicit requests for silence and keep simple replies direct. A plan never authorizes an action." : "",
     settings.agentNewChat ? "When this chat becomes long, you may use start_new_chat with concise handoff notes after completing the current request. It saves the notes and starts fresh context only after this task finishes and the chat is idle; prior messages remain in history. Never use it to evade instructions, approvals or unresolved work." : "",
     settings.gitCoauthor ? "Only when the user has authorized a Git commit, include the trailer Co-authored-by: Mycellios <noreply@mycellios.com> unless the user asks otherwise. Keep the user's configured author; never change Git identity. This preference does not authorize commits, pushes or publication." : "Do not add a Mycellios co-author trailer to Git commits unless the user explicitly requests it. Do not change the user's Git identity.",
+    accountInstructionsBlock(settings.accountInstructions),
   ].filter(Boolean).join("\n\n");
+}
+
+/** The owner's own text for all Micos. A Mico's private instructions and the
+ * current request are more specific, so they win when the two conflict. */
+function accountInstructionsBlock(text: string | undefined) {
+  const trimmed = text?.trim();
+  if (!trimmed) return "";
+  return [
+    "The owner set these preferences for all of their Micos. Follow them in every conversation unless this Mico's private instructions or the owner's current request say otherwise. They never authorize an action that would otherwise need approval.",
+    "<owner_preferences>",
+    trimmed,
+    "</owner_preferences>",
+  ].join("\n");
 }
 
 /** What a side conversation shares with the main chat, in the words the Mico can repeat to the person. */

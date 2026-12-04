@@ -18434,3 +18434,15 @@ msgstr "Preparar continuación"
 #: src/pages/shell/composer.tsx
 msgid "Continue with the unfinished work. Check the previous results before repeating any actions."
 msgstr "Continúa con lo que quedó pendiente. Revisa los resultados anteriores antes de repetir acciones."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Instructions for all Micos"
+msgstr "Instrucciones para todos los Micos"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Added to every conversation with your Micos, for example the language to reply in or habits like planning first. A Mico's own instructions take precedence when they conflict."
+msgstr "Se añaden a todas las conversaciones con tus Micos, por ejemplo el idioma en que deben responder o hábitos como planificar primero. Si chocan, mandan las instrucciones propias de cada Mico."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Always reply in English. Before a long task, share a short plan."
+msgstr "Responde siempre en inglés. Antes de una tarea larga, comparte un plan breve."

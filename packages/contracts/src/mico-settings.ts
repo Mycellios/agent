@@ -20,6 +20,9 @@ export const DEFAULT_MEMORY_REVIEW_POLICY = {enabled:true, interval:20, dailyLim
 export const PlanAutoStartSeconds = z.union([z.literal(5), z.literal(10), z.literal(30), z.literal(60)]).nullable();
 export const DEFAULT_PLAN_AUTO_START_SECONDS = 10;
 export const DesktopToolCreditLimit = z.number().int().min(0).max(100_000);
+/** Owner-written text added to every Mico run in the account; only the owner settings RPC writes it. */
+export const MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH = 4000;
+export const MicoAccountInstructions = z.string().max(MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH);
 export const MicoDefaults = z.object({
   desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(),
   localScripts: z.boolean().default(false),
@@ -31,6 +34,7 @@ export const MicoDefaults = z.object({
   /** Unset means DEFAULT_SKILL_LEARNING_MODE; it rides on memoryReview and stops with it. */
   skillLearning: SkillLearningMode.optional(),
   planAutoStartSeconds: PlanAutoStartSeconds.optional(),
+  accountInstructions: MicoAccountInstructions.optional(),
 }).strict();
 export type MicoDefaults = z.infer<typeof MicoDefaults>;
 export function readMicoDefaults(value: unknown): MicoDefaults {
@@ -52,7 +56,7 @@ export const MicoSettingsState = z.object({
 });
 export type MicoSettingsState = z.infer<typeof MicoSettingsState>;
 export const MicoSettingsUpdate = z.object({ revision: z.number().int().nonnegative() }).and(z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ automaticBackup: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartSeconds.optional() }) }),
+  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ automaticBackup: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartSeconds.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
   z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey.or(z.literal("automaticBackup")), value: z.boolean().nullable() }),
   z.object({ kind: z.literal("all"), key: MicoBehaviorKey, value: z.boolean().nullable() }),
 ]));

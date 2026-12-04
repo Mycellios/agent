@@ -406,6 +406,13 @@
   active workspace in the sidebar header. Keep server management out of the
   desktop workspace picker; mobile retains server access in its navigation menu.
 
+- Instructions for all Micos are owner-written account Mico defaults
+  (accountInstructions, at most 4,000 characters, JSON column, no migration), never
+  per-Mico overrides or a model tool. mico-behavior.ts delivers them in every run as
+  an <owner_preferences> block; the Mico's own instructions and the current request
+  win on conflict, and they never authorize approval-gated actions. The Settings draft
+  survives subviews and failed saves and uses the shared leave guard. Verify
+  mico-settings, mico-behavior and MicoBehaviorSettings tests.
 - Mico response style (natural by default, or classic) is stored in account
   Mico defaults and delivered on each run. Checkpoint resumes use current supplied
   instructions, preserving visible history/tool results and dropping old signed

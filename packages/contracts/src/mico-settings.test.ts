@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { effectiveMicoSettings, MicoSettingsUpdate, readMicoOverrides } from "./mico-settings.js";
+import { effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, MicoSettingsUpdate, readMicoDefaults, readMicoOverrides } from "./mico-settings.js";
 import { DEFAULT_SKILL_LEARNING_MODE, LearnedSkillDraft, readSkillLearningMode } from "./learned-skills.js";
 
 it("defaults to denied automation and preserves explicit overrides", () => {
@@ -17,6 +17,16 @@ it("accepts response styles only in owned defaults without changing automation f
   expect(effectiveMicoSettings({responseStyle: "classic", localScripts: true}, {}).responseStyle).toBe("classic");
   expect(effectiveMicoSettings({responseStyle: "classic", localScripts: true}, {}).localScripts).toBe(true);
   expect(MicoSettingsUpdate.safeParse({revision: 1, kind: "defaults", patch: {responseStyle: "verbose"}}).success).toBe(false);
+});
+
+it("bounds owner instructions to account defaults, never per-Mico overrides", () => {
+  const text = "x".repeat(MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH);
+  expect(MicoSettingsUpdate.parse({ revision: 1, kind: "defaults", patch: { accountInstructions: text } })).toMatchObject({ patch: { accountInstructions: text } });
+  expect(MicoSettingsUpdate.safeParse({ revision: 1, kind: "defaults", patch: { accountInstructions: `${text}x` } }).success).toBe(false);
+  expect(MicoSettingsUpdate.safeParse({ revision: 1, kind: "bot", botId: "b", key: "accountInstructions", value: true }).success).toBe(false);
+  expect(readMicoOverrides({ accountInstructions: "Reply in English." })).toEqual({});
+  expect(readMicoDefaults({ accountInstructions: "Reply in English.", showPlan: true })).toMatchObject({ accountInstructions: "Reply in English.", showPlan: true });
+  expect(effectiveMicoSettings({ accountInstructions: "Reply in English.", showPlan: true }, { showPlan: false })).toMatchObject({ accountInstructions: "Reply in English.", showPlan: false });
 });
 
 it("validates bounded memory-review policy only in owned defaults",()=>{

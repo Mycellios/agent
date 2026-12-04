@@ -16,6 +16,14 @@ it("requests a brief plan only when enabled and never grants action permission",
   expect(text).toContain("Before a long"); expect(text).toContain("never authorizes"); expect(text).toContain("Do not expose private chain-of-thought");
   expect(micoBehaviorInstructions({ showPlan: true }, { showPlan: false })).not.toContain("Before a long");
 });
+it("delivers owner preferences to every Mico without granting approvals", () => {
+  expect(micoBehaviorInstructions({}, {})).not.toContain("<owner_preferences>");
+  expect(micoBehaviorInstructions({ accountInstructions: "  \n " }, {})).not.toContain("<owner_preferences>");
+  const text = micoBehaviorInstructions({ accountInstructions: "  Reply in English.\nAlways plan first.  " }, { showPlan: false });
+  expect(text).toContain("<owner_preferences>\nReply in English.\nAlways plan first.\n</owner_preferences>");
+  expect(text).toContain("unless this Mico's private instructions or the owner's current request say otherwise");
+  expect(text).toContain("never authorize an action");
+});
 it("asks for spreadsheet edits to be saved and checked through an authorized tool", () => {
   const text = micoBehaviorInstructions({}, {});
   expect(text).toContain(SPREADSHEET_EDIT_GUIDANCE);
