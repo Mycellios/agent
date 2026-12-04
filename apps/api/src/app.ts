@@ -1561,6 +1561,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         secrets: secrets.describe(),
         degraded: secrets.describe().capabilities.degraded ?? false,
         revision: env.gitSha ?? null,
+        version: env.productReleaseVersion,
       }),
       // The statement timeout ends a stuck probe on the server too, freeing its connection.
       () =>

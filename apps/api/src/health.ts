@@ -4,9 +4,9 @@ import { Hono } from "hono";
 /**
  * `/health` is public liveness, so it stays a constant body. Deployment details are for
  * operators on the API port; a reverse proxy adds forwarding headers, so a request that
- * carries them came through the public edge and gets no details. `/ready` adds only the
- * deployed revision, as the coordinator's public health does: Nucleus deploys check that the
- * new commit is the one being served. `/api/v1/status` is the public status page's read: the
+ * carries them came through the public edge and gets no details. `/ready` includes the
+ * deployed revision and, for a versioned product release, its version. Nucleus checks
+ * that the new commit is the one being served. `/api/v1/status` is the public status page's read: the
  * same database probe and degraded flag as `/ready`, answered only as `ok` or `degraded`.
  */
 export function healthRoutes(
@@ -32,6 +32,7 @@ export function healthRoutes(
     const current = details();
     const degraded = current.degraded === true;
     const revision = typeof current.revision === "string" ? current.revision : null;
+    const version = typeof current.version === "string" && /^\d+\.\d+\.\d+$/.test(current.version) ? current.version : null;
     const databaseUp = database ? await withinDeadline(probe(database)) : true;
     const ok = !degraded && databaseUp;
     return c.json(
@@ -39,6 +40,7 @@ export function healthRoutes(
         ok,
         degraded,
         ...(revision ? { revision } : {}),
+        ...(revision && version ? { version } : {}),
         ...(databaseUp ? {} : { database: "unreachable" }),
       },
       ok ? 200 : 503,

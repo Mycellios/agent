@@ -172,6 +172,7 @@ export interface AppEnv {
   mcpAllowPrivateEndpoint: boolean;
   port: number;
   gitSha: string | undefined;
+  productReleaseVersion?: string | undefined;
   /** Oldest client build per kind the API still serves (MYCELLIOS_MIN_CLIENT_BUILD). */
   minimumClientBuilds?: MinimumClientBuilds;
   /** Browser error reporting, served to the web app at runtime. The DSN is public by design. */
@@ -375,6 +376,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     realtimeCalls: realtimeCallsFromEnv(source),
     port: Number(source.API_PORT ?? 3100),
     gitSha: optional(source.GIT_SHA) ?? optional(readEnv("GIT_SHA", source)),
+    productReleaseVersion: optional(source.MYCELLIOS_RELEASE_VERSION),
     minimumClientBuilds: parseMinimumClientBuilds(readEnv("MIN_CLIENT_BUILD", source)),
     browserMonitoring: browserMonitoringFromEnv(source),
   };

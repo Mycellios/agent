@@ -76,6 +76,17 @@ describe("health routes", () => {
     await expect(response.json()).resolves.toEqual({ ok: true });
   });
 
+  it("reports the packaged product version alongside its source revision", async () => {
+    const versioned = healthRoutes(() => ({ revision: "abc123", version: "0.61.0" }));
+    await expect((await versioned.request("/ready")).json()).resolves.toEqual({
+      ok: true,
+      degraded: false,
+      revision: "abc123",
+      version: "0.61.0",
+    });
+    await expect((await versioned.request("/health")).json()).resolves.toEqual({ ok: true });
+  });
+
   it("reports only the deployed revision on public readiness", async () => {
     const response = await app.request("/ready", {
       headers: { "x-forwarded-for": "203.0.113.7" },

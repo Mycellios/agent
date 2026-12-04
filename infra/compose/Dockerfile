@@ -70,8 +70,11 @@ RUN node infra/compose/check-runtime-externals.mjs apps/api/dist apps/worker/dis
          mkdir -p apps/web/node_modules/.bin && ln -s ../../../../node_modules/.bin/vite apps/web/node_modules/.bin/vite; \
        fi
 ARG GIT_SHA
+ARG MYCELLIOS_RELEASE_VERSION
 ENV NODE_ENV=production
 ENV GIT_SHA=$GIT_SHA
+ENV MYCELLIOS_RELEASE_VERSION=$MYCELLIOS_RELEASE_VERSION
+RUN node -e 'const version = process.env.MYCELLIOS_RELEASE_VERSION; if (version && version !== require("./apps/desktop/package.json").version) throw Error("Product release version differs from source")'
 EXPOSE 3100 5173 7091
 USER node
 CMD ["npm", "run", "start", "--workspace", "@mycellios/api"]
