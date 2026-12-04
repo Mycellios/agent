@@ -53,7 +53,7 @@ import { TranscriptEmptyAvatar } from "./transcript-empty-avatar";
 import type { ArtifactTarget } from "../../lib/artifact-open";
 import { quoteDraftForSelection } from "../../lib/quote-selection";
 import { messageHasVisibleBlocks } from "../../lib/tool-activity-view";
-import { transcriptIsNearEnd, transcriptMovedDown } from "../../lib/transcript-scroll";
+import { transcriptDistanceFromEnd, transcriptFollowIntent, transcriptIsNearEnd } from "../../lib/transcript-scroll";
 import { TimeSeparator, UnreadDivider } from "./chat-context";
 import type { ImportSetupTarget } from "./import-setup-card";
 import { MessageView } from "./message-view";
@@ -62,20 +62,27 @@ import { QuoteSelectionButton } from "./quote-selection-button";
 import { getResponseCostVisible, subscribeResponseCost } from "../../lib/response-cost-preference";
 import { TaskCostFooter } from "./task-cost-footer";
 import { useTaskCosts } from "./use-task-costs";
-import type { PendingThreadSend } from "../../lib/pending-thread-sends";
+import { animateMessageEntrance, animateSentMessage } from "./chat-message-motion";
+import type { PendingThreadSend, SendMotion } from "../../lib/pending-thread-sends";
 
 const NO_PENDING_SENDS: readonly PendingThreadSend[] = [];
 const INITIAL_TRANSCRIPT_ITEMS = 8;
+type PendingSendContent = SendMotion & Pick<PendingThreadSend, "text" | "attachments" | "messageId">;
 /** How close to the top a scroll starts loading older messages. */
 const TRANSCRIPT_AUTOLOAD_TOP_PX = 240;
 /** Older pages read by themselves while a short transcript cannot scroll yet. */
 const TRANSCRIPT_FILL_PAGES = 4;
 
 /** A message the person sent that the server has not shown back yet. */
-function PendingSendRow({ message }: { message: Pick<PendingThreadSend, "text" | "attachments" | "messageId"> }) {
+function PendingSendRow({ message }: { message: PendingSendContent }) {
   const { t } = useLingui();
-  return <div data-testid="pending-message" aria-busy={message.messageId === undefined} className="rk-chat-pending-row flex justify-end">
-    <div className={cn("rk-pending-message-bubble min-w-0 rounded-[20px] bg-chat-user px-3.5 py-2.5 text-body1 text-chat-user-foreground", bubbleFrameWidth("user"))}>
+  const bubble = useRef<HTMLDivElement>(null);
+  const { nonce, origin, startedAt } = message;
+  useLayoutEffect(() => {
+    animateSentMessage(bubble.current, { nonce, origin, startedAt });
+  }, [nonce, origin, startedAt]);
+  return <div data-testid="pending-message" aria-busy={message.messageId === undefined} className="flex justify-end">
+    <div ref={bubble} dir="auto" className={cn("rk-pending-message-bubble min-w-0 rounded-[20px] bg-chat-user px-3.5 py-2.5 text-body1 text-chat-user-foreground", bubbleFrameWidth("user"))}>
       {message.text ? <p className="whitespace-pre-wrap wrap-anywhere">{message.text}</p> : null}
       {message.attachments.map((name, index) => <p key={`${index}:${name}`} className="break-all text-xs">{name}</p>)}
       {message.messageId === undefined ? <span role="status" className="sr-only">{t`Sending…`}</span> : null}
@@ -87,9 +94,9 @@ function PendingSendRow({ message }: { message: Pick<PendingThreadSend, "text" |
  * The first message of a new conversation, shown at once while the conversation is created
  * and its history loads, so sending never waits for the server to show what was written.
  */
-export function PendingConversation({ messages }: { messages: readonly Pick<PendingThreadSend, "nonce" | "text" | "attachments" | "messageId">[] }) {
+export function PendingConversation({ messages }: { messages: readonly PendingSendContent[] }) {
   return <div data-testid="pending-conversation" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-    <div className="flex min-h-full min-w-0 rk-transcript-stack flex-col justify-end gap-0 px-3 pt-3 pb-8 md:px-[max(1.75rem,calc((100%_-_60rem)/2))] md:pt-5 md:pb-13">
+    <div className="flex min-h-full min-w-0 rk-transcript-stack flex-col gap-0 px-3 pt-3 pb-8 md:px-[max(1.75rem,calc((100%_-_60rem)/2))] md:pt-5 md:pb-13">
       {messages.map(message => <PendingSendRow key={message.nonce} message={message} />)}
     </div>
   </div>;
@@ -113,6 +120,7 @@ export const Transcript = memo(function Transcript({
   transcript,
   deferEarlierMessages = false,
   pendingMessages = NO_PENDING_SENDS,
+  sendMotion,
   showToolActivity,
   olderCursor,
   unreadAfterSeq,
@@ -168,6 +176,7 @@ export const Transcript = memo(function Transcript({
   artifactTarget: ArtifactTarget;
   transcript: FoldedTranscript<ThreadMessage>;
   pendingMessages?: readonly PendingThreadSend[];
+  sendMotion?: (threadId: string, messageId: string) => SendMotion | undefined;
   showToolActivity: boolean;
   olderCursor: number | null;
   /** The seq read up to when this chat opened; null when nothing was unread. */
@@ -498,8 +507,15 @@ export const Transcript = memo(function Transcript({
   const followGeometry = useCallback(() => {
     const viewport = scrollRef.current;
     if (!viewport || !following.current || autoScrolling.current || jumpScrolling.current) return;
-    const bottom = viewport.scrollHeight - viewport.clientHeight;
-    if (bottom - viewport.scrollTop > 1) viewport.scrollTop = bottom;
+    const distance = transcriptDistanceFromEnd(viewport);
+    const top = viewport.scrollTop;
+    if (distance > 1 && lastScrollTop.current !== null && top < lastScrollTop.current - 1) {
+      // A render can land between an upward gesture and its scroll event.
+      following.current = false;
+      return;
+    }
+    if (distance > 1) viewport.scrollTop = top + distance;
+    lastScrollTop.current = viewport.scrollTop;
   }, [scrollRef]);
 
   const settleLatest = useCallback(() => {
@@ -514,14 +530,14 @@ export const Transcript = memo(function Transcript({
     if (!element) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     following.current = true;
-    autoScrolling.current = !reducedMotion;
+    autoScrolling.current = !reducedMotion && transcriptDistanceFromEnd(element) > 1;
     setAtEnd(true);
     element.scrollTo({
       top: element.scrollHeight,
-      behavior: reducedMotion ? "auto" : "smooth",
+      behavior: autoScrolling.current ? "smooth" : "auto",
     });
     window.clearTimeout(autoScrollTimer.current);
-    if (!reducedMotion) autoScrollTimer.current = window.setTimeout(settleLatest, 2_000);
+    if (autoScrolling.current) autoScrollTimer.current = window.setTimeout(settleLatest, 2_000);
   }, [scrollRef, settleLatest]);
 
   const scrolledJump = useRef<number | null>(null);
@@ -585,23 +601,65 @@ export const Transcript = memo(function Transcript({
     };
   }, [scrollRef, followGeometry, settleLatest]);
 
-  const previousTail = useRef<ThreadMessage | undefined>(undefined);
-  const tail = shownMessages.findLast(message => !message.id.startsWith("progress:"));
+  // Settle structural arrivals before the entrance animation. Streaming text
+  // within the same row still follows the resize observer.
+  const visibleTailId = shownMessages.at(-1)?.id;
+  useLayoutEffect(followGeometry, [followGeometry, pendingMessages.length, shownMessages.length, visibleTailId]);
+
+  const previousMessages = useRef<typeof messageById | null>(null);
+  const previousTailSeq = useRef(0);
+  const previousThreadId = useRef<string | undefined>(undefined);
+  const liveEntrances = useRef(new Map<string, number | undefined>());
   useLayoutEffect(() => {
-    const previous = previousTail.current;
-    previousTail.current = tail;
-    if (!previous || !tail || tail.role === "user" ||
-        (tail.runId && streamedTextRuns.has(`${tail.threadId}:${tail.runId}`)) ||
-        tail.seq <= previous.seq || !following.current ||
-        jumpScrolling.current || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const row = contentRef.current?.querySelector(
-      `[data-message-id="${CSS.escape(tail.id)}"]`,
+    const previous = previousMessages.current;
+    const tailSeq = previousTailSeq.current;
+    const threadId = messages.at(-1)?.threadId;
+    // Opening another conversation in the same view shows its history at once.
+    const sameThread = previousThreadId.current === undefined || threadId === undefined ||
+      previousThreadId.current === threadId;
+    previousMessages.current = messageById;
+    previousTailSeq.current = messages.findLast(message => !message.id.startsWith("progress:"))?.seq ?? 0;
+    if (threadId !== undefined) previousThreadId.current = threadId;
+    const canEnter = previous && previous !== messageById && sameThread && following.current &&
+      !jumpScrolling.current && !document.hidden;
+    const findRow = (id: string) => contentRef.current?.querySelector(
+      `[data-message-id="${CSS.escape(id)}"]`,
     );
-    row?.animate(
-      [{ opacity: 0.55, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }],
-      { duration: 175, easing: "cubic-bezier(.22,1,.36,1)" },
-    );
-  }, [tail]);
+
+    for (const message of shownMessages) {
+      if (message.id.startsWith("progress:")) {
+        if (liveEntrances.current.has(message.id)) continue;
+        const row = findRow(message.id);
+        // A working indicator can already occupy this row before any reply text is visible.
+        if (!row?.querySelector(".rk-chat-markdown-streaming")) continue;
+        const startedAt = canEnter ? performance.now() : undefined;
+        if (liveEntrances.current.size >= 128) {
+          const oldest = liveEntrances.current.keys().next().value;
+          if (oldest !== undefined) liveEntrances.current.delete(oldest);
+        }
+        liveEntrances.current.set(message.id, startedAt);
+        if (startedAt !== undefined) animateMessageEntrance(row, startedAt);
+        continue;
+      }
+      if (previous?.has(message.id)) continue;
+      const sent = message.role === "user" ? sendMotion?.(message.threadId, message.id) : undefined;
+      if (sent) {
+        const row = findRow(message.id);
+        const bubble = row?.querySelector<HTMLElement>('[data-testid="message-user-bubble"]') ??
+          row?.querySelector<HTMLElement>('[data-testid="message-bubble-frame"]');
+        animateSentMessage(bubble, sent);
+      } else if (canEnter && message.seq > tailSeq) {
+        const liveId = `progress:${message.runId}`;
+        if (message.role === "bot" && liveEntrances.current.has(liveId)) {
+          const startedAt = liveEntrances.current.get(liveId);
+          liveEntrances.current.delete(liveId);
+          if (startedAt !== undefined) animateMessageEntrance(findRow(message.id), startedAt);
+        } else {
+          animateMessageEntrance(findRow(message.id));
+        }
+      }
+    }
+  }, [messageById, messages, sendMotion, shownMessages]);
 
   useLayoutEffect(() => {
     const button = jumpButtonRef.current;
@@ -613,16 +671,18 @@ export const Transcript = memo(function Transcript({
   // Scrolling near the top loads older messages by itself; the loader keeps the reading
   // position. A failure stops it until the button is used again.
   const autoLoadOlder = useRef(true);
-  const loadOlder = useCallback(() => {
+  const loadOlder = useCallback((keepFollowing = false) => {
     const wasFollowing = following.current;
-    // Prepend must not race the end-follow observer.
-    following.current = false;
-    autoScrolling.current = false;
     const pending = onLoadOlder();
     if (!pending) return;
+    if (!keepFollowing) {
+      // A history request made by the reader owns the viewport.
+      following.current = false;
+      autoScrolling.current = false;
+    }
     return Promise.resolve(pending).catch((error) => {
       const element = scrollRef.current;
-      if (wasFollowing && element && transcriptIsNearEnd(element)) {
+      if (!keepFollowing && wasFollowing && element && transcriptIsNearEnd(element)) {
         following.current = true;
         setAtEnd(true);
       }
@@ -645,16 +705,8 @@ export const Transcript = memo(function Transcript({
     fillPages.current += 1;
     // These pages are read for the person, not by their scrolling: a transcript that was
     // following new replies keeps following them once the older page is in place.
-    const wasFollowing = following.current;
-    const pending = loadOlder();
-    if (!pending) return;
-    pending.then(() => window.requestAnimationFrame(() => {
-      const current = scrollRef.current;
-      if (wasFollowing && current && transcriptIsNearEnd(current)) {
-        following.current = true;
-        setAtEnd(true);
-      }
-    }), () => { autoLoadOlder.current = false; });
+    const pending = loadOlder(true);
+    if (pending) pending.catch(() => { autoLoadOlder.current = false; });
   }, [firstItem, olderCursor, loadingOlder, loadOlder, scrollRef, shownMessages.length]);
 
   useEffect(
@@ -672,39 +724,37 @@ export const Transcript = memo(function Transcript({
         data-testid="transcript"
         onPointerDown={(event) => {
           lastScrollTop.current = event.currentTarget.scrollTop;
-          if (autoScrolling.current) following.current = false;
+          if (autoScrolling.current && transcriptDistanceFromEnd(event.currentTarget) > 1) following.current = false;
           autoScrolling.current = false;
         }}
         onWheel={(event) => {
+          const viewport = event.currentTarget;
           if (event.deltaY < 0) {
             if (firstItem > 0) setRenderAllMessages(true);
-            lastScrollTop.current = event.currentTarget.scrollTop;
+            if (autoScrolling.current && transcriptDistanceFromEnd(viewport) > 1) following.current = false;
             autoScrolling.current = false;
-            following.current = false;
+          } else if (event.deltaY > 0 && !jumpScrolling.current && transcriptIsNearEnd(viewport)) {
+            following.current = true;
           }
         }}
         onScroll={(event) => {
-          const scrolledDown = transcriptMovedDown(
-            lastScrollTop.current,
-            event.currentTarget.scrollTop,
-          );
-          lastScrollTop.current = event.currentTarget.scrollTop;
-          if (!scrolledDown && olderCursor != null && !loadingOlder && autoLoadOlder.current &&
-              !jumpScrolling.current && event.currentTarget.scrollTop < TRANSCRIPT_AUTOLOAD_TOP_PX &&
-              event.currentTarget.scrollHeight > event.currentTarget.clientHeight) {
+          const viewport = event.currentTarget;
+          const previousTop = lastScrollTop.current;
+          const top = viewport.scrollTop;
+          lastScrollTop.current = top;
+          if (previousTop !== null && top < previousTop - 1 && olderCursor != null && !loadingOlder && autoLoadOlder.current &&
+              !jumpScrolling.current && top < TRANSCRIPT_AUTOLOAD_TOP_PX &&
+              transcriptDistanceFromEnd(viewport) > 1) {
             const pending = loadOlder();
             if (pending) pending.catch(() => { autoLoadOlder.current = false; });
           }
-          const nearEnd = transcriptIsNearEnd(event.currentTarget);
-          if (atEnd !== nearEnd) setAtEnd(nearEnd);
-          // A jump scroll owns the viewport until its animation settles; its
-          // own near-end crossings must not re-arm tail-following.
-          if (jumpScrolling.current) return;
-          if (nearEnd) {
-            if (scrolledDown) following.current = true;
-          } else if (!autoScrolling.current) {
-            following.current = false;
+          if (!jumpScrolling.current && !autoScrolling.current) {
+            const intent = transcriptFollowIntent(previousTop, viewport);
+            if (intent !== undefined) following.current = intent;
+            else followGeometry();
           }
+          const nearEnd = transcriptIsNearEnd(viewport);
+          if (atEnd !== nearEnd) setAtEnd(nearEnd);
         }}
         className="rk-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto scroll-pt-5 scroll-pb-7"
         style={
@@ -861,8 +911,7 @@ export const Transcript = memo(function Transcript({
                 data-message-role={message.role}
                 data-joins-previous={joinsPrevious || undefined}
                 data-joins-next={joinsNext || undefined}
-                className={cn(peerReceipt ? "relative py-0.5" : "group/message relative hover:z-20",
-                  message.id.startsWith("progress:") && "rk-chat-live-row")}
+                className={peerReceipt ? "relative py-0.5" : "group/message relative hover:z-20"}
               >
                 <div
                   className={

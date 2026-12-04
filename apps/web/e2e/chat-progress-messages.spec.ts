@@ -42,8 +42,22 @@ test("a long mobile chat follows the latest reply without moving history", async
   const distance = () => chat.evaluate(el => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
   await expect(page.getByText("History message 120", { exact: true })).toBeInViewport();
   await expect.poll(distance).toBe(0);
+  const gapDuringGrowth = await chat.evaluate(el => {
+    const stack = el.firstElementChild as HTMLElement;
+    stack.style.paddingBottom = "220px";
+    const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
+    // Deliver the scroll event before ResizeObserver can settle the new geometry.
+    el.dispatchEvent(new Event("scroll", { bubbles: true }));
+    return gap;
+  });
+  expect(gapDuringGrowth).toBeGreaterThan(80);
+  await expect.poll(distance).toBe(0);
+  await chat.evaluate(el => (el.firstElementChild as HTMLElement).style.removeProperty("padding-bottom"));
+  await expect.poll(distance).toBe(0);
   await page.setViewportSize({ width: 390, height: 510 });
   await expect.poll(distance).toBe(0);
+  // Wheel noise at the tail can be delivered with no movement of the viewport.
+  await chat.dispatchEvent("wheel", { deltaY: -1, bubbles: true });
   await page.getByRole("button", { name: "Append reply" }).click();
   await expect(page.getByText("New reply", { exact: true })).toBeInViewport();
   await expect.poll(distance).toBe(0);

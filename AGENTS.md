@@ -550,8 +550,14 @@
   Coalesce only progress presentation to animation frames; reduce all events in
   order and update the authoritative reference immediately. Flush structural,
   terminal, navigation and preference changes without waiting for a frame.
-  New-reply/send/control motion must preserve reduced motion and history scroll
-  ownership. Loading an earlier page belongs to the current conversation visit.
+  Sent bubbles travel from the composer text to their right-aligned destination.
+  Use compositor transforms and remeasure only when the target or geometry changes.
+  The same moving bubble follows the confirmed row with linear motion and the
+  original deadline if it arrives mid-transition.
+  New replies ease into view over 500 ms and keep their progress on confirmation;
+  opening another conversation in the same view shows its history without motion.
+  Preserve reduced motion and history scroll ownership. Loading an earlier page
+  belongs to the current conversation visit.
   Message links into folded routine history reveal the exact run, and completed
   natural replies retain visible symbols such as emoji. A failed run with an empty
   transcript shows its actual state alongside the composer recovery controls. Run focused
@@ -2808,8 +2814,10 @@
   transcript and side panel frozen behind it (FrozenWhileCovered) so section
   changes do not re-render the hidden app; they catch up on close.
 - The transcript follows geometry changes only while the reader is at the end.
-  Preserve history and explicit reply jumps, and animate only newly appended
-  messages when motion is enabled. Verify chat-progress-messages.spec.ts.
+  Preserve that follow when the tail grows or earlier pages fill a short view.
+  An actual scroll away leaves the reader in history. Preserve explicit reply jumps
+  and animate only newly appended messages when motion is enabled.
+  Verify chat-progress-messages.spec.ts.
 
 - Explicit initial computer assignment may ignore only the automatic
   created/waiting_input introduction on an unoccupied team placeholder or idle

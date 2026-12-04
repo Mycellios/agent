@@ -32,6 +32,7 @@ import type { ArtifactTarget } from "../../lib/artifact-open";
 import { attachmentPickerAccept } from "../../lib/attachment-picker-accept";
 import { useCallSession } from "../../lib/call-session";
 import { newClientId } from "../../lib/client-id";
+import type { SendOrigin } from "../../lib/pending-thread-sends";
 import { useReviewWorkspace } from "../../lib/review-workspace";
 import {
   beginComposerDraftSubmission,
@@ -142,7 +143,7 @@ export const Composer = memo(function Composer({
   fileInputRef: RefObject<HTMLInputElement | null>;
   onAttachmentPick: (files: FileList | readonly File[] | null) => boolean;
   onRemoveAttachment: (attachment: PendingAttachment) => void;
-  onSend: (text: string, mentions: ComposerMention[], clientNonce: string, delivery?: "queue" | "steer") => Promise<boolean>;
+  onSend: (text: string, mentions: ComposerMention[], clientNonce: string, delivery?: "queue" | "steer", origin?: SendOrigin) => Promise<boolean>;
   onStop: () => Promise<void>;
   /** Whether the configured voice provider transcribes audio. Undefined while unknown. */
   dictationTranscribe?: boolean;
@@ -469,6 +470,12 @@ export const Composer = memo(function Composer({
     const revision = editRevision.current;
     const clientNonce = retryNonce.current ?? newClientId();
     retryNonce.current = null;
+    const field = textareaRef.current;
+    const bounds = field?.getBoundingClientRect();
+    const fieldStyle = field && field.ownerDocument.defaultView?.getComputedStyle(field);
+    const origin = bounds?.width && bounds.height && fieldStyle
+      ? { x: bounds.left + (parseFloat(fieldStyle.paddingLeft) || 0), y: bounds.top + (parseFloat(fieldStyle.paddingTop) || 0) }
+      : undefined;
     const text = serializeComposerPrompt(draft, selectedSkill, selectedMentions);
     const submission = beginComposerDraftSubmission(draftKey, draft);
     setDraft("");
@@ -480,7 +487,10 @@ export const Composer = memo(function Composer({
     setSelectedMentions([]);
     try {
       const mode = busyMessages ? delivery : undefined;
-      const accepted = (await (mode ? onSend(text, mentions, clientNonce, mode) : onSend(text, mentions, clientNonce))) !== false;
+      const result = origin
+        ? onSend(text, mentions, clientNonce, mode, origin)
+        : mode ? onSend(text, mentions, clientNonce, mode) : onSend(text, mentions, clientNonce);
+      const accepted = (await result) !== false;
       if (accepted && mode) setAcceptedMode(mode);
       settleComposerDraftSubmission(draftKey, submission, accepted);
       if (accepted) return;

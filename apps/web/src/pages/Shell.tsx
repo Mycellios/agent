@@ -372,7 +372,7 @@ import { BotsSidebarLayout } from "./shell/sidebar-layout";
 import { SidebarRoster } from "./shell/sidebar-roster";
 import { commitSpaceRename, countUnreadChats, sidebarGroupsForSpaces } from "./shell/space-sidebar";
 import { PendingConversation, Transcript } from "./shell/transcript";
-import { carryPendingSend } from "../lib/pending-thread-sends";
+import { carryPendingSend, type SendOrigin } from "../lib/pending-thread-sends";
 import { useRoutineEditor } from "./shell/use-routine-editor";
 import { useSidebarExpansion } from "./shell/use-sidebar-expansion";
 import type { SettingsSection, ShellOverlay } from "./shell-overlay";
@@ -2755,10 +2755,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const pendingSendScope = JSON.stringify([userId, currentSpaceId]);
   const {
     visible: pendingMessages, all: allPendingSends, begin: beginPendingSend, accept: acceptPendingSend,
-    observe: observePendingSend, remove: removePendingSend,
+    observe: observePendingSend, remove: removePendingSend, sendMotion,
   } = usePendingThreadSends(pendingSendScope, activeSnapshot);
   // A new conversation's first message, shown while the conversation is created.
-  const [draftSend, setDraftSend] = useState<{ scope: string; botId: string; nonce: string; text: string; attachments: string[] } | null>(null);
+  const [draftSend, setDraftSend] = useState<{ scope: string; botId: string; nonce: string; text: string; attachments: string[]; startedAt: number; origin?: SendOrigin } | null>(null);
   // ...and once it exists, while its history loads.
   const loadingTaskSends = useMemo(() => taskScope
     ? allPendingSends.filter(send => send.scope === pendingSendScope && send.threadId === taskScope.taskThreadId)
@@ -3370,7 +3370,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id));
   }, []);
   const sendMessage = useCallback(
-    async (text: string, mentions: ComposerMention[], clientNonce: string, delivery?: "queue" | "steer") => {
+    async (text: string, mentions: ComposerMention[], clientNonce: string, delivery?: "queue" | "steer", origin?: SendOrigin) => {
       const initialBotTarget = activeBotId.current;
       const initialGroupTarget = activeGroupId.current;
       if ((!initialBotTarget && !initialGroupTarget) || sendingRef.current ||
@@ -3404,7 +3404,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       const pendingReceipt = plan.shouldSend && activeSnapshot && !reroutedToGroup
         ? beginPendingSend({
           scope: pendingSendScope, threadId: activeSnapshot.threadId, nonce: clientNonce,
-          text: trimmed, attachments: attachments.map(attachment => attachment.file.name),
+          text: trimmed, attachments: attachments.map(attachment => attachment.file.name), startedAt: performance.now(), origin,
         })
         : undefined;
       const dropDelayedSetup = () => {
@@ -3551,7 +3551,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
    * conversation's composer; when nothing was written, the draft keeps it.
    */
   const sendNewConversation = useCallback(
-    async (text: string, mentions: ComposerMention[], clientNonce: string) => {
+    async (text: string, mentions: ComposerMention[], clientNonce: string, _delivery?: "queue" | "steer", origin?: SendOrigin) => {
       const botTarget = activeBotId.current;
       if (!newConversation || !botTarget || activeGroupId.current || sendingRef.current || !conversationScope) return false;
       const attachments = attachmentsForThread(pendingAttachments, botTarget);
@@ -3561,7 +3561,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       setSending(true);
       setSendError(null);
       const shownSend = { scope: pendingSendScope, nonce: clientNonce, text: plan.trimmed,
-        attachments: attachments.map(attachment => attachment.file.name) };
+        attachments: attachments.map(attachment => attachment.file.name), startedAt: performance.now(), origin };
       setDraftSend({ ...shownSend, botId: botTarget });
       try {
         const artifactIds: string[] = [];
@@ -5384,6 +5384,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               transcript={transcript}
               deferEarlierMessages={conversationSwitch && Boolean(taskScope)}
               pendingMessages={pendingMessages}
+              sendMotion={sendMotion}
               showToolActivity={showToolActivity}
               olderCursor={activeSnapshot?.olderCursor ?? null}
               unreadAfterSeq={

@@ -1,5 +1,7 @@
 import type { ProductEvent, ThreadSnapshot } from "@mycellios/contracts";
 
+export type SendOrigin = { x: number; y: number };
+
 export type PendingThreadSend = {
   scope: string;
   threadId: string;
@@ -7,10 +9,14 @@ export type PendingThreadSend = {
   text: string;
   attachments: readonly string[];
   messageId?: string;
+  startedAt?: number;
+  origin?: SendOrigin;
 };
 
+export type SendMotion = Pick<PendingThreadSend, "nonce" | "startedAt" | "origin">;
+
 /** Only exact durable identity may replace a local send, including SSE-before-HTTP. */
-export function pendingSendMatchesEvent(send: PendingThreadSend, event: ProductEvent): boolean {
+export function pendingSendMatchesEvent(send: Pick<PendingThreadSend, "threadId" | "nonce">, event: ProductEvent): boolean {
   return (
     event.threadId === send.threadId &&
     event.type === "thread.message.created" &&

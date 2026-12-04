@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useMemo, useRef } from "react";
 import { reduceThreadSnapshot } from "../../src/lib/thread-events";
 import { Transcript } from "../../src/pages/shell/transcript";
-import type { PendingThreadSend } from "../../src/lib/pending-thread-sends";
+import type { PendingThreadSend, SendMotion } from "../../src/lib/pending-thread-sends";
 
 const BOT = { botId: "bot-1", name: "Chief", color: DEFAULT_BOT_AVATAR_COLOR };
 const ARTIFACT_TARGET = { botId: BOT.botId };
@@ -57,6 +57,7 @@ export function FixtureTranscript({
   header,
   footer,
   pendingMessages,
+  sendMotion,
   answerableAskIds = NO_IDS,
   scrollRequest = null,
   onScrollRequestHandled = noop,
@@ -69,6 +70,7 @@ export function FixtureTranscript({
   header?: ReactNode;
   footer?: ReactNode;
   pendingMessages?: readonly PendingThreadSend[];
+  sendMotion?: (threadId: string, messageId: string) => SendMotion | undefined;
   answerableAskIds?: Set<string>;
   unreadAfterSeq?: number | null;
   scrollRequest?: { messageId: string; nonce: number } | null;
@@ -89,6 +91,7 @@ export function FixtureTranscript({
         artifactTarget={ARTIFACT_TARGET}
         transcript={transcript}
         pendingMessages={pendingMessages}
+        sendMotion={sendMotion}
         showToolActivity={showToolActivity}
         olderCursor={null}
         unreadAfterSeq={unreadAfterSeq}

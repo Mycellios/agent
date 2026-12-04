@@ -29,6 +29,19 @@ try {
   const errors = [];
   const consoleErrors = [];
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    window.__messageEntrances = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, timing) {
+      if (timing?.duration === 500 && this.matches("[data-message-id]")) {
+        window.__messageEntrances.push({
+          id: this.getAttribute("data-message-id"),
+          transform: frames[0].transform,
+        });
+      }
+      return animate.call(this, frames, timing);
+    };
+  });
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   await page.route("**/rpc/**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ json: [] }) }));
@@ -98,10 +111,13 @@ try {
     window.__chatFlow.emit({ type: "run.completed", runId: "visual-run", payload: {} });
   }, reply);
   await expect(page.locator(".rk-chat-markdown-streaming")).toHaveCount(0);
-  const settled = await page.locator('[data-message-id="visual-final"]').evaluate(el => ({ height: el.getBoundingClientRect().height, animations: el.getAnimations().length }));
-  assert.equal(settled.animations, 0, "streamed text must not replay its entry animation");
+  const settled = await page.locator('[data-message-id="visual-final"]').evaluate(el => ({
+    height: el.getBoundingClientRect().height,
+    animations: el.getAnimations().map(animation => animation.effect.getTiming().delay),
+  }));
+  assert.ok(settled.animations.every(delay => delay < 0), "streamed text must not replay its entry animation");
   assert.ok(Math.abs(settled.height - liveHeight) <= 2, `stream completion changed height: ${liveHeight} -> ${settled.height}`);
-  proof.streamCompletion = { liveHeight, finalHeight: settled.height, entryAnimations: settled.animations };
+  proof.streamCompletion = { liveHeight, finalHeight: settled.height, entryAnimations: settled.animations.length };
   await page.screenshot({ path: path.join(output, "completed-mobile.png"), animations: "disabled" });
   proof.scenarios.push("formatted reply completion preserves height and does not replay motion");
 
@@ -145,6 +161,9 @@ try {
     }
   });
   await expect(page.locator('[data-message-id="symbol-reply"]')).toContainText("✅");
+  assert.ok(await page.evaluate(() => window.__messageEntrances.some(entry =>
+    entry.id === "symbol-reply" && entry.transform === "translateY(8px)")),
+  "a reply that first appears complete must also enter over 500 ms");
   const routineToggle = page.getByTestId("routine-run-group-toggle");
   await expect(routineToggle).toHaveAttribute("aria-expanded", "false");
   await page.evaluate(() => window.__chatFlow.jump("routine-1"));
@@ -165,6 +184,7 @@ try {
   proof.scenarios.push("a failed run with no messages shows its state and recovery controls on mobile");
 
   for (const [name, width, height, theme, reducedMotion] of [
+    ["desktop-light", 1280, 900, "light", "no-preference"],
     ["mobile-light", 390, 844, "light", "no-preference"],
     ["mobile-dark-reduced", 390, 844, "dark", "reduce"],
   ]) {
@@ -172,18 +192,92 @@ try {
     await page.emulateMedia({ reducedMotion });
     await open();
     await page.evaluate(theme => document.documentElement.setAttribute("data-theme", theme), theme);
-    await send("A quick mobile message");
+    assert.deepEqual(await page.evaluate(() => window.__messageEntrances), []);
+    const text = "This moves to the right";
+    const composer = page.locator("textarea");
+    if (reducedMotion === "reduce") {
+      await send(text);
+      await expect(page.locator("[data-chat-flight]")).toHaveCount(0);
+      await page.evaluate(() => window.__chatFlow.acknowledge(true));
+    } else {
+      await page.evaluate(() => {
+        window.__sentFlight = null;
+        const input = document.querySelector("textarea").getBoundingClientRect();
+        const observer = new MutationObserver((records) => {
+          const flight = records.flatMap(record => [...record.addedNodes]).find(node =>
+            node instanceof HTMLElement && node.hasAttribute("data-chat-flight"));
+          if (!flight) return;
+          observer.disconnect();
+          const points = [];
+          let reachedConfirmed = false;
+          let animatedTransform = false;
+          let direct = true;
+          let animatedDestination;
+          const sample = () => {
+            if (!flight.isConnected) {
+              const target = document.querySelector('[data-message-id^="sent-"] [data-testid="message-user-bubble"]');
+              window.__sentFlight = {
+                points, reachedConfirmed, animatedTransform, direct, animatedDestination,
+                destination: target?.getBoundingClientRect().left, inputLeft: input.left, inputTop: input.top,
+              };
+              return;
+            }
+            const {left, top} = flight.getBoundingClientRect();
+            points.push({left, top});
+            reachedConfirmed ||= Boolean(document.querySelector('[data-message-id^="sent-"] [data-chat-flight-target]'));
+            for (const animation of flight.getAnimations()) {
+              const finalTransform = animation.effect.getKeyframes().at(-1)?.transform;
+              if (!finalTransform) continue;
+              animatedTransform = true;
+              direct &&= animation.effect.getTiming().easing === "linear";
+              animatedDestination = new DOMMatrixReadOnly(finalTransform).m41;
+            }
+            if (points.length === 3) window.__chatFlow.acknowledge(true);
+            requestAnimationFrame(sample);
+          };
+          sample();
+        });
+        observer.observe(document.body, {childList: true});
+      });
+      await composer.fill(text);
+      await composer.press("Enter");
+      await page.waitForFunction(() => window.__sentFlight !== null);
+      const flight = await page.evaluate(() => window.__sentFlight);
+      assert.ok(Math.abs(flight.points[0].left - flight.inputLeft) < 25);
+      assert.ok(Math.abs(flight.points[0].top - flight.inputTop) < 25);
+      assert.ok(flight.reachedConfirmed, "the same moving bubble must adopt the confirmed row");
+      assert.ok(flight.animatedTransform, "the browser must animate the bubble transform");
+      assert.ok(flight.direct, "the outgoing transform must keep linear motion after confirmation");
+      assert.ok(flight.destination > flight.inputLeft + 12, "the bubble must travel to the right");
+      assert.ok(Math.abs(flight.animatedDestination - flight.destination) <= 1, "the moving bubble must land at its destination");
+      await expect(page.locator("[data-chat-flight]")).toHaveCount(0);
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    if (reducedMotion === "reduce") assert.equal(await page.getByTestId("pending-message").evaluate(el => getComputedStyle(el).animationName), "none");
-    await page.screenshot({ path: path.join(output, `${name}.png`) });
-    await page.evaluate(() => window.__chatFlow.acknowledge(true));
+    const confirmed = page.locator('[data-message-id^="sent-"]').getByTestId("message-user-bubble");
+    await expect(confirmed).toHaveText(text);
+    await page.evaluate(() => {
+      window.__chatFlow.emit({ type: "thread.progress", payload: { text: "First reply text", streaming: true } });
+    });
+    await expect(page.locator(".rk-chat-markdown-streaming")).toHaveText("First reply text");
+    await page.evaluate(() => window.__chatFlow.emit({
+      type: "thread.progress", payload: { text: "First reply text keeps growing", streaming: true },
+    }));
+    await expect(page.locator(".rk-chat-markdown-streaming")).toHaveText("First reply text keeps growing");
+    const motion = await page.evaluate(() => window.__messageEntrances);
+    if (reducedMotion === "reduce") {
+      assert.deepEqual(motion, []);
+    } else {
+      assert.deepEqual(motion.map(entry => [entry.id, entry.transform]),
+        [["progress:run-1", "translateY(8px)"]]);
+    }
+    await page.screenshot({ path: path.join(output, `${name}.png`), animations: "disabled" });
     const chat = page.getByTestId("transcript");
     await expect.poll(() => chat.evaluate(el => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBe(0);
     await chat.evaluate(el => { el.scrollTop = 500; });
     await page.getByRole("button", { name: "Jump to latest" }).waitFor({ state: "visible" });
     await page.evaluate(() => window.__chatFlow.emit({ type: "thread.progress", payload: { text: "Streaming while reading history", streaming: true } }));
     await expect.poll(() => chat.evaluate(el => el.scrollTop)).toBe(500);
-    proof.scenarios.push(`${name}: no overflow; pending feedback; follow-tail respects history`);
+    proof.scenarios.push(`${name}: send moves from the input to the confirmed bubble; reply enters once; reduced motion and history position respected`);
   }
   await page.setViewportSize({width:1280,height:900});
   await page.context().grantPermissions(["clipboard-read","clipboard-write"],{origin:new URL(base).origin});

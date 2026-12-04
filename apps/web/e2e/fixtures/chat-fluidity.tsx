@@ -9,6 +9,7 @@ import { bootstrapI18n, i18n } from "../../src/lib/i18n";
 import type { RpcClient } from "../../src/lib/rpc";
 import { ResponseStyleContext } from "../../src/lib/response-style";
 import { SpaceRpcProvider } from "../../src/lib/space-rpc";
+import type { SendOrigin } from "../../src/lib/pending-thread-sends";
 import { deferThreadProgressPresentation, reduceThreadSnapshot } from "../../src/lib/thread-events";
 import { Composer } from "../../src/pages/shell/composer";
 import { usePendingThreadSends } from "../../src/pages/shell/use-pending-thread-sends";
@@ -74,11 +75,11 @@ function ChatFixture() {
     metrics.current.events++;
     publisher.publish(reference.current, defer);
   };
-  const onSend = async (text: string, _mentions: unknown, nonce: string) => {
+  const onSend = async (text: string, _mentions: unknown, nonce: string, _delivery?: string, origin?: SendOrigin) => {
     metrics.current.sends++;
     setSending(true);
     setSendError(null);
-    pending.begin({ scope, nonce, threadId: snapshot.threadId, text, attachments: [] });
+    pending.begin({ scope, nonce, threadId: snapshot.threadId, text, attachments: [], startedAt: performance.now(), origin });
     return new Promise<boolean>((resolve) => {
       queued.current = { nonce, threadId: snapshot.threadId, text, resolve };
     });
@@ -198,6 +199,7 @@ function ChatFixture() {
         lastRun={snapshot.run}
         showToolActivity={false}
         pendingMessages={pending.visible}
+        sendMotion={pending.sendMotion}
         scrollRequest={scrollRequest}
         onScrollRequestHandled={() => setScrollRequest(null)}
         footer={footer}
