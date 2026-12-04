@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.61.1] - 2026-12-04
+
+### Fixed
+
+- If sign-in stops after accepting an email code, you can retry without requesting another code or start a new sign-in.
+- A PC that has lost its connection stops appearing available for new Mico turns when its last contact expires. Sending another turn used to keep the stale connection alive and make the chat wait for a PC that could no longer pick it up.
+
 ## [0.61.0] - 2026-12-04
 
 ### Added
