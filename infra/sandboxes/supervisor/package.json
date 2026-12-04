@@ -14,7 +14,7 @@
     "@mycellios/core": "*",
     "@mycellios/logging": "*",
     "dockerode": "5.0.1",
-    "hono": "4.13.14",
+    "hono": "4.13.23",
     "tsx": "4.23.15",
     "zod": "4.6.7"
   },
