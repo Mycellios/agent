@@ -81,6 +81,17 @@ body {
   min-height: 34px;
 }
 
+.appearance-row[hidden],
+.scope-error[hidden] {
+  display: none;
+}
+
+.scope-error {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .appearance select {
   max-width: 55%;
   padding: 3px 6px;

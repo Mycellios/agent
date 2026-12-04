@@ -16,6 +16,15 @@ Open **Appearance** to select **Mycellios**, **White**, **Dark** or **System**. 
 tones down avatars and branding inside the panel. These preferences are stored in Chrome for
 this extension and do not change the appearance of regular Agent tabs.
 
+**Show panel in** (also under **Appearance**, on Chrome versions with `sidePanel.close`) chooses
+where the panel appears. **All tabs**, the default, keeps today's behavior: one panel follows every
+tab of the window and the toolbar button opens and closes it. **This tab only** pins the panel to
+the current tab: it hides when you switch to another tab and comes back with that tab, and the
+toolbar button in another tab moves it there. Chrome keeps the choice across restarts (it is stored
+as the toolbar button's panel behavior). Changing it reloads Agent in the panel. It uses Chrome's
+own panel options and numeric tab IDs only (`panel-scope.js`), never a tab's address, title or
+contents, and needs no extra permission.
+
 ## Share tabs
 
 Off by default. **Share tabs** in the strip asks Chrome for the optional `tabs` permission.

@@ -1,6 +1,13 @@
 // Opens the hosted Mycellios Agent in the side panel. The hosted app's CSP lets only this
 // extension's origin frame it; sign-in happens in a normal tab because the identity pages refuse
 // to be framed, and the panel picks up the shared session once it exists.
+import {
+  movePanel,
+  panelScopeOf,
+  restorePanel,
+  settleOtherTabs,
+  supportsPanelScope,
+} from "./panel-scope.js";
 import { startSharing } from "./tabs-bridge.js";
 
 const AGENT_ORIGIN = "https://www.mycellios.com";
@@ -117,6 +124,50 @@ navigator.permissions
   .catch(() => {
     micRow.hidden = true;
   });
+
+// Where the panel appears (panel-scope.js). This page knows its scope from its own address, so the
+// choice shown is always the one Chrome applies. Only numeric tab IDs are read, never pages.
+const scopeRow = document.getElementById("scope-row");
+const scopeSelect = document.getElementById("panel-scope");
+const scopeError = document.getElementById("scope-error");
+const panelScope = panelScopeOf(location.hash);
+
+async function setUpPanelScope() {
+  const { id: windowId } = await chrome.windows.getCurrent().catch(() => ({}));
+  if (!Number.isInteger(windowId)) return;
+  // The side panel has no tab of its own: keep the window's active tab ready, because the move
+  // must be sent while the person's choice is still a user gesture.
+  let activeTabId;
+  chrome.tabs.onActivated.addListener((active) => {
+    if (active.windowId === windowId) activeTabId = active.tabId;
+  });
+  const [active] = await chrome.tabs.query({ active: true, windowId }).catch(() => []);
+  activeTabId ??= active?.id;
+  settleOtherTabs(panelScope, panelScope === "tab" ? activeTabId : undefined).catch(() => {});
+
+  scopeSelect.value = panelScope;
+  scopeRow.hidden = false;
+  scopeSelect.addEventListener("change", () => {
+    const wanted = scopeSelect.value;
+    if (wanted === panelScope || activeTabId === undefined) {
+      scopeSelect.value = panelScope;
+      return;
+    }
+    const tabId = activeTabId;
+    scopeError.hidden = true;
+    scopeSelect.disabled = true;
+    // On success Chrome replaces this page with the panel of the new scope.
+    movePanel(wanted, tabId, windowId).catch(async () => {
+      await restorePanel(panelScope, tabId).catch(() => {});
+      scopeSelect.value = panelScope;
+      scopeSelect.disabled = false;
+      scopeError.textContent = t("panelScopeError");
+      scopeError.hidden = false;
+    });
+  });
+}
+
+if (supportsPanelScope()) setUpPanelScope();
 
 let pollTimer = null;
 

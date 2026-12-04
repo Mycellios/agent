@@ -2317,6 +2317,10 @@
   Agent account preference. Accept live visual overrides only from the exact
   approved extension origin and the parent window. Keep the existing host
   permissions, signing IDs and normal web/Desktop appearance.
+  The panel scope (`panel-scope.js`: all tabs by default, or this tab only) uses
+  Chrome's native window/tab panel options and numeric tab IDs only; the saved
+  choice is the persisted toolbar panel behavior. It grants no page access and
+  adds no permission. Verify chrome-panel-scope tests.
 - Chrome tab sharing follows specs/agent-chrome-tabs: `chrome_tabs` lists tabs and
   `chrome_snapshot` reads one page. Reading asks in the panel for every site the
   browser has not allowed (once/always/deny, armed after 500 ms; once removes the

@@ -25,6 +25,14 @@
           <span data-i18n="discreet">Discreet mode</span>
           <input id="discreet" type="checkbox" />
         </label>
+        <label class="appearance-row" id="scope-row" hidden>
+          <span data-i18n="panelScope">Show panel in</span>
+          <select id="panel-scope">
+            <option value="window" data-i18n="panelScopeWindow">All tabs</option>
+            <option value="tab" data-i18n="panelScopeTab">This tab only</option>
+          </select>
+        </label>
+        <p id="scope-error" class="scope-error" role="status" hidden></p>
         <div class="appearance-row" id="mic-row" hidden>
           <span data-i18n="micLabel">Dictation microphone</span>
           <button id="mic-open" type="button" class="secondary" data-i18n="micAllow">Allow</button>
