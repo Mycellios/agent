@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-05
+
+### Changed
+
+- A Codex or Claude Code routine set to "Answer from the server", and a message sent with "Answer with the backup this time", now keep the Mico's PC as their computer while it is away: they answer with the backup model and wait for the PC at the first step that needs it, instead of running in a separate server workspace without the PC's files. The chat says so once.
+
 ## [0.70.0] - 2026-12-05
 
 ### Changed
