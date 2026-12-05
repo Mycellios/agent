@@ -34,16 +34,16 @@
 }
 /* Phones move between the list and a section the way native settings do: forward slides in, Back returns. */
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
-  [data-mobile-motion="push"] > .rk-settings-detail { animation: rk-settings-push 300ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-  [data-mobile-motion="pop"] > .rk-settings-master { animation: rk-settings-pop 300ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  [data-mobile-motion="push"] > .rk-settings-detail { animation: rk-settings-push 150ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  [data-mobile-motion="pop"] > .rk-settings-master { animation: rk-settings-pop 150ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
   .rk-settings-nav-group > .rk-settings-nav-item { transition: background-color 120ms ease-out; }
   .rk-settings-nav-group > .rk-settings-nav-item > svg:last-child { transition: transform 160ms ease-out; }
   .rk-settings-nav-group > .rk-settings-nav-item:active:not(:disabled) > svg:last-child { transform: translateX(3px); }
   .rk-settings-nav-group > .rk-settings-nav-item:active:not(:disabled):dir(rtl) > svg:last-child { transform: translateX(-3px); }
 }
-@keyframes rk-settings-push { from { opacity: 0; transform: translateX(32px); } }
-@keyframes rk-settings-pop { from { opacity: 0.4; transform: translateX(-24px); } }
+@keyframes rk-settings-push { from { transform: translateX(12px); } }
+@keyframes rk-settings-pop { from { transform: translateX(-8px); } }
 [dir="rtl"] [data-mobile-motion="push"] > .rk-settings-detail { animation-name: rk-settings-push-rtl; }
 [dir="rtl"] [data-mobile-motion="pop"] > .rk-settings-master { animation-name: rk-settings-pop-rtl; }
-@keyframes rk-settings-push-rtl { from { opacity: 0; transform: translateX(-32px); } }
-@keyframes rk-settings-pop-rtl { from { opacity: 0.4; transform: translateX(24px); } }
+@keyframes rk-settings-push-rtl { from { transform: translateX(-12px); } }
+@keyframes rk-settings-pop-rtl { from { transform: translateX(8px); } }

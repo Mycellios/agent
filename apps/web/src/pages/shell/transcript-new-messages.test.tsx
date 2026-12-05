@@ -52,18 +52,22 @@ function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
 }
 
 describe("new messages in a long conversation", () => {
-  it("mounts the recent rows first on a tab switch and paints the full history after that frame", async () => {
+  it("paints recent rows first and mounts the older rows in batches", async () => {
     vi.useFakeTimers();
     try {
       const host = renderTranscript({
         deferEarlierMessages: true, unreadAfterSeq: null,
-        transcript: foldPeerReplies(Array.from({ length: 18 }, (_, seq) => message(seq))),
+        transcript: foldPeerReplies(Array.from({ length: 24 }, (_, seq) => message(seq))),
       });
-      expect(host.querySelector('[data-message-id="m17"]')).not.toBeNull();
-      expect(host.querySelector('[data-message-id="m0"]')).toBeNull();
-      await act(() => vi.advanceTimersByTimeAsync(90));
+      const rows = () => host.querySelectorAll("[data-message-id]").length;
+      expect(rows()).toBe(8);
+      expect(host.querySelector('[data-message-id="m23"]')).not.toBeNull();
+      for (const count of [8, 13, 18, 23, 24]) {
+        await act(async () => { vi.advanceTimersToNextFrame(); });
+        expect(rows()).toBe(count);
+      }
       expect(host.querySelector('[data-message-id="m0"]')).not.toBeNull();
-      expect(host.querySelector('[data-message-id="m17"]')).not.toBeNull();
+      expect(host.querySelector('[data-message-id="m23"]')).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }

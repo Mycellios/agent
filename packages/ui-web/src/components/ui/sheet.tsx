@@ -4,6 +4,8 @@ import { cn } from "@mycellios/ui-web/lib/utils";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
 
+export const createSheetHandle = SheetPrimitive.createHandle;
+
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
 }

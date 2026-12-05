@@ -106,6 +106,7 @@ import {
   SheetContent,
   SheetTitle,
   Spinner,
+  createSheetHandle,
   toast,
 } from "@mycellios/ui-web";
 import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
@@ -800,7 +801,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     useState<ReadonlySet<string>>(readSeenRunErrorIds);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const [mobileNavigation] = useState(() => createSheetHandle());
+  const shellLayoutRef = useRef<HTMLDivElement>(null);
   const mobileSidebarSwipeRef = useRef<{ startX: number; startY: number } | null>(null);
   const [draggedBotId, setDraggedBotId] = useState<string | null>(null);
   const [rosterDropKey, setRosterDropKey] = useState<string | null>(null);
@@ -819,12 +821,16 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 768px)");
     function closeMobileSidebar() {
-      if (desktop.matches) { setMobileSidebarOpen(false); setMobileNavigationOpen(false); }
+      if (desktop.matches) {
+        setMobileSidebarOpen(false);
+        if (mobileNavigation.isOpen) mobileNavigation.close();
+        shellLayoutRef.current?.removeAttribute("data-mobile-navigation-open");
+      }
     }
     closeMobileSidebar();
     desktop.addEventListener("change", closeMobileSidebar);
     return () => desktop.removeEventListener("change", closeMobileSidebar);
-  }, []);
+  }, [mobileNavigation]);
   const [activityMode, setActivityMode] = useState(readActivityMode);
   const [activityFilters, setActivityFilters] = useState<ActivityListFilters>(emptyActivityFilters);
   const [activityFiltersExpanded, setActivityFiltersExpanded] = useState(false);
@@ -3204,19 +3210,36 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }, [active, initialBotsLoaded, shellReady, snapshot?.botId]);
 
   useEffect(() => {
-    // Desktop has bundled assets. Leave hosted web chunk recovery on the user-initiated path.
-    if (!shellReady || floatingChat || !desktopBridge() || !window.requestIdleCallback) return;
-    let idle: number | undefined;
-    const frame = requestAnimationFrame(() => {
-      idle = window.requestIdleCallback(() => {
+    if (!shellReady || floatingChat || guestMode) return;
+    const warmSettings = () => {
+      if (desktopBridge()) {
         void SettingsOverlay.preload().catch(() => undefined);
-      });
+        return;
+      }
+      const url = document.querySelector<HTMLMetaElement>('meta[name="mycellios-settings-module"]')?.content;
+      if (!url || document.querySelector("link[data-settings-preload]")) return;
+      // A background preload must not invoke recovery if a deployment has retired the chunk.
+      const link = document.createElement("link");
+      link.rel = "modulepreload";
+      link.href = url;
+      link.dataset.settingsPreload = "";
+      document.head.append(link);
+    };
+    let cancelWarmup: (() => void) | undefined;
+    const frame = requestAnimationFrame(() => {
+      if (window.requestIdleCallback) {
+        const idle = window.requestIdleCallback(warmSettings);
+        cancelWarmup = () => window.cancelIdleCallback(idle);
+      } else {
+        const timer = window.setTimeout(warmSettings, 500);
+        cancelWarmup = () => window.clearTimeout(timer);
+      }
     });
     return () => {
       cancelAnimationFrame(frame);
-      if (idle !== undefined) window.cancelIdleCallback(idle);
+      cancelWarmup?.();
     };
-  }, [floatingChat, shellReady]);
+  }, [floatingChat, guestMode, shellReady]);
 
   useLayoutEffect(() => {
     const pin = pinnedAroundRef.current;
@@ -4982,10 +5005,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     header={mobile ? <div className="mb-5 flex items-start justify-between gap-2">
       <div className="min-w-0"><SheetTitle className="text-2xl font-semibold">Mycellios</SheetTitle>
         <p className="mt-1 truncate text-sm text-muted-foreground">{spaces.find(space => space.id === currentSpaceId)?.name}</p></div>
-      <Button variant="ghost" size="icon-lg" className="-me-2 -mt-1 size-11 shrink-0" aria-label={t`Close navigation`} onClick={() => setMobileNavigationOpen(false)}><X aria-hidden /></Button>
+      <Button variant="ghost" size="icon-lg" className="-me-2 -mt-1 size-11 shrink-0" aria-label={t`Close navigation`} onClick={() => mobileNavigation.close()}><X aria-hidden /></Button>
     </div> : undefined}
-    footer={mobile ? sidebarFooter(() => setMobileNavigationOpen(false)) : undefined}
-    onNavigate={mobile ? () => setMobileNavigationOpen(false) : undefined}
+    footer={mobile ? sidebarFooter(() => mobileNavigation.close()) : undefined}
+    onNavigate={mobile ? () => mobileNavigation.close() : undefined}
     apps={appsOpen} library={libraryView} memory={memoryView} onMemory={() => showMemory()} onApps={openApps}
     marketplace={marketplaceView && !appsOpen} scope={JSON.stringify([userId, currentSpaceId])}
     activeBotId={inGroup ? undefined : active?.id}
@@ -5011,13 +5034,17 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       onOpen={id => openSpaceChat(currentSpaceId, `/app/${encodeURIComponent(id)}`)} onCreate={() => setCreateBotOpen(true)} /> : null}
     <ReleaseNotes open={releaseNotesOpen} onOpenChange={setReleaseNotesOpen} />
     {userId && shellReady && !floatingChat && !isMobileSidebar ? <GitHubStarPrompt /> : null}
-    {isMobileSidebar && !floatingChat ? <Sheet open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
+    {isMobileSidebar && !floatingChat ? <Sheet handle={mobileNavigation} onOpenChange={open => {
+      // The roster moves without rerendering the conversation when the drawer toggles.
+      shellLayoutRef.current?.toggleAttribute("data-mobile-navigation-open", open);
+    }}>
       <SheetContent side={document.documentElement.dir === "rtl" ? "right" : "left"}
         showCloseButton={false} className="rk-mobile-navigation" aria-describedby={undefined}>
         {workspaceNavigation(true)}
       </SheetContent>
     </Sheet> : null}
     <BotsSidebarLayout
+      ref={shellLayoutRef}
       userId={userId}
       collapsed={botsSidebarCollapsed}
       onCollapsedChange={setBotsSidebarCollapsedPref}
@@ -5037,7 +5064,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       data-task-desktop={Boolean(desktopBridge())}
       data-window-buttons={desktopHidesTitleBar() ? "darwin" : undefined}
       data-testid="shell-root"
-      data-mobile-navigation-open={mobileNavigationOpen || undefined}
       data-ready={shellReady}
       className={`${marketplaceView ? "rk-task-shell rk-market-shell" : usageView ? "rk-task-shell rk-usage-shell" : scheduleView ? "rk-task-shell rk-schedule-shell" : taskView ? "rk-task-shell" : ""} relative flex h-full min-h-0 min-w-0 overflow-hidden bg-background text-foreground/90 [&[data-resizing-sidebar]_*[data-slot=sidebar-gap]]:transition-none [&[data-resizing-sidebar]_*[data-slot=sidebar-container]]:transition-none`}
       onTouchStartCapture={(event) => {
@@ -5103,7 +5129,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         data-collapsed={miniSidebar ? "true" : "false"}
         className={
           isMobileSidebar
-            ? `absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-200 ease-out motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
+            ? `absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
             : "h-full overflow-hidden border-sidebar-border"
         }
       >
@@ -5119,7 +5145,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           onTasks={showTasks} onSchedule={showSchedule} onUsage={showUsage}
           mini={miniSidebar}
           mobileMenu={isMobileSidebar ? mobileRosterMenu : undefined}
-          onOpenNavigation={isMobileSidebar ? () => setMobileNavigationOpen(true) : undefined}
+          onOpenNavigation={isMobileSidebar && !floatingChat ? () => mobileNavigation.open(null) : undefined}
           search={!isMobileSidebar ? sidebarSearch : undefined}
           onCreateFolder={() => { const spaceId = currentSpaceId ?? bootstrapMe?.spaceId; if (spaceId) setNewSectionTarget({ kind: "folder", parentId: null, spaceId }); }}
           createMenuOpen={createMenuOpen}
@@ -5415,7 +5441,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   : undefined
               }
               transcript={transcript}
-              deferEarlierMessages={conversationSwitch && Boolean(taskScope)}
+              deferEarlierMessages={isMobileSidebar || (conversationSwitch && Boolean(taskScope))}
               pendingMessages={pendingMessages}
               sendMotion={sendMotion}
               showToolActivity={showToolActivity}

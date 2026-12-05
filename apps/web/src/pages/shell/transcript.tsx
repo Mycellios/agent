@@ -67,6 +67,7 @@ import type { PendingThreadSend, SendMotion } from "../../lib/pending-thread-sen
 
 const NO_PENDING_SENDS: readonly PendingThreadSend[] = [];
 const INITIAL_TRANSCRIPT_ITEMS = 8;
+const TRANSCRIPT_ITEMS_PER_FRAME = 5;
 type PendingSendContent = SendMotion & Pick<PendingThreadSend, "text" | "attachments" | "messageId">;
 /** How close to the top a scroll starts loading older messages. */
 const TRANSCRIPT_AUTOLOAD_TOP_PX = 240;
@@ -345,11 +346,11 @@ export const Transcript = memo(function Transcript({
   const exchangeOf = useMemo(() => peerExchanges(threadItems), [threadItems]);
   // Routine runs that worked in their own conversation: one line per stretch of one routine.
   const routineGroupOf = useMemo(() => routineRunGroups(threadItems), [threadItems]);
-  const [renderAllMessages, setRenderAllMessages] = useState(false);
+  const [renderedItems, setRenderedItems] = useState(INITIAL_TRANSCRIPT_ITEMS);
+  const hasMessageAnchor = Boolean(scrollRequest) || unreadAfterSeq != null;
   let firstItem = 0;
-  if (deferEarlierMessages && !renderAllMessages && !scrollRequest && unreadAfterSeq == null &&
-    threadItems.length > INITIAL_TRANSCRIPT_ITEMS) {
-    firstItem = threadItems.length - INITIAL_TRANSCRIPT_ITEMS;
+  if (deferEarlierMessages && !hasMessageAnchor && threadItems.length > renderedItems) {
+    firstItem = threadItems.length - renderedItems;
     const lastVisibleId = shownMessages.at(-1)?.id;
     const lastVisibleIndex = threadItems.findIndex(item =>
       item.kind === "message" && item.message.id === lastVisibleId);
@@ -361,17 +362,29 @@ export const Transcript = memo(function Transcript({
     }
   }
   useEffect(() => {
-    if (firstItem <= 0) return;
-    // Give the recent rows a frame before mounting the rest of the loaded history.
-    let secondFrame = 0;
-    const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => startTransition(() => setRenderAllMessages(true)));
+    if (!deferEarlierMessages || renderedItems === Infinity) return;
+    if (firstItem === 0) {
+      // A short transcript or an explicit anchor is already fully mounted.
+      if (threadItems.length > 0) setRenderedItems(Infinity);
+      return;
+    }
+    // Leave a paint between batches. The next batch waits for the previous commit.
+    const addBatch = () => {
+      const next = firstItem <= TRANSCRIPT_ITEMS_PER_FRAME
+        ? Infinity
+        : threadItems.length - firstItem + TRANSCRIPT_ITEMS_PER_FRAME;
+      startTransition(() => setRenderedItems(current => Math.max(current, next)));
+    };
+    let nextFrame: number | undefined;
+    const frame = requestAnimationFrame(() => {
+      if (renderedItems === INITIAL_TRANSCRIPT_ITEMS) nextFrame = requestAnimationFrame(addBatch);
+      else addBatch();
     });
     return () => {
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
+      cancelAnimationFrame(frame);
+      if (nextFrame !== undefined) cancelAnimationFrame(nextFrame);
     };
-  }, [firstItem]);
+  }, [deferEarlierMessages, firstItem, renderedItems, threadItems.length]);
   const [openExchanges, setOpenExchanges] = useState<ReadonlySet<string>>(() => new Set());
   const toggleExchange = useCallback((key: string) => {
     following.current = false;
@@ -730,7 +743,6 @@ export const Transcript = memo(function Transcript({
         onWheel={(event) => {
           const viewport = event.currentTarget;
           if (event.deltaY < 0) {
-            if (firstItem > 0) setRenderAllMessages(true);
             if (autoScrolling.current && transcriptDistanceFromEnd(viewport) > 1) following.current = false;
             autoScrolling.current = false;
           } else if (event.deltaY > 0 && !jumpScrolling.current && transcriptIsNearEnd(viewport)) {
@@ -742,7 +754,7 @@ export const Transcript = memo(function Transcript({
           const previousTop = lastScrollTop.current;
           const top = viewport.scrollTop;
           lastScrollTop.current = top;
-          if (previousTop !== null && top < previousTop - 1 && olderCursor != null && !loadingOlder && autoLoadOlder.current &&
+          if (firstItem === 0 && previousTop !== null && top < previousTop - 1 && olderCursor != null && !loadingOlder && autoLoadOlder.current &&
               !jumpScrolling.current && top < TRANSCRIPT_AUTOLOAD_TOP_PX &&
               transcriptDistanceFromEnd(viewport) > 1) {
             const pending = loadOlder();

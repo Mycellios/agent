@@ -400,8 +400,14 @@
 - While route or panel content first loads, reuse the kit's Skeleton through
   LoadingSkeleton with the destination's layout. Retain populated content during
   background reads and preserve errors, empty states and in-progress actions.
-  Desktop preloads the Settings overlay after the usable shell paints, then mounts
-  the resolved component directly. Preserve cold-open fallback and chunk recovery.
+  After the usable shell paints, Desktop preloads the Settings overlay and mounts
+  the resolved component directly. Hosted web warms the built Settings module with
+  a modulepreload link so a failed background request cannot trigger chunk recovery.
+  Keep the cold-open fallback and user-initiated recovery. On mobile, mount recent
+  transcript rows before earlier batches and preserve jumps, unread markers and
+  reduced-motion behavior across menus, conversations and Settings.
+  Keep the mobile workspace drawer's open state in the sheet so opening it does
+  not rerender the conversation shell.
   Cache system fonts for the renderer session and refresh conversation voice readiness
   on successful Voice edits, independent of section navigation.
 

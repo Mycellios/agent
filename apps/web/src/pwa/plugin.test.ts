@@ -1,8 +1,11 @@
 import { webDarkTokens } from "@mycellios/ui-tokens";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Script } from "node:vm";
-import type { Rolldown } from "vite";
+import { build, type Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
-import { buildClassicServiceWorker, injectShell, SHARE_TARGET_ACCEPT, shellFiles, webManifest } from "./plugin.js";
+import { buildClassicServiceWorker, injectShell, mycelliosPwa, SHARE_TARGET_ACCEPT, shellFiles, webManifest } from "./plugin.js";
 
 function chunk(fileName: string, imports: string[], css: string[] = [], isEntry = false) {
   return {
@@ -15,6 +18,37 @@ function chunk(fileName: string, imports: string[], css: string[] = [], isEntry 
 }
 
 describe("PWA build", () => {
+  it("advertises the hashed Settings module inside the hosted base without precaching it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mycellios-settings-preload-"));
+    try {
+      await mkdir(join(root, "pages"));
+      await Promise.all([
+        writeFile(join(root, "index.html"), '<html><head></head><body><script type="module" src="/entry.ts"></script></body></html>'),
+        writeFile(join(root, "entry.ts"), 'window.addEventListener("message", () => import("./pages/SettingsOverlay").then(({ title }) => console.log(title)));'),
+        writeFile(join(root, "pages", "SettingsOverlay.tsx"), 'export const title = "Settings";'),
+      ]);
+      const result = await build({
+        root,
+        base: "/agent/",
+        configFile: false,
+        logLevel: "silent",
+        plugins: mycelliosPwa("20261205120000", "/agent/"),
+        build: { write: false },
+      });
+      if (!("output" in result)) throw new Error("Expected one built PWA bundle");
+      const settings = result.output.find(chunk => chunk.type === "chunk" && chunk.isDynamicEntry);
+      const html = result.output.find(asset => asset.fileName === "index.html");
+      const worker = result.output.find(asset => asset.fileName === "sw.js");
+      expect(settings).toBeDefined();
+      expect(html).toMatchObject({
+        source: expect.stringContaining(`name="mycellios-settings-module" content="/agent/${settings?.fileName}"`),
+      });
+      expect(worker).toMatchObject({ source: expect.not.stringContaining(settings!.fileName) });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("bundles shared notification helpers into a standalone classic worker", async () => {
     const worker = await buildClassicServiceWorker();
     expect(worker.inputs.some(input => input.endsWith("notification-target.ts"))).toBe(true);

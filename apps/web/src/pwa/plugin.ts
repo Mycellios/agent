@@ -162,6 +162,15 @@ export function mycelliosPwa(buildId: string, base = "/"): Plugin[] {
         this.emitFile({ type: "asset", fileName: MANIFEST_FILE, source: manifest() });
         const html = bundle["index.html"];
         if (html?.type !== "asset") this.error("The index.html shell was not emitted.");
+        const settings = Object.values(bundle).find(
+          (output) => output.type === "chunk" && output.facadeModuleId?.replaceAll("\\", "/").endsWith("/pages/SettingsOverlay.tsx"),
+        );
+        if (settings && typeof html.source === "string") {
+          html.source = html.source.replace(
+            "</head>",
+            `<meta name="mycellios-settings-module" content="${base}${settings.fileName}">\n</head>`,
+          );
+        }
         if (workerCode === undefined) this.error("The classic service worker was not built.");
         let code = injectShell(
           workerCode,
