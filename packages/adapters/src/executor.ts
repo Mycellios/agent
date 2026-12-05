@@ -1,4 +1,5 @@
 import { planShellSearch } from "./shell-command-budget.js";
+import { boundFollowUpContext } from "./follow-up-prompt.js";
 import { dockerAdaptiveSearchCommand } from "./docker-search-budget.js";
 import { eventDemoSessionActive } from "@mycellios/db";
 import { scheduleLocalMemoryReview } from "./local-memory-review.js";
@@ -10440,8 +10441,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           });
           let startingBackupModel: AgentRunRequest["model"] | undefined;
           const nativeOriginalRun = run;
+          const promptFromChat = agentEngine === "opencode" || isDeviceModelProvider(runModelProvider);
           const requestEvent = run.trigger === "user" && !memberUserId && run.sourceMessageId &&
-            (agentEngine === "codex" || agentEngine === "claude")
+            (agentEngine === "codex" || agentEngine === "claude" || promptFromChat)
             ? await Promise.resolve().then(() => deps.prisma.event.findFirst({
                 where: { threadId: thread.id, runId, type: "thread.message.created" },
                 orderBy: { seq: "asc" }, select: { payload: true },
@@ -10449,13 +10451,26 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const eventPayload = requestEvent?.payload;
           const suggestNextPrompt = eventPayload && typeof eventPayload === "object" && !Array.isArray(eventPayload) &&
             eventPayload.messageId === run.sourceMessageId && eventPayload.suggestNextPrompt === true;
+          const sourceSeq = suggestNextPrompt && promptFromChat
+            ? messages.find(message => message.id === run.sourceMessageId)?.seq : undefined;
+          const nextPromptContext = sourceSeq === undefined ? undefined : boundFollowUpContext(
+            messages.flatMap((message) => {
+              if (message.seq > sourceSeq || (message.role !== "user" && message.role !== "bot") ||
+                isPartialReplyClientNonce(message.clientNonce)) return [];
+              const blocks = message.blocks as MessageBlock[];
+              if (blocks.some(block => block.kind === "voice_call")) return [];
+              const text = blocks.flatMap(block => block.kind === "text" ? [block.text] : []).join("\n");
+              return [{ role: message.role === "user" ? "user" as const : "assistant" as const,
+                text: hideLocation(redactSecrets(text, runSecrets)) }];
+            }),
+          );
           let nativeNextPrompt: string | null | undefined;
           const runtimeEvents = runWithProviderBackup(
             {
               botId: bot.id,
               agentEngine,
               nativeConfig,
-              ...(suggestNextPrompt ? { suggestNextPrompt: true } : {}),
+              ...(suggestNextPrompt ? { suggestNextPrompt: true, nextPromptContext } : {}),
               // A routine run that waited for a usage limit (limitResetAt) starts on the PC again
               // as this same second segment, which older PCs know: the first start's receipt stays.
               nativeSignInBackup: (turnModel?.nativeQuotaBackup || current.limitResetAt) && computerKind === "desktop"

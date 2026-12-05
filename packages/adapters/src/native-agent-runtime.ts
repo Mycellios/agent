@@ -2,12 +2,14 @@ import { isPausingAskTool, pausingQuestionnaire } from "./ask-user-questionnaire
 import { nativeCodexQuota } from "./native-codex-quota.js";
 import { turnStyleReminder, withConversationStyle } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
-import { openCodeEnvironment, openCodeModelProvider, prepareOpenCodeProfile } from "./opencode-profile.js";
+import { openCodeEnvironment, openCodeModelProvider, prepareOpenCodeFollowUpProfile, prepareOpenCodeProfile } from "./opencode-profile.js";
+import { runOpenCodeAuxiliary } from "./opencode-auxiliary.js";
+import { FOLLOW_UP_INSTRUCTIONS, FOLLOW_UP_PROMPT_TIMEOUT_MS, followUpPrompt } from "./follow-up-prompt.js";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir, platform } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Message } from "@earendil-works/pi-ai";
 import type {
@@ -1561,10 +1563,12 @@ export class NativeAgentRuntime implements AgentRuntime {
               ],
             };
             const resume = Boolean(openCodeProject && initialized.agentCapabilities?.loadSession);
+            let completedModel = openCodeConfig?.model;
             if (resume && sessionId) {
               loadingSession = true;
               try {
-                await process.request("session/load", { ...sessionOptions, sessionId });
+                const loaded = await process.request("session/load", { ...sessionOptions, sessionId });
+                completedModel = acpSessionModels(loaded).current ?? completedModel;
               } finally {
                 loadingSession = false;
               }
@@ -1572,6 +1576,7 @@ export class NativeAgentRuntime implements AgentRuntime {
               startPrompt = historicalPrompt();
               const started = await process.request<{ sessionId: string }>("session/new", sessionOptions);
               sessionId = started.sessionId;
+              completedModel = acpSessionModels(started).current ?? completedModel;
               if (acpAgent && acpModel) {
                 // A CLI that lists models runs the chosen one or says it no longer has it, never
                 // another one silently; a CLI that lists none keeps its own model.
@@ -1581,6 +1586,27 @@ export class NativeAgentRuntime implements AgentRuntime {
                 if (offered.models.length && offered.current !== acpModel)
                   await process.request("session/set_model", { sessionId, modelId: acpModel });
               }
+            }
+            if (openCodeHome && openCodeConfig && completedModel && request.suggestNextPrompt) {
+              const model = completedModel;
+              collectSuggestion = async () => {
+                const reference = followUpPrompt(request.nextPromptContext, answerText);
+                if (!reference) return null;
+                const sampleSignal = AbortSignal.any([signal, AbortSignal.timeout(FOLLOW_UP_PROMPT_TIMEOUT_MS)]);
+                const directory = await mkdtemp(join(cwd, "follow-up-"));
+                try {
+                  const profile = await prepareOpenCodeFollowUpProfile(directory, openCodeHome, openCodeConfig, model);
+                  if (!profile) return null;
+                  const suggestion = await runOpenCodeAuxiliary({
+                    directory, command, profile, signal: sampleSignal,
+                    prompt: `${FOLLOW_UP_INSTRUCTIONS}\n\n${reference}`, maxChars: 241,
+                  });
+                  return suggestion.trim() || null;
+                } finally {
+                  if (dirname(resolve(directory)) === resolve(cwd))
+                    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+                }
+              };
             }
             startedModelTurn = true;
             const promptSession = async (value: string, images = false) => {

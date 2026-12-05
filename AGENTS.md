@@ -3361,7 +3361,10 @@
   opt-out on the current client. Eligible sends ask native Codex to sample the
   exact completed session turn at low effort, allowing up to 12 seconds for the
   sample. Eligible Claude sends enable the provider's session prompt
-  suggestions. Keep native results in the protected completion payload, outside
+  suggestions. OpenCode uses the completed turn's own model and provider in a
+  temporary ACP session without tools. Local models use the same loopback server
+  and model in light mode. Both use only bounded, visible text in the current
+  conversation. Keep these results in the protected completion payload, outside
   chat history. Revalidate the latest completed user turn before reading the
   result or using the metered, tool-free fallback with bounded current-generation
   text and the completed turn's exact recorded model and payer. Leave the field

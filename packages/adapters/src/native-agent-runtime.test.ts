@@ -151,6 +151,19 @@ describe("native agent protocol integration", () => {
     expect(events).toContainEqual({ type: "done", nextPrompt: "Check the mobile flow next." });
   }, 15_000);
 
+  it("predicts an OpenCode draft with its current model, in a tool-free session", async () => {
+    const test = await setup("opencode", ["--fixture-opencode-follow-up", "--named-file-tool", "read_file"]);
+    const events: AgentRuntimeEvent[] = [];
+    for await (const event of test.runtime.run({
+      ...test.request, nativeConfig: { modelId: "opencode/fixture" }, suggestNextPrompt: true,
+      prompt: "Private runtime prompt", nextPromptContext: [{ role: "user", text: "Visible user request" }],
+    }, test.context)) events.push(event);
+    expect(events).toContainEqual({ type: "text", text: "Fixture complete" });
+    expect(events).toContainEqual({ type: "done", nextPrompt: "Show me the next step." });
+    expect(events).not.toContainEqual({ type: "text", text: "Show me the next step." });
+    expect(test.executeTool).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
   it("leaves the completed reply intact if Codex lacks the sample method", async () => {
     const test = await setup("codex", ["--fixture-sample-unsupported"]);
     const events: AgentRuntimeEvent[] = [];

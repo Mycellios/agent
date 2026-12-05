@@ -3,6 +3,8 @@ import {
   ANTSEED_PROVIDER_ID, DEVICE_MODEL_MAX_TOKENS, isDeviceModelProvider, OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@mycellios/contracts";
 
+import { FOLLOW_UP_INSTRUCTIONS, FOLLOW_UP_PROMPT_TIMEOUT_MS, followUpPrompt } from "./follow-up-prompt.js";
+
 /** Desktop's loopback server for one local model (apps/desktop/src/local-models.ts). */
 export type DeviceModelEndpoint = { baseUrl: string; apiKey: string; contextWindow: number };
 export type DeviceModelResolver = (modelId: string) => Promise<DeviceModelEndpoint>;
@@ -58,7 +60,7 @@ export class DeviceModelRuntime implements AgentRuntime {
     }
     if (!this.resolve) throw new Error("This version of Mycellios Desktop cannot run models on this PC. Update it to continue.");
     const endpoint = await this.resolve(request.model.id);
-    yield* this.lightRuntime.run({
+    const localRequest: AgentRunRequest = {
       ...request,
       model: {
         provider: OPENAI_COMPATIBLE_PROVIDER_ID,
@@ -74,6 +76,48 @@ export class DeviceModelRuntime implements AgentRuntime {
       // A fallback would leave the PC; a local model has none.
       fallbackModels: undefined,
       resolveFallbackModel: undefined,
-    }, context);
+    };
+    if (!request.suggestNextPrompt || !request.nextPromptContext?.length || request.waitingForTasks) {
+      yield* this.lightRuntime.run(localRequest, context);
+      return;
+    }
+
+    let reply = "";
+    let completion: Extract<AgentRuntimeEvent, { type: "done" }> | undefined;
+    for await (const event of this.lightRuntime.run(localRequest, context)) {
+      if (event.type === "text") reply = (event.replace ? "" : reply) + event.text;
+      if (event.type === "turn") reply = "";
+      if (event.type === "done") completion = event;
+      else yield event;
+    }
+    if (!completion) return;
+    const prompt = followUpPrompt(request.nextPromptContext, reply || completion.text || "");
+    if (!prompt || context?.signal?.aborted || await request.steeringPending?.().catch(() => true)) {
+      yield completion;
+      return;
+    }
+
+    const timeout = AbortSignal.timeout(FOLLOW_UP_PROMPT_TIMEOUT_MS);
+    const signal = context?.signal ? AbortSignal.any([timeout, context.signal]) : timeout;
+    let answer = "";
+    let nextPrompt: string | null = null;
+    try {
+      for await (const event of this.lightRuntime.run({
+        botId: request.botId, threadId: request.threadId, runId: request.runId,
+        instructions: FOLLOW_UP_INSTRUCTIONS, prompt, history: [], tools: [],
+        model: { ...localRequest.model, maxTokens: Math.min(localRequest.model.maxTokens ?? 192, 192) },
+        allowSilentEmpty: true, ephemeral: true,
+      }, { ...context, signal })) {
+        if (event.type === "tool" || event.type === "ask" || event.type === "takeover") break;
+        if (event.type === "text") answer = ((event.replace ? "" : answer) + event.text).slice(0, 241);
+        if (event.type === "done" && !signal.aborted) {
+          nextPrompt = (event.text ?? answer).slice(0, 241).trim() || null;
+          break;
+        }
+      }
+    } catch {
+      // Losing the local endpoint or timing out should leave the original reply intact.
+    }
+    yield { ...completion, nextPrompt };
   }
 }

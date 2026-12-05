@@ -378,6 +378,18 @@ lines.on("line", (line) => {
           process.stderr.write('level=ERROR message="stream error" small=false error.error="AI_APICallError: Free usage limit reached. synthetic private diagnostic"\n');
           return;
         }
+        if (!bridge && process.argv.includes("--fixture-opencode-follow-up")) {
+          const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT);
+          const input = message.params.prompt[0].text;
+          if (config.model !== "opencode/fixture" || JSON.stringify(config.permission) !== '{"*":"deny"}' ||
+              !input.includes("Visible user request") || !input.includes("Fixture complete") || input.includes("Private runtime prompt"))
+            throw new Error("Expected only the recorded model and visible chat in the tool-free suggestion");
+          send({ method: "session/update", params: { update: {
+            sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Show me the next step." },
+          } } });
+          reply(message, { stopReason: "end_turn" });
+          return;
+        }
         const authorization = bridge.headers.find(
           (header) => header.name === "Authorization",
         ).value;

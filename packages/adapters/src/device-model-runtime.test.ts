@@ -63,6 +63,33 @@ it("resolves the model to this PC's loopback server and runs it in light mode", 
   expect(ordinary.run).toHaveBeenCalledTimes(1);
 });
 
+it("generates an isolated local draft on the original loopback model without tools", async () => {
+  const ordinary = { describe, abort: vi.fn(), run: vi.fn() };
+  const light = { describe, abort: vi.fn(), run: vi.fn(async function* (input: AgentRunRequest) {
+    yield { type: "text" as const, text: input.ephemeral ? "Use the first title." : "Here are two titles." };
+    yield { type: "done" as const };
+  }) };
+  const resolve = vi.fn(async () => ({ baseUrl: "http://127.0.0.1:4100/v1", apiKey: "per-start-key", contextWindow: 16384 }));
+  const runtime = new DeviceModelRuntime(ordinary, light, resolve);
+  const events = await collect(runtime.run({
+    ...deviceRequest(), prompt: "Private runtime prompt", suggestNextPrompt: true,
+    nextPromptContext: [{ role: "user", text: "Suggest two titles." }],
+  }, context));
+  expect(resolve).toHaveBeenCalledOnce();
+  expect(ordinary.run).not.toHaveBeenCalled();
+  expect(light.run).toHaveBeenCalledTimes(2);
+  const [reply, suggestion] = light.run.mock.calls.map(([request]) => request);
+  expect(suggestion!.model).toMatchObject({ ...reply!.model, maxTokens: 192 });
+  expect(suggestion).toMatchObject({ tools: [], history: [], ephemeral: true });
+  expect(suggestion!.prompt).toContain("Suggest two titles.");
+  expect(suggestion!.prompt).toContain("Here are two titles.");
+  expect(suggestion!.prompt).not.toContain("Private runtime prompt");
+  expect(events).toEqual([
+    { type: "text", text: "Here are two titles." },
+    { type: "done", nextPrompt: "Use the first title." },
+  ]);
+});
+
 it("explains that an older Desktop cannot run local models", async () => {
   const runtime = new DeviceModelRuntime({ describe, abort: vi.fn(), run: vi.fn() }, { describe, abort: vi.fn(), run: vi.fn() }, undefined);
   await expect(collect(runtime.run(deviceRequest(), context))).rejects.toThrow("cannot run models on this PC");

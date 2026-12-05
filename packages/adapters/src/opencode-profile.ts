@@ -57,6 +57,20 @@ export async function prepareOpenCodeProfile(home: string, sourceHome = homedir(
   };
 }
 
+/** Give a temporary helper only the provider and credentials of the completed OpenCode turn. */
+export async function prepareOpenCodeFollowUpProfile(
+  home: string,
+  chatHome: string,
+  profile: Awaited<ReturnType<typeof prepareOpenCodeProfile>>,
+  model: string,
+) {
+  const provider = openCodeModelProvider(model);
+  if (!provider || !profile.enabled_providers.includes(provider)) return null;
+  const auth = await readOptionalJson(join(chatHome, "data", "opencode", "auth.json"));
+  await writeProfile(home, auth[provider] ? { [provider]: auth[provider] } : {});
+  return { ...profile, model };
+}
+
 /**
  * The profile that lists models: every provider the CLI can reach (their definitions and
  * credentials only), still without plugins, MCPs or project config. It never runs a model.
