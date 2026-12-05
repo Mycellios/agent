@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-05
+
+### Added
+
+- A routine of a Mico that works on your PC now has "If this Mico's PC is away": run once when it is back (the default), skip that time, or, for Micos that use Codex, Claude Code or another program on the PC, answer from the server. The routine's history shows runs waiting for the PC and times skipped while it was away.
+
+### Changed
+
+- Routines, webhooks and messages between Micos now wait for a This PC Mico's PC when it is asleep or closed, instead of failing or running on the server without its files. They start when the PC comes back, and a routine that missed several times while it waited runs once and opens its answer with what it missed. Work that waits a full week is skipped without a notification. Pausing or deleting a routine cancels its waiting run.
+- A webhook routine keeps at most 50 events waiting for its Mico's PC; later events are skipped and listed in its history.
+- A Mico that works on your PC now shows "Waiting for" with the PC's name and a count in the list of Micos while routines or messages wait for that PC to come back.
+- "Needs you" lists a PC that has been away for a day only when work waits for it, now also when none of your PCs is online.
+- When one of your PCs has been away for a day and routines or messages wait for it, you get one notification for that PC (with "If I'm needed" too). It opens the work that has waited longest and closes on its own when the PC comes back.
+
 ## [0.64.0] - 2026-12-05
 
 ### Added
