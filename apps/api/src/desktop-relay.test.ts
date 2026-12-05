@@ -11,6 +11,7 @@ import { HostComputerSandbox } from "../../../packages/adapters/src/host-compute
 import { startHostComputerServer } from "../../../packages/adapters/src/host-computer-server.js";
 import { DesktopRelayClient } from "../../desktop/src/desktop-relay.js";
 import { NativeScreenSession } from "../../desktop/src/native-screen-session.js";
+import { DESKTOP_UPCOMING_RUN_LIMIT, parseDesktopUpcoming } from "../../../../contracts/desktop-executor.js";
 import { mountDesktopRelay } from "./desktop-relay.js";
 import { removeProjectFixture } from "./project-fixture-cleanup.js";
 
@@ -827,6 +828,45 @@ it("records when a PC comes online, why it leaves, and when it goes quiet withou
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("lists when the routines of the Micos homed on a PC run next, only times and within the bound", async () => {
+  const at = (hours: number) => new Date(Date.parse("2026-12-05T10:00:00.000Z") + hours * 3_600_000);
+  const upcomingRoutines = vi.fn(async () => [
+    [at(1), at(25)],
+    Array.from({ length: 70 }, (_, index) => at(2 + index / 2)),
+  ]);
+  const mount = (withUpcoming: boolean) => {
+    const app = new Hono();
+    close = mountDesktopRelay(app, {
+      enabled: true,
+      secret: "test-purpose-secret",
+      authenticate: async (request) => request.headers.get("x-test-auth") === "yes" ? { actor: owner, sessionId: "session-a" } : null,
+      ownsBot: async () => false,
+      ...(withUpcoming ? { upcomingRoutines } : {}),
+    });
+    return (action: string, body: unknown) => app.request(`/api/desktop-relay/${action}`, {
+      method: "POST",
+      headers: { "x-mycellios-desktop": "1", "x-test-auth": "yes", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  };
+  const call = mount(true);
+  const pc = { deviceId: randomUUID(), generation: randomUUID(), identity: await (await call("identity", {})).json() };
+  expect((await (await call("account", pc)).json()).upcoming).toBe(1);
+  const response = await call("upcoming", { deviceId: pc.deviceId });
+  expect(response.status).toBe(200);
+  const answer = parseDesktopUpcoming(await response.json());
+  expect(answer.routines[0]).toEqual({ times: [at(1).toISOString(), at(25).toISOString()] });
+  expect(answer.routines[1]!.times).toHaveLength(DESKTOP_UPCOMING_RUN_LIMIT - 2);
+  expect(upcomingRoutines).toHaveBeenCalledWith(expect.objectContaining({ userId: owner.userId, spaceId: owner.spaceId }),
+    desktopDeviceKey(pc.deviceId), expect.any(Date));
+
+  // A server without the read offers nothing and refuses the request, as an older one does.
+  close();
+  const older = mount(false);
+  expect((await (await older("account", pc)).json()).upcoming).toBeUndefined();
+  expect((await older("upcoming", { deviceId: pc.deviceId })).status).toBe(404);
 });
 
 it("lists a Mico of an away PC only while its work waits for that PC, even with no PC online", async () => {

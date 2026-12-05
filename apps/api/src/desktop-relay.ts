@@ -5,6 +5,8 @@ import { getLogger } from "@mycellios/logging";
 import type { Context, Hono } from "hono";
 import {
   DESKTOP_PLATFORMS,
+  DESKTOP_UPCOMING_RUN_LIMIT,
+  type DesktopUpcomingRoutines,
   parseDesktopBindRequest,
   parseDesktopAccount,
   type DesktopLeaveReason,
@@ -101,6 +103,12 @@ export function mountDesktopRelay(
       /** How many runs of each Mico wait for which PC, for the away-PC alerts. */
       waiting?(scope: Pick<Actor, "userId" | "spaceId">): Promise<{ botId: string; deviceKey: string; count: number }[]>;
     };
+    /**
+     * When the routines of the Micos homed on a PC run next, from `now` for
+     * DESKTOP_UPCOMING_HORIZON_MS, at most DESKTOP_UPCOMING_RUN_LIMIT times in all, the routine
+     * that runs first leading (specs/pc-away-work/spec.md §7). Absent: no `upcoming: 1`.
+     */
+    upcomingRoutines?(scope: Pick<Actor, "userId" | "spaceId">, deviceKey: string, now: Date): Promise<Date[][]>;
     /** The deployed revision, reported with the handoff state. */
     revision?: string;
     /**
@@ -464,7 +472,9 @@ export function mountDesktopRelay(
           // agentResume: it keeps resumable agent runs through lost connections and restarts.
           // homes: it keeps each Mico on its home PC and accepts deviceName, platform and move.
           // presence: it records why the PC leaves, and accepts `reason` in release.
-          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,nativeScreen:1,homes:1,presence:1,boot:broker.boot});
+          // upcoming: it lists when the routines of the Micos homed on the PC run next.
+          return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,nativeScreen:1,homes:1,presence:1,
+            ...(deps.upcomingRoutines ? { upcoming: 1 } : {}),boot:broker.boot});
         }
         case "bind": {
           const { move, ...value } = parseDesktopBindRequest(input);
@@ -555,6 +565,22 @@ export function mountDesktopRelay(
           broker.release(owner, value.deviceId);
           if (wasOnline && !deviceOnline(owner, deviceKey)) recordPresence(owner, deviceKey, "offline", value.reason);
           return c.json({ ok: true });
+        }
+        case "upcoming": {
+          // specs/pc-away-work/spec.md §7: the PC warns before quitting and wakes for them. Only
+          // times leave the server; the session's own Space and its Micos homed on that PC.
+          if (!deps.upcomingRoutines) return c.json({ error: "Unavailable" }, 404);
+          const { deviceId } = parseDesktopPoll(input);
+          const lists = await deps.upcomingRoutines(session.actor, desktopDeviceKey(deviceId), new Date());
+          const answer: DesktopUpcomingRoutines = { routines: [] };
+          let total = 0;
+          for (const times of lists) {
+            const part = times.slice(0, DESKTOP_UPCOMING_RUN_LIMIT - total);
+            if (!part.length) break;
+            answer.routines.push({ times: part.map(time => time.toISOString()) });
+            total += part.length;
+          }
+          return c.json(answer);
         }
         case "revoke": {
           const { deviceId } = parseDesktopPoll(input);

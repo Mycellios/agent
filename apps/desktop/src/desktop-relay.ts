@@ -9,7 +9,7 @@ import type {
   DesktopExecutorOperation,
   DesktopExecutorPoll,
 } from "../../../../contracts/desktop-executor.js";
-import {DESKTOP_WORKSPACE_REPORT_LIMIT, parseDesktopBinding, type DesktopLeaveReason, type DesktopPlatform} from "../../../../contracts/desktop-executor.js";
+import {DESKTOP_WORKSPACE_REPORT_LIMIT, parseDesktopBinding, parseDesktopUpcoming, type DesktopLeaveReason, type DesktopPlatform} from "../../../../contracts/desktop-executor.js";
 import {
   HOST_COMPUTER_MAX_BYTES,
   hostComputerRequest,
@@ -132,6 +132,8 @@ export class DesktopRelayClient {
    * then does a release carry its reason. Older servers refuse the field.
    */
   private presenceOffered = false;
+  /** The server lists when the routines of the Micos homed here run next (`upcoming: 1`). */
+  private upcomingOffered = false;
   private updateNotices = new Map<string, () => Promise<void>>();
   /** The server offered an agent channel (specs/desktop-agent-channel/spec.md phase 3). */
   private channelOffered = false;
@@ -315,6 +317,17 @@ export class DesktopRelayClient {
     return this.notifyReleased(this.deviceId, "sleep");
   }
 
+  /**
+   * When the routines of the Micos homed on this PC run next, in ms since the epoch, one list per
+   * routine (specs/pc-away-work/spec.md §7). Undefined from a server that does not offer it, or
+   * before this account session's first answer.
+   */
+  async upcoming(): Promise<number[][] | undefined> {
+    if (this.stopped || !this.accountGeneration || !this.upcomingOffered) return undefined;
+    const answer = parseDesktopUpcoming(await (await this.post("upcoming", { deviceId: this.deviceId })).json());
+    return answer.routines.map(routine => routine.times.map(time => Date.parse(time)));
+  }
+
   private async notifyReleased(deviceId: string, reason?: DesktopLeaveReason) {
     try {
       const response = await this.options.fetch(`${this.options.base}/api/desktop-relay/release`, {
@@ -367,6 +380,7 @@ export class DesktopRelayClient {
     this.reportWorkspaces=false;
     this.homesOffered=false;
     this.presenceOffered=false;
+    this.upcomingOffered=false;
     this.serverHolds=false;
     this.channelOffered=false;
     this.channelController?.abort();
@@ -415,6 +429,7 @@ export class DesktopRelayClient {
       if (this.accountGeneration) this.reportWorkspaces = state.ownership === 1;
       if (this.accountGeneration) this.homesOffered = state.homes === 1;
       if (this.accountGeneration) this.presenceOffered = state.presence === 1;
+      if (this.accountGeneration) this.upcomingOffered = state.upcoming === 1;
       if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
       this.pairedAntseedOffered = state.pairedAntseed === 1;
       this.nativeScreenOffered = state.nativeScreen === 1;

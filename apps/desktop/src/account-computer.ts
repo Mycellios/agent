@@ -81,6 +81,8 @@ type Host = {
   workspaceKeys?(): string[];
 };
 type Context = { base: string; fetch: (url: string, init?: RequestInit) => Promise<Response> };
+/** How often each Space's upcoming routines are read again (a failed read waits as long). */
+export const UPCOMING_REFRESH_MS = 5 * 60_000;
 
 /** One remembered account grant, independently authenticated transports for every member Space. */
 export class AccountComputerConnection {
@@ -94,6 +96,9 @@ export class AccountComputerConnection {
   private deviceId?: string;
   private defaultSpace?: string;
   private releasing?: Promise<void>;
+  /** Per Space, the run times of the routines homed on this PC and when they were read. */
+  private upcoming = new Map<string, { read: number; routines: number[][] }>();
+  private upcomingReading?: Promise<void>;
   constructor(
     private readonly options: {
       profile: string;
@@ -127,6 +132,17 @@ export class AccountComputerConnection {
   busy() {
     return [...this.clients.values()].some((c) => c.busy());
   }
+  /**
+   * The future run times of the routines of the Micos homed on this PC, one list per routine,
+   * across Spaces, as last read (specs/pc-away-work/spec.md §7). A read that fails keeps the
+   * previous lists; signing out or losing consent clears them.
+   */
+  upcomingRoutines(now = Date.now()): number[][] {
+    return [...this.upcoming]
+      .flatMap(([id, entry]) => this.clients.has(id) ? entry.routines : [])
+      .map(times => times.filter(time => time > now))
+      .filter(times => times.length > 0);
+  }
   start() {
     this.stopped = false;
     void this.refresh();
@@ -134,8 +150,26 @@ export class AccountComputerConnection {
   private disconnect() {
     for (const c of this.clients.values()) c.stop();
     this.clients.clear();
+    this.upcoming.clear();
     this.signature = undefined;
     this.options.host.activate(false);
+  }
+  private async refreshUpcoming(now = Date.now()) {
+    for (const id of this.upcoming.keys()) if (!this.clients.has(id)) this.upcoming.delete(id);
+    await Promise.all([...this.clients].map(async ([id, client]) => {
+      const known = this.upcoming.get(id);
+      if (known && now - known.read < UPCOMING_REFRESH_MS) return;
+      let routines: number[][] | undefined;
+      try {
+        routines = await client.upcoming();
+      } catch {
+        // Keep what was read before; try again after the same interval.
+        routines = known?.routines ?? [];
+      }
+      if (this.clients.get(id) !== client) return;
+      if (routines) this.upcoming.set(id, { read: now, routines });
+      else this.upcoming.delete(id);
+    }));
   }
   /**
    * Goes offline and tells the server at once, with why when it records presence (quit or
@@ -294,6 +328,9 @@ export class AccountComputerConnection {
           connectionId: identity.connectionId,
         });
       }
+      // In the background: binding a Mico never waits for this read.
+      if (!this.stopped && !this.upcomingReading)
+        this.upcomingReading = this.refreshUpcoming().catch(() => undefined).finally(() => { this.upcomingReading = undefined; });
     } catch {
       // Native polls independently expire on connectivity loss and abort uncertain commands.
       // A new account/session is never accepted by an existing account poll.

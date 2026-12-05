@@ -109,7 +109,8 @@ import {
 } from "@mycellios/auth";
 import type { Actor, AuthCapabilities } from "@mycellios/contracts";
 import { productAppUrl, SERVER_BUILD_HEADER } from "@mycellios/contracts";
-import { signupPolicyFromEnv } from "@mycellios/core";
+import { signupPolicyFromEnv, upcomingRoutinesWithin } from "@mycellios/core";
+import { DESKTOP_UPCOMING_HORIZON_MS, DESKTOP_UPCOMING_RUN_LIMIT } from "../../../../contracts/desktop-executor.js";
 import { HEADER_PREFIX, readHeader } from "@mycellios/core/legacy-env";
 import type { Pool, PrismaClient } from "@mycellios/db";
 import {
@@ -1095,6 +1096,25 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         ? [{ botId: group.botId, deviceKey: group.waitingForDevice, count: group._count._all }]
         : [])),
     },
+    // specs/pc-away-work/spec.md §7: the active scheduled routines of the Desktop Micos homed on
+    // this PC, except separate-browser ones, which run on the server workspace.
+    upcomingRoutines: (scope, deviceKey, now) => runAsTenant(scope, async () => {
+      const owner = { spaceId: scope.spaceId, userId: scope.userId };
+      const homed = await prisma.desktopBotDevice.findMany({
+        where: { ...owner, deviceKey, bot: { ...owner, archivedAt: null, computer: { is: { kind: "desktop" } } } },
+        take: 500,
+        select: { botId: true },
+      });
+      if (!homed.length) return [];
+      const until = new Date(now.getTime() + DESKTOP_UPCOMING_HORIZON_MS);
+      const routines = await prisma.routine.findMany({
+        where: { ...owner, botId: { in: homed.map(home => home.botId) }, active: true, isolatedBrowser: false, nextRunAt: { not: null, lte: until } },
+        orderBy: { nextRunAt: "asc" },
+        take: DESKTOP_UPCOMING_RUN_LIMIT,
+        select: { crons: true, timezone: true, nextRunAt: true },
+      });
+      return upcomingRoutinesWithin(routines, now, until, DESKTOP_UPCOMING_RUN_LIMIT);
+    }),
     // Only Spaces the account owns: a PC never runs anything in a Space someone else shared.
     spaces: actor => runAsSystem("native account computer memberships",async()=>
       (await prisma.spaceMember.findMany({where:{userId:actor.userId,NOT:{role:{in:["admin","member"]}}},select:{spaceId:true},take:128})).map(m=>m.spaceId)),

@@ -1373,7 +1373,12 @@
   readers treat a stale lastSeenAt as away. `computer.devices` (homes.devices) reads that as
   each PC's state, reason and since, plus its homed Micos and waiting runs, for Settings →
   Computer's read-only "Your PCs" (PcDevices). Verify desktop-presence (db), the relay
-  broker/API/client and PcDevices tests. The
+  broker/API/client and PcDevices tests. Quit warning (phase 4): after `upcoming: 1` Desktop
+  reads `POST /api/desktop-relay/upcoming` per Space every 5 minutes in the background (only
+  run times, 48 h, at most 64: active, not separate-browser routines of the Desktop Micos homed
+  on that PC; a failed read keeps the last lists), and an explicit quit with routines due
+  within 12 h asks first (quit-routines.ts, after the active-work question, never for update
+  restarts). Verify upcoming-routines (core), quit-routines and the relay API tests. The
   offline cloud workspace needs a really offline PC, and for native engines the
   server's nativeHostAccess grant (specs/desktop-mico-ownership/spec.md).
   Without that grant a fresh turn of a native-engine Mico answers on the server

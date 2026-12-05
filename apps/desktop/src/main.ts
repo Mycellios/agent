@@ -39,6 +39,7 @@ import type { Session } from "electron";
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu,nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { startDesktopDiagnostics, recordDesktopDiagnostic, desktopDiagnosticsText, desktopExceptionFields, type DesktopDiagnostics } from "./diagnostics.js";
 import { createDesktopQuitGuard } from "./quit-with-active-work.js";
+import { quitRoutinesPrompt, routinesDueSoon } from "./quit-routines.js";
 import type { AppDocumentState } from "./app-document-state.js";
 import { APP_DOCUMENT_STATE_SCRIPT, AppDocumentReadyTimeout, loadWithCloudRendererRecovery } from "./app-document-state.js";
 import { createAppOpener } from "./app-opener.js";
@@ -63,7 +64,7 @@ import { createBitwardenUnlockPrompt } from "./password-unlock-window.js";
 import { ONEPASSWORD_APP_URL } from "@mycellios/adapters/password-manager-host";
 import { startDesktopExecutor } from "./executor-startup.js";
 import { ContributionRuntime, developmentContributionOrigin, developmentContributionResources, mayManageContribution } from "./contribution-runtime.js";
-import { DesktopRelayClient } from "./desktop-relay.js";
+import { DesktopRelayClient, desktopDeviceDescription } from "./desktop-relay.js";
 import { createPairedAntseedSecrets } from "./paired-antseed-secrets.js";
 import { PAIRED_ANTSEED_BASE_URL } from "./paired-antseed-catalog.js";
 import { directChannelEnabled, installDirectChannel } from "./direct-channel-install.js";
@@ -351,8 +352,29 @@ const deferQuitIfBusy = createDesktopQuitGuard({
   quit: quitAfterConfirmation,
 });
 
+// specs/pc-away-work/spec.md §7: routines of the Micos homed here wait while Desktop is closed.
+const deferQuitForRoutines = createDesktopQuitGuard({
+  busy: () => routinesDueSoon(accountComputer?.upcomingRoutines() ?? [], Date.now()) > 0,
+  confirm: async (offerBackground) => {
+    const count = routinesDueSoon(accountComputer?.upcomingRoutines() ?? [], Date.now());
+    const prompt = quitRoutinesPrompt(count, desktopDeviceDescription().deviceName,
+      app.getLocale().toLowerCase().startsWith("es"), offerBackground);
+    const options: Electron.MessageBoxOptions = { type: "question", title: "Mycellios Desktop", noLink: true, ...prompt };
+    const win = mainWindow;
+    const { response } = win && !win.isDestroyed() && win.isVisible()
+      ? await dialog.showMessageBox(win, options)
+      : await dialog.showMessageBox(options);
+    return offerBackground && response === 0 ? "background" : response === 1;
+  },
+  quit: quitAfterConfirmation,
+});
+
 function requestDesktopQuit(window?: BrowserWindow) {
-  if (!interactiveShutdown && !deferQuitIfBusy(window ? () => hideInWindowsTray(window) : undefined)) quitAfterConfirmation();
+  if (interactiveShutdown) return;
+  const background = window ? () => hideInWindowsTray(window) : undefined;
+  // Work in progress asks first; its answer covers the routines too.
+  if (deferQuitIfBusy(background) || deferQuitForRoutines(background)) return;
+  quitAfterConfirmation();
 }
 const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
   ? new ManualUpdateController({
