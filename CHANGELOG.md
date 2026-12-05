@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-05
+
+### Changed
+
+- "Needs you" now lists an away PC when it has been gone longer than it usually is, the same moment as its "PC is away" notification, instead of always after a day.
+- A message you send while a Mico works now joins its current turn by default, so the Mico reads it at its next step. Choose "After this task" to queue it instead. A Mico set to the queue in its own settings keeps it.
+- Queued messages you sent one after another now start together in one turn, so the Mico reads all your corrections at once instead of answering each one separately.
+
+### Fixed
+
+- A Mico's turn that continued on the server after waiting for its PC now pauses again if the PC goes away before the next step that needs it, instead of failing that step. It continues from that step when the PC is back.
+
 ## [0.69.0] - 2026-12-05
 
 ### Added
