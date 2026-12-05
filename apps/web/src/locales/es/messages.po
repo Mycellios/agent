@@ -18747,3 +18747,15 @@ msgstr "1 tarea lo espera"
 #: src/components/PcDevices.tsx
 msgid "{count} items wait for it"
 msgstr "{count} tareas lo esperan"
+
+#: src/components/KeepAwake.tsx
+msgid "Keep this PC available"
+msgstr "Mantener este PC disponible"
+
+#: src/components/KeepAwake.tsx
+msgid "Keep this computer awake"
+msgstr "Mantener este ordenador despierto"
+
+#: src/components/KeepAwake.tsx
+msgid "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."
+msgstr "Un PC en reposo solo ejecuta sus rutinas cuando se despierta. Mientras esté enchufado, seguirá despierto; la pantalla puede apagarse."

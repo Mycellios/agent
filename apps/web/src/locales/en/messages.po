@@ -18389,3 +18389,15 @@ msgstr "1 item waits for it"
 #: src/components/PcDevices.tsx
 msgid "{count} items wait for it"
 msgstr "{count} items wait for it"
+
+#: src/components/KeepAwake.tsx
+msgid "Keep this PC available"
+msgstr "Keep this PC available"
+
+#: src/components/KeepAwake.tsx
+msgid "Keep this computer awake"
+msgstr "Keep this computer awake"
+
+#: src/components/KeepAwake.tsx
+msgid "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."
+msgstr "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."

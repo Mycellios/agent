@@ -3,6 +3,7 @@ import { Button, Switch } from "@mycellios/ui-web";
 import { CircleAlert, CircleCheck, LoaderCircle, MousePointer2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ComputersUnavailableHint } from "../../components/ComputersUnavailableHint";
+import { KeepAwakeGroup } from "../../components/KeepAwake";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { desktopBridge } from "../../lib/desktop";
 import { refreshSandboxFromServer, sandboxProviderLabel } from "../../lib/computer-sandbox";
@@ -76,6 +77,7 @@ export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange
         control={<Switch aria-label={t`Use apps on this PC`} checked={appControl.state.enabled} disabled={appControl.busy} onCheckedChange={value => void appControl.set(value)} />} />}
       <SettingsRow label={t`Check connection`} description={t`Refresh the status without restarting tasks or changing permissions.`} control={<Button variant="outline" size="sm" disabled={phase === "checking"} onClick={() => void check(true)}>{phase === "checking" ? t`Checking…` : t`Check again`}</Button>} />
     </SettingsGroup>
+    <KeepAwakeGroup />
     {(sandboxState?.available || passwords.state?.available) && <SettingsGroup title={t`Commands on this PC`}>
       {sandboxState?.available && <SettingsRow label={t`Restrict commands`}
         description={sandboxState.networkControl

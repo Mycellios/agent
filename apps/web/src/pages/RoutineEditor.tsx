@@ -67,6 +67,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { CopyButton } from "../components/CopyButton";
+import { KeepAwakeOffer } from "../components/KeepAwake";
 import {
   connectedModelOptions,
   modelOptionKey,
@@ -566,6 +567,7 @@ export function RoutineEditor({
           </span>
         </label>
       ) : null}
+      {pcAway && !draft.isolatedBrowser ? <KeepAwakeOffer /> : null}
       {draft.whenLimitReached ? (
         <label htmlFor={`${fieldId}-limit`} className="mt-5 block text-sm text-muted-foreground">
           {t`If the usage limit is reached`}
