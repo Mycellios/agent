@@ -42,6 +42,7 @@ import { createDesktopQuitGuard } from "./quit-with-active-work.js";
 import { quitRoutinesPrompt, routinesDueSoon } from "./quit-routines.js";
 import { RoutineWake } from "./routine-wake.js";
 import { windowsWakeTimer } from "./windows-wake-timer.js";
+import { macRoutineWake } from "./macos-wake-timer.js";
 import type { AppDocumentState } from "./app-document-state.js";
 import { APP_DOCUMENT_STATE_SCRIPT, AppDocumentReadyTimeout, loadWithCloudRendererRecovery } from "./app-document-state.js";
 import { createAppOpener } from "./app-opener.js";
@@ -500,7 +501,20 @@ let quickAsk: QuickAsk | undefined;
 let reopenRetainedConnection: (() => void) | undefined;
 
 async function loadBackgroundPreference(profile: string) {
+  // macOS wakes through pmset, allowed once by an administrator (macos-wake-timer.ts).
+  const macWake = process.platform === "darwin" && !ISOLATED_DEV && !PERFORMANCE_USER_DATA ? macRoutineWake({
+    profile,
+    ask: async () => {
+      const options = { type: "question" as const, buttons: ["Remove permission", "Keep it"], defaultId: 0, cancelId: 1,
+        message: "Also remove the wake permission?",
+        detail: "Mycellios will no longer wake this Mac for routines. You can also remove the administrator permission it installed; turning the setting on again asks for the password." };
+      const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      return (await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options))).response === 0;
+    },
+    failed: () => routineWake?.forget(),
+  }) : undefined;
   appBehavior = new AppBehavior({
+    ...(macWake ? { wake: (enabled: boolean) => macWake.prepare(enabled) } : {}),
     packaged: app.isPackaged, platform: process.platform,
     read: () => readPrivateFile(path.join(profile, "app-behavior.json"), 4096).catch(() => null),
     write: raw => writePrivateFile(path.join(profile, "app-behavior.json"), raw),
@@ -516,12 +530,13 @@ async function loadBackgroundPreference(profile: string) {
   // specs/pc-away-work/spec.md §7: a wake timer before the next routine of the Micos homed here,
   // only while the owner allows it; isolated development profiles never set one.
   routineWake = new RoutineWake({
-    timer: process.platform === "win32" && !ISOLATED_DEV && !PERFORMANCE_USER_DATA ? windowsWakeTimer() : undefined,
+    timer: process.platform === "win32" && !ISOLATED_DEV && !PERFORMANCE_USER_DATA ? windowsWakeTimer() : macWake?.timer,
     enabled: () => appBehavior?.state().wakeForRoutines === true,
     routines: () => accountComputer?.upcomingRoutines() ?? [],
     holdAwake: holdAwakeWhileWorking,
   });
   routineWake.sync();
+  if (macWake) void macWake.start().then(() => routineWake?.sync(), error => reportDesktopError(error, "desktop.settings"));
   const wakeSync = setInterval(() => routineWake?.sync(), 60_000);
   wakeSync.unref();
   powerMonitor.on("resume", () => routineWake?.resumed());
@@ -2473,7 +2488,7 @@ app.whenReady().then(async () => {
     pairedAntseed,
     awake: holdAwakeWhileWorking,
     // The routine wake timer (Windows only), shown in the owner's Devices panel.
-    ...(process.platform === "win32" ? { wakeAt: () => routineWake?.next() ?? null } : {}),
+    ...(process.platform === "win32" || process.platform === "darwin" ? { wakeAt: () => routineWake?.next() ?? null } : {}),
     profile:userDataDir,host:hostComputer,nativeVersion:app.getVersion(),
     localUrl:hostComputer.connection.url.replace("host.docker.internal","127.0.0.1"),localToken:hostComputer.connection.token,
     consentScope:computerConsentScope,window:()=>mainWindow,changed:installApplicationMenu,

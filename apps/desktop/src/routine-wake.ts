@@ -46,6 +46,12 @@ export class RoutineWake {
   private now() { return (this.ports.now ?? Date.now)(); }
   /** The wake time set now, if any. */
   next() { return this.armed; }
+  /** The system refused a time after accepting it (macOS sets it asynchronously): none is set now. */
+  forget() {
+    if (this.armed === undefined) return;
+    this.armed = undefined;
+    this.ports.changed?.(undefined);
+  }
   /** Sets, moves or clears the timer to match the routines and the owner's choice. */
   sync() {
     const timer = this.ports.timer;

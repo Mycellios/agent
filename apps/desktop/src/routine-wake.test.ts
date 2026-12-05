@@ -49,6 +49,18 @@ it("sets the timer only while allowed, moves it when routines change and clears 
   expect(f.changed.mock.calls.map(([at]) => at)).toEqual([minutes(28), minutes(18), undefined]);
 });
 
+it("forgets a time the system refused later and sets it again on the next sync", () => {
+  const f = fixture([[minutes(30)]]);
+  f.wake.sync();
+  f.wake.forget();
+  expect(f.wake.next()).toBeUndefined();
+  f.wake.forget();
+  expect(f.changed.mock.calls.map(([at]) => at)).toEqual([minutes(28), undefined]);
+  f.wake.sync();
+  expect(f.timer.set).toHaveBeenCalledTimes(2);
+  expect(f.wake.next()).toBe(minutes(28));
+});
+
 it("keeps a PC that woke for a routine awake for a while, then sets the next wake", () => {
   vi.useFakeTimers();
   const f = fixture([[minutes(30), minutes(90)]]);

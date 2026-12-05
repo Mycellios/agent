@@ -45,9 +45,23 @@ describe("native application settings", () => {
     await f.settings.update({ wakeForRoutines: true });
     const restored = fixture(f.ports.write.mock.calls[0]![0]); await restored.settings.load();
     expect(restored.settings.state().wakeForRoutines).toBe(true);
-    const mac = fixture('{"schema":2,"wakeForRoutines":true}', "darwin"); await mac.settings.load();
-    expect(mac.settings.state().wakeForRoutines).toBeNull();
-    await expect(mac.settings.update({ wakeForRoutines: true })).rejects.toThrow("Setting unavailable");
+    const linux = fixture('{"schema":2,"wakeForRoutines":true}', "linux"); await linux.settings.load();
+    expect(linux.settings.state().wakeForRoutines).toBeNull();
+    await expect(linux.settings.update({ wakeForRoutines: true })).rejects.toThrow("Setting unavailable");
+  });
+  it("asks the platform before waking for routines changes and keeps the old value when refused", async () => {
+    const mac = fixture("", "darwin");
+    const wake = vi.fn(async (_enabled: boolean): Promise<void> => { throw new Error("Administrator permission was not given"); });
+    const settings = new AppBehavior({ ...mac.ports, wake }); await settings.load();
+    expect(settings.state().wakeForRoutines).toBe(false);
+    await expect(settings.update({ wakeForRoutines: true, launchAtLogin: true })).rejects.toThrow("Administrator permission");
+    expect(settings.state()).toMatchObject({ wakeForRoutines: false, launchAtLogin: false });
+    expect(mac.ports.write).not.toHaveBeenCalled(); expect(mac.ports.login.set).not.toHaveBeenCalled();
+    wake.mockResolvedValue(undefined);
+    await settings.update({ wakeForRoutines: true }); expect(wake).toHaveBeenLastCalledWith(true);
+    await settings.update({ keepAwake: true }); expect(wake).toHaveBeenCalledTimes(2);
+    await settings.update({ wakeForRoutines: false }); expect(wake).toHaveBeenLastCalledWith(false);
+    expect(settings.state().wakeForRoutines).toBe(false);
   });
   it("rejects unknown settings, invalid types and unavailable OS functions", async () => {
     const f = fixture("", "linux", false);

@@ -46,10 +46,10 @@ export function KeepAwakeGroup() {
         description={t`Keep the computer awake on battery too. The battery drains faster.`}
         control={<Switch id={`${id}-battery`} checked={keepAwakeOnBattery} disabled={awake.busy || keepAwake !== true}
           onCheckedChange={(next) => void awake.save({ keepAwakeOnBattery: next })} />} />
-      {/* Only where Desktop can set wake timers (Windows); older Desktops do not report it. */}
+      {/* Only where Desktop can set wake timers (Windows, macOS); older Desktops do not report it. */}
       {typeof wakeForRoutines === "boolean" ? (
         <SettingsRow label={<Label htmlFor={`${id}-wake`}>{t`Wake up for routines`}</Label>}
-          description={t`Wakes this PC from sleep a couple of minutes before a routine of its Micos. Windows must allow wake timers in the power plan.`}
+          description={t`Wakes this computer from sleep a couple of minutes before a routine of its Micos. On Windows the power plan must allow wake timers; on a Mac, turning it on asks once for an administrator password.`}
           control={<Switch id={`${id}-wake`} checked={wakeForRoutines} disabled={awake.busy}
             onCheckedChange={(next) => void awake.save({ wakeForRoutines: next })} />} />
       ) : null}

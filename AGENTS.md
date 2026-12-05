@@ -1379,13 +1379,21 @@
   on that PC; a failed read keeps the last lists), and an explicit quit with routines due
   within 12 h asks first (quit-routines.ts, after the active-work question, never for update
   restarts). Verify upcoming-routines (core), quit-routines and the relay API tests. Wake timers
-  (Windows): the opt-in `wakeForRoutines` setting (null elsewhere) lets RoutineWake keep one
-  Koffi waitable timer (windows-wake-timer.ts, resume flag) 2 minutes before the earliest of
-  those times, synced every minute; a resume near it holds the app awake 10 minutes. Never in
-  isolated profiles. After `wake: 1` the account registration carries `nextWakeAt` (null for
-  none); the API writes desktop_devices.nextWakeAt only on a change, clears it on a quit
-  release and the Devices panel shows only a future one. Verify routine-wake, app-behavior and KeepAwake tests; a real wake needs
-  physical qualification. The
+  (Windows and macOS): the opt-in `wakeForRoutines` setting (null on Linux) lets RoutineWake keep
+  one wake 2 minutes before the earliest of those times, synced every minute; a resume near it
+  holds the app awake 10 minutes. Never in isolated profiles. Windows uses a Koffi waitable
+  timer (windows-wake-timer.ts, resume flag). macOS (macos-wake-timer.ts) asks once for an
+  administrator password when the setting is turned on, through osascript, to install the
+  root-owned helper /Library/PrivilegedHelperTools/com.mycellios.wake and the visudo-checked
+  rule /etc/sudoers.d/mycellios-wake. The rule lets only that uid run only the helper, and the
+  helper accepts only `check` or `set`/`cancel` with one pmset date under the Mycellios owner.
+  Never widen the rule to pmset or other commands. Keep one wake: cancel the previous one first,
+  save the date in the profile and cancel it on quit or the next start. Turning the setting off
+  offers to remove both files. After `wake: 1` the account registration carries `nextWakeAt`
+  (null for none); the API writes desktop_devices.nextWakeAt only on a change, clears it on a
+  quit release and the Devices panel shows only a future one. Verify routine-wake,
+  macos-wake-timer, app-behavior and KeepAwake tests; a real wake needs physical
+  qualification. The
   offline cloud workspace needs a really offline PC, and for native engines the
   server's nativeHostAccess grant (specs/desktop-mico-ownership/spec.md).
   Without that grant a fresh turn of a native-engine Mico answers on the server

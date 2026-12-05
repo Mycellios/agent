@@ -18765,5 +18765,5 @@ msgid "Wake up for routines"
 msgstr "Despertar para las rutinas"
 
 #: src/components/KeepAwake.tsx
-msgid "Wakes this PC from sleep a couple of minutes before a routine of its Micos. Windows must allow wake timers in the power plan."
-msgstr "Despierta este PC un par de minutos antes de una rutina de sus Micos. Windows debe permitir los temporizadores de reactivación en el plan de energía."
+msgid "Wakes this computer from sleep a couple of minutes before a routine of its Micos. On Windows the power plan must allow wake timers; on a Mac, turning it on asks once for an administrator password."
+msgstr "Despierta este ordenador un par de minutos antes de una rutina de sus Micos. En Windows, el plan de energía debe permitir los temporizadores de reactivación; en un Mac, al activarlo se pide una vez la contraseña de administrador."

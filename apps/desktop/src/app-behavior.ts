@@ -6,6 +6,11 @@ type Ports = {
   login: { get: () => boolean; set: (enabled: boolean) => void };
   power: { onBattery: () => boolean; start: () => number; stop: (id: number) => void };
   changed: (value: DesktopBehaviorSettings) => void;
+  /**
+   * Runs before wakeForRoutines changes; a rejection keeps the previous value. macOS installs its
+   * wake permission here (administrator prompt) and offers to remove it when turned off.
+   */
+  wake?: (enabled: boolean) => Promise<void>;
 };
 const KEYS = new Set(["launchAtLogin", "keepRunningInBackground", "keepRemoteSessions", "keepAwake", "keepAwakeOnBattery", "wakeForRoutines", "externalLinkTarget"]);
 
@@ -17,8 +22,8 @@ export class AppBehavior {
   constructor(private ports: Ports) {
     this.value = { launchAtLogin: ports.packaged && ports.platform !== "linux" ? ports.login.get() : null,
       keepRunningInBackground: false, keepRemoteSessions: false, keepAwake: ports.platform === "linux" ? null : false,
-      // Wake timers exist only on Windows for now (specs/pc-away-work/spec.md §7).
-      keepAwakeOnBattery: false, wakeForRoutines: ports.platform === "win32" ? false : null, externalLinkTarget: "system" };
+      // Wake timers exist on Windows and macOS (specs/pc-away-work/spec.md §7).
+      keepAwakeOnBattery: false, wakeForRoutines: ports.platform === "win32" || ports.platform === "darwin" ? false : null, externalLinkTarget: "system" };
   }
   state() { return { ...this.value }; }
   async load() {
@@ -45,6 +50,7 @@ export class AppBehavior {
       }
       const previous = this.state();
       const next = { ...this.value, ...patch } as DesktopBehaviorSettings;
+      if (next.wakeForRoutines !== previous.wakeForRoutines) await this.ports.wake?.(next.wakeForRoutines === true);
       if (next.launchAtLogin !== previous.launchAtLogin) {
         this.ports.login.set(next.launchAtLogin === true);
         if (this.ports.login.get() !== next.launchAtLogin) throw new Error("The operating system did not save startup settings");
