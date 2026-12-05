@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-05
+
+### Added
+
+- Routines and Mico messages of a This PC Mico on a cloud model now start on the server while its PC is away. The Mico does what does not need the PC first; the first step that needs the PC waits for it and continues from there when the PC is back, with a note on how long it waited.
+- Suggest the next chat message with OpenCode and models that run on your computer.
+
+### Fixed
+
+- Reduce stutter when opening menus, conversations and Settings on phones.
+
 ## [0.66.1] - 2026-12-05
 
 ### Fixed
