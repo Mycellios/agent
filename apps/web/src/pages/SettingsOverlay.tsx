@@ -57,6 +57,7 @@ import type { ComponentType } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApprovalRulesSettings } from "../components/ApprovalRulesSettings";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import { PcDevices } from "../components/PcDevices";
 import { useDeveloperMode } from "../lib/developer-mode";
 import { spaceQueries, useQueryUserId, writeSaved } from "../lib/query";
 import { SpaceRpcProvider } from "../lib/space-rpc";
@@ -730,7 +731,9 @@ export function SettingsOverlay({
                     }}
                     onRecoveryDismissed={releaseComputerRecovery}
                     onBusyChange={setComputerBusy}
-                  /><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("confirmations"))}>{t`Manage approvals`}</Button></div></div>
+                  /><SpaceRpcProvider key={JSON.stringify([userId,space?.id ?? currentSpaceId])} spaceId={space?.id ?? currentSpaceId}>
+                    <PcDevices />
+                  </SpaceRpcProvider><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("confirmations"))}>{t`Manage approvals`}</Button></div></div>
                 ) : null}
                 {section === "billing" ? <div className="space-y-4"><BillingSettingsPanel enabled={billingEnabled} /><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("usage"))}>{t`View usage`}</Button></div></div> : null}
                 {section === "updates" && showUpdates ? (

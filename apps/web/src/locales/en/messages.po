@@ -18329,3 +18329,63 @@ msgstr "Its PC is away. {mico} will answer when it is back."
 #: src/components/PcAwayNotice.tsx
 msgid "Answer with {backupLabel} this time"
 msgstr "Answer with {backupLabel} this time"
+
+#: src/components/PcDevices.tsx
+msgid "Your PCs"
+msgstr "Your PCs"
+
+#: src/components/PcDevices.tsx
+msgid "Away · {when}"
+msgstr "Away · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Away"
+msgstr "Away"
+
+#: src/components/PcDevices.tsx
+msgid "Asleep · {when}"
+msgstr "Asleep · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Asleep"
+msgstr "Asleep"
+
+#: src/components/PcDevices.tsx
+msgid "Installing an update · {when}"
+msgstr "Installing an update · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Installing an update"
+msgstr "Installing an update"
+
+#: src/components/PcDevices.tsx
+msgid "Closed · {when}"
+msgstr "Closed · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Closed"
+msgstr "Closed"
+
+#: src/components/PcDevices.tsx
+msgid "Offline · {when}"
+msgstr "Offline · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Wakes for a routine {wake}"
+msgstr "Wakes for a routine {wake}"
+
+#: src/components/PcDevices.tsx
+msgid "Micos: {micoNames}"
+msgstr "Micos: {micoNames}"
+
+#: src/components/PcDevices.tsx
+msgid "No Micos live on this PC"
+msgstr "No Micos live on this PC"
+
+#: src/components/PcDevices.tsx
+msgid "1 item waits for it"
+msgstr "1 item waits for it"
+
+#: src/components/PcDevices.tsx
+msgid "{count} items wait for it"
+msgstr "{count} items wait for it"

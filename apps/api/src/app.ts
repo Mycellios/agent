@@ -780,6 +780,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         return desktopHomes.move(...args);
       },
       alerts: (...args) => desktopHomes ? desktopHomes.alerts(...args) : Promise.resolve({ blocked: [], online: [] }),
+      devices: (...args) => desktopHomes ? desktopHomes.devices(...args) : Promise.resolve({ devices: [] }),
     },
     events,
     ticketChanges,
@@ -1069,7 +1070,10 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         where: { spaceId: scope.spaceId, userId: scope.userId },
         orderBy: { lastSeenAt: "desc" },
         take: 32,
-        select: { deviceKey: true, name: true, platform: true, lastSeenAt: true },
+        select: {
+          deviceKey: true, name: true, platform: true, lastSeenAt: true,
+          state: true, stateReason: true, stateAt: true, nextWakeAt: true,
+        },
       })),
     },
     // specs/pc-away-work: work that waited for a PC starts once it is back (after it settles),

@@ -103,6 +103,10 @@ export function computerRoutes(ctx: RouterContext) {
       homeAlerts: authed.computer.homeAlerts.handler(async ({ context }) =>
         deps.desktopHomes ? deps.desktopHomes.alerts(context.actor) : { blocked: [], online: [] },
       ),
+      // The Devices panel (specs/pc-away-work §5), also scoped to this actor's account and Space.
+      devices: authed.computer.devices.handler(async ({ context }) =>
+        deps.desktopHomes ? deps.desktopHomes.devices(context.actor) : { devices: [] },
+      ),
       boot: authed.computer.boot.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
         if (!bot.computer) throw new IsolationError();

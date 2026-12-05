@@ -49,3 +49,31 @@ export const DesktopHomeAlertsSchema = z.object({
   })).max(32),
 });
 export type DesktopHomeAlerts = z.infer<typeof DesktopHomeAlertsSchema>;
+
+/**
+ * The owner's PCs in this Space for the Devices panel (specs/pc-away-work/spec.md §5): each
+ * PC's state, its Micos and what waits for it.
+ */
+export const DesktopDeviceStateSchema = z.object({
+  deviceKey: DesktopDeviceKey,
+  name: z.string().max(128).nullable(),
+  platform: z.enum(["windows", "macos", "linux"]).nullable(),
+  /**
+   * `online` while connected; `offline` when it said why it left (`reason`, null from an older
+   * Desktop); `away` when it went quiet or nothing recorded why (since its last-seen time).
+   */
+  state: z.enum(["online", "offline", "away"]),
+  reason: z.enum(["quit", "update", "sleep"]).nullable(),
+  /** When it reached this state; null when unknown. */
+  since: z.string().nullable(),
+  lastSeenAt: z.string().nullable(),
+  /** The next time Desktop wakes it for a routine (phase 4); null until then. */
+  nextWakeAt: z.string().nullable(),
+  /** Micos whose home is this PC, with the runs of each that wait for it. */
+  micos: z.array(z.object({ botId: z.string(), waiting: z.number().int().nonnegative() })).max(500),
+  /** Every run waiting for this PC, including those of Micos homed elsewhere now. */
+  waiting: z.number().int().nonnegative(),
+});
+export type DesktopDeviceState = z.infer<typeof DesktopDeviceStateSchema>;
+export const DesktopDevicesSchema = z.object({ devices: z.array(DesktopDeviceStateSchema).max(32) });
+export type DesktopDevices = z.infer<typeof DesktopDevicesSchema>;

@@ -95,6 +95,8 @@ vi.mock("./AccountSettingsOverlay", () => ({
   UpdatesSettingsPanel: () => null,
   UsageSettingsPanel: () => <div data-testid="profile-usage-panel" />,
 }));
+// The PC list has its own component test.
+vi.mock("../components/PcDevices", () => ({ PcDevices: () => null }));
 // The Mico policy RPC has its own scoped component tests; this suite tests navigation.
 vi.mock("./settings/MicoBehaviorSettings", () => ({ MicoBehaviorSettings: () => null }));
 vi.mock("./RunLogsSettingsPanel", () => ({

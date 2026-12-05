@@ -18687,3 +18687,63 @@ msgstr "Su PC no está conectado. {mico} contestará cuando vuelva."
 #: src/components/PcAwayNotice.tsx
 msgid "Answer with {backupLabel} this time"
 msgstr "Responder con {backupLabel} esta vez"
+
+#: src/components/PcDevices.tsx
+msgid "Your PCs"
+msgstr "Tus PCs"
+
+#: src/components/PcDevices.tsx
+msgid "Away · {when}"
+msgstr "Fuera · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Away"
+msgstr "Fuera"
+
+#: src/components/PcDevices.tsx
+msgid "Asleep · {when}"
+msgstr "En reposo · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Asleep"
+msgstr "En reposo"
+
+#: src/components/PcDevices.tsx
+msgid "Installing an update · {when}"
+msgstr "Instalando una actualización · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Installing an update"
+msgstr "Instalando una actualización"
+
+#: src/components/PcDevices.tsx
+msgid "Closed · {when}"
+msgstr "Cerrado · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Closed"
+msgstr "Cerrado"
+
+#: src/components/PcDevices.tsx
+msgid "Offline · {when}"
+msgstr "Desconectado · {when}"
+
+#: src/components/PcDevices.tsx
+msgid "Wakes for a routine {wake}"
+msgstr "Se despierta para una rutina {wake}"
+
+#: src/components/PcDevices.tsx
+msgid "Micos: {micoNames}"
+msgstr "Micos: {micoNames}"
+
+#: src/components/PcDevices.tsx
+msgid "No Micos live on this PC"
+msgstr "Ningún Mico vive en este PC"
+
+#: src/components/PcDevices.tsx
+msgid "1 item waits for it"
+msgstr "1 tarea lo espera"
+
+#: src/components/PcDevices.tsx
+msgid "{count} items wait for it"
+msgstr "{count} tareas lo esperan"

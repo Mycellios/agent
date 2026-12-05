@@ -863,6 +863,62 @@ it("lists a Mico of an away PC only while its work waits for that PC, even with 
   expect(waiting).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ userId: owner.userId, spaceId: owner.spaceId }));
 });
 
+it("lists each PC with its state, its Micos and what waits for it", async () => {
+  const [mac, desk, old, gone] = ["a", "b", "c", "d"].map(letter => letter.repeat(64)) as [string, string, string, string];
+  const at = (day: number) => new Date(Date.UTC(2026, 11, day));
+  const relay = mountDesktopRelay(new Hono(), {
+    enabled: true,
+    secret: "test-purpose-secret",
+    desktopExecution: async () => true,
+    authenticate: async () => null,
+    ownsBot: async () => true,
+    chosenDevice: {
+      get: async () => undefined,
+      remember: async () => undefined,
+      list: async () => [{ botId: "writer", deviceKey: mac }, { botId: "ops", deviceKey: mac }, { botId: "lost", deviceKey: gone }],
+    },
+    devices: {
+      seen: async () => undefined,
+      list: async () => [
+        { deviceKey: mac, name: "MAC", platform: "macos", lastSeenAt: at(3), state: "offline", stateReason: "sleep", stateAt: at(3), nextWakeAt: null },
+        // Still online in its row, but not connected: it left while the API restarted.
+        { deviceKey: desk, name: "Desk", platform: "windows", lastSeenAt: at(4), state: "online", stateReason: null, stateAt: at(1), nextWakeAt: null },
+        // From before presence was recorded.
+        { deviceKey: old, name: null, platform: "plan9", lastSeenAt: at(2) },
+      ],
+    },
+    waitingWork: {
+      pcReturned: async () => undefined,
+      homeMoved: async () => undefined,
+      waiting: async () => [{ botId: "writer", deviceKey: mac, count: 2 }, { botId: "moved", deviceKey: mac, count: 1 }],
+    },
+  });
+  close = relay;
+
+  expect(await relay.homes.devices(owner)).toEqual({
+    devices: [
+      {
+        deviceKey: desk, name: "Desk", platform: "windows", state: "away", reason: null, since: at(4).toISOString(),
+        lastSeenAt: at(4).toISOString(), nextWakeAt: null, micos: [], waiting: 0,
+      },
+      {
+        deviceKey: mac, name: "MAC", platform: "macos", state: "offline", reason: "sleep", since: at(3).toISOString(),
+        lastSeenAt: at(3).toISOString(), nextWakeAt: null,
+        micos: [{ botId: "writer", waiting: 2 }, { botId: "ops", waiting: 0 }], waiting: 3,
+      },
+      {
+        deviceKey: old, name: null, platform: null, state: "away", reason: null, since: at(2).toISOString(),
+        lastSeenAt: at(2).toISOString(), nextWakeAt: null, micos: [], waiting: 0,
+      },
+      // A home nobody has seen since PCs were recorded still lists its Micos.
+      {
+        deviceKey: gone, name: null, platform: null, state: "away", reason: null, since: null,
+        lastSeenAt: null, nextWakeAt: null, micos: [{ botId: "lost", waiting: 0 }], waiting: 0,
+      },
+    ],
+  });
+});
+
 it("rechecks every Mico bound to a PC in one ownership read and drops the ones no longer owned", async () => {
   const app = new Hono();
   const owned = new Set(["test-bot", "other-bot", "third-bot"]);

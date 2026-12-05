@@ -30,7 +30,11 @@ import { readBoundedBody } from "./http-body.js";
 export type DesktopDeviceReport = { deviceKey: string; name?: string; platform?: DesktopPlatform };
 /** A PC's presence transition (specs/pc-away-work/spec.md §5). */
 export type DesktopPresenceTransition = { state: "online" | "offline" | "away"; reason?: DesktopLeaveReason; at: Date };
-export type DesktopDeviceRecord = { deviceKey: string; name: string | null; platform: string | null; lastSeenAt: Date };
+export type DesktopDeviceRecord = {
+  deviceKey: string; name: string | null; platform: string | null; lastSeenAt: Date;
+  /** Presence (specs/pc-away-work §5); absent from older readers and null before it was recorded. */
+  state?: string | null; stateReason?: string | null; stateAt?: Date | null; nextWakeAt?: Date | null;
+};
 /** One PC of the owner as the Mico's computer settings show it. */
 export type DesktopHomeDevice = { deviceKey: string; name: string | null; platform: DesktopPlatform | null; online: boolean; lastSeenAt: string | null };
 /** A PC's registry row is written again only after this long, or when its name changes. */
@@ -684,6 +688,56 @@ export function mountDesktopRelay(
             platform: device.platform ?? platformOf(records.get(device.deviceKey)?.platform),
           })),
         };
+      },
+      /**
+       * The Devices panel (specs/pc-away-work §5): every PC of the scope with its state, its
+       * Micos and the work waiting for it. Connected here is `online` whatever the row says;
+       * a row still `online` for a PC that is not connected left unrecorded (an API restart),
+       * so it reads `away` since it was last seen.
+       */
+      devices: async (scope: Pick<Actor, "userId" | "spaceId">) => {
+        const [homes, saved, waiting] = await Promise.all([
+          deps.chosenDevice?.list?.(scope) ?? Promise.resolve([] as { botId: string; deviceKey: string }[]),
+          deps.devices?.list(scope) ?? Promise.resolve([] as DesktopDeviceRecord[]),
+          deps.waitingWork?.waiting?.(scope) ?? Promise.resolve([] as { botId: string; deviceKey: string; count: number }[]),
+        ]);
+        const online = new Map(broker.onlineDevices(scope).map(device => [device.deviceKey, device]));
+        const records = new Map(saved.map(record => [record.deviceKey, record]));
+        const keys = new Set([...online.keys(), ...records.keys(), ...homes.map(home => home.deviceKey)]);
+        const waits = new Map<string, number>();
+        for (const entry of waiting) waits.set(`${entry.botId}:${entry.deviceKey}`, entry.count);
+        const platformOf = (value: string | null | undefined) =>
+          DESKTOP_PLATFORMS.includes(value as DesktopPlatform) ? value as DesktopPlatform : null;
+        const reasonOf = (value: string | null | undefined): "quit" | "update" | "sleep" | null =>
+          value === "quit" || value === "update" || value === "sleep" ? value : null;
+        const devices = [...keys].map((deviceKey) => {
+          const live = online.get(deviceKey);
+          const record = records.get(deviceKey);
+          const lastSeenAt = record?.lastSeenAt.toISOString() ?? null;
+          const stateAt = record?.stateAt?.toISOString() ?? null;
+          const presence = live
+            ? { state: "online" as const, reason: null, since: record?.state === "online" ? stateAt : null }
+            : record?.state === "offline"
+              ? { state: "offline" as const, reason: reasonOf(record.stateReason), since: stateAt }
+              : record?.state === "away"
+                ? { state: "away" as const, reason: null, since: stateAt }
+                : { state: "away" as const, reason: null, since: lastSeenAt };
+          return {
+            deviceKey,
+            name: live?.name ?? record?.name ?? null,
+            platform: live?.platform ?? platformOf(record?.platform),
+            ...presence,
+            lastSeenAt,
+            nextWakeAt: record?.nextWakeAt?.toISOString() ?? null,
+            micos: homes.filter(home => home.deviceKey === deviceKey)
+              .map(home => ({ botId: home.botId, waiting: waits.get(`${home.botId}:${deviceKey}`) ?? 0 })),
+            waiting: waiting.reduce((sum, entry) => sum + (entry.deviceKey === deviceKey ? entry.count : 0), 0),
+          };
+        });
+        // Online first, then the most recently seen; PCs nobody has seen go last.
+        devices.sort((a, b) => Number(b.state === "online") - Number(a.state === "online") ||
+          (b.lastSeenAt ?? "").localeCompare(a.lastSeenAt ?? ""));
+        return { devices: devices.slice(0, 32) };
       },
     },
   });

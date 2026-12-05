@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+
+const { tag, devices, bots } = vi.hoisted(() => ({
+  tag: (strings: TemplateStringsArray, ...values: unknown[]) =>
+    strings.reduce((text, part, index) => text + part + (index < values.length ? String(values[index]) : ""), ""),
+  devices: vi.fn(),
+  bots: vi.fn(),
+}));
+vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: tag, i18n: { locale: "en" } }) }));
+vi.mock("../lib/relative-time", () => ({ formatRelativeTime: (iso: string) => `at ${iso.slice(0, 10)}` }));
+vi.mock("../lib/query", () => ({
+  useSpaceQueries: () => ({
+    computer: { devices: { queryOptions: () => ({ queryKey: ["devices"], queryFn: () => devices() }) } },
+    bots: { list: { queryOptions: () => ({ queryKey: ["bots"], queryFn: () => bots() }) } },
+  }),
+}));
+import { PcDevices } from "./PcDevices";
+
+const device = (overrides: Record<string, unknown>) => ({
+  deviceKey: "a".repeat(64), name: "MAC", platform: "macos", state: "online", reason: null, since: null,
+  lastSeenAt: null, nextWakeAt: null, micos: [], waiting: 0, ...overrides,
+});
+
+afterEach(() => { document.body.innerHTML = ""; vi.clearAllMocks(); });
+
+async function render() {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+  await act(async () => root.render(<QueryClientProvider client={client}><PcDevices /></QueryClientProvider>));
+  return { el, root };
+}
+
+it("shows each PC's state, why it left, its Micos and what waits for it", async () => {
+  devices.mockResolvedValue({
+    devices: [
+      device({ micos: [{ botId: "writer", waiting: 0 }] }),
+      device({
+        deviceKey: "b".repeat(64), name: "Desk", state: "offline", reason: "sleep", since: "2026-12-04T22:00:00.000Z",
+        micos: [{ botId: "ops", waiting: 2 }, { botId: "archived", waiting: 0 }], waiting: 3,
+      }),
+      device({ deviceKey: "c".repeat(64), name: null, state: "offline", reason: "update", since: "2026-12-05T09:00:00.000Z" }),
+      device({ deviceKey: "d".repeat(64), name: "Laptop", state: "away", since: null, waiting: 1 }),
+    ],
+  });
+  bots.mockResolvedValue([{ id: "writer", name: "Writer" }, { id: "ops", name: "Ops" }]);
+  const { el, root } = await render();
+  try {
+    await vi.waitFor(() => expect(el.querySelectorAll("[data-testid=pc-device-details]")).toHaveLength(4));
+    const rows = [...el.querySelectorAll("[data-testid=pc-device-details]")].map((row) =>
+      [...row.children].map((line) => line.textContent));
+    expect(rows).toEqual([
+      ["Online", "Micos: Writer"],
+      // A Mico not in this Space's list (archived) is left out of the names.
+      ["Asleep · at 2026-12-04", "Micos: Ops", "3 items wait for it"],
+      ["Installing an update · at 2026-12-05", "No Micos live on this PC"],
+      ["Away", "No Micos live on this PC", "1 item waits for it"],
+    ]);
+    expect(el.textContent).toContain("A PC without a name");
+  } finally { await act(async () => root.unmount()); }
+});
+
+it("shows nothing without PCs", async () => {
+  devices.mockResolvedValue({ devices: [] });
+  bots.mockResolvedValue([]);
+  const { el, root } = await render();
+  try {
+    await act(async () => { await Promise.resolve(); });
+    expect(el.querySelector("[data-testid=pc-devices]")).toBeNull();
+  } finally { await act(async () => root.unmount()); }
+});

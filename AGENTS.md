@@ -1367,8 +1367,10 @@
   that handed its PCs over) to desktop_devices state/stateReason/stateAt, queued per PC
   after its row, plus desktop_device_presence (owner RLS, newest 60 per PC, 30 days) only
   on a change. A PC that left while the API restarted stays `online` until it returns, so
-  readers treat a stale lastSeenAt as away. Verify desktop-presence (db) and the relay
-  broker/API/client tests. The
+  readers treat a stale lastSeenAt as away. `computer.devices` (homes.devices) reads that as
+  each PC's state, reason and since, plus its homed Micos and waiting runs, for Settings →
+  Computer's read-only "Your PCs" (PcDevices). Verify desktop-presence (db), the relay
+  broker/API/client and PcDevices tests. The
   offline cloud workspace needs a really offline PC, and for native engines the
   server's nativeHostAccess grant (specs/desktop-mico-ownership/spec.md).
   Without that grant a fresh turn of a native-engine Mico answers on the server

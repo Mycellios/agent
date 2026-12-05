@@ -71,7 +71,7 @@ import { eventIterator, oc } from "@orpc/contract";
 import { WhatsAppLinkSchema, WhatsAppSenderAddInput, WhatsAppSenderSchema } from "./whatsapp-link.js";
 import * as z from "zod";
 import { NativeScreenRequestSchema, NativeScreenResultSchema } from "./native-screen.js";
-import { DesktopDeviceKey, DesktopHomeAlertsSchema, DesktopHomesSchema } from "./desktop-homes.js";
+import { DesktopDeviceKey, DesktopDevicesSchema, DesktopHomeAlertsSchema, DesktopHomesSchema } from "./desktop-homes.js";
 import { AccountPlanLimitSchema, AccountPlanLimitsSchema } from "./plan-limits.js";
 import { InboxTaskSchema, TaskInboxSendSchema } from "./task-inbox.js";
 import {
@@ -1336,6 +1336,8 @@ export const appContract = {
       .output(z.object({ online: z.boolean() })),
     /** This Space's Micos whose home PC is offline while another of the owner's PCs is online. */
     homeAlerts: oc.output(DesktopHomeAlertsSchema),
+    /** The owner's PCs in this Space with their state, Micos and waiting work (Devices panel). */
+    devices: oc.output(DesktopDevicesSchema),
     boot: oc.input(botId).output(ComputerStatusSchema),
     stop: oc.input(botId).output(ComputerStatusSchema),
     recover: oc.input(botId).output(ComputerUpdateSchema),
