@@ -1056,7 +1056,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     devices: {
       seen: (scope, device) => runAsTenant(scope, async () => {
         const id = { spaceId: scope.spaceId, userId: scope.userId, deviceKey: device.deviceKey };
-        const named = { ...(device.name ? { name: device.name } : {}), ...(device.platform ? { platform: device.platform } : {}) };
+        const named = { ...(device.name ? { name: device.name } : {}), ...(device.platform ? { platform: device.platform } : {}),
+          ...(device.nextWakeAt !== undefined ? { nextWakeAt: device.nextWakeAt } : {}) };
         await prisma.desktopDevice.upsert({
           where: { spaceId_userId_deviceKey: id },
           create: { ...id, ...named },

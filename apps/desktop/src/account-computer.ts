@@ -107,6 +107,8 @@ export class AccountComputerConnection {
       nativeScreen?: 1;
       pairedAntseed?: ConstructorParameters<typeof DesktopRelayClient>[0]["pairedAntseed"];
       awake?: () => () => void;
+      /** The wake timer set for routines, null for none; absent where none can be set. */
+      wakeAt?: () => number | null;
       host: Host;
       localUrl: string;
       localToken: string;
@@ -313,6 +315,7 @@ export class AccountComputerConnection {
             nativeScreen: this.options.nativeScreen,
             pairedAntseed: this.options.pairedAntseed,
             awake: this.options.awake,
+            wakeAt: this.options.wakeAt,
             workspaces: this.options.host.workspaceKeys ? () => this.options.host.workspaceKeys!() : undefined,
             restoreUpdate: this.options.nativeVersion ? identity => restoreUpdateBinding(this.options.profile, this.options.nativeVersion!, context.base, identity) : undefined,
             revoked: () => {

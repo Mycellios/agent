@@ -134,6 +134,8 @@ export class DesktopRelayClient {
   private presenceOffered = false;
   /** The server lists when the routines of the Micos homed here run next (`upcoming: 1`). */
   private upcomingOffered = false;
+  /** The server keeps this PC's next wake for routines (`wake: 1`) and accepts `nextWakeAt`. */
+  private wakeOffered = false;
   private updateNotices = new Map<string, () => Promise<void>>();
   /** The server offered an agent channel (specs/desktop-agent-channel/spec.md phase 3). */
   private channelOffered = false;
@@ -170,6 +172,8 @@ export class DesktopRelayClient {
       restoreUpdate?: (identity: {userId:string;spaceId:string;connectionId:string}, botId?: string) => Promise<UpdateResumeBinding | undefined>;
       /** Keys of the Mico folders on this PC, reported with account presence. */
       workspaces?: () => string[];
+      /** The wake timer set for routines (ms since the epoch), null for none; absent where none can be set. */
+      wakeAt?: () => number | null;
     },
   ) { if(options.deviceId)this.deviceId=options.deviceId; }
   private async post(action: string, input: unknown, signal?: AbortSignal, headers?: Record<string, string>) {
@@ -381,6 +385,7 @@ export class DesktopRelayClient {
     this.homesOffered=false;
     this.presenceOffered=false;
     this.upcomingOffered=false;
+    this.wakeOffered=false;
     this.serverHolds=false;
     this.channelOffered=false;
     this.channelController?.abort();
@@ -389,6 +394,16 @@ export class DesktopRelayClient {
     this.pairedAntseedOffered=false;
     this.boot=undefined;
     this.resumable.clear();
+  }
+  /** The wake time as the account registration carries it: an ISO instant or null; undefined when not reported. */
+  private nextWake(): string | null | undefined {
+    if (!this.options.wakeAt) return undefined;
+    try {
+      const at = this.options.wakeAt();
+      return at === null || !Number.isFinite(at) ? null : new Date(at).toISOString();
+    } catch {
+      return undefined; // The server keeps the last report from this PC.
+    }
   }
   private ownedWorkspaces() {
     if (!this.accountGeneration || !this.reportWorkspaces || !this.options.workspaces) return undefined;
@@ -416,12 +431,13 @@ export class DesktopRelayClient {
       : undefined;
     // The PC's name and system, so the owner can tell the home PCs of their Micos apart.
     const device = this.accountGeneration && this.homesOffered ? desktopDeviceDescription() : undefined;
+    const wake = this.accountGeneration && this.wakeOffered ? this.nextWake() : undefined;
     let advertised = this.lastContact > 0;
     try {
       executor?.throwIfAborted();
       advertised = true;
       const state = (await (
-        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {}),...(device ?? {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any(signals))
+        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {}),...(device ?? {}),...(wake !== undefined ? {nextWakeAt:wake} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any(signals))
       ).json()) as DesktopExecutorPoll & { identity?: unknown };
       if (this.stopped || intent !== this.intent) return;
       executor?.throwIfAborted();
@@ -430,6 +446,7 @@ export class DesktopRelayClient {
       if (this.accountGeneration) this.homesOffered = state.homes === 1;
       if (this.accountGeneration) this.presenceOffered = state.presence === 1;
       if (this.accountGeneration) this.upcomingOffered = state.upcoming === 1;
+      if (this.accountGeneration) this.wakeOffered = state.wake === 1;
       if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
       this.pairedAntseedOffered = state.pairedAntseed === 1;
       this.nativeScreenOffered = state.nativeScreen === 1;
@@ -540,6 +557,7 @@ export class DesktopRelayClient {
       // server (5xx or no answer) must not make the next registration forget them.
       const refused = relayStatus(error);
       if (device && refused !== undefined && refused < 500) this.homesOffered = false;
+      if (wake !== undefined && refused !== undefined && refused < 500) this.wakeOffered = false;
       if (agentResume && refused !== undefined && refused < 500) this.resumeOffered = false;
       if (refused !== undefined && refused < 500) {
         this.nativeScreenOffered = false;

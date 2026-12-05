@@ -29,7 +29,8 @@ import { HOST_COMPUTER_MAX_BYTES } from "../../../packages/adapters/src/host-com
 import { PRIVATE_MODEL_MAX_BODY_BYTES, PrivateModelRefusal, type PrivateModelService } from "./desktop-private-model.js";
 import { readBoundedBody } from "./http-body.js";
 
-export type DesktopDeviceReport = { deviceKey: string; name?: string; platform?: DesktopPlatform };
+/** `nextWakeAt`: the wake timer the PC set for routines, null for none; absent when not reported. */
+export type DesktopDeviceReport = { deviceKey: string; name?: string; platform?: DesktopPlatform; nextWakeAt?: Date | null };
 /** A PC's presence transition (specs/pc-away-work/spec.md §5). */
 export type DesktopPresenceTransition = { state: "online" | "offline" | "away"; reason?: DesktopLeaveReason; at: Date };
 export type DesktopDeviceRecord = {
@@ -195,15 +196,18 @@ export function mountDesktopRelay(
     });
   };
   /** The PC registry: written at most every DEVICE_SEEN_WRITE_MS per PC, or on a new name. */
-  const deviceWrites = new Map<string, { at: number; name?: string; platform?: string }>();
+  const deviceWrites = new Map<string, { at: number; name?: string; platform?: string; wake?: number | null }>();
   const recordDevice = (scope: Pick<Actor, "userId" | "spaceId">, device: DesktopDeviceReport) => {
     if (!deps.devices) return;
     const id = JSON.stringify([scope.userId, scope.spaceId, device.deviceKey]);
     const last = deviceWrites.get(id);
     const now = Date.now();
-    if (last && now - last.at < DEVICE_SEEN_WRITE_MS && last.name === device.name && last.platform === device.platform) return;
+    // A wake time the PC did not report leaves the saved one as it is.
+    const wake = device.nextWakeAt === undefined ? last?.wake : device.nextWakeAt?.getTime() ?? null;
+    if (last && now - last.at < DEVICE_SEEN_WRITE_MS && last.name === device.name && last.platform === device.platform && last.wake === wake) return;
     if (deviceWrites.size >= 10_000) deviceWrites.clear();
-    deviceWrites.set(id, { at: now, ...(device.name ? { name: device.name } : {}), ...(device.platform ? { platform: device.platform } : {}) });
+    deviceWrites.set(id, { at: now, ...(device.name ? { name: device.name } : {}), ...(device.platform ? { platform: device.platform } : {}),
+      ...(wake !== undefined ? { wake } : {}) });
     const devices = deps.devices;
     queueDeviceWrite(id, () => devices.seen(scope, device), (error: unknown) => {
       deviceWrites.delete(id);
@@ -463,7 +467,8 @@ export function mountDesktopRelay(
           if (returned) void deps.waitingWork!.pcReturned(owner, deviceKey).catch((error: unknown) => {
             getLogger().warn("desktop.relay.waiting_release_failed", { error: error instanceof Error ? error.name : "unknown" });
           });
-          recordDevice(owner, { deviceKey, ...(value.deviceName ? { name: value.deviceName } : {}), ...(value.platform ? { platform: value.platform } : {}) });
+          recordDevice(owner, { deviceKey, ...(value.deviceName ? { name: value.deviceName } : {}), ...(value.platform ? { platform: value.platform } : {}),
+            ...(value.nextWakeAt !== undefined ? { nextWakeAt: value.nextWakeAt } : {}) });
           // After the registry row, so a new PC's first state finds it.
           if (presenceOf(owner, deviceKey) !== "online") recordPresence(owner, deviceKey, "online");
           await recheckBindings(session.actor, owner, value.deviceId);
@@ -473,8 +478,9 @@ export function mountDesktopRelay(
           // homes: it keeps each Mico on its home PC and accepts deviceName, platform and move.
           // presence: it records why the PC leaves, and accepts `reason` in release.
           // upcoming: it lists when the routines of the Micos homed on the PC run next.
+          // wake: it keeps the PC's next wake for routines, and accepts `nextWakeAt`.
           return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,nativeScreen:1,homes:1,presence:1,
-            ...(deps.upcomingRoutines ? { upcoming: 1 } : {}),boot:broker.boot});
+            ...(deps.upcomingRoutines ? { upcoming: 1 } : {}),...(deps.devices ? { wake: 1 } : {}),boot:broker.boot});
         }
         case "bind": {
           const { move, ...value } = parseDesktopBindRequest(input);
@@ -563,6 +569,8 @@ export function mountDesktopRelay(
           }
           // Quitting or restarting ends presence now; consent and preference stay.
           broker.release(owner, value.deviceId);
+          // A closed Desktop's wake timer ends with it.
+          if (wasOnline && value.reason === "quit") recordDevice(owner, { deviceKey, nextWakeAt: null });
           if (wasOnline && !deviceOnline(owner, deviceKey)) recordPresence(owner, deviceKey, "offline", value.reason);
           return c.json({ ok: true });
         }
@@ -754,7 +762,8 @@ export function mountDesktopRelay(
             platform: live?.platform ?? platformOf(record?.platform),
             ...presence,
             lastSeenAt,
-            nextWakeAt: record?.nextWakeAt?.toISOString() ?? null,
+            // Only a wake still ahead; a past one already happened or was missed.
+            nextWakeAt: record?.nextWakeAt && record.nextWakeAt.getTime() > Date.now() ? record.nextWakeAt.toISOString() : null,
             micos: homes.filter(home => home.deviceKey === deviceKey)
               .map(home => ({ botId: home.botId, waiting: waits.get(`${home.botId}:${deviceKey}`) ?? 0 })),
             waiting: waiting.reduce((sum, entry) => sum + (entry.deviceKey === deviceKey ? entry.count : 0), 0),

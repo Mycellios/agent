@@ -2472,6 +2472,8 @@ app.whenReady().then(async () => {
     nativeScreen: nativeScreen ? 1 : undefined,
     pairedAntseed,
     awake: holdAwakeWhileWorking,
+    // The routine wake timer (Windows only), shown in the owner's Devices panel.
+    ...(process.platform === "win32" ? { wakeAt: () => routineWake?.next() ?? null } : {}),
     profile:userDataDir,host:hostComputer,nativeVersion:app.getVersion(),
     localUrl:hostComputer.connection.url.replace("host.docker.internal","127.0.0.1"),localToken:hostComputer.connection.token,
     consentScope:computerConsentScope,window:()=>mainWindow,changed:installApplicationMenu,

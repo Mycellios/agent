@@ -869,6 +869,51 @@ it("lists when the routines of the Micos homed on a PC run next, only times and 
   expect((await older("upcoming", { deviceId: pc.deviceId })).status).toBe(404);
 });
 
+it("keeps the wake time a PC set for routines, clears it when Desktop quits and shows only one ahead", async () => {
+  const seen = vi.fn(async (_scope: unknown, _device: { deviceKey: string; nextWakeAt?: Date | null }) => undefined);
+  const records: { deviceKey: string; name: string | null; platform: string | null; lastSeenAt: Date; nextWakeAt: Date | null }[] = [];
+  const app = new Hono();
+  const relay = mountDesktopRelay(app, {
+    enabled: true,
+    secret: "test-purpose-secret",
+    authenticate: async (request) => request.headers.get("x-test-auth") === "yes" ? { actor: owner, sessionId: "session-a" } : null,
+    ownsBot: async () => false,
+    devices: { seen, list: async () => records },
+  });
+  close = relay;
+  const call = (action: string, body: unknown) => app.request(`/api/desktop-relay/${action}`, {
+    method: "POST",
+    headers: { "x-mycellios-desktop": "1", "x-test-auth": "yes", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const pc = { deviceId: randomUUID(), generation: randomUUID(), identity: await (await call("identity", {})).json() };
+  const deviceKey = desktopDeviceKey(pc.deviceId);
+  const soon = new Date(Date.now() + 3_600_000);
+
+  expect((await (await call("account", pc)).json()).wake).toBe(1);
+  await settle();
+  expect(seen).toHaveBeenCalledTimes(1);
+  expect(seen.mock.calls[0]![1]).not.toHaveProperty("nextWakeAt");
+  await call("account", { ...pc, nextWakeAt: soon.toISOString() });
+  await call("account", { ...pc, nextWakeAt: soon.toISOString() });
+  await settle();
+  // Written once when it changes, not on every registration.
+  expect(seen).toHaveBeenCalledTimes(2);
+  expect(seen.mock.calls[1]![1]).toEqual({ deviceKey, nextWakeAt: soon });
+  expect((await call("account", { ...pc, nextWakeAt: "tomorrow" })).status).toBe(409);
+
+  expect((await call("release", { deviceId: pc.deviceId, reason: "quit" })).status).toBe(200);
+  await settle();
+  expect(seen.mock.calls.at(-1)![1]).toEqual({ deviceKey, nextWakeAt: null });
+
+  // The Devices panel shows a saved wake only while it is still ahead.
+  records.push({ deviceKey, name: "Desk", platform: "windows", lastSeenAt: new Date(), nextWakeAt: soon });
+  expect((await relay.homes.devices(owner)).devices[0]!.nextWakeAt).toBe(soon.toISOString());
+  records[0]!.nextWakeAt = new Date(Date.now() - 60_000);
+  expect((await relay.homes.devices(owner)).devices[0]!.nextWakeAt).toBeNull();
+});
+
 it("lists a Mico of an away PC only while its work waits for that PC, even with no PC online", async () => {
   const mac = "a".repeat(64);
   const chosen = new Map([["waiting-bot", mac], ["idle-bot", mac], ["moved-bot", mac]]);

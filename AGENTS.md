@@ -1382,7 +1382,9 @@
   (Windows): the opt-in `wakeForRoutines` setting (null elsewhere) lets RoutineWake keep one
   Koffi waitable timer (windows-wake-timer.ts, resume flag) 2 minutes before the earliest of
   those times, synced every minute; a resume near it holds the app awake 10 minutes. Never in
-  isolated profiles. Verify routine-wake, app-behavior and KeepAwake tests; a real wake needs
+  isolated profiles. After `wake: 1` the account registration carries `nextWakeAt` (null for
+  none); the API writes desktop_devices.nextWakeAt only on a change, clears it on a quit
+  release and the Devices panel shows only a future one. Verify routine-wake, app-behavior and KeepAwake tests; a real wake needs
   physical qualification. The
   offline cloud workspace needs a really offline PC, and for native engines the
   server's nativeHostAccess grant (specs/desktop-mico-ownership/spec.md).
