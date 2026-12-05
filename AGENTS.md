@@ -1417,7 +1417,9 @@
   terminating result, before any effect; a helper's call gets an error instead). When
   claimed, a paused run (pausedForPc) waits again while its PC is away and otherwise runs
   the saved call on the PC with pcStepWaitInstruction; routine times fold into it
-  (foldIntoPcPause). Phase 5: the person's own turns (user, reaction, follow_up;
+  (foldIntoPcPause). A serverLoop turn its PC answered asks again before each computer call
+  (createPcPresenceCheck, connected answers reused 30 s, no answer is never away) and pauses
+  the same way when the PC has left again. Phase 5: the person's own turns (user, reaction, follow_up;
   isPersonPcTurn) of such a Pi Mico start on the server the same way while its home is
   away (another PC online included; with no home, several online PCs still ask for its
   PC), instead of the offline cloud workspace or DESKTOP_HOME_OFFLINE_ERROR. The person's

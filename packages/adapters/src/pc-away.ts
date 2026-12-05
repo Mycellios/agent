@@ -339,6 +339,42 @@ export async function pauseForAwayPc(
   return parked;
 }
 
+/** A PC seen connected this recently is not asked again before the next computer call. */
+export const PC_PRESENCE_REUSE_MS = 30_000;
+
+/**
+ * Before each computer call of a server-loop turn that its PC was present for (phase 2): asks
+ * whether the home PC is still here, so a PC that left again pauses the turn before any effect
+ * instead of failing the call. Returns the home key (or `*`) when it is away now. A relay that
+ * gives no answer is no away PC: the call goes on and fails as before. A connected answer is
+ * reused for PC_PRESENCE_REUSE_MS.
+ */
+export function createPcPresenceCheck(
+  deps: { prisma: PrismaClient; sandbox: SandboxProvider },
+  run: Pick<PcRun, "id" | "spaceId" | "userId" | "botId">,
+  now: () => number = Date.now,
+) {
+  let seenAt: number | undefined;
+  let home: Promise<string> | undefined;
+  return async (): Promise<string | undefined> => {
+    if (!deps.sandbox.hostPresence) return undefined;
+    if (seenAt !== undefined && now() - seenAt < PC_PRESENCE_REUSE_MS) return undefined;
+    const scope = { spaceId: run.spaceId, userId: run.userId };
+    home ??= deps.prisma.desktopBotDevice.findUnique({
+      where: { spaceId_userId_botId: { ...scope, botId: run.botId } },
+      select: { deviceKey: true },
+    }).then(row => row?.deviceKey ?? ANY_PC);
+    const presence = await deps.sandbox.hostPresence({
+      operationId: run.id, traceId: run.id, runId: run.id, ...scope, botId: run.botId,
+      signal: AbortSignal.timeout(5_000),
+    }).catch(() => undefined);
+    if (presence === undefined) return undefined;
+    if (presence === "connected") { seenAt = now(); return undefined; }
+    seenAt = undefined;
+    return await home.catch(() => ANY_PC);
+  };
+}
+
 /** The PC's name for a Mico's notes, or undefined for "any PC" and a PC without a name. */
 export async function pcDisplayName(
   prisma: PrismaClient,

@@ -26,6 +26,7 @@ import {
   ANY_PC,
   announcePcWait,
   checkPcAway,
+  createPcPresenceCheck,
   parkPcAwayRun,
   pausedForPc,
   pauseForAwayPc,
@@ -5936,6 +5937,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // A server turn that went back to the queue at its first computer call (specs/pc-away-work).
         let pcPausePending = false;
         let pcPause: Promise<ApprovalPausedToolResult | undefined> | undefined;
+        // A server turn whose PC was here when it started asks again before each computer call,
+        // so a PC that left meanwhile pauses it once more instead of failing the call.
+        const pcLeftAgain = serverLoop && !awayPc ? createPcPresenceCheck(deps, run) : undefined;
+        let pcPauseDevice: string | undefined;
         let approvalRequest: Promise<ApprovalPausedToolResult> | undefined;
         const pendingTurnCheckpoints = new Map<string, () => string>();
         const persistTurnCheckpoint = async (executionId?: string) => {
@@ -9950,8 +9955,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (desktopUpdateRequested) return pauseForRestart();
           // While its PC is away, a server turn's first computer call pauses it before any effect
           // (specs/pc-away-work); the saved turn runs that call on the PC once it is back.
-          if (awayPc && COMPUTER_REQUIRED_TOOL_NAMES.has(params[0]) && !disabledBuiltinTools.has(params[0])) {
-            const paused = await pauseForPc(params[0], params[2]);
+          // A turn whose PC was here asks again first; one that left meanwhile pauses the same way.
+          const awayNow = COMPUTER_REQUIRED_TOOL_NAMES.has(params[0]) && !disabledBuiltinTools.has(params[0])
+            ? awayPc ?? (pcPause ? pcPauseDevice : await pcLeftAgain?.())
+            : undefined;
+          if (awayNow) {
+            const paused = await pauseForPc(params[0], params[2], awayNow);
             return paused ?? {
               error: `${pcName ?? "This Mico's PC"} is away, so this step cannot use it yet. Do what does not need the PC and say what waits for it.`,
             };
@@ -9985,11 +9994,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
 
         // Saves the turn with this computer call still to run, then parks the run for its PC. A
         // helper's call has no saved turn of its own (undefined): it hears that the PC is away.
-        const pauseForPc = (tool: string, executionId: string): Promise<ApprovalPausedToolResult | undefined> => {
+        const pauseForPc = (tool: string, executionId: string, device: string): Promise<ApprovalPausedToolResult | undefined> => {
           if (pcPause) return pcPause;
           const capture = pendingTurnCheckpoints.get(executionId);
-          if (!capture || !awayPc) return Promise.resolve(undefined);
-          const device = awayPc;
+          if (!capture) return Promise.resolve(undefined);
+          pcPauseDevice = device;
           return pcPause = (async (): Promise<ApprovalPausedToolResult | undefined> => {
             try {
               const saved = JSON.parse(capture());

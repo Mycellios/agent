@@ -57,6 +57,8 @@ async function runRoutine(
     desktopHandingOff?: boolean;
     /** The Mico's home PC is away when the turn is claimed (specs/pc-away-work, phase 2). */
     pcAway?: boolean;
+    /** A server-loop turn whose PC was here when claimed and has left by its first computer call. */
+    pcLeaves?: boolean;
   } = {},
 ) {
   const unanswered = () => new DesktopUnreachableError({
@@ -82,7 +84,9 @@ async function runRoutine(
     routineId: options.interactive ? null : "routine-1",
     retryOfRunId: null,
     leaseFence: 0,
+    ...(options.pcLeaves ? { serverLoop: true } : {}),
   };
+  const pcTracked = options.pcAway || options.pcLeaves;
   const toolResults: unknown[] = [];
   const steeringInputs: unknown[] = [];
   const runtimeRun = vi.fn(async function* (
@@ -97,7 +101,7 @@ async function runRoutine(
     }
     const execute = async (call: (typeof toolCalls)[number], index: number) => {
       // Pi saves the turn before each main-turn call, so a paused call can run on resume.
-      if (options.pcAway) await request.onCheckpoint?.(() => JSON.stringify({ pendingCall: `exec-${index}` }), `exec-${index}`);
+      if (pcTracked) await request.onCheckpoint?.(() => JSON.stringify({ pendingCall: `exec-${index}` }), `exec-${index}`);
       try {
         toolResults.push(await request.executeTool?.(call.name, call.args, `exec-${index}`));
       } catch (error) {
@@ -227,7 +231,7 @@ async function runRoutine(
       updateMany: vi.fn(async () => ({ count: 1 })),
       upsert: vi.fn(async (_args: { create: Record<string, unknown>; update: Record<string, unknown> }) => ({})),
     },
-    ...(options.pcAway
+    ...(pcTracked
       ? {
           desktopBotDevice: { findUnique: vi.fn(async () => ({ deviceKey: "home-key" })) },
           desktopDevice: { findUnique: vi.fn(async () => ({ name: "MAC" })) },
@@ -252,6 +256,10 @@ async function runRoutine(
   const sandbox = {
     describe: () => ({ id: "e2b", capabilities: { graphical: false } }),
     ...(options.pcAway ? { hostPresence: vi.fn(async () => "offline" as const) } : {}),
+    // Here when the run is claimed, gone by the first computer call.
+    ...(options.pcLeaves
+      ? { hostPresence: vi.fn(async (): Promise<"connected" | "offline"> => "offline").mockResolvedValueOnce("connected") }
+      : {}),
     ...(options.desktopUnanswered === "offline-check"
       ? { provisionKind: vi.fn(async () => { throw unanswered(); }) }
       : {}),
@@ -784,6 +792,24 @@ describe("run computer provisioning", () => {
     expect(run).toMatchObject({ status: "queued", serverLoop: true, waitingForDevice: "home-key", leaseOwner: null });
     expect(finalizeRun).not.toHaveBeenCalled();
     expect(continueJobs(enqueue)).toEqual([]);
+    expect(sink.events).toContainEqual(expect.objectContaining({ message: "run.pc_away_paused", tool: "list_files" }));
+  });
+
+  it("pauses a server turn again when its PC leaves after the turn continued with it", async () => {
+    const { finalizeRun, run, runtimeRun, toolResults, sandbox } = await runRoutine(
+      [{ name: "list_files", args: { path: "" } }, { name: "shell", args: { command: "dir" } }],
+      { native: true, pcLeaves: true, onRunStarted: vi.fn() },
+    );
+    // The PC answered when the run was claimed, so the turn did not start as away.
+    expect(runtimeRun).toHaveBeenCalledOnce();
+    expect(runtimeRun.mock.calls[0]![1]).toMatchObject({ serverLoop: true });
+    expect(runtimeRun.mock.calls[0]![0].instructions).not.toContain("is away, so this turn runs on the server");
+    // It asked again before the first computer call, found the PC gone and paused before it ran.
+    expect(sandbox.listFiles).not.toHaveBeenCalled();
+    const pause = expect.objectContaining({ details: { pcAway: "paused" }, terminate: true });
+    expect(toolResults).toEqual([pause, pause]);
+    expect(run).toMatchObject({ status: "queued", serverLoop: true, waitingForDevice: "home-key", leaseOwner: null });
+    expect(finalizeRun).not.toHaveBeenCalled();
     expect(sink.events).toContainEqual(expect.objectContaining({ message: "run.pc_away_paused", tool: "list_files" }));
   });
 

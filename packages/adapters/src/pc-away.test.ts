@@ -9,8 +9,10 @@ import {
   ANY_PC,
   cancelPcWaitingRoutineRuns,
   checkPcAway,
+  createPcPresenceCheck,
   createPcWaitReconciler,
   parkPcAwayRun,
+  PC_PRESENCE_REUSE_MS,
   PC_WAIT_CHECK_MS,
   pausedForPc,
   pauseForAwayPc,
@@ -446,6 +448,36 @@ describe("pauseForAwayPc", () => {
     silent.hostPresence.mockRejectedValue(new DesktopUnreachableError());
     await expect(pauseForAwayPc(silent, target, lease, "home-key", now)).resolves.toBe(true);
     expect(silent.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("createPcPresenceCheck", () => {
+  const target = { id: "run-1", spaceId: "space-1", userId: "user-1", botId: "bot-1" };
+
+  it("names the home PC once it has left, and reuses a connected answer for a while", async () => {
+    const { prisma, sandbox, hostPresence } = fixture();
+    let clock = now.getTime();
+    const check = createPcPresenceCheck({ prisma, sandbox }, target, () => clock);
+    hostPresence.mockResolvedValue("connected");
+    await expect(check()).resolves.toBeUndefined();
+    clock += PC_PRESENCE_REUSE_MS - 1;
+    await expect(check()).resolves.toBeUndefined();
+    expect(hostPresence).toHaveBeenCalledTimes(1);
+    clock += 1;
+    hostPresence.mockResolvedValue("offline");
+    await expect(check()).resolves.toBe("home-key");
+    expect(hostPresence).toHaveBeenCalledTimes(2);
+    expect(hostPresence.mock.calls[1]![0]).toMatchObject({ botId: "bot-1" });
+  });
+
+  it("waits for any PC without a saved home, and never takes a silent relay for an away PC", async () => {
+    const anyPc = fixture(null);
+    await expect(createPcPresenceCheck(anyPc, target)()).resolves.toBe(ANY_PC);
+    const silent = fixture();
+    silent.hostPresence.mockRejectedValue(new DesktopUnreachableError());
+    await expect(createPcPresenceCheck(silent, target)()).resolves.toBeUndefined();
+    const noProbe = fixture();
+    await expect(createPcPresenceCheck({ prisma: noProbe.prisma, sandbox: {} as SandboxProvider }, target)()).resolves.toBeUndefined();
   });
 });
 
