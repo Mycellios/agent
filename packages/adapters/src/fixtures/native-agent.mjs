@@ -94,6 +94,8 @@ lines.on("line", (line) => {
         }
         if (process.argv.includes("--fixture-sample-unsupported"))
           send({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
+        else if (process.argv.includes("--fixture-sample-slow"))
+          setTimeout(() => reply(message, { text: "Check the mobile flow next." }), 3_500);
         else reply(message, { text: "Check the mobile flow next." });
       } else if (message.method === "thread/start" || message.method === "thread/resume")
         reply(message, { thread: { id: "fixture-thread" } });

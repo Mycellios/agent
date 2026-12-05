@@ -564,7 +564,8 @@ const CLAUDE_RETAINED_TURNS = 32;
 const CLAUDE_BRIDGE_NAME = "rakazo";
 const CLAUDE_MCP_RECOVERY_MS = 2000;
 const CLAUDE_MCP_RETRY_MS = 60_000;
-const NATIVE_PROMPT_WAIT_MS = 3_000;
+const CODEX_PROMPT_WAIT_MS = 12_000;
+const CLAUDE_PROMPT_WAIT_MS = 3_000;
 const NEXT_PROMPT_INSTRUCTIONS = "Suggest one follow-up the user might send in their own language, in at most 20 words. Output only the message. If there is no concrete next step, return empty. Do not run tools or reproduce secrets.";
 
 async function recoverClaudeBridge(child: ClaudeProcess, signal: AbortSignal) {
@@ -1181,7 +1182,7 @@ export class NativeAgentRuntime implements AgentRuntime {
                   try {
                     const sample = await nativeProcess.request<{ text?: string | null }>("thread/sample", {
                       threadId, expectedTurnId: completedTurn, prompt: NEXT_PROMPT_INSTRUCTIONS, effort: "low",
-                    }, NATIVE_PROMPT_WAIT_MS);
+                    }, CODEX_PROMPT_WAIT_MS);
                     return text(sample?.text).trim() || null;
                   } catch (error) {
                     const message = error instanceof Error ? error.message : "";
@@ -1331,7 +1332,7 @@ export class NativeAgentRuntime implements AgentRuntime {
             if (!hasPriorSession || continued) return null;
             const wait = new AbortController();
             try {
-              return await Promise.race([suggestion, delay(NATIVE_PROMPT_WAIT_MS, null,
+              return await Promise.race([suggestion, delay(CLAUDE_PROMPT_WAIT_MS, null,
                 { signal: AbortSignal.any([signal, wait.signal]) })]);
             } catch { return null; }
             finally { wait.abort(); }

@@ -3349,7 +3349,8 @@
   MicoTaskTabs and mobile-navigation-motion browser cases.
   Desktop and web follow-up suggestions start on and respect an account-scoped
   opt-out on the current client. Eligible sends ask native Codex to sample the
-  exact completed session turn at low effort, or enable Claude's session prompt
+  exact completed session turn at low effort, allowing up to 12 seconds for the
+  sample. Eligible Claude sends enable the provider's session prompt
   suggestions. Keep native results in the protected completion payload, outside
   chat history. Revalidate the latest completed user turn before reading the
   result or using the metered, tool-free fallback with bounded current-generation

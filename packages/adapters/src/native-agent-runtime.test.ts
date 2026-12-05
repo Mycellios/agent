@@ -143,6 +143,14 @@ describe("native agent protocol integration", () => {
     expect(off.filter(event => event.type === "done")).toEqual([{ type: "done" }]);
   });
 
+  it("reads a Codex suggestion that takes longer than three seconds", async () => {
+    const test = await setup("codex", ["--fixture-sample-slow"]);
+    const events: AgentRuntimeEvent[] = [];
+    for await (const event of test.runtime.run({ ...test.request, suggestNextPrompt: true }, test.context)) events.push(event);
+    expect(events).toContainEqual({ type: "text", text: "Fixture complete" });
+    expect(events).toContainEqual({ type: "done", nextPrompt: "Check the mobile flow next." });
+  }, 15_000);
+
   it("leaves the completed reply intact if Codex lacks the sample method", async () => {
     const test = await setup("codex", ["--fixture-sample-unsupported"]);
     const events: AgentRuntimeEvent[] = [];
