@@ -18631,3 +18631,11 @@ msgstr "Las veces en que el PC no está se saltan y aparecen en el historial."
 #: src/pages/RoutineEditor.tsx
 msgid "Missed times run once when the PC is back, and the Mico says what it missed."
 msgstr "Las veces perdidas se ejecutan una sola vez cuando vuelve el PC, y el Mico cuenta lo que se perdió."
+
+#: src/lib/roster-status.ts
+msgid "Waiting for {name} · {count}"
+msgstr "Esperando a {name} · {count}"
+
+#: src/lib/roster-status.ts
+msgid "Waiting for its PC · {count}"
+msgstr "Esperando a su PC · {count}"

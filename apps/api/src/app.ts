@@ -1078,6 +1078,13 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       homeMoved: async (scope, botId) => {
         await runAsTenant(scope, () => releasePcWaitingRuns({ prisma, jobs }, { ...scope, botId }));
       },
+      waiting: (scope) => runAsTenant(scope, async () => (await prisma.run.groupBy({
+        by: ["botId", "waitingForDevice"],
+        where: { spaceId: scope.spaceId, userId: scope.userId, status: "queued", waitingForDevice: { not: null } },
+        _count: { _all: true },
+      })).flatMap(group => group.waitingForDevice
+        ? [{ botId: group.botId, deviceKey: group.waitingForDevice, count: group._count._all }]
+        : [])),
     },
     // Only Spaces the account owns: a PC never runs anything in a Space someone else shared.
     spaces: actor => runAsSystem("native account computer memberships",async()=>

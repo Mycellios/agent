@@ -278,6 +278,15 @@ export const BotSchema = z.object({
   waitingQuestion: z.string().max(240).optional(),
   /** When the current question or takeover started waiting; older servers omit it. */
   waitingSince: z.string().optional(),
+  /**
+   * Unattended work waiting for the Mico's away PC (specs/pc-away-work): how many runs and the
+   * PC's last reported name (null when it never reported one, or for "any of its PCs"). Omitted
+   * when nothing waits, and by older servers.
+   */
+  waitingForPc: z.object({
+    count: z.number().int().positive(),
+    deviceName: z.string().max(128).nullable(),
+  }).optional(),
   runErrorId: Id.nullable().default(null),
   /** Replies in the main chat the person has not read yet, at most 100. Older servers omit it. */
   unreadCount: z.number().int().nonnegative().optional(),
@@ -493,6 +502,7 @@ export const SpaceBotSchema = BotSchema.pick({
   waitingTaskThreadId: true,
   waitingQuestion: true,
   waitingSince: true,
+  waitingForPc: true,
   runErrorId: true,
   unreadCount: true,
   conversations: true,

@@ -26,9 +26,10 @@ export const DesktopHomesSchema = z.object({
 export type DesktopHomes = z.infer<typeof DesktopHomesSchema>;
 
 /**
- * Micos of this Space that cannot run now: their home PC is offline while another PC of the
- * owner is online, so a turn would fail with the home-offline message. Nothing moves them by
- * itself; the owner sees them and moves them (specs/desktop-mico-ownership/spec.md).
+ * Micos of this Space whose home PC is offline while their work waits for it
+ * (specs/pc-away-work/spec.md). Older servers listed every Mico of an offline home, and only
+ * while another PC of the owner was online. Nothing moves them by itself; the owner sees them
+ * and moves them (specs/desktop-mico-ownership/spec.md).
  */
 export const DesktopHomeAlertsSchema = z.object({
   blocked: z.array(z.object({
@@ -37,6 +38,8 @@ export const DesktopHomeAlertsSchema = z.object({
     /** The home's last reported name; null when it never reported one. */
     name: z.string().max(128).nullable(),
     lastSeenAt: z.string().nullable(),
+    /** Runs of this Mico waiting for that PC; older servers omit it. */
+    waiting: z.number().int().positive().optional(),
   })).max(500),
   /** The owner's PCs online now, where those Micos can move. */
   online: z.array(z.object({

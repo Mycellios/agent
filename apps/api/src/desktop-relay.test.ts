@@ -760,6 +760,40 @@ it("starts the work waiting for a PC when it opens a new session or a Mico gets 
   expect(homeMoved).toHaveBeenCalledTimes(3);
 });
 
+it("lists a Mico of an away PC only while its work waits for that PC, even with no PC online", async () => {
+  const mac = "a".repeat(64);
+  const chosen = new Map([["waiting-bot", mac], ["idle-bot", mac], ["moved-bot", mac]]);
+  const waiting = vi.fn(async () => [
+    { botId: "waiting-bot", deviceKey: mac, count: 3 },
+    // Work that waits for another PC than the saved home does not make this one needed.
+    { botId: "moved-bot", deviceKey: "b".repeat(64), count: 1 },
+  ]);
+  const relay = mountDesktopRelay(new Hono(), {
+    enabled: true,
+    secret: "test-purpose-secret",
+    desktopExecution: async () => true,
+    authenticate: async () => null,
+    ownsBot: async () => true,
+    chosenDevice: {
+      get: async (_scope, botId) => chosen.get(botId),
+      remember: async () => undefined,
+      list: async () => [...chosen].map(([botId, deviceKey]) => ({ botId, deviceKey })),
+    },
+    devices: {
+      seen: async () => undefined,
+      list: async () => [{ deviceKey: mac, name: "MAC", platform: "macos", lastSeenAt: new Date("2026-12-01T00:00:00.000Z") }],
+    },
+    waitingWork: { pcReturned: async () => undefined, homeMoved: async () => undefined, waiting },
+  });
+  close = relay;
+
+  expect(await relay.homes.alerts(owner)).toEqual({
+    blocked: [{ botId: "waiting-bot", home: mac, name: "MAC", lastSeenAt: "2026-12-01T00:00:00.000Z", waiting: 3 }],
+    online: [],
+  });
+  expect(waiting).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ userId: owner.userId, spaceId: owner.spaceId }));
+});
+
 it("rechecks every Mico bound to a PC in one ownership read and drops the ones no longer owned", async () => {
   const app = new Hono();
   const owned = new Set(["test-bot", "other-bot", "third-bot"]);

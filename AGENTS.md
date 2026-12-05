@@ -1346,9 +1346,10 @@
   it, refused while it works elsewhere or for an unregistered PC. A home that is
   offline while another PC is online fails with DESKTOP_HOME_OFFLINE_ERROR (kind
   `home`: "Choose its PC" opens the Mico's own PC choice) and never moves, even
-  when its key looks gone; `computer.homeAlerts` lists such Micos and "Needs you"
+  when its key looks gone; `computer.homeAlerts` lists the Micos of an offline home
+  whose work waits for it (`waiting` runs; any PCs online or none) and "Needs you"
   shows one row per PC away for PC_AWAY_ALERT_MS (a day) or never reported, never
-  per Mico or for a night off (specs/pc-away-work/spec.md phase 0); its first
+  per Mico, for idle Micos or for a night off (specs/pc-away-work/spec.md); its first
   Mico's PC choice can take the other Micos waiting for that PC along (one
   moveHome each). Desktop freezes its instance id in `desktop-instance-id` (bound to
   the profile path, same value as before) so moving the app keeps every device
@@ -1374,7 +1375,10 @@
   5-minute presence check release it, and the run asks for its PC again when claimed.
   After 7 days the reconciler skips it with PC_AWAY_EXPIRED_MESSAGE and no push;
   pausing or deleting the routine cancels it. Waiting runs are not "working" in the
-  roster, sends or the Conversations pane. The routine editor offers `whenPcAway` only
+  roster, sends or the Conversations pane; the roster carries `waitingForPc` {count,
+  deviceName} (one grouped read, a failed read keeps the roster) and the row shows a
+  clock with "Waiting for MAC · 3" after work and conversation states, never pushed.
+  The routine editor offers `whenPcAway` only
   for This PC Micos without a separate browser, and it governs only the routine's own
   scheduled and signed-event runs: `run_once` (the default, also for null), `skip` (the
   claimed run goes back to the queue and expireStuckRun cancels it with
@@ -1384,7 +1388,8 @@
   records further signed events as ignored `pc_away` (test events excepted).
   `whenLimitReached` is stored but unused: routines never take the quota wait. Verify
   pc-away, routine-lateness, routine-coalescing, stuck-work, expire-stuck-run,
-  routine-events (db), routine-runs, RoutineRunHistory and desktop-relay tests.
+  routine-events (db), routine-runs, RoutineRunHistory, desktop-relay, repos (db),
+  roster-status and needs-you tests.
   A native sign-in refusal before a fresh turn produces work can use a configured,
   compatible backup on the same execution route. Claude Code with a configured
   backup checks the resolved CLI for explicit sign-out before a fresh turn and

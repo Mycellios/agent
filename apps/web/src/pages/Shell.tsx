@@ -671,8 +671,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const [taughtSkills, setTaughtSkills] = useState<TaughtSkill[]>([]);
   const [taughtSkillsBotId, setTaughtSkillsBotId] = useState<string | null>(null);
   const agentSkillsQuery = useQuery({ ...spaceLevelQueries.agentSkills.list.queryOptions(), ...SHELL_METADATA_FRESHNESS });
-  // Micos whose PC is offline while another of the person's PCs is online: "Needs you" lists
-  // them (specs/desktop-mico-ownership/spec.md). Nothing moves them by itself.
+  // Micos whose work waits for their offline PC: "Needs you" lists that PC after a day
+  // (specs/pc-away-work/spec.md). Nothing moves them by itself.
   const homeAlertsQuery = useQuery({
     ...spaceLevelQueries.computer.homeAlerts.queryOptions(),
     enabled: !guestMode && Boolean(userId),

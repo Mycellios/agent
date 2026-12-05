@@ -34,7 +34,10 @@ export type NeedsYouEntry = Readonly<{
   homeName?: string | null;
 }>;
 
-/** A Mico waiting for its offline home PC, while another of the owner's PCs is online (computer.homeAlerts). */
+/**
+ * A Mico whose work waits for its offline home PC (computer.homeAlerts). Older servers list every
+ * Mico of an offline home, and only while another of the owner's PCs is online.
+ */
 export type NeedsYouHomeAlert = { botId: string; home: string; name: string | null; lastSeenAt: string | null };
 
 /** Whether an away home has been gone long enough to list, or never reported when it was last seen. */

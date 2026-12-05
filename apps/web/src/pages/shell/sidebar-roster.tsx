@@ -25,7 +25,7 @@ import {
   ContextMenuTrigger,
   GroupAvatar,
 } from "@mycellios/ui-web";
-import { Check, ChevronDown, ChevronRight, CircleAlert, Folder, FolderOpen, FolderPlus, Lock, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleAlert, Clock, Folder, FolderOpen, FolderPlus, Lock, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ROSTER_HOVER_INTENT_MS, type RosterHistoryTarget, rosterHistoryPreloads } from "../../lib/roster-history-preload";
@@ -37,6 +37,7 @@ import {
   compactRosterStatusLabel,
   rosterConversationStatusLabel,
   rosterHasUndismissedRunError,
+  rosterPcWaitingLabel,
   rosterWorkStatusLabel,
   unreadBadgeText,
 } from "../../lib/roster-status";
@@ -374,6 +375,8 @@ export function SidebarRoster({
                 // The main chat is idle but a conversation waits or works: say so in its place.
                 const conversationLabel =
                   item.kind === "bot" ? rosterConversationStatusLabel(item.chat) : null;
+                // Unattended work waits for the Mico's away PC: a clock line, never "working".
+                const pcWaitingLabel = item.kind === "bot" ? rosterPcWaitingLabel(item.chat) : null;
                 const conversationCount = item.kind === "bot" ? (item.chat.conversations?.open ?? 0) : 0;
                 const conversationWaiting = item.kind === "bot" && (item.chat.conversations?.waiting ?? 0) > 0;
                 const expandable = item.kind === "bot" && !mini && !mobile && conversationCount > 0;
@@ -388,15 +391,16 @@ export function SidebarRoster({
                   (compact || mini) && item.kind === "bot"
                     ? rowError
                       ? t`Error`
-                      : (compactRosterStatusLabel(item.chat.status) ?? conversationLabel)
+                      : (compactRosterStatusLabel(item.chat.status) ?? conversationLabel ?? pcWaitingLabel)
                     : null;
                 const rosterLine = compact
                   ? compactStatusLabel
-                  : (workStatusLabel ?? conversationLabel ??
+                  : (workStatusLabel ?? conversationLabel ?? pcWaitingLabel ??
                     (item.kind === "bot"
                       ? item.chat.preview || (item.chat.status !== "idle" ? item.chat.status : "")
                       : item.chat.preview ||
                         item.chat.members.map((member) => member.name).join(", ")));
+                const pcWaitingShown = pcWaitingLabel !== null && rosterLine === pcWaitingLabel;
                 const rowDropTarget: RosterDropTarget | null =
                   item.chat.spaceId !== bootstrapMe?.spaceId
                     ? null
@@ -638,33 +642,40 @@ export function SidebarRoster({
                                     ? item.chat.status
                                     : undefined
                               }
+                              data-roster-pc-waiting={pcWaitingShown ? "true" : undefined}
                               className={`mt-0.5 flex items-center gap-1 text-[11.5px] ${
                                 rowError
                                   ? "font-medium text-destructive"
                                   : workStatusLabel
                                     ? "font-semibold text-status-working"
-                                    : "font-medium text-foreground/75"
+                                    : pcWaitingShown
+                                      ? "font-medium text-muted-foreground"
+                                      : "font-medium text-foreground/75"
                               }`}
                             >
-                              {rowError ? <CircleAlert size={12} aria-hidden="true" /> : null}
+                              {rowError ? <CircleAlert size={12} aria-hidden="true" /> : pcWaitingShown ? <Clock size={12} aria-hidden="true" /> : null}
                               <span>{compactStatusLabel}</span>
                             </div>
                           ) : null
                         ) : (
                           <div
                             dir="auto"
-                            data-roster-preview={!workStatusLabel && !conversationLabel ? "true" : undefined}
+                            data-roster-preview={!workStatusLabel && !conversationLabel && !pcWaitingShown ? "true" : undefined}
                             data-roster-conversation-status={conversationLabel ? "true" : undefined}
+                            data-roster-pc-waiting={pcWaitingShown ? "true" : undefined}
                             className={`truncate ${expandable ? "pe-6" : ""} ${mobile ? "mt-0.5 text-sm" : "mt-1 text-label"} ${
                               workStatusLabel
                                 ? "font-semibold text-status-working"
                                 : conversationLabel
                                   ? conversationWaiting ? "font-medium text-warning" : "font-medium text-status-working"
+                                : pcWaitingShown
+                                  ? "font-medium text-muted-foreground"
                                 : item.chat.unread
                                   ? "font-medium text-foreground/75"
                                   : "text-muted-foreground"
                             }`}
                           >
+                            {pcWaitingShown ? <Clock aria-hidden="true" className="me-1 inline size-3 align-[-2px]" /> : null}
                             {rosterLine}
                           </div>
                         )}
@@ -702,7 +713,7 @@ export function SidebarRoster({
                     >
                       {item.kind === "bot" ? (
                         <RosterMessagePreview name={item.chat.name} status={item.chat.status} preview={item.chat.preview}
-                          hasError={rowError} mini={mini} disabled={mobile || Boolean(draggedBotId) || Boolean(botMenu)}
+                          hasError={rowError} mini={mini} pcWaiting={pcWaitingLabel} disabled={mobile || Boolean(draggedBotId) || Boolean(botMenu)}
                           conversations={conversationCard}>
                           {chatTrigger}
                         </RosterMessagePreview>

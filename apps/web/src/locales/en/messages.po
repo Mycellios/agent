@@ -18273,3 +18273,11 @@ msgstr "Times when the PC is away are skipped and shown in the history."
 #: src/pages/RoutineEditor.tsx
 msgid "Missed times run once when the PC is back, and the Mico says what it missed."
 msgstr "Missed times run once when the PC is back, and the Mico says what it missed."
+
+#: src/lib/roster-status.ts
+msgid "Waiting for {name} · {count}"
+msgstr "Waiting for {name} · {count}"
+
+#: src/lib/roster-status.ts
+msgid "Waiting for its PC · {count}"
+msgstr "Waiting for its PC · {count}"

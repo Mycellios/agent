@@ -1,19 +1,21 @@
 import { useLingui } from "@lingui/react/macro";
 import { PreviewCard, PreviewCardContent, PreviewCardTrigger, Tooltip, TooltipContent, TooltipTrigger } from "@mycellios/ui-web";
-import { CircleAlert, CircleCheck, Hand, LoaderCircle, MessageCircleQuestion } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, Hand, LoaderCircle, MessageCircleQuestion } from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { rosterWorkStatusLabel } from "../lib/roster-status";
 
-export function RosterMessagePreviewContent({ name, status, preview, hasError = false, mini = false }: {
+export function RosterMessagePreviewContent({ name, status, preview, hasError = false, mini = false, pcWaiting = null }: {
   name: string; status: string; preview?: string | null; hasError?: boolean; mini?: boolean;
+  /** "Waiting for MAC · 3" while unattended work waits for the Mico's away PC; shown in place of Ready. */
+  pcWaiting?: string | null;
 }) {
   const { t } = useLingui();
   const error = hasError || status === "failed";
   const waiting = status === "waiting_input";
   const takeover = status === "waiting_takeover";
   const working = rosterWorkStatusLabel(status);
-  const label = error ? t`Error` : waiting ? t`Waiting for your response` : takeover ? t`Needs you` : working ?? t`Ready`;
-  const Icon = error ? CircleAlert : waiting ? MessageCircleQuestion : takeover ? Hand : working ? LoaderCircle : CircleCheck;
+  const label = error ? t`Error` : waiting ? t`Waiting for your response` : takeover ? t`Needs you` : working ?? pcWaiting ?? t`Ready`;
+  const Icon = error ? CircleAlert : waiting ? MessageCircleQuestion : takeover ? Hand : working ? LoaderCircle : pcWaiting ? Clock : CircleCheck;
   return <>
     {mini ? <p className="truncate text-xs font-medium">{name}</p> : null}
     <div className={`flex items-center gap-1.5 text-xs font-medium ${error ? "text-destructive" : waiting || takeover ? "text-warning" : working ? "text-status-working" : "text-muted-foreground"}`}>

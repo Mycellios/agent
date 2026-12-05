@@ -76,6 +76,19 @@ export function unreadBadgeText(count: number | undefined): string | null {
   return count > 99 ? "99+" : String(Math.floor(count));
 }
 
+/**
+ * A row's state line while the Mico's unattended work waits for its away PC (specs/pc-away-work):
+ * "Waiting for MAC · 3". It comes after work in progress and conversations, and before the
+ * preview. Waiting is not working, so it never makes the row look busy.
+ */
+export function rosterPcWaitingLabel(chat: { waitingForPc?: { count: number; deviceName: string | null } }): string | null {
+  const waiting = chat.waitingForPc;
+  if (!waiting || waiting.count < 1) return null;
+  const count = waiting.count > 99 ? "99+" : String(Math.floor(waiting.count));
+  const name = waiting.deviceName?.trim();
+  return name ? t`Waiting for ${name} · ${count}` : t`Waiting for its PC · ${count}`;
+}
+
 /** A row's state line when its main chat is idle but one of its conversations is not. */
 export function rosterConversationStatusLabel(chat: RosterSignalInput): string | null {
   if (chat.status !== "idle") return null;

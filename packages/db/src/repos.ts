@@ -104,6 +104,61 @@ async function waitingDetails(
   return new Map(details);
 }
 
+type PcWaiting = { count: number; deviceName: string | null };
+
+/**
+ * Unattended work waiting for each Mico's away PC (specs/pc-away-work), for the roster's "Waiting
+ * for MAC · 3": one grouped read over the partial index of waiting runs, then the names those PCs
+ * last reported. A Mico whose runs wait for two PCs (a move not yet picked up) names the one most
+ * of them wait for. A failed read keeps the roster without the state.
+ */
+async function pcWaitingDetails(
+  prisma: Pick<PrismaClient, "run" | "desktopDevice">,
+  userId: string,
+  bots: ReadonlyArray<{ id: string; spaceId: string }>,
+): Promise<Map<string, PcWaiting>> {
+  if (bots.length === 0) return new Map();
+  const spaceIds = [...new Set(bots.map((bot) => bot.spaceId))];
+  try {
+    const groups = await prisma.run.groupBy({
+      by: ["botId", "spaceId", "waitingForDevice"],
+      where: {
+        spaceId: { in: spaceIds },
+        botId: { in: bots.map((bot) => bot.id) },
+        status: "queued",
+        waitingForDevice: { not: null },
+      },
+      _count: { _all: true },
+    });
+    const perBot = new Map<string, { spaceId: string; count: number; device: string; most: number }>();
+    for (const group of groups) {
+      if (!group.waitingForDevice) continue;
+      const count = group._count._all;
+      const current = perBot.get(group.botId);
+      if (!current) {
+        perBot.set(group.botId, { spaceId: group.spaceId, count, device: group.waitingForDevice, most: count });
+        continue;
+      }
+      current.count += count;
+      if (count > current.most) Object.assign(current, { device: group.waitingForDevice, most: count });
+    }
+    if (perBot.size === 0) return new Map();
+    // A Mico without a home waits for any of its PCs ("*", ANY_PC in pc-away.ts): no name.
+    const keys = [...new Set([...perBot.values()].map((bot) => bot.device))].filter((key) => key !== "*");
+    const devices = keys.length === 0 ? [] : await prisma.desktopDevice.findMany({
+      where: { userId, spaceId: { in: spaceIds }, deviceKey: { in: keys } },
+      select: { spaceId: true, deviceKey: true, name: true },
+    });
+    const names = new Map(devices.map((device) => [`${device.spaceId}:${device.deviceKey}`, device.name]));
+    return new Map([...perBot].map(([botId, bot]) => [botId, {
+      count: bot.count,
+      deviceName: names.get(`${bot.spaceId}:${bot.device}`)?.slice(0, 128) ?? null,
+    }]));
+  } catch {
+    return new Map();
+  }
+}
+
 function waitingTaskThreadId(botId: string, run: {
   status: string;
   threadId: string;
@@ -299,15 +354,20 @@ export function createRepos(
     const bots = await withNewestThreadMessages(prisma, await withLatestBotRuns(prisma, rows), 1, {
       skipQuietRoutineRuns: true,
     });
-    const signals = await rosterConversationSignals(prisma, actor.userId,
-      bots.flatMap((bot) => bot.thread ? [{ botId: bot.id, threadId: bot.thread.id, unread: bot.thread.unread }] : []));
+    const [signals, pcWaits] = await Promise.all([
+      rosterConversationSignals(prisma, actor.userId,
+        bots.flatMap((bot) => bot.thread ? [{ botId: bot.id, threadId: bot.thread.id, unread: bot.thread.unread }] : [])),
+      pcWaitingDetails(prisma, actor.userId, bots),
+    ]);
     const waits = await waitingDetails(prisma, bots.map((bot) => primaryActiveRun(bot.runs)));
     return bots.map((bot) => {
       if (!bot.thread) throw new IsolationError("Bot is missing its thread");
       const activeRun = primaryActiveRun(bot.runs);
+      const waitingForPc = pcWaits.get(bot.id);
       return {
         ...signals.get(bot.id),
         ...(activeRun ? waits.get(activeRun.id) : undefined),
+        ...(waitingForPc ? { waitingForPc } : {}),
         id: bot.id,
         spaceId: bot.spaceId,
         name: bot.name,
@@ -439,8 +499,11 @@ export function createRepos(
       };
       await classifyRunIds(candidateRunIds);
       // Archived Micos have no sidebar row to show counts on.
-      const signals = await rosterConversationSignals(prisma, actor.userId, options.archived ? [] :
-        bots.flatMap((bot) => bot.thread ? [{ botId: bot.id, threadId: bot.thread.id, unread: bot.thread.unread }] : []));
+      const [signals, pcWaits] = await Promise.all([
+        rosterConversationSignals(prisma, actor.userId, options.archived ? [] :
+          bots.flatMap((bot) => bot.thread ? [{ botId: bot.id, threadId: bot.thread.id, unread: bot.thread.unread }] : [])),
+        pcWaitingDetails(prisma, actor.userId, options.archived ? [] : bots),
+      ]);
       const waits = options.archived ? new Map() :
         await waitingDetails(prisma, bots.map((bot) => primaryActiveRun(bot.runs)));
       const listed = await Promise.all(
@@ -511,7 +574,10 @@ export function createRepos(
       );
       return listed.map((bot) => {
         const extra = signals.get(bot.id);
-        return extra ? { ...bot, ...extra } : bot;
+        const waitingForPc = pcWaits.get(bot.id);
+        return extra || waitingForPc
+          ? { ...bot, ...extra, ...(waitingForPc ? { waitingForPc } : {}) }
+          : bot;
       });
     },
 

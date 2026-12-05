@@ -14,7 +14,7 @@ type RosterRow = {
 /**
  * "Needs you", at the top of the sidebar only while something waits: Micos whose main chat asks
  * a question or a takeover, Micos with conversations that wait, and one row per PC that has been
- * away for a day (or never reported) while Micos depend on it. Each row leads to the place to
+ * away for a day (or never reported) while its Micos' work waits for it. Each row leads to the place to
  * act; the chats also stay where they are in their folders. A PC row opens its first Mico's PC
  * choice, which can move the others too; nothing moves by itself.
  */
@@ -22,7 +22,7 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
   groups: readonly { bots: readonly RosterRow[] }[];
   mobile?: boolean;
   openSpaceChat: (spaceId: string, path: string) => void;
-  /** This Space's Micos waiting for their offline home PC (computer.homeAlerts); listed per PC after a day away. */
+  /** This Space's Micos whose work waits for their offline home PC (computer.homeAlerts); listed per PC after a day away. */
   homeAlerts?: readonly NeedsYouHomeAlert[];
   openMicoPc?: (spaceId: string, botId: string) => void;
 }) {

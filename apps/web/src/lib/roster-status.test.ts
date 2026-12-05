@@ -3,6 +3,7 @@ import {
   compactRosterStatusLabel,
   rosterConversationStatusLabel,
   rosterHasUndismissedRunError,
+  rosterPcWaitingLabel,
   rosterRowSignal,
   rosterWorkStatusLabel,
   unreadBadgeText,
@@ -80,5 +81,19 @@ describe("rosterRowSignal", () => {
     expect(rosterConversationStatusLabel({ status: "idle", conversations: conversations({ working: 2 }) })).toBe("Working in a conversation…");
     expect(rosterConversationStatusLabel({ status: "running", conversations: conversations({ waiting: 1 }) })).toBeNull();
     expect(rosterConversationStatusLabel({ status: "idle" })).toBeNull();
+  });
+});
+
+describe("rosterPcWaitingLabel", () => {
+  it("names the away PC and how much work waits for it, capped at 99+", () => {
+    expect(rosterPcWaitingLabel({ waitingForPc: { count: 3, deviceName: "MAC" } })).toBe("Waiting for MAC · 3");
+    expect(rosterPcWaitingLabel({ waitingForPc: { count: 250, deviceName: " MAC " } })).toBe("Waiting for MAC · 99+");
+    // A PC that never reported a name, or any of the owner's PCs.
+    expect(rosterPcWaitingLabel({ waitingForPc: { count: 1, deviceName: null } })).toBe("Waiting for its PC · 1");
+  });
+
+  it("says nothing when no work waits, or for an older server", () => {
+    expect(rosterPcWaitingLabel({})).toBeNull();
+    expect(rosterPcWaitingLabel({ waitingForPc: { count: 0, deviceName: "MAC" } })).toBeNull();
   });
 });

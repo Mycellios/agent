@@ -447,6 +447,57 @@ describe("createRepos.listSpaceBotsForSpaces", () => {
     expect(query.select).not.toHaveProperty("instructions");
     expect(query.select).not.toHaveProperty("computer");
   });
+
+  const rosterBot = (id: string) => ({
+    id, spaceId: "ws-2", name: id, title: "", color: "#123456", notifyOnFinish: false, pinned: false,
+    sectionId: null, updatedAt: new Date("2026-08-20T00:00:00.000Z"), parentBotId: null,
+    thread: { id: `thread-${id}`, unread: false, runs: [] }, runs: [],
+  });
+
+  it("counts the work waiting for each Mico's away PC, named as that PC last reported", async () => {
+    const mac = "a".repeat(64);
+    const groupBy = vi.fn(async () => [
+      { botId: "mac", spaceId: "ws-2", waitingForDevice: mac, _count: { _all: 2 } },
+      // A move not yet picked up: the PC most of its work waits for names the row.
+      { botId: "mac", spaceId: "ws-2", waitingForDevice: "b".repeat(64), _count: { _all: 1 } },
+      { botId: "any", spaceId: "ws-2", waitingForDevice: "*", _count: { _all: 4 } },
+    ]);
+    const devices = vi.fn(async () => [{ spaceId: "ws-2", deviceKey: mac, name: "MAC" }]);
+    const repos = createRepos({
+      bot: { findMany: vi.fn(async () => ["mac", "any", "idle"].map(rosterBot)) },
+      run: { groupBy },
+      desktopDevice: { findMany: devices },
+      $queryRaw: vi.fn(async () => []),
+    } as unknown as PrismaClient);
+
+    const bots = await repos.listSpaceBotsForSpaces(actor, ["ws-2"]);
+
+    expect(Object.fromEntries(bots.map((bot) => [bot.id, bot.waitingForPc]))).toEqual({
+      mac: { count: 3, deviceName: "MAC" },
+      any: { count: 4, deviceName: null },
+      idle: undefined,
+    });
+    expect(bots.find((bot) => bot.id === "idle")).not.toHaveProperty("waitingForPc");
+    expect(groupBy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      where: { spaceId: { in: ["ws-2"] }, botId: { in: ["mac", "any", "idle"] }, status: "queued", waitingForDevice: { not: null } },
+    }));
+    expect(devices).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      where: { userId: actor.userId, spaceId: { in: ["ws-2"] }, deviceKey: { in: [mac] } },
+    }));
+  });
+
+  it("keeps the roster without the waiting state when that read fails", async () => {
+    const repos = createRepos({
+      bot: { findMany: vi.fn(async () => [rosterBot("mac")]) },
+      run: { groupBy: vi.fn(async () => { throw new Error("unavailable"); }) },
+      $queryRaw: vi.fn(async () => []),
+    } as unknown as PrismaClient);
+
+    const bots = await repos.listSpaceBotsForSpaces(actor, ["ws-2"]);
+
+    expect(bots).toHaveLength(1);
+    expect(bots[0]).not.toHaveProperty("waitingForPc");
+  });
 });
 
 describe("createRepos.reorderBots", () => {

@@ -85,6 +85,8 @@ export function mountDesktopRelay(
     waitingWork?: {
       pcReturned(scope: Pick<Actor, "userId" | "spaceId">, deviceKey: string): Promise<void>;
       homeMoved(scope: Pick<Actor, "userId" | "spaceId">, botId: string): Promise<void>;
+      /** How many runs of each Mico wait for which PC, for the away-PC alerts. */
+      waiting?(scope: Pick<Actor, "userId" | "spaceId">): Promise<{ botId: string; deviceKey: string; count: number }[]>;
     };
     /** The deployed revision, reported with the handoff state. */
     revision?: string;
@@ -574,28 +576,37 @@ export function mountDesktopRelay(
         return { online: state === "bound" };
       },
       /**
-       * Micos whose home is offline while another of the owner's PCs is online: exactly when a
-       * turn fails with the home-offline message. A home that is gone for good and one that is
-       * only switched off look the same here, and neither moves without the owner.
+       * Micos whose home is offline and whose work waits for it (specs/pc-away-work), whether or
+       * not another of the owner's PCs is online; an idle Mico of an away PC needs nobody. A
+       * home that is gone for good and one that is only switched off look the same here, and
+       * neither moves without the owner. Without the waiting-work read this keeps the earlier
+       * rule: every such Mico, only while another PC is online.
        */
       alerts: async (scope: Pick<Actor, "userId" | "spaceId">) => {
         const online = broker.onlineDevices(scope);
-        if (!online.length || !deps.chosenDevice?.list) return { blocked: [], online: [] };
+        const waitingRead = deps.waitingWork?.waiting;
+        if ((!online.length && !waitingRead) || !deps.chosenDevice?.list) return { blocked: [], online: [] };
         const onlineKeys = new Set(online.map(device => device.deviceKey));
-        const [homes, saved] = await Promise.all([
+        const [homes, saved, waiting] = await Promise.all([
           deps.chosenDevice.list(scope),
           deps.devices?.list(scope) ?? Promise.resolve([] as DesktopDeviceRecord[]),
+          waitingRead?.(scope),
         ]);
         const records = new Map(saved.map(record => [record.deviceKey, record]));
-        const blocked = homes.filter(({ botId, deviceKey }) => {
-          if (onlineKeys.has(deviceKey)) return false;
+        const waits = new Map(waiting?.map(entry => [`${entry.botId}:${entry.deviceKey}`, entry.count] as const));
+        const blocked = homes.flatMap(({ botId, deviceKey }) => {
+          if (onlineKeys.has(deviceKey)) return [];
           const bound = broker.boundDevice(scope, botId);
-          return !(bound && onlineKeys.has(bound));
-        }).slice(0, 500).map(({ botId, deviceKey }) => ({
-          botId, home: deviceKey,
-          name: records.get(deviceKey)?.name ?? null,
-          lastSeenAt: records.get(deviceKey)?.lastSeenAt.toISOString() ?? null,
-        }));
+          if (bound && onlineKeys.has(bound)) return [];
+          const count = waits.get(`${botId}:${deviceKey}`) ?? 0;
+          if (waiting && count < 1) return [];
+          return [{
+            botId, home: deviceKey,
+            name: records.get(deviceKey)?.name ?? null,
+            lastSeenAt: records.get(deviceKey)?.lastSeenAt.toISOString() ?? null,
+            ...(waiting ? { waiting: count } : {}),
+          }];
+        }).slice(0, 500);
         const platformOf = (value: string | null | undefined) =>
           DESKTOP_PLATFORMS.includes(value as DesktopPlatform) ? value as DesktopPlatform : null;
         return {
