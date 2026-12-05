@@ -9,12 +9,18 @@ import { createRootLogger } from "@mycellios/logging/axiom";
 import { startEventLoopDelayReport } from "@mycellios/logging/event-loop";
 import { createApp } from "./app.js";
 import { loadEnv } from "./env.js";
+import { createHttpTracing } from "./http-tracing.js";
 
 const logger = createRootLogger(SERVICE_NAMES.api);
 
 try {
   const env = loadEnv();
-  const { app, stop, closeRelays } = await createApp({ ...env, logger });
+  const tracing = createHttpTracing(logger);
+  const { app, stop, closeRelays } = await createApp({
+    ...env,
+    logger,
+    startRequestSpan: tracing?.startSpan,
+  });
   const server = serve({ fetch: app.fetch, port: env.port, hostname: env.apiHost }, () => {
     logger.info("api listening", { "http.host": env.apiHost, "http.port": env.port });
   });
@@ -46,7 +52,7 @@ try {
     await closed;
     clearTimeout(grace);
     await stop();
-    await logger.flush({ timeoutMs: 2_000 });
+    await Promise.all([logger.flush({ timeoutMs: 2_000 }), tracing?.shutdown()]);
   };
   process.once("SIGTERM", () => void shutdown());
   process.once("SIGINT", () => void shutdown());

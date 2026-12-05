@@ -1,11 +1,17 @@
 import type { MiddlewareHandler } from "hono";
 import { getLogContext } from "./context.js";
+import type { RequestCorrelation } from "./correlation.js";
 import { correlationBindings, establishRequestCorrelation } from "./correlation.js";
 import { formatTraceparent } from "./ids.js";
 import { getLogger } from "./logger.js";
 import type { Logger } from "./types.js";
 
-export function requestLogging(logger?: Logger): MiddlewareHandler {
+export type StartRequestSpan = (
+  method: string,
+  correlation: RequestCorrelation,
+) => (route: string | undefined, status: number) => void;
+
+export function requestLogging(logger?: Logger, startRequestSpan?: StartRequestSpan): MiddlewareHandler {
   return async (c, next) => {
     const log = logger ?? getLogger();
     const correlation = establishRequestCorrelation({
@@ -15,6 +21,7 @@ export function requestLogging(logger?: Logger): MiddlewareHandler {
     c.header("x-request-id", correlation.requestId);
     c.header("traceparent", formatTraceparent(correlation.traceId, correlation.spanId));
     const started = performance.now();
+    const finishSpan = startRequestSpan?.(c.req.method, correlation);
     return log.withContext(correlationBindings(correlation), async () => {
       let thrown: unknown;
       try {
@@ -26,8 +33,10 @@ export function requestLogging(logger?: Logger): MiddlewareHandler {
         const failure = c.error ?? thrown;
         if (failure) log.error("http.request.failed", failure);
         const status = failure && c.res.status < 400 ? 500 : c.res.status;
+        const routePath = c.req.routePath;
+        finishSpan?.(routePath && routePath !== "/*" ? routePath : undefined, status);
         const level = status >= 500 ? "error" : status >= 400 ? "warn" : "info";
-        const route = matchedRoute(c.req.path, c.req.routePath);
+        const route = matchedRoute(c.req.path, routePath);
         const procedure = rpcProcedure(c.req.path, route);
         log[level]("http.request.completed", {
           // Completion records stay searchable without creating a second collector issue.
