@@ -18591,3 +18591,43 @@ msgstr "Usar modelos de {providerName}"
 #: src/pages/shell/chat-model-picker.tsx
 msgid "Using models keeps the Mycellios engine. Running a program uses the provider configured in that program."
 msgstr "Al usar modelos, el Mico sigue con el motor de Mycellios. Al ejecutar un programa, se usa el proveedor configurado en ese programa."
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "Waiting for its PC"
+msgstr "Esperando a su PC"
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "Skipped: its PC was away"
+msgstr "Saltada: su PC no estaba"
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "Skipped: too many events waiting for its PC"
+msgstr "Omitido: demasiados eventos esperando a su PC"
+
+#: src/pages/RoutineEditor.tsx
+msgid "If this Mico's PC is away"
+msgstr "Si el PC de este Mico no está"
+
+#: src/pages/RoutineEditor.tsx
+msgid "Run once when it is back"
+msgstr "Ejecutar una vez cuando vuelva"
+
+#: src/pages/RoutineEditor.tsx
+msgid "Skip that time"
+msgstr "Saltar esa vez"
+
+#: src/pages/RoutineEditor.tsx
+msgid "Answer from the server"
+msgstr "Responder desde el servidor"
+
+#: src/pages/RoutineEditor.tsx
+msgid "Uses this Mico's saved model, else your main model, without the PC's files. Credits may apply. Without either model it waits for the PC."
+msgstr "Usa el modelo guardado de este Mico o, si no tiene, tu modelo principal, sin los archivos del PC. Puede gastar Créditos. Sin ninguno de los dos, espera al PC."
+
+#: src/pages/RoutineEditor.tsx
+msgid "Times when the PC is away are skipped and shown in the history."
+msgstr "Las veces en que el PC no está se saltan y aparecen en el historial."
+
+#: src/pages/RoutineEditor.tsx
+msgid "Missed times run once when the PC is back, and the Mico says what it missed."
+msgstr "Las veces perdidas se ejecutan una sola vez cuando vuelve el PC, y el Mico cuenta lo que se perdió."

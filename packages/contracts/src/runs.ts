@@ -81,6 +81,10 @@ export const RoutineRunSchema = z.object({
     .object({ count: z.number().int().positive(), reason: z.enum(ROUTINE_MISSED_REASONS) })
     .nullable()
     .optional(),
+  /** Queued until its Mico's away PC is back (specs/pc-away-work). Absent from older servers. */
+  waitingForPc: z.boolean().optional(),
+  /** Ended without running because its Mico's PC was away. Absent from older servers. */
+  skippedPcAway: z.boolean().optional(),
 });
 export type RoutineRun = z.infer<typeof RoutineRunSchema>;
 

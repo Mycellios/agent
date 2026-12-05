@@ -248,6 +248,8 @@ export function RoutineRunHistory({ routineId, client = rpc, refreshToken = 0, p
         return t`Ignored: other event type`;
       case "filter":
         return t`Ignored: a filter did not match`;
+      case "pc_away":
+        return t`Skipped: too many events waiting for its PC`;
       default:
         return t`Ignored: routine paused`;
     }
@@ -325,6 +327,14 @@ export function RoutineRunHistory({ routineId, client = rpc, refreshToken = 0, p
           {run.quiet && run.status === "completed" ? (
             <span data-testid="routine-run-quiet" className="text-muted-foreground">
               <Trans>Nothing new</Trans>
+            </span>
+          ) : run.waitingForPc ? (
+            <span data-testid="routine-run-waiting-pc" className="text-muted-foreground">
+              <Trans>Waiting for its PC</Trans>
+            </span>
+          ) : run.skippedPcAway ? (
+            <span data-testid="routine-run-skipped-pc" className="text-muted-foreground">
+              <Trans>Skipped: its PC was away</Trans>
             </span>
           ) : (
             <span className={statusTone(run.status)}>{statusLabel(run.status)}</span>

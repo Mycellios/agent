@@ -1374,8 +1374,17 @@
   5-minute presence check release it, and the run asks for its PC again when claimed.
   After 7 days the reconciler skips it with PC_AWAY_EXPIRED_MESSAGE and no push;
   pausing or deleting the routine cancels it. Waiting runs are not "working" in the
-  roster, sends or the Conversations pane. Verify pc-away, routine-lateness,
-  routine-coalescing, stuck-work, expire-stuck-run and desktop-relay tests.
+  roster, sends or the Conversations pane. The routine editor offers `whenPcAway` only
+  for This PC Micos without a separate browser, and it governs only the routine's own
+  scheduled and signed-event runs: `run_once` (the default, also for null), `skip` (the
+  claimed run goes back to the queue and expireStuckRun cancels it with
+  PC_AWAY_SKIPPED_MESSAGE, no chat line and no push) or `backup` (native engines; without
+  a backup model it waits). Routine history marks `waitingForPc` and `skippedPcAway`.
+  Once ROUTINE_PC_WAITING_EVENT_LIMIT (50) runs of a routine wait, claimRoutineEvent
+  records further signed events as ignored `pc_away` (test events excepted).
+  `whenLimitReached` is stored but unused: routines never take the quota wait. Verify
+  pc-away, routine-lateness, routine-coalescing, stuck-work, expire-stuck-run,
+  routine-events (db), routine-runs, RoutineRunHistory and desktop-relay tests.
   A native sign-in refusal before a fresh turn produces work can use a configured,
   compatible backup on the same execution route. Claude Code with a configured
   backup checks the resolved CLI for explicit sign-out before a fresh turn and

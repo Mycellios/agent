@@ -1,4 +1,4 @@
-import { PC_AWAY_EXPIRED_MESSAGE, stuckWorkStatusMessage } from "@mycellios/core";
+import { PC_AWAY_EXPIRED_MESSAGE, PC_AWAY_SKIPPED_MESSAGE, stuckWorkStatusMessage } from "@mycellios/core";
 import { describe, expect, it, vi } from "vitest";
 import type { Prisma } from "./client.js";
 import { expireStuckRun } from "./expire-stuck-run.js";
@@ -194,6 +194,25 @@ describe("expireStuckRun", () => {
     expect(client.message.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ blocks: [{ kind: "meta", text }] }),
     });
+  });
+
+  it("keeps a routine time skipped while its PC was away out of the conversation", async () => {
+    const client = tx();
+    const result = await expireStuckRun(client as unknown as Prisma.TransactionClient, {
+      runId: "run-1",
+      threadId: "thread-1",
+      status: "queued",
+      updatedAt,
+      now,
+      message: PC_AWAY_SKIPPED_MESSAGE,
+      note: false,
+    });
+    expect(result).not.toBeNull();
+    expect(client.run.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: "cancelled", error: PC_AWAY_SKIPPED_MESSAGE }),
+    }));
+    expect(client.message.create).not.toHaveBeenCalled();
+    expect(client.snapshot().events).toEqual([expect.objectContaining({ type: "run.cancelled", runId: "run-1" })]);
   });
 
   it("denies the effect behind an unanswered approval card", async () => {

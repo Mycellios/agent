@@ -30,9 +30,12 @@ export function useRoutineEditor({
   setPanel,
   messageProviders,
   onOpenRoutineRun,
+  pcAway,
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
   active: Bot | undefined;
+  /** Set when the active Mico is This PC (see RoutineEditor). */
+  pcAway?: { native: boolean } | null;
   activeBotId: RefObject<string | undefined>;
   timezone: string | null | undefined;
   messageProviders: string[];
@@ -140,6 +143,7 @@ export function useRoutineEditor({
         draft: routineDraft,
         onChange: setRoutineDraft,
         editing: editingRoutine,
+        pcAway: pcAway ?? null,
         timezone: editingRoutine?.timezone ?? timezone ?? localTimezone(),
         webhook: {
           path:
@@ -285,6 +289,9 @@ export function useRoutineEditor({
                 ...(routineDraft.runIn && routineDraft.runIn !== targetRoutine.runIn
                   ? { runIn: routineDraft.runIn }
                   : {}),
+                ...(routineDraft.whenPcAway && routineDraft.whenPcAway !== targetRoutine.whenPcAway
+                  ? { whenPcAway: routineDraft.whenPcAway }
+                  : {}),
               });
             } else {
               saved = await rpc.routines.create({
@@ -303,6 +310,10 @@ export function useRoutineEditor({
                 ...routineModel,
                 ...(webhookSettings ?? {}),
                 ...(routineDraft.runIn ? { runIn: routineDraft.runIn } : {}),
+                // The default needs no stored value.
+                ...(routineDraft.whenPcAway && routineDraft.whenPcAway !== "run_once"
+                  ? { whenPcAway: routineDraft.whenPcAway }
+                  : {}),
               });
             }
             if (routineSaveRequest.current === saveRequest && activeBotId.current === targetBotId) {

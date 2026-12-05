@@ -6,7 +6,7 @@ import { appendEventInTransaction, runAsSystem } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { DesktopUnreachableError } from "./computer-errors.js";
 import type { DesktopPresence } from "./desktop-relay.js";
-import { expireWaitingForPcRuns } from "./stuck-work.js";
+import { expireWaitingForPcRuns, skipWaitingForPcRun } from "./stuck-work.js";
 
 /**
  * Unattended work of a This PC Mico waits for its home PC (specs/pc-away-work, phase 1). A fresh
@@ -49,6 +49,7 @@ type PcRun = {
   spaceId: string;
   userId: string;
   botId: string;
+  threadId: string;
   trigger: string;
   clientNonce: string | null;
   startedAt: Date | null;
@@ -84,20 +85,32 @@ export function waitsForPc(input: PcAwayInput): boolean {
 
 /**
  * run: the turn goes on (presence says what the PC answered, when it was asked). parked: it went
- * back to the queue to wait for its PC. backup: the PC is away and the routine chose to answer on
+ * back to the queue to wait for its PC. skipped: the PC is away and the routine skips such times,
+ * so the run ended without starting. backup: the PC is away and the routine chose to answer on
  * the server with its backup model.
  */
 export type PcAwayDecision =
   | { action: "run"; presence?: DesktopPresence }
   | { action: "parked" }
+  | { action: "skipped" }
   | { action: "backup" };
+
+/**
+ * The routine's choice for its own runs (scheduled or signed events). Other turns that happen to
+ * name a routine, and Test or Run, keep the default wait.
+ */
+function routineWhenPcAway(input: PcAwayInput): string | null | undefined {
+  return input.run.trigger === "routine" || input.run.trigger === "webhook"
+    ? input.routine?.whenPcAway
+    : undefined;
+}
 
 /**
  * Called by the executor right after it claims a run, before any attempt, workspace or engine.
  * Throws DesktopUnreachableError when the relay gives no answer: that is never an away PC.
  */
 export async function checkPcAway(
-  deps: { prisma: PrismaClient; sandbox: SandboxProvider; jobs: JobPublisher },
+  deps: { prisma: PrismaClient; sandbox: SandboxProvider; jobs: JobPublisher; events?: ThreadEvents },
   input: PcAwayInput & { lease: { workerId: string; fence: number }; now?: Date },
 ): Promise<PcAwayDecision> {
   const { run, lease } = input;
@@ -132,12 +145,40 @@ export async function checkPcAway(
       .catch((error: unknown) => getLogger().warn("run.pc_release_failed", { error: errorName(error) }));
     return { action: "run", presence };
   }
-  if (run.trigger === "routine" && input.routine?.whenPcAway === "backup" && input.agentEngine !== "pi") {
+  const choice = routineWhenPcAway(input);
+  if (choice === "backup" && input.agentEngine !== "pi") {
     await stopWaiting();
     return { action: "backup" };
   }
-  await parkPcAwayRun(deps.prisma, run, lease, home, input.now ?? new Date());
+  const now = input.now ?? new Date();
+  if (choice === "skip") {
+    await skipPcAwayRun(deps, run, lease, home, now);
+    return { action: "skipped" };
+  }
+  await parkPcAwayRun(deps.prisma, run, lease, home, now);
   return { action: "parked" };
+}
+
+/**
+ * Ends a run whose routine skips times while its PC is away. It goes back to the queue first, so
+ * the cancellation takes the same fenced path as an expired wait and wakes what queued behind it.
+ */
+async function skipPcAwayRun(
+  deps: { prisma: PrismaClient; jobs: JobPublisher; events?: ThreadEvents },
+  run: PcRun,
+  lease: { workerId: string; fence: number },
+  home: string,
+  now: Date,
+) {
+  if (!(await parkPcAwayRun(deps.prisma, run, lease, home, now, { log: false }))) return;
+  const parked = await deps.prisma.run.findUnique({
+    where: { id: run.id },
+    select: { status: true, updatedAt: true, waitingForDevice: true },
+  });
+  // Released and claimed again since: that claim decides.
+  if (parked?.status !== "queued" || !parked.waitingForDevice) return;
+  if (await skipWaitingForPcRun({ ...deps, now }, { id: run.id, threadId: run.threadId, updatedAt: parked.updatedAt }))
+    getLogger().info("run.pc_away_skipped", { "run.id": run.id, trigger: run.trigger });
 }
 
 /**
@@ -151,6 +192,7 @@ export async function parkPcAwayRun(
   lease: { workerId: string; fence: number },
   device: string,
   now: Date,
+  options: { log?: boolean } = {},
 ): Promise<boolean> {
   const since = run.waitingSince ?? now;
   const wakeAt = new Date(Math.max(since.getTime() + PC_AWAY_WAIT_MS, now.getTime() + EXPIRED_RECHECK_MS));
@@ -166,7 +208,7 @@ export async function parkPcAwayRun(
       wakeAt,
     },
   });
-  if (parked.count === 1 && !run.waitingForDevice)
+  if (parked.count === 1 && !run.waitingForDevice && options.log !== false)
     getLogger().info("run.pc_away_wait", { "run.id": run.id, trigger: run.trigger, "pc.any": device === ANY_PC });
   return parked.count === 1;
 }

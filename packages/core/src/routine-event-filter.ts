@@ -41,7 +41,7 @@ function sameJsonValue(actual: unknown, expected: RoutineEventFilterValue): bool
 export function routineEventMatch(
   routine: { eventType: string | null; filters: readonly RoutineEventFilter[] },
   payload: unknown,
-): { ok: true } | { ok: false; reason: Exclude<RoutineEventIgnoredReason, "paused"> } {
+): { ok: true } | { ok: false; reason: Exclude<RoutineEventIgnoredReason, "paused" | "pc_away"> } {
   const event =
     payload !== null && typeof payload === "object" && !Array.isArray(payload)
       ? (payload as Record<string, unknown>)

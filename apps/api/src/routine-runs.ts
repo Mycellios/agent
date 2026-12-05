@@ -8,6 +8,8 @@ import type {
 } from "@mycellios/contracts";
 import { ROUTINE_HISTORY_PAGE_SIZE, ROUTINE_MISSED_REASONS } from "@mycellios/contracts";
 import {
+  PC_AWAY_EXPIRED_MESSAGE,
+  PC_AWAY_SKIPPED_MESSAGE,
   ROUTINE_FAILURE_REASON_MAX_LENGTH,
   routineRunSource,
   routineTimerScheduledAt,
@@ -64,6 +66,7 @@ export async function listRoutineRuns(
       quiet: true,
       missedRuns: true,
       missedReason: true,
+      waitingForDevice: true,
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: ROUTINE_HISTORY_PAGE_SIZE + 1,
@@ -110,9 +113,14 @@ export async function listRoutineRuns(
       scheduledFor: routineTimerScheduledAt(routineId, run.clientNonce)?.toISOString() ?? null,
       quiet: run.quiet === true,
       missed: missedRuns(run),
+      waitingForPc: run.status === "queued" && Boolean(run.waitingForDevice),
+      skippedPcAway: run.status === "cancelled" && PC_AWAY_SKIP_ERRORS.has(run.error ?? ""),
     })),
   };
 }
+
+/** A run that ended because its PC was away: skipped by the routine's choice or after the wait. */
+const PC_AWAY_SKIP_ERRORS: ReadonlySet<string> = new Set([PC_AWAY_SKIPPED_MESSAGE, PC_AWAY_EXPIRED_MESSAGE]);
 
 function missedRuns(run: { missedRuns?: number | null; missedReason?: string | null }) {
   if (!run.missedRuns || run.missedRuns <= 0) return null;

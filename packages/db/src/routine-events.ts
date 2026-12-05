@@ -2,6 +2,7 @@ import type { RoutineEventFilter, RoutineEventIgnoredReason } from "@mycellios/c
 import {
   ROUTINE_EVENT_RECEIPT_DAYS,
   ROUTINE_EVENTS_PER_HOUR,
+  ROUTINE_PC_WAITING_EVENT_LIMIT,
   RoutineEventFiltersSchema,
 } from "@mycellios/contracts";
 import { routineEventMatch } from "@mycellios/core";
@@ -65,8 +66,9 @@ const routineEventRoutineSelect = {
 /**
  * Decide what a verified event does, before any run starts. One event at a time per routine (the
  * routine row is locked), so the hourly limit and the duplicate check are exact. A repeated
- * delivery id starts nothing; an event for a paused routine, of another type or that a filter
- * refuses is recorded and starts nothing. A test event skips the paused state and the filters.
+ * delivery id starts nothing; an event for a paused routine, of another type, that a filter
+ * refuses or that would join ROUTINE_PC_WAITING_EVENT_LIMIT runs already waiting for the Mico's
+ * away PC is recorded and starts nothing. A test event skips all of these.
  */
 export async function claimRoutineEvent(
   prisma: PrismaClient,
@@ -150,6 +152,15 @@ export async function claimRoutineEvent(
           : ({ ok: false, reason: "filter" } as const);
         if (!match.ok) reason = match.reason;
       }
+      // Each event keeps its own run while the Mico's PC is away, up to a bound (specs/pc-away-work).
+      if (reason === null) {
+        const waiting = await tx.run.findMany({
+          where: { routineId: routine.id, status: "queued", waitingForDevice: { not: null } },
+          select: { id: true },
+          take: ROUTINE_PC_WAITING_EVENT_LIMIT,
+        });
+        if (waiting.length >= ROUTINE_PC_WAITING_EVENT_LIMIT) reason = "pc_away";
+      }
     }
     const receipt = await tx.routineEventReceipt.create({
       data: {
@@ -158,7 +169,7 @@ export async function claimRoutineEvent(
         routineId: routine.id,
         keyDigest: input.keyDigest,
         result: reason === null ? "queued" : reason === "paused" ? "paused" : "ignored",
-        reason: reason === "event_type" || reason === "filter" ? reason : null,
+        reason: reason === "event_type" || reason === "filter" || reason === "pc_away" ? reason : null,
         test: input.test === true,
         createdAt: now,
       },
@@ -215,8 +226,8 @@ export async function listRoutineIgnoredEvents(
     receivedAt: row.createdAt.toISOString(),
     reason: (row.result === "paused"
       ? "paused"
-      : row.reason === "event_type"
-        ? "event_type"
+      : row.reason === "event_type" || row.reason === "pc_away"
+        ? row.reason
         : "filter") as RoutineEventIgnoredReason,
   }));
 }

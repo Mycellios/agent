@@ -194,6 +194,7 @@ import {
   ReorderBotsInput,
   RoutineRunInChoiceSchema,
   RoutineSchema,
+  RoutineWhenPcAwaySchema,
   ScratchpadItemSchema,
   ScratchpadItemStatusSchema,
   ServerUpdateCheckSchema,
@@ -1561,6 +1562,8 @@ export const appContract = {
             watch: RoutineWatchSchema.nullable().optional(),
             /** Moves the routine's runs; a group routine keeps its group. */
             runIn: RoutineRunInChoiceSchema.optional(),
+            /** What its runs do while the Mico's PC is away. */
+            whenPcAway: RoutineWhenPcAwaySchema.optional(),
             /** Null takes signed webhook events of any type. */
             webhookEventType: RoutineEventTypeSchema.nullable().optional(),
             webhookFilters: RoutineEventFiltersSchema.optional(),

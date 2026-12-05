@@ -9,6 +9,7 @@ import type {
   RoutineWatch,
   RoutineWatchInput,
   RoutineWebhookState,
+  RoutineWhenPcAway,
 } from "@mycellios/contracts";
 import {
   ROUTINE_EVENT_FILTER_MAX,
@@ -128,6 +129,8 @@ export type RoutineDraftState = {
   watch: RoutineWatchDraft | null;
   /** Undefined for a group routine, or from a server that does not say. */
   runIn?: RoutineRunInChoice;
+  /** What its runs do while a This PC Mico's PC is away; undefined from older servers. */
+  whenPcAway?: RoutineWhenPcAway;
   /** Signed webhook events of only this type; empty takes any type. */
   webhookEventType?: string;
   webhookFilters?: RoutineEventFilterDraft[];
@@ -226,6 +229,7 @@ export function emptyRoutineDraft(): RoutineDraftState {
     thinkingLevel: "",
     watch: null,
     runIn: "thread",
+    whenPcAway: "run_once",
     webhookEventType: "",
     webhookFilters: [],
   };
@@ -250,6 +254,7 @@ export function draftFromRoutine(routine: Routine): RoutineDraftState {
     thinkingLevel: routine.thinkingLevel ?? "",
     watch: watchDraftFromRoutine(routine.watch),
     runIn: routine.runIn === "thread" || routine.runIn === "chat" ? routine.runIn : undefined,
+    whenPcAway: routine.whenPcAway,
     webhookEventType: routine.webhook?.eventType ?? "",
     webhookFilters: filterDraftsFromWebhook(routine.webhook),
   };
@@ -362,10 +367,16 @@ export function RoutineEditor({
   onTestRun,
   onDelete,
   onEnsureWebhook,
+  pcAway,
 }: {
   draft: RoutineDraftState;
   onChange: (next: RoutineDraftState) => void;
   editing: Routine | null;
+  /**
+   * Set for a This PC Mico, whose runs wait while its PC is away; native: its engine runs only
+   * on the PC, so the routine can answer from the server instead.
+   */
+  pcAway?: { native: boolean } | null;
   timezone: string;
   /** The Mico's own key, which GitHub events are signed with. */
   webhook: { path: string; secret: string | null; configured: boolean };
@@ -521,6 +532,33 @@ export function RoutineEditor({
             onCheckedChange={(own) => onChange({ ...draft, runIn: own ? "thread" : "chat", ...(own ? {} : { isolatedBrowser: false }) })}
           />
           {t`Run in its own conversation`}
+        </label>
+      ) : null}
+      {/* A separate-browser routine runs on its own server computer and never waits for the PC. */}
+      {pcAway && draft.whenPcAway && !draft.isolatedBrowser ? (
+        <label htmlFor={`${fieldId}-pc-away`} className="mt-5 block text-sm text-muted-foreground">
+          {t`If this Mico's PC is away`}
+          <NativeSelect
+            id={`${fieldId}-pc-away`}
+            className="mt-2 w-full"
+            value={draft.whenPcAway}
+            onChange={(event) =>
+              onChange({ ...draft, whenPcAway: event.target.value as RoutineWhenPcAway })
+            }
+          >
+            <NativeSelectOption value="run_once">{t`Run once when it is back`}</NativeSelectOption>
+            <NativeSelectOption value="skip">{t`Skip that time`}</NativeSelectOption>
+            {pcAway.native || draft.whenPcAway === "backup" ? (
+              <NativeSelectOption value="backup">{t`Answer from the server`}</NativeSelectOption>
+            ) : null}
+          </NativeSelect>
+          <span className="mt-1 block text-xs" data-testid="routine-pc-away-note">
+            {draft.whenPcAway === "backup"
+              ? t`Uses this Mico's saved model, else your main model, without the PC's files. Credits may apply. Without either model it waits for the PC.`
+              : draft.whenPcAway === "skip"
+                ? t`Times when the PC is away are skipped and shown in the history.`
+                : t`Missed times run once when the PC is back, and the Mico says what it missed.`}
+          </span>
         </label>
       ) : null}
       <label htmlFor={`${fieldId}-prompt`} className="mt-5 block text-sm text-muted-foreground">

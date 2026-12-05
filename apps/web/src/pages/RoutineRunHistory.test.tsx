@@ -467,6 +467,33 @@ it("labels each run by what started it and marks quiet, late and missed runs", a
   }
 });
 
+it("shows runs waiting for their PC, times skipped while it was away and events past the bound", async () => {
+  api.history.mockResolvedValue({
+    ...page([
+      { ...run, id: "waiting", status: "queued", startedAt: null, completedAt: null, messageId: null, waitingForPc: true },
+      { ...run, id: "skipped", status: "cancelled", messageId: null, skippedPcAway: true },
+      { ...run, id: "stopped", status: "cancelled", messageId: null },
+    ]),
+    events: [{ id: "receipt-1", receivedAt: "2026-01-02T11:00:00Z", reason: "pc_away" }],
+  });
+  const view = await mounted();
+  try {
+    const expand = [...view.container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Run history"),
+    );
+    await act(async () => expand?.click());
+    const rows = [...view.container.querySelectorAll('[data-testid="routine-run-row"]')];
+    expect(rows[0]?.querySelector('[data-testid="routine-run-waiting-pc"]')?.textContent).toBe("Waiting for its PC");
+    expect(rows[1]?.querySelector('[data-testid="routine-run-skipped-pc"]')?.textContent).toBe("Skipped: its PC was away");
+    expect(rows[2]?.querySelector('[data-testid="routine-run-skipped-pc"]')).toBeNull();
+    expect(view.container.querySelector('[data-testid="routine-event-row"]')?.textContent).toContain(
+      "Skipped: too many events waiting for its PC",
+    );
+  } finally {
+    await view.close();
+  }
+});
+
 it("shows the reason a run gave when it reported its own failure", async () => {
   i18n.loadAndActivate({ locale: "en", messages: {} });
   const error = "The supplier page asked for a login again, so no prices were checked.";

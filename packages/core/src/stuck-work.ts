@@ -20,6 +20,9 @@ export const PC_AWAY_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
 /** Status line left when work stopped waiting for its PC. */
 export const PC_AWAY_EXPIRED_MESSAGE = "Skipped. This waited 7 days for its PC, which did not come back.";
 
+/** Error of a routine run skipped because its PC was away and the routine skips those times. */
+export const PC_AWAY_SKIPPED_MESSAGE = "Skipped. This Mico's PC was away at its time.";
+
 /** Marker on a thread.meta event so a reminder is sent once per waiting episode. */
 export const STUCK_WORK_NOTICE = "stuck";
 
@@ -80,7 +83,11 @@ export function stuckWorkStatusMessage(status: StuckWorkStatus): string {
 
 /** Every line a stuck or expired wait leaves, including work that stopped waiting for its PC. */
 export function stuckWorkStatusMessages(): readonly string[] {
-  return [...STUCK_WORK_STATUSES.map((status) => stuckWorkStatusMessage(status)), PC_AWAY_EXPIRED_MESSAGE];
+  return [
+    ...STUCK_WORK_STATUSES.map((status) => stuckWorkStatusMessage(status)),
+    PC_AWAY_EXPIRED_MESSAGE,
+    PC_AWAY_SKIPPED_MESSAGE,
+  ];
 }
 
 export type StuckAttentionKind = "help" | "takeover" | "failure";

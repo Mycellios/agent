@@ -4079,7 +4079,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         await retryUnansweredDesktopCheck(deps, run, { workerId, fence }, resumeCheckpoint, heldForTakeover, pcAway);
         return;
       }
-      if (pcAway?.action === "parked") return;
+      if (pcAway?.action === "parked" || pcAway?.action === "skipped") return;
       // A This PC Mico: tell the PC now so its runtime is ready when agentRun arrives
       // (specs/warm-turn-context). Only PCs that offered agentWarm get it; never awaited.
       if (!memberUserId && leaseTarget.computer?.kind === "desktop" && deps.sandbox.warmAgent) {

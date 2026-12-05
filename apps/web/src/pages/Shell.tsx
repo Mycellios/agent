@@ -1129,6 +1129,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     refreshThread,
     setPanel,
     messageProviders: messagingProviders,
+    pcAway: active && computer?.botId === active.id && computer.kind === "desktop" && computer.mode === "dedicated"
+      ? { native: Boolean(active.agentEngine && active.agentEngine !== "pi") }
+      : null,
     onOpenRoutineRun: target => {
       if (activeBotId.current !== target.botId) return;
       const next = new URLSearchParams(searchParamsRef.current);

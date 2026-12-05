@@ -22,6 +22,11 @@ export interface ExpireStuckRunInput {
   now: Date;
   /** The status line instead of the status's own, such as PC_AWAY_EXPIRED_MESSAGE. */
   message?: string;
+  /**
+   * False keeps the status line on the run only, out of the conversation: a routine time
+   * skipped by its own choice is shown in the routine's history, not as an unread line.
+   */
+  note?: boolean;
 }
 
 export interface ExpireStuckRunResult {
@@ -99,22 +104,24 @@ export async function expireStuckRun(
     });
   }
 
-  const blocks: MessageBlock[] = [{ kind: "meta", text }];
-  const message = await createThreadMessageInTransaction(tx, {
-    threadId: run.threadId,
-    role: "system",
-    blocks,
-    botId: run.botId,
-    clientNonce: stuckWorkExpiredNonce(input.runId),
-    markUnread: true,
-  });
-  await appendEventInTransaction(tx, {
-    spaceId: run.spaceId,
-    threadId: run.threadId,
-    botId: run.botId,
-    type: "thread.message.created",
-    payload: { messageId: message.id, role: "system", blocks },
-  });
+  if (input.note !== false) {
+    const blocks: MessageBlock[] = [{ kind: "meta", text }];
+    const message = await createThreadMessageInTransaction(tx, {
+      threadId: run.threadId,
+      role: "system",
+      blocks,
+      botId: run.botId,
+      clientNonce: stuckWorkExpiredNonce(input.runId),
+      markUnread: true,
+    });
+    await appendEventInTransaction(tx, {
+      spaceId: run.spaceId,
+      threadId: run.threadId,
+      botId: run.botId,
+      type: "thread.message.created",
+      payload: { messageId: message.id, role: "system", blocks },
+    });
+  }
   const cancelledEvent = await appendEventInTransaction(tx, {
     spaceId: run.spaceId,
     threadId: run.threadId,

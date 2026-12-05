@@ -1,6 +1,6 @@
 import type { Actor } from "@mycellios/contracts";
 import { RoutineHistorySchema } from "@mycellios/contracts";
-import { runFailureError } from "@mycellios/core";
+import { PC_AWAY_EXPIRED_MESSAGE, PC_AWAY_SKIPPED_MESSAGE, runFailureError } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import { listRoutineRuns } from "./routine-runs.js";
@@ -199,6 +199,28 @@ describe("routine history", () => {
     });
     expect(history.runs[1]).toMatchObject({ quiet: false, scheduledFor: null, missed: null });
     expect(history.runs[6]?.missed).toEqual({ count: 1, reason: "busy" });
+  });
+  it("marks runs waiting for their away PC and runs skipped because of it", async () => {
+    const { prisma, runs } = fixture();
+    const row = (id: string, extra: Record<string, unknown>) => ({
+      id, botId: "bot-1", threadId: "thread-1", thread: { groupId: null, taskBotId: "bot-1" },
+      status: "queued", error: null, createdAt: at, startedAt: null, completedAt: null,
+      trigger: "routine", clientNonce: null, retryOfRunId: null, waitingForDevice: null,
+      ...extra,
+    });
+    runs.mockResolvedValue([
+      row("waiting", { waitingForDevice: "home-key" }),
+      row("queued", {}),
+      row("skipped", { status: "cancelled", error: PC_AWAY_SKIPPED_MESSAGE, completedAt: at }),
+      row("expired", { status: "cancelled", error: PC_AWAY_EXPIRED_MESSAGE, completedAt: at }),
+      row("stopped", { status: "cancelled", error: null, completedAt: at }),
+    ]);
+    const history = RoutineHistorySchema.parse(await listRoutineRuns(prisma, actor, "routine-1"));
+    expect(history.runs.map((run) => run.waitingForPc)).toEqual([true, false, false, false, false]);
+    expect(history.runs.map((run) => run.skippedPcAway)).toEqual([false, false, true, true, false]);
+    expect(runs).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ waitingForDevice: true }) }),
+    );
   });
   it("labels a run of a watching routine without a schedule nonce as a detected change", async () => {
     const { prisma, routine, runs } = fixture();

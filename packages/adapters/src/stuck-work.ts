@@ -4,6 +4,7 @@ import type { StuckWorkStatus } from "@mycellios/core";
 import {
   isStuckWorkStatus,
   PC_AWAY_EXPIRED_MESSAGE,
+  PC_AWAY_SKIPPED_MESSAGE,
   PC_AWAY_WAIT_MS,
   STUCK_WORK_NOTICE,
   STUCK_WORK_NOTIFY_AFTER_MS,
@@ -369,6 +370,36 @@ async function expireOne(
   run: StuckCandidate,
   options: { message?: string; notify?: boolean } = {},
 ) {
+  if (!(await endStuckRun(deps, run, options))) return;
+  if (options.notify === false || !deps.notifications || !noticesEnabled(run)) return;
+  const stopped = stuckWorkStoppedNotification(run.status, run.bot.name);
+  await sendStuckNotice(deps.notifications, run, {
+    kind: stopped.kind,
+    title: stopped.title,
+    body: stopped.body,
+    botId: run.botId,
+    threadId: run.threadId,
+  });
+}
+
+/**
+ * Ends a run that a routine skips while its PC is away (whenPcAway skip, specs/pc-away-work),
+ * once it is back in the queue: cancelled like an expiry, with the reason on the run for the
+ * routine's history, no line in the conversation and no push.
+ */
+export async function skipWaitingForPcRun(
+  deps: { prisma: PrismaClient; jobs: JobPublisher; events?: ThreadEvents; now: Date },
+  run: { id: string; threadId: string; updatedAt: Date },
+): Promise<boolean> {
+  return endStuckRun(deps, { ...run, status: "queued" }, { message: PC_AWAY_SKIPPED_MESSAGE, note: false });
+}
+
+/** Cancels the run and wakes what waited behind it; false when the run already moved on. */
+async function endStuckRun(
+  deps: { prisma: PrismaClient; jobs: JobPublisher; events?: ThreadEvents; now: Date },
+  run: Pick<StuckCandidate, "id" | "threadId" | "status" | "updatedAt">,
+  options: { message?: string; note?: boolean },
+): Promise<boolean> {
   const expired = await withTransactionRetry(() =>
     deps.prisma.$transaction((tx) =>
       expireStuckRun(tx, {
@@ -378,10 +409,11 @@ async function expireOne(
         updatedAt: run.updatedAt,
         now: deps.now,
         ...(options.message ? { message: options.message } : {}),
+        ...(options.note === false ? { note: false } : {}),
       }),
     ),
   );
-  if (!expired) return;
+  if (!expired) return false;
   await deps.events?.notify(run.threadId, expired.seq).catch((error) => {
     getLogger().error("stuck work realtime notification", error);
   });
@@ -401,15 +433,7 @@ async function expireOne(
       getLogger().error("stuck work task report", error);
     });
   }
-  if (options.notify === false || !deps.notifications || !noticesEnabled(run)) return;
-  const stopped = stuckWorkStoppedNotification(run.status, run.bot.name);
-  await sendStuckNotice(deps.notifications, run, {
-    kind: stopped.kind,
-    title: stopped.title,
-    body: stopped.body,
-    botId: run.botId,
-    threadId: run.threadId,
-  });
+  return true;
 }
 
 type StuckNoticeDelivery = "delivered" | "undeliverable" | "failed";

@@ -58,8 +58,14 @@ export const RoutineEventTypeSchema = z
   .max(200)
   .regex(/^[\x21-\x7e]+$/, "Use the event type exactly as the sender writes it");
 
-/** Why a signed event started nothing; shown in the routine's history. */
-export const ROUTINE_EVENT_IGNORED_REASONS = ["event_type", "filter", "paused"] as const;
+/**
+ * Why a signed event started nothing; shown in the routine's history. pc_away: too many of the
+ * routine's runs already wait for its Mico's away PC (ROUTINE_PC_WAITING_EVENT_LIMIT).
+ */
+export const ROUTINE_EVENT_IGNORED_REASONS = ["event_type", "filter", "paused", "pc_away"] as const;
+
+/** Signed events of one routine that can wait for its Mico's away PC; later ones start nothing. */
+export const ROUTINE_PC_WAITING_EVENT_LIMIT = 50;
 export type RoutineEventIgnoredReason = (typeof ROUTINE_EVENT_IGNORED_REASONS)[number];
 
 /** A routine's signed webhook as the app sees it. The secret itself is shown only once. */

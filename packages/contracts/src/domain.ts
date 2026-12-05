@@ -754,6 +754,14 @@ export type RoutineRunIn = z.infer<typeof RoutineRunInSchema>;
 export const RoutineRunInChoiceSchema = z.enum(["thread", "chat"]);
 export type RoutineRunInChoice = z.infer<typeof RoutineRunInChoiceSchema>;
 
+/**
+ * What a This PC Mico's routine does while its PC is away (specs/pc-away-work): run once when
+ * it is back (the default), skip the time, or answer on the server with the Mico's backup model
+ * (native engines only; it waits when there is no backup model).
+ */
+export const RoutineWhenPcAwaySchema = z.enum(["run_once", "skip", "backup"]);
+export type RoutineWhenPcAway = z.infer<typeof RoutineWhenPcAwaySchema>;
+
 export const RoutineSchema = z.object({
   id: Id,
   botId: Id,
@@ -786,6 +794,8 @@ export const RoutineSchema = z.object({
   pausedByRunAt: z.string().nullable().optional(),
   /** Absent from older servers. */
   runIn: RoutineRunInSchema.optional(),
+  /** While its Mico's PC is away. Absent from older servers. */
+  whenPcAway: RoutineWhenPcAwaySchema.optional(),
   /** Its own signed webhook (secret state, event type and filters). Absent from older servers. */
   webhook: RoutineWebhookStateSchema.optional(),
 });
@@ -816,6 +826,8 @@ export const CreateRoutineInput = z
     watch: RoutineWatchSchema.nullable().default(null),
     /** Omitted: the routine's own conversation. */
     runIn: RoutineRunInChoiceSchema.optional(),
+    /** Omitted: run once when its PC is back. */
+    whenPcAway: RoutineWhenPcAwaySchema.optional(),
     /** Signed webhook events of only this type; omitted or null takes any type. */
     webhookEventType: RoutineEventTypeSchema.nullable().optional(),
     /** Every one must match a signed event's data before it runs. */

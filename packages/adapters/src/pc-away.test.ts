@@ -23,7 +23,10 @@ vi.mock("@mycellios/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@mycellios/db")>()),
   ...db,
 }));
-const expiry = vi.hoisted(() => ({ expireWaitingForPcRuns: vi.fn(async () => undefined) }));
+const expiry = vi.hoisted(() => ({
+  expireWaitingForPcRuns: vi.fn(async () => undefined),
+  skipWaitingForPcRun: vi.fn(async (_deps: unknown, _run: unknown) => true),
+}));
 vi.mock("./stuck-work.js", () => expiry);
 
 const now = new Date("2026-12-05T10:00:00.000Z");
@@ -36,6 +39,7 @@ function run(overrides: Partial<Parameters<typeof waitsForPc>[0]["run"]> = {}) {
     spaceId: "space-1",
     userId: "user-1",
     botId: "bot-1",
+    threadId: "thread-1",
     trigger: "routine",
     clientNonce: "routine-timer:routine-1:2026-12-05T09:00:00.000Z",
     startedAt: null,
@@ -61,9 +65,11 @@ function input(overrides: Partial<Parameters<typeof waitsForPc>[0]> = {}) {
 function fixture(home: string | null = "home-key") {
   const updateMany = vi.fn(async (_args: Prisma.RunUpdateManyArgs) => ({ count: 1 }));
   const findMany = vi.fn(async (_args: Prisma.RunFindManyArgs): Promise<Array<{ id: string }>> => []);
+  const parkedAt = new Date(now.getTime() + 5);
+  const findUnique = vi.fn(async () => ({ status: "queued", updatedAt: parkedAt, waitingForDevice: home ?? ANY_PC }));
   const queryRaw = vi.fn(async (): Promise<unknown[]> => []);
   const prisma = {
-    run: { updateMany, findMany },
+    run: { updateMany, findMany, findUnique },
     desktopBotDevice: { findUnique: vi.fn(async () => (home ? { deviceKey: home } : null)) },
     $queryRaw: queryRaw,
   } as unknown as PrismaClient;
@@ -71,12 +77,13 @@ function fixture(home: string | null = "home-key") {
   const jobs: JobPublisher = { enqueue, cancel: async () => undefined, close: async () => undefined };
   const hostPresence = vi.fn(async (_context?: { botId?: string }) => "offline" as "connected" | "unresolved" | "offline");
   const sandbox = { hostPresence } as unknown as SandboxProvider;
-  return { prisma, jobs, sandbox, updateMany, findMany, queryRaw, enqueue, hostPresence };
+  return { prisma, jobs, sandbox, updateMany, findMany, findUnique, parkedAt, queryRaw, enqueue, hostPresence };
 }
 
 beforeEach(() => {
   db.appendEventInTransaction.mockClear();
   expiry.expireWaitingForPcRuns.mockClear();
+  expiry.skipWaitingForPcRun.mockClear();
 });
 
 describe("waitsForPc", () => {
@@ -158,6 +165,46 @@ describe("checkPcAway", () => {
     expect(native.updateMany).not.toHaveBeenCalled();
     const pi = fixture();
     await expect(checkPcAway(pi, { ...input({ ...backup, agentEngine: "pi" }), lease, now })).resolves.toEqual({ action: "parked" });
+    // A signed event of the routine follows its choice too; a Mico message never does.
+    const event = fixture();
+    await expect(checkPcAway(event, { ...input({ ...backup, run: run({ trigger: "webhook", clientNonce: null }) }), lease, now }))
+      .resolves.toEqual({ action: "backup" });
+    const message = fixture();
+    await expect(checkPcAway(message, { ...input({ ...backup, run: run({ trigger: "bot_message", clientNonce: null }) }), lease, now }))
+      .resolves.toEqual({ action: "parked" });
+  });
+
+  it("skips the time when the routine chose to, through the fenced expiry and without a chat line", async () => {
+    const skip = { routine: { isolatedBrowser: false, whenPcAway: "skip" } };
+    const { prisma, jobs, sandbox, updateMany, findUnique, parkedAt } = fixture();
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...input(skip), lease, now })).resolves.toEqual({ action: "skipped" });
+    expect(updateMany.mock.calls[0]![0].data).toMatchObject({ status: "queued", waitingForDevice: "home-key" });
+    expect(findUnique).toHaveBeenCalledTimes(1);
+    expect(expiry.skipWaitingForPcRun).toHaveBeenCalledWith(
+      expect.objectContaining({ prisma, jobs, now }),
+      { id: "run-1", threadId: "thread-1", updatedAt: parkedAt },
+    );
+  });
+
+  it("leaves a skipped run to the claim that took it again", async () => {
+    const skip = { routine: { isolatedBrowser: false, whenPcAway: "skip" } };
+    const claimed = fixture();
+    claimed.findUnique.mockResolvedValue({ status: "leased", updatedAt: now, waitingForDevice: "home-key" });
+    await expect(checkPcAway(claimed, { ...input(skip), lease, now })).resolves.toEqual({ action: "skipped" });
+    expect(expiry.skipWaitingForPcRun).not.toHaveBeenCalled();
+    const lost = fixture();
+    lost.updateMany.mockResolvedValue({ count: 0 });
+    await expect(checkPcAway(lost, { ...input(skip), lease, now })).resolves.toEqual({ action: "skipped" });
+    expect(lost.findUnique).not.toHaveBeenCalled();
+    expect(expiry.skipWaitingForPcRun).not.toHaveBeenCalled();
+  });
+
+  it("runs a skipping routine as usual while its PC is here", async () => {
+    const skip = { routine: { isolatedBrowser: false, whenPcAway: "skip" } };
+    const { prisma, jobs, sandbox, hostPresence } = fixture();
+    hostPresence.mockResolvedValue("connected");
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...input(skip), lease, now })).resolves.toEqual({ action: "run", presence: "connected" });
+    expect(expiry.skipWaitingForPcRun).not.toHaveBeenCalled();
   });
 
   it("leaves turns alone without a presence probe or when they do not wait", async () => {
