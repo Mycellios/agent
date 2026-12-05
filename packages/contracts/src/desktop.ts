@@ -424,6 +424,12 @@ export interface DesktopBehaviorSettings {
   keepRemoteSessions?: boolean;
   keepAwake: boolean | null;
   keepAwakeOnBattery: boolean;
+  /**
+   * Wake a sleeping PC a couple of minutes before the routines of the Micos homed on it
+   * (specs/pc-away-work/spec.md §7). Null where Desktop cannot set wake timers; absent from
+   * older Desktops.
+   */
+  wakeForRoutines?: boolean | null;
   externalLinkTarget: "system" | "app";
 }
 

@@ -18401,3 +18401,11 @@ msgstr "Keep this computer awake"
 #: src/components/KeepAwake.tsx
 msgid "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."
 msgstr "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."
+
+#: src/components/KeepAwake.tsx
+msgid "Wake up for routines"
+msgstr "Wake up for routines"
+
+#: src/components/KeepAwake.tsx
+msgid "Wakes this PC from sleep a couple of minutes before a routine of its Micos. Windows must allow wake timers in the power plan."
+msgstr "Wakes this PC from sleep a couple of minutes before a routine of its Micos. Windows must allow wake timers in the power plan."

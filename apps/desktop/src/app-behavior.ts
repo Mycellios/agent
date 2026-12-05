@@ -7,7 +7,7 @@ type Ports = {
   power: { onBattery: () => boolean; start: () => number; stop: (id: number) => void };
   changed: (value: DesktopBehaviorSettings) => void;
 };
-const KEYS = new Set(["launchAtLogin", "keepRunningInBackground", "keepRemoteSessions", "keepAwake", "keepAwakeOnBattery", "externalLinkTarget"]);
+const KEYS = new Set(["launchAtLogin", "keepRunningInBackground", "keepRemoteSessions", "keepAwake", "keepAwakeOnBattery", "wakeForRoutines", "externalLinkTarget"]);
 
 /** Native-only effects, serialized writes and backwards-compatible profile migration. */
 export class AppBehavior {
@@ -17,7 +17,8 @@ export class AppBehavior {
   constructor(private ports: Ports) {
     this.value = { launchAtLogin: ports.packaged && ports.platform !== "linux" ? ports.login.get() : null,
       keepRunningInBackground: false, keepRemoteSessions: false, keepAwake: ports.platform === "linux" ? null : false,
-      keepAwakeOnBattery: false, externalLinkTarget: "system" };
+      // Wake timers exist only on Windows for now (specs/pc-away-work/spec.md §7).
+      keepAwakeOnBattery: false, wakeForRoutines: ports.platform === "win32" ? false : null, externalLinkTarget: "system" };
   }
   state() { return { ...this.value }; }
   async load() {
@@ -29,6 +30,7 @@ export class AppBehavior {
         this.value.keepRemoteSessions = saved.keepRemoteSessions === true;
         if (this.value.keepAwake !== null) this.value.keepAwake = saved.keepAwake === true;
         this.value.keepAwakeOnBattery = saved.keepAwakeOnBattery === true;
+        if (this.value.wakeForRoutines !== null) this.value.wakeForRoutines = saved.wakeForRoutines === true;
         if (saved.externalLinkTarget === "app") this.value.externalLinkTarget = "app";
       }
     } catch { /* Invalid profile uses safe defaults. */ }

@@ -18759,3 +18759,11 @@ msgstr "Mantener este ordenador despierto"
 #: src/components/KeepAwake.tsx
 msgid "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."
 msgstr "Un PC en reposo solo ejecuta sus rutinas cuando se despierta. Mientras esté enchufado, seguirá despierto; la pantalla puede apagarse."
+
+#: src/components/KeepAwake.tsx
+msgid "Wake up for routines"
+msgstr "Despertar para las rutinas"
+
+#: src/components/KeepAwake.tsx
+msgid "Wakes this PC from sleep a couple of minutes before a routine of its Micos. Windows must allow wake timers in the power plan."
+msgstr "Despierta este PC un par de minutos antes de una rutina de sus Micos. Windows debe permitir los temporizadores de reactivación en el plan de energía."

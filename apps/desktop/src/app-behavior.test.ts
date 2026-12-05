@@ -39,6 +39,16 @@ describe("native application settings", () => {
     const f = fixture(); await Promise.all([f.settings.update({ keepRunningInBackground: true }), f.settings.update({ externalLinkTarget: "app" })]);
     expect(JSON.parse(f.ports.write.mock.calls[1]![0])).toMatchObject({ keepRunningInBackground: true, externalLinkTarget: "app" });
   });
+  it("keeps waking for routines off until chosen, and only where wake timers exist", async () => {
+    const f = fixture(); await f.settings.load();
+    expect(f.settings.state().wakeForRoutines).toBe(false);
+    await f.settings.update({ wakeForRoutines: true });
+    const restored = fixture(f.ports.write.mock.calls[0]![0]); await restored.settings.load();
+    expect(restored.settings.state().wakeForRoutines).toBe(true);
+    const mac = fixture('{"schema":2,"wakeForRoutines":true}', "darwin"); await mac.settings.load();
+    expect(mac.settings.state().wakeForRoutines).toBeNull();
+    await expect(mac.settings.update({ wakeForRoutines: true })).rejects.toThrow("Setting unavailable");
+  });
   it("rejects unknown settings, invalid types and unavailable OS functions", async () => {
     const f = fixture("", "linux", false);
     for (const patch of [{ launchAtLogin: true }, { keepAwake: true }, { keepAwake: "yes" }, { arbitraryCommand: "x" }, { externalLinkTarget: "file:" }])

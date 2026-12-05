@@ -40,6 +40,8 @@ import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu,na
 import { startDesktopDiagnostics, recordDesktopDiagnostic, desktopDiagnosticsText, desktopExceptionFields, type DesktopDiagnostics } from "./diagnostics.js";
 import { createDesktopQuitGuard } from "./quit-with-active-work.js";
 import { quitRoutinesPrompt, routinesDueSoon } from "./quit-routines.js";
+import { RoutineWake } from "./routine-wake.js";
+import { windowsWakeTimer } from "./windows-wake-timer.js";
 import type { AppDocumentState } from "./app-document-state.js";
 import { APP_DOCUMENT_STATE_SCRIPT, AppDocumentReadyTimeout, loadWithCloudRendererRecovery } from "./app-document-state.js";
 import { createAppOpener } from "./app-opener.js";
@@ -506,12 +508,26 @@ async function loadBackgroundPreference(profile: string) {
       set: openAtLogin => app.setLoginItemSettings({ openAtLogin }) },
     power: { onBattery: () => powerMonitor.isOnBatteryPower(),
       start: () => powerSaveBlocker.start("prevent-app-suspension"), stop: id => powerSaveBlocker.stop(id) },
-    changed: value => { keepRunningInBackground = value.keepRunningInBackground; syncWindowsTray(); installApplicationMenu(); },
+    changed: value => { keepRunningInBackground = value.keepRunningInBackground; syncWindowsTray(); installApplicationMenu(); routineWake?.sync(); },
   });
   await appBehavior.load();
   powerMonitor.on("on-ac", () => appBehavior?.syncPower());
   powerMonitor.on("on-battery", () => appBehavior?.syncPower());
+  // specs/pc-away-work/spec.md §7: a wake timer before the next routine of the Micos homed here,
+  // only while the owner allows it; isolated development profiles never set one.
+  routineWake = new RoutineWake({
+    timer: process.platform === "win32" && !ISOLATED_DEV && !PERFORMANCE_USER_DATA ? windowsWakeTimer() : undefined,
+    enabled: () => appBehavior?.state().wakeForRoutines === true,
+    routines: () => accountComputer?.upcomingRoutines() ?? [],
+    holdAwake: holdAwakeWhileWorking,
+  });
+  routineWake.sync();
+  const wakeSync = setInterval(() => routineWake?.sync(), 60_000);
+  wakeSync.unref();
+  powerMonitor.on("resume", () => routineWake?.resumed());
+  app.once("before-quit", () => { clearInterval(wakeSync); routineWake?.dispose(); });
 }
+let routineWake: RoutineWake | undefined;
 
 // macOS App Nap throttles a hidden app's timers and network; a Mico run on this
 // computer would then miss relay polls and the server would end it as disconnected.

@@ -1378,7 +1378,12 @@
   run times, 48 h, at most 64: active, not separate-browser routines of the Desktop Micos homed
   on that PC; a failed read keeps the last lists), and an explicit quit with routines due
   within 12 h asks first (quit-routines.ts, after the active-work question, never for update
-  restarts). Verify upcoming-routines (core), quit-routines and the relay API tests. The
+  restarts). Verify upcoming-routines (core), quit-routines and the relay API tests. Wake timers
+  (Windows): the opt-in `wakeForRoutines` setting (null elsewhere) lets RoutineWake keep one
+  Koffi waitable timer (windows-wake-timer.ts, resume flag) 2 minutes before the earliest of
+  those times, synced every minute; a resume near it holds the app awake 10 minutes. Never in
+  isolated profiles. Verify routine-wake, app-behavior and KeepAwake tests; a real wake needs
+  physical qualification. The
   offline cloud workspace needs a really offline PC, and for native engines the
   server's nativeHostAccess grant (specs/desktop-mico-ownership/spec.md).
   Without that grant a fresh turn of a native-engine Mico answers on the server

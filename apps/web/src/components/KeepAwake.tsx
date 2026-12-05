@@ -20,7 +20,7 @@ function useKeepAwake() {
     if (bridge) void bridge.state().then((next) => { if (active) setValue(next); }, () => undefined);
     return () => { active = false; };
   }, [bridge]);
-  async function save(patch: Pick<Partial<DesktopBehaviorSettings>, "keepAwake" | "keepAwakeOnBattery">) {
+  async function save(patch: Pick<Partial<DesktopBehaviorSettings>, "keepAwake" | "keepAwakeOnBattery" | "wakeForRoutines">) {
     if (!bridge || busy) return;
     setBusy(true); setFailed(false);
     try { setValue(await bridge.update(patch)); } catch { setFailed(true); } finally { setBusy(false); }
@@ -35,7 +35,7 @@ export function KeepAwakeGroup() {
   const id = useId();
   const awake = useKeepAwake();
   if (!awake.available || !awake.value) return null;
-  const { keepAwake, keepAwakeOnBattery } = awake.value;
+  const { keepAwake, keepAwakeOnBattery, wakeForRoutines } = awake.value;
   return (
     <SettingsGroup title={t`Keep this PC available`} data-testid="keep-awake-group">
       <SettingsRow label={<Label htmlFor={`${id}-awake`}>{t`Keep the computer awake`}</Label>}
@@ -46,6 +46,13 @@ export function KeepAwakeGroup() {
         description={t`Keep the computer awake on battery too. The battery drains faster.`}
         control={<Switch id={`${id}-battery`} checked={keepAwakeOnBattery} disabled={awake.busy || keepAwake !== true}
           onCheckedChange={(next) => void awake.save({ keepAwakeOnBattery: next })} />} />
+      {/* Only where Desktop can set wake timers (Windows); older Desktops do not report it. */}
+      {typeof wakeForRoutines === "boolean" ? (
+        <SettingsRow label={<Label htmlFor={`${id}-wake`}>{t`Wake up for routines`}</Label>}
+          description={t`Wakes this PC from sleep a couple of minutes before a routine of its Micos. Windows must allow wake timers in the power plan.`}
+          control={<Switch id={`${id}-wake`} checked={wakeForRoutines} disabled={awake.busy}
+            onCheckedChange={(next) => void awake.save({ wakeForRoutines: next })} />} />
+      ) : null}
       {awake.failed ? <p role="alert" className="px-4 py-2 text-sm text-destructive">{t`Could not save this preference.`}</p> : null}
     </SettingsGroup>
   );
