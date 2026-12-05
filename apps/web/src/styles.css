@@ -111,9 +111,24 @@ body {
 }
 
 /* viewport-fit=cover lets the shell reach the screen edges; keep it clear of notches and the home indicator. */
+:root {
+  --rk-app-top-inset: env(safe-area-inset-top, 0px);
+}
+
+:root[data-ios-standalone] {
+  /* Give titles clearance from the edge of the system's translucent status bar. */
+  --rk-app-top-inset: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+
 #root {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+  padding: var(--rk-app-top-inset) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
+}
+
+/* Dim the page without sampling the entire chat behind the overlay. */
+[data-ios-standalone] :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* Switching spaces in place (lib/space-switch.ts): the sidebar holds still while the

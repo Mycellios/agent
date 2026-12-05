@@ -34,6 +34,10 @@ it("shows a persistent PWA prompt and updates only when clicked", async () => {
   mock.apply.mockResolvedValue("reloading");
   await mounted(async () => {
     expect(document.body.textContent).toContain("New version available");
+    const details = [...document.querySelectorAll("button")].find(button => button.textContent === "Details")!;
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => details.click());
+    expect(details.getAttribute("aria-expanded")).toBe("true");
     expect(document.body.textContent).toContain("Tasks running on the server will continue");
     expect(mock.apply).not.toHaveBeenCalled();
     await act(async () => update().click());
@@ -45,7 +49,7 @@ it("shows a persistent PWA prompt and updates only when clicked", async () => {
 });
 it("dismisses only the current version without applying it", async () => {
   await mounted(async (refresh) => {
-    const button = [...document.querySelectorAll("button")].find(b => b.textContent === "Not now")!;
+    const button = document.querySelector<HTMLButtonElement>('button[aria-label="Not now"]')!;
     await act(async () => button.click());
     expect(document.querySelector("aside")).toBeNull();
     expect(mock.apply).not.toHaveBeenCalled();

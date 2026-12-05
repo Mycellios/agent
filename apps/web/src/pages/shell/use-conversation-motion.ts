@@ -9,6 +9,7 @@ export function useConversationMotion(identity: string, animateOnMount: boolean)
     const entering = previous.current === null && animateOnMount;
     previous.current = identity;
     if ((!changed && !entering) || !element.current?.animate ||
+      document.documentElement.hasAttribute("data-ios-standalone") ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const direction = document.documentElement.dir === "rtl" ? -1 : 1;
     const animation = element.current.animate([

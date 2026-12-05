@@ -36,6 +36,14 @@ import { registerServiceWorker } from "./pwa/register";
 import "./styles.css";
 import "./browser-panel-appearance.css";
 
+const iosDevice = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const iosStandalone = iosDevice && (
+  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+  window.matchMedia("(display-mode: standalone)").matches
+);
+document.documentElement.toggleAttribute("data-ios-standalone", iosStandalone);
+
 markOnce("rk:renderer:module-evaluated");
 const removePreloadRecovery = installPreloadRecovery();
 import.meta.hot?.dispose(removePreloadRecovery);

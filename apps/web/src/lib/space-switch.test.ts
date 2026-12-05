@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 type Transition = { update: () => Promise<void>; done: () => void; skip: () => void };
 
 /** A fake document whose view transitions run their update only when told to. */
-function stubTransitions() {
+function stubTransitions(iosStandalone = false) {
   const transitions: Transition[] = [];
   const classes = new Set<string>();
   vi.stubGlobal("window", {
@@ -12,6 +12,7 @@ function stubTransitions() {
   });
   vi.stubGlobal("document", {
     documentElement: {
+      hasAttribute: (name: string) => iosStandalone && name === "data-ios-standalone",
       classList: {
         add: (name: string) => classes.add(name),
         remove: (name: string) => classes.delete(name),
@@ -38,6 +39,18 @@ afterEach(() => {
 });
 
 describe("switching spaces in place", () => {
+  it("switches immediately in the iOS Home Screen app without taking a view snapshot", async () => {
+    const { transitions, classes } = stubTransitions(true);
+    const { remountShellForSpace } = await import("./space-switch");
+    const commit = vi.fn(() => true);
+
+    remountShellForSpace(commit);
+
+    expect(commit).toHaveBeenCalledOnce();
+    expect(transitions).toHaveLength(0);
+    expect(classes.has("rk-space-switching")).toBe(false);
+  });
+
   it("commits once when the browser fails to capture the old screen", async () => {
     vi.useFakeTimers();
     const { transitions, classes } = stubTransitions();

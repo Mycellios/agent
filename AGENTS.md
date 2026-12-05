@@ -408,6 +408,9 @@
   reduced-motion behavior across menus, conversations and Settings.
   Keep the mobile workspace drawer's open state in the sheet so opening it does
   not rerender the conversation shell.
+  In the iOS Home Screen app, share the top safe-area clearance with portaled
+  settings and navigation, and use dim overlays and direct conversation/Space
+  navigation to avoid full-screen blur and transition captures.
   Cache system fonts for the renderer session and refresh conversation voice readiness
   on successful Voice edits, independent of section navigation.
 

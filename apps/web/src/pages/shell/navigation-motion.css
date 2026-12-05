@@ -17,9 +17,10 @@
   gap: 0;
   border: 0;
   background: var(--background);
-  padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+  padding: max(12px, var(--rk-app-top-inset)) 14px max(12px, env(safe-area-inset-bottom));
   transition: transform 160ms cubic-bezier(.2, .8, .2, 1), opacity 120ms ease-out;
 }
+[data-ios-standalone] .rk-mobile-navigation[data-slot="sheet-content"] { padding-top: max(20px, var(--rk-app-top-inset)); }
 .rk-mobile-navigation[data-side="left"]:is([data-starting-style], [data-ending-style]) { transform: translateX(-100%); }
 .rk-mobile-navigation[data-side="right"]:is([data-starting-style], [data-ending-style]) { transform: translateX(100%); }
 .rk-mobile-navigation[data-ending-style] { transition-duration: 120ms; }

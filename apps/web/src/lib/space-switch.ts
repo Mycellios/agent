@@ -46,7 +46,8 @@ export function remountShellForSpace(commit: () => boolean): void {
     return true;
   };
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (typeof document.startViewTransition !== "function" || document.visibilityState === "hidden" || reducedMotion) {
+  if (typeof document.startViewTransition !== "function" || document.visibilityState === "hidden" ||
+    document.documentElement.hasAttribute("data-ios-standalone") || reducedMotion) {
     remount();
     return;
   }
