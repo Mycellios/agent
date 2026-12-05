@@ -1346,9 +1346,11 @@
   it, refused while it works elsewhere or for an unregistered PC. A home that is
   offline while another PC is online fails with DESKTOP_HOME_OFFLINE_ERROR (kind
   `home`: "Choose its PC" opens the Mico's own PC choice) and never moves, even
-  when its key looks gone; `computer.homeAlerts` lists such Micos so "Needs you"
-  warns before a turn fails, and a move can take the other Micos waiting for that
-  PC along (one moveHome each). Desktop freezes its instance id in `desktop-instance-id` (bound to
+  when its key looks gone; `computer.homeAlerts` lists such Micos and "Needs you"
+  shows one row per PC away for PC_AWAY_ALERT_MS (a day) or never reported, never
+  per Mico or for a night off (specs/pc-away-work/spec.md phase 0); its first
+  Mico's PC choice can take the other Micos waiting for that PC along (one
+  moveHome each). Desktop freezes its instance id in `desktop-instance-id` (bound to
   the profile path, same value as before) so moving the app keeps every device
   key; `desktop_devices` keeps PC names and last-seen times. The
   offline cloud workspace needs a really offline PC, and for native engines the

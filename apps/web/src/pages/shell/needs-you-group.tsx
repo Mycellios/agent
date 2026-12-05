@@ -1,7 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { BotAvatar } from "@mycellios/ui-web";
 import { ChevronDown, Hand, MessageCircleQuestion, MessagesSquare, MonitorOff } from "lucide-react";
-import { useMemo } from "react";
 import { type NeedsYouEntry, type NeedsYouHomeAlert, needsYouEntries, needsYouPath } from "../../lib/needs-you";
 import { formatRelativeTime } from "../../lib/relative-time";
 import { useSidebarSectionCollapsed } from "../../lib/sidebar-sections";
@@ -14,35 +13,40 @@ type RosterRow = {
 
 /**
  * "Needs you", at the top of the sidebar only while something waits: Micos whose main chat asks
- * a question or a takeover, Micos with conversations that wait, and Micos waiting for their
- * offline PC. Each row leads to the place to act; the chats also stay where they are in their
- * folders. A Mico waiting for its PC opens its PC choice and never moves by itself.
+ * a question or a takeover, Micos with conversations that wait, and one row per PC that has been
+ * away for a day (or never reported) while Micos depend on it. Each row leads to the place to
+ * act; the chats also stay where they are in their folders. A PC row opens its first Mico's PC
+ * choice, which can move the others too; nothing moves by itself.
  */
 export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlerts = [], openMicoPc }: {
   groups: readonly { bots: readonly RosterRow[] }[];
   mobile?: boolean;
   openSpaceChat: (spaceId: string, path: string) => void;
-  /** This Space's Micos waiting for their offline home PC (computer.homeAlerts). */
+  /** This Space's Micos waiting for their offline home PC (computer.homeAlerts); listed per PC after a day away. */
   homeAlerts?: readonly NeedsYouHomeAlert[];
   openMicoPc?: (spaceId: string, botId: string) => void;
 }) {
   const { t } = useLingui();
   const [collapsed, toggle] = useSidebarSectionCollapsed("needs-you");
-  const entries = useMemo(() => needsYouEntries([{
+  // Not memoized: a PC crosses the one-day mark with no change in its alert, so every render
+  // reads the clock again (the list is a few rows built from the roster already in memory).
+  const entries = needsYouEntries([{
     bots: groups.flatMap(group => group.bots.flatMap(row => row.kind === "bot" ? [{
       id: row.chat.id, spaceId: row.chat.spaceId, name: row.chat.name, color: row.chat.color ?? "",
       status: row.chat.status ?? "idle", waitingTaskThreadId: row.chat.waitingTaskThreadId, conversations: row.chat.conversations,
       waitingQuestion: row.chat.waitingQuestion, waitingSince: row.chat.waitingSince,
     }] : [])),
-  }], openMicoPc ? homeAlerts : []), [groups, homeAlerts, openMicoPc]);
+  }], openMicoPc ? homeAlerts : []);
   if (!entries.length) return null;
+  // A PC row is titled by the PC; the others by their Mico.
+  const title = (entry: NeedsYouEntry) => entry.action !== "move" ? entry.name
+    : entry.homeName || t`A PC that has not connected recently`;
   // The question itself says what is needed; a card without one keeps the generic line.
-  const describeHome = (homeName: string | null | undefined) => homeName
-    ? t`Its PC, ${homeName}, is offline. Turn it on or move the Mico.` : t`Its PC is offline. Turn it on or move the Mico.`;
   const describe = (entry: NeedsYouEntry) => entry.question ? entry.question
     : entry.action === "answer" ? t`Waiting for your answer`
     : entry.action === "takeover" ? t`Waiting for you to take over`
-    : entry.action === "move" ? describeHome(entry.homeName)
+    : entry.action === "move" ? (entry.count > 1 ? t`${entry.count} Micos depend on it. Turn it on or move them.`
+      : t`One Mico depends on it. Turn it on or move it.`)
     : entry.count > 1 ? t`${entry.count} conversations wait for you` : t`A conversation waits for you`;
   const actionLabel = (entry: NeedsYouEntry) => entry.action === "answer" ? t`Answer`
     : entry.action === "takeover" ? t`Take over` : entry.action === "move" ? t`Move` : t`Review`;
@@ -59,13 +63,15 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
     {collapsed ? null : entries.map(entry => {
       const ActionIcon = actionIcon[entry.action];
       return <button key={entry.key} type="button" data-needs-you={entry.action} data-needs-you-bot={entry.botId}
-        aria-label={`${actionLabel(entry)}: ${entry.name}. ${describe(entry)}`}
+        aria-label={`${actionLabel(entry)}: ${title(entry)}. ${describe(entry)}`}
         className={`flex w-full items-start gap-2 rounded-lg px-2.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "min-h-12 py-1.5" : "min-h-10 py-1"}`}
         onClick={() => entry.action === "move" && openMicoPc ? openMicoPc(entry.spaceId, entry.botId) : openSpaceChat(entry.spaceId, needsYouPath(entry))}>
-        <BotAvatar color={entry.color} identity={entry.botId} size={28} status={entry.status} />
+        {entry.action === "move"
+          ? <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><MonitorOff size={14} strokeWidth={2} /></span>
+          : <BotAvatar color={entry.color} identity={entry.botId} size={28} status={entry.status} />}
         <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
           <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-body2 font-medium text-foreground" dir="auto">{entry.name}</span>
+            <span className="truncate text-body2 font-medium text-foreground" dir="auto">{title(entry)}</span>
             {entry.since ? <time dateTime={entry.since} className="shrink-0 text-[10.5px] text-muted-foreground">{formatRelativeTime(entry.since)}</time> : null}
           </span>
           <span aria-hidden="true" className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10.5px] font-medium leading-4 text-foreground">

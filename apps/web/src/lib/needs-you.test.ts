@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { needsYouEntries, needsYouPath } from "./needs-you";
+import { needsYouEntries, needsYouPath, PC_AWAY_ALERT_MS } from "./needs-you";
 
 const bot = (id: string, status: string, waiting = 0) => ({
   id, spaceId: "space", name: id, color: "#123456", status, ...(waiting ? { conversations: { waiting } } : {}),
@@ -32,15 +32,26 @@ it("carries the question and when it started waiting", () => {
   expect(needsYouEntries([{ bots: [bot("old", "waiting_input")] }])[0]).not.toHaveProperty("question");
 });
 
-it("lists a Mico waiting for its offline PC with that PC's name, and only Micos of the roster", () => {
-  const entries = needsYouEntries([{ bots: [bot("mac", "idle"), bot("old", "idle"), bot("fine", "idle")] }], [
-    { botId: "mac", name: "MacBook", lastSeenAt: "2026-12-04T08:00:00.000Z" },
-    { botId: "old", name: null, lastSeenAt: null },
-    { botId: "elsewhere", name: "PC", lastSeenAt: null },
+it("lists one row per PC away for a day, counting the roster's Micos that depend on it", () => {
+  const now = Date.parse("2026-12-05T10:00:00.000Z");
+  const entries = needsYouEntries([{ bots: [bot("ops", "idle"), bot("old", "idle"), bot("night", "idle"), bot("fine", "idle")] },
+    { bots: [bot("writer", "waiting_input"), bot("ops", "idle")] }], [
+    { botId: "ops", home: "mac", name: "MacBook", lastSeenAt: "2026-12-04T08:00:00.000Z" },
+    { botId: "writer", home: "mac", name: "MacBook", lastSeenAt: "2026-12-04T08:00:00.000Z" },
+    { botId: "old", home: "gone", name: null, lastSeenAt: null },
+    { botId: "night", home: "desk", name: "Desk", lastSeenAt: "2026-12-04T22:00:00.000Z" },
+    { botId: "elsewhere", home: "mac", name: "MacBook", lastSeenAt: "2026-12-04T08:00:00.000Z" },
+  ], now);
+  // The PC rows come after what the Micos themselves wait on; a PC switched off for the night is
+  // not listed, nor a Mico outside the roster, and a Mico listed in two folders counts once.
+  expect(entries.map(entry => [entry.key, entry.action, entry.count])).toEqual([
+    ["writer:answer", "answer", 0], ["pc:mac", "move", 2], ["pc:gone", "move", 1],
   ]);
-  expect(entries).toEqual([
-    expect.objectContaining({ botId: "mac", action: "move", homeName: "MacBook", since: "2026-12-04T08:00:00.000Z" }),
-    expect.objectContaining({ botId: "old", action: "move", homeName: null }),
-  ]);
-  expect(entries[1]).not.toHaveProperty("since");
+  expect(entries[1]).toMatchObject({ botId: "ops", home: "mac", homeName: "MacBook", since: "2026-12-04T08:00:00.000Z" });
+  expect(entries[2]).toMatchObject({ botId: "old", home: "gone", homeName: null });
+  expect(entries[2]).not.toHaveProperty("since");
+  // Exactly a day away is listed; a minute less is not.
+  const desk = [{ botId: "night", home: "desk", name: "Desk", lastSeenAt: "2026-12-04T10:00:00.000Z" }];
+  expect(needsYouEntries([{ bots: [bot("night", "idle")] }], desk, now)).toHaveLength(1);
+  expect(needsYouEntries([{ bots: [bot("night", "idle")] }], desk, now - PC_AWAY_ALERT_MS / 1440)).toEqual([]);
 });

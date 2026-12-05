@@ -18146,6 +18146,7 @@ msgid "Runs on {homeName}"
 msgstr "Runs on {homeName}"
 
 #: src/components/MicoHomePc.tsx
+#: src/pages/shell/needs-you-group.tsx
 msgid "A PC that has not connected recently"
 msgstr "A PC that has not connected recently"
 
@@ -18178,12 +18179,12 @@ msgid "Choose its PC"
 msgstr "Choose its PC"
 
 #: src/pages/shell/needs-you-group.tsx
-msgid "Its PC, {homeName}, is offline. Turn it on or move the Mico."
-msgstr "Its PC, {homeName}, is offline. Turn it on or move the Mico."
+msgid "{0} Micos depend on it. Turn it on or move them."
+msgstr "{0} Micos depend on it. Turn it on or move them."
 
 #: src/pages/shell/needs-you-group.tsx
-msgid "Its PC is offline. Turn it on or move the Mico."
-msgstr "Its PC is offline. Turn it on or move the Mico."
+msgid "One Mico depends on it. Turn it on or move it."
+msgstr "One Mico depends on it. Turn it on or move it."
 
 #: src/pages/shell/needs-you-group.tsx
 msgid "Move"
