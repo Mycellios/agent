@@ -948,6 +948,45 @@ it("lists a Mico of an away PC only while its work waits for that PC, even with 
   expect(waiting).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ userId: owner.userId, spaceId: owner.spaceId }));
 });
 
+it("gives each away PC's alert its learned threshold once, and keeps the alerts when that read fails", async () => {
+  const [mac, gone] = ["a".repeat(64), "c".repeat(64)];
+  const chosen = new Map([["writer", mac], ["ops", mac], ["lost", gone]]);
+  const macRecord = { deviceKey: mac, name: "MAC", platform: "macos", lastSeenAt: new Date("2026-12-01T00:00:00.000Z") };
+  let failing = false;
+  const alertAt = vi.fn(async (_scope: unknown, devices: readonly { deviceKey: string }[]) => {
+    if (failing) throw new Error("history unavailable");
+    return new Map(devices.map(device => [device.deviceKey, new Date("2026-12-01T12:00:00.000Z")]));
+  });
+  const relay = mountDesktopRelay(new Hono(), {
+    enabled: true,
+    secret: "test-purpose-secret",
+    desktopExecution: async () => true,
+    authenticate: async () => null,
+    ownsBot: async () => true,
+    chosenDevice: {
+      get: async (_scope, botId) => chosen.get(botId),
+      remember: async () => undefined,
+      list: async () => [...chosen].map(([botId, deviceKey]) => ({ botId, deviceKey })),
+    },
+    devices: { seen: async () => undefined, list: async () => [macRecord], alertAt },
+    waitingWork: {
+      pcReturned: async () => undefined, homeMoved: async () => undefined,
+      waiting: async () => [{ botId: "writer", deviceKey: mac, count: 1 }, { botId: "ops", deviceKey: mac, count: 2 }, { botId: "lost", deviceKey: gone, count: 1 }],
+    },
+  });
+  close = relay;
+
+  // One read for the registered PC, shared by its Micos; a key that never registered gets none.
+  expect((await relay.homes.alerts(owner)).blocked).toEqual([
+    { botId: "writer", home: mac, name: "MAC", lastSeenAt: "2026-12-01T00:00:00.000Z", waiting: 1, alertAfter: "2026-12-01T12:00:00.000Z" },
+    { botId: "ops", home: mac, name: "MAC", lastSeenAt: "2026-12-01T00:00:00.000Z", waiting: 2, alertAfter: "2026-12-01T12:00:00.000Z" },
+    { botId: "lost", home: gone, name: null, lastSeenAt: null, waiting: 1 },
+  ]);
+  expect(alertAt).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ userId: owner.userId }), [macRecord]);
+  failing = true;
+  expect((await relay.homes.alerts(owner)).blocked.map(entry => "alertAfter" in entry)).toEqual([false, false, false]);
+});
+
 it("lists each PC with its state, its Micos and what waits for it", async () => {
   const [mac, desk, old, gone] = ["a", "b", "c", "d"].map(letter => letter.repeat(64)) as [string, string, string, string];
   const at = (day: number) => new Date(Date.UTC(2026, 11, day));

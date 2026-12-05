@@ -1357,8 +1357,9 @@
   `home`: "Choose its PC" opens the Mico's own PC choice) and never moves, even
   when its key looks gone; `computer.homeAlerts` lists the Micos of an offline home
   whose work waits for it (`waiting` runs; any PCs online or none) and "Needs you"
-  shows one row per PC away for PC_AWAY_ALERT_MS (a day) or never reported, never
-  per Mico, for idle Micos or for a night off (specs/pc-away-work/spec.md); its first
+  shows one row per PC away past its `alertAfter` (the API's pcAwayNoticeAt, the same
+  learned moment as the pc_away push; PC_AWAY_ALERT_MS, a day, when absent) or never
+  reported, never per Mico, for idle Micos or for a night off (specs/pc-away-work/spec.md); its first
   Mico's PC choice can take the other Micos waiting for that PC along (one
   moveHome each). Desktop freezes its instance id in `desktop-instance-id` (bound to
   the profile path, same value as before) so moving the app keeps every device

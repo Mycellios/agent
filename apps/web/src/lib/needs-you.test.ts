@@ -55,3 +55,17 @@ it("lists one row per PC away for a day, counting the roster's Micos that depend
   expect(needsYouEntries([{ bots: [bot("night", "idle")] }], desk, now)).toHaveLength(1);
   expect(needsYouEntries([{ bots: [bot("night", "idle")] }], desk, now - PC_AWAY_ALERT_MS / 1440)).toEqual([]);
 });
+
+it("uses the server's learned threshold instead of the fixed day when it sends one", () => {
+  const now = Date.parse("2026-12-05T10:00:00.000Z");
+  const bots = [{ bots: [bot("night", "idle")] }];
+  // Away 4 h from a PC whose usual absence is shorter: listed before a day.
+  const early = [{ botId: "night", home: "desk", name: "Desk", lastSeenAt: "2026-12-05T06:00:00.000Z", alertAfter: "2026-12-05T09:00:00.000Z" }];
+  expect(needsYouEntries(bots, early, now)).toHaveLength(1);
+  // A PC usually off for a weekend: two days away is still not listed.
+  const weekend = [{ botId: "night", home: "desk", name: "Desk", lastSeenAt: "2026-12-03T10:00:00.000Z", alertAfter: "2026-12-06T08:00:00.000Z" }];
+  expect(needsYouEntries(bots, weekend, now)).toEqual([]);
+  // An unreadable threshold falls back to the day.
+  const broken = [{ botId: "night", home: "desk", name: "Desk", lastSeenAt: "2026-12-04T09:00:00.000Z", alertAfter: "soon" }];
+  expect(needsYouEntries(bots, broken, now)).toHaveLength(1);
+});

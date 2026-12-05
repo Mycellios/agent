@@ -2,7 +2,7 @@ import type { NotificationMessage, NotificationProvider } from "@mycellios/adapt
 import type { PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import {
-  PC_AWAY_NOTICE_MS, PC_AWAY_UPDATE_GRACE_MS, pcAwayNoticeAfterMs, pcAwayNoticeId, pcAwayNoticeText,
+  PC_AWAY_NOTICE_MS, PC_AWAY_UPDATE_GRACE_MS, pcAwayFrom, pcAwayNoticeAfterMs, pcAwayNoticeAt, pcAwayNoticeId, pcAwayNoticeText,
   sweepPcAwayNotices, usualPcAbsenceMs,
 } from "./pc-away-notices.js";
 
@@ -167,6 +167,16 @@ describe("usual absences", () => {
     // Sleep and quit count like an unannounced absence.
     expect(usualPcAbsenceMs(absences([5, 5, 5, 5, 5, 5, 5], 30, { state: "offline", reason: "sleep" }))).toBe(5 * 3600_000);
     expect(usualPcAbsenceMs(absences([5, 5, 5, 5, 5, 5, 5], 30, { state: "offline", reason: "quit" }))).toBe(5 * 3600_000);
+  });
+
+  it("dates the alert from the last sight plus the threshold, after an update's grace", () => {
+    const nights = absences([8, 9, 10, 8, 9, 10, 8, 9, 10, 60]);
+    expect(pcAwayNoticeAt({ lastSeenAt: hours(3) }, nights)).toEqual(new Date(hours(3).getTime() + 12 * 3600_000));
+    expect(pcAwayNoticeAt({ lastSeenAt: hours(3), state: "away" }, [])).toEqual(new Date(hours(3).getTime() + PC_AWAY_NOTICE_MS));
+    // Left to install an update: the absence starts only when the update took too long.
+    const updating = { lastSeenAt: hours(3), state: "offline", stateReason: "update", stateAt: hours(3) };
+    expect(pcAwayFrom(updating)).toEqual(new Date(hours(3).getTime() + PC_AWAY_UPDATE_GRACE_MS));
+    expect(pcAwayNoticeAt(updating, nights)).toEqual(new Date(hours(3).getTime() + PC_AWAY_UPDATE_GRACE_MS + 12 * 3600_000));
   });
 });
 

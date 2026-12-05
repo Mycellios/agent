@@ -58,6 +58,29 @@ export function pcAwayNoticeAfterMs(history: readonly PresenceRow[]): number {
   return Math.min(usual + PC_AWAY_MARGIN_MS, PC_AWAY_LEARNED_MAX_MS);
 }
 
+/** A registered PC as its row records it (desktop_devices). */
+export type PcAwayDevice = { lastSeenAt: Date; state?: string | null; stateReason?: string | null; stateAt?: Date | null };
+
+/**
+ * When this PC's absence began for the away notices: when it was last seen, or, when it left to
+ * install an update, only once the update has taken longer than PC_AWAY_UPDATE_GRACE_MS.
+ */
+export function pcAwayFrom(device: PcAwayDevice): Date {
+  if (device.state === "offline" && device.stateReason === "update" && device.stateAt) {
+    const graceEnds = device.stateAt.getTime() + PC_AWAY_UPDATE_GRACE_MS;
+    return new Date(Math.max(device.lastSeenAt.getTime(), graceEnds));
+  }
+  return device.lastSeenAt;
+}
+
+/**
+ * From when a registered PC away with work waiting for it needs the person: the same moment its
+ * `pc_away` push is due, which "Needs you" also uses (specs/pc-away-work, phase 3).
+ */
+export function pcAwayNoticeAt(device: PcAwayDevice, history: readonly PresenceRow[]): Date {
+  return new Date(pcAwayFrom(device).getTime() + pcAwayNoticeAfterMs(history));
+}
+
 /** Waiting PCs, and open notices, looked at per pass. */
 const SWEEP_LIMIT = 200;
 
@@ -172,12 +195,7 @@ async function sendPcAwayNotices(deps: Deps, now: Date): Promise<number> {
   // it; one that left to install an update counts only once the update has taken too long.
   const awayFrom = (pc: (typeof waiting)[number]): Date | null => {
     const device = known.get(pcKey(pc));
-    if (!device) return pc.since;
-    if (device.state === "offline" && device.stateReason === "update" && device.stateAt) {
-      const graceEnds = device.stateAt.getTime() + PC_AWAY_UPDATE_GRACE_MS;
-      return new Date(Math.max(device.lastSeenAt.getTime(), graceEnds));
-    }
-    return device.lastSeenAt;
+    return device ? pcAwayFrom(device) : pc.since;
   };
   // Only PCs away longer than the shortest learned threshold need their history read.
   const candidates = waiting.filter((pc) => {

@@ -7,9 +7,10 @@
 export type NeedsYouAction = "answer" | "takeover" | "review" | "move";
 
 /**
- * How long a home PC must have been away before "Needs you" lists it. Switching a PC off for the
- * night is normal and must not fill the list (specs/pc-away-work/spec.md, phase 0). A PC online
- * reports at least every 15 minutes, so this never lists one that is merely between reports.
+ * How long a home PC must have been away before "Needs you" lists it when the server sends no
+ * learned threshold (`alertAfter`, phase 3). Switching a PC off for the night is normal and must
+ * not fill the list (specs/pc-away-work/spec.md, phase 0). A PC online reports at least every
+ * 15 minutes, so this never lists one that is merely between reports.
  */
 export const PC_AWAY_ALERT_MS = 24 * 60 * 60 * 1000;
 
@@ -38,10 +39,20 @@ export type NeedsYouEntry = Readonly<{
  * A Mico whose work waits for its offline home PC (computer.homeAlerts). Older servers list every
  * Mico of an offline home, and only while another of the owner's PCs is online.
  */
-export type NeedsYouHomeAlert = { botId: string; home: string; name: string | null; lastSeenAt: string | null };
+export type NeedsYouHomeAlert = {
+  botId: string; home: string; name: string | null; lastSeenAt: string | null;
+  /** From when this PC needs the person, learned from its usual absences; older servers omit it. */
+  alertAfter?: string;
+};
 
-/** Whether an away home has been gone long enough to list, or never reported when it was last seen. */
-function awayLongEnough(lastSeenAt: string | null, now: number) {
+/**
+ * Whether an away home has been gone long enough to list: past the server's learned threshold
+ * (its usual absence plus 2 h, as the pc_away push), else a day after it was last seen, or at
+ * once when it never reported when it was last seen.
+ */
+function awayLongEnough({ lastSeenAt, alertAfter }: NeedsYouHomeAlert, now: number) {
+  const after = alertAfter ? Date.parse(alertAfter) : Number.NaN;
+  if (Number.isFinite(after)) return now >= after;
   if (!lastSeenAt) return true;
   const seen = Date.parse(lastSeenAt);
   return !Number.isFinite(seen) || now - seen >= PC_AWAY_ALERT_MS;
@@ -66,7 +77,7 @@ export function needsYouEntries(
 ): NeedsYouEntry[] {
   const entries: NeedsYouEntry[] = [];
   const seen = new Set<string>();
-  const offline = new Map(homeAlerts.filter(alert => awayLongEnough(alert.lastSeenAt, now)).map(alert => [alert.botId, alert]));
+  const offline = new Map(homeAlerts.filter(alert => awayLongEnough(alert, now)).map(alert => [alert.botId, alert]));
   const pcs = new Map<string, NeedsYouEntry>();
   for (const space of spaces) {
     for (const bot of space.bots) {

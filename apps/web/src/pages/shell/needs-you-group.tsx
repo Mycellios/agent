@@ -22,7 +22,7 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
   groups: readonly { bots: readonly RosterRow[] }[];
   mobile?: boolean;
   openSpaceChat: (spaceId: string, path: string) => void;
-  /** This Space's Micos whose work waits for their offline home PC (computer.homeAlerts); listed per PC after a day away. */
+  /** This Space's Micos whose work waits for their offline home PC (computer.homeAlerts); listed per PC once away longer than usual (else a day). */
   homeAlerts?: readonly NeedsYouHomeAlert[];
   openMicoPc?: (spaceId: string, botId: string) => void;
 }) {

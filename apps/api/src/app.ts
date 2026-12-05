@@ -5,7 +5,7 @@ import { EventDemoAgent, DEMO_AGENT_HEADER } from "./event-demo-agent.js";
 import { hostedWebHttp } from "./hosted-webs/http.js";
 import { hostedWebPersonKey } from "./hosted-webs/view-token.js";
 import { artifactShareHttp } from "./artifact-shares.js";
-import { modelsDevCatalog, tailnetServiceFromEnv } from "@mycellios/adapters";
+import { modelsDevCatalog, pcAwayNoticeAt, tailnetServiceFromEnv } from "@mycellios/adapters";
 import { WebPushService, webPushConfig, notificationChannels, liveActivityServiceFromEnv } from "@mycellios/adapters";
 import { ORPCError, onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
@@ -1078,6 +1078,22 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           state: true, stateReason: true, stateAt: true, nextWakeAt: true,
         },
       })),
+      // specs/pc-away-work phase 3: "Needs you" waits as long as the pc_away push for each PC.
+      alertAt: (scope, devices) => runAsTenant(scope, async () => {
+        const rows = await prisma.desktopDevicePresence.findMany({
+          where: { spaceId: scope.spaceId, userId: scope.userId, deviceKey: { in: devices.map(device => device.deviceKey) } },
+          orderBy: { at: "asc" },
+          take: devices.length * 64,
+          select: { deviceKey: true, state: true, reason: true, at: true },
+        });
+        const history = new Map<string, typeof rows>();
+        for (const row of rows) {
+          const list = history.get(row.deviceKey);
+          if (list) list.push(row);
+          else history.set(row.deviceKey, [row]);
+        }
+        return new Map(devices.map(device => [device.deviceKey, pcAwayNoticeAt(device, history.get(device.deviceKey) ?? [])]));
+      }),
     },
     // specs/pc-away-work: work that waited for a PC starts once it is back (after it settles),
     // or asks again for the new home after a move.

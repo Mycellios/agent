@@ -40,6 +40,12 @@ export const DesktopHomeAlertsSchema = z.object({
     lastSeenAt: z.string().nullable(),
     /** Runs of this Mico waiting for that PC; older servers omit it. */
     waiting: z.number().int().positive().optional(),
+    /**
+     * From when this PC's absence needs the person: its usual absence plus 2 h after it was
+     * last seen (else a day), as its `pc_away` push (specs/pc-away-work, phase 3). Older
+     * servers and PCs that never registered omit it.
+     */
+    alertAfter: z.string().optional(),
   })).max(500),
   /** The owner's PCs online now, where those Micos can move. */
   online: z.array(z.object({

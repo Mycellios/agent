@@ -92,6 +92,12 @@ export function mountDesktopRelay(
        * order per PC, after its registry row. Absent: presence is not recorded.
        */
       presence?(scope: Pick<Actor, "userId" | "spaceId">, deviceKey: string, transition: DesktopPresenceTransition): Promise<void>;
+      /**
+       * From when each of these away PCs needs the person, learned from its presence history
+       * as its `pc_away` push (pcAwayNoticeAt). Absent, or a PC left out: the alert carries no
+       * time and the web keeps its fixed day.
+       */
+      alertAt?(scope: Pick<Actor, "userId" | "spaceId">, devices: readonly DesktopDeviceRecord[]): Promise<Map<string, Date>>;
     };
     /**
      * Unattended work that waits for a This PC Mico's away PC (specs/pc-away-work). pcReturned
@@ -712,10 +718,24 @@ export function mountDesktopRelay(
             ...(waiting ? { waiting: count } : {}),
           }];
         }).slice(0, 500);
+        // Each away PC's learned threshold, read once per PC; a failed read keeps the alerts
+        // without it (the web then waits its fixed day).
+        const awayRecords = [...new Set(blocked.map(entry => entry.home))]
+          .flatMap(key => records.get(key) ? [records.get(key)!] : []);
+        const alertAt = awayRecords.length && deps.devices?.alertAt
+          ? await deps.devices.alertAt(scope, awayRecords).catch((error: unknown) => {
+              getLogger().warn("desktop.alerts.threshold_failed", { "error.type": error instanceof Error ? error.name : "unknown" });
+              return undefined;
+            })
+          : undefined;
+        const withThreshold = blocked.map(entry => {
+          const at = alertAt?.get(entry.home);
+          return at ? { ...entry, alertAfter: at.toISOString() } : entry;
+        });
         const platformOf = (value: string | null | undefined) =>
           DESKTOP_PLATFORMS.includes(value as DesktopPlatform) ? value as DesktopPlatform : null;
         return {
-          blocked,
+          blocked: withThreshold,
           online: online.slice(0, 32).map(device => ({
             deviceKey: device.deviceKey,
             name: device.name ?? records.get(device.deviceKey)?.name ?? null,
