@@ -179,6 +179,43 @@ it("tells the server once that a connected PC is going offline, without treating
   expect(revoked).not.toHaveBeenCalled();
 });
 
+it("says why the PC leaves, and that it is going to sleep, only to a server that records presence", async () => {
+  const identity = { userId: "owner", spaceId: "space", connectionId: "session" };
+  const deviceId = "11111111-1111-4111-8111-111111111111";
+  const released: unknown[] = [];
+  let presence = false;
+  const connect = () => new DesktopRelayClient({
+    base: "https://example.test/agent", localUrl: "http://127.0.0.1:1234", localToken: "unused", revoked: vi.fn(), deviceId,
+    fetch: async (url, init) => {
+      const action = url.split("/").at(-1);
+      if (action === "identity") return Response.json(identity);
+      if (action === "release") { released.push(JSON.parse(String(init?.body))); return Response.json({ ok: true }); }
+      return Response.json({ identity, bindings: [], active: [], operations: [], ...(presence ? { presence: 1 } : {}) });
+    },
+  });
+  // An older server refuses the reason: none is sent, and a suspend says nothing.
+  const older = connect();
+  await older.registerAccount(identity);
+  await vi.waitFor(() => expect(older.online()).toBe(true));
+  expect(older.announceSleep()).toBeUndefined();
+  await older.release("quit");
+  expect(released).toEqual([{ deviceId }]);
+
+  presence = true;
+  const current = connect();
+  try {
+    await current.registerAccount(identity);
+    await vi.waitFor(() => expect(current.online()).toBe(true));
+    await current.announceSleep();
+    // Going to sleep keeps the connection: a PC that wakes soon carries on.
+    expect(current.online()).toBe(true);
+    await current.release("update");
+    expect(released.slice(1)).toEqual([{ deviceId, reason: "sleep" }, { deviceId, reason: "update" }]);
+    expect(current.online()).toBe(false);
+    expect(current.announceSleep()).toBeUndefined();
+  } finally { current.stop(); }
+});
+
 it("still executes a newly delivered operation if the API rejects an orphan report", async () => {
   const identity = { userId: "owner", spaceId: "space", connectionId: "session" };
   const local = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response('{"done":true}\n'));

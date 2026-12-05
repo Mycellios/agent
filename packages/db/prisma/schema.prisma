@@ -671,6 +671,7 @@ model SpaceMember {
   desktopExecution DesktopExecutionPreference?
   desktopBotDevices DesktopBotDevice[]
   desktopDeviceRecords DesktopDevice[]
+  desktopDevicePresence DesktopDevicePresence[]
   pairedAntseedConnections PairedAntseedConnection[]
   micoShares       MicoShareMember[]
   hostedWebShares  HostedWebMember[]
@@ -725,17 +726,41 @@ model DesktopBotDevice {
 /// The owner's PCs, so a Mico's home PC has a name while it is offline
 /// (specs/desktop-mico-ownership/spec.md). deviceKey is a desktopDeviceKey, never a raw id.
 model DesktopDevice {
-  spaceId    String
-  userId     String
-  deviceKey  String
-  name       String?
-  platform   String?
-  createdAt  DateTime    @default(now())
-  lastSeenAt DateTime    @default(now())
-  membership SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+  spaceId     String
+  userId      String
+  deviceKey   String
+  name        String?
+  platform    String?
+  createdAt   DateTime    @default(now())
+  lastSeenAt  DateTime    @default(now())
+  /// Presence (specs/pc-away-work/spec.md §5): online, offline (it said why it left) or away
+  /// (its lease expired without a reason). Null until a server that records it sees the PC.
+  state       String?
+  /// Why an offline PC left: quit, update or sleep; null when it did not say.
+  stateReason String?
+  stateAt     DateTime?
+  /// The next wake the PC scheduled for its routines (phase 4); null when none.
+  nextWakeAt  DateTime?
+  membership  SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
 
   @@id([spaceId, userId, deviceKey])
   @@map("desktop_devices")
+}
+
+/// A PC's presence transitions, the newest 60 per PC and at most 30 days
+/// (specs/pc-away-work/spec.md §5), for its usual absences and the Devices panel.
+model DesktopDevicePresence {
+  id         String      @id @default(cuid())
+  spaceId    String
+  userId     String
+  deviceKey  String
+  state      String
+  reason     String?
+  at         DateTime    @default(now())
+  membership SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+
+  @@index([spaceId, userId, deviceKey, at])
+  @@map("desktop_device_presence")
 }
 
 model PairedAntseedConnection {

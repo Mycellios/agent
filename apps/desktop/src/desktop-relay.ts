@@ -9,7 +9,7 @@ import type {
   DesktopExecutorOperation,
   DesktopExecutorPoll,
 } from "../../../../contracts/desktop-executor.js";
-import {DESKTOP_WORKSPACE_REPORT_LIMIT, parseDesktopBinding, type DesktopPlatform} from "../../../../contracts/desktop-executor.js";
+import {DESKTOP_WORKSPACE_REPORT_LIMIT, parseDesktopBinding, type DesktopLeaveReason, type DesktopPlatform} from "../../../../contracts/desktop-executor.js";
 import {
   HOST_COMPUTER_MAX_BYTES,
   hostComputerRequest,
@@ -127,6 +127,11 @@ export class DesktopRelayClient {
    * system in registrations and `move: 1` in binds. Older servers refuse both fields.
    */
   private homesOffered = false;
+  /**
+   * The server records why this PC leaves (`presence: 1`, specs/pc-away-work/spec.md §5): only
+   * then does a release carry its reason. Older servers refuse the field.
+   */
+  private presenceOffered = false;
   private updateNotices = new Map<string, () => Promise<void>>();
   /** The server offered an agent channel (specs/desktop-agent-channel/spec.md phase 3). */
   private channelOffered = false;
@@ -294,20 +299,29 @@ export class DesktopRelayClient {
    * are not handed to a poll that will never come. Consent stays; a failed or
    * refused notice is ignored and the server's presence lease still expires.
    */
-  release(): Promise<void> | undefined {
+  release(reason?: DesktopLeaveReason): Promise<void> | undefined {
     const online = !this.stopped && this.lastContact > 0;
     const deviceId = this.deviceId;
+    const said = this.presenceOffered ? reason : undefined;
     this.stop();
-    return online ? this.notifyReleased(deviceId) : undefined;
+    return online ? this.notifyReleased(deviceId, said) : undefined;
+  }
+  /**
+   * The operating system is suspending: tell a server that records presence, without stopping.
+   * A best effort; the lease still ends the session if the PC does not wake within it.
+   */
+  announceSleep(): Promise<void> | undefined {
+    if (this.stopped || this.lastContact <= 0 || !this.presenceOffered) return undefined;
+    return this.notifyReleased(this.deviceId, "sleep");
   }
 
-  private async notifyReleased(deviceId: string) {
+  private async notifyReleased(deviceId: string, reason?: DesktopLeaveReason) {
     try {
       const response = await this.options.fetch(`${this.options.base}/api/desktop-relay/release`, {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json", "x-mycellios-desktop": "1" },
-        body: JSON.stringify({ deviceId }),
+        body: JSON.stringify({ deviceId, ...(reason ? { reason } : {}) }),
         redirect: "error",
         signal: AbortSignal.timeout(2_000),
       });
@@ -352,6 +366,7 @@ export class DesktopRelayClient {
     this.accountIdentity=undefined;
     this.reportWorkspaces=false;
     this.homesOffered=false;
+    this.presenceOffered=false;
     this.serverHolds=false;
     this.channelOffered=false;
     this.channelController?.abort();
@@ -399,6 +414,7 @@ export class DesktopRelayClient {
       // Report Mico folders only to a server that asked for them, from its next poll on.
       if (this.accountGeneration) this.reportWorkspaces = state.ownership === 1;
       if (this.accountGeneration) this.homesOffered = state.homes === 1;
+      if (this.accountGeneration) this.presenceOffered = state.presence === 1;
       if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
       this.pairedAntseedOffered = state.pairedAntseed === 1;
       this.nativeScreenOffered = state.nativeScreen === 1;

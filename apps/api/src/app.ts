@@ -128,6 +128,7 @@ import {
   ProviderTransactionBusyError,
   parsePositiveInteger,
   provisionMessagingIdentity,
+  recordDesktopPresence,
   pushSessionExpiresAt,
   requireMembershipWithRole,
   rowSecurityWarning,
@@ -1059,6 +1060,10 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           create: { ...id, ...named },
           update: { ...named, lastSeenAt: new Date() },
         });
+      }),
+      // specs/pc-away-work/spec.md §5: the PC's state and a bounded history of its transitions.
+      presence: (scope, deviceKey, transition) => runAsTenant(scope, async () => {
+        await recordDesktopPresence(prisma, { spaceId: scope.spaceId, userId: scope.userId, deviceKey, ...transition });
       }),
       list: (scope) => runAsTenant(scope, () => prisma.desktopDevice.findMany({
         where: { spaceId: scope.spaceId, userId: scope.userId },

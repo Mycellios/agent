@@ -1359,7 +1359,16 @@
   Mico's PC choice can take the other Micos waiting for that PC along (one
   moveHome each). Desktop freezes its instance id in `desktop-instance-id` (bound to
   the profile path, same value as before) so moving the app keeps every device
-  key; `desktop_devices` keeps PC names and last-seen times. The
+  key; `desktop_devices` keeps PC names and last-seen times. Presence (pc-away-work
+  phase 3): after the account response's `presence: 1`, Desktop's release says `quit` or
+  `update`, and the OS suspend sends `sleep` without releasing (a PC that wakes within the
+  lease carries on). The API writes `online`, `offline` with that reason (none from an older
+  Desktop or a revocation) or `away` (a lease that expired unannounced; never from a relay
+  that handed its PCs over) to desktop_devices state/stateReason/stateAt, queued per PC
+  after its row, plus desktop_device_presence (owner RLS, newest 60 per PC, 30 days) only
+  on a change. A PC that left while the API restarted stays `online` until it returns, so
+  readers treat a stale lastSeenAt as away. Verify desktop-presence (db) and the relay
+  broker/API/client tests. The
   offline cloud workspace needs a really offline PC, and for native engines the
   server's nativeHostAccess grant (specs/desktop-mico-ownership/spec.md).
   Without that grant a fresh turn of a native-engine Mico answers on the server

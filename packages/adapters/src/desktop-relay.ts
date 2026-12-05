@@ -123,6 +123,8 @@ export class DesktopRelayBroker {
   }>();
   private handoffUntil = 0;
   private handoffSince = 0;
+  /** A handoff began and was not rolled back: this relay's PCs belong to the newer version. */
+  private handedOver = false;
   private openStreams = 0;
   /** Operations that ended here, so a late frame or resume for one is refused instead of held. */
   private ended = new Map<string, number>();
@@ -131,10 +133,16 @@ export class DesktopRelayBroker {
   readonly boot = randomUUID();
   private readonly startedAt: number;
   private readonly resumeGraceMs: number;
+  /** Told when a PC's last session here expired without a release (specs/pc-away-work/spec.md §5). */
+  private readonly onDeviceExpired?: (scope: { userId: string; spaceId: string }, deviceKey: string) => void;
   private pollKey(owner: DesktopExecutorOwner, deviceId: string) { return JSON.stringify([owner.userId, owner.spaceId, owner.sessionId, deviceId]); }
   private wake(owner: DesktopExecutorOwner, deviceId: string) { for (const finish of this.waiting.get(this.pollKey(owner, deviceId)) ?? []) finish(); }
-  constructor(private readonly now = Date.now, options: { resumeGraceMs?: number } = {}) {
+  constructor(
+    private readonly now = Date.now,
+    options: { resumeGraceMs?: number; onDeviceExpired?: (scope: { userId: string; spaceId: string }, deviceKey: string) => void } = {},
+  ) {
     this.startedAt = now();
+    this.onDeviceExpired = options.onDeviceExpired;
     const grace = options.resumeGraceMs ?? DESKTOP_RESUME_GRACE_MS;
     this.resumeGraceMs = Number.isFinite(grace) ? Math.min(Math.max(0, Math.floor(grace)), DESKTOP_RESUME_GRACE_MAX_MS) : DESKTOP_RESUME_GRACE_MS;
     this.sweep = setInterval(() => this.expire(), 5_000);
@@ -173,7 +181,10 @@ export class DesktopRelayBroker {
   }
   private expire() {
     const now = this.now();
-    for (const [id, account] of this.accounts) if (now - account.seen > LEASE_MS) this.accounts.delete(id);
+    for (const [id, account] of this.accounts) if (now - account.seen > LEASE_MS) {
+      this.accounts.delete(id);
+      this.deviceExpired(account);
+    }
     for (const [id, run] of this.runs) if (run.until < this.now()) this.runs.delete(id);
     for (const [id, until] of this.ended) if (until < now) this.ended.delete(id);
     for (const [id, binding] of this.bindings) if (this.now() - binding.seen > LEASE_MS) {
@@ -195,6 +206,19 @@ export class DesktopRelayBroker {
       // Nobody came back for the run within the grace: it fails exactly as it did before.
       if (op.detachedAt !== undefined && now - op.detachedAt > this.resumeGraceMs) this.fail(op, "Desktop response disconnected. Check results before retrying.");
       else if (op.awaitingPcSince !== undefined && now - op.awaitingPcSince > this.resumeGraceMs) this.fail(op, "Desktop disconnected. Check results before retrying.", "resume_timeout");
+    }
+  }
+  /**
+   * The PC went quiet: its last session in this account and Space expired. A relay that handed its
+   * PCs to a newer version stays quiet, since they are online there.
+   */
+  private deviceExpired(account: { userId: string; spaceId: string; deviceId: string }) {
+    if (!this.onDeviceExpired || this.stopped || this.handedOver) return;
+    if (this.liveAccounts(account).some(other => other.deviceId === account.deviceId)) return;
+    try {
+      this.onDeviceExpired({ userId: account.userId, spaceId: account.spaceId }, desktopDeviceKey(account.deviceId));
+    } catch (error) {
+      getLogger().warn("desktop.relay.presence_hook_failed", { error: error instanceof Error ? error.name : "unknown" });
     }
   }
   private accountKey(scope: {userId:string;spaceId:string;sessionId:string}, deviceId: string) {
@@ -664,6 +688,7 @@ export class DesktopRelayBroker {
     // Renewing keeps the original start: a drain's age is measured from its first request.
     if (start && !this.handingOff()) this.handoffSince = this.now();
     if (!start) this.handoffSince = 0;
+    this.handedOver = start;
     this.handoffUntil = start ? this.now() + DESKTOP_RELAY_HANDOFF_MS : 0;
   }
   handingOff() {

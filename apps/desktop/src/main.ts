@@ -387,10 +387,11 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
           [...(accountComputer?.resumeBindings() ?? []), ...(cloudComputer?.resumeBindings() ?? [])]);
         await Promise.all([accountComputer?.beginUpdate(), cloudComputer?.beginUpdate()]);
         await hostComputer?.prepareUpdate();
-        accountComputer?.stop();
+        accountComputer?.stop("update");
         // Tell the server now that this PC is going away, so new messages are not
         // handed to it during the install; the restored generation reconnects after.
-        await Promise.allSettled([accountComputer?.released(), cloudComputer?.release()]);
+        // An update never counts as the PC being away (specs/pc-away-work/spec.md §5).
+        await Promise.allSettled([accountComputer?.released(), cloudComputer?.release("update")]);
         hostComputer?.activate(false);
       };
       try {
@@ -1687,7 +1688,11 @@ app.whenReady().then(async () => {
   process.on("uncaughtExceptionMonitor", error => recordDesktopDiagnostic("main_failure", desktopExceptionFields(error)));
   app.on("render-process-gone", (_event, _contents, details) => recordDesktopDiagnostic("renderer_exit", {reason:details.reason,exitCode:details.exitCode}));
   app.on("child-process-gone", (_event, details) => recordDesktopDiagnostic("child_exit", {reason:details.reason,exitCode:details.exitCode}));
-  powerMonitor.on("suspend", () => recordDesktopDiagnostic("suspend"));
+  powerMonitor.on("suspend", () => {
+    recordDesktopDiagnostic("suspend");
+    // Best effort: the server records that this PC went to sleep rather than away.
+    void accountComputer?.announceSleep();
+  });
   powerMonitor.on("resume", () => recordDesktopDiagnostic("resume"));
   await loadBackgroundPreference(userDataDir);
   serverDirectory = new ServerDirectory({
@@ -3179,9 +3184,9 @@ app.on("before-quit", (event) => {
       event.preventDefault();
       return;
     }
-    accountComputer?.stop();
+    accountComputer?.stop("quit");
     const accountRelease = accountComputer?.released();
-    const cloudRelease = cloudComputer?.release();
+    const cloudRelease = cloudComputer?.release("quit");
     // Give real notices time to use their owning Electron session before its
     // windows close. An offline profile has no release to wait for.
     if (accountRelease || cloudRelease) {

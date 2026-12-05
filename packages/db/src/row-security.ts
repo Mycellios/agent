@@ -102,6 +102,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "TailnetPolicy",
   "DesktopExecutionPreference",
   "DesktopBotDevice",
+  "DesktopDevicePresence",
   "BillingAuditEvent",
   "PushToken",
   "MobilePushDevice",

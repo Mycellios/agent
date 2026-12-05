@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
+import type { DesktopLeaveReason } from "../../../../contracts/desktop-executor.js";
 import { DesktopRelayClient } from "./desktop-relay.js";
 import { readPrivateFile, writePrivateFile } from "./setup-store.js";
 import { restoreUpdateBinding } from "./update-resume.js";
@@ -136,18 +137,26 @@ export class AccountComputerConnection {
     this.signature = undefined;
     this.options.host.activate(false);
   }
-  /** Goes offline and tells the server at once; released() settles once it has been told. */
-  stop() {
-    this.halt(true);
+  /**
+   * Goes offline and tells the server at once, with why when it records presence (quit or
+   * update); released() settles once it has been told.
+   */
+  stop(reason?: DesktopLeaveReason) {
+    this.halt(true, reason);
   }
   released() {
     return this.releasing;
   }
-  private halt(release: boolean) {
+  /** The operating system is suspending: tell the server while the connections stay as they are. */
+  announceSleep() {
+    const notices = [...this.clients.values()].map(client => client.announceSleep()).filter(Boolean);
+    return notices.length ? Promise.allSettled(notices).then(() => undefined) : undefined;
+  }
+  private halt(release: boolean, reason?: DesktopLeaveReason) {
     this.stopped = true;
     clearTimeout(this.timer);
     if (release) {
-      const notices = [...this.clients.values()].map(client => client.release()).filter(Boolean);
+      const notices = [...this.clients.values()].map(client => client.release(reason)).filter(Boolean);
       if (notices.length) {
         const releasing = Promise.allSettled([this.releasing, ...notices]).then(() => {
           if (this.releasing === releasing) this.releasing = undefined;

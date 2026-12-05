@@ -760,6 +760,75 @@ it("starts the work waiting for a PC when it opens a new session or a Mico gets 
   expect(homeMoved).toHaveBeenCalledTimes(3);
 });
 
+it("records when a PC comes online, why it leaves, and when it goes quiet without saying", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-05T20:00:00.000Z") });
+  try {
+    const writes: string[] = [];
+    const seen = vi.fn(async () => { writes.push("seen"); });
+    const presence = vi.fn(async (_scope: unknown, _deviceKey: string, transition: { state: string; reason?: string }) => {
+      writes.push([transition.state, transition.reason].filter(Boolean).join(":"));
+    });
+    const app = new Hono();
+    close = mountDesktopRelay(app, {
+      enabled: true,
+      secret: "test-purpose-secret",
+      desktopExecution: async () => true,
+      authenticate: async (request) => request.headers.get("x-test-auth") === "yes" ? { actor: owner, sessionId: "session-a" } : null,
+      ownsBot: async () => false,
+      devices: { seen, list: async () => [], presence },
+    });
+    const call = (action: string, body: unknown) => app.request(`/api/desktop-relay/${action}`, {
+      method: "POST",
+      headers: { "x-mycellios-desktop": "1", "x-test-auth": "yes", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const pc = { deviceId: randomUUID(), generation: randomUUID(), identity: await (await call("identity", {})).json(), agentExecution: 1 };
+    const deviceKey = desktopDeviceKey(pc.deviceId);
+    // Any request reads presence, which ends leases that ran out.
+    const tick = async (ms: number) => { vi.setSystemTime(Date.now() + ms); await call("release", { deviceId: randomUUID() }); await settle(); };
+
+    const answer = await (await call("account", pc)).json();
+    expect(answer.presence).toBe(1);
+    await call("account", pc);
+    await settle();
+    // The registry row first, then one `online` while its session stays live.
+    expect(writes).toEqual(["seen", "online"]);
+    expect(presence).toHaveBeenCalledWith(expect.objectContaining({ userId: owner.userId, spaceId: owner.spaceId }), deviceKey,
+      expect.objectContaining({ state: "online", at: new Date("2026-12-05T20:00:00.000Z") }));
+
+    expect((await call("release", { deviceId: pc.deviceId, reason: "update" })).status).toBe(200);
+    await call("account", pc);
+    await settle();
+    expect(writes.slice(2)).toEqual(["offline:update", "online"]);
+
+    // Sleep keeps the lease: its end is not counted as away, and waking within it is online again.
+    expect((await call("release", { deviceId: pc.deviceId, reason: "sleep" })).status).toBe(200);
+    await settle();
+    expect(writes.slice(4)).toEqual(["offline:sleep"]);
+    await tick(91_000);
+    expect(writes.slice(5)).toEqual([]);
+    await call("account", pc);
+    await settle();
+    expect(writes.slice(5)).toEqual(["online"]);
+
+    // Silence without a reason is away; an older Desktop's release without one is offline.
+    await tick(91_000);
+    expect(writes.slice(6)).toEqual(["away"]);
+    await call("account", pc);
+    expect((await call("release", { deviceId: pc.deviceId })).status).toBe(200);
+    await settle();
+    expect(writes.slice(7)).toEqual(["online", "offline"]);
+    // A release from a PC that is not online here, and an unknown reason, record nothing.
+    expect((await call("release", { deviceId: pc.deviceId, reason: "quit" })).status).toBe(200);
+    expect((await call("release", { deviceId: pc.deviceId, reason: "hibernate" })).status).toBe(409);
+    await settle();
+    expect(writes).toHaveLength(9);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("lists a Mico of an away PC only while its work waits for that PC, even with no PC online", async () => {
   const mac = "a".repeat(64);
   const chosen = new Map([["waiting-bot", mac], ["idle-bot", mac], ["moved-bot", mac]]);

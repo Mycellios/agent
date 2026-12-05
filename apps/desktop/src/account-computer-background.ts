@@ -44,7 +44,7 @@ export function installAccountComputerBackground(
   app.once("before-quit", () => {
     quitting = true;
     clearInterval(timer);
-    service.stop();
+    service.stop("quit");
   });
   return service;
 }

@@ -805,3 +805,40 @@ describe("admitted agent messages", () => {
     void run.body?.cancel();
   });
 });
+
+describe("PC presence", () => {
+  it("reports a PC whose last session expired without a release, once", () => {
+    let now = 0;
+    const expired = vi.fn();
+    broker = new DesktopRelayBroker(() => now, { onDeviceExpired: expired });
+    broker.register(owner, binding);
+    // Each registration renews the lease.
+    now = 60_000;
+    broker.register(owner, binding);
+    now = 120_000;
+    broker.onlineDevices(owner);
+    expect(expired).not.toHaveBeenCalled();
+    now = 200_000;
+    broker.onlineDevices(owner);
+    now = 300_000;
+    broker.onlineDevices(owner);
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(expired).toHaveBeenCalledWith({ userId: "user", spaceId: "space" }, desktopDeviceKey("device"));
+  });
+
+  it("stays quiet for a release, a revocation and after a handoff", () => {
+    let now = 0;
+    const expired = vi.fn();
+    broker = new DesktopRelayBroker(() => now, { onDeviceExpired: expired });
+    broker.register(owner, binding);
+    broker.release(owner, binding.deviceId);
+    broker.register(owner, { ...binding, deviceId: "second" });
+    broker.revoke(owner, "second");
+    broker.register(owner, { ...binding, deviceId: "third" });
+    // The PCs of a relay that handed over are online on the newer version.
+    broker.handOff(true);
+    now = 200_000;
+    broker.onlineDevices(owner);
+    expect(expired).not.toHaveBeenCalled();
+  });
+});
