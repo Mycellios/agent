@@ -38,6 +38,9 @@
   Refresh a stale Mycellios catalog when the picker opens. An open picker checks
   for returning network models even while its external catalog still has entries.
   Keep discovery on the authenticated, shared account catalog.
+  Group connections and native programs of the same brand in the inline picker.
+  Keep their model lists distinct, show the native host reported for the Mico,
+  and put the explanation of the two routes behind the information button.
 
 - Project removal archives owner-and-Space-scoped metadata. Existing conversations
   and their native workspaces remain addressable. Older APIs omit

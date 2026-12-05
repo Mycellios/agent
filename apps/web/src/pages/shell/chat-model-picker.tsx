@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { isSmallMicoContext } from "@mycellios/contracts";
+import { isSmallMicoContext, parsePairedAntseedModelId } from "@mycellios/contracts";
 import type { ChatModelChoice } from "@mycellios/core";
 import { groupModelChoices, MODEL_SEARCH_THRESHOLD } from "@mycellios/core";
 import {
@@ -20,11 +20,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@mycellios/ui-web";
-import { Check, ChevronDownIcon, Circle, Monitor, Plus } from "lucide-react";
+import { Check, ChevronDownIcon, Circle, Plus } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
+import { InfoTooltip } from "../../components/InfoTooltip";
 import { SmallContextHint, SmallContextMark } from "../../components/SmallContextMark";
 import { TextOnlyMark } from "../../components/TextOnlyMark";
-import { ProviderLogo } from "../../components/ProviderLogo";
+import { ProviderLogo, providerLogoKey } from "../../components/ProviderLogo";
+
+const PROVIDER_BRANDS: Partial<Record<string, string>> = {
+  openai: "ChatGPT",
+  claude: "Claude",
+  opencode: "OpenCode",
+  gemini: "Gemini",
+  cursor: "Cursor",
+  kimi: "Kimi",
+};
 
 /** A chat's model: a themed select, with search once there are too many choices to scan. */
 
@@ -39,6 +49,7 @@ export function ChatModelPicker({
   heading,
   onManage,
   providerIds,
+  nativeHost,
   initialProvider,
   onProviderChange,
   modelOrigins,
@@ -60,6 +71,7 @@ export function ChatModelPicker({
   heading?: string;
   onManage?: () => void;
   providerIds?: Readonly<Record<string, string>>;
+  nativeHost?: "desktop" | "server";
   initialProvider?: string | null;
   onProviderChange?: (provider: string) => void;
   modelOrigins?: Readonly<Record<string, "network" | "antseed">>;
@@ -83,10 +95,21 @@ export function ChatModelPicker({
     initialProvider ?? choices.find((choice) => choice.key === (value || defaultKey))?.providerLabel ?? null,
   );
   const activeProvider = provider && providers.includes(provider) ? provider : providers[0];
-  /** Agent programs on the Mico's PC are offered as native-<engine> providers. */
-  const nativeProviders = new Set(choices.filter(choice => choice.provider?.startsWith("native-") && choice.providerLabel).map(choice => choice.providerLabel!));
-  // Models served on this PC sit with its agent programs.
-  const isNativeProvider = (name: string) => nativeProviders.has(name) || providerIds?.[name]?.startsWith("native-") === true || providerIds?.[name] === "device";
+  const providerId = (name: string) =>
+    providerIds?.[name] ?? choices.find(choice => choice.providerLabel === name)?.provider;
+  const providerOrigin = (name: string) => {
+    const id = providerId(name);
+    if (id === "device") {
+      const paired = choices.some(choice => choice.providerLabel === name && choice.modelId && parsePairedAntseedModelId(choice.modelId));
+      return paired ? t`Via a linked PC` : t`On your PC`;
+    }
+    if (id?.startsWith("native-")) {
+      if (nativeHost === "desktop") return t`On the Mico's PC`;
+      if (nativeHost === "server") return t`In the cloud`;
+      return t`Agent program`;
+    }
+    return t`Connection`;
+  };
   const unavailableKeys = new Map(choices.filter(choice => choice.unavailable).map(choice => [choice.key, choice.unavailableLabel] as const));
   const inheritedProvider = choices.find(choice => choice.key === defaultKey)?.providerLabel;
   const grouped = useMemo(() => groupModelChoices(
@@ -258,28 +281,46 @@ export function ChatModelPicker({
   );
 
   if (inline) {
+    const routes = providers.map(name => {
+      const id = providerId(name);
+      return { name, id, brand: providerLogoKey(name, id) };
+    });
+    const nativeBrands = new Set(routes.filter(route => route.id?.startsWith("native-")).map(route => route.brand));
+    const families = new Map<string, { label: string; routes: typeof routes }>();
+    for (const route of routes) {
+      const brand = nativeBrands.has(route.brand) ? PROVIDER_BRANDS[route.brand] : undefined;
+      const key = brand ? `brand:${route.brand}` : `provider:${route.name}`;
+      const family = families.get(key);
+      if (family) family.routes.push(route);
+      else families.set(key, { label: brand ?? route.name, routes: [route] });
+    }
+    const activeFamily = [...families.values()].find(family => family.routes.some(route => route.name === activeProvider));
+    const hasAlternatives = (activeFamily?.routes.length ?? 0) > 1;
+    const origin = activeProvider ? providerOrigin(activeProvider) : undefined;
+    const showOrigin = !hasAlternatives && activeProvider && origin &&
+      activeProvider !== origin && !activeProvider.endsWith(` · ${origin}`);
+    const browseProvider = (name: string) => {
+      setProvider(name);
+      onProviderChange?.(name);
+      setQuery("");
+    };
     return (
-      <div className="grid min-w-0 grid-cols-[44px_minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-[min(7rem,38%)_minmax(0,1fr)]">
         {imagesHint}
         {contextHint}
         {providers.length || onManage ? (
-          <div className="flex w-11 flex-col items-center gap-1 border-e border-border bg-muted/30 px-1 py-2" role="group" aria-label={t`Providers`}>
-            {/* Connections first, then the agent programs installed on this PC (Claude Code, Codex,
-                OpenCode), set apart and marked: they share logos with the API connections. */}
-            {[providers.filter(name => !isNativeProvider(name)), providers.filter(isNativeProvider)].map((group, index) =>
-              group.length ? <div key={index} className={`flex flex-col items-center gap-1 ${index ? "mt-1 border-t border-border pt-2" : ""}`}>
-                {group.map((name) => {
-                  const native = index === 1;
-                  // The accessible name stays the provider; the tooltip and the mark say it runs on this PC.
-                  return <Button key={name} type="button" size="sm" variant={activeProvider === name ? "secondary" : "ghost"}
-                    className="relative h-8 w-8 shrink-0 rounded-md p-0"
-                    aria-pressed={activeProvider === name} aria-label={name} title={native ? `${name} · ${t`This PC`}` : name}
-                    onClick={() => { setProvider(name); onProviderChange?.(name); setQuery(""); }}>
-                    <ProviderLogo name={name} providerId={providerIds?.[name]} />
-                    {native ? <Monitor aria-hidden size={10} strokeWidth={2.4} className="absolute -end-0.5 -bottom-0.5 rounded-sm bg-background p-px text-muted-foreground" /> : null}
-                  </Button>;
-                })}
-              </div> : null)}
+          <div className="flex min-w-0 flex-col items-center gap-0.5 border-e border-border bg-muted/30 px-1 py-2" role="group" aria-label={t`Providers`}>
+            {[...families].map(([key, family]) => {
+              const first = family.routes[0]!;
+              const label = family.routes.length > 1 ? family.label : first.name;
+              return <Button key={key} type="button" size="sm" variant={activeFamily === family ? "secondary" : "ghost"}
+                className="h-auto min-h-9 w-full justify-start gap-1.5 rounded-md px-1.5 py-1 text-start"
+                aria-pressed={activeFamily === family} aria-label={label} title={label}
+                onClick={() => { if (activeFamily !== family) browseProvider(first.name); }}>
+                <span className="grid size-5 shrink-0 place-items-center"><ProviderLogo name={first.name} providerId={first.id} /></span>
+                <span className="line-clamp-2 min-w-0 whitespace-normal break-words text-xs leading-tight" dir="auto">{label}</span>
+              </Button>;
+            })}
             {onManage ? (
               <Button type="button" size="icon-sm" variant="ghost" className="h-8 w-8 rounded-md text-muted-foreground" aria-label={t`Manage providers`} title={t`Manage providers`} onClick={onManage}>
                 <Plus size={16} aria-hidden />
@@ -288,13 +329,45 @@ export function ChatModelPicker({
           </div>
         ) : null}
         <div className="min-w-0 px-2 py-2">
-          <p className="mb-1.5 truncate px-2.5 text-sm font-semibold">{heading ?? activeProvider ?? t`Model`}</p>
+          <div className="mb-2 space-y-0.5 px-2.5">
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 truncate text-sm font-semibold" dir="auto">{heading ?? (hasAlternatives ? activeFamily?.label : activeProvider) ?? t`Model`}</p>
+              {hasAlternatives && activeFamily ? (
+                <InfoTooltip label={activeFamily.label} icon="info">
+                  {t`Using models keeps the Mycellios engine. Running a program uses the provider configured in that program.`}
+                </InfoTooltip>
+              ) : null}
+            </div>
+            {showOrigin ? <p className="text-xs text-muted-foreground">{origin}</p> : null}
+          </div>
           {currentProvider ? (
             <p className="mb-1 truncate px-1 text-xs text-muted-foreground" title={currentProvider}>
               {currentProvider === activeProvider ? t`Provider for this Mico` : t`Choose a model to use this provider`}
             </p>
           ) : null}
           {heading && activeProvider ? <p className="mb-1 truncate px-1 text-xs text-muted-foreground">{activeProvider}</p> : null}
+          {hasAlternatives && activeFamily ? (
+            <div className="mb-2 grid gap-1 px-1" role="group" aria-label={activeFamily.label}>
+              {activeFamily.routes.map(({ name, id }) => {
+                const source = providerOrigin(name);
+                const runsProgram = id?.startsWith("native-") === true;
+                const program = id === "native-codex" ? "Codex" : name;
+                const providerName = name === `${activeFamily.label} · ${source}` ? activeFamily.label : name;
+                const title = runsProgram
+                  ? t`Run ${program}`
+                  : t`Use models from ${providerName}`;
+                return (
+                  <Button key={name} type="button" size="sm" variant={name === activeProvider ? "secondary" : "ghost"}
+                    aria-pressed={name === activeProvider}
+                    className="h-auto min-h-8 w-full items-start justify-center gap-0.5 rounded-md px-2 py-1.5 text-start whitespace-normal flex-col"
+                    onClick={() => browseProvider(name)}>
+                    <span className="text-xs leading-tight" dir="auto">{title}</span>
+                    {runsProgram ? <span className="text-xs leading-tight text-muted-foreground">{source}</span> : null}
+                  </Button>
+                );
+              })}
+            </div>
+          ) : null}
           {providerContent?.(activeProvider ?? "") ?? options}
           {activeProvider && catalogProviders?.includes(activeProvider) && onExplore ? (
             <Button type="button" variant="ghost" size="sm" className="mt-1 w-full justify-start gap-2" onClick={() => onExplore(activeProvider)}>

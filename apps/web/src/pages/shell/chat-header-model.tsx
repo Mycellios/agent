@@ -165,14 +165,28 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   const levels = catalogEngine ? (nativeModel?.thinkingLevels ?? []).flatMap(level => { const parsed = ThinkingLevelSchema.safeParse(level); return parsed.success ? [parsed.data] : []; }) : nativeEngine ? [] : (credential?.thinkingLevels ?? entry?.thinkingLevels ?? []).filter(level => level !== "off");
   const value = nativeEngine ? modelOptionKey(`native-${nativeEngine}`, catalogEngine ? bot.nativeConfig?.modelId ?? nativeModel?.id ?? "default" : "default")
     : bot.modelProvider && bot.modelId ? modelOptionKey(bot.modelProvider, resolveSelectableModelId(catalog, bot.modelProvider, bot.modelId)) : "";
+  const engineState = enginesQuery.data;
+  // A CLI missing on the owner's PC keeps its provider, with Install (older Desktops cannot install).
+  const installable = engineState?.computer === "desktop" && engineState.install ? engineState.installable ?? [] : [];
+  // ACP CLIs the PC can install from the ACP Registry, or must leave to the person (older Desktops list none).
+  const registry = engineState?.computer === "desktop" && engineState.install ? engineState.registry ?? [] : [];
+  // The saved engine remains visible when its host is temporarily unavailable.
+  const nativeProviders = [...new Set<NativeProvider>([
+    ...(engineState?.engines ?? []),
+    ...(nativeEngine ? [nativeEngine] : []),
+    ...installable.map(release => release.engine),
+    ...registry.map(entry => entry.engine),
+  ])];
   const sources = new Map<string, { provider: string }>();
   sources.set("Mycellios", { provider: OPENAI_COMPATIBLE_PROVIDER_ID });
   if (deviceOffered) sources.set(onYourPc, { provider: "device" });
+  const programNames = new Set<string>(nativeProviders.map(engine => NATIVE_PROVIDERS[engine]));
   const connectionLabels = new Set<string>();
   const namedCredentials = credentials.map(connection => {
     const name = connectionName(connection);
-    const label = connectionLabels.has(name) ? `${name} · ${connection.label}` : name;
-    connectionLabels.add(name);
+    const source = programNames.has(name) ? `${name} · ${t`Connection`}` : name;
+    const label = connectionLabels.has(source) ? `${source} · ${connection.label}` : source;
+    connectionLabels.add(source);
     sources.set(label, { provider: connection.provider });
     return { ...connection, label };
   });
@@ -207,18 +221,6 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   // A saved first-party model identifies Mycellios even before discovery returns.
   const currentProvider = nativeName ?? (deviceSelected ? onYourPc : undefined) ?? (model?.startsWith("mycellios/") || credential && isMycelliosBaseUrl(credential.baseUrl)
     ? "Mycellios" : connected.find((choice) => choice.key === (value || defaultKey))?.providerLabel ?? entry?.providerName ?? provider);
-  const engineState = enginesQuery.data;
-  // A CLI missing on the owner's PC keeps its provider, with Install (older Desktops cannot install).
-  const installable = engineState?.computer === "desktop" && engineState.install ? engineState.installable ?? [] : [];
-  // ACP CLIs the PC can install from the ACP Registry, or must leave to the person (older Desktops list none).
-  const registry = engineState?.computer === "desktop" && engineState.install ? engineState.registry ?? [] : [];
-  // The saved engine remains visible when its host is temporarily unavailable.
-  const nativeProviders = [...new Set<NativeProvider>([
-    ...(engineState?.engines ?? []),
-    ...(nativeEngine ? [nativeEngine] : []),
-    ...installable.map(release => release.engine),
-    ...registry.map(entry => entry.engine),
-  ])];
   // A CLI that is missing or reported nobody signed in would fail its first turn: say why instead.
   // The Mico's current engine stays selectable so its saved choice is never hidden.
   const signedOut = new Set<string>(engineState?.signedOut ?? []);
@@ -380,6 +382,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
                 onManage={() => { setOpen(false); onConnections(); }}
                 onChange={choose}
                 providerIds={Object.fromEntries([...sources].map(([name, source]) => [name, source.provider]))}
+                nativeHost={engineState?.computer}
                 initialProvider={lastProvider}
                 onProviderChange={setLastProvider}
                 catalogProviders={!recovery ? personalCatalogs.map(source => source.label) : undefined}

@@ -15,7 +15,7 @@ const PROVIDER_LOGOS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bcopilot\b/u, "copilot"],
 ];
 
-function providerLogo(name: string, providerId?: string): string {
+export function providerLogoKey(name: string, providerId?: string): string {
   const label = name.toLowerCase();
   const id = (providerId ?? "").toLowerCase();
   if (label === "mycellios") return "mycellios";
@@ -28,7 +28,7 @@ function providerLogo(name: string, providerId?: string): string {
 }
 
 export function ProviderLogo({ name, providerId }: { name: string; providerId?: string }) {
-  const logo = providerLogo(name, providerId);
+  const logo = providerLogoKey(name, providerId);
   if (logo === "mycellios") {
     return <img src={appPath("/mycellios/app-icon-v2-192.png")} alt="" aria-hidden className="size-5 rounded-sm" />;
   }

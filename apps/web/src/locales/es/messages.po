@@ -18546,3 +18546,27 @@ msgstr "Mover también el otro Mico que espera a {homeName}"
 #: src/components/MicoHomePc.tsx
 msgid "Also move the other {waitingCount} Micos waiting for {homeName}"
 msgstr "Mover también los otros {waitingCount} Micos que esperan a {homeName}"
+
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Agent program"
+msgstr "Programa"
+
+#: src/pages/shell/chat-model-picker.tsx
+msgid "On the Mico's PC"
+msgstr "En el PC del Mico"
+
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Via a linked PC"
+msgstr "Desde un PC vinculado"
+
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Run {program}"
+msgstr "Ejecutar {program}"
+
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Use models from {providerName}"
+msgstr "Usar modelos de {providerName}"
+
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Using models keeps the Mycellios engine. Running a program uses the provider configured in that program."
+msgstr "Al usar modelos, el Mico sigue con el motor de Mycellios. Al ejecutar un programa, se usa el proveedor configurado en ese programa."

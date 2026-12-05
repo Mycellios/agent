@@ -51,7 +51,7 @@ export function InfoTooltip({ label, children, icon = "help" }: { label: string;
       >
         {icon === "info" ? <Info aria-hidden="true" size={14} /> : <CircleHelp aria-hidden="true" size={14} />}
       </TooltipTrigger>
-      <TooltipContent aria-hidden="true" role="presentation" className="max-w-[320px]">
+      <TooltipContent aria-hidden="true" role="presentation" className="max-w-[min(320px,var(--available-width),calc(100dvw-1rem))]">
         {children}
       </TooltipContent>
     </Tooltip>
