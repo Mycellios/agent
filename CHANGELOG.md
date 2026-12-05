@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-05
+
+### Changed
+
+- Your messages to a This PC Mico on a cloud model now get an answer from the server while its PC is away, instead of failing or moving to a server workspace without the PC's files. The first step that needs the PC waits for it: the chat shows "Waiting for MAC; continues when it is back" with Stop, and messages you send meanwhile join that turn.
+- Your messages to a This PC Mico that runs Codex, Claude Code or another program on your PC, or a model on your PC, now wait for that PC while it is away instead of failing or moving to a server workspace. The chat says "MAC is away. {Mico} will answer when it is back." and shows the message waiting; when the Mico has a backup model, "Answer with {model} this time" answers that one message on the server right away.
+- Mycellios Desktop now tells the server why your PC goes offline: you quit it, it restarts to install an update, or the PC goes to sleep. The server keeps a short history of when each PC comes and goes, so it can later tell a planned restart from a PC that is really away.
+- The "PC is away" notice now learns when each PC usually comes back. After it has seen a PC return at least seven times, it tells you two hours after the usual return instead of waiting a whole day. Restarting to install an update never counts as being away.
+
 ## [0.67.0] - 2026-12-05
 
 ### Added
