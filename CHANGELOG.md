@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.66.1] - 2026-12-05
+
+### Fixed
+
+- Start the routines and Mico messages that waited for an away PC when the PC comes back. Before,
+  they stayed waiting until the week ran out and were then skipped.
+
 ## [0.66.0] - 2026-12-05
 
 ### Added
