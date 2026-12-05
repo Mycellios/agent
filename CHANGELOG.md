@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.63.1] - 2026-12-05
+
+### Fixed
+
+- Show each provider brand once in the chat model picker. An info button explains the difference between using its models and running its program, and the program option shows where it runs.
+
 ## [0.63.0] - 2026-12-05
 
 ### Added
