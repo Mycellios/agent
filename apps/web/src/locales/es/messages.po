@@ -14894,8 +14894,8 @@ msgid "Paused while a message is being edited."
 msgstr "En pausa mientras se edita un mensaje."
 
 #: src/pages/shell/queue-panel.tsx
-msgid "They go one at a time, after the current turn."
-msgstr "Se envían de uno en uno, después del turno actual."
+msgid "They go together, after the current turn."
+msgstr "Se envían juntos, después del turno actual."
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Messages waiting to send"

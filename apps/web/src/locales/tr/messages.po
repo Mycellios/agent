@@ -7265,8 +7265,8 @@ msgid "Paused while a message is being edited."
 msgstr "Bir mesaj düzenlenirken duraklatıldı."
 
 #: src/pages/shell/queue-panel.tsx
-msgid "They go one at a time, after the current turn."
-msgstr "Geçerli turdan sonra teker teker gönderilirler."
+msgid "They go together, after the current turn."
+msgstr "Geçerli turdan sonra birlikte gönderilirler."
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Messages waiting to send"

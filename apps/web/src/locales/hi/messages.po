@@ -7266,8 +7266,8 @@ msgid "Paused while a message is being edited."
 msgstr "किसी संदेश के संपादन तक रुका हुआ है।"
 
 #: src/pages/shell/queue-panel.tsx
-msgid "They go one at a time, after the current turn."
-msgstr "ये मौजूदा बारी के बाद एक-एक करके भेजे जाते हैं।"
+msgid "They go together, after the current turn."
+msgstr "ये मौजूदा बारी के बाद एक साथ भेजे जाते हैं।"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Messages waiting to send"

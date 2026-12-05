@@ -2084,8 +2084,9 @@ export async function discardAnsweredSteering(
 
 /**
  * Queue one follow-up when this bot still has unclaimed steering and no live run.
- * The person's queue (queued_user) goes one message per turn in its own order (position),
- * and stops at a message being edited. It takes its turn among other waiting messages at the
+ * The person's queue (queued_user) goes in its own order (position): its head starts together
+ * with the messages right after it from the same author, so several corrections are read in
+ * one turn. It stops at a message being edited. It takes its turn among other waiting messages at the
  * time of its oldest message. `preferMessageId` (Send now) starts that queued message next;
  * `holdQueue` leaves the queue waiting after a failure the next message would repeat.
  */
@@ -2130,12 +2131,14 @@ export async function createPendingSteeringRun(
     : firstOther && (!head || firstOther.message.seq < queueSeq)
       ? others.filter((item) => steeringOrigin(item) === steeringOrigin(firstOther))
       : head
-        ? [head]
+        ? queuedRunFrom(queued, head)
         : [];
   if (batch.length === 0) return null;
   const origin = steeringOrigin(batch[0]!);
   const externalDelivery = origin === "webhook" || origin.startsWith(MICO_SCRIPT_DELIVERY_NONCE);
-  const source = batch.at(-1)!;
+  // The newest message: a failure releases only rows newer than the source, so a reordered queue
+  // batch must not name an older one.
+  const source = batch.reduce((newest, item) => (item.message.seq > newest.message.seq ? item : newest));
   const modelPin = continuationModelPin(batch);
   const task = await tx.task.create({
     data: {
@@ -2185,6 +2188,19 @@ export async function createPendingSteeringRun(
     data: { runId: run.id, claimedAt: null },
   });
   return run.id;
+}
+
+/** The queue's head plus the messages right after it by the same author, up to one being edited. */
+function queuedRunFrom<
+  T extends { userId: string; heldBy?: string | null; message: { authorUserId?: string | null } },
+>(queued: readonly T[], head: T): T[] {
+  const run = [head];
+  for (const item of queued.slice(queued.indexOf(head) + 1)) {
+    if (item.heldBy || item.userId !== head.userId) break;
+    if ((item.message.authorUserId ?? null) !== (head.message.authorUserId ?? null)) break;
+    run.push(item);
+  }
+  return run;
 }
 
 function continuationModelPin(

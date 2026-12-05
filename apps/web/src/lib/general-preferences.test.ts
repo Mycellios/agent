@@ -7,8 +7,13 @@ it("rejects corrupt data, arbitrary CSS and unsafe fonts", () => {
   expect(parseGeneralPreferences('{"chatColor":"url(evil)","interfaceFont":"bad; color:red","compactMessageActions":"no"}'))
     .toMatchObject({ chatColor: "default", interfaceFont: "Geist", compactMessageActions: true });
 });
-it("retains queued messages as the safe default and saves an explicit steering preference", () => {
-  expect(parseGeneralPreferences('{"busyMessageMode":"invalid"}').busyMessageMode).toBe("queue");
+it("adds messages to the running turn by default and keeps an explicit queue choice", () => {
+  expect(parseGeneralPreferences('{"busyMessageMode":"invalid"}').busyMessageMode).toBe("steer");
+  // Earlier saves wrote the old "queue" default with every other preference.
+  expect(parseGeneralPreferences('{"busyMessageMode":"queue"}').busyMessageMode).toBe("steer");
+  setGeneralPreferences({ chatColor: CHAT_COLORS[0] }); expect(getGeneralPreferences().busyMessageMode).toBe("steer");
+  setGeneralPreferences({ busyMessageMode: "queue" }); expect(getGeneralPreferences().busyMessageMode).toBe("queue");
+  setGeneralPreferences({ chatColor: "default" }); expect(getGeneralPreferences().busyMessageMode).toBe("queue");
   setGeneralPreferences({ busyMessageMode: "steer" }); expect(getGeneralPreferences().busyMessageMode).toBe("steer");
 });
 it("persists and applies theme-specific color choices, reset and fonts", () => {

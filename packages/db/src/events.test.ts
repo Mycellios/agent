@@ -4653,7 +4653,7 @@ it("checks cross-space peer permission inside the message transaction before cre
   expect(tx.run.create).not.toHaveBeenCalled();
 });
 
-it("drains explicit queued messages one at a time in FIFO order", async () => {
+it("drains the person's consecutive queued messages together in one turn, in FIFO order", async () => {
   const tx = {
     run: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({ id: "next" }) },
     task: { create: vi.fn().mockResolvedValue({ id: "task" }) },
@@ -4663,8 +4663,8 @@ it("drains explicit queued messages one at a time in FIFO order", async () => {
     },
   };
   await createPendingSteeringRun(tx as never, { spaceId: "space", threadId: "thread", botId: "bot" });
-  expect(tx.steeringMessage.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["queued-1"] }, runId: null }, data: { runId: "next", claimedAt: null } });
-  expect(tx.run.create).toHaveBeenCalledWith({ data: expect.objectContaining({ sourceMessageId: "message-1", trigger: "follow_up" }) });
+  expect(tx.steeringMessage.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["queued-1", "queued-2"] }, runId: null }, data: { runId: "next", claimedAt: null } });
+  expect(tx.run.create).toHaveBeenCalledWith({ data: expect.objectContaining({ sourceMessageId: "message-2", trigger: "follow_up" }) });
 });
 
 describe("queue order, holds and Send now", () => {
@@ -4681,7 +4681,18 @@ describe("queue order, holds and Send now", () => {
   it("starts the queue's first message by position, not by when it was sent", async () => {
     const tx = drain([queued(1, { position: 3 }), queued(2, { position: 2 }), queued(3, { position: 1 })]);
     await createPendingSteeringRun(tx as never, { spaceId: "space", threadId: "thread", botId: "bot" });
+    expect(tx.steeringMessage.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["queued-3", "queued-2", "queued-1"] }, runId: null }, data: { runId: "next", claimedAt: null } });
     expect(tx.run.create).toHaveBeenCalledWith({ data: expect.objectContaining({ sourceMessageId: "message-3", trigger: "follow_up" }) });
+  });
+
+  it("starts the person's messages together, stopping at one being edited or from someone else", async () => {
+    const held = drain([queued(1), queued(2), queued(3, { heldBy: "hold" }), queued(4)]);
+    await createPendingSteeringRun(held as never, { spaceId: "space", threadId: "thread", botId: "bot" });
+    expect(held.steeringMessage.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["queued-1", "queued-2"] }, runId: null }, data: { runId: "next", claimedAt: null } });
+    const member = { ...queued(2), message: { ...queued(2).message, authorUserId: "member" } };
+    const mixed = drain([queued(1), member, queued(3)]);
+    await createPendingSteeringRun(mixed as never, { spaceId: "space", threadId: "thread", botId: "bot" });
+    expect(mixed.steeringMessage.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["queued-1"] }, runId: null }, data: { runId: "next", claimedAt: null } });
   });
 
   it("waits while the first message is being edited, but other waiting messages still go", async () => {
@@ -4695,6 +4706,9 @@ describe("queue order, holds and Send now", () => {
 
   it("starts the message chosen with Send now first, and holds the queue after a usage limit", async () => {
     const chosen = drain([queued(1), queued(2), queued(3)]);
+    await createPendingSteeringRun(chosen as never, { spaceId: "space", threadId: "thread", botId: "bot" }, { preferMessageId: "message-3" });
+    expect(chosen.steeringMessage.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["queued-3"] }, runId: null }, data: { runId: "next", claimedAt: null } });
+    chosen.run.create.mockClear();
     await createPendingSteeringRun(chosen as never, { spaceId: "space", threadId: "thread", botId: "bot" }, { preferMessageId: "message-3" });
     expect(chosen.run.create).toHaveBeenCalledWith({ data: expect.objectContaining({ sourceMessageId: "message-3" }) });
     const limited = drain([queued(1), queued(2)]);

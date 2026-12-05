@@ -7265,8 +7265,8 @@ msgid "Paused while a message is being edited."
 msgstr "메시지를 편집하는 동안 일시 중지됩니다."
 
 #: src/pages/shell/queue-panel.tsx
-msgid "They go one at a time, after the current turn."
-msgstr "현재 차례가 끝나면 하나씩 보내집니다."
+msgid "They go together, after the current turn."
+msgstr "현재 차례가 끝나면 함께 보내집니다."
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Messages waiting to send"

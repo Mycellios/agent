@@ -306,7 +306,7 @@ export function QueuePanel({ target, artifactTarget, running, sending, onUseText
     : state?.waiting === "usage" ? t`Paused: the last turn reached a usage or credit limit. Send one now when you are ready.`
     : state?.waiting === "signin" ? t`Paused: the last turn needs a sign-in or a working key. Fix it, then send one now.`
     : state?.waiting === "held" ? t`Paused while a message is being edited.`
-    : t`They go one at a time, after the current turn.`;
+    : t`They go together, after the current turn.`;
   const steer = state?.steer ?? { available: false };
   const deleteRow = rows.find(row => row.messageId === confirmDelete);
 

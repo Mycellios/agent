@@ -1257,7 +1257,7 @@ it("accepts file drops in transparent padding only during file drags", () => {
   expect(fieldset.classList.contains("pointer-events-none")).toBe(true);
 });
 
-it("defaults a busy message to the durable queue and lets the user explicitly steer", async () => {
+it("defaults a busy message to the running turn and lets the user explicitly queue it", async () => {
   const onSend = vi.fn().mockResolvedValue(true);
   const textarea = renderComposer(onSend, { running: true });
   expect(container!.querySelector('select[aria-label="Send message to"]')).toBeNull();
@@ -1266,14 +1266,14 @@ it("defaults a busy message to the durable queue and lets the user explicitly st
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await type("Use the shorter version instead");
+  await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Update current task"]')!.click());
+  expect(onSend).toHaveBeenLastCalledWith("Use the shorter version instead", [], expect.any(String), "steer");
+  await chooseDelivery("After this task");
   await type("Do this afterwards");
   await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Add to queue"]')!.click());
   expect(onSend).toHaveBeenLastCalledWith("Do this afterwards", [], expect.any(String), "queue");
   expect(container!.textContent).toContain("Message saved in the queue.");
-  await chooseDelivery("Update current task");
-  await type("Use the shorter version instead");
-  await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Update current task"]')!.click());
-  expect(onSend).toHaveBeenLastCalledWith("Use the shorter version instead", [], expect.any(String), "steer");
 });
 
 it("keeps an answer to a waiting question out of the busy-message queue", () => {

@@ -7265,8 +7265,8 @@ msgid "Paused while a message is being edited."
 msgstr "正在编辑消息，已暂停。"
 
 #: src/pages/shell/queue-panel.tsx
-msgid "They go one at a time, after the current turn."
-msgstr "它们会在当前回合结束后逐条发送。"
+msgid "They go together, after the current turn."
+msgstr "它们会在当前回合结束后一起发送。"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Messages waiting to send"

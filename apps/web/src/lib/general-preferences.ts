@@ -19,7 +19,10 @@ export const DEFAULT_GENERAL_PREFERENCES = {
   taskSound: "classic", actionSound: "off",
   productAnalytics: false,
   analyticsAccountId: "",
-  busyMessageMode: "queue" as "queue" | "steer",
+  /** A message sent while a Mico works joins that turn; it waits only after an explicit choice. */
+  busyMessageMode: "steer" as "queue" | "steer",
+  /** Set when the person chose busyMessageMode: earlier saves stored "queue" as a default. */
+  busyMessageModeChosen: false,
 };
 export type GeneralPreferences = typeof DEFAULT_GENERAL_PREFERENCES;
 let previousRaw: string | null | undefined;
@@ -55,7 +58,8 @@ export function parseGeneralPreferences(raw: string | null): GeneralPreferences 
       actionSound: ["off", "default", "mech", "bubble", "press"].includes(value.actionSound) ? value.actionSound : "off",
       productAnalytics: value.productAnalytics === true,
       analyticsAccountId: typeof value.analyticsAccountId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value.analyticsAccountId) ? value.analyticsAccountId : "",
-      busyMessageMode: value.busyMessageMode === "steer" ? "steer" : "queue",
+      busyMessageMode: value.busyMessageMode === "queue" && value.busyMessageModeChosen === true ? "queue" : "steer",
+      busyMessageModeChosen: value.busyMessageModeChosen === true,
     };
   } catch { return { ...DEFAULT_GENERAL_PREFERENCES }; }
 }
@@ -66,7 +70,8 @@ export function getGeneralPreferences(): GeneralPreferences {
   return previous;
 }
 export function setGeneralPreferences(patch: Partial<GeneralPreferences>) {
-  const value = parseGeneralPreferences(JSON.stringify({ ...getGeneralPreferences(), ...patch }));
+  const chosen = patch.busyMessageMode ? { busyMessageModeChosen: true } : {};
+  const value = parseGeneralPreferences(JSON.stringify({ ...getGeneralPreferences(), ...patch, ...chosen }));
   // A storage failure is an error, not a misleading saved switch.
   localStorage.setItem(GENERAL_PREFERENCES_KEY, JSON.stringify(value));
   previousRaw = undefined;
