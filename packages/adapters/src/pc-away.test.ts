@@ -245,19 +245,40 @@ describe("parkPcAwayRun", () => {
 
 describe("releasePcWaitingRuns", () => {
   it("starts the runs that wait for a returned PC after it settles, and only those still parked", async () => {
-    const { prisma, jobs, findMany, enqueue } = fixture();
+    const { prisma, jobs, findMany, updateMany, enqueue } = fixture();
     findMany.mockResolvedValue([{ id: "run-1" }, { id: "run-2" }]);
     const availableAt = new Date(now.getTime() + 90_000);
     await expect(releasePcWaitingRuns({ prisma, jobs }, { spaceId: "space-1", userId: "user-1", devices: ["home-key", ANY_PC], availableAt })).resolves.toBe(2);
-    expect(findMany.mock.calls[0]![0].where).toEqual({
+    const waiting = {
       spaceId: "space-1",
       userId: "user-1",
       status: "queued",
       waitingForDevice: { in: ["home-key", ANY_PC] },
       wakeAt: { gt: availableAt },
+    };
+    expect(findMany.mock.calls[0]![0].where).toEqual(waiting);
+    // A claim never takes a run before its wakeAt, so the release moves it to the start time.
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { ...waiting, id: { in: ["run-1", "run-2"] } },
+      data: { wakeAt: availableAt },
     });
     expect(enqueue).toHaveBeenCalledWith({ ...runContinueJob("run-1"), availableAt });
     expect(enqueue).toHaveBeenCalledWith({ ...runContinueJob("run-2"), availableAt });
+  });
+
+  it("starts them at once without a settle time, and writes nothing when nothing waits", async () => {
+    const { prisma, jobs, findMany, updateMany, enqueue } = fixture();
+    await expect(releasePcWaitingRuns({ prisma, jobs }, { spaceId: "space-1", userId: "user-1", devices: ["home-key"] })).resolves.toBe(0);
+    expect(updateMany).not.toHaveBeenCalled();
+    findMany.mockResolvedValue([{ id: "run-1" }]);
+    vi.useFakeTimers({ now });
+    try {
+      await releasePcWaitingRuns({ prisma, jobs }, { spaceId: "space-1", userId: "user-1", devices: ["home-key"] });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(updateMany.mock.calls[0]![0].data).toEqual({ wakeAt: now });
+    expect(enqueue).toHaveBeenCalledWith(runContinueJob("run-1"));
   });
 
   it("starts a moved Mico's waiting runs whatever PC they waited for", async () => {

@@ -214,8 +214,9 @@ export async function parkPcAwayRun(
 }
 
 /**
- * Starts the runs that wait for these PCs (or for one Mico), now or at `availableAt`. Each one
- * asks for its PC again when it is claimed and waits again if the PC left meanwhile. Runs already
+ * Starts the runs that wait for these PCs (or for one Mico), now or at `availableAt`. Their
+ * wakeAt moves to that time, since a claim never takes a run before its wakeAt, and each one asks
+ * for its PC again when it is claimed and waits again if the PC left meanwhile. Runs already
  * released for that time are left alone.
  */
 export async function releasePcWaitingRuns(
@@ -230,19 +231,29 @@ export async function releasePcWaitingRuns(
   },
 ): Promise<number> {
   const at = where.availableAt ?? new Date();
+  const waiting: Prisma.RunWhereInput = {
+    spaceId: where.spaceId,
+    userId: where.userId,
+    status: "queued",
+    waitingForDevice: where.devices ? { in: [...where.devices] } : { not: null },
+    wakeAt: { gt: at },
+  };
   const runs = await deps.prisma.run.findMany({
     where: {
-      spaceId: where.spaceId,
-      userId: where.userId,
-      status: "queued",
-      waitingForDevice: where.devices ? { in: [...where.devices] } : { not: null },
-      wakeAt: { gt: at },
+      ...waiting,
       ...(where.botId ? { botId: where.botId } : {}),
       ...(where.exceptRunId ? { id: { not: where.exceptRunId } } : {}),
     },
     orderBy: [{ waitingSince: "asc" }, { id: "asc" }],
     take: RELEASE_LIMIT,
     select: { id: true },
+  });
+  if (!runs.length) return 0;
+  // The same conditions leave alone a run claimed since the read. The expiry counts from
+  // waitingSince, so moving wakeAt never shortens the wait.
+  await deps.prisma.run.updateMany({
+    where: { ...waiting, id: { in: runs.map((run) => run.id) } },
+    data: { wakeAt: at },
   });
   for (const run of runs)
     await deps.jobs.enqueue({ ...runContinueJob(run.id), ...(where.availableAt ? { availableAt: where.availableAt } : {}) });
