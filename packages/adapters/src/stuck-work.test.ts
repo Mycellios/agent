@@ -87,6 +87,31 @@ describe("reconcileStuckWork", () => {
     expect(enqueue).not.toHaveBeenCalled();
   });
 
+  it("counts a queued run that waited for a wake time (a usage limit's reset) from that time", async () => {
+    const eventFindMany = vi.fn(async () => []);
+    const findMany = vi.fn(async (_args: { where: Record<string, unknown> }) => [
+      // Parked 30 hours ago for a reset that came an hour ago: not stuck yet.
+      { ...candidate("queued", 30), wakeAt: age(1) },
+    ]);
+    const prisma = {
+      botSkillPin: { findMany: vi.fn(async () => []) },
+      agentSkill: { findMany: vi.fn(async () => []) },
+      secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+      run: { findMany },
+      event: { findMany: eventFindMany },
+    } as unknown as PrismaClient;
+    const { jobs, enqueue } = publisher();
+
+    await reconcileStuckWork({ prisma, jobs, now, batchSize: 100 });
+
+    // Runs still waiting for their wake time are not read at all.
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({
+      OR: [{ status: { not: "queued" } }, { wakeAt: null }, { wakeAt: { lte: expect.any(Date) } }],
+    });
+    expect(eventFindMany).not.toHaveBeenCalled();
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   it("reminds once for a takeover that has been waiting for hours", async () => {
     const run = candidate("waiting_takeover", 5);
     const stamps: Array<{ runId: string | null; payload: unknown }> = [];

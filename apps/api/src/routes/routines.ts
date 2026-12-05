@@ -316,6 +316,7 @@ export function routinesRoutes(ctx: RouterContext) {
               notify: input.notify,
               isolatedBrowser: input.isolatedBrowser,
               whenPcAway: input.whenPcAway,
+              whenLimitReached: input.whenLimitReached,
               webhookEnabled: input.webhookEnabled,
               githubEnabled: input.githubEnabled,
               messageProvider: input.messageProvider,

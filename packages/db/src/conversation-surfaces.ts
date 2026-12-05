@@ -66,7 +66,8 @@ export async function micoConversationSummaries(
     LEFT JOIN LATERAL (
       SELECT COALESCE(bool_or(r.status IN (${WAITING})), false) AS waiting,
         COALESCE(bool_or(r.status IN (${WORKING}) AND r."trigger" NOT IN (${BACKGROUND})
-          AND r."waitingForDevice" IS NULL), false) AS working
+          AND r."waitingForDevice" IS NULL
+          AND NOT (r.status = 'queued' AND r."limitResetAt" IS NOT NULL AND r."wakeAt" IS NOT NULL)), false) AS working
       FROM runs r WHERE r."threadId" = t.id AND r.status IN (${ACTIVE})
     ) a ON true
     WHERE t."userId" = ${userId} AND t."taskBotId" IN (${Prisma.join([...botIds])}) AND ${OPEN_SIDE_THREAD}

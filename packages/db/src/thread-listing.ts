@@ -15,8 +15,11 @@ export const activeRunSelection = {
   where: {
     status: { in: activeRunStatuses },
     trigger: { notIn: backgroundRunTriggers },
-    // Work waiting for the Mico's away PC (specs/pc-away-work) is not activity either.
+    // Work waiting for the Mico's away PC (specs/pc-away-work) is not activity either,
     waitingForDevice: null,
+    // nor a routine run waiting for a usage limit's reset (all three columns are compared
+    // with IS NOT NULL or to a value, so the NOT never meets SQL NULL).
+    NOT: { status: "queued", limitResetAt: { not: null }, wakeAt: { not: null } },
   },
   orderBy: { createdAt: "desc" as const },
   select: { status: true, threadId: true },

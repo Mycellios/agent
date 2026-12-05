@@ -2076,7 +2076,8 @@ describe("createRunExecutor", () => {
             })),
           },
           task: { create: taskCreate },
-          run: { create: runCreate, findMany: vi.fn(async () => []) },
+          // No pending tick and no run waiting for a usage limit's reset.
+          run: { create: runCreate, findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
         }),
       ),
     } as unknown as PrismaClient;

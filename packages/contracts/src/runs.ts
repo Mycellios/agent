@@ -51,10 +51,11 @@ export type RoutineRunSource = z.infer<typeof RoutineRunSourceSchema>;
 
 /**
  * Why scheduled runs did not happen and were folded into a later one: the server was not
- * running at their time (offline), an earlier run had not started yet (busy), or the run
- * was waiting for its Mico's away PC (pc_away, specs/pc-away-work).
+ * running at their time (offline), an earlier run had not started yet (busy), the run was
+ * waiting for its Mico's away PC (pc_away, specs/pc-away-work) or for a usage limit to reset
+ * (usage_limit, whenLimitReached).
  */
-export const ROUTINE_MISSED_REASONS = ["offline", "busy", "pc_away"] as const;
+export const ROUTINE_MISSED_REASONS = ["offline", "busy", "pc_away", "usage_limit"] as const;
 export type RoutineMissedReason = (typeof ROUTINE_MISSED_REASONS)[number];
 
 /** Routine history loads this many runs per page. */
@@ -85,6 +86,13 @@ export const RoutineRunSchema = z.object({
   waitingForPc: z.boolean().optional(),
   /** Ended without running because its Mico's PC was away. Absent from older servers. */
   skippedPcAway: z.boolean().optional(),
+  /**
+   * Queued until shortly after this usage limit's reset (whenLimitReached wait); absent unless
+   * it waits now.
+   */
+  waitingForLimitUntil: IsoDate.optional(),
+  /** Ended without an answer because a usage limit stopped it and the routine skips those times. */
+  skippedUsageLimit: z.boolean().optional(),
 });
 export type RoutineRun = z.infer<typeof RoutineRunSchema>;
 

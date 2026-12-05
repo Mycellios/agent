@@ -309,29 +309,40 @@ describe("createPcWaitReconciler", () => {
 
 describe("cancelPcWaitingRoutineRuns", () => {
   it("cancels a paused routine's waiting runs and leaves claimed ones alone", async () => {
-    const updateMany = vi.fn(async (args: { where: { id: string } }) => ({ count: args.where.id === "run-1" ? 1 : 0 }));
+    const updateMany = vi.fn(async (args: { where: { id: string } }) => ({ count: args.where.id === "run-2" ? 0 : 1 }));
     const taskUpdate = vi.fn(async () => ({ count: 1 }));
+    const findMany = vi.fn(async () => [
+      { id: "run-1", taskId: "task-1", threadId: "thread-1", botId: "bot-1", leaseFence: 2, waitingForDevice: "home" },
+      { id: "run-2", taskId: "task-2", threadId: "thread-1", botId: "bot-1", leaseFence: 4, waitingForDevice: "home" },
+      // Waits for a usage limit to reset (routine-limit.ts).
+      { id: "run-3", taskId: "task-3", threadId: "thread-1", botId: "bot-1", leaseFence: 1, waitingForDevice: null },
+    ]);
     const tx = {
-      run: {
-        findMany: vi.fn(async () => [
-          { id: "run-1", taskId: "task-1", threadId: "thread-1", botId: "bot-1", leaseFence: 2 },
-          { id: "run-2", taskId: "task-2", threadId: "thread-1", botId: "bot-1", leaseFence: 4 },
-        ]),
-        updateMany,
-      },
+      run: { findMany, updateMany },
       task: { updateMany: taskUpdate },
     } as unknown as Prisma.TransactionClient;
     await expect(cancelPcWaitingRoutineRuns(tx, { id: "routine-1", spaceId: "space-1" }, "routine_paused"))
-      .resolves.toEqual([{ threadId: "thread-1", seq: 9 }]);
+      .resolves.toEqual([{ threadId: "thread-1", seq: 9 }, { threadId: "thread-1", seq: 9 }]);
+    const waitingWork = {
+      OR: [{ waitingForDevice: { not: null } }, { limitResetAt: { not: null }, wakeAt: { not: null } }],
+    };
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { routineId: "routine-1", spaceId: "space-1", status: "queued", ...waitingWork },
+    }));
     expect(updateMany.mock.calls[0]![0]).toMatchObject({
-      where: { id: "run-1", status: "queued", waitingForDevice: { not: null }, leaseFence: 2 },
+      where: { id: "run-1", status: "queued", ...waitingWork, leaseFence: 2 },
       data: { status: "cancelled", wakeAt: null, waitingForDevice: null, leaseFence: { increment: 1 } },
     });
-    expect(taskUpdate).toHaveBeenCalledTimes(1);
+    expect(taskUpdate).toHaveBeenCalledTimes(2);
     expect(db.appendEventInTransaction).toHaveBeenCalledWith(tx, expect.objectContaining({
       type: "run.cancelled",
       runId: "run-1",
       payload: { reason: "pc_away_routine_paused" },
+    }));
+    expect(db.appendEventInTransaction).toHaveBeenCalledWith(tx, expect.objectContaining({
+      type: "run.cancelled",
+      runId: "run-3",
+      payload: { reason: "usage_limit_routine_paused" },
     }));
   });
 });

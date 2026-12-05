@@ -772,6 +772,14 @@ export type RoutineRunInChoice = z.infer<typeof RoutineRunInChoiceSchema>;
 export const RoutineWhenPcAwaySchema = z.enum(["run_once", "skip", "backup"]);
 export type RoutineWhenPcAway = z.infer<typeof RoutineWhenPcAwaySchema>;
 
+/**
+ * What a routine's run does when a subscription's usage limit stops it before it produced
+ * anything (specs/pc-away-work): wait for the reset and start again (the default; times due
+ * meanwhile join it), or skip that time.
+ */
+export const RoutineWhenLimitReachedSchema = z.enum(["wait", "skip"]);
+export type RoutineWhenLimitReached = z.infer<typeof RoutineWhenLimitReachedSchema>;
+
 export const RoutineSchema = z.object({
   id: Id,
   botId: Id,
@@ -806,6 +814,8 @@ export const RoutineSchema = z.object({
   runIn: RoutineRunInSchema.optional(),
   /** While its Mico's PC is away. Absent from older servers. */
   whenPcAway: RoutineWhenPcAwaySchema.optional(),
+  /** At a usage limit. Absent from older servers. */
+  whenLimitReached: RoutineWhenLimitReachedSchema.optional(),
   /** Its own signed webhook (secret state, event type and filters). Absent from older servers. */
   webhook: RoutineWebhookStateSchema.optional(),
 });
@@ -838,6 +848,8 @@ export const CreateRoutineInput = z
     runIn: RoutineRunInChoiceSchema.optional(),
     /** Omitted: run once when its PC is back. */
     whenPcAway: RoutineWhenPcAwaySchema.optional(),
+    /** Omitted: wait for the usage limit's reset. */
+    whenLimitReached: RoutineWhenLimitReachedSchema.optional(),
     /** Signed webhook events of only this type; omitted or null takes any type. */
     webhookEventType: RoutineEventTypeSchema.nullable().optional(),
     /** Every one must match a signed event's data before it runs. */

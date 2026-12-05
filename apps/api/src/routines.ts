@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { routineWakeupJob } from "@mycellios/adapter-kit";
 import { parseRoutineWatch, parseRoutineWatchState } from "@mycellios/adapters";
 import type { Actor, CreateRoutineInput, Routine } from "@mycellios/contracts";
-import { canonicalPiProviderId, RoutineWhenPcAwaySchema } from "@mycellios/contracts";
+import { canonicalPiProviderId, RoutineWhenLimitReachedSchema, RoutineWhenPcAwaySchema } from "@mycellios/contracts";
 import {
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
@@ -63,6 +63,7 @@ export function routineRowData(actor: Actor, input: CreateRoutineInput, nextRunA
     thinkingLevel: input.thinkingLevel,
     ...(input.watch ? { watch: input.watch as Prisma.InputJsonValue } : {}),
     ...(input.whenPcAway ? { whenPcAway: input.whenPcAway } : {}),
+    ...(input.whenLimitReached ? { whenLimitReached: input.whenLimitReached } : {}),
     ...(input.webhookEventType ? { webhookEventType: input.webhookEventType } : {}),
     ...(input.webhookFilters?.length
       ? { webhookFilters: input.webhookFilters as Prisma.InputJsonValue }
@@ -110,6 +111,7 @@ export function mapRoutine(row: {
   createdAt: Date;
   pausedByRunAt?: Date | null;
   whenPcAway?: string | null;
+  whenLimitReached?: string | null;
   threadId?: string | null;
   thread?: { botId: string | null; groupId: string | null } | null;
   webhookEventType: string | null;
@@ -141,6 +143,7 @@ export function mapRoutine(row: {
     runIn: routineRunIn(row),
     // Null, and anything this server does not know, is the default wait.
     whenPcAway: RoutineWhenPcAwaySchema.safeParse(row.whenPcAway).data ?? "run_once",
+    whenLimitReached: RoutineWhenLimitReachedSchema.safeParse(row.whenLimitReached).data ?? "wait",
     webhook: routineWebhookState(row, row.webhookSecrets),
   };
 }

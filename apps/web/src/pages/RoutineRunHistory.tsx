@@ -231,6 +231,12 @@ export function RoutineRunHistory({ routineId, client = rpc, refreshToken = 0, p
             one="# earlier run was folded into this one while its PC was away"
             other="# earlier runs were folded into this one while its PC was away"
           />
+        ) : missed.reason === "usage_limit" ? (
+          <Plural
+            value={count}
+            one="# earlier run was folded into this one while the usage limit lasted"
+            other="# earlier runs were folded into this one while the usage limit lasted"
+          />
         ) : (
           <Plural
             value={count}
@@ -299,6 +305,7 @@ export function RoutineRunHistory({ routineId, client = rpc, refreshToken = 0, p
         minute: "2-digit",
       });
     const due = dueLate ? formatDue(dueLate) : null;
+    const limitReset = run.waitingForLimitUntil ? formatDue(run.waitingForLimitUntil) : null;
     const duration =
       run.startedAt && run.completedAt
         ? formatToolActivityDuration(Date.parse(run.completedAt) - Date.parse(run.startedAt))
@@ -335,6 +342,14 @@ export function RoutineRunHistory({ routineId, client = rpc, refreshToken = 0, p
           ) : run.skippedPcAway ? (
             <span data-testid="routine-run-skipped-pc" className="text-muted-foreground">
               <Trans>Skipped: its PC was away</Trans>
+            </span>
+          ) : limitReset ? (
+            <span data-testid="routine-run-waiting-limit" className="text-muted-foreground">
+              {t`Waiting for the usage limit (resets ${limitReset})`}
+            </span>
+          ) : run.skippedUsageLimit ? (
+            <span data-testid="routine-run-skipped-limit" className="text-muted-foreground">
+              <Trans>Skipped: usage limit reached</Trans>
             </span>
           ) : (
             <span className={statusTone(run.status)}>{statusLabel(run.status)}</span>

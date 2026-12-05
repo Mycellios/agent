@@ -11,6 +11,61 @@ export function routineTimerNonce(routineId: string, scheduledFor: string): stri
 export const routineTimerScheduledFor = routineTimerScheduledAt;
 
 /**
+ * Call while holding the routine row lock, when no unstarted tick is pending. A timer run of the
+ * same routine that waits for a usage limit to reset (whenLimitReached wait, specs/pc-away-work)
+ * takes this occurrence too, so one run starts after the reset instead of one per time. Only the
+ * same instruction and model pin fold; the waiting run counts `missed` more times, for its note.
+ */
+export async function foldIntoLimitWait(
+  tx: Prisma.TransactionClient,
+  config: {
+    routineId: string;
+    spaceId: string;
+    botId: string;
+    userId: string;
+    threadId: string;
+    prompt: string;
+    modelProvider?: string;
+    modelId?: string;
+    thinkingLevel?: string | null;
+    modelPinned?: true;
+    missed: number;
+    now: Date;
+  },
+): Promise<{ id: string } | null> {
+  const waiting: Prisma.RunWhereInput = {
+    routineId: config.routineId,
+    clientNonce: { startsWith: `routine-timer:${config.routineId}:` },
+    spaceId: config.spaceId,
+    botId: config.botId,
+    userId: config.userId,
+    threadId: config.threadId,
+    trigger: "routine",
+    status: "queued",
+    leaseOwner: null,
+    limitResetAt: { not: null },
+    wakeAt: { gt: config.now },
+    modelPinned: config.modelPinned ?? false,
+    ...(config.modelPinned
+      ? { modelProvider: config.modelProvider, modelId: config.modelId, thinkingLevel: config.thinkingLevel ?? null }
+      : {}),
+    task: { prompt: config.prompt },
+  };
+  const run = await tx.run.findFirst({
+    where: waiting,
+    orderBy: [{ wakeAt: "asc" }, { id: "asc" }],
+    select: { id: true, leaseFence: true },
+  });
+  if (!run) return null;
+  // A claim since the read changes the fence or the status: then this time gets its own run.
+  const folded = await tx.run.updateMany({
+    where: { ...waiting, id: run.id, leaseFence: run.leaseFence },
+    data: { missedRuns: { increment: config.missed }, missedReason: "usage_limit" },
+  });
+  return folded.count === 1 ? { id: run.id } : null;
+}
+
+/**
  * Call while holding the routine row lock. Keep at most one unstarted catch-up
  * for the same work; never fold an event, manual test, retry, or actually attempted run.
  */

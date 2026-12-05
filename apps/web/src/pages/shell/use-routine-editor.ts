@@ -292,6 +292,10 @@ export function useRoutineEditor({
                 ...(routineDraft.whenPcAway && routineDraft.whenPcAway !== targetRoutine.whenPcAway
                   ? { whenPcAway: routineDraft.whenPcAway }
                   : {}),
+                ...(routineDraft.whenLimitReached &&
+                routineDraft.whenLimitReached !== targetRoutine.whenLimitReached
+                  ? { whenLimitReached: routineDraft.whenLimitReached }
+                  : {}),
               });
             } else {
               saved = await rpc.routines.create({
@@ -313,6 +317,9 @@ export function useRoutineEditor({
                 // The default needs no stored value.
                 ...(routineDraft.whenPcAway && routineDraft.whenPcAway !== "run_once"
                   ? { whenPcAway: routineDraft.whenPcAway }
+                  : {}),
+                ...(routineDraft.whenLimitReached && routineDraft.whenLimitReached !== "wait"
+                  ? { whenLimitReached: routineDraft.whenLimitReached }
                   : {}),
               });
             }

@@ -61,6 +61,8 @@ function pendingTimerFixture(reuse = true, scheduledAt = new Date(Date.now() - 1
     },
     run: {
       findMany: vi.fn(async () => (reuse ? [pending] : [])),
+      // No run waiting for a usage limit's reset (foldIntoLimitWait).
+      findFirst: vi.fn(async () => null),
       updateMany: vi.fn(async () => ({ count: 1 })),
       create: vi.fn(async () => ({ id: "new-1", taskId: "task-1" })),
       deleteMany: vi.fn(async () => ({ count: 1 })),

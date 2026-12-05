@@ -53,9 +53,11 @@ export function lateRoutineRunInstruction(
   }
   const missed = run.missedRuns ?? 0;
   const pcAway = run.missedReason === "pc_away" && missed > 0;
+  const usageLimit = run.missedReason === "usage_limit" && missed > 0;
   const late = now.getTime() - latest >= LATE_ROUTINE_RUN_MS;
-  // Times missed while the PC was away are always told, even when the latest one was recent.
-  if (!late && !pcAway) return undefined;
+  // Times missed while the PC was away or the usage limit lasted are always told, even when the
+  // latest one was recent.
+  if (!late && !pcAway && !usageLimit) return undefined;
   const zone = localDateTime(now, routine.timezone) ? routine.timezone : undefined;
   const format = (date: Date) =>
     zone
@@ -72,12 +74,15 @@ export function lateRoutineRunInstruction(
       : []),
     pcAway
       ? "Adapt anything that depends on the time of day to the actual time and skip steps that no longer make sense. Open your answer by saying what was missed while the PC was away and what the owner could change, such as keeping the PC on."
-      : "Adapt anything that depends on the time of day to the actual time, skip steps that no longer make sense, and mention the delay when it matters to the user.",
+      : usageLimit
+        ? "Adapt anything that depends on the time of day to the actual time and skip steps that no longer make sense. Open your answer by saying what was missed while the usage limit lasted."
+        : "Adapt anything that depends on the time of day to the actual time, skip steps that no longer make sense, and mention the delay when it matters to the user.",
   ].join(" ");
 }
 
 function missedReasonText(reason: string | null | undefined) {
   if (reason === "busy") return "an earlier run had not started yet";
   if (reason === "pc_away") return "this Mico's PC was away";
+  if (reason === "usage_limit") return "the model's usage limit was reached and this run waited for its reset";
   return "the server was not running at the time";
 }

@@ -9,6 +9,7 @@ import type {
   RoutineWatch,
   RoutineWatchInput,
   RoutineWebhookState,
+  RoutineWhenLimitReached,
   RoutineWhenPcAway,
 } from "@mycellios/contracts";
 import {
@@ -131,6 +132,8 @@ export type RoutineDraftState = {
   runIn?: RoutineRunInChoice;
   /** What its runs do while a This PC Mico's PC is away; undefined from older servers. */
   whenPcAway?: RoutineWhenPcAway;
+  /** What its runs do at a usage limit; undefined from older servers. */
+  whenLimitReached?: RoutineWhenLimitReached;
   /** Signed webhook events of only this type; empty takes any type. */
   webhookEventType?: string;
   webhookFilters?: RoutineEventFilterDraft[];
@@ -230,6 +233,7 @@ export function emptyRoutineDraft(): RoutineDraftState {
     watch: null,
     runIn: "thread",
     whenPcAway: "run_once",
+    whenLimitReached: "wait",
     webhookEventType: "",
     webhookFilters: [],
   };
@@ -255,6 +259,7 @@ export function draftFromRoutine(routine: Routine): RoutineDraftState {
     watch: watchDraftFromRoutine(routine.watch),
     runIn: routine.runIn === "thread" || routine.runIn === "chat" ? routine.runIn : undefined,
     whenPcAway: routine.whenPcAway,
+    whenLimitReached: routine.whenLimitReached,
     webhookEventType: routine.webhook?.eventType ?? "",
     webhookFilters: filterDraftsFromWebhook(routine.webhook),
   };
@@ -558,6 +563,27 @@ export function RoutineEditor({
               : draft.whenPcAway === "skip"
                 ? t`Times when the PC is away are skipped and shown in the history.`
                 : t`Missed times run once when the PC is back, and the Mico says what it missed.`}
+          </span>
+        </label>
+      ) : null}
+      {draft.whenLimitReached ? (
+        <label htmlFor={`${fieldId}-limit`} className="mt-5 block text-sm text-muted-foreground">
+          {t`If the usage limit is reached`}
+          <NativeSelect
+            id={`${fieldId}-limit`}
+            className="mt-2 w-full"
+            value={draft.whenLimitReached}
+            onChange={(event) =>
+              onChange({ ...draft, whenLimitReached: event.target.value as RoutineWhenLimitReached })
+            }
+          >
+            <NativeSelectOption value="wait">{t`Wait for the reset`}</NativeSelectOption>
+            <NativeSelectOption value="skip">{t`Skip that time`}</NativeSelectOption>
+          </NativeSelect>
+          <span className="mt-1 block text-xs" data-testid="routine-limit-note">
+            {draft.whenLimitReached === "skip"
+              ? t`When a plan's usage limit, such as Codex or Claude Code, stops a run before it answers, that time is skipped and shown in the history.`
+              : t`When a plan's usage limit, such as Codex or Claude Code, stops a run before it answers, it runs again after the reset, and times due meanwhile join it.`}
           </span>
         </label>
       ) : null}

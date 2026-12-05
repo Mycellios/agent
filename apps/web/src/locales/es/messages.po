@@ -18639,3 +18639,31 @@ msgstr "Esperando a {name} · {count}"
 #: src/lib/roster-status.ts
 msgid "Waiting for its PC · {count}"
 msgstr "Esperando a su PC · {count}"
+
+#: src/pages/RoutineEditor.tsx
+msgid "If the usage limit is reached"
+msgstr "Si se alcanza el límite de uso"
+
+#: src/pages/RoutineEditor.tsx
+msgid "Wait for the reset"
+msgstr "Esperar al reinicio"
+
+#: src/pages/RoutineEditor.tsx
+msgid "When a plan's usage limit, such as Codex or Claude Code, stops a run before it answers, that time is skipped and shown in the history."
+msgstr "Si el límite de uso de un plan, como Codex o Claude Code, detiene una ejecución antes de responder, esa vez se salta y aparece en el historial."
+
+#: src/pages/RoutineEditor.tsx
+msgid "When a plan's usage limit, such as Codex or Claude Code, stops a run before it answers, it runs again after the reset, and times due meanwhile join it."
+msgstr "Si el límite de uso de un plan, como Codex o Claude Code, detiene una ejecución antes de responder, vuelve a ejecutarse tras el reinicio y las veces previstas mientras tanto se unen a ella."
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "Waiting for the usage limit (resets {limitReset})"
+msgstr "Esperando al límite de uso (se reinicia {limitReset})"
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "Skipped: usage limit reached"
+msgstr "Saltada: se alcanzó el límite de uso"
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "{count, plural, one {# earlier run was folded into this one while the usage limit lasted} other {# earlier runs were folded into this one while the usage limit lasted}}"
+msgstr "{count, plural, one {# ejecución anterior se unió a esta mientras duraba el límite de uso} other {# ejecuciones anteriores se unieron a esta mientras duraba el límite de uso}}"

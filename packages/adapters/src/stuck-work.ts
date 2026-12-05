@@ -13,6 +13,7 @@ import {
   stuckWorkAgeMs,
   stuckWorkReminder,
   stuckWorkStoppedNotification,
+  USAGE_LIMIT_SKIPPED_MESSAGE,
 } from "@mycellios/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@mycellios/db";
 import {
@@ -37,7 +38,14 @@ type StuckCandidate = {
   taskId: string;
   bot: { name: string; notifyOnFinish: boolean };
   thread: { groupId: string | null; taskBotId?: string | null };
+  /** Set while a queued run is held back until this time. */
+  wakeAt?: Date | null;
 };
+
+/** A queued run held back until a later time has waited only since that time. */
+function stuckSince(run: Pick<StuckCandidate, "status" | "updatedAt" | "wakeAt">): Date {
+  return run.status === "queued" && run.wakeAt && run.wakeAt > run.updatedAt ? run.wakeAt : run.updatedAt;
+}
 
 /**
  * How long a pending reminder claim counts as in flight. Longer than the Expo
@@ -79,6 +87,9 @@ export async function reconcileStuckWork(deps: {
       status: { in: [...STUCK_WORK_STATUSES] },
       // Work that waits for its PC has its own week (expireWaitingForPcRuns), never this day.
       waitingForDevice: null,
+      // A queued run held back until a later time (a usage limit's reset, a recovery delay) is
+      // not stuck before then: it counts from its wake time (stuckSince).
+      OR: [{ status: { not: "queued" } }, { wakeAt: null }, { wakeAt: { lte: cutoff } }],
       AND: [{ updatedAt: { lte: cutoff } }, ...(cursorFilter ? [cursorFilter] : [])],
     },
     orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
@@ -87,6 +98,7 @@ export async function reconcileStuckWork(deps: {
       id: true,
       status: true,
       updatedAt: true,
+      wakeAt: true,
       spaceId: true,
       threadId: true,
       botId: true,
@@ -116,7 +128,7 @@ export async function reconcileStuckWork(deps: {
     const alreadyNotified = notices.some(
       (notice) => notice.runId === run.id && noticeIsDelivered(notice.payload, run.updatedAt),
     );
-    const ageMs = stuckWorkAgeMs(run.updatedAt, deps.now);
+    const ageMs = stuckWorkAgeMs(stuckSince(run), deps.now);
     try {
       let action = stuckWorkAction({ ageMs, alreadyNotified });
       // An ordinary question stays answerable: only approvals, secrets and other cards that
@@ -183,7 +195,9 @@ function readyStuckRun(
 ): StuckCandidate | null {
   if (!run.status || !isStuckWorkStatus(run.status)) return null;
   if (!(run.updatedAt instanceof Date)) return null;
-  if (stuckWorkAgeMs(run.updatedAt, now) < STUCK_WORK_NOTIFY_AFTER_MS) return null;
+  const wakeAt = run.wakeAt instanceof Date ? run.wakeAt : null;
+  if (stuckWorkAgeMs(stuckSince({ status: run.status, updatedAt: run.updatedAt, wakeAt }), now) <
+    STUCK_WORK_NOTIFY_AFTER_MS) return null;
   if (!run.spaceId || !run.threadId || !run.botId || !run.userId || !run.taskId) return null;
   if (!run.bot || !run.thread) return null;
   return {
@@ -197,6 +211,7 @@ function readyStuckRun(
     taskId: run.taskId,
     bot: run.bot,
     thread: run.thread,
+    wakeAt,
   };
 }
 
@@ -392,6 +407,18 @@ export async function skipWaitingForPcRun(
   run: { id: string; threadId: string; updatedAt: Date },
 ): Promise<boolean> {
   return endStuckRun(deps, { ...run, status: "queued" }, { message: PC_AWAY_SKIPPED_MESSAGE, note: false });
+}
+
+/**
+ * Ends a routine run that a usage limit stopped, when the routine skips those times
+ * (whenLimitReached skip, specs/pc-away-work), once it is back in the queue: cancelled like an
+ * expiry, with the reason on the run for the routine's history, no chat line and no push.
+ */
+export async function skipRoutineRunAtLimit(
+  deps: { prisma: PrismaClient; jobs: JobPublisher; events?: ThreadEvents; now: Date },
+  run: { id: string; threadId: string; updatedAt: Date },
+): Promise<boolean> {
+  return endStuckRun(deps, { ...run, status: "queued" }, { message: USAGE_LIMIT_SKIPPED_MESSAGE, note: false });
 }
 
 /** Cancels the run and wakes what waited behind it; false when the run already moved on. */

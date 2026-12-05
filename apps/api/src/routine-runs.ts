@@ -14,6 +14,7 @@ import {
   routineRunSource,
   routineTimerScheduledAt,
   runFailureError,
+  USAGE_LIMIT_SKIPPED_MESSAGE,
 } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { Prisma } from "@mycellios/db";
@@ -67,6 +68,8 @@ export async function listRoutineRuns(
       missedRuns: true,
       missedReason: true,
       waitingForDevice: true,
+      wakeAt: true,
+      limitResetAt: true,
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: ROUTINE_HISTORY_PAGE_SIZE + 1,
@@ -115,6 +118,11 @@ export async function listRoutineRuns(
       missed: missedRuns(run),
       waitingForPc: run.status === "queued" && Boolean(run.waitingForDevice),
       skippedPcAway: run.status === "cancelled" && PC_AWAY_SKIP_ERRORS.has(run.error ?? ""),
+      // Back in the queue until just after the reset (whenLimitReached wait), not yet started again.
+      ...(run.status === "queued" && run.limitResetAt && run.wakeAt
+        ? { waitingForLimitUntil: run.limitResetAt.toISOString() }
+        : {}),
+      skippedUsageLimit: run.status === "cancelled" && run.error === USAGE_LIMIT_SKIPPED_MESSAGE,
     })),
   };
 }

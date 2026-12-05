@@ -494,6 +494,46 @@ it("shows runs waiting for their PC, times skipped while it was away and events 
   }
 });
 
+it("shows runs waiting for a usage limit's reset, times skipped at a limit and folded times", async () => {
+  api.history.mockResolvedValue(
+    page([
+      {
+        ...run,
+        id: "waiting",
+        status: "queued",
+        startedAt: null,
+        completedAt: null,
+        messageId: null,
+        waitingForLimitUntil: "2026-01-02T15:00:00Z",
+        missed: { count: 2, reason: "usage_limit" },
+      },
+      { ...run, id: "skipped", status: "cancelled", messageId: null, skippedUsageLimit: true },
+      { ...run, id: "stopped", status: "cancelled", messageId: null, skippedUsageLimit: false },
+    ]),
+  );
+  const view = await mounted();
+  try {
+    const expand = [...view.container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Run history"),
+    );
+    await act(async () => expand?.click());
+    const rows = [...view.container.querySelectorAll('[data-testid="routine-run-row"]')];
+    expect(rows[0]?.querySelector('[data-testid="routine-run-waiting-limit"]')?.textContent).toMatch(
+      /^Waiting for the usage limit \(resets .+\)$/,
+    );
+    expect(rows[0]?.querySelector('[data-testid="routine-run-missed"]')?.textContent).toBe(
+      "2 earlier runs were folded into this one while the usage limit lasted",
+    );
+    expect(rows[1]?.querySelector('[data-testid="routine-run-skipped-limit"]')?.textContent).toBe(
+      "Skipped: usage limit reached",
+    );
+    expect(rows[2]?.querySelector('[data-testid="routine-run-skipped-limit"]')).toBeNull();
+    expect(rows[2]?.querySelector('[data-testid="routine-run-waiting-limit"]')).toBeNull();
+  } finally {
+    await view.close();
+  }
+});
+
 it("shows the reason a run gave when it reported its own failure", async () => {
   i18n.loadAndActivate({ locale: "en", messages: {} });
   const error = "The supplier page asked for a login again, so no prices were checked.";

@@ -63,6 +63,20 @@ describe("lateRoutineRunInstruction", () => {
     expect(late).toContain("1 earlier scheduled run did not happen (this Mico's PC was away)");
   });
 
+  it("always tells the times folded into a run that waited for a usage limit", () => {
+    // Hourly run stopped by the limit at 09:00 New York; the reset was at 13:00.
+    const note = lateRoutineRunInstruction(
+      { ...timerRun("2026-10-19T13:00:00.000Z"), missedRuns: 3, missedReason: "usage_limit" },
+      hourly,
+      new Date("2026-10-19T17:01:00Z"),
+    );
+    expect(note).not.toContain("started late");
+    expect(note).toContain(
+      "3 earlier scheduled runs did not happen (the model's usage limit was reached and this run waited for its reset); this run covers them.",
+    );
+    expect(note).toContain("Open your answer by saying what was missed while the usage limit lasted.");
+  });
+
   it("measures a catch-up from the most recent missed occurrence", () => {
     // Created for Friday's 08:00; Saturday, Sunday and Monday were missed too.
     const note = lateRoutineRunInstruction(

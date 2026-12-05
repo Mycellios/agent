@@ -500,8 +500,9 @@ import {
   clearRoutineBackoff,
   isModelAccountRefusal,
 } from "./routine-backoff.js";
-import { findPendingRoutineTick, routineTimerNonce } from "./routine-coalescing.js";
+import { findPendingRoutineTick, foldIntoLimitWait, routineTimerNonce } from "./routine-coalescing.js";
 import { lateRoutineRunInstruction } from "./routine-lateness.js";
+import { routineLimitChoice, settleRoutineAtLimit } from "./routine-limit.js";
 import { routineTaskInstructions, tickRoutineWatch } from "./routine-watch.js";
 import { renderRoutineHandoff } from "./routine-context.js";
 import { lazyRunComputer } from "./run-computer.js";
@@ -3697,6 +3698,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             });
             return { ...pending, coalesced: true };
           }
+          // A run of this routine waiting for a usage limit to reset takes this time as well.
+          const limited = await foldIntoLimitWait(tx, {
+            routineId: routine.id,
+            spaceId: routine.spaceId,
+            botId: bot.id,
+            userId: routine.userId,
+            threadId: thread.id,
+            prompt: routinePrompt,
+            ...routineRunModelPin(currentModel),
+            missed: 1 + offline,
+            now: new Date(),
+          });
+          if (limited) return { ...limited, coalesced: true };
         }
         const task = await tx.task.create({
           data: {
@@ -4018,7 +4032,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         where: { id: runId },
         include: {
           thread: { select: { memberUserId: true, taskKey: true, taskBotId: true } },
-          routine: { select: { isolatedBrowser: true, whenPcAway: true } },
+          routine: { select: { isolatedBrowser: true, whenPcAway: true, whenLimitReached: true } },
         },
       });
       if (
@@ -10218,6 +10232,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const quotaWaitEligible = !scripted && !memberRun && !thread.groupId && !thread.externalConversationId &&
           !takeoverResume && !heldForTakeover && run.userId === bot.userId && run.spaceId === bot.spaceId &&
           ((ownerStartedRun && capturesTurnModel(run.trigger)) || (messagingChannelRun && !nativeEngine));
+        // A routine's own run that a usage limit stops waits for the reset or skips that time
+        // (whenLimitReached, specs/pc-away-work); see settleRoutineAtLimit below.
+        const routineLimit = !scripted && !memberRun && !restrictedRun && !takeoverResume && !heldForTakeover &&
+          run.userId === bot.userId && run.spaceId === bot.spaceId
+          ? routineLimitChoice(run, current.routine) : undefined;
         const channelIdentityForQuota = async () => {
           if (!channelId || !messagingChannelRun || run.messagingMirroredAt) return undefined;
           const identity = await deps.prisma.messagingIdentity.findFirst({
@@ -10336,7 +10355,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               agentEngine,
               nativeConfig,
               ...(suggestNextPrompt ? { suggestNextPrompt: true } : {}),
-              nativeSignInBackup: turnModel?.nativeQuotaBackup && computerKind === "desktop" ? true : undefined,
+              // A routine run that waited for a usage limit (limitResetAt) starts on the PC again
+              // as this same second segment, which older PCs know: the first start's receipt stays.
+              nativeSignInBackup: (turnModel?.nativeQuotaBackup || current.limitResetAt) && computerKind === "desktop"
+                ? true : undefined,
               resetNativeSession: Boolean(priorExecutedTurn && priorExecutedTurn.modelProvider !== runModelProvider),
               threadId: thread.id,
               runId,
@@ -10520,7 +10542,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 activeModel["model.provider"] = provider;
                 activeModel["model.id"] = modelId;
               },
-              onQuotaWait: quotaWaitEligible && backupListKnown && computerKind !== "desktop" && !turnModel?.quotaResume
+              // A routine only needs the reset time: it starts again as a fresh turn.
+              onQuotaWait: ((quotaWaitEligible && backupListKnown) || routineLimit) && computerKind !== "desktop" &&
+                  !turnModel?.quotaResume
                 ? async (resetAt, checkpoint) => { quotaWait = { resetAt, checkpoint }; }
                 : undefined,
               resumeFromCheckpoint: takeoverResume?.checkpoint,
@@ -10685,6 +10709,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 !runtimeRequest.onModelChange || !runtimeRequest.resolveFallbackModel ||
                 !runtimeRequest.fallbackModels?.length ||
                 runtimeRequest.resumeFromCheckpoint || runtimeRequest.turnCheckpoint ||
+                // Already on its second Desktop segment: a backup has none left.
+                runtimeRequest.nativeSignInBackup ||
                 latestRestartCapture || turnStarted || !leaseValid ||
                 context.signal.aborted) throw error;
               if (quotaRefusal) {
@@ -11499,6 +11525,30 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   .catch((error) => getLogger().error("quota wake enqueue failed", error));
                 return;
               }
+            }
+          }
+          // A routine's own run that its own model's usage limit stopped before any output or tool
+          // call waits for the reset or skips that time (whenLimitReached). Unlike a person's turn
+          // it never resumes a checkpoint, so it also covers a turn that reached the PC, as long
+          // as the PC reported nothing before the limit (a native CLI's own tools leave no effect
+          // rows); the next start is a separate segment.
+          if (routineLimit && leaseValid && !deps.shutdownSignal?.aborted && !run.checkpoint &&
+              !checkpointLoadError && !turnCheckpoint && !runningHelpers.size &&
+              activeModel["model.provider"] === runModelProvider && activeModel["model.id"] === runModelId) {
+            const routineReset = quotaWait?.resetAt ?? (!turnStarted
+              ? nativeQuotaResetAt(error, quotaNow) ??
+                (error instanceof Error ? providerQuotaReset(runModelProvider, error.message, quotaNow) : undefined)
+              : undefined);
+            if (routineReset !== undefined && (routineLimit === "skip" || !current.limitResetAt) &&
+                await settleRoutineAtLimit(deps, {
+                  run: { id: runId, threadId: thread.id, trigger: run.trigger },
+                  choice: routineLimit,
+                  resetAt: routineReset,
+                  attemptId: attempt.id,
+                  lease: { workerId, fence },
+                  now: new Date(quotaNow),
+                })) {
+              return;
             }
           }
           const message = redactSecrets(userRunError(error), runSecrets);

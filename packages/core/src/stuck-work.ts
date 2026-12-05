@@ -23,6 +23,12 @@ export const PC_AWAY_EXPIRED_MESSAGE = "Skipped. This waited 7 days for its PC, 
 /** Error of a routine run skipped because its PC was away and the routine skips those times. */
 export const PC_AWAY_SKIPPED_MESSAGE = "Skipped. This Mico's PC was away at its time.";
 
+/**
+ * Error of a routine run skipped because the model's usage limit stopped it before it produced
+ * anything, and the routine skips those times (whenLimitReached skip, specs/pc-away-work).
+ */
+export const USAGE_LIMIT_SKIPPED_MESSAGE = "Skipped. The model's usage limit was reached at its time.";
+
 /** Marker on a thread.meta event so a reminder is sent once per waiting episode. */
 export const STUCK_WORK_NOTICE = "stuck";
 

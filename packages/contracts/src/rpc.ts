@@ -194,6 +194,7 @@ import {
   ReorderBotsInput,
   RoutineRunInChoiceSchema,
   RoutineSchema,
+  RoutineWhenLimitReachedSchema,
   RoutineWhenPcAwaySchema,
   ScratchpadItemSchema,
   ScratchpadItemStatusSchema,
@@ -1564,6 +1565,8 @@ export const appContract = {
             runIn: RoutineRunInChoiceSchema.optional(),
             /** What its runs do while the Mico's PC is away. */
             whenPcAway: RoutineWhenPcAwaySchema.optional(),
+            /** What its runs do at a usage limit. */
+            whenLimitReached: RoutineWhenLimitReachedSchema.optional(),
             /** Null takes signed webhook events of any type. */
             webhookEventType: RoutineEventTypeSchema.nullable().optional(),
             webhookFilters: RoutineEventFiltersSchema.optional(),

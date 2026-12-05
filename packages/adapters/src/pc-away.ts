@@ -250,18 +250,23 @@ export async function releasePcWaitingRuns(
 }
 
 /**
- * Cancels a routine's runs that wait for their PC, when the person pauses or deletes it, so an
- * old turn does not start once the PC returns. Call inside the transaction that pauses or deletes
- * the routine (before the delete, which clears runs.routineId); notify the returned events after.
+ * Cancels a routine's runs that wait for their PC or for a usage limit to reset, when the person
+ * pauses or deletes it, so an old turn does not start once the PC returns or the limit resets.
+ * Call inside the transaction that pauses or deletes the routine (before the delete, which clears
+ * runs.routineId); notify the returned events after.
  */
 export async function cancelPcWaitingRoutineRuns(
   tx: Prisma.TransactionClient,
   routine: { id: string; spaceId: string },
   reason: "routine_paused" | "routine_removed",
 ): Promise<Array<{ threadId: string; seq: number }>> {
+  // Runs that wait for a usage limit to reset (whenLimitReached wait, routine-limit.ts) end too.
+  const waitingWork: Prisma.RunWhereInput = {
+    OR: [{ waitingForDevice: { not: null } }, { limitResetAt: { not: null }, wakeAt: { not: null } }],
+  };
   const waiting = await tx.run.findMany({
-    where: { routineId: routine.id, spaceId: routine.spaceId, status: "queued", waitingForDevice: { not: null } },
-    select: { id: true, taskId: true, threadId: true, botId: true, leaseFence: true },
+    where: { routineId: routine.id, spaceId: routine.spaceId, status: "queued", ...waitingWork },
+    select: { id: true, taskId: true, threadId: true, botId: true, leaseFence: true, waitingForDevice: true },
     orderBy: { id: "asc" },
     take: 500,
   });
@@ -269,7 +274,7 @@ export async function cancelPcWaitingRoutineRuns(
   for (const run of waiting) {
     // The fence leaves alone a run released and claimed since the read: it is no longer waiting.
     const cancelled = await tx.run.updateMany({
-      where: { id: run.id, status: "queued", waitingForDevice: { not: null }, leaseFence: run.leaseFence },
+      where: { id: run.id, status: "queued", ...waitingWork, leaseFence: run.leaseFence },
       data: {
         status: "cancelled",
         completedAt: new Date(),
@@ -289,7 +294,7 @@ export async function cancelPcWaitingRoutineRuns(
       botId: run.botId,
       type: "run.cancelled",
       runId: run.id,
-      payload: { reason: `pc_away_${reason}` },
+      payload: { reason: `${run.waitingForDevice ? "pc_away" : "usage_limit"}_${reason}` },
     });
     events.push({ threadId: run.threadId, seq: event.seq });
   }

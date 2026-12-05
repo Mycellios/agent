@@ -1,6 +1,11 @@
 import type { Actor } from "@mycellios/contracts";
 import { RoutineHistorySchema } from "@mycellios/contracts";
-import { PC_AWAY_EXPIRED_MESSAGE, PC_AWAY_SKIPPED_MESSAGE, runFailureError } from "@mycellios/core";
+import {
+  PC_AWAY_EXPIRED_MESSAGE,
+  PC_AWAY_SKIPPED_MESSAGE,
+  runFailureError,
+  USAGE_LIMIT_SKIPPED_MESSAGE,
+} from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import { listRoutineRuns } from "./routine-runs.js";
@@ -220,6 +225,30 @@ describe("routine history", () => {
     expect(history.runs.map((run) => run.skippedPcAway)).toEqual([false, false, true, true, false]);
     expect(runs).toHaveBeenCalledWith(
       expect.objectContaining({ select: expect.objectContaining({ waitingForDevice: true }) }),
+    );
+  });
+  it("marks runs waiting for a usage limit's reset and runs skipped at a limit", async () => {
+    const { prisma, runs } = fixture();
+    const reset = new Date("2026-01-02T17:00:00Z");
+    const row = (id: string, extra: Record<string, unknown>) => ({
+      id, botId: "bot-1", threadId: "thread-1", thread: { groupId: null, taskBotId: "bot-1" },
+      status: "queued", error: null, createdAt: at, startedAt: at, completedAt: null,
+      trigger: "routine", clientNonce: null, retryOfRunId: null, waitingForDevice: null,
+      wakeAt: null, limitResetAt: null, ...extra,
+    });
+    runs.mockResolvedValue([
+      row("waiting", { wakeAt: new Date(reset.getTime() + 60_000), limitResetAt: reset, missedRuns: 2, missedReason: "usage_limit" }),
+      // Started again after the reset: the record stays, the wait is over.
+      row("resumed", { status: "running", limitResetAt: reset }),
+      row("skipped", { status: "cancelled", error: USAGE_LIMIT_SKIPPED_MESSAGE, completedAt: at, limitResetAt: reset }),
+      row("stopped", { status: "cancelled", error: null, completedAt: at }),
+    ]);
+    const history = RoutineHistorySchema.parse(await listRoutineRuns(prisma, actor, "routine-1"));
+    expect(history.runs.map((run) => run.waitingForLimitUntil)).toEqual([reset.toISOString(), undefined, undefined, undefined]);
+    expect(history.runs.map((run) => run.skippedUsageLimit)).toEqual([false, false, true, false]);
+    expect(history.runs[0]?.missed).toEqual({ count: 2, reason: "usage_limit" });
+    expect(runs).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ wakeAt: true, limitResetAt: true }) }),
     );
   });
   it("labels a run of a watching routine without a schedule nonce as a detected change", async () => {

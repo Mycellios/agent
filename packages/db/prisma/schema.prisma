@@ -1527,9 +1527,13 @@ model Run {
   /// Scheduled routine runs that did not happen and were folded into this one.
   missedRuns           Int               @default(0)
   /// Why they did not happen: offline (the server was not running), busy (an earlier
-  /// run had not started yet) or pc_away (the Mico's PC was away). Checked by
-  /// runs_missed_reason_check.
+  /// run had not started yet), pc_away (the Mico's PC was away) or usage_limit (this run
+  /// waited for a usage limit to reset). Checked by runs_missed_reason_check.
   missedReason         String?
+  /// The usage limit's reset that this routine run waited for (queued until just after it) or
+  /// was skipped at (whenLimitReached, specs/pc-away-work). Kept after the run starts again,
+  /// since a run waits at most once.
+  limitResetAt         DateTime?
   /// The PC (a desktopDeviceKey, or "*" for any of the owner's PCs) this unattended run of
   /// a This PC Mico waits for before it starts (specs/pc-away-work). Only queued runs wait;
   /// runs_waiting_for_device_idx covers them.

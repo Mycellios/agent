@@ -1396,8 +1396,16 @@
   a backup model it waits). Routine history marks `waitingForPc` and `skippedPcAway`.
   Once ROUTINE_PC_WAITING_EVENT_LIMIT (50) runs of a routine wait, claimRoutineEvent
   records further signed events as ignored `pc_away` (test events excepted).
-  `whenLimitReached` is stored but unused: routines never take the quota wait. Verify
-  pc-away, pc-away-notices, routine-lateness, routine-coalescing, stuck-work,
+  `whenLimitReached` (routine-limit.ts; `wait`, the default also for null, or `skip`)
+  governs the same runs when their own model hits a usage limit with a reset within 7 days,
+  before any reply, effect, checkpoint or helper: the run goes back to the queue under its
+  lease fence with limitResetAt and wakeAt one minute after the reset; `wait` starts it again
+  once as a fresh turn (Desktop on the nativeSignInBackup segment, no backup model there),
+  folding later times into it (missedReason usage_limit); `skip` cancels it with
+  USAGE_LIMIT_SKIPPED_MESSAGE, no chat line or push. Test/Run fail as before. History marks
+  `waitingForLimitUntil` and `skippedUsageLimit`; pause/delete cancels the wait. Stuck work
+  counts queued runs from their wakeAt. Verify routine-limit, pc-away, pc-away-notices,
+  routine-lateness, routine-coalescing, stuck-work,
   expire-stuck-run, routine-events (db), routine-runs, RoutineRunHistory, desktop-relay,
   repos (db), roster-status, needs-you, web-push(.postgres), push-worker and
   NotificationPolicyTest tests.

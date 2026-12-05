@@ -18281,3 +18281,31 @@ msgstr "Waiting for {name} · {count}"
 #: src/lib/roster-status.ts
 msgid "Waiting for its PC · {count}"
 msgstr "Waiting for its PC · {count}"
+
+#: src/pages/RoutineEditor.tsx
+msgid "If the usage limit is reached"
+msgstr "If the usage limit is reached"
+
+#: src/pages/RoutineEditor.tsx
+msgid "Wait for the reset"
+msgstr "Wait for the reset"
+
+#: src/pages/RoutineEditor.tsx
+msgid "When a plan's usage limit, such as Codex or Claude Code, stops a run before it answers, that time is skipped and shown in the history."
+msgstr "When a plan's usage limit, such as Codex or Claude Code, stops a run before it answers, that time is skipped and shown in the history."
+
+#: src/pages/RoutineEditor.tsx
+msgid "When a plan's usage limit, such as Codex or Claude Code, stops a run before it answers, it runs again after the reset, and times due meanwhile join it."
+msgstr "When a plan's usage limit, such as Codex or Claude Code, stops a run before it answers, it runs again after the reset, and times due meanwhile join it."
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "Waiting for the usage limit (resets {limitReset})"
+msgstr "Waiting for the usage limit (resets {limitReset})"
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "Skipped: usage limit reached"
+msgstr "Skipped: usage limit reached"
+
+#: src/pages/RoutineRunHistory.tsx
+msgid "{count, plural, one {# earlier run was folded into this one while the usage limit lasted} other {# earlier runs were folded into this one while the usage limit lasted}}"
+msgstr "{count, plural, one {# earlier run was folded into this one while the usage limit lasted} other {# earlier runs were folded into this one while the usage limit lasted}}"
