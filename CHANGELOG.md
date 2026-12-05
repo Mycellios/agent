@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-05
+
+### Added
+
+- Settings → Computer now lists your PCs: whether each one is online, asleep, closed, installing an update or away and since when, the Micos that live on it and how much work waits for it.
+- On Windows, Settings → Computer offers "Wake up for routines": while it is on, Mycellios Desktop wakes the PC from sleep a couple of minutes before a routine of its Micos and keeps it awake long enough to run it. It is off by default and needs wake timers allowed in the Windows power plan.
+- On a Mac, "Wake up for routines" in Settings → Computer now wakes the Mac from sleep a couple of minutes before a routine of its Micos. Turning it on asks once for an administrator password; turning it off offers to remove that permission.
+
+### Changed
+
+- "Keep the computer awake" now also appears in Settings → Computer, and the routine editor of a This PC Mico offers it in Mycellios Desktop while it is off, so routines run on time instead of waiting for the PC to wake.
+- Quitting Mycellios Desktop now asks first when this computer has routines due in the next 12 hours, since they wait until the app is open again; where a window closes, it offers to keep running in the background instead.
+- Settings → Computer → Your PCs now shows when a Windows PC will next wake up for a routine, once "Wake up for routines" is on.
+
+### Fixed
+
+- Make the web update notice more compact, with a clearer Update button and expandable details.
+- Keep titles clear of the iOS status bar and reduce rendering work when opening dialogs or switching conversations in the Home Screen app.
+- Export hosted Agent API request traces to the configured OpenTelemetry collector so operators can follow a request from its error report to its server trace.
+
 ## [0.68.0] - 2026-12-05
 
 ### Changed
