@@ -36,11 +36,7 @@ type NativeCloudFallback = {
   agentEngine?: string | null;
   dataDir?: string;
   piFallback?: () => Promise<boolean>;
-  /**
-   * What the PC already answered for this turn (checkPcAway), so it is not asked twice. offline
-   * also stands for a home PC that is away while another PC is online, when the routine chose
-   * its backup model.
-   */
+  /** What the PC already answered for this turn (checkPcAway), so it is not asked twice. */
   presence?: DesktopPresence;
 };
 

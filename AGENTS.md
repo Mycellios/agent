@@ -1408,8 +1408,12 @@
   Mico whose home is away (or, without a home, with no PC online) goes back to the
   queue before any attempt with waitingForDevice (home key or `*`), waitingSince and
   wakeAt at the end of 7 days, which older workers also respect. It never fails,
-  notifies or takes the offline cloud workspace; only a routine's `whenPcAway: backup`
-  with a native engine answers on the server as before. Phase 2: a Pi Mico whose model
+  notifies or takes the offline cloud workspace. A routine's `whenPcAway: backup` (and the
+  person's one-message backup below) with a native engine, when the server can serve the
+  backup model (backupServed), runs as a Pi turn on the phase 2 server loop: checkPcAway
+  records serverLoop and pcAwayBackup under the fence and writes one chat note
+  (pcAwayBackupNotice, translated by system-notices.ts), and the executor keeps such a run
+  on engine pi on every attempt, also when it continues on its PC. Phase 2: a Pi Mico whose model
   the server serves (never `device`) starts such a turn on the server instead, recorded
   as runs.serverLoop under the claim's fence (DesktopAgentRuntime keeps every serverLoop
   turn on its fallback, also after the PC returns); the PC stays its computer, unasked,

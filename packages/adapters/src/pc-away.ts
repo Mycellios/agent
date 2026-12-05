@@ -2,7 +2,13 @@ import type { AdapterContext, JobPublisher, SandboxProvider } from "@mycellios/a
 import { runContinueJob } from "@mycellios/adapter-kit";
 import { PC_AWAY_WAIT_MS } from "@mycellios/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@mycellios/db";
-import { appendEventInTransaction, clearEndedRunState, runAsSystem } from "@mycellios/db";
+import {
+  appendEventInTransaction,
+  clearEndedRunState,
+  createThreadMessageInTransaction,
+  runAsSystem,
+  withTransactionRetry,
+} from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { DesktopUnreachableError } from "./computer-errors.js";
 import type { DesktopPresence } from "./desktop-relay.js";
@@ -91,6 +97,11 @@ type PcAwayInput = {
    * the PC). It then starts on the server and pauses at its first computer call (phase 2).
    */
   serverStart?: boolean;
+  /**
+   * Whether the server can answer this native turn with its backup model (the Mico's saved model,
+   * else the account's main model, never a model on the PC). Asked only when the backup applies.
+   */
+  backupServed?: () => Promise<boolean>;
 };
 
 /**
@@ -124,16 +135,15 @@ export function pausedForPc(run: Pick<PcRun, "serverLoop" | "startedAt" | "waiti
 /**
  * run: the turn goes on (presence says what the PC answered, when it was asked). parked: it went
  * back to the queue to wait for its PC. skipped: the PC is away and the routine skips such times,
- * so the run ended without starting. backup: the PC is away and the routine chose to answer on
- * the server with its backup model. server: the PC (`device`) is away and this Pi turn starts on
- * the server, recorded on the run. lost: the run's lease moved on meanwhile.
+ * so the run ended without starting. server: the PC (`device`) is away and this turn starts on
+ * the server, recorded on the run: a Pi turn, or (`backup`) a native turn whose routine or person
+ * chose the backup model, which then runs as a Pi turn. lost: the run's lease moved on meanwhile.
  */
 export type PcAwayDecision =
   | { action: "run"; presence?: DesktopPresence }
   | { action: "parked" }
   | { action: "skipped" }
-  | { action: "backup" }
-  | { action: "server"; device: string }
+  | { action: "server"; device: string; backup?: true }
   | { action: "lost" };
 
 /**
@@ -203,9 +213,13 @@ export async function checkPcAway(
       ? { action: "parked" } : { action: "lost" };
   }
   const choice = whenPcAway(input);
-  if (choice === "backup" && input.agentEngine !== "pi") {
-    await stopWaiting();
-    return { action: "backup" };
+  // The backup answers on the server as a Pi turn and pauses at its first computer call like
+  // one; a backup the server cannot serve waits for the PC below.
+  if (choice === "backup" && input.agentEngine !== "pi" &&
+    await (input.backupServed?.() ?? Promise.resolve(false)).catch(() => false)) {
+    if (!(await startBackupOnServer(deps, run, owned, home, input.agentEngine))) return { action: "lost" };
+    getLogger().info("run.pc_away_backup_start", { "run.id": run.id, trigger: run.trigger, "pc.any": home === ANY_PC });
+    return { action: "server", device: home, backup: true };
   }
   if (choice === "skip") {
     await skipPcAwayRun(deps, run, lease, home, now);
@@ -224,6 +238,51 @@ export async function checkPcAway(
   if (await parkPcAwayRun(deps.prisma, run, lease, home, now))
     await announcePcWait(deps, run, home, run.waitingSince ?? now);
   return { action: "parked" };
+}
+
+const ENGINE_NAMES: Record<string, string> = {
+  claude: "Claude Code", codex: "Codex", opencode: "OpenCode", gemini: "Gemini CLI", cursor: "Cursor",
+  kimi: "Kimi Code", acp: "the PC's agent",
+};
+
+/** Shown in the chat when a native turn answers with its backup model while its PC is away. */
+export function pcAwayBackupNotice(engine: string, pcName: string | undefined): string {
+  const pc = pcName ?? "This PC";
+  return `${pc} is away, so this turn answers with this Mico's saved model instead of ` +
+    `${ENGINE_NAMES[engine] ?? "the PC's agent"}. It waits for ${pc} at its first step that needs it.`;
+}
+
+/**
+ * Records, under the claim's fence, that a native turn answers with its backup model on the server
+ * (serverLoop plus pcAwayBackup, so every later attempt and the resume after a pause stay a Pi
+ * turn), and says so in the chat once.
+ */
+async function startBackupOnServer(
+  deps: { prisma: PrismaClient },
+  run: PcRun,
+  owned: Prisma.RunWhereInput,
+  home: string,
+  engine: string,
+): Promise<boolean> {
+  const pcName = await pcDisplayName(deps.prisma, { spaceId: run.spaceId, userId: run.userId }, home)
+    .catch(() => undefined);
+  return await withTransactionRetry(() => deps.prisma.$transaction(async (tx) => {
+    const started = await tx.run.updateMany({
+      where: owned,
+      data: { waitingForDevice: null, serverLoop: true, pcAwayBackup: true },
+    });
+    if (started.count !== 1) return false;
+    const blocks = [{ kind: "meta" as const, text: pcAwayBackupNotice(engine, pcName) }];
+    const message = await createThreadMessageInTransaction(tx, {
+      threadId: run.threadId, botId: run.botId, role: "system", blocks,
+      clientNonce: `pc-away-backup:${run.id}`, markUnread: false,
+    });
+    await appendEventInTransaction(tx, {
+      spaceId: run.spaceId, threadId: run.threadId, botId: run.botId, type: "thread.message.created",
+      payload: { messageId: message.id, role: "system", blocks },
+    });
+    return true;
+  }));
 }
 
 /**

@@ -23,11 +23,8 @@ import { executeWorkflowTool, WORKFLOW_TOOL_NAMES } from "./workflow-tools.js";
 import { saveWorkflowAnswer, workflowAnswerEffect, workflowAnswerFields, workflowAnswerTool } from "./workflow-answers.js";
 import { RoutineBrowserComputerError, selectRunCloudWorkspace } from "./offline-cloud-workspace.js";
 import {
-  ANY_PC,
-  announcePcWait,
   checkPcAway,
   createPcPresenceCheck,
-  parkPcAwayRun,
   pausedForPc,
   pauseForAwayPc,
   pcAwayStartInstruction,
@@ -4098,6 +4095,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // Member turns run on the server's Pi model only: never a CLI or sign-in on the owner's PC.
       const workflowCorrection = run.trigger === "workflow" && Boolean(run.clientNonce?.startsWith("workflow-correction:"));
       let agentEngine = (memberUserId || workflowCorrection ? "pi" : turnModel?.agentEngine ?? leaseTarget.agentEngine ?? "pi") as NonNullable<AgentRunRequest["agentEngine"]>;
+      // A native turn that answers with its backup model on the server stays a Pi turn on every
+      // later attempt, also when it continues on its PC after a pause (specs/pc-away-work).
+      if (current.serverLoop && current.pcAwayBackup) agentEngine = "pi";
+      // The Mico's own Pi model, else the account's main model, can stand in for its PC's CLI.
+      // A saved model on the PC cannot answer from the server.
+      const backupServed = async () => !isDeviceModelProvider(leaseTarget.modelProvider) &&
+        (Boolean(leaseTarget.modelProvider && leaseTarget.modelId) ||
+          Boolean(await resolveMemberMainModel(deps, run).catch(() => null)));
       if (leaseTarget.computerSwitching) {
         await requeueComputerRun(deps, runId, workerId, fence, resumeCheckpoint, heldForTakeover);
         return;
@@ -4113,6 +4118,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // A Pi Mico's model is served from here, unless it lives on the PC (specs/pc-away-work).
         serverStart: agentEngine === "pi" &&
           ![turnModel?.provider, current.modelProvider, leaseTarget.modelProvider].some(isDeviceModelProvider),
+        backupServed,
         lease: { workerId, fence },
       }).catch((error: unknown) => {
         if (error instanceof DesktopUnreachableError) return error;
@@ -4123,6 +4129,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         return;
       }
       if (pcAway?.action === "parked" || pcAway?.action === "skipped" || pcAway?.action === "lost") return;
+      // The backup model answers as a Pi turn on the server loop (recorded on the run above).
+      const backupOnServer = pcAway?.action === "server" && pcAway.backup === true;
+      if (backupOnServer) agentEngine = "pi";
       // A Pi turn that started while its PC was away keeps its loop on the server, also after a
       // pause; awayPc names the PC that was away when this attempt started (specs/pc-away-work).
       const serverLoop = pcAway?.action === "server" || Boolean(current.serverLoop && agentEngine === "pi");
@@ -4170,13 +4179,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         leaseTarget.computer, { workerId, fence },
         {
           agentEngine, dataDir: deps.dataDir,
-          // The Mico's own Pi model, else the account's main model, can stand in for its PC's CLI.
-          // A saved model on the PC cannot answer from the server: keep the offline message.
-          piFallback: async () => !isDeviceModelProvider(leaseTarget.modelProvider) && (Boolean(leaseTarget.modelProvider && leaseTarget.modelId) ||
-            Boolean(await resolveMemberMainModel(deps, run).catch(() => null))),
-          // The PC already answered checkPcAway; a routine with a backup model takes the server.
-          ...(pcAway?.action === "backup" ? { presence: "offline" as const }
-            : pcAway?.presence ? { presence: pcAway.presence } : {}),
+          // Without a backup model, keep the offline message.
+          piFallback: backupServed,
+          // The PC already answered checkPcAway.
+          ...(pcAway?.presence ? { presence: pcAway.presence } : {}),
         },
       ).catch((error: unknown) => {
         if (error instanceof ComputerLimitError || error instanceof DesktopUnreachableError ||
@@ -4191,21 +4197,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       }
       const cloudComputerError = cloudSelection instanceof Error ? cloudSelection : undefined;
       const cloudComputer = cloudSelection instanceof Error ? undefined : cloudSelection;
-      // A backup that the server cannot serve (no server workspace or no model) waits for the PC.
-      if (pcAway?.action === "backup" && !cloudComputer && !cloudComputerError) {
-        const home = await deps.prisma.desktopBotDevice.findUnique({
-          where: { spaceId_userId_botId: { spaceId: run.spaceId, userId: run.userId, botId: run.botId } },
-          select: { deviceKey: true },
-        });
-        const now = new Date();
-        const device = home?.deviceKey ?? ANY_PC;
-        // The person's own turn shows that it waits for its PC after all (specs/pc-away-work phase 5).
-        if (await parkPcAwayRun(deps.prisma, current, { workerId, fence }, device, now))
-          await announcePcWait(deps, current, device, current.waitingSince ?? now);
-        return;
-      }
       // This turn runs on the server's Pi model; the capture below keeps it there on resume.
-      const enginePiFallback = Boolean(cloudComputer && "piFallback" in cloudComputer && cloudComputer.piFallback);
+      const enginePiFallback = backupOnServer ||
+        Boolean(cloudComputer && "piFallback" in cloudComputer && cloudComputer.piFallback);
       if (enginePiFallback) agentEngine = "pi";
       const assignedComputerId = cloudComputer?.id ?? leaseTarget.computerId;
       if (!assignedComputerId || cloudComputerError) {

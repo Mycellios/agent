@@ -16,16 +16,22 @@ export function SystemNoticeLine({ text }: { text: string }) {
       <span>{text}</span>
     </div>;
   }
-  const engine = notice.kind === "offline-engine" ? notice.engine : "";
-  const lead = notice.kind === "offline-engine"
+  const engine = notice.kind === "offline-cloud" ? "" : notice.engine;
+  const pc = notice.kind === "pc-away-backup" ? notice.pc : "";
+  const lead = notice.kind === "pc-away-backup"
+    ? t`${pc} is away, so the server answers this turn with the Mico's saved model instead of ${engine}. It waits for ${pc} at its first step that needs it.`
+    : notice.kind === "offline-engine"
     ? t`This PC is offline, so the server answers this message with the Mico's saved model instead of ${engine}, without this PC's files.`
     : t`This PC is offline, so the server answers this message, without this PC's files.`;
   return <div data-system-notice={notice.kind} className="flex justify-center py-1">
     <div className="flex max-w-xl items-start gap-2 text-[13.5px] text-muted-foreground">
       <Cloud size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
       <span>
-        {lead}{" "}
-        <span className="text-foreground/80">{t`Open Mycellios Desktop on that PC to work there again.`}</span>
+        {lead}
+        {notice.kind !== "pc-away-backup" && <>
+          {" "}
+          <span className="text-foreground/80">{t`Open Mycellios Desktop on that PC to work there again.`}</span>
+        </>}
       </span>
     </div>
   </div>;

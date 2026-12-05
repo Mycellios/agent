@@ -16606,6 +16606,9 @@ msgstr "Tu PC está desconectado: este mensaje lo responde el servidor con el mo
 msgid "This PC is offline, so the server answers this message, without this PC's files."
 msgstr "Tu PC está desconectado: este mensaje lo responde el servidor, sin los archivos de tu PC."
 
+msgid "{pc} is away, so the server answers this turn with the Mico's saved model instead of {engine}. It waits for {pc} at its first step that needs it."
+msgstr "{pc} no está, así que el servidor responde este turno con el modelo guardado del Mico en lugar de {engine}. Espera a {pc} en el primer paso que lo necesite."
+
 msgid "Open Mycellios Desktop on that PC to work there again."
 msgstr "Abre Mycellios Desktop en ese PC para volver a trabajar en él."
 
@@ -18621,8 +18624,8 @@ msgid "Answer from the server"
 msgstr "Responder desde el servidor"
 
 #: src/pages/RoutineEditor.tsx
-msgid "Uses this Mico's saved model, else your main model, without the PC's files. Credits may apply. Without either model it waits for the PC."
-msgstr "Usa el modelo guardado de este Mico o, si no tiene, tu modelo principal, sin los archivos del PC. Puede gastar Créditos. Sin ninguno de los dos, espera al PC."
+msgid "Uses this Mico's saved model, else your main model, and waits for the PC at its first step that needs it. Credits may apply. Without either model it waits for the PC."
+msgstr "Usa el modelo guardado de este Mico o, si no tiene, tu modelo principal, y espera al PC en el primer paso que lo necesite. Puede gastar Créditos. Sin ninguno de los dos, espera al PC."
 
 #: src/pages/RoutineEditor.tsx
 msgid "Times when the PC is away are skipped and shown in the history."

@@ -16181,6 +16181,9 @@ msgstr "This PC is offline, so the server answers this message with the Mico's s
 msgid "This PC is offline, so the server answers this message, without this PC's files."
 msgstr "This PC is offline, so the server answers this message, without this PC's files."
 
+msgid "{pc} is away, so the server answers this turn with the Mico's saved model instead of {engine}. It waits for {pc} at its first step that needs it."
+msgstr "{pc} is away, so the server answers this turn with the Mico's saved model instead of {engine}. It waits for {pc} at its first step that needs it."
+
 msgid "Open Mycellios Desktop on that PC to work there again."
 msgstr "Open Mycellios Desktop on that PC to work there again."
 
@@ -18263,8 +18266,8 @@ msgid "Answer from the server"
 msgstr "Answer from the server"
 
 #: src/pages/RoutineEditor.tsx
-msgid "Uses this Mico's saved model, else your main model, without the PC's files. Credits may apply. Without either model it waits for the PC."
-msgstr "Uses this Mico's saved model, else your main model, without the PC's files. Credits may apply. Without either model it waits for the PC."
+msgid "Uses this Mico's saved model, else your main model, and waits for the PC at its first step that needs it. Credits may apply. Without either model it waits for the PC."
+msgstr "Uses this Mico's saved model, else your main model, and waits for the PC at its first step that needs it. Credits may apply. Without either model it waits for the PC."
 
 #: src/pages/RoutineEditor.tsx
 msgid "Times when the PC is away are skipped and shown in the history."

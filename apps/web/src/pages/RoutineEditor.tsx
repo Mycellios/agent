@@ -560,7 +560,7 @@ export function RoutineEditor({
           </NativeSelect>
           <span className="mt-1 block text-xs" data-testid="routine-pc-away-note">
             {draft.whenPcAway === "backup"
-              ? t`Uses this Mico's saved model, else your main model, without the PC's files. Credits may apply. Without either model it waits for the PC.`
+              ? t`Uses this Mico's saved model, else your main model, and waits for the PC at its first step that needs it. Credits may apply. Without either model it waits for the PC.`
               : draft.whenPcAway === "skip"
                 ? t`Times when the PC is away are skipped and shown in the history.`
                 : t`Missed times run once when the PC is back, and the Mico says what it missed.`}
