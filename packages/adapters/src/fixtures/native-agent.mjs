@@ -44,6 +44,7 @@ let bridge;
 let claudeBridgeName;
 let codexTurnNumber = 0;
 let codexTurnId;
+let claudeSuggest = false;
 let claudeBridgeLost = false;
 const recoveryIndex = process.argv.indexOf("--fixture-claude-mcp-recovery");
 const recoveryMode = recoveryIndex < 0 ? undefined : process.argv[recoveryIndex + 1];
@@ -87,7 +88,14 @@ lines.on("line", (line) => {
       else if (message.method === "account/logout") reply(message, {});
       else if (message.method === "account/rateLimits/read") reply(message, { rateLimits: { primary: { usedPercent: 8, windowDurationMins: 10080, resetsAt: 1900000000 }, secondary: null, planType: "plus" }, accountId: "private-account" });
       else if (message.method === "model/list") reply(message, { data: [{ id: "fixture-model", model: "fixture-model", isDefault: true, serviceTiers: [{ id: "priority" }], supportedReasoningEfforts: [{ reasoningEffort: "medium" }] }] });
-      else if (message.method === "thread/start" || message.method === "thread/resume")
+      else if (message.method === "thread/sample") {
+        if (message.params.threadId !== "fixture-thread" || message.params.expectedTurnId !== codexTurnId || message.params.effort !== "low") {
+          throw new Error("Expected a low-effort sample of the completed turn in this session");
+        }
+        if (process.argv.includes("--fixture-sample-unsupported"))
+          send({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
+        else reply(message, { text: "Check the mobile flow next." });
+      } else if (message.method === "thread/start" || message.method === "thread/resume")
         reply(message, { thread: { id: "fixture-thread" } });
       else if (message.method === "turn/start") {
         const input = message.params.input?.[0]?.text;
@@ -190,6 +198,7 @@ lines.on("line", (line) => {
         });
       }
     } else if (engine === "claude" && message.type === "control_request" && message.request?.subtype === "initialize") {
+      claudeSuggest = message.request.promptSuggestions === true;
       send({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {
         account: { email: "synthetic-private-account" },
         models: [
@@ -308,6 +317,7 @@ lines.on("line", (line) => {
       });
       if (recoveryMode) claudeBridgeLost = true;
       send({ type: "result", subtype: "success", is_error: false });
+      if (claudeSuggest) send({ type: "prompt_suggestion", session_id: "fixture-session", suggestion: "Check the mobile flow next." });
     } else if (engine === "acp") {
       // A sign-in that `authenticate` completes: the file stands for the CLI's own credential store.
       const authFile = process.argv.indexOf("--fixture-acp-auth-file");

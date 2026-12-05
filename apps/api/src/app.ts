@@ -746,7 +746,11 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   let desktopHomes: ReturnType<typeof mountDesktopRelay>["homes"] | undefined;
 
   const router = createRouter({
-    sideQuestions: { runtime, resolveModel: executor.resolveModel },
+    sideQuestions: {
+      runtime,
+      resolveModel: executor.resolveModel,
+      resolveCompletedPromptModel: executor.resolveCompletedPromptModel,
+    },
     hostedWebModel: { runtime, apiKey: env.deploymentModelKey },
     analytics,
     cloudAgent,

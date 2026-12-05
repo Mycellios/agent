@@ -186,6 +186,8 @@ export type FinalizeRunInput = FinalizeRunBase &
         /** An explicit Mico reaction on the turn's source message. */
         reactionToMessageId?: string;
         markUnread?: boolean;
+        /** A provider-native suggested draft, separate from the transcript. Null is an explicit miss. */
+        nextPrompt?: string | null;
         /** A routine run that finished with nothing new: nothing posted, nobody notified. */
         quiet?: boolean;
         /**
@@ -1980,7 +1982,9 @@ async function finalizeRunOnce(
       botId: input.botId,
       type: status === "completed" ? "run.completed" : "run.failed",
       runId: input.runId,
-      payload: status === "completed" ? {} : { error },
+      payload: status === "completed" && input.outcome === "completed"
+        ? input.nextPrompt === undefined ? {} : { nextPrompt: input.nextPrompt }
+        : { error },
     });
     await tx.event.deleteMany({ where: { runId: input.runId, type: "thread.progress" } });
     // A conversation the Mico opened reports this turn to its main chat in the same commit,

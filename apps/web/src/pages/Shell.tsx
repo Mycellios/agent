@@ -7,6 +7,8 @@ import { createFramePublisher } from "../lib/frame-publisher";
 import { deferThreadProgressPresentation } from "../lib/thread-events";
 import { usePendingThreadSends } from "./shell/use-pending-thread-sends";
 import { useConversationMotion } from "./shell/use-conversation-motion";
+import { nextPromptRequest } from "./shell/next-chat-prompt";
+import { useNextPromptPreference } from "../lib/next-prompt-preference";
 import { clearLocalConversationText, LocalConversationText, recentConversationText, showLocalConversationText,
   useLocalConversationText } from "./shell/local-conversation-text";
 import { DesktopCompanions } from "../components/DesktopCompanions";
@@ -2839,6 +2841,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     return pendingMessages.length > 0;
   }, [activeSnapshot?.messages, pendingMessages.length]);
   const composerRunning = currentRuns.some((run) => isActive(run.status));
+  const suggestNext = useNextPromptPreference(userId);
+  const promptRequest = suggestNext && active && !guestMode && !inGroup && !newConversation &&
+    !isMobileSidebar && !composerRunning && !waitingForAnswer && !answerableAskIds.size && !pendingMessages.length
+    ? nextPromptRequest(activeSnapshot, pendingSendScope, active.id, taskScope?.taskThreadId)
+    : null;
   const runError = threadRunError(activeSnapshot, dismissedRunErrorIds);
   const displayedRunError = !sendError ? runError : null;
   const displayedRunErrorId = displayedRunError ? (activeSnapshot?.run?.id ?? null) : null;
@@ -3479,6 +3486,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           ...(groupTarget ? { groupId: groupTarget } : { botId: botTarget! }),
           clientNonce,
           delivery,
+          ...(suggestNext && !groupTarget && !isMobileSidebar ? { suggestNextPrompt: true as const } : {}),
           text: trimmed || undefined,
           mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
           artifactIds: artifactIds.length ? artifactIds : undefined,
@@ -3550,6 +3558,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       navigate,
       pendingAttachments,
       sending,
+      suggestNext,
+      isMobileSidebar,
       t,
     ],
   );
@@ -3588,6 +3598,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           bind: threadId => createSpaceRpc(shellSpaceId, { botId: botTarget, taskThreadId: threadId }),
           message: {
             clientNonce,
+            ...(suggestNext && !isMobileSidebar ? { suggestNextPrompt: true as const } : {}),
             text: plan.trimmed || undefined,
             mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
             artifactIds: artifactIds.length ? artifactIds : undefined,
@@ -3623,7 +3634,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         setSending(false);
       }
     },
-    [newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend],
+    [newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend, suggestNext, isMobileSidebar],
   );
   const stopRun = useCallback(async () => {
     if (sending) return;
@@ -5483,6 +5494,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               key={inGroup ? `group:${groupId}` : `bot:${active?.id}`}
               draftKey={(floatingChat ? "floating:" : "") + (inGroup ? `group:${groupId}` : taskScope ? `bot:${active?.id}:task:${taskScope.taskThreadId}` : newConversation ? `bot:${active?.id}:new-conversation` : `bot:${active?.id}`)}
               placeholder={composerPlaceholder}
+              nextPromptRequest={promptRequest}
               newConversation={newConversation}
               onQueuedMessageMoved={conversationScope ? (threadId, title) => openMovedConversation(conversationScope, threadId, title) : undefined}
               enterToSend={enterToSend}

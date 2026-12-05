@@ -546,7 +546,9 @@ export async function threadSnapshot(
                   orderBy: { seq: "asc" },
                 })
               : [];
-          return { messagePage, last, run: currentRun, activeRuns, liveEvents };
+          const lastCompletedUserRunId = terminal?.status === "completed" && terminal.trigger === "user"
+            ? terminal.id : undefined;
+          return { messagePage, last, run: currentRun, activeRuns, liveEvents, lastCompletedUserRunId };
         },
         readOptions,
       ),
@@ -563,6 +565,7 @@ export async function threadSnapshot(
       olderCursor: core.messagePage.olderCursor,
       run: core.run ? mapRun(core.run) : null,
       activeRuns: core.activeRuns.map(mapRun),
+      ...(core.lastCompletedUserRunId ? { lastCompletedUserRunId: core.lastCompletedUserRunId } : {}),
       computer: toComputerStatus(target.botId, target.bot.computer, busyBotName),
       ...(queuedBehind ? { queuedBehind } : {}),
     };
@@ -832,6 +835,7 @@ export async function sendThreadMessage(
     replyQuote?: string;
     clientNonce?: string;
     responseLocale?: string;
+    suggestNextPrompt?: true;
     taskInstructions?: string;
     delivery?: "queue" | "steer";
     /**
@@ -1079,6 +1083,7 @@ export async function sendThreadMessage(
             blocks,
             callId,
             runIds: [run.id],
+            ...(input.suggestNextPrompt && !callId && !target.memberUserId ? { suggestNextPrompt: true } : {}),
             replyToMessageId,
             replyQuote,
             replyPreview,

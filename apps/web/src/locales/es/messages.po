@@ -18475,6 +18475,22 @@ msgstr "No se pudo enviar. Inténtalo de nuevo."
 msgid "Could not open the chat."
 msgstr "No se pudo abrir el chat."
 
+#: src/pages/AccountSettingsOverlay.tsx
+msgid "Suggest the next message"
+msgstr "Sugerir el siguiente mensaje"
+
+#: src/pages/AccountSettingsOverlay.tsx
+msgid "Suggest a follow-up using the model that answered. Each suggestion uses tokens."
+msgstr "Sugiere cómo continuar con el modelo que respondió. Cada sugerencia consume tokens."
+
+#: src/pages/shell/composer.tsx
+msgid "Press Tab to use the suggestion or Escape to dismiss it."
+msgstr "Pulsa Tab para usar la sugerencia o Escape para descartarla."
+
+#: src/pages/shell/composer.tsx
+msgid "Use suggested message"
+msgstr "Usar el mensaje sugerido"
+
 #: src/components/MicoHomePc.tsx
 msgid "Online"
 msgstr "Conectado"

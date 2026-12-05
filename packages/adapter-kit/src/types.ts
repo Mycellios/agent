@@ -630,6 +630,8 @@ export interface AgentRunRequest {
   saveWorkState?: (state: unknown) => Promise<void>;
   /** Admit a bounded, tool-free review of an owned request or a returned result. */
   finishCheck?: "interactive" | "returned-work";
+  /** Ask a compatible native provider to predict from the just-completed session. */
+  suggestNextPrompt?: true;
   agentEngine?: AgentEngine;
   nativeConfig?: { modelId?: string | null; thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null; fastMode?: boolean; userSettings?: boolean } | null;
   /** Another engine ran this conversation since the saved native session. */
@@ -810,7 +812,7 @@ export type AgentRuntimeEvent =
       progress?: string;
       result?: string;
     }
-  | { type: "done"; text?: string };
+  | { type: "done"; text?: string; nextPrompt?: string | null };
 
 export interface AgentRuntimeCapabilities {
   streaming: boolean;

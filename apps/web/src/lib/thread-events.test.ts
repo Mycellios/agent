@@ -6,6 +6,7 @@ import type {
 } from "@mycellios/contracts";
 import { answerableAskMessageIds, withLiveStreamingProgress } from "@mycellios/core";
 import { describe, expect, it } from "vitest";
+import { nextPromptRequest } from "../pages/shell/next-chat-prompt.js";
 import {
   activeThreadRuns,
   applyThreadSendReceipt,
@@ -27,6 +28,23 @@ import {
 } from "./thread-events.js";
 
 describe("thread event reduction", () => {
+  it("only offers a next message for the visible final reply of a completed user turn", () => {
+    const run = { ...threadRun("run-1"), trigger: "user" as const };
+    const reply = { ...message("reply", [{ kind: "text", text: "The tests are still pending." }], 1),
+      role: "bot" as const, runId: run.id };
+    const running = { ...snapshot([reply]), botId: "bot-1", run, activeRuns: [run] };
+    expect(nextPromptRequest(running, "viewer", "bot-1")).toBeNull();
+    const completed = reduceThreadSnapshot(running, event({ type: "run.completed", seq: 2, runId: run.id }));
+    expect(nextPromptRequest(completed, "viewer", "bot-1")?.runId).toBe(run.id);
+    expect(nextPromptRequest(completed, "viewer", "bot-2")).toBeNull();
+    const nextRun = reduceThreadSnapshot(completed, event({ type: "run.started", seq: 3, runId: "run-2" }));
+    expect(nextPromptRequest(nextRun, "viewer", "bot-1")).toBeNull();
+    const failed = reduceThreadSnapshot(running, event({ type: "run.failed", seq: 2, runId: run.id }));
+    expect(nextPromptRequest(failed, "viewer", "bot-1")).toBeNull();
+    const newMessage = { ...message("new-user", [{ kind: "text", text: "Thanks" }], 3), role: "user" as const };
+    expect(nextPromptRequest({ ...completed!, messages: [reply, newMessage] }, "viewer", "bot-1")).toBeNull();
+  });
+
   it("paints first reply text immediately even when a tool already created the live row", () => {
     const event = { id: "progress", spaceId: "workspace-1", threadId: "thread-1", botId: "bot-1",
       runId: "run-1", type: "thread.progress", seq: 10, createdAt: "2026-11-11T00:00:00.000Z", payload: { text: "Hello" } } as ProductEvent;

@@ -1490,6 +1490,8 @@ export const ThreadSnapshotSchema = z.object({
   members: z.array(GroupMemberSchema).optional(),
   run: RunSchema.nullable(),
   activeRuns: z.array(RunSchema).optional(),
+  /** Latest foreground turn of an individual chat, when completed from a user message. */
+  lastCompletedUserRunId: Id.optional(),
   computer: ComputerStatusSchema.optional(),
   /**
    * While the visible turn is queued: the owner's other conversation of this Mico whose

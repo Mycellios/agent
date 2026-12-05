@@ -32,6 +32,8 @@ export function openCodeQuotaDiagnostic(line: string): Error | undefined {
 
 /** Classify structured provider refusals without exposing prompts, paths or credentials. */
 export function nativeAgentProtocolError(value: unknown, fallback = "Native agent rejected the protocol request"): Error {
+  if (value && typeof value === "object" && "code" in value && value.code === -32601)
+    return new Error("The native agent does not support this protocol method.");
   const observations: string[] = [];
   const visit = (item: unknown, depth: number) => {
     if (depth > 4 || observations.length >= 24) return;

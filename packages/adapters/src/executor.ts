@@ -3379,6 +3379,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     /** The connection a role row is pinned to. */
     credentialId?: string,
     onResolvedCredential?: (id: string | null) => void,
+    recordedPayer?: { credentialId: string | null },
   ): Promise<AgentRunRequest["model"]> => {
     // A model on the Mico's own PC: no connection, key or Credits. Desktop serves it and
     // the turn can only run there (desktop-agent-runtime refuses every server route).
@@ -3398,7 +3399,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       { hostedProvider, credentialId },
     );
     if (validationError) throw new Error(validationError);
-    const credential = await findConnectedModelCredential(
+    const credential = recordedPayer?.credentialId === null ? null : await findConnectedModelCredential(
       deps.prisma,
       deps.secretStore,
       scope,
@@ -3406,6 +3407,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       modelId,
       { credentialId },
     );
+    if (recordedPayer?.credentialId && credential?.id !== recordedPayer.credentialId)
+      throw new Error(PINNED_PROVIDER_NOT_CONNECTED);
     if (
       !credential &&
       !((await modelCreditBillingEnabled(deps)) && provider === resolveDeploymentModel().provider)
@@ -3419,7 +3422,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       provider,
       modelId,
       registerSecrets,
-      { requireStoredSecret },
+      { requireStoredSecret, preservePayer: recordedPayer !== undefined },
     );
     onResolvedCredential?.(resolved.ownCredential ? credential?.id ?? null : null);
     return {
@@ -3458,6 +3461,32 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
   };
   return {
     resolveConnectedModel,
+    async resolveCompletedPromptModel(scope: {
+      userId: string;
+      spaceId: string;
+      botId: string;
+      threadId: string;
+      runId: string;
+    }): Promise<AgentRunRequest["model"] | null> {
+      const { runId, ...owner } = scope;
+      const run = await deps.prisma.run.findFirst({
+        where: { ...owner, id: runId, status: "completed", trigger: "user" },
+        select: { modelExecution: true, modelProvider: true, modelId: true },
+      });
+      if (!run) return null;
+      const selected = readTurnModelSelection(run.modelExecution);
+      if (!selected || selected.agentEngine !== "pi" || selected.provider === "scripted" ||
+        isDeviceModelProvider(selected.provider) || selected.provider !== run.modelProvider ||
+        selected.modelId !== run.modelId) return null;
+
+      let servedBy: string | null | undefined;
+      const actor = { userId: owner.userId, spaceId: owner.spaceId };
+      const model = await resolveConnectedModel(actor, selected.provider, selected.modelId, undefined,
+        selected.credentialId !== null, selected.thinkingLevel, selected.credentialId ?? undefined,
+        id => { servedBy = id; }, { credentialId: selected.credentialId });
+      // A changed payer or connection means the original execution route is unavailable.
+      return servedBy === selected.credentialId ? model : null;
+    },
     contextStrategy,
     /**
      * After a worker start, reads the history of conversations with runs in the last
@@ -10255,11 +10284,22 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           });
           let startingBackupModel: AgentRunRequest["model"] | undefined;
           const nativeOriginalRun = run;
+          const requestEvent = run.trigger === "user" && !memberUserId && run.sourceMessageId &&
+            (agentEngine === "codex" || agentEngine === "claude")
+            ? await Promise.resolve().then(() => deps.prisma.event.findFirst({
+                where: { threadId: thread.id, runId, type: "thread.message.created" },
+                orderBy: { seq: "asc" }, select: { payload: true },
+              })).catch(() => null) : null;
+          const eventPayload = requestEvent?.payload;
+          const suggestNextPrompt = eventPayload && typeof eventPayload === "object" && !Array.isArray(eventPayload) &&
+            eventPayload.messageId === run.sourceMessageId && eventPayload.suggestNextPrompt === true;
+          let nativeNextPrompt: string | null | undefined;
           const runtimeEvents = runWithProviderBackup(
             {
               botId: bot.id,
               agentEngine,
               nativeConfig,
+              ...(suggestNextPrompt ? { suggestNextPrompt: true } : {}),
               nativeSignInBackup: turnModel?.nativeQuotaBackup && computerKind === "desktop" ? true : undefined,
               resetNativeSession: Boolean(priorExecutedTurn && priorExecutedTurn.modelProvider !== runModelProvider),
               threadId: thread.id,
@@ -11076,6 +11116,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 operationId: runId,
               });
             } else if (event.type === "done") {
+              if (suggestNextPrompt && event.nextPrompt !== undefined) {
+                const value = typeof event.nextPrompt === "string" ? event.nextPrompt.trim() : "";
+                nativeNextPrompt = value && value.length <= 240 && !/[\u0000-\u001f\u007f]/.test(value) &&
+                  !/^none[.!]?$/i.test(value) && !containsSecret(value, runSecrets) ? value : null;
+              }
               recordExplicitNoResponse(event.text ?? "");
               if (!assembled && event.text) {
                 if (publishedMidTurnUserMessage || discardedMidTurnNarration) {
@@ -11219,6 +11264,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             leaseFence: fence,
             outcome: "completed",
             blocks,
+            ...(text && nativeNextPrompt !== undefined ? { nextPrompt: nativeNextPrompt } : {}),
             ...(reactionBlocks && reactionTarget ? { reactionToMessageId: reactionTarget } : {}),
             markUnread: completionMarksUnread(
               run.trigger,

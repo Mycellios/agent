@@ -323,6 +323,30 @@ it("updates the Enter preference from Settings and reflects external changes", a
   }
 });
 
+it("enables suggestions by default and remembers the opt-out per account", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const toggle = () => container.querySelector<HTMLButtonElement>('[data-testid="next-prompt-toggle"]')!;
+  try {
+    await act(async () => root.render(<GeneralSettingsPanels accountId="first" name="Jamie" />));
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    await act(async () => toggle().click());
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    await act(async () => root.render(<GeneralSettingsPanels accountId="second" name="Jamie" />));
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    await act(async () => root.render(<GeneralSettingsPanels accountId="first" name="Jamie" />));
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    await act(async () => toggle().click());
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("does not expose server integration configuration", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");

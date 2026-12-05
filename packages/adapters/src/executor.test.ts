@@ -3420,6 +3420,46 @@ description: Prepare standup notes
     );
   });
 
+  it("pins a suggested reply to the completed turn's owner, model and connection", async () => {
+    const provider = "xai";
+    const modelId = "grok-4.6";
+    const preference = modelPreference({ provider, modelId, secretId: "original-secret" });
+    const credential = { ...preference.credential, userPreferences: [preference] };
+    const recorded = {
+      modelProvider: provider, modelId, modelExecution: {
+        agentEngine: "pi", nativeConfig: null, provider, modelId,
+        credentialId: credential.id, thinkingLevel: "low",
+      },
+    };
+    const run = vi.fn().mockResolvedValue(recorded);
+    const connected = vi.fn().mockResolvedValue(credential);
+    const prisma = {
+      run: { findFirst: run },
+      userModelCredential: { findFirst: connected },
+      deploymentSettings: { findUnique: vi.fn(async () => null) },
+      secret: { findFirst: vi.fn(async () => ({ id: "original-secret", ciphertext: "fixture-ciphertext" })) },
+    };
+    const executor = createRunExecutor({
+      prisma,
+      secretStore: { load: vi.fn(async () => "fixture-model-key"), put: vi.fn() },
+    } as unknown as Parameters<typeof createRunExecutor>[0]);
+    const scope = { userId: "user-1", spaceId: "ws-1", botId: "bot-1", threadId: "thread-1", runId: "run-1" };
+    const { runId, ...owner } = scope;
+    await expect(executor.resolveCompletedPromptModel(scope)).resolves.toMatchObject({
+      provider, id: modelId, connectionId: credential.id, thinkingLevel: "low",
+    });
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({
+      where: { ...owner, id: runId, status: "completed", trigger: "user" },
+    }));
+    expect(connected).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: credential.id, userId: owner.userId }),
+    }));
+    run.mockResolvedValueOnce({ ...recorded, modelId: "different-model" });
+    await expect(executor.resolveCompletedPromptModel(scope)).resolves.toBeNull();
+    connected.mockResolvedValueOnce(null);
+    await expect(executor.resolveCompletedPromptModel(scope)).rejects.toThrow();
+  });
+
   it("rejects a free-form selection when the owning preference disappears on a listed connection", async () => {
     const preference = modelPreference({
       provider: "openai-compatible",

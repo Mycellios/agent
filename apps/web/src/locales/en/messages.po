@@ -18113,6 +18113,22 @@ msgstr "Could not send. Try again."
 msgid "Could not open the chat."
 msgstr "Could not open the chat."
 
+#: src/pages/AccountSettingsOverlay.tsx
+msgid "Suggest the next message"
+msgstr "Suggest the next message"
+
+#: src/pages/AccountSettingsOverlay.tsx
+msgid "Suggest a follow-up using the model that answered. Each suggestion uses tokens."
+msgstr "Suggest a follow-up using the model that answered. Each suggestion uses tokens."
+
+#: src/pages/shell/composer.tsx
+msgid "Press Tab to use the suggestion or Escape to dismiss it."
+msgstr "Press Tab to use the suggestion or Escape to dismiss it."
+
+#: src/pages/shell/composer.tsx
+msgid "Use suggested message"
+msgstr "Use suggested message"
+
 #: src/components/MicoHomePc.tsx
 msgid "Online"
 msgstr "Online"

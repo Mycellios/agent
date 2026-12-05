@@ -126,6 +126,30 @@ it.each([
 });
 
 describe("native agent protocol integration", () => {
+  it.each(["codex", "claude"] as const)("reads a draft from the same %s session without starting a suggestion turn", async engine => {
+    const test = await setup(engine);
+    test.request.suggestNextPrompt = true;
+    // Claude's first turn need not have a provider suggestion.
+    if (engine === "claude") for await (const _ of test.runtime.run(test.request, test.context)) { /* finish */ }
+    const events: AgentRuntimeEvent[] = [];
+    for await (const event of test.runtime.run({ ...test.request, runId: "suggestion-turn" }, test.context)) events.push(event);
+    expect(events.filter(event => event.type === "done")).toEqual([
+      { type: "done", nextPrompt: "Check the mobile flow next." },
+    ]);
+    expect(events.filter(event => event.type === "text")).not.toContainEqual({ type: "text", text: "Check the mobile flow next." });
+
+    const off: AgentRuntimeEvent[] = [];
+    for await (const event of test.runtime.run({ ...test.request, runId: "disabled", suggestNextPrompt: undefined }, test.context)) off.push(event);
+    expect(off.filter(event => event.type === "done")).toEqual([{ type: "done" }]);
+  });
+
+  it("leaves the completed reply intact if Codex lacks the sample method", async () => {
+    const test = await setup("codex", ["--fixture-sample-unsupported"]);
+    const events: AgentRuntimeEvent[] = [];
+    for await (const event of test.runtime.run({ ...test.request, suggestNextPrompt: true }, test.context)) events.push(event);
+    expect(events).toContainEqual({ type: "done" });
+    expect(events).toContainEqual({ type: "text", text: "Fixture complete" });
+  });
   it.each([
     { mode: "recover", controls: ["mcp_status", "mcp_reconnect", "user", "mcp_status", "mcp_reconnect", "user"], calls: 3 },
     { mode: "failed", controls: ["mcp_status", "mcp_reconnect", "user", "user"], calls: 1 },

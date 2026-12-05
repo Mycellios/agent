@@ -8,6 +8,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir, platform } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Message } from "@earendil-works/pi-ai";
 import type {
   AdapterContext,
@@ -554,6 +555,7 @@ type ClaudeProcess = {
   notify?: (message: WireMessage) => void;
   fail?: (error: Error) => void;
   turns: number;
+  suggestionsEnabled?: boolean;
   mcpRetryAt?: number;
   releaseSlot?: () => void;
 };
@@ -562,12 +564,14 @@ const CLAUDE_RETAINED_TURNS = 32;
 const CLAUDE_BRIDGE_NAME = "rakazo";
 const CLAUDE_MCP_RECOVERY_MS = 2000;
 const CLAUDE_MCP_RETRY_MS = 60_000;
+const NATIVE_PROMPT_WAIT_MS = 3_000;
+const NEXT_PROMPT_INSTRUCTIONS = "Suggest one follow-up the user might send in their own language, in at most 20 words. Output only the message. If there is no concrete next step, return empty. Do not run tools or reproduce secrets.";
 
 async function recoverClaudeBridge(child: ClaudeProcess, signal: AbortSignal) {
   if (signal.aborted || Date.now() < (child.mcpRetryAt ?? 0)) return;
   const deadline = performance.now() + CLAUDE_MCP_RECOVERY_MS;
   try {
-    const result = await child.process.requestClaudeMcp<{ mcpServers?: unknown }>(
+    const result = await child.process.requestClaudeControl<{ mcpServers?: unknown }>(
       { subtype: "mcp_status" }, CLAUDE_MCP_RECOVERY_MS,
     );
     const matches = Array.isArray(result?.mcpServers)
@@ -582,7 +586,7 @@ async function recoverClaudeBridge(child: ClaudeProcess, signal: AbortSignal) {
     if (server?.status !== "failed" && server?.status !== "needs-auth") return;
     const remaining = deadline - performance.now();
     if (remaining <= 0) throw new Error("Claude MCP recovery timed out");
-    await child.process.requestClaudeMcp({ subtype: "mcp_reconnect", serverName: CLAUDE_BRIDGE_NAME }, remaining);
+    await child.process.requestClaudeControl({ subtype: "mcp_reconnect", serverName: CLAUDE_BRIDGE_NAME }, remaining);
     child.mcpRetryAt = 0;
   } catch {
     // Older CLIs might ignore these commands. Keep accepting turns and bound retries.
@@ -821,6 +825,8 @@ export class NativeAgentRuntime implements AgentRuntime {
     let claude: ClaudeProcess | undefined;
     let claudeKey: string | undefined;
     let claudeCompleted = false;
+    let claudeSuggestionsEnabled = false;
+    let collectSuggestion: (() => Promise<string | null | undefined>) | undefined;
     let reusedClaude = false;
     let bridge: Awaited<ReturnType<typeof toolBridge>> | undefined;
     let systemPromptFile: string | undefined;
@@ -832,6 +838,7 @@ export class NativeAgentRuntime implements AgentRuntime {
     let claudeReviewArgs: string[] = [];
     let continueTurn: ((note: string) => Promise<void>) | undefined;
     let finishing = false;
+    let sampling = false;
     const pendingShells: Parameters<typeof deliverFinishedShells>[1] = [];
     const recordUsage = async () => {
       if (usageRecorded || !startedModelTurn) return;
@@ -983,7 +990,7 @@ export class NativeAgentRuntime implements AgentRuntime {
           if (identity[0])
             // An open process keeps the instructions it started with: any change starts a new one,
             // which still resumes the same session.
-            claudeKey = hash([cwd, binding, command, claudeWorkspace ?? null, request.nativeConfig ?? null, identity, request.instructions ?? ""]);
+            claudeKey = hash([cwd, binding, command, claudeWorkspace ?? null, request.nativeConfig ?? null, identity, request.instructions ?? "", request.suggestNextPrompt === true]);
         }
         signal.throwIfAborted();
         if (!await authorized()) throw new Error("Native agent access changed before execution.");
@@ -1111,12 +1118,21 @@ export class NativeAgentRuntime implements AgentRuntime {
             await rename(temp, join(cwd, "session.json"));
           }
           await recordUsage();
+          let nextPrompt: string | null | undefined;
+          if (collectSuggestion && request.suggestNextPrompt && answerText.trim() && !request.waitingForTasks &&
+            !signal.aborted && !await request.steeringPending?.().catch(() => true) &&
+            await Promise.resolve().then(authorized).catch(() => false)) {
+            sampling = true;
+            nextPrompt = await collectSuggestion().catch(() => null);
+            sampling = false;
+          }
+          if (signal.aborted) return;
           codexCompleted = engine === "codex";
           claudeCompleted = engine === "claude";
-          queue.push({ type: "done" });
+          queue.push({ type: "done", ...(nextPrompt === undefined ? {} : { nextPrompt }) });
           queue.end();
         };
-        const failure = (error: Error) => queue.fail(error);
+        const failure = (error: Error) => { if (!sampling) queue.fail(error); };
         if (engine === "codex") {
           const responses = new Map<string, Promise<unknown>>();
           let turnId: string | undefined;
@@ -1154,9 +1170,25 @@ export class NativeAgentRuntime implements AgentRuntime {
             } else if (message.method === "item/agentMessage/delta" && currentTurn)
               emitText(text(params.delta));
             else if (message.method === "turn/completed" && currentTurn) {
+              const completedTurn = turnId!;
               finishedTurns.add(turnId!);
               turnId = undefined;
               const turn = object(params.turn);
+              if (request.suggestNextPrompt && process && sessionId) {
+                const nativeProcess = process;
+                const threadId = sessionId;
+                collectSuggestion = async () => {
+                  try {
+                    const sample = await nativeProcess.request<{ text?: string | null }>("thread/sample", {
+                      threadId, expectedTurnId: completedTurn, prompt: NEXT_PROMPT_INSTRUCTIONS, effort: "low",
+                    }, NATIVE_PROMPT_WAIT_MS);
+                    return text(sample?.text).trim() || null;
+                  } catch (error) {
+                    const message = error instanceof Error ? error.message : "";
+                    return /does not support this protocol method/i.test(message) ? undefined : null;
+                  }
+                };
+              }
               if (turn.status === "completed") void finish(sessionId).catch(failure);
               else {
                 let providerCode = "";
@@ -1289,11 +1321,31 @@ export class NativeAgentRuntime implements AgentRuntime {
               })),
           ]);
         } else if (engine === "claude") {
+          const hasPriorSession = Boolean(sessionId);
+          let receivedResult = false;
+          let continued = false;
+          let receiveSuggestion: (value: string | null) => void = () => undefined;
+          const suggestion = new Promise<string | null>(resolve => { receiveSuggestion = resolve; });
+          collectSuggestion = async () => {
+            if (!claudeSuggestionsEnabled) return undefined;
+            if (!hasPriorSession || continued) return null;
+            const wait = new AbortController();
+            try {
+              return await Promise.race([suggestion, delay(NATIVE_PROMPT_WAIT_MS, null,
+                { signal: AbortSignal.any([signal, wait.signal]) })]);
+            } catch { return null; }
+            finally { wait.abort(); }
+          };
           let assistantError: { code: string; details: string[] } | undefined;
           const rejectedWindows = new Map<string, number | undefined>();
           const handle = (message: WireMessage) => {
             if (!startedModelTurn) return;
             const raw = message as unknown as Record<string, unknown>;
+            if (raw.type === "prompt_suggestion") {
+              if (receivedResult && !continued && (!raw.session_id || raw.session_id === sessionId))
+                receiveSuggestion(text(raw.suggestion).trim() || null);
+              return;
+            }
             if (raw.type === "system" && raw.subtype === "init")
               sessionId = text(raw.session_id) || sessionId;
             if (raw.type === "rate_limit_event") {
@@ -1338,7 +1390,10 @@ export class NativeAgentRuntime implements AgentRuntime {
                 const resetAt = resets.length > 0 && resets.every((reset) => reset !== undefined)
                   ? Math.max(...resets) : undefined;
                 failure(withNativeQuotaReset(error, resetAt));
-              } else void finish(sessionId).catch(failure);
+              } else {
+                receivedResult = true;
+                void finish(sessionId).catch(failure);
+              }
             }
           };
           if (!claude) {
@@ -1403,6 +1458,11 @@ export class NativeAgentRuntime implements AgentRuntime {
           claude.notify = handle;
           claude.fail = failure;
           process = claude.process;
+          if (request.suggestNextPrompt) {
+            claudeSuggestionsEnabled = claude.suggestionsEnabled ??= await process.requestClaudeControl(
+              { subtype: "initialize", promptSuggestions: true }, 1_500,
+            ).then(() => true, () => false);
+          }
           if (reusedClaude) {
             if (!claudeUserSettings) await recoverClaudeBridge(claude, signal);
             signal.throwIfAborted();
@@ -1415,6 +1475,7 @@ export class NativeAgentRuntime implements AgentRuntime {
             startedModelTurn = true;
             continueTurn = async (note) => {
               if (signal.aborted || paused) return;
+              continued = true;
               process!.send({ type: "user", message: { role: "user", content: [{ type: "text", text: note }] } });
             };
             process.send({

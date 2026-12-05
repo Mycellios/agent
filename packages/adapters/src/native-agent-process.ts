@@ -230,7 +230,7 @@ export class NativeAgentProcess {
             this.pending.delete(controlId);
             clearTimeout(waiter.timer);
             if (control?.subtype === "success") waiter.resolve(control.response);
-            else waiter.reject(new Error("Claude Code declined the MCP control request"));
+            else waiter.reject(new Error("Claude Code declined the control request"));
           } else if (typeof message.id === "number" && !message.method && this.pending.has(message.id)) {
             const waiter = this.pending.get(message.id)!;
             this.pending.delete(message.id);
@@ -257,8 +257,9 @@ export class NativeAgentProcess {
     const id = ++this.sequence;
     return this.requestMessage(id, { jsonrpc: "2.0", id, method, params }, method, timeoutMs);
   }
-  requestClaudeMcp<T>(
-    request: { subtype: "mcp_status" } | { subtype: "mcp_reconnect"; serverName: string },
+  requestClaudeControl<T>(
+    request: { subtype: "mcp_status" } | { subtype: "mcp_reconnect"; serverName: string }
+      | { subtype: "initialize"; promptSuggestions: true },
     timeoutMs: number,
   ): Promise<T> {
     const id = `${CLAUDE_MCP_REQUEST_PREFIX}${++this.sequence}`;

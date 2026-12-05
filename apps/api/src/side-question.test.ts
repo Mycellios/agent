@@ -54,14 +54,23 @@ function fixture() {
     apiKey: "server-only",
     maxTokens: 4096,
   }));
-  const tx = { usageRecord: { createMany: usage } };
+  const resolveCompletedPromptModel = vi.fn().mockResolvedValue({
+    provider: "fixture", id: "actual-reply-model", connectionId: "reply-connection", maxTokens: 4096,
+  });
+  const tx = {
+    usageRecord: { createMany: usage },
+    message: { findMany: vi.fn().mockResolvedValue([]) },
+    event: { findFirst: vi.fn(async () => null) },
+    run: { findMany: vi.fn(async () => []), findFirst: vi.fn().mockResolvedValue(null) },
+  };
+  const terminal = vi.fn().mockResolvedValue(null);
   const deps = {
     prisma: {
       bot: { findFirst: bot, update: writes },
       message: { findMany: messages, create: writes },
       thread: { findFirst: vi.fn(async () => ({ contextStartSeq: 0 })) },
       run: { create: writes, update: writes },
-      event: { create: writes },
+      event: { create: writes, findFirst: terminal },
       $transaction: async (callback) => callback(tx),
     },
     env: {
@@ -71,7 +80,7 @@ function fixture() {
       screenProxySecret: "test-only",
     },
     dataDir: "unused",
-    sideQuestions: { runtime: { run }, resolveModel },
+    sideQuestions: { runtime: { run }, resolveModel, resolveCompletedPromptModel },
   } as unknown as RouterDeps;
   const handler = new RPCHandler(createRouter(deps));
   function client(scope: Actor | null = actor) {
@@ -88,8 +97,83 @@ function fixture() {
       }),
     );
   }
-  return { client, deps, run, resolveModel, messages, usage, writes };
+  return { client, deps, run, resolveModel, resolveCompletedPromptModel, messages, usage, writes, tx, terminal };
 }
+
+it("predicts the next prompt once for a completed owned turn and meters it without changing the chat", async () => {
+  const f = fixture();
+  const row = (seq: number, role: string, text: string) => ({
+    id: `message-${seq}`, seq, role, threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text }, { kind: "tool", text: "do not send this tool output" }],
+    createdAt: new Date(),
+  });
+  f.deps.prisma.thread.findFirst.mockResolvedValue({ contextStartSeq: 2 });
+  f.tx.message.findMany.mockResolvedValue([
+    row(3, "bot", `I changed the login page. ${"x".repeat(9_000)} The mobile regression test is pending.`),
+    row(2, "user", "Make login clearer on mobile."),
+    row(1, "user", "Previous context generation"),
+  ]);
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  const input = { botId: "bot", runId: "finished" };
+  await expect(f.client(null).threads.suggestNextPrompt(input)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(f.client().threads.suggestNextPrompt({ ...input, runId: "stale" })).resolves.toEqual({ text: null });
+  expect(f.run).not.toHaveBeenCalled();
+  await expect(f.client().threads.suggestNextPrompt(input)).resolves.toEqual({ text: "The login page." });
+  await expect(f.client().threads.suggestNextPrompt(input)).resolves.toEqual({ text: "The login page." });
+  expect(f.run).toHaveBeenCalledOnce();
+  expect(f.resolveModel).not.toHaveBeenCalled();
+  expect(f.resolveCompletedPromptModel).toHaveBeenCalledExactlyOnceWith({
+    userId: "owner", spaceId: "space", botId: "bot", threadId: "thread", runId: "finished",
+  });
+  const [request] = f.run.mock.calls[0]!;
+  expect(request).toMatchObject({ ephemeral: true, tools: [], model: {
+    provider: "fixture", id: "actual-reply-model", connectionId: "reply-connection", maxTokens: 512,
+  } });
+  expect(request.prompt).toContain("Make login clearer on mobile.");
+  expect(request.prompt).toContain("mobile regression test is pending");
+  expect(request.prompt).not.toContain("Previous context generation");
+  expect(request.prompt).not.toContain("do not send this tool output");
+  expect(f.usage).toHaveBeenCalledOnce();
+  expect(f.writes).not.toHaveBeenCalled();
+});
+
+it("leaves the suggestion empty if the model that replied cannot be reused", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
+  }]);
+  f.resolveCompletedPromptModel.mockResolvedValue(null);
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text: null });
+  expect(f.resolveModel).not.toHaveBeenCalled();
+  expect(f.run).not.toHaveBeenCalled();
+  expect(f.usage).not.toHaveBeenCalled();
+});
+
+it.each(["Run the mobile checks next.", null])("uses the native completion (%s) without a second model call", async text => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
+  }]);
+  f.terminal.mockResolvedValue({ payload: { nextPrompt: text } });
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text });
+  expect(f.run).not.toHaveBeenCalled();
+  expect(f.usage).not.toHaveBeenCalled();
+});
+
+it("does not pay to predict when reopening an older chat", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(0),
+  }]);
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text: null });
+  expect(f.run).not.toHaveBeenCalled();
+});
 
 it("integrates authenticated RPC, bounded owned context, independent runtime and accounted usage without steering", async () => {
   const f = fixture();

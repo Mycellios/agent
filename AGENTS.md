@@ -3296,6 +3296,17 @@
   drafts or preventing the action. Composer drafts persist in a short batched write
   and flush on hide, send and conversation change. Verify focus-input, composer,
   MicoTaskTabs and mobile-navigation-motion browser cases.
+  Desktop and web follow-up suggestions start on and respect an account-scoped
+  opt-out on the current client. Eligible sends ask native Codex to sample the
+  exact completed session turn at low effort, or enable Claude's session prompt
+  suggestions. Keep native results in the protected completion payload, outside
+  chat history. Revalidate the latest completed user turn before reading the
+  result or using the metered, tool-free fallback with bounded current-generation
+  text and the completed turn's exact recorded model and payer. Leave the field
+  empty if that route can't be recovered. A native miss avoids another call. Cancel a fallback when the editor
+  stops offering it. Tab or the hint inserts an editable draft, and Escape
+  dismisses it. Verify native-agent-runtime, side-question, thread-event,
+  settings and composer tests.
   Put secondary actions inside the full-height resizable side panel;
   mobile Browser return focus targets the same tools trigger.
   Load selected-model metadata before opening its picker; saved Mycellios model

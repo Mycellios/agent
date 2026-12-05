@@ -49,6 +49,7 @@ import { ComposerReplyPreview } from "./chat-context";
 import type { PendingAttachment } from "./chat-shared";
 import { previewMessageText } from "./chat-shared";
 import { ComposerError } from "./composer-error";
+import { useNextChatPrompt, type NextPromptRequest } from "./next-chat-prompt";
 import {
   ComposerChip,
   MentionChipIcon,
@@ -113,6 +114,7 @@ export const Composer = memo(function Composer({
   voiceShortcutRequested = false,
   onVoiceShortcutConsumed,
   placeholder: customPlaceholder,
+  nextPromptRequest,
   newConversation = false,
   onQueuedMessageMoved,
   renderAwaitingReplies,
@@ -172,6 +174,7 @@ export const Composer = memo(function Composer({
   onVoiceShortcutConsumed?: () => void;
   /** Replaces "Message {name}", e.g. in a side conversation or a draft tab. */
   placeholder?: string;
+  nextPromptRequest?: NextPromptRequest | null;
   /** A draft tab: no thread exists yet, so main-chat actions and its queue stay hidden. */
   newConversation?: boolean;
   /** A queued message moved to a new conversation of this Mico: open it in the background. */
@@ -182,6 +185,8 @@ export const Composer = memo(function Composer({
   const rpc = useSpaceRpc();
   const taskScope = useBoundTaskThreadScope();
   const [draft, setDraft] = useState(() => readComposerDraft(draftKey));
+  const [handledPromptId, setHandledPromptId] = useState<string>();
+  const promptHintId = useId();
   const submitting = useRef(false);
   const preferences = useGeneralPreferences();
   const defaultDelivery = busyMessageMode ?? preferences.busyMessageMode;
@@ -598,6 +603,19 @@ export const Composer = memo(function Composer({
 
   const showComposerPlaceholder =
     draft.length === 0 && selectedSkill === null && selectedMentions.length === 0;
+  const canSuggest = showComposerPlaceholder && !disabled && !running && !busyMessages && !sending &&
+    !onCall && !voice.state && !newConversation && !replyTarget && !runError && !sendError &&
+    pendingAttachments.length === 0 && mentionQuery === null && slashQuery === null;
+  const offeredPrompt = useNextChatPrompt(rpc,
+    canSuggest && nextPromptRequest && nextPromptRequest.id !== handledPromptId ? nextPromptRequest : null,
+  );
+
+  function acceptPrompt() {
+    if (!offeredPrompt || textareaRef.current?.value !== "") return;
+    setHandledPromptId(offeredPrompt.id);
+    updateDraft(offeredPrompt.text);
+    focusComposer();
+  }
 
   const replyName = replyTarget ? (replyTargetName ?? previewMessageText(replyTarget)) : "";
   const replyNameRef = useRef(replyName);
@@ -980,6 +998,20 @@ export const Composer = memo(function Composer({
                 if (event.key === "Escape" || event.key === "Enter") event.preventDefault();
                 return;
               }
+              if (offeredPrompt && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+                !event.nativeEvent.isComposing && event.keyCode !== 229 && event.currentTarget.value === "") {
+                if (event.key === "Tab") {
+                  event.preventDefault();
+                  acceptPrompt();
+                  return;
+                }
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setHandledPromptId(offeredPrompt.id);
+                  return;
+                }
+              }
               if (
                 event.key === "Backspace" &&
                 draft.length === 0 &&
@@ -1027,12 +1059,13 @@ export const Composer = memo(function Composer({
               voice.state && mobileVoice
                 ? voice.transcriptAfterStop ? t`Text appears when you stop recording` : t`Listening…`
                 : showComposerPlaceholder
-                ? customPlaceholder ?? (activeName
+                ? offeredPrompt?.text ?? customPlaceholder ?? (activeName
                   ? t`Message ${activeName}`
                   : t`Message…`)
                 : undefined
             }
             aria-label={customPlaceholder ?? (activeName ? t`Message ${activeName}` : t`Message`)}
+            aria-describedby={offeredPrompt ? promptHintId : undefined}
             role="combobox"
             aria-autocomplete="list"
             aria-haspopup="listbox"
@@ -1045,6 +1078,17 @@ export const Composer = memo(function Composer({
             rows={1}
             className="rk-scroll max-h-25 min-h-[24px] min-w-[8rem] flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-body1 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-40 max-md:text-[18px]/[26px]"
           />
+          {offeredPrompt ? (
+            <>
+              <span className="sr-only" id={promptHintId}>
+                {offeredPrompt.text}{" "}{t`Press Tab to use the suggestion or Escape to dismiss it.`}
+              </span>
+              <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-xs text-muted-foreground"
+                aria-label={t`Use suggested message`} onMouseDown={event => event.preventDefault()} onClick={acceptPrompt}>
+                <kbd>Tab</kbd>
+              </Button>
+            </>
+          ) : null}
         </div>
         {voice.state && mobileVoice ? <div className="col-start-2 row-start-2 min-w-0"><ComposerVoiceStrip voice={voice} /></div> : null}
         <div

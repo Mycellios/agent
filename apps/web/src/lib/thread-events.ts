@@ -127,6 +127,7 @@ export function applyThreadSendReceipt(
     ...snapshot,
     run,
     activeRuns: [...currentRuns.filter((r) => isActive(r.status as RunStatus)), run],
+    lastCompletedUserRunId: undefined,
   };
 }
 
@@ -149,6 +150,7 @@ export function clearActiveThreadRuns(snapshot: ThreadSnapshot): ThreadSnapshot 
     ...snapshot,
     run: null,
     activeRuns: [],
+    lastCompletedUserRunId: undefined,
     messages: snapshot.messages.filter(
       (message) =>
         !message.runId || !runIds.has(message.runId) || !message.id.startsWith("progress:"),
@@ -297,6 +299,7 @@ export function reduceThreadSnapshot(
       olderCursor: null,
       run: null,
       activeRuns: [],
+      lastCompletedUserRunId: undefined,
     };
   }
   if (event.type === "run.started") {
@@ -329,6 +332,7 @@ export function reduceThreadSnapshot(
       // cannot wipe the banner (activeRuns still tracks the new work).
       run: prev.groupId && prev.run?.status === "failed" && prev.run.id !== run.id ? prev.run : run,
       activeRuns,
+      lastCompletedUserRunId: undefined,
     };
   }
   if (event.type === "run.waiting_input" || event.type === "computer.takeover.requested") {
@@ -462,6 +466,10 @@ export function reduceThreadSnapshot(
             ? (activeRuns?.[0] ?? null)
             : prev.run,
       activeRuns,
+      lastCompletedUserRunId: !prev.groupId && event.type === "run.completed" &&
+        endedRun?.trigger === "user" && (activeRuns?.length ?? 0) === 0
+        ? endedRun.id
+        : undefined,
     };
   }
   if (event.type === "thread.progress") {

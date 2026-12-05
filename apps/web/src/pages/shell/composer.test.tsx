@@ -34,6 +34,7 @@ import { ReviewWorkspaceProvider, useReviewWorkspace } from "../../lib/review-wo
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 let composerProps: ComponentProps<typeof Composer>;
+let composerRpc: RpcClient | undefined;
 
 beforeEach(() => {
   i18n.load("en", {});
@@ -47,6 +48,7 @@ afterEach(() => {
   container?.remove();
   root = null;
   container = null;
+  composerRpc = undefined;
   localStorage.clear();
 });
 
@@ -62,6 +64,7 @@ const summarize: AgentSkillCatalogEntry = {
 function renderComposer(
   onSend: ComponentProps<typeof Composer>["onSend"],
   overrides: Partial<ComponentProps<typeof Composer>> = {},
+  client?: RpcClient,
 ) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   globalThis.ResizeObserver ??= class {
@@ -79,6 +82,7 @@ function renderComposer(
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+  composerRpc = client;
   composerProps = {
     artifactTarget: { botId: "bot-1" },
     activeName: "Ada",
@@ -112,7 +116,10 @@ function renderComposer(
 
 function rerenderComposer(overrides: Partial<ComponentProps<typeof Composer>>) {
   composerProps = { ...composerProps, ...overrides };
-  act(() => root?.render(<Composer {...composerProps} />));
+  const composer = <Composer {...composerProps} />;
+  act(() => root?.render(composerRpc
+    ? <SpaceRpcProvider spaceId="space" client={composerRpc}>{composer}</SpaceRpcProvider>
+    : composer));
 }
 
 async function openAddMenu() {
@@ -486,6 +493,57 @@ function pressEnter(textarea: HTMLTextAreaElement) {
 }
 
 describe("Composer", () => {
+  const promptRequest = { id: "run-1", runId: "run-1", botId: "bot-1" };
+
+  async function waitForSuggestion(field: HTMLTextAreaElement, text: string) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
+    expect(field.placeholder).toBe(text);
+  }
+
+  it("accepts a suggested message into the editable draft with Tab and leaves sending explicit", async () => {
+    const send = vi.fn(async (_text: string) => true);
+    const text = "Run the remaining checks and tell me what passed.";
+    const suggestNextPrompt = vi.fn(async () => ({ text }));
+    const rpc = { threads: { suggestNextPrompt } } as unknown as RpcClient;
+    const field = renderComposer(send, { nextPromptRequest: promptRequest }, rpc);
+    await waitForSuggestion(field, text);
+    expect(field.value).toBe("");
+
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    act(() => field.dispatchEvent(tab));
+    expect(tab.defaultPrevented).toBe(true);
+    expect(field.value).toBe(text);
+    expect(send).not.toHaveBeenCalled();
+    expect(suggestNextPrompt).toHaveBeenCalledOnce();
+
+    type(field, "Run the composer tests first.");
+    await act(async () => pressEnter(field));
+    expect(send.mock.calls[0]?.[0]).toBe("Run the composer tests first.");
+  });
+
+  it("dismisses the current suggestion with Escape and preserves Tab navigation and typed drafts", async () => {
+    const suggestNextPrompt = vi.fn().mockResolvedValueOnce({ text: "Check the result." })
+      .mockResolvedValueOnce({ text: "Review the implementation." });
+    const rpc = { threads: { suggestNextPrompt } } as unknown as RpcClient;
+    const field = renderComposer(vi.fn(), { nextPromptRequest: promptRequest }, rpc);
+    await waitForSuggestion(field, "Check the result.");
+    function key(key: string) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      act(() => field.dispatchEvent(event));
+      return event.defaultPrevented;
+    }
+    expect(key("Escape")).toBe(true);
+    expect(field.placeholder).toBe("Message Ada");
+    expect(key("Tab")).toBe(false);
+    rerenderComposer({ nextPromptRequest: { ...promptRequest, id: "run-2", runId: "run-2" } });
+    await waitForSuggestion(field, "Review the implementation.");
+    rerenderComposer({ nextPromptRequest: null });
+    expect(field.placeholder).toBe("Message Ada");
+    type(field, "My own follow-up");
+    expect(key("Tab")).toBe(false);
+    expect(field.value).toBe("My own follow-up");
+  });
+
   it("uses a side conversation's placeholder and hides main-chat actions in a draft tab", () => {
     const textarea = renderComposer(vi.fn(), { placeholder: "Message Ada in this conversation" });
     expect(textarea.placeholder).toBe("Message Ada in this conversation");

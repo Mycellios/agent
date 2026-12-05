@@ -82,6 +82,9 @@ export interface RouterDeps {
   sideQuestions?: {
     runtime: AgentRuntime;
     resolveModel: (scope: { userId: string; spaceId: string; botId: string }) => Promise<AgentRunModel>;
+    resolveCompletedPromptModel?: (scope: {
+      userId: string; spaceId: string; botId: string; threadId: string; runId: string;
+    }) => Promise<AgentRunModel | null>;
   };
 
   pushTokens: PushTokenStore;

@@ -1,5 +1,5 @@
 import { resetThreadContext, ThreadContextBusyError } from "@mycellios/db";
-import { answerSideQuestion } from "../side-question.js";
+import { answerSideQuestion, predictNextPrompt } from "../side-question.js";
 import { deleteOwnMessage } from "../delete-own-message.js";
 import { messagePinRoutes, micoPinRoutes } from "./message-pins.js";
 import { ORPCError } from "@orpc/server";
@@ -86,6 +86,9 @@ const HANG_UP_PROMPT =
 
 export function threadsRoutes(ctx: RouterContext) {
   const { deps, authed, callsEnabled } = ctx;
+  // Ephemeral per-server admission and results. Reopening a chat should not spend again.
+  const promptSuggestions = new Map<string, { expires: number; text: string | null }>();
+  const suggesting = new Set<string>();
   /** Starting a queued message is a send: the same model and teaching checks apply. */
   const assertQueueSendAllowed = async (target: Awaited<ReturnType<typeof resolveThreadTarget>>, actor: Parameters<typeof threadNeedsModel>[1]) => {
     if ((target.kind !== "bot" || !target.bot.agentEngine || target.bot.agentEngine === "pi") &&
@@ -106,6 +109,54 @@ export function threadsRoutes(ctx: RouterContext) {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);
         if (target.kind !== "bot") throw new ORPCError("BAD_REQUEST");
         return answerSideQuestion(deps, context.actor, target, input, context.signal);
+      }),
+      suggestNextPrompt: authed.threads.suggestNextPrompt.handler(async ({ context, input }) => {
+        const { actor, signal } = context;
+        const target = await resolveThreadTarget(deps.prisma, actor, input);
+        if (target.kind !== "bot" || !deps.sideQuestions) return { text: null };
+        const snapshot = await threadSnapshot(deps, target, "recent");
+        const reply = snapshot.messages.findLast(message => message.role === "user" || message.role === "bot");
+        if (snapshot.lastCompletedUserRunId !== input.runId || reply?.role !== "bot" ||
+          reply.runId !== input.runId || reply.progress || reply.callId ||
+          !reply.blocks.some(block => block.kind === "text" && block.text.trim())) return { text: null };
+
+        const payer = JSON.stringify([actor.userId, actor.spaceId]);
+        const key = JSON.stringify([payer, target.threadId, input.runId]);
+        const now = Date.now();
+        const previous = promptSuggestions.get(key);
+        if (previous && previous.expires > now) return { text: previous.text };
+        if (suggesting.has(payer) || signal?.aborted) return { text: null };
+        if (promptSuggestions.size >= 1024) promptSuggestions.delete(promptSuggestions.keys().next().value!);
+        const entry = { expires: now + 10 * 60_000, text: null as string | null };
+        promptSuggestions.set(key, entry);
+        suggesting.add(payer);
+        try {
+          const completion = await deps.prisma.event.findFirst({
+            where: { threadId: target.threadId, runId: input.runId, type: "run.completed" },
+            orderBy: { seq: "desc" }, select: { payload: true },
+          });
+          const payload = completion?.payload;
+          if (payload && typeof payload === "object" && !Array.isArray(payload) &&
+            Object.hasOwn(payload, "nextPrompt")) {
+            entry.text = typeof payload.nextPrompt === "string" && payload.nextPrompt.length <= 240 ? payload.nextPrompt : null;
+            return { text: entry.text };
+          }
+          // Browsing old chats should not start a new paid inference.
+          if (now - Date.parse(reply.createdAt) > 2 * 60_000) return { text: null };
+          const thread = await deps.prisma.thread.findFirst({
+            where: { id: target.threadId, spaceId: actor.spaceId, userId: actor.userId },
+            select: { contextStartSeq: true },
+          });
+          if (!thread || reply.seq < thread.contextStartSeq) return { text: null };
+          const contextMessages = snapshot.messages.filter(message => message.seq >= thread.contextStartSeq);
+          entry.text = await predictNextPrompt(deps, actor, target, input.runId, contextMessages, signal);
+          return { text: entry.text };
+        } catch {
+          // Missing models, insufficient Credits, timeout and disconnect are optional UI misses.
+          return { text: null };
+        } finally {
+          suggesting.delete(payer);
+        }
       }),
 
       prepareProject: authed.threads.prepareProject.handler(async ({ context, input }) => {

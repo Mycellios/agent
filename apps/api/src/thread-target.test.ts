@@ -1006,6 +1006,7 @@ describe("threadSnapshot", () => {
       }),
     );
     expect(snapshot.run).toBeNull();
+    expect(snapshot.lastCompletedUserRunId).toBe(completed.id);
   });
 
   it("does not return a cancelled or completed run", async () => {
@@ -1043,6 +1044,7 @@ describe("threadSnapshot", () => {
       }),
     );
     expect(snapshot.run).toBeNull();
+    expect(snapshot.lastCompletedUserRunId).toBeUndefined();
     expect(findManyEvents).not.toHaveBeenCalled();
   });
   it("returns a group's latest failed run so a refresh keeps its error", async () => {

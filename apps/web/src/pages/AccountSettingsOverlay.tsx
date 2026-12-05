@@ -49,6 +49,7 @@ import {
 import { setUiLocale } from "../lib/i18n";
 import { getInterfaceSize, INTERFACE_SIZES, setInterfaceSize } from "../lib/interface-size";
 import { localTimezone, sameTimeZone, timezoneOptions } from "../lib/local-timezone";
+import { setNextPromptPreference, useNextPromptPreference } from "../lib/next-prompt-preference";
 import { usePasskeysSupported } from "../lib/passkeys";
 import {
   getRemoteImagesPreference,
@@ -172,6 +173,8 @@ export function GeneralSettingsPanels({
     () => false,
   );
   const enterToSendId = useId();
+  const nextPromptEnabled = useNextPromptPreference(accountId);
+  const nextPromptId = useId();
   const [loadRemoteImages, setLoadRemoteImages] = useState(
     () => getRemoteImagesPreference() === "on",
   );
@@ -347,6 +350,12 @@ export function GeneralSettingsPanels({
       </SettingsGroup>
 
       <SettingsGroup title={t`Conversations`}>
+        {accountId ? <SettingsRow
+          label={<Label htmlFor={nextPromptId}>{t`Suggest the next message`}</Label>}
+          description={t`Suggest a follow-up using the model that answered. Each suggestion uses tokens.`}
+          control={<Switch id={nextPromptId} data-testid="next-prompt-toggle" checked={nextPromptEnabled}
+            onCheckedChange={enabled => setNextPromptPreference(accountId, enabled)} />}
+        /> : null}
           <SettingsRow
             label={<Label htmlFor={enterToSendId}>{t`Send shortcut`}</Label>}
             control={
