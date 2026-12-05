@@ -25,6 +25,18 @@ const WAITING_TRIGGERS: ReadonlySet<string> = new Set([
   "task_report",
 ]);
 
+/**
+ * The person's own turns in a chat: a message, a reaction or a queued message (phase 5). A Pi
+ * Mico answers them from the server while its PC is away and pauses at its first computer call.
+ */
+export const PERSON_PC_TURN_TRIGGERS = ["user", "reaction", "follow_up"] as const;
+const PERSON_TRIGGERS: ReadonlySet<string> = new Set(PERSON_PC_TURN_TRIGGERS);
+
+/** Whether this trigger is one of the person's own turns in a chat (specs/pc-away-work phase 5). */
+export function isPersonPcTurn(trigger: string | null | undefined): boolean {
+  return PERSON_TRIGGERS.has(trigger ?? "");
+}
+
 /** A Mico without a saved home PC waits for any of its owner's PCs in the Space. */
 export const ANY_PC = "*";
 
@@ -81,16 +93,21 @@ type PcAwayInput = {
 
 /**
  * Whether this run waits for its PC while the PC is away: a fresh unattended turn of a This PC
- * Mico. A person's own messages, Test and Run, resumed turns and separate-browser routines (which
- * run in their own server workspace) never wait.
+ * Mico, or a person's own turn that can start on the server (phase 5). Test and Run, resumed
+ * turns and separate-browser routines (which run in their own server workspace) never wait.
  */
 export function waitsForPc(input: PcAwayInput): boolean {
   const { run } = input;
   if (input.resuming || run.startedAt || run.checkpoint || run.cloudComputerId) return false;
   if (input.computer?.kind !== "desktop" || input.computer.scope !== "dedicated") return false;
-  if (!WAITING_TRIGGERS.has(run.trigger)) return false;
+  if (!WAITING_TRIGGERS.has(run.trigger) && !(isPersonPcTurn(run.trigger) && serverStarts(input))) return false;
   if (run.clientNonce?.startsWith("routine-test:")) return false;
   return !(run.trigger === "routine" && input.routine?.isolatedBrowser);
+}
+
+/** A Pi turn whose model the server serves can start without its PC (phase 2). */
+function serverStarts(input: Pick<PcAwayInput, "serverStart" | "agentEngine">): boolean {
+  return Boolean(input.serverStart) && input.agentEngine === "pi";
 }
 
 /**
@@ -168,6 +185,12 @@ export async function checkPcAway(
       .catch((error: unknown) => getLogger().warn("run.pc_release_failed", { error: errorName(error) }));
     return { action: "run", presence };
   }
+  // Several online PCs, none of them this Mico's: the owner's choice, not an away PC. The
+  // person's turn keeps asking them to choose its PC (unattended work waits, as before).
+  if (presence === "unresolved" && home === ANY_PC && isPersonPcTurn(run.trigger) && !paused) {
+    await stopWaiting();
+    return { action: "run", presence };
+  }
   const now = input.now ?? new Date();
   if (paused) {
     // Still away (a move, or a release that came too early): it waits again, the same wait.
@@ -183,7 +206,7 @@ export async function checkPcAway(
     await skipPcAwayRun(deps, run, lease, home, now);
     return { action: "skipped" };
   }
-  if (input.serverStart && input.agentEngine === "pi") {
+  if (serverStarts(input)) {
     // Recorded before the turn starts, so every later attempt keeps the loop on the server.
     const started = await deps.prisma.run.updateMany({
       where: owned,

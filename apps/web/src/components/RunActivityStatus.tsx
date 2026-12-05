@@ -271,16 +271,23 @@ export function RunActivityStatus({
   const startingGrace = (health.state === "queued" || health.state === "starting") &&
     !(Date.parse(run.wakeAt ?? "") > serverNow) && health.elapsedMs < START_GRACE_MS;
   const working = health.state === "running" || health.state === "unknown";
-  const primaryLabel = startingGrace ? t`Thinking it through…` : liveUpdatesStopped
+  // A turn that waits for its Mico's away PC continues when the PC is back (specs/pc-away-work);
+  // the composer's Stop ends it.
+  const pcWait = run.status === "queued" ? run.waitingForPc : undefined;
+  const pcName = pcWait?.name;
+  const pcWaitLabel = pcWait
+    ? pcName ? t`Waiting for ${pcName}; continues when it is back` : t`Waiting for its PC; continues when it is back`
+    : null;
+  const primaryLabel = pcWaitLabel ?? (startingGrace ? t`Thinking it through…` : liveUpdatesStopped
     ? t`Live updates stopped. The task was not cancelled.`
     : backgroundWait && (working || health.state === "quiet") ? t`Waiting for background work…`
     : health.state === "quiet" ? t`Waiting for an activity update…`
     : working && thinking ? t`Thinking it through…`
     : working && specificNow ? specificNow
     : working && settledTool?.outcome === "paused" ? t`A tool is waiting for input`
-    : labels[health.state];
+    : labels[health.state]);
   // While the Mico works, its line moves as in the reference app; waits and problems stay still.
-  const animated = !liveUpdatesStopped && (startingGrace || working);
+  const animated = !pcWait && !liveUpdatesStopped && (startingGrace || working);
   // Plain thinking (no reported step) moves through short phrases while the turn thinks.
   const plainThinking = animated && primaryLabel === t`Thinking it through…`;
   const thinkingLabel = useThinkingLabel(run.id, plainThinking);
@@ -289,7 +296,12 @@ export function RunActivityStatus({
     ? <span role="alert" className="break-words text-destructive">{primaryLabel}</span>
     : <span role="status" className="break-words text-muted-foreground">{animated ? <ActivityShine text={shownLabel} spoken={primaryLabel} /> : primaryLabel}</span>;
   const backgroundElapsed = backgroundWait && Number.isFinite(backgroundSince) ? Math.max(0, serverNow - backgroundSince) : null;
-  const elapsed = backgroundElapsed !== null
+  const pcWaitSince = pcWait ? Date.parse(pcWait.since) : NaN;
+  // A wait (for background work or the PC) shows its time beside the status, not in the details.
+  const inlineElapsed = backgroundElapsed !== null || Number.isFinite(pcWaitSince);
+  const elapsed = Number.isFinite(pcWaitSince)
+    ? <span aria-live="off" aria-label={t`Waiting`} className="shrink-0 text-xs tabular-nums">{duration(Math.max(0, serverNow - pcWaitSince))}</span>
+    : backgroundElapsed !== null
     ? <span aria-live="off" className="shrink-0 text-xs tabular-nums" data-testid="background-wait-elapsed">{duration(backgroundElapsed)}</span>
     : health.elapsedMs >= 5000 && !startingGrace ? <span aria-live="off" aria-label={run.startedAt ? t`Elapsed` : t`Waiting`} className="shrink-0 text-xs tabular-nums">{duration(health.elapsedMs)}</span> : null;
   const hasDetails = Boolean(visibleSteps.length || showActivity || turnActivity);
@@ -300,7 +312,7 @@ export function RunActivityStatus({
     toolEvents.some(tool => tool.command || tool.detail || tool.output || tool.error || tool.cwd || tool.name === "shell");
   const details = (
     <div className="mt-1 min-w-0 max-w-prose space-y-2 text-xs">
-      {elapsed && backgroundElapsed === null && (!isMobile || expanded)
+      {elapsed && !inlineElapsed && (!isMobile || expanded)
         ? <div className="text-muted-foreground">{elapsed}</div> : null}
       {turnActivity}
       {visibleSteps.length ? <ol aria-label={t`Task activity`} className="space-y-1.5 border-s border-border py-1 ps-3">
@@ -327,7 +339,7 @@ export function RunActivityStatus({
       {hasDetails ? <Sheet key={run.id}>
         <SheetTrigger className="flex min-h-12 w-full min-w-0 items-center gap-2 rounded-md px-1 text-start text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" aria-label={t`Show task activity`}>
           <ThinkingAvatar members={bots} size={28} active={animated} />
-          <span className="min-w-0 flex-1 line-clamp-2">{status}{backgroundElapsed !== null ? <> {elapsed}</> : null}</span>
+          <span className="min-w-0 flex-1 line-clamp-2">{status}{inlineElapsed ? <> {elapsed}</> : null}</span>
           <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-muted-foreground rtl:rotate-180" />
         </SheetTrigger>
         <SheetContent side="bottom" showCloseButton={false} className="max-h-[80dvh] gap-2 overflow-y-auto overscroll-contain rounded-t-2xl px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] motion-reduce:transition-none">
@@ -352,11 +364,11 @@ export function RunActivityStatus({
         }}>
           <summary className="flex w-fit max-w-full cursor-pointer list-none items-baseline gap-2 rounded-sm py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden" aria-label={t`Show task activity`}>
             {status}
-            {backgroundElapsed !== null ? elapsed : null}
+            {inlineElapsed ? elapsed : null}
             <ChevronDown aria-hidden="true" size={14} className="shrink-0 self-center transition-transform group-open/activity:rotate-180 motion-reduce:transition-none" />
           </summary>
           {details}
-        </details> : <div className="flex items-baseline gap-2 py-1">{status}{backgroundElapsed !== null ? elapsed : null}</div>}
+        </details> : <div className="flex items-baseline gap-2 py-1">{status}{inlineElapsed ? elapsed : null}</div>}
         {health.state === "blocked" ? <p className="text-xs">{t`No model has started. Configure a virtual computer to continue.`}</p> : null}
         {computerAction}
       </div>

@@ -9998,8 +9998,20 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return undefined;
             }
             pcPausePending = true;
-            if (!(await pauseForAwayPc(deps, run, { workerId, fence }, device))) leaseValid = false;
-            else getLogger().info("run.pc_away_paused", { "run.id": runId, trigger: run.trigger, tool });
+            const since = new Date();
+            if (!(await pauseForAwayPc(deps, run, { workerId, fence }, device, since))) leaseValid = false;
+            else {
+              getLogger().info("run.pc_away_paused", { "run.id": runId, trigger: run.trigger, tool });
+              // An open chat shows the turn waiting for its PC instead of working (phase 5).
+              await deps.events.append({
+                spaceId: run.spaceId,
+                threadId: run.threadId,
+                botId: run.botId,
+                type: "run.checkpointed",
+                runId,
+                payload: { reason: "pc_away", pcName: pcName ?? null, waitingSince: since.toISOString() },
+              }).catch((error: unknown) => getLogger().warn("run.pc_away_event_failed", { "run.id": runId, error: error instanceof Error ? error.name : "unknown" }));
+            }
             return {
               kind: "agent_tool_result",
               content: [{ type: "text", text: `Waiting for ${pcName ?? "this Mico's PC"}; this turn continues when it is back.` }],

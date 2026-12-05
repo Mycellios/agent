@@ -45,6 +45,29 @@ describe("thread event reduction", () => {
     expect(nextPromptRequest({ ...completed!, messages: [reply, newMessage] }, "viewer", "bot-1")).toBeNull();
   });
 
+  it("shows a turn that paused for its away PC as waiting, until it starts again", () => {
+    const run = { ...threadRun("run-1"), startedAt: "2026-08-16T00:00:00.000Z" };
+    const running = { ...snapshot([]), run, activeRuns: [run] };
+    const paused = { type: "run.checkpointed" as const, seq: 5, runId: run.id,
+      payload: { reason: "pc_away", pcName: " MAC ", waitingSince: "2026-08-16T00:01:00.000Z" } };
+    expect(isThreadSnapshotEvent(event(paused))).toBe(true);
+    const waiting = reduceThreadSnapshot(running, event(paused));
+    const expected = { status: "queued", leaseExpiresAt: null, waitingForPc: { name: "MAC", since: "2026-08-16T00:01:00.000Z" } };
+    expect(waiting?.run).toMatchObject(expected);
+    expect(waiting?.activeRuns?.[0]).toMatchObject(expected);
+    expect(waiting?.cursor).toBe(5);
+    // Without a name or a readable time it still waits, for "its PC" since the event.
+    const unnamed = reduceThreadSnapshot(running, event({ ...paused, payload: { reason: "pc_away", pcName: null } }));
+    expect(unnamed?.run?.waitingForPc).toEqual({ name: null, since: "2026-08-16T00:00:01.000Z" });
+    // Other checkpoints and runs it does not know only move the cursor.
+    expect(reduceThreadSnapshot(running, event({ ...paused, payload: {} }))?.run).toBe(run);
+    expect(reduceThreadSnapshot(running, event({ ...paused, runId: "other" }))?.run).toBe(run);
+    // The PC is back: the turn starts again and no longer waits.
+    const resumed = reduceThreadSnapshot(waiting, event({ type: "run.started", seq: 6, runId: run.id, payload: { trigger: "user" } }));
+    expect(resumed?.run?.status).toBe("running");
+    expect(resumed?.run?.waitingForPc).toBeUndefined();
+  });
+
   it("paints first reply text immediately even when a tool already created the live row", () => {
     const event = { id: "progress", spaceId: "workspace-1", threadId: "thread-1", botId: "bot-1",
       runId: "run-1", type: "thread.progress", seq: 10, createdAt: "2026-11-11T00:00:00.000Z", payload: { text: "Hello" } } as ProductEvent;

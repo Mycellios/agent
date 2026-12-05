@@ -1502,6 +1502,11 @@ export const RunSchema = z.object({
   leaseExpiresAt: z.string().nullable().optional(),
   wakeAt: z.string().nullable().optional(),
   observedAt: z.string().optional(),
+  /**
+   * A queued run that waits for its Mico's PC while it is away (specs/pc-away-work): the PC's
+   * name (null for any PC or an unnamed one) and when it began to wait. Absent on older servers.
+   */
+  waitingForPc: z.object({ name: z.string().max(80).nullable(), since: z.string() }).optional(),
 });
 export type Run = z.infer<typeof RunSchema>;
 

@@ -100,7 +100,13 @@ describe("waitsForPc", () => {
   });
 
   it("never holds the person's own turns, tests, resumes or other computers", () => {
-    expect(waitsForPc(input({ run: run({ trigger: "user", clientNonce: null }) }))).toBe(false);
+    // The person's own turns wait only when a Pi turn can start on the server (phase 5).
+    for (const trigger of ["user", "reaction", "follow_up"]) {
+      expect(waitsForPc(input({ run: run({ trigger, clientNonce: null }) })), trigger).toBe(false);
+      expect(waitsForPc(input({ run: run({ trigger, clientNonce: null }), agentEngine: "pi" })), trigger).toBe(false);
+      expect(waitsForPc({ ...input({ run: run({ trigger, clientNonce: null }), agentEngine: "pi" }), serverStart: true }), trigger).toBe(true);
+    }
+    expect(waitsForPc({ ...input({ run: run({ trigger: "messaging", clientNonce: null }), agentEngine: "pi" }), serverStart: true })).toBe(false);
     expect(waitsForPc(input({ run: run({ clientNonce: "routine-test:run:1" }) }))).toBe(false);
     expect(waitsForPc(input({ resuming: true }))).toBe(false);
     expect(waitsForPc(input({ run: run({ startedAt: now }) }))).toBe(false);
@@ -295,6 +301,58 @@ describe("checkPcAway for a Pi turn that can start on the server (phase 2)", () 
     expect(resumed.hostPresence).not.toHaveBeenCalled();
     expect(pausedForPc(run({ startedAt: since, waitingForDevice: "home-key" }))).toBe(false);
     expect(pausedForPc(run({ serverLoop: true, waitingForDevice: "home-key" }))).toBe(false);
+  });
+});
+
+describe("checkPcAway for the person's own turns (phase 5)", () => {
+  const owned = { id: "run-1", status: "running", leaseOwner: "worker-1", leaseFence: 3 };
+  const person = (overrides: Parameters<typeof input>[0] = {}) => ({
+    ...input({ run: run({ trigger: "user", clientNonce: "send:1" }), routine: null, agentEngine: "pi", ...overrides }),
+    serverStart: true,
+  });
+
+  it("starts a Pi turn on the server while its home PC is away, also with another PC online", async () => {
+    for (const presence of ["offline", "unresolved"] as const) {
+      const away = fixture();
+      away.hostPresence.mockResolvedValue(presence);
+      await expect(checkPcAway(away, { ...person(), lease, now }), presence)
+        .resolves.toEqual({ action: "server", device: "home-key" });
+      expect(away.updateMany).toHaveBeenCalledWith({ where: owned, data: { waitingForDevice: null, serverLoop: true } });
+    }
+    const noHome = fixture(null);
+    await expect(checkPcAway(noHome, { ...person({ run: run({ trigger: "reaction", clientNonce: null }) }), lease, now }))
+      .resolves.toEqual({ action: "server", device: ANY_PC });
+  });
+
+  it("runs as before when the PC is here, when online PCs cannot tell which is its own, and for other engines", async () => {
+    const here = fixture();
+    here.hostPresence.mockResolvedValue("connected");
+    await expect(checkPcAway(here, { ...person(), lease, now })).resolves.toEqual({ action: "run", presence: "connected" });
+    expect(here.updateMany).not.toHaveBeenCalled();
+    // Without a saved home, several online PCs are the owner's choice: the turn asks for it.
+    const unresolved = fixture(null);
+    unresolved.hostPresence.mockResolvedValue("unresolved");
+    await expect(checkPcAway(unresolved, { ...person(), lease, now })).resolves.toEqual({ action: "run", presence: "unresolved" });
+    expect(unresolved.updateMany).not.toHaveBeenCalled();
+    // A native engine or a model on the PC: no probe and no wait here.
+    for (const overrides of [{ agentEngine: "codex" }, {}]) {
+      const other = fixture();
+      const serverStart = overrides.agentEngine === undefined ? false : true;
+      await expect(checkPcAway(other, { ...person(overrides), serverStart, lease, now })).resolves.toEqual({ action: "run" });
+      expect(other.hostPresence).not.toHaveBeenCalled();
+      expect(other.updateMany).not.toHaveBeenCalled();
+    }
+  });
+
+  it("parks a released paused turn of the person again while its PC is still away", async () => {
+    const since = new Date(now.getTime() - 60_000);
+    const paused = run({ trigger: "user", clientNonce: "send:1", startedAt: since, serverLoop: true, waitingForDevice: "home-key", waitingSince: since });
+    const away = fixture();
+    await expect(checkPcAway(away, { ...person({ run: paused }), lease, now })).resolves.toEqual({ action: "parked" });
+    expect(away.updateMany).toHaveBeenCalledWith({
+      where: owned,
+      data: expect.objectContaining({ status: "queued", waitingForDevice: "home-key", waitingSince: since }),
+    });
   });
 });
 

@@ -18309,3 +18309,11 @@ msgstr "Skipped: usage limit reached"
 #: src/pages/RoutineRunHistory.tsx
 msgid "{count, plural, one {# earlier run was folded into this one while the usage limit lasted} other {# earlier runs were folded into this one while the usage limit lasted}}"
 msgstr "{count, plural, one {# earlier run was folded into this one while the usage limit lasted} other {# earlier runs were folded into this one while the usage limit lasted}}"
+
+#: src/components/RunActivityStatus.tsx
+msgid "Waiting for {pcName}; continues when it is back"
+msgstr "Waiting for {pcName}; continues when it is back"
+
+#: src/components/RunActivityStatus.tsx
+msgid "Waiting for its PC; continues when it is back"
+msgstr "Waiting for its PC; continues when it is back"

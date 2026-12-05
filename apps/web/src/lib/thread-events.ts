@@ -275,6 +275,7 @@ export function isThreadSnapshotEvent(event: ProductEvent): boolean {
     event.type === "thread.message.reaction" ||
     event.type === "run.started" ||
     event.type === "run.waiting_input" ||
+    event.type === "run.checkpointed" ||
     event.type === "computer.takeover.requested" ||
     event.type === "computer.takeover.released" ||
     isRunTerminalEvent(event)
@@ -441,6 +442,30 @@ export function reduceThreadSnapshot(
       members,
       run: nextRun,
       activeRuns: nextActive,
+    };
+  }
+  if (event.type === "run.checkpointed") {
+    // A turn that paused for its away PC waits for it (specs/pc-away-work); its run.started
+    // event clears the wait when it continues.
+    const runId = event.runId;
+    if (!runId || event.payload.reason !== "pc_away")
+      return prev.cursor === event.seq ? prev : { ...prev, cursor: event.seq };
+    const named = typeof event.payload.pcName === "string" ? event.payload.pcName.trim().slice(0, 80) : "";
+    const since = typeof event.payload.waitingSince === "string" && Number.isFinite(Date.parse(event.payload.waitingSince))
+      ? event.payload.waitingSince
+      : event.createdAt;
+    const wait = (candidate: Run): Run =>
+      candidate.id === runId
+        ? { ...candidate, status: "queued", leaseExpiresAt: null, waitingForPc: { name: named || null, since } }
+        : candidate;
+    const known = prev.run?.id === runId || Boolean(prev.activeRuns?.some((candidate) => candidate.id === runId));
+    if (!known) return prev.cursor === event.seq ? prev : { ...prev, cursor: event.seq };
+    return {
+      ...prev,
+      cursor: event.seq,
+      members: updateMemberStatus(prev.members, event.botId, "queued"),
+      run: prev.run ? wait(prev.run) : prev.run,
+      activeRuns: prev.activeRuns?.map(wait),
     };
   }
   if (isRunTerminalEvent(event)) {

@@ -1383,8 +1383,17 @@
   terminating result, before any effect; a helper's call gets an error instead). When
   claimed, a paused run (pausedForPc) waits again while its PC is away and otherwise runs
   the saved call on the PC with pcStepWaitInstruction; routine times fold into it
-  (foldIntoPcPause). The person's own turns,
-  Test/Run and separate-browser routines never wait. Later times fold into the
+  (foldIntoPcPause). Phase 5: the person's own turns (user, reaction, follow_up;
+  isPersonPcTurn) of such a Pi Mico start on the server the same way while its home is
+  away (another PC online included; with no home, several online PCs still ask for its
+  PC), instead of the offline cloud workspace or DESKTOP_HOME_OFFLINE_ERROR; other engines
+  keep the earlier route for now. A pause appends `run.checkpointed` {reason pc_away,
+  pcName, waitingSince}, the snapshot's runs carry `waitingForPc` {name, since} for queued
+  waiting runs (one desktop_devices read, a failed read keeps no name), and the chat shows
+  "Waiting for MAC; continues when it is back" with the composer's Stop; run.started clears
+  it. A waiting person's turn holds new messages, reactions and group sends like any
+  active turn (they steer it); waiting unattended work still never does. Test/Run and
+  separate-browser routines never wait. Later times fold into the
   parked run (missedReason pc_away) and its note asks the Mico to open with what was
   missed. A PC's new relay session (released 90 s later), a move and the reconciler's
   5-minute presence check release it, and the run asks for its PC again when claimed.
@@ -1423,8 +1432,8 @@
   executor-lazy-computer, desktop-agent-runtime, approval-effect,
   routine-lateness, routine-coalescing, stuck-work,
   expire-stuck-run, routine-events (db), routine-runs, RoutineRunHistory, desktop-relay,
-  repos (db), roster-status, needs-you, web-push(.postgres), push-worker and
-  NotificationPolicyTest tests.
+  repos (db), roster-status, needs-you, web-push(.postgres), push-worker,
+  NotificationPolicyTest, thread-target (API), thread-events and RunActivityStatus tests.
   A native sign-in refusal before a fresh turn produces work can use a configured,
   compatible backup on the same execution route. Claude Code with a configured
   backup checks the resolved CLI for explicit sign-out before a fresh turn and

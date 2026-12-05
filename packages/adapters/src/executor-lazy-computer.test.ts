@@ -278,6 +278,7 @@ async function runRoutine(
     sandbox.writeFile.mockRejectedValueOnce(new Error("temporary copy failure"));
   const finalizeRun = vi.fn(async () => ({ continuationRunId: null }));
   const enqueue = vi.fn(async (_job: unknown) => undefined);
+  const append = vi.fn(async (_input: { type: string; runId?: string; payload: Record<string, unknown> }) => undefined);
   const transactionalPrisma = Object.assign(prisma, {
     $transaction: vi.fn(async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma)),
   });
@@ -296,7 +297,7 @@ async function runRoutine(
     },
     artifacts: { get: vi.fn(async () => new Uint8Array([1, 2, 3, 4])) },
     events: {
-      append: vi.fn(async () => undefined),
+      append,
       claimSteering: vi.fn(async () => [
         { id: "steering-1", messageId: "message-2", text: "Look at this", blocks: [attachment] },
       ]),
@@ -327,6 +328,7 @@ async function runRoutine(
     sleepJobs,
     toolResults,
     enqueue,
+    append,
     runtimeRun,
     steeringInputs,
     prisma: transactionalPrisma,
@@ -783,6 +785,28 @@ describe("run computer provisioning", () => {
     expect(finalizeRun).not.toHaveBeenCalled();
     expect(continueJobs(enqueue)).toEqual([]);
     expect(sink.events).toContainEqual(expect.objectContaining({ message: "run.pc_away_paused", tool: "list_files" }));
+  });
+
+  it("starts the person's own message on the server while its PC is away, pauses it and tells the chat", async () => {
+    const { finalizeRun, append, run, runtimeRun, toolResults, sandbox } = await runRoutine(
+      [{ name: "list_files", args: { path: "" } }],
+      { native: true, pcAway: true, interactive: true, onRunStarted: vi.fn() },
+    );
+    expect(run.trigger).toBe("user");
+    expect(runtimeRun).toHaveBeenCalledOnce();
+    expect(runtimeRun.mock.calls[0]![1]).toMatchObject({ serverLoop: true });
+    expect(sandbox.environment).not.toHaveBeenCalled();
+    expect(toolResults).toEqual([expect.objectContaining({ details: { pcAway: "paused" }, terminate: true })]);
+    expect(run).toMatchObject({ status: "queued", serverLoop: true, waitingForDevice: "home-key" });
+    expect(finalizeRun).not.toHaveBeenCalled();
+    // The open chat hears that the turn waits for MAC, after it had started.
+    const types = append.mock.calls.map(([input]) => input.type);
+    expect(types.indexOf("run.checkpointed")).toBeGreaterThan(types.indexOf("run.started"));
+    expect(append).toHaveBeenCalledWith(expect.objectContaining({
+      type: "run.checkpointed",
+      runId: "run-1",
+      payload: { reason: "pc_away", pcName: "MAC", waitingSince: expect.any(String) },
+    }));
   });
 
   it.each([

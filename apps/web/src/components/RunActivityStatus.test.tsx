@@ -98,6 +98,16 @@ it.each([
   expect(node.querySelector("[role=status]")?.textContent).toContain(label);
 });
 
+it.each([
+  ["MAC", "Waiting for MAC; continues when it is back"],
+  [null, "Waiting for its PC; continues when it is back"],
+] as const)("says a turn waits for its away PC (%s), still and with the time it waited", (name, label) => {
+  mount({ ...run, status: "queued", startedAt: at(-1), waitingForPc: { name, since: at(-90) } } as Run);
+  expect(node.querySelector("[role=status]")?.textContent).toBe(label);
+  expect(node.textContent).not.toContain("Thinking");
+  expect(node.querySelector("[aria-label=Waiting]")?.textContent).toContain("1");
+});
+
 it("explains a preflight block instead of a working animation", () => {
   const { open } = mount({ ...run, startedAt: null }, true);
   expect(node.textContent).toContain("Cannot start: virtual computer unavailable");
