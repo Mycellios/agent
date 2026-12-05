@@ -618,6 +618,7 @@ it("keeps a Mico on its home PC until the owner moves it, and names that PC whil
           return chosen.get(botId);
         },
         remember: async (_scope, botId, deviceKey) => { chosen.set(botId, deviceKey); },
+        list: async () => [...chosen].map(([botId, deviceKey]) => ({ botId, deviceKey })),
       },
       devices: {
         seen: async (_scope, device) => {
@@ -658,12 +659,26 @@ it("keeps a Mico on its home PC until the owner moves it, and names that PC whil
   expect(chosen.get("test-bot")).toBe(desktopDeviceKey(mac.deviceId));
   expect(relay.homes).toBeDefined();
   expect((await relay.homes.list(owner, "test-bot")).bound).toBe(desktopDeviceKey(mac.deviceId));
+  // Its home is online: nothing to warn about.
+  expect((await relay.homes.alerts(owner)).blocked).toEqual([]);
 
   // The home asleep while the other PC is online: the turn names that, and never moves.
   close();
   api = mount();
   expect((await api.call("session-a", "account", windows)).status).toBe(200);
   expect(await api.probe()).toMatchObject({ available: false, unresolved: true, homeOffline: true });
+  // The owner sees it waiting for that PC, with the PC it could move to; nothing moves it. A
+  // home under a key no PC reports any more (an old Mac id) is treated the same way.
+  chosen.set("old-bot", "a".repeat(64));
+  expect(await relay.homes.alerts(owner)).toEqual({
+    blocked: [
+      { botId: "test-bot", home: desktopDeviceKey(mac.deviceId), name: "MacBook", lastSeenAt: expect.any(String) },
+      { botId: "old-bot", home: "a".repeat(64), name: null, lastSeenAt: null },
+    ],
+    online: [{ deviceKey: desktopDeviceKey(windows.deviceId), name: "DESKTOP-1", platform: "windows" }],
+  });
+  chosen.delete("old-bot");
+  expect(chosen.get("test-bot")).toBe(desktopDeviceKey(mac.deviceId));
   expect(await bind("session-a", windows)).toEqual({ ok: true, home: "elsewhere" });
   // An unreadable home never binds the Mico to whichever PC sent: it asks for a retry.
   storeDown = true;
@@ -682,6 +697,7 @@ it("keeps a Mico on its home PC until the owner moves it, and names that PC whil
   expect(await bind("session-a", windows, 1)).toEqual({ ok: true, home: "here" });
   expect(chosen.get("test-bot")).toBe(desktopDeviceKey(windows.deviceId));
   expect(await api.probe()).toEqual({ agentExecution: 1, available: true, preferred: true });
+  expect((await relay.homes.alerts(owner)).blocked).toEqual([]);
 
   // Moving it back to the sleeping Mac from the settings drops the Windows binding.
   expect(await relay.homes.move(owner, "test-bot", desktopDeviceKey(mac.deviceId))).toEqual({ online: false });

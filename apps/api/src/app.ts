@@ -769,6 +769,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         if (!desktopHomes) throw new Error("Desktop relay is unavailable.");
         return desktopHomes.move(...args);
       },
+      alerts: (...args) => desktopHomes ? desktopHomes.alerts(...args) : Promise.resolve({ blocked: [], online: [] }),
     },
     events,
     ticketChanges,
@@ -1030,6 +1031,15 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           .map(assignment => assignment.deviceKey));
         return matching.size === 1 ? [...matching][0] : undefined;
       }),
+      list: (scope) => runAsTenant(scope, () => prisma.desktopBotDevice.findMany({
+        where: {
+          spaceId: scope.spaceId, userId: scope.userId,
+          bot: { spaceId: scope.spaceId, userId: scope.userId, archivedAt: null, computer: { is: { kind: "desktop" } } },
+        },
+        orderBy: { botId: "asc" },
+        take: 500,
+        select: { botId: true, deviceKey: true },
+      })),
     },
     devices: {
       seen: (scope, device) => runAsTenant(scope, async () => {

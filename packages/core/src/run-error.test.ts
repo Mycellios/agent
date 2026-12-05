@@ -62,6 +62,7 @@ describe("normalizeRunError", () => {
       summary: DESKTOP_OWNER_UNRESOLVED_ERROR,
       details: DESKTOP_OWNER_UNRESOLVED_ERROR,
       recovery: "computer",
+      kind: "home",
     });
     // Runs stored before the choice was remembered show the current guidance.
     const legacy = "More than one of your PCs is connected and none is clearly this Mico's. Send it a message from Mycellios Desktop on the PC that should run it.";
@@ -74,6 +75,7 @@ describe("normalizeRunError", () => {
       summary: DESKTOP_HOME_OFFLINE_ERROR,
       details: DESKTOP_HOME_OFFLINE_ERROR,
       recovery: "computer",
+      kind: "home",
     });
   });
   it("names the Mico's offline PC and offers the computer settings", () => {

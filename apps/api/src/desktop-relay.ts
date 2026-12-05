@@ -66,6 +66,8 @@ export function mountDesktopRelay(
        * share this Mico's computer mode. Undefined when that is not unique.
        */
       matchMode?(scope: Pick<Actor, "userId" | "spaceId">, botId: string, deviceKeys: readonly string[]): Promise<string | undefined>;
+      /** Every saved home of the scope's unarchived Desktop Micos, for the offline-home alerts. */
+      list?(scope: Pick<Actor, "userId" | "spaceId">): Promise<{ botId: string; deviceKey: string }[]>;
     };
     /**
      * The owner's PCs with the name and system each last reported, so a Mico's home PC keeps
@@ -546,6 +548,40 @@ export function mountDesktopRelay(
         const state = broker.moveBot(scope, botId, deviceKey);
         await deps.chosenDevice.remember(scope, botId, deviceKey);
         return { online: state === "bound" };
+      },
+      /**
+       * Micos whose home is offline while another of the owner's PCs is online: exactly when a
+       * turn fails with the home-offline message. A home that is gone for good and one that is
+       * only switched off look the same here, and neither moves without the owner.
+       */
+      alerts: async (scope: Pick<Actor, "userId" | "spaceId">) => {
+        const online = broker.onlineDevices(scope);
+        if (!online.length || !deps.chosenDevice?.list) return { blocked: [], online: [] };
+        const onlineKeys = new Set(online.map(device => device.deviceKey));
+        const [homes, saved] = await Promise.all([
+          deps.chosenDevice.list(scope),
+          deps.devices?.list(scope) ?? Promise.resolve([] as DesktopDeviceRecord[]),
+        ]);
+        const records = new Map(saved.map(record => [record.deviceKey, record]));
+        const blocked = homes.filter(({ botId, deviceKey }) => {
+          if (onlineKeys.has(deviceKey)) return false;
+          const bound = broker.boundDevice(scope, botId);
+          return !(bound && onlineKeys.has(bound));
+        }).slice(0, 500).map(({ botId, deviceKey }) => ({
+          botId, home: deviceKey,
+          name: records.get(deviceKey)?.name ?? null,
+          lastSeenAt: records.get(deviceKey)?.lastSeenAt.toISOString() ?? null,
+        }));
+        const platformOf = (value: string | null | undefined) =>
+          DESKTOP_PLATFORMS.includes(value as DesktopPlatform) ? value as DesktopPlatform : null;
+        return {
+          blocked,
+          online: online.slice(0, 32).map(device => ({
+            deviceKey: device.deviceKey,
+            name: device.name ?? records.get(device.deviceKey)?.name ?? null,
+            platform: device.platform ?? platformOf(records.get(device.deviceKey)?.platform),
+          })),
+        };
       },
     },
   });

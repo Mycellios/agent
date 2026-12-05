@@ -1341,8 +1341,11 @@
   `home: "elsewhere"` and moves nothing (no grant there, no task preparation);
   only `move: 1` (This PC, Move to this PC, Dev) or `computer.moveHome` changes
   it, refused while it works elsewhere or for an unregistered PC. A home that is
-  offline while another PC is online fails with DESKTOP_HOME_OFFLINE_ERROR and
-  never moves. Desktop freezes its instance id in `desktop-instance-id` (bound to
+  offline while another PC is online fails with DESKTOP_HOME_OFFLINE_ERROR (kind
+  `home`: "Choose its PC" opens the Mico's own PC choice) and never moves, even
+  when its key looks gone; `computer.homeAlerts` lists such Micos so "Needs you"
+  warns before a turn fails, and a move can take the other Micos waiting for that
+  PC along (one moveHome each). Desktop freezes its instance id in `desktop-instance-id` (bound to
   the profile path, same value as before) so moving the app keeps every device
   key; `desktop_devices` keeps PC names and last-seen times. The
   offline cloud workspace needs a really offline PC, and for native engines the

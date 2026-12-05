@@ -99,6 +99,10 @@ export function computerRoutes(ctx: RouterContext) {
           throw error;
         }
       }),
+      // Always this actor's own scope: the relay keys PCs and homes by account and Space.
+      homeAlerts: authed.computer.homeAlerts.handler(async ({ context }) =>
+        deps.desktopHomes ? deps.desktopHomes.alerts(context.actor) : { blocked: [], online: [] },
+      ),
       boot: authed.computer.boot.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
         if (!bot.computer) throw new IsolationError();

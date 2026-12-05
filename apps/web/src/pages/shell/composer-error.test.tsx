@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { i18n } from "@lingui/core";
 import { desktopDiagnosticMessage } from "@mycellios/contracts";
+import { DESKTOP_HOME_OFFLINE_ERROR } from "@mycellios/core";
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -91,4 +92,35 @@ it("links to the original message for an unconfirmed PC result", async () => {
   await act(async () => button!.click());
   expect(review).toHaveBeenCalledOnce();
   expect(retry).not.toHaveBeenCalled();
+});
+it("opens the Mico's own PC choice when its PC is offline, not the account's computer settings", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  i18n.load("en", {});
+  i18n.activate("en");
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  const openMicoPc = vi.fn();
+  const openComputer = vi.fn();
+  await act(async () =>
+    root!.render(
+      <ComposerError
+        sendError={null}
+        runError={DESKTOP_HOME_OFFLINE_ERROR}
+        runErrorId="cm00000000000000000000003"
+        onRunErrorPresented={vi.fn()}
+        onOpenModels={vi.fn()}
+        onOpenConnections={vi.fn()}
+        onOpenComputerSettings={openComputer}
+        onOpenMicoPc={openMicoPc}
+        onDismissError={vi.fn()}
+        textareaRef={createRef()}
+      />,
+    ),
+  );
+  const button = container!.querySelector<HTMLButtonElement>('[data-testid="composer-error-action"]');
+  expect(button?.textContent).toBe("Choose its PC");
+  await act(async () => button!.click());
+  expect(openMicoPc).toHaveBeenCalledOnce();
+  expect(openComputer).not.toHaveBeenCalled();
 });

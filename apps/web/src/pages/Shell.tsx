@@ -669,6 +669,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const [taughtSkills, setTaughtSkills] = useState<TaughtSkill[]>([]);
   const [taughtSkillsBotId, setTaughtSkillsBotId] = useState<string | null>(null);
   const agentSkillsQuery = useQuery({ ...spaceLevelQueries.agentSkills.list.queryOptions(), ...SHELL_METADATA_FRESHNESS });
+  // Micos whose PC is offline while another of the person's PCs is online: "Needs you" lists
+  // them (specs/desktop-mico-ownership/spec.md). Nothing moves them by itself.
+  const homeAlertsQuery = useQuery({
+    ...spaceLevelQueries.computer.homeAlerts.queryOptions(),
+    enabled: !guestMode && Boolean(userId),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const [pcFocusRequest, setPcFocusRequest] = useState(0);
   const agentSkills = agentSkillsQuery.data ?? NO_AGENT_SKILLS;
   const setAgentSkills = useCallback(
     (skills: AgentSkillCatalogEntry[]) => {
@@ -3757,6 +3766,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     writeBotsSidebarCollapsed(userId, collapsed);
   }
 
+  /** Opens a Mico's settings at its PC choice, where a Mico waiting for its PC is moved. */
+  function openMicoPc(spaceId: string, botId: string) {
+    if (!userId) return;
+    writeRightPanelState(rightPanelStorageKey(userId, spaceId, "bot", botId), "settings");
+    setPcFocusRequest(Date.now());
+    if (active?.id === botId) setPanel("settings");
+    openSpaceChat(spaceId, `/app/${botId}`);
+  }
+
   function openSettings(section: SettingsSection = "general", spaceId: string | null = null) {
     setOverlay({ kind: "settings", section, spaceId });
   }
@@ -5144,7 +5162,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   }}
                 />
               ) : null}
-              {!miniSidebar && !activityMode && !showSpaceSearch ? <NeedsYouGroup groups={sidebarGroups} mobile={isMobileSidebar} openSpaceChat={openSpaceChat} /> : null}
+              {!miniSidebar && !activityMode && !showSpaceSearch ? <NeedsYouGroup groups={sidebarGroups} mobile={isMobileSidebar} openSpaceChat={openSpaceChat}
+                homeAlerts={homeAlertsQuery.data?.blocked} openMicoPc={openMicoPc} /> : null}
               {!miniSidebar && !activityMode ? <SidebarProjects key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
                 historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
                 activeThread={taskScope?.taskThreadId} creating={creatingProject} onCreating={setCreatingProject} onRefresh={projectCollection.refresh} failed={projectCollection.error}
@@ -5497,6 +5516,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               }}
               onOpenConnections={() => openSettings("models")}
               onOpenComputerSettings={() => openSettings("computer")}
+              onOpenMicoPc={active && !inGroup ? () => { setPanel("settings"); setPcFocusRequest(Date.now()); } : undefined}
               runError={newConversation ? null : displayedRunError}
               runErrorId={newConversation ? null : displayedRunErrorId}
               runErrorProviderLabel={failedProviderLabel}
@@ -5769,6 +5789,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 bot={active}
                 threadId={taskScope?.taskThreadId ?? activeSnapshot?.threadId}
                 focusModel={modelFocusRequest}
+                focusPc={pcFocusRequest}
                 onOpenConnections={() => openSettings("models")}
                 onOpenFiles={() => showLibrary(active.id)}
                 onOpenRoutines={showRoutines}

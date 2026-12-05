@@ -1,8 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { BotAvatar } from "@mycellios/ui-web";
-import { ChevronDown, Hand, MessageCircleQuestion, MessagesSquare } from "lucide-react";
+import { ChevronDown, Hand, MessageCircleQuestion, MessagesSquare, MonitorOff } from "lucide-react";
 import { useMemo } from "react";
-import { type NeedsYouEntry, needsYouEntries, needsYouPath } from "../../lib/needs-you";
+import { type NeedsYouEntry, type NeedsYouHomeAlert, needsYouEntries, needsYouPath } from "../../lib/needs-you";
 import { formatRelativeTime } from "../../lib/relative-time";
 import { useSidebarSectionCollapsed } from "../../lib/sidebar-sections";
 
@@ -14,13 +14,17 @@ type RosterRow = {
 
 /**
  * "Needs you", at the top of the sidebar only while something waits: Micos whose main chat asks
- * a question or a takeover, and Micos with conversations that wait. Each row leads to the place
- * to answer; the chats also stay where they are in their folders.
+ * a question or a takeover, Micos with conversations that wait, and Micos waiting for their
+ * offline PC. Each row leads to the place to act; the chats also stay where they are in their
+ * folders. A Mico waiting for its PC opens its PC choice and never moves by itself.
  */
-export function NeedsYouGroup({ groups, mobile = false, openSpaceChat }: {
+export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlerts = [], openMicoPc }: {
   groups: readonly { bots: readonly RosterRow[] }[];
   mobile?: boolean;
   openSpaceChat: (spaceId: string, path: string) => void;
+  /** This Space's Micos waiting for their offline home PC (computer.homeAlerts). */
+  homeAlerts?: readonly NeedsYouHomeAlert[];
+  openMicoPc?: (spaceId: string, botId: string) => void;
 }) {
   const { t } = useLingui();
   const [collapsed, toggle] = useSidebarSectionCollapsed("needs-you");
@@ -30,16 +34,19 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat }: {
       status: row.chat.status ?? "idle", waitingTaskThreadId: row.chat.waitingTaskThreadId, conversations: row.chat.conversations,
       waitingQuestion: row.chat.waitingQuestion, waitingSince: row.chat.waitingSince,
     }] : [])),
-  }]), [groups]);
+  }], openMicoPc ? homeAlerts : []), [groups, homeAlerts, openMicoPc]);
   if (!entries.length) return null;
   // The question itself says what is needed; a card without one keeps the generic line.
+  const describeHome = (homeName: string | null | undefined) => homeName
+    ? t`Its PC, ${homeName}, is offline. Turn it on or move the Mico.` : t`Its PC is offline. Turn it on or move the Mico.`;
   const describe = (entry: NeedsYouEntry) => entry.question ? entry.question
     : entry.action === "answer" ? t`Waiting for your answer`
     : entry.action === "takeover" ? t`Waiting for you to take over`
+    : entry.action === "move" ? describeHome(entry.homeName)
     : entry.count > 1 ? t`${entry.count} conversations wait for you` : t`A conversation waits for you`;
   const actionLabel = (entry: NeedsYouEntry) => entry.action === "answer" ? t`Answer`
-    : entry.action === "takeover" ? t`Take over` : t`Review`;
-  const actionIcon = { answer: MessageCircleQuestion, takeover: Hand, review: MessagesSquare };
+    : entry.action === "takeover" ? t`Take over` : entry.action === "move" ? t`Move` : t`Review`;
+  const actionIcon = { answer: MessageCircleQuestion, takeover: Hand, review: MessagesSquare, move: MonitorOff };
   return <section data-testid="sidebar-needs-you" aria-label={t`Needs you`} className="flex flex-col gap-0.5 pb-1">
     <h2 className="px-1 pt-2">
       <button type="button" aria-expanded={!collapsed} data-testid="sidebar-needs-you-toggle" onClick={toggle}
@@ -54,7 +61,7 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat }: {
       return <button key={entry.key} type="button" data-needs-you={entry.action} data-needs-you-bot={entry.botId}
         aria-label={`${actionLabel(entry)}: ${entry.name}. ${describe(entry)}`}
         className={`flex w-full items-start gap-2 rounded-lg px-2.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "min-h-12 py-1.5" : "min-h-10 py-1"}`}
-        onClick={() => openSpaceChat(entry.spaceId, needsYouPath(entry))}>
+        onClick={() => entry.action === "move" && openMicoPc ? openMicoPc(entry.spaceId, entry.botId) : openSpaceChat(entry.spaceId, needsYouPath(entry))}>
         <BotAvatar color={entry.color} identity={entry.botId} size={28} status={entry.status} />
         <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
           <span className="flex min-w-0 items-baseline gap-1.5">

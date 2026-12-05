@@ -18156,3 +18156,35 @@ msgstr "Move here"
 #: src/components/MicoHomePc.tsx
 msgid "A PC without a name"
 msgstr "A PC without a name"
+
+#: src/pages/shell/composer-error.tsx
+msgid "Choose its PC"
+msgstr "Choose its PC"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Its PC, {homeName}, is offline. Turn it on or move the Mico."
+msgstr "Its PC, {homeName}, is offline. Turn it on or move the Mico."
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Its PC is offline. Turn it on or move the Mico."
+msgstr "Its PC is offline. Turn it on or move the Mico."
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Move"
+msgstr "Move"
+
+#: src/components/MicoHomePc.tsx
+msgid "{failed} of {total} Micos did not move. {reason}"
+msgstr "{failed} of {total} Micos did not move. {reason}"
+
+#: src/components/MicoHomePc.tsx
+msgid "This Mico cannot work until {homeName} is back online, or until you move it to another PC."
+msgstr "This Mico cannot work until {homeName} is back online, or until you move it to another PC."
+
+#: src/components/MicoHomePc.tsx
+msgid "Also move the other Mico waiting for {homeName}"
+msgstr "Also move the other Mico waiting for {homeName}"
+
+#: src/components/MicoHomePc.tsx
+msgid "Also move the other {waitingCount} Micos waiting for {homeName}"
+msgstr "Also move the other {waitingCount} Micos waiting for {homeName}"

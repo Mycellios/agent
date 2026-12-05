@@ -18514,3 +18514,35 @@ msgstr "Los mensajes desde otro PC se ejecutan en este. Solo cambia de PC cuando
 #: src/components/MicoHomePc.tsx
 msgid "A PC without a name"
 msgstr "Un PC sin nombre"
+
+#: src/pages/shell/composer-error.tsx
+msgid "Choose its PC"
+msgstr "Elegir su PC"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Its PC, {homeName}, is offline. Turn it on or move the Mico."
+msgstr "Su PC, {homeName}, está desconectado. Enciéndelo o mueve el Mico."
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Its PC is offline. Turn it on or move the Mico."
+msgstr "Su PC está desconectado. Enciéndelo o mueve el Mico."
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Move"
+msgstr "Mover"
+
+#: src/components/MicoHomePc.tsx
+msgid "{failed} of {total} Micos did not move. {reason}"
+msgstr "{failed} de {total} Micos no se movieron. {reason}"
+
+#: src/components/MicoHomePc.tsx
+msgid "This Mico cannot work until {homeName} is back online, or until you move it to another PC."
+msgstr "Este Mico no puede trabajar hasta que {homeName} vuelva a conectarse o lo muevas a otro PC."
+
+#: src/components/MicoHomePc.tsx
+msgid "Also move the other Mico waiting for {homeName}"
+msgstr "Mover también el otro Mico que espera a {homeName}"
+
+#: src/components/MicoHomePc.tsx
+msgid "Also move the other {waitingCount} Micos waiting for {homeName}"
+msgstr "Mover también los otros {waitingCount} Micos que esperan a {homeName}"

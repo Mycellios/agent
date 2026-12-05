@@ -187,7 +187,9 @@ export type RunErrorKind =
   | "interrupted"
   | "maintenance"
   /** The Mico's own continuation limits ended the turn (WORK_INCOMPLETE): not a model fault. */
-  | "incomplete";
+  | "incomplete"
+  /** No PC of the owner can take the Mico now (its home is offline, or none is chosen): the fix is its PC choice. */
+  | "home";
 
 export const DESKTOP_RUN_INTERRUPTED_ERROR =
   "Desktop execution interrupted; check existing results before retrying";
@@ -388,9 +390,9 @@ export function normalizeRunError(
   }
   if (trimmed === DESKTOP_OWNER_UNRESOLVED_ERROR || trimmed === PREVIOUS_DESKTOP_OWNER_UNRESOLVED_ERROR ||
     trimmed === LEGACY_DESKTOP_OWNER_UNRESOLVED_ERROR)
-    return { summary: translate(DESKTOP_OWNER_UNRESOLVED_ERROR), details, recovery: "computer" };
+    return { summary: translate(DESKTOP_OWNER_UNRESOLVED_ERROR), details, recovery: "computer", kind: "home" };
   if (trimmed === DESKTOP_HOME_OFFLINE_ERROR)
-    return { summary: translate(DESKTOP_HOME_OFFLINE_ERROR), details, recovery: "computer" };
+    return { summary: translate(DESKTOP_HOME_OFFLINE_ERROR), details, recovery: "computer", kind: "home" };
   if (trimmed === DESKTOP_OFFLINE_ERROR || DESKTOP_OFFLINE_DETAILS.includes(trimmed))
     return { summary: translate(DESKTOP_OFFLINE_ERROR), details, recovery: "computer" };
   if (trimmed === "Bot has no computer")

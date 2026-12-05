@@ -18,6 +18,7 @@ export function ComposerError({
   onOpenModels,
   onOpenConnections,
   onOpenComputerSettings,
+  onOpenMicoPc,
   onDismissError,
   onRetryError,
   onReviewRunMessage,
@@ -34,6 +35,8 @@ export function ComposerError({
   onOpenModels: () => void;
   onOpenConnections: () => void;
   onOpenComputerSettings?: () => void;
+  /** The Mico's own PC choice: where a Mico waiting for its PC is moved. */
+  onOpenMicoPc?: () => void;
   onDismissError: () => void;
   onRetryError?: () => void;
   onReviewRunMessage?: () => void;
@@ -110,6 +113,8 @@ export function ComposerError({
             label: normalizedRunError?.kind === "auth" ? t`Replace key` : t`Connect a model`,
             onClick: onOpenConnections,
           }
+        : recovery === "computer" && normalizedRunError?.kind === "home" && onOpenMicoPc
+          ? { label: t`Choose its PC`, onClick: onOpenMicoPc }
         : recovery === "computer" && onOpenComputerSettings
           ? { label: t`View workspace options`, onClick: onOpenComputerSettings }
           : null;

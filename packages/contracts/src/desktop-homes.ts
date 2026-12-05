@@ -24,3 +24,25 @@ export const DesktopHomesSchema = z.object({
   devices: z.array(DesktopHomeDeviceSchema).max(32),
 });
 export type DesktopHomes = z.infer<typeof DesktopHomesSchema>;
+
+/**
+ * Micos of this Space that cannot run now: their home PC is offline while another PC of the
+ * owner is online, so a turn would fail with the home-offline message. Nothing moves them by
+ * itself; the owner sees them and moves them (specs/desktop-mico-ownership/spec.md).
+ */
+export const DesktopHomeAlertsSchema = z.object({
+  blocked: z.array(z.object({
+    botId: z.string(),
+    home: DesktopDeviceKey,
+    /** The home's last reported name; null when it never reported one. */
+    name: z.string().max(128).nullable(),
+    lastSeenAt: z.string().nullable(),
+  })).max(500),
+  /** The owner's PCs online now, where those Micos can move. */
+  online: z.array(z.object({
+    deviceKey: DesktopDeviceKey,
+    name: z.string().max(128).nullable(),
+    platform: z.enum(["windows", "macos", "linux"]).nullable(),
+  })).max(32),
+});
+export type DesktopHomeAlerts = z.infer<typeof DesktopHomeAlertsSchema>;
