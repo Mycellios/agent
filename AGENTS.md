@@ -1422,8 +1422,11 @@
   deviceName} (one grouped read, a failed read keeps the roster) and the row shows a
   clock with "Waiting for MAC · 3" after work and conversation states, never pushed.
   The only push is `pc_away` (pc-away-notices.ts, the worker's reconciler pass, "If I'm
-  needed"): one per PC and absence, once a PC with waiting work was last seen a day ago
-  (or, for a key that never registered, its oldest work waited a day), never for `*`.
+  needed"): one per PC and absence, once a PC with waiting work was last seen longer ago than
+  its usual absence plus 2 h (phase 3: the 80th percentile of at least 7 returns in
+  desktop_device_presence, at most 6 days; leaving for an `update` never counts and gets an
+  hour's grace), else a day ago (or, for a key that never registered, its oldest work waited
+  a day), never for `*`.
   pc_away_notices (system-only RLS) claims it under a hashed id of user, Space, key and
   lastSeenAt, which is also the requestId and Web Push event key; it opens the conversation
   of the work that waited longest and travels as `failure` with detail `pc_away`. A

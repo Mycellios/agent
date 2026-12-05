@@ -5,14 +5,58 @@ import { getLogger } from "@mycellios/logging";
 import { ANY_PC } from "./pc-away.js";
 
 /**
- * The `pc_away` push (specs/pc-away-work, phase 1): one notice per PC and absence once work has
- * waited for a PC that has been away for a day, or for a key that never registered. It closes on
- * every device when the PC returns or nothing waits for it any more. Switching a PC off notifies
- * nothing by itself, and each waiting run is never notified on its own.
+ * The `pc_away` push (specs/pc-away-work, phases 1 and 3): one notice per PC and absence once work
+ * has waited for a PC away longer than usual (its learned absence plus 2 h, else a day), or for a
+ * key that never registered. It closes on every device when the PC returns or nothing waits for
+ * it any more. Switching a PC off notifies nothing by itself, and each waiting run is never
+ * notified on its own.
  */
 
-/** A PC away this long, with work waiting for it, gets its notice. */
+/** A PC away this long, with work waiting for it, gets its notice while its habits are unknown. */
 export const PC_AWAY_NOTICE_MS = 24 * 60 * 60_000;
+/** Returns recorded before a PC's usual absence replaces the fixed day. */
+export const PC_AWAY_LEARNED_RETURNS = 7;
+/** How much longer than usual a PC may stay away before its notice. */
+export const PC_AWAY_MARGIN_MS = 2 * 60 * 60_000;
+/** Work waits 7 days; a learned notice comes before that, whatever the PC's habits. */
+const PC_AWAY_LEARNED_MAX_MS = 6 * 24 * 60 * 60_000;
+/** Absences shorter than this (a flap, a quick restart) say nothing about the PC's habits. */
+const PC_AWAY_MIN_ABSENCE_MS = 10 * 60_000;
+/** A PC that left to install an update counts as away only once the update took this long. */
+export const PC_AWAY_UPDATE_GRACE_MS = 60 * 60_000;
+
+type PresenceRow = { state: string; reason: string | null; at: Date };
+
+/**
+ * The PC's usual absence, learned from its presence history (specs/pc-away-work/spec.md §6): the
+ * 80th percentile of how long it stayed away before it came back. Leaving to install an update
+ * never starts an absence, and very short ones are ignored. Null with fewer than
+ * PC_AWAY_LEARNED_RETURNS returns.
+ */
+export function usualPcAbsenceMs(history: readonly PresenceRow[]): number | null {
+  const durations: number[] = [];
+  let leftAt: number | undefined;
+  for (const row of [...history].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    if (row.state === "online") {
+      if (leftAt !== undefined && row.at.getTime() - leftAt >= PC_AWAY_MIN_ABSENCE_MS) {
+        durations.push(row.at.getTime() - leftAt);
+      }
+      leftAt = undefined;
+    } else if (!(row.state === "offline" && row.reason === "update")) {
+      leftAt ??= row.at.getTime();
+    }
+  }
+  if (durations.length < PC_AWAY_LEARNED_RETURNS) return null;
+  durations.sort((a, b) => a - b);
+  return durations[Math.ceil(durations.length * 0.8) - 1]!;
+}
+
+/** How long this PC may be away, with work waiting for it, before its notice is due. */
+export function pcAwayNoticeAfterMs(history: readonly PresenceRow[]): number {
+  const usual = usualPcAbsenceMs(history);
+  if (usual === null) return PC_AWAY_NOTICE_MS;
+  return Math.min(usual + PC_AWAY_MARGIN_MS, PC_AWAY_LEARNED_MAX_MS);
+}
 
 /** Waiting PCs, and open notices, looked at per pass. */
 const SWEEP_LIMIT = 200;
@@ -116,14 +160,49 @@ async function sendPcAwayNotices(deps: Deps, now: Date): Promise<number> {
   if (!waiting.length) return 0;
   const devices = await deps.prisma.desktopDevice.findMany({
     where: { OR: waiting.map(({ userId, spaceId, deviceKey }) => ({ userId, spaceId, deviceKey })) },
-    select: { userId: true, spaceId: true, deviceKey: true, name: true, lastSeenAt: true },
+    select: {
+      userId: true, spaceId: true, deviceKey: true, name: true, lastSeenAt: true,
+      state: true, stateReason: true, stateAt: true,
+    },
   });
-  const known = new Map(devices.map(device => [`${device.userId}:${device.spaceId}:${device.deviceKey}`, device]));
+  const pcKey = (pc: { userId: string; spaceId: string; deviceKey: string }) =>
+    `${pc.userId}:${pc.spaceId}:${pc.deviceKey}`;
+  const known = new Map(devices.map(device => [pcKey(device), device]));
+  // When the absence began. A PC that never registered counts from the oldest work waiting for
+  // it; one that left to install an update counts only once the update has taken too long.
+  const awayFrom = (pc: (typeof waiting)[number]): Date | null => {
+    const device = known.get(pcKey(pc));
+    if (!device) return pc.since;
+    if (device.state === "offline" && device.stateReason === "update" && device.stateAt) {
+      const graceEnds = device.stateAt.getTime() + PC_AWAY_UPDATE_GRACE_MS;
+      return new Date(Math.max(device.lastSeenAt.getTime(), graceEnds));
+    }
+    return device.lastSeenAt;
+  };
+  // Only PCs away longer than the shortest learned threshold need their history read.
+  const candidates = waiting.filter((pc) => {
+    const from = awayFrom(pc);
+    return known.has(pcKey(pc)) && from !== null && now.getTime() - from.getTime() >= PC_AWAY_MARGIN_MS;
+  });
+  const history = new Map<string, PresenceRow[]>();
+  if (candidates.length) {
+    const rows = await deps.prisma.desktopDevicePresence.findMany({
+      where: { OR: candidates.map(({ userId, spaceId, deviceKey }) => ({ userId, spaceId, deviceKey })) },
+      orderBy: { at: "asc" },
+      take: candidates.length * 64,
+      select: { userId: true, spaceId: true, deviceKey: true, state: true, reason: true, at: true },
+    });
+    for (const row of rows) {
+      const list = history.get(pcKey(row));
+      if (list) list.push(row);
+      else history.set(pcKey(row), [row]);
+    }
+  }
   const due = waiting.flatMap((pc) => {
-    const device = known.get(`${pc.userId}:${pc.spaceId}:${pc.deviceKey}`);
-    // A PC that never registered counts its absence from the oldest work waiting for it.
-    const awayFrom = device?.lastSeenAt ?? pc.since;
-    if (!awayFrom || now.getTime() - awayFrom.getTime() < PC_AWAY_NOTICE_MS) return [];
+    const device = known.get(pcKey(pc));
+    const from = awayFrom(pc);
+    const after = device ? pcAwayNoticeAfterMs(history.get(pcKey(pc)) ?? []) : PC_AWAY_NOTICE_MS;
+    if (!from || now.getTime() - from.getTime() < after) return [];
     const awaySince = device?.lastSeenAt ?? null;
     return [{ ...pc, name: device?.name ?? null, awaySince, id: pcAwayNoticeId({ ...pc, awaySince }) }];
   });

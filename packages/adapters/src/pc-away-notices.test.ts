@@ -1,7 +1,10 @@
 import type { NotificationMessage, NotificationProvider } from "@mycellios/adapter-kit";
 import type { PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
-import { PC_AWAY_NOTICE_MS, pcAwayNoticeId, pcAwayNoticeText, sweepPcAwayNotices } from "./pc-away-notices.js";
+import {
+  PC_AWAY_NOTICE_MS, PC_AWAY_UPDATE_GRACE_MS, pcAwayNoticeAfterMs, pcAwayNoticeId, pcAwayNoticeText,
+  sweepPcAwayNotices, usualPcAbsenceMs,
+} from "./pc-away-notices.js";
 
 const now = new Date("2026-12-05T10:00:00.000Z");
 const hours = (value: number) => new Date(now.getTime() - value * 3600_000);
@@ -10,15 +13,20 @@ type Notice = {
   id: string; userId: string; spaceId: string; deviceKey: string; awaySince: Date | null;
   botId: string; threadId: string; createdAt: Date; sentAt: Date | null; resolvedAt: Date | null;
 };
-type Device = { userId: string; spaceId: string; deviceKey: string; name: string | null; lastSeenAt: Date };
+type Device = {
+  userId: string; spaceId: string; deviceKey: string; name: string | null; lastSeenAt: Date;
+  state?: string | null; stateReason?: string | null; stateAt?: Date | null;
+};
+type Presence = { userId: string; spaceId: string; deviceKey: string; state: string; reason: string | null; at: Date };
 type Waiting = {
   userId: string; spaceId: string; deviceKey: string; botId: string; threadId: string;
   waitingSince: Date; groupId?: string | null; taskBotId?: string | null;
 };
 
 /** An in-memory stand-in for the tables the sweep reads: waiting runs, PCs and notices. */
-function fixture(options: { devices?: Device[]; runs?: Waiting[] } = {}) {
+function fixture(options: { devices?: Device[]; runs?: Waiting[]; presence?: Presence[] } = {}) {
   const devices = options.devices ?? [];
+  const presence = options.presence ?? [];
   const runs = options.runs ?? [];
   const notices = new Map<string, Notice>();
   const same = (a: { userId: string; spaceId: string }, b: { userId: string; spaceId: string }) =>
@@ -37,11 +45,15 @@ function fixture(options: { devices?: Device[]; runs?: Waiting[] } = {}) {
       return [...groups.values()];
     }),
     desktopDevice: {
-      findMany: vi.fn(async () => devices),
+      findMany: vi.fn(async () => devices.map(device => ({ state: null, stateReason: null, stateAt: null, ...device }))),
       findUnique: vi.fn(async (args: { where: { spaceId_userId_deviceKey: { userId: string; spaceId: string; deviceKey: string } } }) => {
         const id = args.where.spaceId_userId_deviceKey;
         return devices.find(device => same(device, id) && device.deviceKey === id.deviceKey) ?? null;
       }),
+    },
+    desktopDevicePresence: {
+      findMany: vi.fn(async (args: { where: { OR: Array<{ userId: string; spaceId: string; deviceKey: string }> } }) =>
+        presence.filter(row => args.where.OR.some(pc => same(row, pc) && row.deviceKey === pc.deviceKey))),
     },
     run: {
       findFirst: vi.fn(async (args: { where: { userId: string; spaceId: string; waitingForDevice: string } }) => {
@@ -104,6 +116,21 @@ function fixture(options: { devices?: Device[]; runs?: Waiting[] } = {}) {
 
 const scope = { userId: "user-1", spaceId: "space-1" };
 const mac: Device = { ...scope, deviceKey: "mac-key", name: "MAC", lastSeenAt: hours(25) };
+/** A PC's history: it left (as given) and came back after each absence, the last return `end` hours ago. */
+function absences(
+  lengths: number[],
+  end = 30,
+  left: { state: string; reason: string | null } = { state: "away", reason: null },
+): Presence[] {
+  const rows: Presence[] = [];
+  let back = end;
+  for (const length of lengths) {
+    rows.push({ ...scope, deviceKey: "mac-key", ...left, at: hours(back + length) });
+    rows.push({ ...scope, deviceKey: "mac-key", state: "online", reason: null, at: hours(back) });
+    back += length + 4;
+  }
+  return rows;
+}
 const routineRun = (overrides: Partial<Waiting> = {}): Waiting => ({
   ...scope, deviceKey: "mac-key", botId: "bot-1", threadId: "routine-thread", waitingSince: hours(20),
   taskBotId: "bot-1", ...overrides,
@@ -122,7 +149,68 @@ describe("pcAwayNoticeText", () => {
   });
 });
 
+describe("usual absences", () => {
+  it("learns the usual absence once seven returns are recorded", () => {
+    expect(usualPcAbsenceMs(absences([8, 8, 8, 8, 8, 8]))).toBeNull();
+    expect(pcAwayNoticeAfterMs(absences([8, 8, 8, 8, 8, 8]))).toBe(PC_AWAY_NOTICE_MS);
+    // The 80th percentile: one long weekend among nights does not set the habit.
+    const nights = absences([8, 9, 10, 8, 9, 10, 8, 9, 10, 60]);
+    expect(usualPcAbsenceMs(nights)).toBe(10 * 3600_000);
+    expect(pcAwayNoticeAfterMs(nights)).toBe(12 * 3600_000);
+    // Never later than a day before the work's 7-day wait ends.
+    expect(pcAwayNoticeAfterMs(absences([200, 200, 200, 200, 200, 200, 200]))).toBe(6 * 24 * 3600_000);
+  });
+
+  it("never counts an update, and ignores short absences", () => {
+    expect(usualPcAbsenceMs(absences([1, 1, 1, 1, 1, 1, 1], 30, { state: "offline", reason: "update" }))).toBeNull();
+    expect(usualPcAbsenceMs(absences([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]))).toBeNull();
+    // Sleep and quit count like an unannounced absence.
+    expect(usualPcAbsenceMs(absences([5, 5, 5, 5, 5, 5, 5], 30, { state: "offline", reason: "sleep" }))).toBe(5 * 3600_000);
+    expect(usualPcAbsenceMs(absences([5, 5, 5, 5, 5, 5, 5], 30, { state: "offline", reason: "quit" }))).toBe(5 * 3600_000);
+  });
+});
+
 describe("sweepPcAwayNotices", () => {
+  it("notifies a PC away longer than usual before a day has passed", async () => {
+    const away = { ...mac, lastSeenAt: hours(11), state: "away", stateAt: hours(11) };
+    const { sweep, deliver, prisma } = fixture({
+      devices: [away],
+      runs: [routineRun({ waitingSince: hours(10) })],
+      presence: absences([8, 8, 8, 8, 8, 8, 8], 12),
+    });
+    // Usually back within 8 h: due after 10 h.
+    await expect(sweep()).resolves.toEqual({ sent: 1, closed: 0 });
+    expect(deliver.mock.calls[0]![0].requestId)
+      .toBe(pcAwayNoticeId({ ...scope, deviceKey: "mac-key", awaySince: away.lastSeenAt }));
+    expect(prisma.desktopDevicePresence.findMany).toHaveBeenCalledOnce();
+  });
+
+  it("stays quiet within the usual absence, and reads no history for a fresh one", async () => {
+    const recent = fixture({
+      devices: [{ ...mac, lastSeenAt: hours(1) }], runs: [routineRun()], presence: absences([8, 8, 8, 8, 8, 8, 8]),
+    });
+    await expect(recent.sweep()).resolves.toEqual({ sent: 0, closed: 0 });
+    expect(recent.prisma.desktopDevicePresence.findMany).not.toHaveBeenCalled();
+    const usual = fixture({
+      devices: [{ ...mac, lastSeenAt: hours(9) }], runs: [routineRun()], presence: absences([8, 8, 8, 8, 8, 8, 8], 12),
+    });
+    await expect(usual.sweep()).resolves.toEqual({ sent: 0, closed: 0 });
+  });
+
+  it("gives a PC that left for an update its grace before the absence counts", async () => {
+    const updating = { ...mac, lastSeenAt: hours(10.5), state: "offline", stateReason: "update", stateAt: hours(10.5) };
+    const { sweep, deliver } = fixture({
+      devices: [updating],
+      runs: [routineRun()],
+      presence: absences([8, 8, 8, 8, 8, 8, 8], 12),
+    });
+    // 10.5 h away, but counted from the end of the update's hour: 9.5 h, under the 10 h due.
+    await expect(sweep()).resolves.toEqual({ sent: 0, closed: 0 });
+    await expect(sweep(new Date(now.getTime() + PC_AWAY_UPDATE_GRACE_MS))).resolves.toEqual({ sent: 1, closed: 0 });
+    expect(deliver.mock.calls[0]![0].requestId)
+      .toBe(pcAwayNoticeId({ ...scope, deviceKey: "mac-key", awaySince: updating.lastSeenAt }));
+  });
+
   it("notifies once per PC and absence after a day, opening the work that waited longest", async () => {
     const { sweep, deliver, notices } = fixture({
       devices: [mac, { ...scope, deviceKey: "desk-key", name: "Desk", lastSeenAt: hours(2) }],
