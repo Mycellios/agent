@@ -1,7 +1,8 @@
 import type { JobPublisher, SandboxProvider } from "@mycellios/adapter-kit";
 import { runContinueJob } from "@mycellios/adapter-kit";
 import { PC_AWAY_WAIT_MS } from "@mycellios/core";
-import type { Prisma, PrismaClient } from "@mycellios/db";
+import type { ProductEvent } from "@mycellios/contracts";
+import type { AppendEventInput, Prisma, PrismaClient, ThreadEvents } from "@mycellios/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DesktopUnreachableError } from "./computer-errors.js";
 import {
@@ -86,6 +87,13 @@ function fixture(home: string | null = "home-key") {
   return { prisma, jobs, sandbox, updateMany, findMany, findUnique, parkedAt, queryRaw, enqueue, hostPresence };
 }
 
+/** A fixture whose chat events are recorded, with the PC's reported name. */
+function withEvents<T extends ReturnType<typeof fixture>>(base: T, pcName: string | null) {
+  const append = vi.fn(async (_input: AppendEventInput) => ({ seq: 1 }) as unknown as ProductEvent);
+  Object.assign(base.prisma, { desktopDevice: { findUnique: vi.fn(async () => (pcName ? { name: pcName } : null)) } });
+  return { ...base, events: { append } as unknown as ThreadEvents, append };
+}
+
 beforeEach(() => {
   db.appendEventInTransaction.mockClear();
   db.clearEndedRunState.mockClear();
@@ -99,13 +107,14 @@ describe("waitsForPc", () => {
       expect(waitsForPc(input({ run: run({ trigger, clientNonce: null }) })), trigger).toBe(true);
   });
 
-  it("never holds the person's own turns, tests, resumes or other computers", () => {
-    // The person's own turns wait only when a Pi turn can start on the server (phase 5).
+  it("holds the person's own turns too, never tests, resumes, channels or other computers", () => {
+    // The person's own turns wait for every engine; a Pi turn the server serves starts there (phase 5).
     for (const trigger of ["user", "reaction", "follow_up"]) {
-      expect(waitsForPc(input({ run: run({ trigger, clientNonce: null }) })), trigger).toBe(false);
-      expect(waitsForPc(input({ run: run({ trigger, clientNonce: null }), agentEngine: "pi" })), trigger).toBe(false);
+      expect(waitsForPc(input({ run: run({ trigger, clientNonce: null }) })), trigger).toBe(true);
+      expect(waitsForPc(input({ run: run({ trigger, clientNonce: null }), agentEngine: "pi" })), trigger).toBe(true);
       expect(waitsForPc({ ...input({ run: run({ trigger, clientNonce: null }), agentEngine: "pi" }), serverStart: true }), trigger).toBe(true);
     }
+    expect(waitsForPc(input({ run: run({ trigger: "messaging", clientNonce: null }) }))).toBe(false);
     expect(waitsForPc({ ...input({ run: run({ trigger: "messaging", clientNonce: null }), agentEngine: "pi" }), serverStart: true })).toBe(false);
     expect(waitsForPc(input({ run: run({ clientNonce: "routine-test:run:1" }) }))).toBe(false);
     expect(waitsForPc(input({ resuming: true }))).toBe(false);
@@ -224,9 +233,9 @@ describe("checkPcAway", () => {
     const { prisma, jobs, updateMany } = fixture();
     const sandbox = {} as SandboxProvider;
     await expect(checkPcAway({ prisma, sandbox, jobs }, { ...input(), lease, now })).resolves.toEqual({ action: "run" });
-    const person = fixture();
-    await expect(checkPcAway(person, { ...input({ run: run({ trigger: "user" }) }), lease, now })).resolves.toEqual({ action: "run" });
-    expect(person.hostPresence).not.toHaveBeenCalled();
+    const channel = fixture();
+    await expect(checkPcAway(channel, { ...input({ run: run({ trigger: "messaging" }) }), lease, now })).resolves.toEqual({ action: "run" });
+    expect(channel.hostPresence).not.toHaveBeenCalled();
     expect(updateMany).not.toHaveBeenCalled();
   });
 
@@ -324,24 +333,65 @@ describe("checkPcAway for the person's own turns (phase 5)", () => {
       .resolves.toEqual({ action: "server", device: ANY_PC });
   });
 
-  it("runs as before when the PC is here, when online PCs cannot tell which is its own, and for other engines", async () => {
+  it("runs as before when the PC is here, and when online PCs cannot tell which is its own", async () => {
     const here = fixture();
     here.hostPresence.mockResolvedValue("connected");
     await expect(checkPcAway(here, { ...person(), lease, now })).resolves.toEqual({ action: "run", presence: "connected" });
     expect(here.updateMany).not.toHaveBeenCalled();
     // Without a saved home, several online PCs are the owner's choice: the turn asks for it.
-    const unresolved = fixture(null);
-    unresolved.hostPresence.mockResolvedValue("unresolved");
-    await expect(checkPcAway(unresolved, { ...person(), lease, now })).resolves.toEqual({ action: "run", presence: "unresolved" });
-    expect(unresolved.updateMany).not.toHaveBeenCalled();
-    // A native engine or a model on the PC: no probe and no wait here.
-    for (const overrides of [{ agentEngine: "codex" }, {}]) {
-      const other = fixture();
-      const serverStart = overrides.agentEngine === undefined ? false : true;
-      await expect(checkPcAway(other, { ...person(overrides), serverStart, lease, now })).resolves.toEqual({ action: "run" });
-      expect(other.hostPresence).not.toHaveBeenCalled();
-      expect(other.updateMany).not.toHaveBeenCalled();
+    for (const agentEngine of ["pi", "codex"]) {
+      const unresolved = fixture(null);
+      unresolved.hostPresence.mockResolvedValue("unresolved");
+      await expect(checkPcAway(unresolved, { ...person({ agentEngine }), lease, now }), agentEngine)
+        .resolves.toEqual({ action: "run", presence: "unresolved" });
+      expect(unresolved.updateMany).not.toHaveBeenCalled();
     }
+  });
+
+  it("parks a native or on-PC model turn of the person and tells the chat which PC it waits for", async () => {
+    for (const [agentEngine, serverStart] of [["codex", false], ["pi", false]] as const) {
+      const away = withEvents(fixture(), "MAC");
+      await expect(checkPcAway(away, { ...person({ agentEngine }), serverStart, lease, now }), agentEngine)
+        .resolves.toEqual({ action: "parked" });
+      expect(away.updateMany).toHaveBeenCalledWith({
+        where: { ...owned, startedAt: null },
+        data: expect.objectContaining({ status: "queued", waitingForDevice: "home-key", waitingSince: now }),
+      });
+      expect(away.append).toHaveBeenCalledWith({
+        spaceId: "space-1", threadId: "thread-1", botId: "bot-1", type: "run.checkpointed", runId: "run-1",
+        payload: { reason: "pc_away", pcName: "MAC", waitingSince: now.toISOString() },
+      });
+    }
+    // Any PC has no name; a failed chat line never fails the wait.
+    const anyPc = withEvents(fixture(null), "MAC");
+    anyPc.append.mockRejectedValue(new Error("down"));
+    await expect(checkPcAway(anyPc, { ...person({ agentEngine: "codex" }), serverStart: false, lease, now }))
+      .resolves.toEqual({ action: "parked" });
+    expect(anyPc.append.mock.calls[0]![0].payload).toMatchObject({ pcName: null });
+    // Unattended work never says so in the chat, and a lost lease announces nothing.
+    const routine = withEvents(fixture(), "MAC");
+    await expect(checkPcAway(routine, { ...input(), lease, now })).resolves.toEqual({ action: "parked" });
+    expect(routine.append).not.toHaveBeenCalled();
+    const lost = withEvents(fixture(), "MAC");
+    lost.updateMany.mockResolvedValue({ count: 0 });
+    await checkPcAway(lost, { ...person({ agentEngine: "codex" }), serverStart: false, lease, now });
+    expect(lost.append).not.toHaveBeenCalled();
+  });
+
+  it("answers with the backup model when the person chose it for this turn of a native engine", async () => {
+    const chosen = run({ trigger: "user", clientNonce: "send:1", pcAwayBackup: true, waitingForDevice: "home-key", waitingSince: now });
+    const native = withEvents(fixture(), "MAC");
+    await expect(checkPcAway(native, { ...person({ run: chosen, agentEngine: "codex" }), serverStart: false, lease, now }))
+      .resolves.toEqual({ action: "backup" });
+    expect(native.updateMany).toHaveBeenCalledWith({ where: owned, data: { waitingForDevice: null } });
+    expect(native.append).not.toHaveBeenCalled();
+    // A Pi turn starts on the server anyway; a routine's backup is not the person's choice.
+    const pi = fixture();
+    await expect(checkPcAway(pi, { ...person({ run: chosen }), lease, now })).resolves.toEqual({ action: "server", device: "home-key" });
+    const routineChoice = fixture();
+    await expect(checkPcAway(routineChoice, {
+      ...person({ agentEngine: "codex", routine: { isolatedBrowser: false, whenPcAway: "backup" } }), serverStart: false, lease, now,
+    })).resolves.toEqual({ action: "parked" });
   });
 
   it("parks a released paused turn of the person again while its PC is still away", async () => {

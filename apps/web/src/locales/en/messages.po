@@ -18317,3 +18317,15 @@ msgstr "Waiting for {pcName}; continues when it is back"
 #: src/components/RunActivityStatus.tsx
 msgid "Waiting for its PC; continues when it is back"
 msgstr "Waiting for its PC; continues when it is back"
+
+#: src/components/PcAwayNotice.tsx
+msgid "{pcName} is away. {mico} will answer when it is back."
+msgstr "{pcName} is away. {mico} will answer when it is back."
+
+#: src/components/PcAwayNotice.tsx
+msgid "Its PC is away. {mico} will answer when it is back."
+msgstr "Its PC is away. {mico} will answer when it is back."
+
+#: src/components/PcAwayNotice.tsx
+msgid "Answer with {backupLabel} this time"
+msgstr "Answer with {backupLabel} this time"

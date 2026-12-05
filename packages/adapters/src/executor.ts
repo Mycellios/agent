@@ -24,6 +24,7 @@ import { saveWorkflowAnswer, workflowAnswerEffect, workflowAnswerFields, workflo
 import { RoutineBrowserComputerError, selectRunCloudWorkspace } from "./offline-cloud-workspace.js";
 import {
   ANY_PC,
+  announcePcWait,
   checkPcAway,
   parkPcAwayRun,
   pausedForPc,
@@ -4195,7 +4196,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           where: { spaceId_userId_botId: { spaceId: run.spaceId, userId: run.userId, botId: run.botId } },
           select: { deviceKey: true },
         });
-        await parkPcAwayRun(deps.prisma, current, { workerId, fence }, home?.deviceKey ?? ANY_PC, new Date());
+        const now = new Date();
+        const device = home?.deviceKey ?? ANY_PC;
+        // The person's own turn shows that it waits for its PC after all (specs/pc-away-work phase 5).
+        if (await parkPcAwayRun(deps.prisma, current, { workerId, fence }, device, now))
+          await announcePcWait(deps, current, device, current.waitingSince ?? now);
         return;
       }
       // This turn runs on the server's Pi model; the capture below keeps it there on resume.

@@ -17,6 +17,7 @@ import { MicoEdgeDock } from "../components/MicoEdgeDock";
 import { getGeneralPreferences } from "../lib/general-preferences";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
+import { PcAwayNotice } from "../components/PcAwayNotice";
 import { PushPermissionPrompt } from "../components/PushPermissionPrompt";
 import { GitHubStarPrompt } from "../components/GitHubStarPrompt";
 import { ConversationContextMeter } from "../components/ConversationContextMeter";
@@ -626,6 +627,14 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     return () => setComposerUnsavedWork(false);
   }, [sending, pendingAttachments.length]);
   const sendingRef = useRef(false);
+  // "Answer with the backup this time" for the Mico whose PC is away: this one message only
+  // (specs/pc-away-work phase 5). Holds that Mico's id; the ref is what a send reads.
+  const [pcAwayBackupBotId, setPcAwayBackupBotIdState] = useState<string | null>(null);
+  const pcAwayBackupRef = useRef<string | null>(null);
+  const setPcAwayBackupBotId = useCallback((botId: string | null) => {
+    pcAwayBackupRef.current = botId;
+    setPcAwayBackupBotIdState(botId);
+  }, []);
   const [sendError, setSendError] = useState<string | null>(null);
   const [logOutError, setLogOutError] = useState<string | null>(null);
   const { signingOut, logOut } = useSignOut(() => {
@@ -1070,6 +1079,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     () => (active ? chatUserBubbleColors(active.color, active.id) : undefined),
     [active?.color, active?.id],
   );
+  // The backup choice belongs to the chat where it was made (specs/pc-away-work phase 5).
+  const pcAwayChatKey = `${active?.id ?? ""}:${taskScope?.taskThreadId ?? (newConversation ? "new" : "main")}`;
+  useEffect(() => {
+    setPcAwayBackupBotId(null);
+  }, [pcAwayChatKey, setPcAwayBackupBotId]);
   const computerBot =
     (computerBotId ? bots.find((bot) => bot.id === computerBotId) : undefined) ?? active;
   computerOpenRef.current = computerOpen;
@@ -3508,10 +3522,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           artifactIds.push(artifact.id);
         }
         messageDispatched = true;
+        const pcAwayBackup = !groupTarget && botTarget && pcAwayBackupRef.current === botTarget;
         const sent = await rpc.threads.send({
           ...(groupTarget ? { groupId: groupTarget } : { botId: botTarget! }),
           clientNonce,
           delivery,
+          ...(pcAwayBackup ? { pcAway: "backup" as const } : {}),
           ...(suggestNext && !groupTarget && !isMobileSidebar ? { suggestNextPrompt: true as const } : {}),
           text: trimmed || undefined,
           mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
@@ -3525,6 +3541,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         });
         accepted = true;
         messageAccepted = true;
+        if (pcAwayBackup && pcAwayBackupRef.current === botTarget) setPcAwayBackupBotId(null);
         acceptPendingSend(clientNonce, sent?.messageId);
         if (sent && !groupTarget && botTarget && activeBotId.current === botTarget) {
           updateSnapshot((current) =>
@@ -3586,6 +3603,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       sending,
       suggestNext,
       isMobileSidebar,
+      setPcAwayBackupBotId,
       t,
     ],
   );
@@ -3617,6 +3635,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           const artifact = await rpc.artifacts.create({ botId: botTarget, name: pending.file.name, mimeType, contentBase64: await readFileAsBase64(file) });
           artifactIds.push(artifact.id);
         }
+        const pcAwayBackup = pcAwayBackupRef.current === botTarget;
         const result = await sendFirstMessage({
           botId: botTarget,
           requestKey: newConversationRequest(conversationScope, botTarget),
@@ -3628,8 +3647,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             text: plan.trimmed || undefined,
             mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
             artifactIds: artifactIds.length ? artifactIds : undefined,
+            ...(pcAwayBackup ? { pcAway: "backup" as const } : {}),
           },
         });
+        if (result.status !== "failed" && pcAwayBackup && pcAwayBackupRef.current === botTarget) setPcAwayBackupBotId(null);
         if (result.status === "failed") {
           if (!result.keepRequest) forgetNewConversationRequest(conversationScope);
           if (activeBotId.current === botTarget) setSendError(errorText(result.error, t`Could not start the conversation. Try again.`));
@@ -3660,7 +3681,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         setSending(false);
       }
     },
-    [newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend, suggestNext, isMobileSidebar],
+    [newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend, suggestNext, isMobileSidebar, setPcAwayBackupBotId],
   );
   const stopRun = useCallback(async () => {
     if (sending) return;
@@ -5517,6 +5538,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               <div className="pointer-events-auto bg-background px-6 pb-2 text-center text-[13px] text-destructive">
                 <Trans>Teaching in progress. Stop teaching before sending a new message.</Trans>
               </div>
+            ) : null}
+            {active && !inGroup && !activeProject && !recordingSkill ? (
+              <PcAwayNotice
+                key={pcAwayChatKey}
+                bot={active}
+                me={bootstrapMe}
+                backup={pcAwayBackupBotId === active.id}
+                onBackupChange={backup => setPcAwayBackupBotId(backup ? active.id : null)}
+              />
             ) : null}
             <Composer
               renderAwaitingReplies={awaitingReplies}

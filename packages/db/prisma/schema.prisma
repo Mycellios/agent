@@ -1544,6 +1544,9 @@ model Run {
   /// (specs/pc-away-work, phase 2). It pauses at its first computer call, waits for the PC and
   /// continues on the server, so a resume never moves its loop to the PC.
   serverLoop           Boolean?
+  /// The person chose to answer this turn of a native This PC Mico with its backup model on the
+  /// server while its PC is away (specs/pc-away-work, phase 5): for this turn only.
+  pcAwayBackup         Boolean?
   // Server-side first visible output, preserved across attempts and resumes.
   firstResponseAt      DateTime?
   startedAt            DateTime?

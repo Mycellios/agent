@@ -74,6 +74,8 @@ type PcRun = {
   waitingSince: Date | null;
   /** A Pi turn that started on the server while its PC was away (phase 2). */
   serverLoop?: boolean | null;
+  /** The person chose to answer this turn with the backup model while the PC is away (phase 5). */
+  pcAwayBackup?: boolean | null;
 };
 
 type PcAwayInput = {
@@ -92,15 +94,16 @@ type PcAwayInput = {
 };
 
 /**
- * Whether this run waits for its PC while the PC is away: a fresh unattended turn of a This PC
- * Mico, or a person's own turn that can start on the server (phase 5). Test and Run, resumed
- * turns and separate-browser routines (which run in their own server workspace) never wait.
+ * Whether this run waits for its PC while the PC is away: a fresh unattended turn or a person's
+ * own turn (phase 5) of a This PC Mico. A Pi turn whose model the server serves starts on the
+ * server instead. Test and Run, resumed turns and separate-browser routines (which run in their
+ * own server workspace) never wait.
  */
 export function waitsForPc(input: PcAwayInput): boolean {
   const { run } = input;
   if (input.resuming || run.startedAt || run.checkpoint || run.cloudComputerId) return false;
   if (input.computer?.kind !== "desktop" || input.computer.scope !== "dedicated") return false;
-  if (!WAITING_TRIGGERS.has(run.trigger) && !(isPersonPcTurn(run.trigger) && serverStarts(input))) return false;
+  if (!WAITING_TRIGGERS.has(run.trigger) && !isPersonPcTurn(run.trigger)) return false;
   if (run.clientNonce?.startsWith("routine-test:")) return false;
   return !(run.trigger === "routine" && input.routine?.isolatedBrowser);
 }
@@ -134,10 +137,12 @@ export type PcAwayDecision =
   | { action: "lost" };
 
 /**
- * The routine's choice for its own runs (scheduled or signed events). Other turns that happen to
+ * The routine's choice for its own runs (scheduled or signed events), or the person's choice for
+ * one of their own turns ("Answer with the backup this time", phase 5). Other turns that happen to
  * name a routine, and Test or Run, keep the default wait.
  */
-function routineWhenPcAway(input: PcAwayInput): string | null | undefined {
+function whenPcAway(input: PcAwayInput): string | null | undefined {
+  if (isPersonPcTurn(input.run.trigger)) return input.run.pcAwayBackup ? "backup" : undefined;
   return input.run.trigger === "routine" || input.run.trigger === "webhook"
     ? input.routine?.whenPcAway
     : undefined;
@@ -197,7 +202,7 @@ export async function checkPcAway(
     return (await parkPcAwayRun(deps.prisma, run, lease, home, now, { started: true }))
       ? { action: "parked" } : { action: "lost" };
   }
-  const choice = routineWhenPcAway(input);
+  const choice = whenPcAway(input);
   if (choice === "backup" && input.agentEngine !== "pi") {
     await stopWaiting();
     return { action: "backup" };
@@ -216,8 +221,32 @@ export async function checkPcAway(
     getLogger().info("run.pc_away_server_start", { "run.id": run.id, trigger: run.trigger, "pc.any": home === ANY_PC });
     return { action: "server", device: home };
   }
-  await parkPcAwayRun(deps.prisma, run, lease, home, now);
+  if (await parkPcAwayRun(deps.prisma, run, lease, home, now))
+    await announcePcWait(deps, run, home, run.waitingSince ?? now);
   return { action: "parked" };
+}
+
+/**
+ * Tells an open chat that the person's own turn waits for its PC (phase 5), so it shows
+ * "Waiting for MAC" instead of a queued turn. Unattended work never says so in the chat.
+ */
+export async function announcePcWait(
+  deps: { prisma: PrismaClient; events?: ThreadEvents },
+  run: Pick<PcRun, "id" | "spaceId" | "userId" | "botId" | "threadId" | "trigger">,
+  device: string,
+  since: Date,
+): Promise<void> {
+  if (!deps.events || !isPersonPcTurn(run.trigger)) return;
+  const pcName = await pcDisplayName(deps.prisma, { spaceId: run.spaceId, userId: run.userId }, device)
+    .catch(() => undefined);
+  await deps.events.append({
+    spaceId: run.spaceId,
+    threadId: run.threadId,
+    botId: run.botId,
+    type: "run.checkpointed",
+    runId: run.id,
+    payload: { reason: "pc_away", pcName: pcName ?? null, waitingSince: since.toISOString() },
+  }).catch((error: unknown) => getLogger().warn("run.pc_away_event_failed", { "run.id": run.id, error: errorName(error) }));
 }
 
 /**

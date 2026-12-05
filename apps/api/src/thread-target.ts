@@ -890,11 +890,15 @@ export async function sendThreadMessage(
     author?: string;
     /** sha256 of the owner's sign-in session that sent it (specs/agent-chrome-tabs). */
     browserSessionKey?: string;
+    /** Answer now with the backup model while a native Mico's PC is away (specs/pc-away-work). */
+    pcAway?: "backup";
   },
   releaseTakeover?: (runId: string) => Promise<void>,
   beforeCommit?: (tx: Prisma.TransactionClient) => Promise<void>,
 ) {
   const authorUserId = input.author;
+  // Never for a Space member's turn, which never uses the owner's PC.
+  const pcAwayBackup = input.pcAway === "backup" && !authorUserId;
   if(input.taskInstructions){const ownTask=await deps.prisma.thread.findFirst({where:{id:target.threadId,taskBotId:target.kind==="bot"?target.botId:"",spaceId:actor.spaceId,userId:actor.userId}});if(!ownTask)throw new IsolationError();}
   const existing = await replayExistingSend(
     deps,
@@ -994,7 +998,7 @@ export async function sendThreadMessage(
             // the person's own turn that waits for it: a new message joins that turn.
             ...WAITING_PERSON_TURNS_HOLD,
           },
-          select: { id: true, taskId: true, status: true, trigger: true },
+          select: { id: true, taskId: true, status: true, trigger: true, waitingForDevice: true, startedAt: true },
         });
         const answered: typeof activeRuns = [];
         for (const run of activeRuns.filter((run) => run.status === "waiting_input")) {
@@ -1051,6 +1055,14 @@ export async function sendThreadMessage(
         );
         const active = holdingRuns.find(steersUserMessage) ?? holdingRuns[0];
         if (active) {
+          // The person's own turn that waits for the PC, not started yet: "answer with the backup
+          // this time" answers it now, this message included (specs/pc-away-work phase 5).
+          if (pcAwayBackup && input.delivery !== "queue" && active.status === "queued" &&
+            active.waitingForDevice && !active.startedAt)
+            await tx.run.updateMany({
+              where: { id: active.id, status: "queued", waitingForDevice: { not: null }, startedAt: null },
+              data: { pcAwayBackup: true, wakeAt: new Date() },
+            });
           await tx.steeringMessage.create({
             data: {
               messageId: message.id,
@@ -1106,6 +1118,7 @@ export async function sendThreadMessage(
             ...(authorUserId ? { requestedByUserId: authorUserId } : {}),
             status: "queued",
             trigger: "user",
+            ...(pcAwayBackup ? { pcAwayBackup: true } : {}),
             clientNonce: sendRunClientNonce(input.clientNonce, message.id),
             sourceMessageId: message.id,
           },

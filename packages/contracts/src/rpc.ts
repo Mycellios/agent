@@ -365,6 +365,12 @@ const threadSendInput = threadTarget
     replyToMessageId: Id.optional(),
     replyQuote: z.string().trim().min(1).max(REPLY_QUOTE_MAX_LENGTH).optional(),
     clientNonce: z.string().min(1).max(200).optional(),
+    /**
+     * While a native This PC Mico's PC is away, answer this message now with its backup model on
+     * the server instead of waiting for the PC (specs/pc-away-work phase 5). This message's turn
+     * only; a turn of the person's that already waits for the PC is answered with it too.
+     */
+    pcAway: z.literal("backup").optional(),
   })
   .superRefine((input, ctx) => {
     const text = input.text?.trim() ?? "";

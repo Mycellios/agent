@@ -18675,3 +18675,15 @@ msgstr "Esperando a {pcName}; sigue cuando vuelva"
 #: src/components/RunActivityStatus.tsx
 msgid "Waiting for its PC; continues when it is back"
 msgstr "Esperando a su PC; sigue cuando vuelva"
+
+#: src/components/PcAwayNotice.tsx
+msgid "{pcName} is away. {mico} will answer when it is back."
+msgstr "{pcName} no está conectado. {mico} contestará cuando vuelva."
+
+#: src/components/PcAwayNotice.tsx
+msgid "Its PC is away. {mico} will answer when it is back."
+msgstr "Su PC no está conectado. {mico} contestará cuando vuelva."
+
+#: src/components/PcAwayNotice.tsx
+msgid "Answer with {backupLabel} this time"
+msgstr "Responder con {backupLabel} esta vez"

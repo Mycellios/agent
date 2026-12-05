@@ -1386,8 +1386,18 @@
   (foldIntoPcPause). Phase 5: the person's own turns (user, reaction, follow_up;
   isPersonPcTurn) of such a Pi Mico start on the server the same way while its home is
   away (another PC online included; with no home, several online PCs still ask for its
-  PC), instead of the offline cloud workspace or DESKTOP_HOME_OFFLINE_ERROR; other engines
-  keep the earlier route for now. A pause appends `run.checkpointed` {reason pc_away,
+  PC), instead of the offline cloud workspace or DESKTOP_HOME_OFFLINE_ERROR. The person's
+  turns of a native engine or a model on the PC wait like routines instead (parked before any
+  attempt, announcePcWait), unless that message was sent with "Answer with {model} this time"
+  (threads.send `pcAway: "backup"`, runs.pcAwayBackup, never for a Space member's turn): it
+  then answers like a routine's `backup`, and when the server cannot serve it, it waits.
+  Choosing it while a person's turn waits unstarted marks that turn and wakes it, the new
+  message included (never for a queued delivery). PcAwayNotice above the composer of a This
+  PC Mico on a CLI or a PC model says "MAC is away. {Mico} will answer when it is back."
+  while its home is offline (computer.homes every 30 s; without a home, while none of the
+  owner's PCs is online) and offers that one-message switch only with a backup (its saved
+  model, else the account's main model, never a PC model); a send or a change of chat
+  clears it. Parking a person's turn and a pause append `run.checkpointed` {reason pc_away,
   pcName, waitingSince}, the snapshot's runs carry `waitingForPc` {name, since} for queued
   waiting runs (one desktop_devices read, a failed read keeps no name), and the chat shows
   "Waiting for MAC; continues when it is back" with the composer's Stop; run.started clears
@@ -1433,7 +1443,7 @@
   routine-lateness, routine-coalescing, stuck-work,
   expire-stuck-run, routine-events (db), routine-runs, RoutineRunHistory, desktop-relay,
   repos (db), roster-status, needs-you, web-push(.postgres), push-worker,
-  NotificationPolicyTest, thread-target (API), thread-events and RunActivityStatus tests.
+  NotificationPolicyTest, thread-target (API), thread-events, RunActivityStatus and PcAwayNotice tests.
   A native sign-in refusal before a fresh turn produces work can use a configured,
   compatible backup on the same execution route. Claude Code with a configured
   backup checks the resolved CLI for explicit sign-out before a fresh turn and
