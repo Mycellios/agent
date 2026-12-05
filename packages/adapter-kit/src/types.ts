@@ -89,6 +89,11 @@ export interface AdapterContext {
   isolatedWorkspace?: boolean;
   /** True for the selected Desktop, false for a server assignment, absent for legacy callers. */
   desktopWorkspace?: boolean;
+  /**
+   * Server-derived: this Pi turn of a This PC Mico runs its loop on the server (it started while
+   * its PC was away, specs/pc-away-work). Its computer is still the PC, reached call by call.
+   */
+  serverLoop?: boolean;
   pairedAntseedOwner?: { userId: string; spaceId: string; deviceId: string };
   targetDesktopDeviceKey?: string;
   /** Opaque fence for releasing a graphical screen without tearing down its replacement. */

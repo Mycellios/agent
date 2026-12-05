@@ -1540,6 +1540,10 @@ model Run {
   waitingForDevice     String?
   /// When the run first waited for its PC. Kept after the run starts, for its note.
   waitingSince         DateTime?
+  /// A Pi turn of a This PC Mico that started on the server while its PC was away
+  /// (specs/pc-away-work, phase 2). It pauses at its first computer call, waits for the PC and
+  /// continues on the server, so a resume never moves its loop to the PC.
+  serverLoop           Boolean?
   // Server-side first visible output, preserved across attempts and resumes.
   firstResponseAt      DateTime?
   startedAt            DateTime?

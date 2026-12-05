@@ -2076,7 +2076,7 @@ describe("createRunExecutor", () => {
             })),
           },
           task: { create: taskCreate },
-          // No pending tick and no run waiting for a usage limit's reset.
+          // No pending tick and no run waiting for a usage limit's reset or for its away PC.
           run: { create: runCreate, findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
         }),
       ),

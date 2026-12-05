@@ -55,6 +55,8 @@ async function runRoutine(
     desktopUnanswered?: "offline-check" | "turn-start" | "after-tools";
     /** The relay is handing its PCs to a new server version when the turn starts. */
     desktopHandingOff?: boolean;
+    /** The Mico's home PC is away when the turn is claimed (specs/pc-away-work, phase 2). */
+    pcAway?: boolean;
   } = {},
 ) {
   const unanswered = () => new DesktopUnreachableError({
@@ -94,6 +96,8 @@ async function runRoutine(
       steeringInputs.push(...((await request.claimSteering?.([])) ?? []));
     }
     const execute = async (call: (typeof toolCalls)[number], index: number) => {
+      // Pi saves the turn before each main-turn call, so a paused call can run on resume.
+      if (options.pcAway) await request.onCheckpoint?.(() => JSON.stringify({ pendingCall: `exec-${index}` }), `exec-${index}`);
       try {
         toolResults.push(await request.executeTool?.(call.name, call.args, `exec-${index}`));
       } catch (error) {
@@ -221,7 +225,14 @@ async function runRoutine(
         ...data,
       })),
       updateMany: vi.fn(async () => ({ count: 1 })),
+      upsert: vi.fn(async (_args: { create: Record<string, unknown>; update: Record<string, unknown> }) => ({})),
     },
+    ...(options.pcAway
+      ? {
+          desktopBotDevice: { findUnique: vi.fn(async () => ({ deviceKey: "home-key" })) },
+          desktopDevice: { findUnique: vi.fn(async () => ({ name: "MAC" })) },
+        }
+      : {}),
     artifact: {
       findMany: vi.fn(async () =>
         options.attachments
@@ -240,6 +251,7 @@ async function runRoutine(
   };
   const sandbox = {
     describe: () => ({ id: "e2b", capabilities: { graphical: false } }),
+    ...(options.pcAway ? { hostPresence: vi.fn(async () => "offline" as const) } : {}),
     ...(options.desktopUnanswered === "offline-check"
       ? { provisionKind: vi.fn(async () => { throw unanswered(); }) }
       : {}),
@@ -744,6 +756,33 @@ describe("run computer provisioning", () => {
       data: expect.objectContaining({ status: "setup_failed", error: null }),
     }));
     expect(continueJobs(enqueue)).toHaveLength(1);
+  });
+
+  it("starts a Pi routine on the server while its PC is away and pauses it at the first computer call", async () => {
+    const { finalizeRun, enqueue, run, prisma, runtimeRun, toolResults, sandbox } = await runRoutine(
+      [{ name: "list_files", args: { path: "" } }, { name: "shell", args: { command: "dir" } }],
+      { native: true, pcAway: true, onRunStarted: vi.fn() },
+    );
+    // The turn ran here, told that the PC is away, with its PC tools still offered.
+    expect(runtimeRun).toHaveBeenCalledOnce();
+    expect(runtimeRun.mock.calls[0]![0].instructions).toContain(
+      "This Mico's PC, MAC, is away, so this turn runs on the server without it.",
+    );
+    expect(runtimeRun.mock.calls[0]![1]).toMatchObject({ serverLoop: true });
+    // Nothing reached the PC: no environment read and no computer.
+    expect(sandbox.environment).not.toHaveBeenCalled();
+    expect(provisionComputer).not.toHaveBeenCalled();
+    // Both calls hear the one pause; the turn was saved with the first call still to run.
+    const pause = expect.objectContaining({ details: { pcAway: "paused" }, terminate: true });
+    expect(toolResults).toEqual([pause, pause]);
+    expect(prisma.externalEffect.upsert).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(prisma.externalEffect.upsert.mock.calls[0]![0].create.result)))
+      .toMatchObject({ pendingCall: "exec-0" });
+    // The run waits for its PC with its loop recorded on the server, and never finished.
+    expect(run).toMatchObject({ status: "queued", serverLoop: true, waitingForDevice: "home-key", leaseOwner: null });
+    expect(finalizeRun).not.toHaveBeenCalled();
+    expect(continueJobs(enqueue)).toEqual([]);
+    expect(sink.events).toContainEqual(expect.objectContaining({ message: "run.pc_away_paused", tool: "list_files" }));
   });
 
   it.each([

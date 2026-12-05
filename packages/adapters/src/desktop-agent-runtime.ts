@@ -177,6 +177,13 @@ export class DesktopAgentRuntime implements AgentRuntime {
     }
     const isolatedServerRun = context.isolatedWorkspace && !isNative && !request.nativeSignInBackup;
     const nativeServerRun = isNative && context.desktopWorkspace === false;
+    // A Pi turn that started while its PC was away keeps its loop here, also once the PC is back;
+    // its computer calls still reach the PC (specs/pc-away-work).
+    if (context.serverLoop && !isNative) {
+      if (deviceModel) throw Error(DEVICE_MODEL_OFFLINE_ERROR);
+      yield* this.options.fallback.run(request, context);
+      return;
+    }
     if (context.cloudWorkspace || isolatedServerRun || nativeServerRun) {
       if (deviceModel) throw Error(DEVICE_MODEL_OFFLINE_ERROR);
       yield* this.options.fallback.run({

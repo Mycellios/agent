@@ -533,6 +533,13 @@ describe("isToolPauseResult", () => {
     ).toBe(true);
     expect(isToolPauseResult({ ok: true })).toBe(false);
   });
+
+  it("detects a computer call waiting for an away PC, which is not an approval", () => {
+    const paused = { kind: "agent_tool_result", terminate: true, details: { pcAway: "paused" } };
+    expect(isToolPauseResult(paused)).toBe(true);
+    expect(isApprovalPausedResult(paused)).toBe(false);
+    expect(isApprovalPausedResult({ ...paused, details: { desktopUpdate: "paused" } })).toBe(false);
+  });
 });
 
 describe("approvalPausedToolResult", () => {

@@ -18,20 +18,49 @@ export const routineTimerScheduledFor = routineTimerScheduledAt;
  */
 export async function foldIntoLimitWait(
   tx: Prisma.TransactionClient,
-  config: {
-    routineId: string;
-    spaceId: string;
-    botId: string;
-    userId: string;
-    threadId: string;
-    prompt: string;
-    modelProvider?: string;
-    modelId?: string;
-    thinkingLevel?: string | null;
-    modelPinned?: true;
-    missed: number;
-    now: Date;
-  },
+  config: WaitingFoldConfig,
+): Promise<{ id: string } | null> {
+  return foldIntoWaitingRun(tx, config, { limitResetAt: { not: null }, wakeAt: { gt: config.now } }, "usage_limit");
+}
+
+/**
+ * Call while holding the routine row lock, after findPendingRoutineTick and foldIntoLimitWait.
+ * A server turn of this routine that paused at its first computer call while its PC was away
+ * (specs/pc-away-work, phase 2) takes this occurrence too, so one run continues when the PC is
+ * back instead of a new one starting on the server for every time.
+ */
+export async function foldIntoPcPause(
+  tx: Prisma.TransactionClient,
+  config: WaitingFoldConfig,
+): Promise<{ id: string } | null> {
+  return foldIntoWaitingRun(tx, config, {
+    serverLoop: true,
+    startedAt: { not: null },
+    waitingForDevice: { not: null },
+    wakeAt: { gt: config.now },
+  }, "pc_away");
+}
+
+type WaitingFoldConfig = {
+  routineId: string;
+  spaceId: string;
+  botId: string;
+  userId: string;
+  threadId: string;
+  prompt: string;
+  modelProvider?: string;
+  modelId?: string;
+  thinkingLevel?: string | null;
+  modelPinned?: true;
+  missed: number;
+  now: Date;
+};
+
+async function foldIntoWaitingRun(
+  tx: Prisma.TransactionClient,
+  config: WaitingFoldConfig,
+  wait: Prisma.RunWhereInput,
+  reason: "usage_limit" | "pc_away",
 ): Promise<{ id: string } | null> {
   const waiting: Prisma.RunWhereInput = {
     routineId: config.routineId,
@@ -43,8 +72,7 @@ export async function foldIntoLimitWait(
     trigger: "routine",
     status: "queued",
     leaseOwner: null,
-    limitResetAt: { not: null },
-    wakeAt: { gt: config.now },
+    ...wait,
     modelPinned: config.modelPinned ?? false,
     ...(config.modelPinned
       ? { modelProvider: config.modelProvider, modelId: config.modelId, thinkingLevel: config.thinkingLevel ?? null }
@@ -60,7 +88,7 @@ export async function foldIntoLimitWait(
   // A claim since the read changes the fence or the status: then this time gets its own run.
   const folded = await tx.run.updateMany({
     where: { ...waiting, id: run.id, leaseFence: run.leaseFence },
-    data: { missedRuns: { increment: config.missed }, missedReason: "usage_limit" },
+    data: { missedRuns: { increment: config.missed }, missedReason: reason },
   });
   return folded.count === 1 ? { id: run.id } : null;
 }

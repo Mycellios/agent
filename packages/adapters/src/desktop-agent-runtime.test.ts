@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { AdapterContext, AgentRunRequest, AgentRuntime, AgentRuntimeEvent, AgentToolExecutionObserver } from "@mycellios/adapter-kit";
+import { DEVICE_MODEL_OFFLINE_ERROR } from "@mycellios/contracts";
 import { DESKTOP_HOME_OFFLINE_ERROR, DESKTOP_OWNER_UNRESOLVED_ERROR, isUncertainDesktopRun } from "@mycellios/core";
 import { DesktopAgentRuntime } from "./desktop-agent-runtime.js";
 import { desktopAgentSegmentId } from "./desktop-agent-segment.js";
@@ -219,6 +220,28 @@ it("runs new turns in cloud only when Desktop is not preferred and preserves bou
   }
   expect(fallback.run).toHaveBeenCalledTimes(1);
   expect(transport).not.toHaveBeenCalled();
+});
+
+it("keeps a Pi turn that started while its PC was away on the server, also once the PC is back", async () => {
+  const fallback = {
+    describe,
+    abort: vi.fn(),
+    run: vi.fn(async function* (_request: AgentRunRequest, _context?: Partial<AdapterContext>) { yield { type: "done" as const }; }),
+  };
+  const transport = vi.fn();
+  const select = vi.fn(async () => ({ available: true, preferred: true }));
+  const runtime = new DesktopAgentRuntime({ fallback, transport, select });
+  const away = { ...context, serverLoop: true };
+  for await (const _ of runtime.run(request(), away)) {}
+  // The saved turn continues here after its pause; only its computer calls reach the PC.
+  for await (const _ of runtime.run({ ...request(), turnCheckpoint: "paused-at-computer-call" }, away)) {}
+  expect(fallback.run).toHaveBeenCalledTimes(2);
+  expect(fallback.run.mock.calls[0]![0]).toEqual(request());
+  expect(select).not.toHaveBeenCalled();
+  expect(transport).not.toHaveBeenCalled();
+  const device = { ...request(), model: { ...request().model, provider: "device", id: "local-1" } };
+  await expect(async () => { for await (const _ of runtime.run(device, away)) {} }).rejects.toThrow(DEVICE_MODEL_OFFLINE_ERROR);
+  expect(fallback.run).toHaveBeenCalledTimes(2);
 });
 
 it("never replays or falls back after dispatch or a truncated native stream", async () => {

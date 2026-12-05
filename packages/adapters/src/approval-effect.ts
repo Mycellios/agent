@@ -349,12 +349,16 @@ export function isToolPauseResult(result: unknown): result is ApprovalPausedTool
   if (record.kind !== "agent_tool_result") return false;
   const details = record.details;
   if (!details || typeof details !== "object") return false;
-  const pause = details as { approval?: unknown; secret?: unknown; desktopUpdate?: unknown };
-  return pause.approval === "paused" || pause.secret === "paused" || pause.desktopUpdate === "paused";
+  const pause = details as { approval?: unknown; secret?: unknown; desktopUpdate?: unknown; pcAway?: unknown };
+  // pcAway: a server turn's computer call waits for its away PC (specs/pc-away-work).
+  return pause.approval === "paused" || pause.secret === "paused" || pause.desktopUpdate === "paused" ||
+    pause.pcAway === "paused";
 }
 
 export function isApprovalPausedResult(result: unknown): result is ApprovalPausedToolResult {
-  return isToolPauseResult(result) && (result.details as { desktopUpdate?: unknown } | undefined)?.desktopUpdate !== "paused";
+  const details = isToolPauseResult(result)
+    ? result.details as { desktopUpdate?: unknown; pcAway?: unknown } | undefined : undefined;
+  return Boolean(details) && details?.desktopUpdate !== "paused" && details?.pcAway !== "paused";
 }
 
 export type DuplicateEffectGate =

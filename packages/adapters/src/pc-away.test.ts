@@ -11,6 +11,11 @@ import {
   createPcWaitReconciler,
   parkPcAwayRun,
   PC_WAIT_CHECK_MS,
+  pausedForPc,
+  pauseForAwayPc,
+  pcAwayStartInstruction,
+  pcDisplayName,
+  pcStepWaitInstruction,
   pcWaitInstruction,
   releasePcWaitingRuns,
   waitsForPc,
@@ -18,6 +23,7 @@ import {
 
 const db = vi.hoisted(() => ({
   appendEventInTransaction: vi.fn(async () => ({ seq: 9 })),
+  clearEndedRunState: vi.fn(async (_tx: unknown, _runIds: string[]) => undefined),
 }));
 vi.mock("@mycellios/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@mycellios/db")>()),
@@ -82,6 +88,7 @@ function fixture(home: string | null = "home-key") {
 
 beforeEach(() => {
   db.appendEventInTransaction.mockClear();
+  db.clearEndedRunState.mockClear();
   expiry.expireWaitingForPcRuns.mockClear();
   expiry.skipWaitingForPcRun.mockClear();
 });
@@ -225,6 +232,141 @@ describe("checkPcAway", () => {
   });
 });
 
+describe("checkPcAway for a Pi turn that can start on the server (phase 2)", () => {
+  const owned = { id: "run-1", status: "running", leaseOwner: "worker-1", leaseFence: 3 };
+  const pi = (overrides: Parameters<typeof input>[0] = {}) => ({ ...input({ agentEngine: "pi", ...overrides }), serverStart: true });
+
+  it("starts the turn on the server and records it, instead of waiting", async () => {
+    const { prisma, jobs, sandbox, updateMany } = fixture();
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...pi(), lease, now }))
+      .resolves.toEqual({ action: "server", device: "home-key" });
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(updateMany).toHaveBeenCalledWith({ where: owned, data: { waitingForDevice: null, serverLoop: true } });
+    const anyPc = fixture(null);
+    await expect(checkPcAway(anyPc, { ...pi(), lease, now })).resolves.toEqual({ action: "server", device: ANY_PC });
+  });
+
+  it("reports a lease that moved on, and keeps other engines, models on the PC and skips as before", async () => {
+    const lost = fixture();
+    lost.updateMany.mockResolvedValue({ count: 0 });
+    await expect(checkPcAway(lost, { ...pi(), lease, now })).resolves.toEqual({ action: "lost" });
+    // A native engine (serverStart is only ever set for Pi) and a Pi model on the PC wait.
+    const native = fixture();
+    await expect(checkPcAway(native, { ...pi({ agentEngine: "codex" }), lease, now })).resolves.toEqual({ action: "parked" });
+    const device = fixture();
+    await expect(checkPcAway(device, { ...input({ agentEngine: "pi" }), serverStart: false, lease, now }))
+      .resolves.toEqual({ action: "parked" });
+    const skip = fixture();
+    await expect(checkPcAway(skip, { ...pi({ routine: { isolatedBrowser: false, whenPcAway: "skip" } }), lease, now }))
+      .resolves.toEqual({ action: "skipped" });
+    // The PC is here: an ordinary turn.
+    const here = fixture();
+    here.hostPresence.mockResolvedValue("connected");
+    await expect(checkPcAway(here, { ...pi(), lease, now })).resolves.toEqual({ action: "run", presence: "connected" });
+    expect(here.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("parks a released paused turn again, in the same wait, while its PC is still away", async () => {
+    const since = new Date(now.getTime() - 3_600_000);
+    const paused = run({ startedAt: since, serverLoop: true, waitingForDevice: "home-key", waitingSince: since });
+    expect(pausedForPc(paused)).toBe(true);
+    const { prisma, jobs, sandbox, updateMany, hostPresence } = fixture();
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...pi({ run: paused }), lease, now })).resolves.toEqual({ action: "parked" });
+    expect(hostPresence).toHaveBeenCalledTimes(1);
+    // A started turn: the claim does not ask for an unstarted run.
+    expect(updateMany).toHaveBeenCalledWith({
+      where: owned,
+      data: expect.objectContaining({ status: "queued", waitingForDevice: "home-key", waitingSince: since }),
+    });
+    const lost = fixture();
+    lost.updateMany.mockResolvedValue({ count: 0 });
+    await expect(checkPcAway(lost, { ...pi({ run: paused }), lease, now })).resolves.toEqual({ action: "lost" });
+  });
+
+  it("continues a paused turn once its PC answers, and a takeover resume without asking", async () => {
+    const since = new Date(now.getTime() - 3_600_000);
+    const paused = run({ startedAt: since, serverLoop: true, waitingForDevice: "home-key", waitingSince: since });
+    const back = fixture();
+    back.hostPresence.mockResolvedValue("connected");
+    await expect(checkPcAway(back, { ...pi({ run: paused }), lease, now })).resolves.toEqual({ action: "run", presence: "connected" });
+    expect(back.updateMany).toHaveBeenCalledWith({ where: owned, data: { waitingForDevice: null } });
+    const resumed = fixture();
+    await expect(checkPcAway(resumed, { ...pi({ run: paused, resuming: true }), lease, now })).resolves.toEqual({ action: "run" });
+    expect(resumed.hostPresence).not.toHaveBeenCalled();
+    expect(pausedForPc(run({ startedAt: since, waitingForDevice: "home-key" }))).toBe(false);
+    expect(pausedForPc(run({ serverLoop: true, waitingForDevice: "home-key" }))).toBe(false);
+  });
+});
+
+describe("pauseForAwayPc", () => {
+  const owned = { id: "run-1", status: "running", leaseOwner: "worker-1", leaseFence: 3 };
+  const target = { id: "run-1", spaceId: "space-1", userId: "user-1", botId: "bot-1", trigger: "routine" };
+
+  it("parks the started turn with a fresh week of waiting", async () => {
+    const { prisma, jobs, sandbox, updateMany, findMany } = fixture();
+    await expect(pauseForAwayPc({ prisma, sandbox, jobs }, target, lease, "home-key", now)).resolves.toBe(true);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: owned,
+      data: {
+        status: "queued",
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        error: null,
+        waitingForDevice: "home-key",
+        waitingSince: now,
+        wakeAt: new Date(now.getTime() + PC_AWAY_WAIT_MS),
+      },
+    });
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("starts it again a few seconds later when the PC came back meanwhile", async () => {
+    const { prisma, jobs, sandbox, hostPresence, findMany, enqueue } = fixture();
+    hostPresence.mockResolvedValue("connected");
+    findMany.mockResolvedValue([{ id: "run-1" }]);
+    await pauseForAwayPc({ prisma, sandbox, jobs }, target, lease, "home-key", now);
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({ waitingForDevice: { in: ["home-key", ANY_PC] } });
+    expect(enqueue).toHaveBeenCalledWith({ ...runContinueJob("run-1"), availableAt: new Date(now.getTime() + 5_000) });
+  });
+
+  it("asks nothing when the lease moved on, and a failed probe leaves the run parked", async () => {
+    const lost = fixture();
+    lost.updateMany.mockResolvedValue({ count: 0 });
+    await expect(pauseForAwayPc(lost, target, lease, "home-key", now)).resolves.toBe(false);
+    expect(lost.hostPresence).not.toHaveBeenCalled();
+    const silent = fixture();
+    silent.hostPresence.mockRejectedValue(new DesktopUnreachableError());
+    await expect(pauseForAwayPc(silent, target, lease, "home-key", now)).resolves.toBe(true);
+    expect(silent.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("pcDisplayName", () => {
+  const scope = { spaceId: "space-1", userId: "user-1" };
+  const prismaWith = (findUnique: () => Promise<unknown>) =>
+    ({ desktopDevice: { findUnique: vi.fn(findUnique) } }) as unknown as PrismaClient;
+
+  it("reads the PC's own name, kept short and on one line", async () => {
+    const prisma = prismaWith(async () => ({ name: "  MAC\n<b>\"Studio\"</b>  " }));
+    await expect(pcDisplayName(prisma, scope, "home-key")).resolves.toBe("MAC b Studio /b");
+    expect((prisma.desktopDevice.findUnique as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toEqual({
+      where: { spaceId_userId_deviceKey: { ...scope, deviceKey: "home-key" } },
+      select: { name: true },
+    });
+    const long = prismaWith(async () => ({ name: "x".repeat(80) }));
+    await expect(pcDisplayName(long, scope, "home-key")).resolves.toHaveLength(48);
+  });
+
+  it("has no name for any PC, an unknown PC or a failed read", async () => {
+    const prisma = prismaWith(async () => ({ name: "MAC" }));
+    await expect(pcDisplayName(prisma, scope, ANY_PC)).resolves.toBeUndefined();
+    expect(prisma.desktopDevice.findUnique).not.toHaveBeenCalled();
+    await expect(pcDisplayName(prismaWith(async () => null), scope, "home-key")).resolves.toBeUndefined();
+    await expect(pcDisplayName(prismaWith(async () => ({ name: " \n " })), scope, "home-key")).resolves.toBeUndefined();
+    await expect(pcDisplayName(prismaWith(async () => { throw new Error("down"); }), scope, "home-key")).resolves.toBeUndefined();
+  });
+});
+
 describe("parkPcAwayRun", () => {
   it("keeps the first wait's start and comes back for the expiry once the week is over", async () => {
     const { prisma, updateMany } = fixture();
@@ -355,6 +497,8 @@ describe("cancelPcWaitingRoutineRuns", () => {
       data: { status: "cancelled", wakeAt: null, waitingForDevice: null, leaseFence: { increment: 1 } },
     });
     expect(taskUpdate).toHaveBeenCalledTimes(2);
+    // A turn that paused at a computer call keeps its saved turn until it ends.
+    expect(db.clearEndedRunState.mock.calls).toEqual([[tx, ["run-1"]], [tx, ["run-3"]]]);
     expect(db.appendEventInTransaction).toHaveBeenCalledWith(tx, expect.objectContaining({
       type: "run.cancelled",
       runId: "run-1",
@@ -376,5 +520,40 @@ describe("pcWaitInstruction", () => {
     expect(pcWaitInstruction(ago(40), now)).toContain("waited 40 minutes");
     expect(pcWaitInstruction(ago(7 * 60), now)).toContain("waited 7 hours");
     expect(pcWaitInstruction(ago(3 * 24 * 60), now)).toContain("waited 3 days");
+  });
+});
+
+describe("pcAwayStartInstruction", () => {
+  it("tells the Mico its PC is away and that the first step needing it pauses the turn", () => {
+    const named = pcAwayStartInstruction("MAC");
+    expect(named).toContain("This Mico's PC, MAC, is away, so this turn runs on the server without it.");
+    expect(named).toContain("pauses this turn until MAC is back");
+    expect(named).toContain("Do not claim you used the PC before then.");
+    expect(pcAwayStartInstruction(undefined)).toContain("This Mico's PC is away");
+    expect(pcAwayStartInstruction(undefined)).toContain("until the PC is back");
+  });
+});
+
+describe("pcStepWaitInstruction", () => {
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+
+  it("says how long the paused step waited for the PC", () => {
+    expect(pcStepWaitInstruction(null, now, "MAC")).toBeUndefined();
+    expect(pcStepWaitInstruction(ago(1), now, "MAC")).toContain("The step waited 1 minute and runs now that MAC is back.");
+    expect(pcStepWaitInstruction(ago(40), now, "MAC")).toContain("waited 40 minutes");
+    expect(pcStepWaitInstruction(ago(7 * 60), now, "MAC")).toContain("waited 7 hours");
+    expect(pcStepWaitInstruction(ago(3 * 24 * 60), now, undefined)).toContain("waited 3 days and runs now that this Mico's PC is back");
+    expect(pcStepWaitInstruction(ago(7 * 60), now, "MAC")).toContain("Mention the delay when it matters to the user.");
+  });
+
+  it("counts the scheduled times folded into it while it waited for the PC", () => {
+    const folded = pcStepWaitInstruction(ago(7 * 60), now, "MAC", { missedRuns: 3, missedReason: "pc_away" });
+    expect(folded).toContain("3 more scheduled runs did not happen while it waited");
+    expect(folded).toContain("Open your answer by saying what was missed while the PC was away");
+    expect(pcStepWaitInstruction(ago(7 * 60), now, "MAC", { missedRuns: 1, missedReason: "pc_away" }))
+      .toContain("1 more scheduled run did not happen");
+    // Times missed for another reason have their own note.
+    expect(pcStepWaitInstruction(ago(7 * 60), now, "MAC", { missedRuns: 2, missedReason: "usage_limit" }))
+      .not.toContain("scheduled");
   });
 });
