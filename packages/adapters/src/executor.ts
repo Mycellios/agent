@@ -21,6 +21,7 @@ import { shouldPublishTextProgress } from "./progress-cadence.js";
 import { executeWorkflowTool, WORKFLOW_TOOL_NAMES } from "./workflow-tools.js";
 import { saveWorkflowAnswer, workflowAnswerEffect, workflowAnswerFields, workflowAnswerTool } from "./workflow-answers.js";
 import { RoutineBrowserComputerError, selectRunCloudWorkspace } from "./offline-cloud-workspace.js";
+import { ANY_PC, checkPcAway, parkPcAwayRun, pcWaitInstruction } from "./pc-away.js";
 import { claimMicoRun, ComputerLimitError, isOwnedWorkflowThread, isSignedWorkflowThread, micoRunsLanes } from "@mycellios/db";
 import { createHash, randomUUID } from "node:crypto";
 import type {
@@ -3680,12 +3681,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ...routineRunModelPin(currentModel),
           });
           if (pending) {
-            // This occurrence folds into an earlier run that has not started yet.
+            // This occurrence folds into an earlier run that has not started yet. A run that
+            // waits for its PC (specs/pc-away-work) names that as the reason.
             await tx.run.updateMany({
               where: { id: pending.id },
               data: {
                 missedRuns: { increment: 1 + offline },
-                ...(offline > 0 ? { missedReason: "offline" } : {}),
+                ...(pending.waitingForDevice ? { missedReason: "pc_away" }
+                  : offline > 0 ? { missedReason: "offline" } : {}),
               },
             });
             await tx.run.updateMany({
@@ -4015,7 +4018,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         where: { id: runId },
         include: {
           thread: { select: { memberUserId: true, taskKey: true, taskBotId: true } },
-          routine: { select: { isolatedBrowser: true } },
+          routine: { select: { isolatedBrowser: true, whenPcAway: true } },
         },
       });
       if (
@@ -4059,6 +4062,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         await requeueComputerRun(deps, runId, workerId, fence, resumeCheckpoint, heldForTakeover);
         return;
       }
+      // Unattended work of a This PC Mico waits for its home PC while it is away, before any
+      // attempt, workspace or engine (specs/pc-away-work). Member turns never use the PC.
+      const pcAway = memberUserId || workflowCorrection ? undefined : await checkPcAway(deps, {
+        run: current,
+        routine: current.routine,
+        computer: leaseTarget.computer,
+        agentEngine,
+        resuming: Boolean(resumeCheckpoint || heldForTakeover || takeoverResume),
+        lease: { workerId, fence },
+      }).catch((error: unknown) => {
+        if (error instanceof DesktopUnreachableError) return error;
+        throw error;
+      });
+      if (pcAway instanceof DesktopUnreachableError) {
+        await retryUnansweredDesktopCheck(deps, run, { workerId, fence }, resumeCheckpoint, heldForTakeover, pcAway);
+        return;
+      }
+      if (pcAway?.action === "parked") return;
       // A This PC Mico: tell the PC now so its runtime is ready when agentRun arrives
       // (specs/warm-turn-context). Only PCs that offered agentWarm get it; never awaited.
       if (!memberUserId && leaseTarget.computer?.kind === "desktop" && deps.sandbox.warmAgent) {
@@ -4098,6 +4119,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // A saved model on the PC cannot answer from the server: keep the offline message.
           piFallback: async () => !isDeviceModelProvider(leaseTarget.modelProvider) && (Boolean(leaseTarget.modelProvider && leaseTarget.modelId) ||
             Boolean(await resolveMemberMainModel(deps, run).catch(() => null))),
+          // The PC already answered checkPcAway; a routine with a backup model takes the server.
+          ...(pcAway?.action === "backup" ? { presence: "offline" as const }
+            : pcAway?.presence ? { presence: pcAway.presence } : {}),
         },
       ).catch((error: unknown) => {
         if (error instanceof ComputerLimitError || error instanceof DesktopUnreachableError ||
@@ -4112,6 +4136,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       }
       const cloudComputerError = cloudSelection instanceof Error ? cloudSelection : undefined;
       const cloudComputer = cloudSelection instanceof Error ? undefined : cloudSelection;
+      // A backup that the server cannot serve (no server workspace or no model) waits for the PC.
+      if (pcAway?.action === "backup" && !cloudComputer && !cloudComputerError) {
+        const home = await deps.prisma.desktopBotDevice.findUnique({
+          where: { spaceId_userId_botId: { spaceId: run.spaceId, userId: run.userId, botId: run.botId } },
+          select: { deviceKey: true },
+        });
+        await parkPcAwayRun(deps.prisma, current, { workerId, fence }, home?.deviceKey ?? ANY_PC, new Date());
+        return;
+      }
       // This turn runs on the server's Pi model; the capture below keeps it there on resume.
       const enginePiFallback = Boolean(cloudComputer && "piFallback" in cloudComputer && cloudComputer.piFallback);
       if (enginePiFallback) agentEngine = "pi";
@@ -10002,6 +10035,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             // Lateness is optional context; a lookup failure must not prevent a run.
           }
         }
+        // A turn that waited for its PC says so, unless the routine's lateness note already does.
+        const pcWaitNote = lateRoutineNote ? undefined : pcWaitInstruction(run.waitingSince, executionStartedAt);
         // Personal memory had the rest of setup to arrive; past the deadline this turn starts
         // without it rather than wait (specs/warm-turn-context).
         const personalTaken = await personalRecall.take(recallDeadlineMs);
@@ -10040,6 +10075,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ? formatCurrentTimeNote(new Date(), userTimeZone)
             : formatCurrentTimeInstruction(new Date(), userTimeZone),
           lateRoutineNote,
+          pcWaitNote,
           ownRoutineNote,
           personalMemory && !disabledBuiltinTools.has("recall_memory")
             ? personalMemoryInstruction(

@@ -20,6 +20,8 @@ export interface ExpireStuckRunInput {
   /** Episode clock. A newer claim or answer changes updatedAt and must win. */
   updatedAt: Date;
   now: Date;
+  /** The status line instead of the status's own, such as PC_AWAY_EXPIRED_MESSAGE. */
+  message?: string;
 }
 
 export interface ExpireStuckRunResult {
@@ -50,14 +52,16 @@ export async function expireStuckRun(
   ) {
     return null;
   }
+  const text = input.message ?? stuckWorkStatusMessage(input.status);
   const cancelled = await tx.run.updateMany({
     where: { id: input.runId, status: input.status, updatedAt: current.updatedAt },
     data: {
       status: "cancelled",
-      error: stuckWorkStatusMessage(input.status),
+      error: text,
       completedAt: input.now,
       leaseOwner: null,
       leaseExpiresAt: null,
+      waitingForDevice: null,
     },
   });
   if (cancelled.count !== 1) return null;
@@ -95,7 +99,6 @@ export async function expireStuckRun(
     });
   }
 
-  const text = stuckWorkStatusMessage(input.status);
   const blocks: MessageBlock[] = [{ kind: "meta", text }];
   const message = await createThreadMessageInTransaction(tx, {
     threadId: run.threadId,

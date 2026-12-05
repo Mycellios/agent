@@ -77,6 +77,15 @@ export function mountDesktopRelay(
       seen(scope: Pick<Actor, "userId" | "spaceId">, device: DesktopDeviceReport): Promise<void>;
       list(scope: Pick<Actor, "userId" | "spaceId">): Promise<DesktopDeviceRecord[]>;
     };
+    /**
+     * Unattended work that waits for a This PC Mico's away PC (specs/pc-away-work). pcReturned
+     * runs when a PC opens a new session here; homeMoved after a Mico moves to another PC.
+     * Neither is awaited by the PC's request, and a failure leaves the reconciler's check.
+     */
+    waitingWork?: {
+      pcReturned(scope: Pick<Actor, "userId" | "spaceId">, deviceKey: string): Promise<void>;
+      homeMoved(scope: Pick<Actor, "userId" | "spaceId">, botId: string): Promise<void>;
+    };
     /** The deployed revision, reported with the handoff state. */
     revision?: string;
     /**
@@ -117,6 +126,12 @@ export function mountDesktopRelay(
     }
     broker.connectAccountBot(scope, botId, chosen, match);
     return chosen;
+  };
+  /** A Mico got a new home: its waiting work asks again, and waits for that PC if it is away. */
+  const releaseMovedWork = (scope: Pick<Actor, "userId" | "spaceId">, botId: string) => {
+    void deps.waitingWork?.homeMoved(scope, botId).catch((error: unknown) => {
+      getLogger().warn("desktop.relay.waiting_release_failed", { error: error instanceof Error ? error.name : "unknown" });
+    });
   };
   /** The PC registry: written at most every DEVICE_SEEN_WRITE_MS per PC, or on a new name. */
   const deviceWrites = new Map<string, { at: number; name?: string; platform?: string }>();
@@ -378,8 +393,15 @@ export function mountDesktopRelay(
           if(value.identity.userId!==identity.userId||value.identity.spaceId!==identity.spaceId||value.identity.connectionId!==identity.connectionId)
             return c.json({error:"The account session changed"},403);
           if (value.agentExecution === 1 && broker.needsExecutionPreference(owner, value)) await deps.desktopExecution?.(session.actor, true);
+          const deviceKey = desktopDeviceKey(value.deviceId);
+          // No session of this PC was live here: it came back (or this server restarted), so the
+          // work waiting for it can start. Releasing again is harmless.
+          const returned = Boolean(deps.waitingWork) && !broker.onlineDevices(owner).some(device => device.deviceKey === deviceKey);
           broker.register(owner,value);
-          recordDevice(owner, { deviceKey: desktopDeviceKey(value.deviceId), ...(value.deviceName ? { name: value.deviceName } : {}), ...(value.platform ? { platform: value.platform } : {}) });
+          if (returned) void deps.waitingWork!.pcReturned(owner, deviceKey).catch((error: unknown) => {
+            getLogger().warn("desktop.relay.waiting_release_failed", { error: error instanceof Error ? error.name : "unknown" });
+          });
+          recordDevice(owner, { deviceKey, ...(value.deviceName ? { name: value.deviceName } : {}), ...(value.platform ? { platform: value.platform } : {}) });
           await recheckBindings(session.actor, owner, value.deviceId);
           // ownership: this server accepts the PC's Mico folder keys in later registrations.
           // agentChannel: this server carries agent messages on an agent channel (phase 3).
@@ -412,6 +434,7 @@ export function mountDesktopRelay(
           if (deps.chosenDevice && (changed || home !== here)) {
             try {
               await deps.chosenDevice.remember(owner, value.botId, here);
+              if (home !== here) releaseMovedWork(owner, value.botId);
             } catch (error) {
               // A first choice keeps the volatile binding, as before; a move must not look done.
               if (move === 1) return unavailable(error, "desktop.relay.choice_not_saved");
@@ -547,6 +570,7 @@ export function mountDesktopRelay(
         if (!known) throw new DesktopRelayError("desktop_disconnected", "That PC is not connected to this account.");
         const state = broker.moveBot(scope, botId, deviceKey);
         await deps.chosenDevice.remember(scope, botId, deviceKey);
+        releaseMovedWork(scope, botId);
         return { online: state === "bound" };
       },
       /**

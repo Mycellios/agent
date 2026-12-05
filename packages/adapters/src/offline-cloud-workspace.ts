@@ -14,6 +14,7 @@ import {
   withTransactionRetry,
 } from "@mycellios/db";
 import { DesktopUnreachableError } from "./computer-errors.js";
+import type { DesktopPresence } from "./desktop-relay.js";
 import { nativeHostAccess } from "./native-agent-runtime.js";
 
 /** Shown in the chat when a This PC Mico's new message runs on the server instead. */
@@ -35,6 +36,12 @@ type NativeCloudFallback = {
   agentEngine?: string | null;
   dataDir?: string;
   piFallback?: () => Promise<boolean>;
+  /**
+   * What the PC already answered for this turn (checkPcAway), so it is not asked twice. offline
+   * also stands for a home PC that is away while another PC is online, when the routine chose
+   * its backup model.
+   */
+  presence?: DesktopPresence;
 };
 
 export class RoutineBrowserComputerError extends Error {}
@@ -133,7 +140,7 @@ export async function selectOfflineCloudWorkspace(
   };
   // Only a PC that is really offline moves the turn. A PC that is online without this
   // Mico (several PCs, none clearly its own) is the owner's choice, not an outage.
-  const presence = await (sandbox.hostPresence
+  const presence = native.presence ?? await (sandbox.hostPresence
     ? sandbox.hostPresence(context)
     : sandbox.provisionKind(context).then((kind) => kind !== provider ? "connected" : "offline")
   ).catch((error: unknown) => {

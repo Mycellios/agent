@@ -130,6 +130,7 @@ export * from "./openai-voice.js";
 export * from "./openrouter-usage.js";
 export * from "./page-browser-session.js";
 export * from "./parallel-web.js";
+export * from "./pc-away.js";
 export * from "./pi-catalog-availability.js";
 export * from "./model-listing.js";
 export * from "./models-dev.js";

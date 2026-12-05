@@ -3,6 +3,8 @@ import { runContinueJob } from "@mycellios/adapter-kit";
 import type { StuckWorkStatus } from "@mycellios/core";
 import {
   isStuckWorkStatus,
+  PC_AWAY_EXPIRED_MESSAGE,
+  PC_AWAY_WAIT_MS,
   STUCK_WORK_NOTICE,
   STUCK_WORK_NOTIFY_AFTER_MS,
   STUCK_WORK_STATUSES,
@@ -74,6 +76,8 @@ export async function reconcileStuckWork(deps: {
   const runs = await deps.prisma.run.findMany({
     where: {
       status: { in: [...STUCK_WORK_STATUSES] },
+      // Work that waits for its PC has its own week (expireWaitingForPcRuns), never this day.
+      waitingForDevice: null,
       AND: [{ updatedAt: { lte: cutoff } }, ...(cursorFilter ? [cursorFilter] : [])],
     },
     orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
@@ -129,6 +133,47 @@ export async function reconcileStuckWork(deps: {
   const last = runs.at(-1);
   if (runs.length < deps.batchSize || !last || !(last.updatedAt instanceof Date)) return undefined;
   return { at: last.updatedAt, id: last.id };
+}
+
+/**
+ * Skips work that waited PC_AWAY_WAIT_MS for its PC (specs/pc-away-work): the run ends like
+ * expired queued work, with its own line and no push, since missed runs never notify. A Mico
+ * waiting for its reply gets the outcome back, as for any other expired run.
+ */
+export async function expireWaitingForPcRuns(deps: {
+  prisma: PrismaClient;
+  jobs: JobPublisher;
+  events?: ThreadEvents;
+  now: Date;
+  batchSize: number;
+}): Promise<void> {
+  const runs = await deps.prisma.run.findMany({
+    where: {
+      status: "queued",
+      waitingForDevice: { not: null },
+      waitingSince: { lte: new Date(deps.now.getTime() - PC_AWAY_WAIT_MS) },
+    },
+    orderBy: [{ waitingSince: "asc" }, { id: "asc" }],
+    take: deps.batchSize,
+    select: {
+      id: true,
+      updatedAt: true,
+      spaceId: true,
+      threadId: true,
+      botId: true,
+      userId: true,
+      taskId: true,
+      bot: { select: { name: true, notifyOnFinish: true } },
+      thread: { select: { groupId: true, taskBotId: true } },
+    },
+  });
+  for (const run of runs) {
+    try {
+      await expireOne(deps, { ...run, status: "queued" }, { message: PC_AWAY_EXPIRED_MESSAGE, notify: false });
+    } catch (error) {
+      getLogger().error("pc away expiry", error);
+    }
+  }
 }
 
 function readyStuckRun(
@@ -322,6 +367,7 @@ async function expireOne(
     now: Date;
   },
   run: StuckCandidate,
+  options: { message?: string; notify?: boolean } = {},
 ) {
   const expired = await withTransactionRetry(() =>
     deps.prisma.$transaction((tx) =>
@@ -331,6 +377,7 @@ async function expireOne(
         status: run.status,
         updatedAt: run.updatedAt,
         now: deps.now,
+        ...(options.message ? { message: options.message } : {}),
       }),
     ),
   );
@@ -354,7 +401,7 @@ async function expireOne(
       getLogger().error("stuck work task report", error);
     });
   }
-  if (!deps.notifications || !noticesEnabled(run)) return;
+  if (options.notify === false || !deps.notifications || !noticesEnabled(run)) return;
   const stopped = stuckWorkStoppedNotification(run.status, run.bot.name);
   await sendStuckNotice(deps.notifications, run, {
     kind: stopped.kind,

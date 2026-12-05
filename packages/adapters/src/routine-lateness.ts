@@ -51,20 +51,33 @@ export function lateRoutineRunInstruction(
     }
     latest = after;
   }
-  if (now.getTime() - latest < LATE_ROUTINE_RUN_MS) return undefined;
+  const missed = run.missedRuns ?? 0;
+  const pcAway = run.missedReason === "pc_away" && missed > 0;
+  const late = now.getTime() - latest >= LATE_ROUTINE_RUN_MS;
+  // Times missed while the PC was away are always told, even when the latest one was recent.
+  if (!late && !pcAway) return undefined;
   const zone = localDateTime(now, routine.timezone) ? routine.timezone : undefined;
   const format = (date: Date) =>
     zone
       ? `${localDateTime(date, zone)} (${zone})`
       : `${date.toISOString().replace(/\.\d{3}Z$/, "Z")} (UTC)`;
-  const missed = run.missedRuns ?? 0;
   return [
-    `This scheduled run started late: it was due ${format(new Date(latest))} and started ${format(now)}.`,
+    ...(late
+      ? [`This scheduled run started late: it was due ${format(new Date(latest))} and started ${format(now)}.`]
+      : []),
     ...(missed > 0
       ? [
-          `${missed} earlier scheduled ${missed === 1 ? "run" : "runs"} did not happen (${run.missedReason === "busy" ? "an earlier run had not started yet" : "the server was not running at the time"}); this run covers them.`,
+          `${missed} earlier scheduled ${missed === 1 ? "run" : "runs"} did not happen (${missedReasonText(run.missedReason)}); this run covers them.`,
         ]
       : []),
-    "Adapt anything that depends on the time of day to the actual time, skip steps that no longer make sense, and mention the delay when it matters to the user.",
+    pcAway
+      ? "Adapt anything that depends on the time of day to the actual time and skip steps that no longer make sense. Open your answer by saying what was missed while the PC was away and what the owner could change, such as keeping the PC on."
+      : "Adapt anything that depends on the time of day to the actual time, skip steps that no longer make sense, and mention the delay when it matters to the user.",
   ].join(" ");
+}
+
+function missedReasonText(reason: string | null | undefined) {
+  if (reason === "busy") return "an earlier run had not started yet";
+  if (reason === "pc_away") return "this Mico's PC was away";
+  return "the server was not running at the time";
 }

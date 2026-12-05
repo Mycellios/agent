@@ -225,6 +225,12 @@ export function RoutineRunHistory({ routineId, client = rpc, refreshToken = 0, p
             one="# earlier run was folded into this one: the run before it had not started yet"
             other="# earlier runs were folded into this one: the run before them had not started yet"
           />
+        ) : missed.reason === "pc_away" ? (
+          <Plural
+            value={count}
+            one="# earlier run was folded into this one while its PC was away"
+            other="# earlier runs were folded into this one while its PC was away"
+          />
         ) : (
           <Plural
             value={count}

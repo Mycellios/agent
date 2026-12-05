@@ -1,4 +1,4 @@
-import { stuckWorkStatusMessage } from "@mycellios/core";
+import { PC_AWAY_EXPIRED_MESSAGE, stuckWorkStatusMessage } from "@mycellios/core";
 import { describe, expect, it, vi } from "vitest";
 import type { Prisma } from "./client.js";
 import { expireStuckRun } from "./expire-stuck-run.js";
@@ -131,6 +131,7 @@ describe("expireStuckRun", () => {
         completedAt: now,
         leaseOwner: null,
         leaseExpiresAt: null,
+        waitingForDevice: null,
       },
     });
     expect(client.message.create).toHaveBeenCalledWith({
@@ -173,6 +174,25 @@ describe("expireStuckRun", () => {
     });
     expect(client.secret.deleteMany).toHaveBeenCalledWith({
       where: { OR: [{ userId: "user-1", spaceId: "space-1", kind: { in: ["run-secret:run-1", "run-location:run-1"] } }] },
+    });
+  });
+
+  it("records work that waited too long for its PC with its own line", async () => {
+    const client = tx();
+    const text = PC_AWAY_EXPIRED_MESSAGE;
+    await expireStuckRun(client as unknown as Prisma.TransactionClient, {
+      runId: "run-1",
+      threadId: "thread-1",
+      status: "queued",
+      updatedAt,
+      now,
+      message: text,
+    });
+    expect(client.run.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: "cancelled", error: text, waitingForDevice: null }),
+    }));
+    expect(client.message.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ blocks: [{ kind: "meta", text }] }),
     });
   });
 

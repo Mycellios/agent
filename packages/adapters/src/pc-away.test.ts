@@ -1,0 +1,293 @@
+import type { JobPublisher, SandboxProvider } from "@mycellios/adapter-kit";
+import { runContinueJob } from "@mycellios/adapter-kit";
+import { PC_AWAY_WAIT_MS } from "@mycellios/core";
+import type { Prisma, PrismaClient } from "@mycellios/db";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DesktopUnreachableError } from "./computer-errors.js";
+import {
+  ANY_PC,
+  cancelPcWaitingRoutineRuns,
+  checkPcAway,
+  createPcWaitReconciler,
+  parkPcAwayRun,
+  PC_WAIT_CHECK_MS,
+  pcWaitInstruction,
+  releasePcWaitingRuns,
+  waitsForPc,
+} from "./pc-away.js";
+
+const db = vi.hoisted(() => ({
+  appendEventInTransaction: vi.fn(async () => ({ seq: 9 })),
+}));
+vi.mock("@mycellios/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@mycellios/db")>()),
+  ...db,
+}));
+const expiry = vi.hoisted(() => ({ expireWaitingForPcRuns: vi.fn(async () => undefined) }));
+vi.mock("./stuck-work.js", () => expiry);
+
+const now = new Date("2026-12-05T10:00:00.000Z");
+const lease = { workerId: "worker-1", fence: 3 };
+const desktop = { kind: "desktop", scope: "dedicated" };
+
+function run(overrides: Partial<Parameters<typeof waitsForPc>[0]["run"]> = {}) {
+  return {
+    id: "run-1",
+    spaceId: "space-1",
+    userId: "user-1",
+    botId: "bot-1",
+    trigger: "routine",
+    clientNonce: "routine-timer:routine-1:2026-12-05T09:00:00.000Z",
+    startedAt: null,
+    checkpoint: null,
+    cloudComputerId: null,
+    waitingForDevice: null,
+    waitingSince: null,
+    ...overrides,
+  };
+}
+
+function input(overrides: Partial<Parameters<typeof waitsForPc>[0]> = {}) {
+  return {
+    run: run(),
+    routine: { isolatedBrowser: false, whenPcAway: null },
+    computer: desktop,
+    agentEngine: "codex",
+    resuming: false,
+    ...overrides,
+  };
+}
+
+function fixture(home: string | null = "home-key") {
+  const updateMany = vi.fn(async (_args: Prisma.RunUpdateManyArgs) => ({ count: 1 }));
+  const findMany = vi.fn(async (_args: Prisma.RunFindManyArgs): Promise<Array<{ id: string }>> => []);
+  const queryRaw = vi.fn(async (): Promise<unknown[]> => []);
+  const prisma = {
+    run: { updateMany, findMany },
+    desktopBotDevice: { findUnique: vi.fn(async () => (home ? { deviceKey: home } : null)) },
+    $queryRaw: queryRaw,
+  } as unknown as PrismaClient;
+  const enqueue = vi.fn(async () => undefined);
+  const jobs: JobPublisher = { enqueue, cancel: async () => undefined, close: async () => undefined };
+  const hostPresence = vi.fn(async (_context?: { botId?: string }) => "offline" as "connected" | "unresolved" | "offline");
+  const sandbox = { hostPresence } as unknown as SandboxProvider;
+  return { prisma, jobs, sandbox, updateMany, findMany, queryRaw, enqueue, hostPresence };
+}
+
+beforeEach(() => {
+  db.appendEventInTransaction.mockClear();
+  expiry.expireWaitingForPcRuns.mockClear();
+});
+
+describe("waitsForPc", () => {
+  it("holds fresh unattended turns of a This PC Mico", () => {
+    for (const trigger of ["routine", "webhook", "bot_message", "delegated_task", "task_return", "agent_task", "task_report"])
+      expect(waitsForPc(input({ run: run({ trigger, clientNonce: null }) })), trigger).toBe(true);
+  });
+
+  it("never holds the person's own turns, tests, resumes or other computers", () => {
+    expect(waitsForPc(input({ run: run({ trigger: "user", clientNonce: null }) }))).toBe(false);
+    expect(waitsForPc(input({ run: run({ clientNonce: "routine-test:run:1" }) }))).toBe(false);
+    expect(waitsForPc(input({ resuming: true }))).toBe(false);
+    expect(waitsForPc(input({ run: run({ startedAt: now }) }))).toBe(false);
+    expect(waitsForPc(input({ run: run({ checkpoint: "saved" }) }))).toBe(false);
+    expect(waitsForPc(input({ run: run({ cloudComputerId: "cloud-1" }) }))).toBe(false);
+    expect(waitsForPc(input({ computer: { kind: "desktop", scope: "shared" } }))).toBe(false);
+    expect(waitsForPc(input({ computer: { kind: "docker", scope: "dedicated" } }))).toBe(false);
+    expect(waitsForPc(input({ computer: null }))).toBe(false);
+    // A separate-browser routine runs in its own server workspace.
+    expect(waitsForPc(input({ routine: { isolatedBrowser: true } }))).toBe(false);
+  });
+});
+
+describe("checkPcAway", () => {
+  it("parks a fresh routine run while its home PC is away, before any attempt", async () => {
+    const { prisma, jobs, sandbox, updateMany } = fixture();
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...input(), lease, now })).resolves.toEqual({ action: "parked" });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "run-1", status: "running", leaseOwner: "worker-1", leaseFence: 3, startedAt: null },
+      data: {
+        status: "queued",
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        error: null,
+        waitingForDevice: "home-key",
+        waitingSince: now,
+        wakeAt: new Date(now.getTime() + PC_AWAY_WAIT_MS),
+      },
+    });
+  });
+
+  it("parks the same way when another of the owner's PCs is online", async () => {
+    const { prisma, jobs, sandbox, hostPresence, updateMany } = fixture();
+    hostPresence.mockResolvedValue("unresolved");
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...input(), lease, now })).resolves.toEqual({ action: "parked" });
+    expect(updateMany.mock.calls[0]![0].data).toMatchObject({ waitingForDevice: "home-key" });
+  });
+
+  it("waits for any PC when the Mico has no saved home", async () => {
+    const { prisma, jobs, sandbox, updateMany } = fixture(null);
+    await checkPcAway({ prisma, sandbox, jobs }, { ...input(), lease, now });
+    expect(updateMany.mock.calls[0]![0].data).toMatchObject({ waitingForDevice: ANY_PC });
+  });
+
+  it("runs when the PC answers and starts the rest of the work that waited for it", async () => {
+    const { prisma, jobs, sandbox, hostPresence, updateMany, findMany, enqueue } = fixture();
+    hostPresence.mockResolvedValue("connected");
+    findMany.mockResolvedValue([{ id: "run-2" }]);
+    const waiting = input({ run: run({ waitingForDevice: "home-key", waitingSince: new Date(now.getTime() - 3_600_000) }) });
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...waiting, lease, now })).resolves.toEqual({ action: "run", presence: "connected" });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "run-1", status: "running", leaseOwner: "worker-1", leaseFence: 3 },
+      data: { waitingForDevice: null },
+    });
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({
+      spaceId: "space-1",
+      userId: "user-1",
+      status: "queued",
+      waitingForDevice: { in: ["home-key", ANY_PC] },
+      id: { not: "run-1" },
+    });
+    expect(enqueue).toHaveBeenCalledWith(runContinueJob("run-2"));
+  });
+
+  it("answers with the backup model only when the routine chose it for a native engine", async () => {
+    const backup = { routine: { isolatedBrowser: false, whenPcAway: "backup" } };
+    const native = fixture();
+    await expect(checkPcAway(native, { ...input(backup), lease, now })).resolves.toEqual({ action: "backup" });
+    expect(native.updateMany).not.toHaveBeenCalled();
+    const pi = fixture();
+    await expect(checkPcAway(pi, { ...input({ ...backup, agentEngine: "pi" }), lease, now })).resolves.toEqual({ action: "parked" });
+  });
+
+  it("leaves turns alone without a presence probe or when they do not wait", async () => {
+    const { prisma, jobs, updateMany } = fixture();
+    const sandbox = {} as SandboxProvider;
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...input(), lease, now })).resolves.toEqual({ action: "run" });
+    const person = fixture();
+    await expect(checkPcAway(person, { ...input({ run: run({ trigger: "user" }) }), lease, now })).resolves.toEqual({ action: "run" });
+    expect(person.hostPresence).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("never takes an unanswered probe for an away PC", async () => {
+    const { prisma, jobs, sandbox, hostPresence, updateMany } = fixture();
+    hostPresence.mockRejectedValue(new DesktopUnreachableError());
+    await expect(checkPcAway({ prisma, sandbox, jobs }, { ...input(), lease, now })).rejects.toBeInstanceOf(DesktopUnreachableError);
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("parkPcAwayRun", () => {
+  it("keeps the first wait's start and comes back for the expiry once the week is over", async () => {
+    const { prisma, updateMany } = fixture();
+    const since = new Date(now.getTime() - PC_AWAY_WAIT_MS - 60_000);
+    await expect(parkPcAwayRun(prisma, { id: "run-1", trigger: "routine", waitingForDevice: "home-key", waitingSince: since }, lease, "home-key", now)).resolves.toBe(true);
+    expect(updateMany.mock.calls[0]![0].data).toMatchObject({
+      waitingSince: since,
+      wakeAt: new Date(now.getTime() + 10 * 60_000),
+    });
+  });
+
+  it("reports a run claimed again since as not parked", async () => {
+    const { prisma, updateMany } = fixture();
+    updateMany.mockResolvedValue({ count: 0 });
+    await expect(parkPcAwayRun(prisma, { id: "run-1", trigger: "routine", waitingForDevice: null, waitingSince: null }, lease, "home-key", now)).resolves.toBe(false);
+  });
+});
+
+describe("releasePcWaitingRuns", () => {
+  it("starts the runs that wait for a returned PC after it settles, and only those still parked", async () => {
+    const { prisma, jobs, findMany, enqueue } = fixture();
+    findMany.mockResolvedValue([{ id: "run-1" }, { id: "run-2" }]);
+    const availableAt = new Date(now.getTime() + 90_000);
+    await expect(releasePcWaitingRuns({ prisma, jobs }, { spaceId: "space-1", userId: "user-1", devices: ["home-key", ANY_PC], availableAt })).resolves.toBe(2);
+    expect(findMany.mock.calls[0]![0].where).toEqual({
+      spaceId: "space-1",
+      userId: "user-1",
+      status: "queued",
+      waitingForDevice: { in: ["home-key", ANY_PC] },
+      wakeAt: { gt: availableAt },
+    });
+    expect(enqueue).toHaveBeenCalledWith({ ...runContinueJob("run-1"), availableAt });
+    expect(enqueue).toHaveBeenCalledWith({ ...runContinueJob("run-2"), availableAt });
+  });
+
+  it("starts a moved Mico's waiting runs whatever PC they waited for", async () => {
+    const { prisma, jobs, findMany } = fixture();
+    await releasePcWaitingRuns({ prisma, jobs }, { spaceId: "space-1", userId: "user-1", botId: "bot-1" });
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({ waitingForDevice: { not: null }, botId: "bot-1" });
+  });
+});
+
+describe("createPcWaitReconciler", () => {
+  it("checks at most every few minutes and releases only PCs that answer", async () => {
+    const { prisma, jobs, sandbox, hostPresence, queryRaw, findMany, enqueue } = fixture();
+    queryRaw.mockResolvedValue([
+      { id: "run-1", spaceId: "space-1", userId: "user-1", botId: "bot-1", waitingForDevice: "home-key" },
+      { id: "run-2", spaceId: "space-1", userId: "user-1", botId: "bot-2", waitingForDevice: "laptop-key" },
+    ]);
+    hostPresence.mockImplementation(async (context?: { botId?: string }) => (context?.botId === "bot-1" ? "connected" : "offline"));
+    findMany.mockResolvedValue([{ id: "run-1" }]);
+    let clock = now.getTime();
+    const reconcile = createPcWaitReconciler({ prisma, jobs, sandbox, now: () => clock });
+    await reconcile();
+    expect(expiry.expireWaitingForPcRuns).toHaveBeenCalledTimes(1);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({ waitingForDevice: { in: ["home-key"] } });
+    expect(enqueue).toHaveBeenCalledWith(runContinueJob("run-1"));
+    clock += PC_WAIT_CHECK_MS - 1;
+    await reconcile();
+    expect(expiry.expireWaitingForPcRuns).toHaveBeenCalledTimes(1);
+    clock += 1;
+    await reconcile();
+    expect(expiry.expireWaitingForPcRuns).toHaveBeenCalledTimes(2);
+  });
+
+  it("only expires without a presence probe", async () => {
+    const { prisma, jobs, queryRaw } = fixture();
+    await createPcWaitReconciler({ prisma, jobs, now: () => now.getTime() })();
+    expect(expiry.expireWaitingForPcRuns).toHaveBeenCalledTimes(1);
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelPcWaitingRoutineRuns", () => {
+  it("cancels a paused routine's waiting runs and leaves claimed ones alone", async () => {
+    const updateMany = vi.fn(async (args: { where: { id: string } }) => ({ count: args.where.id === "run-1" ? 1 : 0 }));
+    const taskUpdate = vi.fn(async () => ({ count: 1 }));
+    const tx = {
+      run: {
+        findMany: vi.fn(async () => [
+          { id: "run-1", taskId: "task-1", threadId: "thread-1", botId: "bot-1", leaseFence: 2 },
+          { id: "run-2", taskId: "task-2", threadId: "thread-1", botId: "bot-1", leaseFence: 4 },
+        ]),
+        updateMany,
+      },
+      task: { updateMany: taskUpdate },
+    } as unknown as Prisma.TransactionClient;
+    await expect(cancelPcWaitingRoutineRuns(tx, { id: "routine-1", spaceId: "space-1" }, "routine_paused"))
+      .resolves.toEqual([{ threadId: "thread-1", seq: 9 }]);
+    expect(updateMany.mock.calls[0]![0]).toMatchObject({
+      where: { id: "run-1", status: "queued", waitingForDevice: { not: null }, leaseFence: 2 },
+      data: { status: "cancelled", wakeAt: null, waitingForDevice: null, leaseFence: { increment: 1 } },
+    });
+    expect(taskUpdate).toHaveBeenCalledTimes(1);
+    expect(db.appendEventInTransaction).toHaveBeenCalledWith(tx, expect.objectContaining({
+      type: "run.cancelled",
+      runId: "run-1",
+      payload: { reason: "pc_away_routine_paused" },
+    }));
+  });
+});
+
+describe("pcWaitInstruction", () => {
+  it("tells the Mico how long the turn waited, from a quarter of an hour on", () => {
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+    expect(pcWaitInstruction(null, now)).toBeUndefined();
+    expect(pcWaitInstruction(ago(10), now)).toBeUndefined();
+    expect(pcWaitInstruction(ago(40), now)).toContain("waited 40 minutes");
+    expect(pcWaitInstruction(ago(7 * 60), now)).toContain("waited 7 hours");
+    expect(pcWaitInstruction(ago(3 * 24 * 60), now)).toContain("waited 3 days");
+  });
+});

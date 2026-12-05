@@ -62,7 +62,7 @@ export async function findPendingRoutineTick(
   const candidates = await tx.run.findMany({
     where: pristine,
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { id: true, taskId: true, threadId: true, leaseFence: true, updatedAt: true },
+    select: { id: true, taskId: true, threadId: true, leaseFence: true, updatedAt: true, waitingForDevice: true },
     take: 100,
   });
   if (!candidates.length) return null;
@@ -79,7 +79,8 @@ export async function findPendingRoutineTick(
   ]);
   const held = new Set(leases.map(({ runId }) => runId));
   const controlled = new Set(computers.map(({ controlRunId }) => controlRunId));
-  let retained: { id: string; taskId: string } | null = null;
+  // A run waiting for its PC (specs/pc-away-work) is still untouched, so it is retained too.
+  let retained: { id: string; taskId: string; waitingForDevice?: string } | null = null;
   const cancelledEvents: { threadId: string; seq: number }[] = [];
   for (const candidate of candidates) {
     // A stale pre-attempt timestamp/fence does not prove execution. Attempts,
@@ -100,7 +101,11 @@ export async function findPendingRoutineTick(
     });
     if (locked.count !== 1) continue;
     if (!retained) {
-      retained = { id: candidate.id, taskId: candidate.taskId };
+      retained = {
+        id: candidate.id,
+        taskId: candidate.taskId,
+        ...(candidate.waitingForDevice ? { waitingForDevice: candidate.waitingForDevice } : {}),
+      };
       continue;
     }
     // Keep historical rows and terminal events; only redundant, unstarted timer

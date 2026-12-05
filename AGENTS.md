@@ -1361,6 +1361,21 @@
   replaced; with neither model it keeps the PC's offline message
   (specs/local-engine-default/spec.md). Admitted local runs never move. Verify
   relay broker/API/client, mico-folders, offline-cloud-workspace and runtime tests.
+  Unattended work waits for its PC instead (pc-away.ts, specs/pc-away-work phase 1):
+  a fresh routine, webhook, Mico-message, task-report or work-return turn of a This PC
+  Mico whose home is away (or, without a home, with no PC online) goes back to the
+  queue before any attempt with waitingForDevice (home key or `*`), waitingSince and
+  wakeAt at the end of 7 days, which older workers also respect. It never fails,
+  notifies or takes the offline cloud workspace; only a routine's `whenPcAway: backup`
+  with a native engine answers on the server as before. The person's own turns,
+  Test/Run and separate-browser routines never wait. Later times fold into the
+  parked run (missedReason pc_away) and its note asks the Mico to open with what was
+  missed. A PC's new relay session (released 90 s later), a move and the reconciler's
+  5-minute presence check release it, and the run asks for its PC again when claimed.
+  After 7 days the reconciler skips it with PC_AWAY_EXPIRED_MESSAGE and no push;
+  pausing or deleting the routine cancels it. Waiting runs are not "working" in the
+  roster, sends or the Conversations pane. Verify pc-away, routine-lateness,
+  routine-coalescing, stuck-work, expire-stuck-run and desktop-relay tests.
   A native sign-in refusal before a fresh turn produces work can use a configured,
   compatible backup on the same execution route. Claude Code with a configured
   backup checks the resolved CLI for explicit sign-out before a fresh turn and

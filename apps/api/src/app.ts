@@ -83,6 +83,10 @@ import {
   pipedreamConfigFromEnv,
   piSessionsRoot,
   RunJobPublisher,
+  ANY_PC,
+  PC_RETURN_SETTLE_MS,
+  releasePcWaitingRuns,
+  createPcWaitReconciler,
   reconcileCloudAgents,
   reconcileComputerUpdates,
   removePiUserSessions,
@@ -735,6 +739,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         reconcileMicoScriptDeliveryRetention: createMicoScriptDeliveryPruner(prisma),
         reconcileThreadDeletions: () =>
           reconcileThreadDeletions({ prisma, artifacts, dataDir: env.dataDir }),
+        reconcilePcWaitingRuns: createPcWaitReconciler({ prisma, jobs, sandbox, events }),
       })
     : undefined;
   reconciler?.start();
@@ -1061,6 +1066,18 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         take: 32,
         select: { deviceKey: true, name: true, platform: true, lastSeenAt: true },
       })),
+    },
+    // specs/pc-away-work: work that waited for a PC starts once it is back (after it settles),
+    // or asks again for the new home after a move.
+    waitingWork: {
+      pcReturned: async (scope, deviceKey) => {
+        await runAsTenant(scope, () => releasePcWaitingRuns({ prisma, jobs }, {
+          ...scope, devices: [deviceKey, ANY_PC], availableAt: new Date(Date.now() + PC_RETURN_SETTLE_MS),
+        }));
+      },
+      homeMoved: async (scope, botId) => {
+        await runAsTenant(scope, () => releasePcWaitingRuns({ prisma, jobs }, { ...scope, botId }));
+      },
     },
     // Only Spaces the account owns: a PC never runs anything in a Space someone else shared.
     spaces: actor => runAsSystem("native account computer memberships",async()=>

@@ -131,6 +131,8 @@ export function createJobReconciler(
     reconcileLocalMemoryReviews?: () => Promise<void>;
     /** Finishes conversation deletes whose job was lost. */
     reconcileThreadDeletions?: () => Promise<void>;
+    /** Work waiting for an away PC: its week's end, and PCs back without a release (createPcWaitReconciler). */
+    reconcilePcWaitingRuns?: () => Promise<void>;
   },
   options: { intervalMs?: number; batchSize?: number } = {},
 ) {
@@ -170,6 +172,7 @@ export function createJobReconciler(
           deps.reconcileTaskReminders,
           deps.reconcileLocalMemoryReviews,
           deps.reconcileThreadDeletions,
+          deps.reconcilePcWaitingRuns,
         ].map(async (reconcile) => reconcile?.()),
       );
       for (const result of auxiliary) {

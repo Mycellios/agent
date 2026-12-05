@@ -1,0 +1,327 @@
+import type { AdapterContext, JobPublisher, SandboxProvider } from "@mycellios/adapter-kit";
+import { runContinueJob } from "@mycellios/adapter-kit";
+import { PC_AWAY_WAIT_MS } from "@mycellios/core";
+import type { Prisma, PrismaClient, ThreadEvents } from "@mycellios/db";
+import { appendEventInTransaction, runAsSystem } from "@mycellios/db";
+import { getLogger } from "@mycellios/logging";
+import { DesktopUnreachableError } from "./computer-errors.js";
+import type { DesktopPresence } from "./desktop-relay.js";
+import { expireWaitingForPcRuns } from "./stuck-work.js";
+
+/**
+ * Unattended work of a This PC Mico waits for its home PC (specs/pc-away-work, phase 1). A fresh
+ * run whose PC is away goes back to the queue before its first attempt, parked until the PC
+ * returns or the wait ends, instead of failing or moving to a server workspace.
+ */
+
+/** Unattended turns: routines, webhooks, Mico-to-Mico messages, task reports and work returns. */
+const WAITING_TRIGGERS: ReadonlySet<string> = new Set([
+  "routine",
+  "webhook",
+  "bot_message",
+  "delegated_task",
+  "task_return",
+  "agent_task",
+  "task_report",
+]);
+
+/** A Mico without a saved home PC waits for any of its owner's PCs in the Space. */
+export const ANY_PC = "*";
+
+/** The reconciler looks at the PCs that work waits for this often. */
+export const PC_WAIT_CHECK_MS = 5 * 60_000;
+
+/** A returning PC gets this long to settle before the work that waited for it starts. */
+export const PC_RETURN_SETTLE_MS = 90_000;
+
+/** A run whose wait ran out while its PC is still away comes back this long later, for its expiry. */
+const EXPIRED_RECHECK_MS = 10 * 60_000;
+
+/** Waiting runs released at once per PC; the rest follow on the next check. */
+const RELEASE_LIMIT = 200;
+
+/** Waiting PCs the reconciler checks per pass, and how many at once. */
+const CHECK_LIMIT = 200;
+const CHECK_CONCURRENCY = 8;
+
+type PcRun = {
+  id: string;
+  spaceId: string;
+  userId: string;
+  botId: string;
+  trigger: string;
+  clientNonce: string | null;
+  startedAt: Date | null;
+  checkpoint: string | null;
+  cloudComputerId: string | null;
+  waitingForDevice: string | null;
+  waitingSince: Date | null;
+};
+
+type PcAwayInput = {
+  run: PcRun;
+  routine: { isolatedBrowser: boolean; whenPcAway?: string | null } | null;
+  computer: { kind: string; scope: string } | null;
+  /** The engine this turn would run with. */
+  agentEngine: string;
+  /** The run continues an earlier attempt (a takeover or a saved checkpoint). */
+  resuming: boolean;
+};
+
+/**
+ * Whether this run waits for its PC while the PC is away: a fresh unattended turn of a This PC
+ * Mico. A person's own messages, Test and Run, resumed turns and separate-browser routines (which
+ * run in their own server workspace) never wait.
+ */
+export function waitsForPc(input: PcAwayInput): boolean {
+  const { run } = input;
+  if (input.resuming || run.startedAt || run.checkpoint || run.cloudComputerId) return false;
+  if (input.computer?.kind !== "desktop" || input.computer.scope !== "dedicated") return false;
+  if (!WAITING_TRIGGERS.has(run.trigger)) return false;
+  if (run.clientNonce?.startsWith("routine-test:")) return false;
+  return !(run.trigger === "routine" && input.routine?.isolatedBrowser);
+}
+
+/**
+ * run: the turn goes on (presence says what the PC answered, when it was asked). parked: it went
+ * back to the queue to wait for its PC. backup: the PC is away and the routine chose to answer on
+ * the server with its backup model.
+ */
+export type PcAwayDecision =
+  | { action: "run"; presence?: DesktopPresence }
+  | { action: "parked" }
+  | { action: "backup" };
+
+/**
+ * Called by the executor right after it claims a run, before any attempt, workspace or engine.
+ * Throws DesktopUnreachableError when the relay gives no answer: that is never an away PC.
+ */
+export async function checkPcAway(
+  deps: { prisma: PrismaClient; sandbox: SandboxProvider; jobs: JobPublisher },
+  input: PcAwayInput & { lease: { workerId: string; fence: number }; now?: Date },
+): Promise<PcAwayDecision> {
+  const { run, lease } = input;
+  const owned = { id: run.id, status: "running", leaseOwner: lease.workerId, leaseFence: lease.fence };
+  const stopWaiting = async () => {
+    if (run.waitingForDevice)
+      await deps.prisma.run.updateMany({ where: owned, data: { waitingForDevice: null } });
+  };
+  if (!waitsForPc(input) || !deps.sandbox.hostPresence) {
+    await stopWaiting();
+    return { action: "run" };
+  }
+  const scope = { spaceId: run.spaceId, userId: run.userId };
+  const home = (await deps.prisma.desktopBotDevice.findUnique({
+    where: { spaceId_userId_botId: { ...scope, botId: run.botId } },
+    select: { deviceKey: true },
+  }))?.deviceKey ?? ANY_PC;
+  const signal = AbortSignal.timeout(5_000);
+  const context: AdapterContext = {
+    operationId: run.id, traceId: run.id, runId: run.id, ...scope, botId: run.botId, signal,
+  };
+  const presence = await deps.sandbox.hostPresence(context).catch((error: unknown) => {
+    // Running out of time is no answer: the PC may be online.
+    throw signal.aborted && !(error instanceof DesktopUnreachableError)
+      ? new DesktopUnreachableError({ cause: error })
+      : error;
+  });
+  if (presence === "connected") {
+    await stopWaiting();
+    // The PC is here, so whatever else waits for it can start too, even if its return was missed.
+    await releasePcWaitingRuns(deps, { ...scope, devices: [home, ANY_PC], exceptRunId: run.id })
+      .catch((error: unknown) => getLogger().warn("run.pc_release_failed", { error: errorName(error) }));
+    return { action: "run", presence };
+  }
+  if (run.trigger === "routine" && input.routine?.whenPcAway === "backup" && input.agentEngine !== "pi") {
+    await stopWaiting();
+    return { action: "backup" };
+  }
+  await parkPcAwayRun(deps.prisma, run, lease, home, input.now ?? new Date());
+  return { action: "parked" };
+}
+
+/**
+ * Puts a claimed run back in the queue to wait for its PC. It stays untouched (no attempt, no
+ * error), so routine coalescing can still fold later scheduled times into it, and its wakeAt
+ * holds the end of the wait, which older workers also respect.
+ */
+export async function parkPcAwayRun(
+  prisma: PrismaClient,
+  run: Pick<PcRun, "id" | "trigger" | "waitingForDevice" | "waitingSince">,
+  lease: { workerId: string; fence: number },
+  device: string,
+  now: Date,
+): Promise<boolean> {
+  const since = run.waitingSince ?? now;
+  const wakeAt = new Date(Math.max(since.getTime() + PC_AWAY_WAIT_MS, now.getTime() + EXPIRED_RECHECK_MS));
+  const parked = await prisma.run.updateMany({
+    where: { id: run.id, status: "running", leaseOwner: lease.workerId, leaseFence: lease.fence, startedAt: null },
+    data: {
+      status: "queued",
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      error: null,
+      waitingForDevice: device,
+      waitingSince: since,
+      wakeAt,
+    },
+  });
+  if (parked.count === 1 && !run.waitingForDevice)
+    getLogger().info("run.pc_away_wait", { "run.id": run.id, trigger: run.trigger, "pc.any": device === ANY_PC });
+  return parked.count === 1;
+}
+
+/**
+ * Starts the runs that wait for these PCs (or for one Mico), now or at `availableAt`. Each one
+ * asks for its PC again when it is claimed and waits again if the PC left meanwhile. Runs already
+ * released for that time are left alone.
+ */
+export async function releasePcWaitingRuns(
+  deps: { prisma: PrismaClient; jobs: JobPublisher },
+  where: {
+    spaceId: string;
+    userId: string;
+    devices?: readonly string[];
+    botId?: string;
+    exceptRunId?: string;
+    availableAt?: Date;
+  },
+): Promise<number> {
+  const at = where.availableAt ?? new Date();
+  const runs = await deps.prisma.run.findMany({
+    where: {
+      spaceId: where.spaceId,
+      userId: where.userId,
+      status: "queued",
+      waitingForDevice: where.devices ? { in: [...where.devices] } : { not: null },
+      wakeAt: { gt: at },
+      ...(where.botId ? { botId: where.botId } : {}),
+      ...(where.exceptRunId ? { id: { not: where.exceptRunId } } : {}),
+    },
+    orderBy: [{ waitingSince: "asc" }, { id: "asc" }],
+    take: RELEASE_LIMIT,
+    select: { id: true },
+  });
+  for (const run of runs)
+    await deps.jobs.enqueue({ ...runContinueJob(run.id), ...(where.availableAt ? { availableAt: where.availableAt } : {}) });
+  return runs.length;
+}
+
+/**
+ * Cancels a routine's runs that wait for their PC, when the person pauses or deletes it, so an
+ * old turn does not start once the PC returns. Call inside the transaction that pauses or deletes
+ * the routine (before the delete, which clears runs.routineId); notify the returned events after.
+ */
+export async function cancelPcWaitingRoutineRuns(
+  tx: Prisma.TransactionClient,
+  routine: { id: string; spaceId: string },
+  reason: "routine_paused" | "routine_removed",
+): Promise<Array<{ threadId: string; seq: number }>> {
+  const waiting = await tx.run.findMany({
+    where: { routineId: routine.id, spaceId: routine.spaceId, status: "queued", waitingForDevice: { not: null } },
+    select: { id: true, taskId: true, threadId: true, botId: true, leaseFence: true },
+    orderBy: { id: "asc" },
+    take: 500,
+  });
+  const events: Array<{ threadId: string; seq: number }> = [];
+  for (const run of waiting) {
+    // The fence leaves alone a run released and claimed since the read: it is no longer waiting.
+    const cancelled = await tx.run.updateMany({
+      where: { id: run.id, status: "queued", waitingForDevice: { not: null }, leaseFence: run.leaseFence },
+      data: {
+        status: "cancelled",
+        completedAt: new Date(),
+        wakeAt: null,
+        waitingForDevice: null,
+        leaseFence: { increment: 1 },
+      },
+    });
+    if (cancelled.count !== 1) continue;
+    await tx.task.updateMany({
+      where: { id: run.taskId, status: "queued", runs: { every: { status: "cancelled" } } },
+      data: { status: "cancelled" },
+    });
+    const event = await appendEventInTransaction(tx, {
+      spaceId: routine.spaceId,
+      threadId: run.threadId,
+      botId: run.botId,
+      type: "run.cancelled",
+      runId: run.id,
+      payload: { reason: `pc_away_${reason}` },
+    });
+    events.push({ threadId: run.threadId, seq: event.seq });
+  }
+  return events;
+}
+
+/**
+ * The job reconciler's step, at most every PC_WAIT_CHECK_MS: work that waited the full week is
+ * skipped, and work whose PC is back but whose return was missed (an API restart in between, a
+ * lost release) starts. One presence probe per waiting PC, asked for its oldest run's Mico.
+ */
+export function createPcWaitReconciler(deps: {
+  prisma: PrismaClient;
+  jobs: JobPublisher;
+  sandbox?: SandboxProvider;
+  events?: ThreadEvents;
+  now?: () => number;
+}) {
+  const clock = deps.now ?? Date.now;
+  let lastAt: number | undefined;
+  return async () => {
+    const now = clock();
+    if (lastAt !== undefined && now - lastAt < PC_WAIT_CHECK_MS) return;
+    lastAt = now;
+    await runAsSystem("expire and release work waiting for an away PC", async () => {
+      await expireWaitingForPcRuns({ ...deps, now: new Date(now), batchSize: 100 });
+      await releaseReturnedPcs(deps);
+    });
+  };
+}
+
+async function releaseReturnedPcs(deps: { prisma: PrismaClient; jobs: JobPublisher; sandbox?: SandboxProvider }) {
+  // Without a presence probe nothing is known about the PCs: the API's return release and the
+  // week's expiry still cover the work.
+  const hostPresence = deps.sandbox?.hostPresence?.bind(deps.sandbox);
+  if (!hostPresence) return;
+  const waiting = await deps.prisma.$queryRaw<
+    Array<{ id: string; spaceId: string; userId: string; botId: string; waitingForDevice: string }>
+  >`
+    SELECT DISTINCT ON ("spaceId", "userId", "waitingForDevice") id, "spaceId", "userId", "botId", "waitingForDevice"
+    FROM runs
+    WHERE status = 'queued' AND "waitingForDevice" IS NOT NULL
+    ORDER BY "spaceId", "userId", "waitingForDevice", "waitingSince" ASC NULLS LAST, id
+    LIMIT ${CHECK_LIMIT}`;
+  for (let index = 0; index < waiting.length; index += CHECK_CONCURRENCY) {
+    await Promise.all(waiting.slice(index, index + CHECK_CONCURRENCY).map(async (pc) => {
+      const scope = { spaceId: pc.spaceId, userId: pc.userId };
+      try {
+        const presence = await hostPresence({
+          operationId: pc.id, traceId: pc.id, runId: pc.id, ...scope, botId: pc.botId,
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (presence === "connected")
+          await releasePcWaitingRuns(deps, { ...scope, devices: [pc.waitingForDevice] });
+      } catch (error) {
+        getLogger().warn("run.pc_wait_check_failed", { error: errorName(error) });
+      }
+    }));
+  }
+}
+
+/** A note for a turn that waited for its PC, so the Mico accounts for the delay. */
+export function pcWaitInstruction(waitingSince: Date | null | undefined, now: Date): string | undefined {
+  if (!waitingSince) return undefined;
+  const minutes = Math.round((now.getTime() - waitingSince.getTime()) / 60_000);
+  if (minutes < 15) return undefined;
+  const waited = minutes < 120
+    ? `${minutes} minutes`
+    : minutes < 48 * 60
+      ? `${Math.round(minutes / 60)} hours`
+      : `${Math.round(minutes / (24 * 60))} days`;
+  return `This turn waited ${waited} for this Mico's PC, which was away, before it could start. Take the delay into account, skip steps that no longer make sense, and mention it when it matters to the user.`;
+}
+
+function errorName(error: unknown) {
+  return error instanceof Error ? error.name : "unknown";
+}

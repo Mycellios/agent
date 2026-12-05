@@ -14280,6 +14280,10 @@ msgstr "{count, plural, one {# ejecución anterior no se hizo: el servidor no es
 msgid "{count, plural, one {# earlier run was folded into this one: the run before it had not started yet} other {# earlier runs were folded into this one: the run before them had not started yet}}"
 msgstr "{count, plural, one {# ejecución anterior se unió a esta: la anterior aún no había empezado} other {# ejecuciones anteriores se unieron a esta: la anterior aún no había empezado}}"
 
+#: src/pages/RoutineRunHistory.tsx
+msgid "{count, plural, one {# earlier run was folded into this one while its PC was away} other {# earlier runs were folded into this one while its PC was away}}"
+msgstr "{count, plural, one {# ejecución anterior se unió a esta mientras su PC no estaba} other {# ejecuciones anteriores se unieron a esta mientras su PC no estaba}}"
+
 #: src/lib/routine-paused-label.ts
 msgid "Paused by its {time} run"
 msgstr "Pausada por su ejecución de {time}"

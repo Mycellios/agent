@@ -60,6 +60,13 @@ describe("pending routine timer coalescing", () => {
       data: { updatedAt },
     });
   });
+  it("folds later times into a run that waits for its PC and says so", async () => {
+    const { tx, findMany, updatedAt } = fixture();
+    findMany.mockResolvedValue([
+      { id: "run-1", taskId: "task-1", threadId: config.threadId, leaseFence: 2, updatedAt, waitingForDevice: "home-key" },
+    ] as never);
+    expect(await findPendingRoutineTick(tx, config)).toEqual({ id: "run-1", taskId: "task-1", waitingForDevice: "home-key" });
+  });
   it("preserves manual runs even with no client nonce", async () => {
     const { tx, updateMany } = fixture(null);
     expect(await findPendingRoutineTick(tx, config)).toBeNull();

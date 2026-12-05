@@ -15,6 +15,8 @@ export const activeRunSelection = {
   where: {
     status: { in: activeRunStatuses },
     trigger: { notIn: backgroundRunTriggers },
+    // Work waiting for the Mico's away PC (specs/pc-away-work) is not activity either.
+    waitingForDevice: null,
   },
   orderBy: { createdAt: "desc" as const },
   select: { status: true, threadId: true },

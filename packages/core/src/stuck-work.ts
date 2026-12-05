@@ -11,6 +11,15 @@ export const STUCK_WORK_NOTIFY_AFTER_MS = 4 * 60 * 60 * 1000;
  *  answerable and a late answer still continues its run. */
 export const STUCK_WORK_EXPIRE_AFTER_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * How long unattended work of a This PC Mico waits for its away PC (specs/pc-away-work). A
+ * waiting run is neither reminded nor cancelled as stuck; after this long it is skipped.
+ */
+export const PC_AWAY_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Status line left when work stopped waiting for its PC. */
+export const PC_AWAY_EXPIRED_MESSAGE = "Skipped. This waited 7 days for its PC, which did not come back.";
+
 /** Marker on a thread.meta event so a reminder is sent once per waiting episode. */
 export const STUCK_WORK_NOTICE = "stuck";
 
@@ -69,8 +78,9 @@ export function stuckWorkStatusMessage(status: StuckWorkStatus): string {
   }
 }
 
+/** Every line a stuck or expired wait leaves, including work that stopped waiting for its PC. */
 export function stuckWorkStatusMessages(): readonly string[] {
-  return STUCK_WORK_STATUSES.map((status) => stuckWorkStatusMessage(status));
+  return [...STUCK_WORK_STATUSES.map((status) => stuckWorkStatusMessage(status)), PC_AWAY_EXPIRED_MESSAGE];
 }
 
 export type StuckAttentionKind = "help" | "takeover" | "failure";

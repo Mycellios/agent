@@ -1525,9 +1525,16 @@ model Run {
   quiet                Boolean           @default(false)
   /// Scheduled routine runs that did not happen and were folded into this one.
   missedRuns           Int               @default(0)
-  /// Why they did not happen: offline (the server was not running) or busy (an earlier
-  /// run had not started yet). Checked by runs_missed_reason_check.
+  /// Why they did not happen: offline (the server was not running), busy (an earlier
+  /// run had not started yet) or pc_away (the Mico's PC was away). Checked by
+  /// runs_missed_reason_check.
   missedReason         String?
+  /// The PC (a desktopDeviceKey, or "*" for any of the owner's PCs) this unattended run of
+  /// a This PC Mico waits for before it starts (specs/pc-away-work). Only queued runs wait;
+  /// runs_waiting_for_device_idx covers them.
+  waitingForDevice     String?
+  /// When the run first waited for its PC. Kept after the run starts, for its note.
+  waitingSince         DateTime?
   // Server-side first visible output, preserved across attempts and resumes.
   firstResponseAt      DateTime?
   startedAt            DateTime?
@@ -1719,6 +1726,11 @@ model Routine {
   /// when the routine is turned on again or paused by the person.
   pausedByRunId  String?
   pausedByRunAt  DateTime?
+  /// While its This PC Mico's PC is away (specs/pc-away-work): run_once (null), skip, or
+  /// backup (answer on the server with the backup model). Checked by routines_when_pc_away_check.
+  whenPcAway     String?
+  /// At the engine's usage limit: wait (null) or skip. Checked by routines_when_limit_reached_check.
+  whenLimitReached String?
   /// Signed webhook events of only this Standard Webhooks type; null takes any type.
   webhookEventType String?
   /// RoutineEventFilter[] that every signed event's data must match; null has none.

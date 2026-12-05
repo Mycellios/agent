@@ -3,6 +3,7 @@ import { routineCalendar } from "../routine-calendar.js";
 import { ORPCError } from "@orpc/server";
 import { routineJobKey, routineWakeupJob, runContinueJob } from "@mycellios/adapter-kit";
 import {
+  cancelPcWaitingRoutineRuns,
   parseRoutineWatch,
   routineRunModelPin,
   stableStringify,
@@ -378,6 +379,14 @@ export function routinesRoutes(ctx: RouterContext) {
             payload: { routineId: row.id, active: row.active },
           });
         }
+        // Pausing also cancels the runs that wait for the Mico's PC (specs/pc-away-work).
+        if (input.active === false && existing.active) {
+          const cancelled = await deps.prisma.$transaction((tx) =>
+            cancelPcWaitingRoutineRuns(tx, row, "routine_paused"),
+          );
+          for (const event of cancelled)
+            await deps.events.notify(event.threadId, event.seq).catch(() => undefined);
+        }
         const scheduleNeedsSync =
           existing.active !== row.active ||
           scheduleChanged ||
@@ -403,11 +412,16 @@ export function routinesRoutes(ctx: RouterContext) {
           where: { id: input.routineId, spaceId: context.actor.spaceId },
         });
         if (!existing) throw new IsolationError();
-        // Its own conversation stays readable under Archived; delete and archive commit together.
-        await deps.prisma.$transaction(async (tx) => {
+        // Its own conversation stays readable under Archived; delete and archive commit together,
+        // with the runs that still wait for the Mico's PC (specs/pc-away-work).
+        const cancelled = await deps.prisma.$transaction(async (tx) => {
+          const events = await cancelPcWaitingRoutineRuns(tx, existing, "routine_removed");
           await archiveRoutineThreadInTransaction(tx, existing);
           await tx.routine.delete({ where: { id: existing.id } });
+          return events;
         });
+        for (const event of cancelled)
+          await deps.events.notify(event.threadId, event.seq).catch(() => undefined);
         await deps.jobs.cancel(routineJobKey(existing.id));
         return { ok: true as const };
       }),

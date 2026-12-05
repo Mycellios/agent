@@ -51,9 +51,10 @@ export type RoutineRunSource = z.infer<typeof RoutineRunSourceSchema>;
 
 /**
  * Why scheduled runs did not happen and were folded into a later one: the server was not
- * running at their time (offline), or an earlier run had not started yet (busy).
+ * running at their time (offline), an earlier run had not started yet (busy), or the run
+ * was waiting for its Mico's away PC (pc_away, specs/pc-away-work).
  */
-export const ROUTINE_MISSED_REASONS = ["offline", "busy"] as const;
+export const ROUTINE_MISSED_REASONS = ["offline", "busy", "pc_away"] as const;
 export type RoutineMissedReason = (typeof ROUTINE_MISSED_REASONS)[number];
 
 /** Routine history loads this many runs per page. */

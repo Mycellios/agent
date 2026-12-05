@@ -945,6 +945,8 @@ export async function sendThreadMessage(
             threadId: target.threadId,
             botId: target.botId,
             status: { in: [...ACTIVE_RUN_STATUSES] },
+            // Work waiting for the Mico's away PC never holds the person's message back.
+            waitingForDevice: null,
           },
           select: { id: true, taskId: true, status: true, trigger: true },
         });
@@ -1141,6 +1143,7 @@ export async function sendThreadMessage(
           threadId: target.threadId,
           botId: { in: targetBotIds },
           status: { in: [...ACTIVE_RUN_STATUSES] },
+          waitingForDevice: null,
         },
         select: { id: true, taskId: true, botId: true, status: true, trigger: true },
       });
@@ -1433,7 +1436,7 @@ async function startReactionTurn(
   input: { reaction: MessageReaction; clientNonce: string; canReleaseTakeover: boolean },
 ): Promise<Array<{ id: string; taskId: string; status: string }>> {
   const activeRuns = await tx.run.findMany({
-    where: { threadId, botId, status: { in: [...ACTIVE_RUN_STATUSES] } },
+    where: { threadId, botId, status: { in: [...ACTIVE_RUN_STATUSES] }, waitingForDevice: null },
     select: { id: true, taskId: true, status: true },
   });
   const holdingRuns = activeRuns.filter((run) =>

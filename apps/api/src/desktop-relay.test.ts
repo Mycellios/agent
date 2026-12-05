@@ -709,6 +709,57 @@ it("keeps a Mico on its home PC until the owner moves it, and names that PC whil
   expect(await api.probe()).toEqual({ agentExecution: 1, available: true, preferred: true });
 });
 
+it("starts the work waiting for a PC when it opens a new session or a Mico gets a new home", async () => {
+  const chosen = new Map<string, string>();
+  const pcReturned = vi.fn(async () => undefined);
+  const homeMoved = vi.fn(async () => undefined);
+  const app = new Hono();
+  const relay = mountDesktopRelay(app, {
+    enabled: true,
+    secret: "test-purpose-secret",
+    desktopExecution: async () => true,
+    authenticate: async (request) => request.headers.get("x-test-auth") === "yes"
+      ? { actor: owner, sessionId: request.headers.get("x-test-session") ?? "session-a" }
+      : null,
+    ownsBot: async (_actor, id) => id === "test-bot",
+    chosenDevice: {
+      get: async (_scope, botId) => chosen.get(botId),
+      remember: async (_scope, botId, deviceKey) => { chosen.set(botId, deviceKey); },
+      list: async () => [...chosen].map(([botId, deviceKey]) => ({ botId, deviceKey })),
+    },
+    devices: { seen: async () => undefined, list: async () => [] },
+    waitingWork: { pcReturned, homeMoved },
+  });
+  close = relay;
+  const call = (session: string, action: string, body: unknown) => app.request(`/api/desktop-relay/${action}`, {
+    method: "POST",
+    headers: { "x-mycellios-desktop": "1", "x-test-auth": "yes", "x-test-session": session, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const windows = { deviceId: randomUUID(), generation: randomUUID(), identity: await (await call("session-a", "identity", {})).json(), agentExecution: 1 };
+  const mac = { deviceId: randomUUID(), generation: randomUUID(), identity: await (await call("session-b", "identity", {})).json(), agentExecution: 1 };
+  const scope = expect.objectContaining({ userId: owner.userId, spaceId: owner.spaceId });
+
+  expect((await call("session-a", "account", windows)).status).toBe(200);
+  expect(pcReturned).toHaveBeenCalledExactlyOnceWith(scope, desktopDeviceKey(windows.deviceId));
+  // The same PC registering again while its session is live has not come back.
+  expect((await call("session-a", "account", windows)).status).toBe(200);
+  expect(pcReturned).toHaveBeenCalledOnce();
+  expect((await call("session-b", "account", mac)).status).toBe(200);
+  expect(pcReturned).toHaveBeenLastCalledWith(scope, desktopDeviceKey(mac.deviceId));
+
+  // The first home and every move send the Mico's waiting work to ask for its PC again.
+  await call("session-b", "bind", { deviceId: mac.deviceId, botId: "test-bot", generation: mac.generation });
+  expect(homeMoved).toHaveBeenCalledExactlyOnceWith(scope, "test-bot");
+  // A send from another PC moves nothing.
+  await call("session-a", "bind", { deviceId: windows.deviceId, botId: "test-bot", generation: windows.generation });
+  expect(homeMoved).toHaveBeenCalledOnce();
+  await call("session-a", "bind", { deviceId: windows.deviceId, botId: "test-bot", generation: windows.generation, move: 1 });
+  expect(homeMoved).toHaveBeenCalledTimes(2);
+  await relay.homes.move(owner, "test-bot", desktopDeviceKey(mac.deviceId));
+  expect(homeMoved).toHaveBeenCalledTimes(3);
+});
+
 it("rechecks every Mico bound to a PC in one ownership read and drops the ones no longer owned", async () => {
   const app = new Hono();
   const owned = new Set(["test-bot", "other-bot", "third-bot"]);

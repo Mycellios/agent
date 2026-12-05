@@ -228,6 +228,23 @@ describe("offline cloud workspaces", () => {
       .resolves.toMatchObject({ id: "cloud" });
   });
 
+  it("reuses the presence the executor already asked for instead of asking again", async () => {
+    const dataDir = await mkdtemp(path.join(tmpdir(), "offline-presence-"));
+    try {
+      // A routine that chose its backup model while its PC is away moves even with another PC online.
+      const away = fixture("docker", "unresolved");
+      await expect(selectOfflineCloudWorkspace(away.prisma, away.sandbox, run, desktop, lease,
+        { agentEngine: "pi", dataDir, presence: "offline" })).resolves.toMatchObject({ id: "cloud" });
+      expect(away.hostPresence).not.toHaveBeenCalled();
+      const here = fixture("docker", "offline");
+      await expect(selectOfflineCloudWorkspace(here.prisma, here.sandbox, run, desktop, lease,
+        { agentEngine: "pi", dataDir, presence: "connected" })).resolves.toBeUndefined();
+      expect(here.hostPresence).not.toHaveBeenCalled();
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("moves a native-engine Mico only where the server may run native agents for its owner", async () => {
     const dataDir = await mkdtemp(path.join(tmpdir(), "offline-native-grant-"));
     try {

@@ -44,6 +44,25 @@ describe("lateRoutineRunInstruction", () => {
     expect(busy).toContain("1 earlier scheduled run did not happen (an earlier run had not started yet)");
   });
 
+  it("always tells the times missed while the PC was away and asks to open with them", () => {
+    // Hourly run parked at 09:00 New York; four more times folded into it until 13:00.
+    const note = lateRoutineRunInstruction(
+      { ...timerRun("2026-10-19T13:00:00.000Z"), missedRuns: 4, missedReason: "pc_away" },
+      hourly,
+      new Date("2026-10-19T17:05:00Z"),
+    );
+    expect(note).not.toContain("started late");
+    expect(note).toContain("4 earlier scheduled runs did not happen (this Mico's PC was away); this run covers them.");
+    expect(note).toContain("Open your answer by saying what was missed while the PC was away");
+    const late = lateRoutineRunInstruction(
+      { ...timerRun(mondayEight), missedRuns: 1, missedReason: "pc_away" },
+      daily,
+      new Date("2026-10-19T19:02:30Z"),
+    );
+    expect(late).toContain("This scheduled run started late");
+    expect(late).toContain("1 earlier scheduled run did not happen (this Mico's PC was away)");
+  });
+
   it("measures a catch-up from the most recent missed occurrence", () => {
     // Created for Friday's 08:00; Saturday, Sunday and Monday were missed too.
     const note = lateRoutineRunInstruction(
