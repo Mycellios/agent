@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-05
+
+### Added
+
+- See a suggested next message after a reply on desktop and web. Compatible Codex and Claude sessions reuse their context for the suggestion. Press Tab to edit it as a draft or Escape to dismiss it. Conversation settings let you turn suggestions off.
+
+### Changed
+
+- "Needs you" now shows one row per PC instead of one row for each Mico on it. A PC appears only after a day without connecting, or when it never connected, so switching a PC off for the night no longer fills the list. The row says how many Micos depend on that PC and opens the choice to move them.
+
 ## [0.63.1] - 2026-12-05
 
 ### Fixed
