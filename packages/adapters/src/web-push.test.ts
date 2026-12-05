@@ -39,7 +39,7 @@ describe("notification policy and privacy", () => {
       body: expect.not.stringContaining("Confidential"),
     });
   });
-  it.each(["help", "takeover", "usage_limit", "sign_in"] as const)("needs-me includes %s", (kind) => {
+  it.each(["help", "takeover", "usage_limit", "sign_in", "pc_away"] as const)("needs-me includes %s", (kind) => {
     expect(
       notificationAllowed(NotificationSettingsSchema.parse({ level: "needs_me" }), "bot", kind),
     ).toBe(true);
@@ -195,6 +195,17 @@ describe("native compatibility", () => {
     expect(existing.deliver).toHaveBeenCalledWith(expect.objectContaining({ requestId: "event-ask", title: "Mycellios" }), expect.anything());
     expect(web.recordRequest).toHaveBeenCalledWith(expect.objectContaining({ requestId: "event-ask" }), expect.anything());
     expect(web.useNativeDismiss).toHaveBeenCalledOnce();
+  });
+  it("closes a notice without a request row on native devices and in browsers", async () => {
+    const existing = { ...native(), dismiss: vi.fn(async () => undefined) } as unknown as NotificationProvider;
+    const web = { closeNotice: vi.fn(async () => undefined), useNativeDismiss: vi.fn() } as unknown as WebPushService;
+    const close = { userId: "user", spaceId: "space", botId: "bot", threadId: "thread", requestId: "pcaway-1" };
+    await notificationChannels(existing, web).dismiss!(close);
+    expect(existing.dismiss).toHaveBeenCalledWith(close);
+    expect(web.closeNotice).toHaveBeenCalledWith(close);
+    vi.mocked(web.closeNotice).mockRejectedValueOnce(new Error("offline"));
+    await expect(notificationChannels(existing, web).dismiss!(close)).rejects.toThrow("dismissal unavailable");
+    expect(existing.dismiss).toHaveBeenCalledTimes(2);
   });
   it("account-wide off also silences native mobile delivery", async () => {
     const existing = native();

@@ -291,6 +291,14 @@ describe("createPcWaitReconciler", () => {
     expect(expiry.expireWaitingForPcRuns).toHaveBeenCalledTimes(2);
   });
 
+  it("hands what still waits to the notice sweep, whose failure never fails the pass", async () => {
+    const { prisma, jobs } = fixture();
+    const notices = vi.fn(async (_now: Date) => { throw new Error("push offline"); });
+    await expect(createPcWaitReconciler({ prisma, jobs, notices, now: () => now.getTime() })()).resolves.toBeUndefined();
+    expect(expiry.expireWaitingForPcRuns).toHaveBeenCalledTimes(1);
+    expect(notices).toHaveBeenCalledWith(now);
+  });
+
   it("only expires without a presence probe", async () => {
     const { prisma, jobs, queryRaw } = fixture();
     await createPcWaitReconciler({ prisma, jobs, now: () => now.getTime() })();

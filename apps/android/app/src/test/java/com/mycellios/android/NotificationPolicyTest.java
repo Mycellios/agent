@@ -50,6 +50,7 @@ public class NotificationPolicyTest {
     assertEquals("Tu Mico espera una respuesta.", NotificationPolicy.hiddenBody("help", true));
     assertEquals("Reconnect the model provider.", NotificationPolicy.hiddenBody("sign_in", false));
     assertEquals("A usage limit stopped the task.", NotificationPolicy.hiddenBody("usage_limit", false));
+    assertEquals("Hay trabajo esperando a uno de tus PCs.", NotificationPolicy.hiddenBody("pc_away", true));
     assertEquals("Your Mico has an update.", NotificationPolicy.hiddenBody(null, false));
   }
   @Test public void groupsMicoChatsWithinOneSpaceAndKeepsGroupConversationsSeparate() {

@@ -1378,6 +1378,16 @@
   roster, sends or the Conversations pane; the roster carries `waitingForPc` {count,
   deviceName} (one grouped read, a failed read keeps the roster) and the row shows a
   clock with "Waiting for MAC · 3" after work and conversation states, never pushed.
+  The only push is `pc_away` (pc-away-notices.ts, the worker's reconciler pass, "If I'm
+  needed"): one per PC and absence, once a PC with waiting work was last seen a day ago
+  (or, for a key that never registered, its oldest work waited a day), never for `*`.
+  pc_away_notices (system-only RLS) claims it under a hashed id of user, Space, key and
+  lastSeenAt, which is also the requestId and Web Push event key; it opens the conversation
+  of the work that waited longest and travels as `failure` with detail `pc_away`. A
+  recipient-less pass claims nothing, unreachable channels release the claim, and an
+  undelivered notice (paused, off) still counts. It closes (resolvedAt, then the provider's
+  dismiss to native and web devices that accepted it) once the PC is seen again or nothing
+  waits; closed rows stay 30 days.
   The routine editor offers `whenPcAway` only
   for This PC Micos without a separate browser, and it governs only the routine's own
   scheduled and signed-event runs: `run_once` (the default, also for null), `skip` (the
@@ -1387,9 +1397,10 @@
   Once ROUTINE_PC_WAITING_EVENT_LIMIT (50) runs of a routine wait, claimRoutineEvent
   records further signed events as ignored `pc_away` (test events excepted).
   `whenLimitReached` is stored but unused: routines never take the quota wait. Verify
-  pc-away, routine-lateness, routine-coalescing, stuck-work, expire-stuck-run,
-  routine-events (db), routine-runs, RoutineRunHistory, desktop-relay, repos (db),
-  roster-status and needs-you tests.
+  pc-away, pc-away-notices, routine-lateness, routine-coalescing, stuck-work,
+  expire-stuck-run, routine-events (db), routine-runs, RoutineRunHistory, desktop-relay,
+  repos (db), roster-status, needs-you, web-push(.postgres), push-worker and
+  NotificationPolicyTest tests.
   A native sign-in refusal before a fresh turn produces work can use a configured,
   compatible backup on the same execution route. Claude Code with a configured
   backup checks the resolved CLI for explicit sign-out before a fresh turn and
@@ -1784,7 +1795,8 @@
   still deliver the notice with the generic mushroom. When
   previews are off it displays a generic mascot and hides conversation identity.
   Refined failure kinds (not_started, helper_failed, usage_limit, sign_in from
-  runErrorNotice) travel as `detail` beside a base kind old workers accept. Turns
+  runErrorNotice) and pc_away (a PC that work waits for, no run: `pc-away:<notice>`
+  outbox rows) travel as `detail` beside a base kind old workers accept. Turns
   another Mico started (bot_message, delegated_task) finish without notice or cue;
   their requests and failures still alert. A group notifies once, from the last
   member turn, while unread (groupWorkEndedWithUnread). The account taskReplies

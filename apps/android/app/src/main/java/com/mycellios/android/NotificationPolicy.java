@@ -67,6 +67,7 @@ public final class NotificationPolicy {
       case "not_started" -> spanish ? "La tarea no pudo empezar." : "The task could not start.";
       case "helper_failed" -> spanish ? "Una parte de la tarea no se completó." : "Part of the task could not finish.";
       case "failure" -> spanish ? "La tarea se interrumpió." : "The task was interrupted.";
+      case "pc_away" -> spanish ? "Hay trabajo esperando a uno de tus PCs." : "Work is waiting for one of your PCs.";
       default -> spanish ? "Tu Mico tiene novedades." : "Your Mico has an update.";
     };
   }

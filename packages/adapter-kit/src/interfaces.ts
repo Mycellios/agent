@@ -486,7 +486,10 @@ export interface NotificationProvider {
   deliver?(message: NotificationMessage, context: AdapterContext): Promise<"delivered" | "undeliverable">;
   describe(): AdapterDescriptor<{ push: boolean; email: boolean }>;
   send(message: NotificationMessage, context: AdapterContext): Promise<void>;
-  /** Closes an answered request's notice on devices that showed it; best effort, no new alert. */
+  /**
+   * Closes an answered request's notice, or a `pc_away` notice whose PC returned, on devices that
+   * showed it; best effort, no new alert.
+   */
   dismiss?(request: NotificationDismissal): Promise<void>;
 }
 

@@ -47,6 +47,7 @@ suite("Web Push on isolated PostgreSQL", () => {
       CREATE TABLE IF NOT EXISTS "session" (id text PRIMARY KEY, "userId" text, "expiresAt" timestamp);
       CREATE TABLE IF NOT EXISTS bots (id text PRIMARY KEY, "userId" text, name text, "notifyOnFinish" boolean, "archivedAt" timestamptz);
       ALTER TABLE bots ADD COLUMN IF NOT EXISTS color text NOT NULL DEFAULT '#8654e6';
+      ALTER TABLE bots ADD COLUMN IF NOT EXISTS "spaceId" text;
       CREATE TABLE IF NOT EXISTS chat_groups (id text PRIMARY KEY, name text NOT NULL);
       CREATE TABLE IF NOT EXISTS spaces (id text PRIMARY KEY, "organizationId" text);
       CREATE TABLE IF NOT EXISTS space_members (id text PRIMARY KEY, "spaceId" text, "organizationId" text, "userId" text);
@@ -63,7 +64,7 @@ suite("Web Push on isolated PostgreSQL", () => {
       "utf8",
     );
     await db.pool.query(
-      "DROP TABLE IF EXISTS notification_requests, web_push_deliveries, web_push_devices, web_push_settings, web_push_presence CASCADE",
+      "DROP TABLE IF EXISTS pc_away_notices, notification_requests, web_push_deliveries, web_push_devices, web_push_settings, web_push_presence CASCADE",
     );
     await db.pool.query(migration);
     // The additive follow-up: sent receipts and the request registry for cross-device closes.
@@ -73,14 +74,21 @@ suite("Web Push on isolated PostgreSQL", () => {
         "utf8",
       ),
     );
+    // The pc_away notice registry (specs/pc-away-work), also system-only.
+    await db.pool.query(
+      await fs.readFile(
+        new URL("../../db/prisma/migrations/20261205130000_pc_away_notices/migration.sql", import.meta.url),
+        "utf8",
+      ),
+    );
   });
   beforeEach(async () => {
-    await db.pool.query(`TRUNCATE notification_requests, web_push_deliveries, web_push_devices, web_push_settings, web_push_presence, "user", "session", bots, spaces, space_members, threads, events, runs CASCADE;
+    await db.pool.query(`TRUNCATE pc_away_notices, notification_requests, web_push_deliveries, web_push_devices, web_push_settings, web_push_presence, "user", "session", bots, spaces, space_members, threads, events, runs CASCADE;
       INSERT INTO "user" VALUES ('alice'), ('bob');
       INSERT INTO "session" VALUES
         ('session-a','alice',(now() AT TIME ZONE 'UTC')+interval '1 hour'),
         ('session-b','bob',(now() AT TIME ZONE 'UTC')+interval '1 hour');
-      INSERT INTO bots (id, "userId", name, "notifyOnFinish", "archivedAt") VALUES ('bot','alice','Mico',true,null), ('foreign','bob','Other',true,null);
+      INSERT INTO bots (id, "userId", name, "notifyOnFinish", "archivedAt", "spaceId") VALUES ('bot','alice','Mico',true,null,'space'), ('foreign','bob','Other',true,null,'space');
       INSERT INTO spaces VALUES ('space','org');
       INSERT INTO space_members VALUES ('member','space','org','alice');
       INSERT INTO threads (id, unread, "groupId") VALUES ('thread',true,null);
@@ -446,6 +454,45 @@ suite("Web Push on isolated PostgreSQL", () => {
     sender.mockClear();
     await service.deliver(dismissal!.id);
     expect(sender).not.toHaveBeenCalled();
+  });
+  const away: NotificationMessage = {
+    ...message, kind: "pc_away", title: "MAC is away", body: "3 items wait for it.",
+    pcAway: { noticeId: "pcaway-1" }, requestId: "pcaway-1",
+  };
+  const noRun = { userId: "alice", spaceId: "space" } as AdapterContext;
+  const openNotice = () => db.pool.query(`INSERT INTO pc_away_notices (id, "userId", "spaceId", "deviceKey", "awaySince", "botId", "threadId")
+    VALUES ('pcaway-1', 'alice', 'space', 'mac', (now() AT TIME ZONE 'UTC') - interval '2 days', 'bot', 'thread')`);
+  it("sends an open pc_away notice without a run and closes it on the device that showed it", async () => {
+    await register();
+    await openNotice();
+    await service.saveSettings("alice", { ...(await service.settings("alice")), level: "needs_me" });
+    expect(await service.enqueue(away, noRun)).toBe(1);
+    expect(await service.enqueue({ ...away, pcAway: { noticeId: "pcaway-2" }, requestId: "pcaway-2" }, noRun)).toBe(0);
+    await due();
+    const [row] = await pending();
+    await service.deliver(row!.id);
+    expect(JSON.parse(sender.mock.calls[0]![1] as string)).toMatchObject({
+      id: "pcaway-1", kind: "failure", detail: "pc_away", title: "Mycellios",
+      body: "Work is waiting for one of your PCs. Open Mycellios to see it.",
+    });
+    await db.pool.query(`UPDATE pc_away_notices SET "resolvedAt" = now()`);
+    await service.closeNotice({ userId: "alice", spaceId: "space", botId: "bot", threadId: "thread", requestId: "pcaway-1" });
+    const close = (await pending()).find(item => item.id !== row!.id);
+    await service.deliver(close!.id);
+    expect(JSON.parse(sender.mock.calls.at(-1)![1] as string)).toMatchObject({ type: "dismiss", notice: "pcaway-1", threadId: "thread" });
+    // A closed notice is never sent again.
+    expect(await service.enqueue(away, noRun)).toBe(0);
+  });
+  it("drops a queued pc_away notice once its PC returned", async () => {
+    await register();
+    await openNotice();
+    expect(await service.enqueue(away, noRun)).toBe(1);
+    await due();
+    const [row] = await pending();
+    await db.pool.query(`UPDATE pc_away_notices SET "resolvedAt" = now()`);
+    await service.deliver(row!.id);
+    expect(sender).not.toHaveBeenCalled();
+    expect((await pending())[0]!.finishedAt).not.toBeNull();
   });
   it("RLS denies unscoped account registrations even with direct SQL", async () => {
     await register();

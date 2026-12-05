@@ -962,6 +962,11 @@ export interface ArtifactPut {
 export interface NotificationMessage {
   /** Explicit scheduled follow-up, independent of model execution. */
   taskReminder?: { id: string; at: string };
+  /**
+   * A PC that work has waited for (kind `pc_away`, no run): the notice row in pc_away_notices.
+   * Its id is also the requestId, so the PC's return closes the notice on every device.
+   */
+  pcAway?: { noticeId: string };
   kind: NotificationKind;
   title: string;
   body: string;
@@ -981,7 +986,10 @@ export interface NotificationMessage {
   badge?: number;
 }
 
-/** A question or takeover notice whose request was answered or ended; other devices close it. */
+/**
+ * A question or takeover notice whose request was answered or ended, or a `pc_away` notice whose
+ * PC returned; other devices close it.
+ */
 export interface NotificationDismissal {
   userId: string;
   spaceId: string;

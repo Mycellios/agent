@@ -72,6 +72,7 @@ const HIDDEN_PREVIEW_BODY: Record<NotificationKind, string> = {
   helper_failed: "A helper or teammate could not finish its part. Open the chat for details.",
   usage_limit: "Your Mico stopped at a usage limit. Open the chat for details.",
   sign_in: "Your Mico needs you to sign in to its provider again or reconnect it.",
+  pc_away: "Work is waiting for one of your PCs. Open Mycellios to see it.",
 };
 
 export function privateNotification(message: NotificationMessage, previews: boolean) {
@@ -127,6 +128,8 @@ const send: Sender = (subscription, payload, config) =>
   });
 const system = <T>(fn: () => Promise<T>) => runAsSystem("account-owned Web Push delivery", fn);
 const REQUEST_KINDS = new Set<NotificationKind>(["help", "takeover"]);
+/** Outbox rows of a `pc_away` notice carry this in place of a run id (specs/pc-away-work). */
+const PC_AWAY_RUN = "pc-away:";
 /** Kinds whose run ended failed; the later ones only refine why. */
 const FAILED_RUN_KINDS = new Set<NotificationKind>(["failure", "not_started", "usage_limit", "sign_in"]);
 
@@ -270,10 +273,14 @@ export class WebPushService {
 
   /**
    * Executor notices: completed and failed runs (with refined failure kinds), helpers or
-   * teammates that failed, questions, approvals and takeovers.
+   * teammates that failed, questions, approvals and takeovers. Task reminders and `pc_away`
+   * notices have no run and carry their own title.
    */
   async enqueue(message: NotificationMessage, context: AdapterContext) {
-    const runId = message.taskReminder ? `task-reminder:${message.taskReminder.id}` : context.runId;
+    const pcAway = message.kind === "pc_away" ? message.pcAway : undefined;
+    const runId = message.taskReminder ? `task-reminder:${message.taskReminder.id}`
+      : pcAway ? `${PC_AWAY_RUN}${pcAway.noticeId}`
+      : message.kind === "pc_away" ? undefined : context.runId;
     if (!this.config || !runId || (message.taskReminder && (!Number.isFinite(Date.parse(message.taskReminder.at)) || Date.parse(message.taskReminder.at)>Date.now()))) return 0;
     const settings = await this.settings(context.userId);
     if (!notificationAllowed(settings, message.botId, message.kind, Date.now(), { taskConversation: message.taskConversation })) return 0;
@@ -284,7 +291,10 @@ export class WebPushService {
           space:{memberships:{some:{userId:context.userId}}}},
         select:{bot:{select:{name:true,color:true}},thread:{select:{group:{select:{name:true}}}}},
       }) : null;
-      const run = message.taskReminder ? reminder : await this.db.run.findFirst({
+      const away = pcAway ? await this.openPcAwayNotice(pcAway.noticeId, {
+        userId: context.userId, spaceId: context.spaceId, botId: message.botId, threadId: message.threadId,
+      }) : null;
+      const run = message.taskReminder ? reminder : pcAway ? away : await this.db.run.findFirst({
         where: {
           id: runId,
           userId: context.userId,
@@ -298,11 +308,13 @@ export class WebPushService {
         },
       });
       if (!run) return 0;
-      const event = message.taskReminder ? {id:message.taskReminder.at,createdAt:new Date()} : await this.notificationEvent(runId, message.kind);
+      const event = message.taskReminder ? {id:message.taskReminder.at,createdAt:new Date()}
+        : pcAway ? { id: pcAway.noticeId, createdAt: new Date() }
+        : await this.notificationEvent(runId, message.kind);
       if (!event || (message.requestId && event.id !== message.requestId) || event.createdAt.getTime() < Date.now() - 300_000) return 0;
       const expiresAt = event.createdAt.getTime() + 300_000;
       const eventKey = message.taskReminder ? `${runId}:${event.id}` : event.id;
-      const name = run.thread.group?.name ?? run.bot.name;
+      const name = message.taskReminder || pcAway ? message.title : run.thread.group?.name ?? run.bot.name;
       const appearance = parseBotAvatarValue(currentMicoAvatarValue(run.bot.color, message.botId));
       const art = settings.previews && !message.groupId && appearance.kind === "shape"
         ? micoAvatarShape(appearance.shapeIndex)
@@ -319,7 +331,7 @@ export class WebPushService {
           version: 1,
           id: eventKey,
           accountId: context.userId,
-          ...privateNotification({ ...message, title: message.taskReminder ? message.title : name }, settings.previews),
+          ...privateNotification({ ...message, title: name }, settings.previews),
           ...transportKind(message.kind),
           preview: settings.previews,
           avatar: legacyArt ? art.id : undefined,
@@ -341,6 +353,29 @@ export class WebPushService {
       await this.drain();
       return devices.length;
     });
+  }
+
+  /** A `pc_away` notice that is still open, about a live Mico of a Space the person belongs to. */
+  private async openPcAwayNotice(
+    id: string,
+    target: { userId: string; spaceId: string; botId: string; threadId?: string },
+  ) {
+    const notice = await this.db.pcAwayNotice.findFirst({
+      where: {
+        id, userId: target.userId, spaceId: target.spaceId, botId: target.botId,
+        ...(target.threadId ? { threadId: target.threadId } : {}), resolvedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!notice) return null;
+    const bot = await this.db.bot.findFirst({
+      where: {
+        id: target.botId, userId: target.userId, spaceId: target.spaceId, archivedAt: null,
+        space: { memberships: { some: { userId: target.userId } } },
+      },
+      select: { name: true, color: true },
+    });
+    return bot ? { bot, thread: { group: null } } : null;
   }
 
   /** The waiting event a question or takeover notice is about; none for other kinds. */
@@ -400,6 +435,13 @@ export class WebPushService {
       }
       return resolved.length;
     });
+  }
+  /**
+   * Close a notice that has no request row, such as a `pc_away` notice whose PC returned, on the
+   * devices whose push service accepted it.
+   */
+  async closeNotice(request: NotificationDismissal) {
+    await system(() => this.queueDismissals({ ...request, runId: `dismiss:${request.requestId}` }));
   }
   /** Only devices whose push service accepted the request notice receive a close message. */
   private async queueDismissals(request: NotificationDismissal & { runId: string }) {
@@ -543,9 +585,9 @@ export class WebPushService {
         await this.sender(subscription, payload, this.config!);
         await this.db
           .$executeRaw`UPDATE web_push_deliveries SET "finishedAt" = now(), "sentAt" = now(), "leaseUntil" = NULL WHERE id = ${id}`;
-        if (row.kind !== "dismiss" && REQUEST_KINDS.has(row.kind)) {
-          // The request may have been resolved while its push was in flight. Reconcile
-          // after recording acceptance so either order queues the same idempotent close.
+        if (row.kind !== "dismiss" && (REQUEST_KINDS.has(row.kind) || row.runId.startsWith(PC_AWAY_RUN))) {
+          // The request may have been resolved (or the PC returned) while its push was in flight.
+          // Reconcile after recording acceptance so either order queues the same idempotent close.
           await this.closeLateRequestDelivery(row, device).catch(() =>
             getLogger().warn("Late Web Push dismissal unavailable"),
           );
@@ -567,6 +609,14 @@ export class WebPushService {
     });
   }
   private async closeLateRequestDelivery(row: Delivery, device: Device) {
+    if (row.runId.startsWith(PC_AWAY_RUN)) {
+      const closed = await this.db.pcAwayNotice.findFirst({
+        where: { id: row.eventId, userId: device.userId, resolvedAt: { not: null } },
+        select: { userId: true, spaceId: true, botId: true, threadId: true },
+      });
+      if (closed) await this.queueDismissals({ ...closed, requestId: row.eventId, runId: row.runId });
+      return;
+    }
     const [request] = await this.db.$queryRaw<Array<NotificationDismissal & { runId: string }>>`
       SELECT "userId", "spaceId", "botId", "threadId", "runId", "eventId" AS "requestId"
       FROM notification_requests
@@ -589,6 +639,10 @@ export class WebPushService {
         thread:{archivedAt:null,deleteAfter:null},remindAt:new Date(row.eventId),bot:{archivedAt:null},
         space:{memberships:{some:{userId:device.userId}}},
       },select:{id:true}}));
+    }
+    if (row.runId.startsWith(PC_AWAY_RUN)) {
+      if (!notificationAllowed(await this.settings(device.userId), row.botId, row.kind)) return false;
+      return Boolean(await this.openPcAwayNotice(row.eventId, { userId: device.userId, spaceId: row.spaceId, botId: row.botId }));
     }
     const run = await this.db.run.findFirst({
       where: { id: row.runId, userId: device.userId, botId: row.botId, spaceId: row.spaceId },
@@ -708,8 +762,11 @@ export function notificationChannels(
     async send(message, context) {
       await deliver(message, context);
     },
+    // Request notices close through the request sweep; this closes the others (pc_away) everywhere.
     async dismiss(request) {
-      await native.dismiss?.(request);
+      const outcomes = await Promise.allSettled([native.dismiss?.(request), web.closeNotice(request)]);
+      if (outcomes.some((result) => result.status === "rejected"))
+        throw new Error("Notification dismissal unavailable");
     },
   };
 }

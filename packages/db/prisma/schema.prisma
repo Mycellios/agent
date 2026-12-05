@@ -346,6 +346,7 @@ model User {
   webPushDevices WebPushDevice[]
   webPushPresence WebPushPresence[]
   notificationRequests NotificationRequest[]
+  pcAwayNotices PcAwayNotice[]
   liveActivityTokens LiveActivityToken[]
   liveActivityDeliveries LiveActivityDelivery[]
 }
@@ -3099,6 +3100,25 @@ model NotificationRequest {
   resolvedAt DateTime? @db.Timestamptz(6)
   @@unique([runId, eventId])
   @@map("notification_requests")
+}
+/// One `pc_away` notice per PC and absence with waiting work (specs/pc-away-work/spec.md); system
+/// only. The id is the notice id on every channel; resolvedAt closes it when the PC returns or
+/// nothing waits any more.
+model PcAwayNotice {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  spaceId String
+  deviceKey String
+  /// The PC's lastSeenAt when the notice was decided; null for a key that never registered.
+  awaySince DateTime?
+  /// The conversation of the work that waited longest, which the notice opens.
+  botId String
+  threadId String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  sentAt DateTime? @db.Timestamptz(6)
+  resolvedAt DateTime? @db.Timestamptz(6)
+  @@map("pc_away_notices")
 }
 
 /// iOS Live Activity push tokens (specs/apple-live-activities/spec.md); raw SQL, system context.

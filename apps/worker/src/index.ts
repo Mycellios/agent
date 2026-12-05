@@ -1,6 +1,6 @@
 import { reconcileLocalMemoryReviews } from "@mycellios/adapters";
 import { modelsDevCatalog, tailnetServiceFromEnv } from "@mycellios/adapters";
-import { createPcWaitReconciler, reconcileTaskReminders, reconcileThreadDeletions, WebPushService, webPushConfig, notificationChannels, liveActivityServiceFromEnv } from "@mycellios/adapters";
+import { createPcWaitReconciler, reconcileTaskReminders, reconcileThreadDeletions, sweepPcAwayNotices, WebPushService, webPushConfig, notificationChannels, liveActivityServiceFromEnv } from "@mycellios/adapters";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { JobPublisher, JobWorkerHost } from "@mycellios/adapter-kit";
 import {
@@ -426,7 +426,11 @@ async function main() {
     reconcileTaskReminders: () => reconcileTaskReminders({prisma,notifications}),
     reconcileLocalMemoryReviews: () => reconcileLocalMemoryReviews(prisma,jobs),
     reconcileThreadDeletions: () => reconcileThreadDeletions({ prisma, artifacts, dataDir }),
-    reconcilePcWaitingRuns: createPcWaitReconciler({ prisma, jobs, sandbox, events }),
+    // Only the worker sends the pc_away push, as it does task reminders; the API's pass skips it.
+    reconcilePcWaitingRuns: createPcWaitReconciler({
+      prisma, jobs, sandbox, events,
+      notices: (now) => sweepPcAwayNotices({ prisma, notifications, now }),
+    }),
   });
   let stopHealth: (() => Promise<void>) | undefined;
   const shutdown = new AbortController();

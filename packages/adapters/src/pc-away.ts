@@ -300,12 +300,14 @@ export async function cancelPcWaitingRoutineRuns(
  * The job reconciler's step, at most every PC_WAIT_CHECK_MS: work that waited the full week is
  * skipped, and work whose PC is back but whose return was missed (an API restart in between, a
  * lost release) starts. One presence probe per waiting PC, asked for its oldest run's Mico.
+ * `notices` then runs with what is left waiting (the worker's pc_away push, pc-away-notices.ts).
  */
 export function createPcWaitReconciler(deps: {
   prisma: PrismaClient;
   jobs: JobPublisher;
   sandbox?: SandboxProvider;
   events?: ThreadEvents;
+  notices?: (now: Date) => Promise<unknown>;
   now?: () => number;
 }) {
   const clock = deps.now ?? Date.now;
@@ -317,6 +319,8 @@ export function createPcWaitReconciler(deps: {
     await runAsSystem("expire and release work waiting for an away PC", async () => {
       await expireWaitingForPcRuns({ ...deps, now: new Date(now), batchSize: 100 });
       await releaseReturnedPcs(deps);
+      await deps.notices?.(new Date(now)).catch((error: unknown) =>
+        getLogger().warn("pc_away.notice_sweep_failed", { error: errorName(error) }));
     });
   };
 }

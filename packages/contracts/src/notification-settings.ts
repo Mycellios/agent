@@ -46,7 +46,7 @@ export type LiveActivityUnregistration = z.infer<typeof LiveActivityUnregistrati
 
 /**
  * What a notice is about. The first four are understood by every installed client; the later
- * ones refine a failure and travel as a detail beside one of them (see notificationBaseKind).
+ * ones travel as a detail beside `failure` (see notificationBaseKind), which older clients show.
  */
 export const NOTIFICATION_KINDS = [
   "completion",
@@ -61,6 +61,11 @@ export const NOTIFICATION_KINDS = [
   "usage_limit",
   /** The turn needs the person to sign in to its model provider again. */
   "sign_in",
+  /**
+   * Work has waited for one of the person's PCs that has been away for a day (or never
+   * connected); one notice per PC and absence (specs/pc-away-work/spec.md).
+   */
+  "pc_away",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export type NotificationBaseKind = "completion" | "failure" | "help" | "takeover";
@@ -105,8 +110,11 @@ export type NotificationScope = {
   taskConversation?: boolean;
 };
 
-/** Kinds that need action from the person, including Mycellios provider and credit blockers. */
-const NEEDS_PERSON = new Set<NotificationKind>(["help", "takeover", "usage_limit", "sign_in"]);
+/**
+ * Kinds that need action from the person, including Mycellios provider and credit blockers
+ * and a PC that work has waited for.
+ */
+const NEEDS_PERSON = new Set<NotificationKind>(["help", "takeover", "usage_limit", "sign_in", "pc_away"]);
 
 /** A global pause/off remains authoritative over individual Mico overrides. */
 export function notificationAllowed(

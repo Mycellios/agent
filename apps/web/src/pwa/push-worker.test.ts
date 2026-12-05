@@ -71,6 +71,13 @@ describe("refined and answered notices", () => {
     expect(later).not.toBeNull();
     expect(pushNotification(later, scope, "en-US").title).toBe("Task interrupted");
   });
+  it("names an away PC with its own copy, and the server's preview names the PC", () => {
+    const away = parsePushPayload({ ...payload, id: "pcaway-1", title: "Mycellios", body: "Hidden", kind: "failure", detail: "pc_away", preview: false }, now)!;
+    expect(pushNotification(away, scope, "es-ES")).toMatchObject({ title: "Hay trabajo esperando a un PC", options: { data: { noticeId: "pcaway-1" } } });
+    expect(pushNotification(away, scope, "en-US").title).toBe("Work is waiting for a PC");
+    const shown = parsePushPayload({ ...payload, title: "MAC is away", body: "3 items wait for it.", kind: "failure", detail: "pc_away", preview: true }, now)!;
+    expect(pushNotification(shown, scope, "en-US")).toMatchObject({ title: "MAC is away", options: { body: "3 items wait for it." } });
+  });
   it("tags each notice with its id so an answer elsewhere closes exactly that one", () => {
     const parsed = parsePushPayload({ ...payload, kind: "help" }, now)!;
     expect(pushNotification(parsed, scope, "en-US").options.data).toMatchObject({ noticeId: "event-1" });

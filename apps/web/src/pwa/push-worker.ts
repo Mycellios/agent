@@ -20,19 +20,24 @@ const NOTICE_COPY = {
   },
 } as const;
 
-/** Refined failure kinds; older servers never send them and older workers ignore the field. */
+/**
+ * Kinds that ride beside `failure` (refined failures and pc_away); older servers never send them
+ * and older workers ignore the field.
+ */
 const DETAIL_COPY = {
   en: {
     not_started: ["Could not start", "A message or routine could not start. Open the chat for details."],
     helper_failed: ["Part of the work failed", "A helper or teammate could not finish. Open the chat for details."],
     usage_limit: ["Usage limit reached", "Your Mico stopped at a usage limit. Open the chat for details."],
     sign_in: ["Provider sign-in needed", "Your Mico needs you to sign in to its provider again or reconnect it."],
+    pc_away: ["Work is waiting for a PC", "One of your PCs has been away and work is waiting for it. Open Mycellios to see it."],
   },
   es: {
     not_started: ["No se pudo empezar", "Un mensaje o una rutina no pudo empezar. Abre el chat para ver por qué."],
     helper_failed: ["Falló una parte del trabajo", "Un ayudante o un compañero no pudo terminar. Abre el chat para ver qué ha pasado."],
     usage_limit: ["Límite de uso alcanzado", "Tu Mico se ha detenido por un límite de uso. Abre el chat para ver los detalles."],
     sign_in: ["Hay que conectar el proveedor", "Tu Mico necesita que vuelvas a iniciar sesión en su proveedor o lo conectes de nuevo."],
+    pc_away: ["Hay trabajo esperando a un PC", "Uno de tus PCs lleva tiempo apagado y hay trabajo esperándolo. Abre Mycellios para verlo."],
   },
 } as const;
 
