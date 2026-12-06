@@ -153,23 +153,26 @@ describe("Mico task navigation", () => {
     const rpc = { development: { list, restore } } as unknown as RpcClient;
     await act(() => root.render(<MicoTaskTabs botId="mico" scope="kinds" rpc={rpc} onSelect={select} />));
     await act(() => button("All conversations", host).click());
-    const rows = Array.from(picker().querySelectorAll<HTMLButtonElement>("button:not([aria-label])")).map(item => item.textContent);
-    // Routine runs have their own group on desktop, so only archived ones keep the badge.
-    expect(rows).toEqual(["New conversation", "Main chat", "Plan", "Publish stepWorkflow",
-      "Check pricesDelegated", "Legacy", "Compare offers", "Daily digest", "Old budget", "Nightly reportRoutine"]);
-    const groups = Array.from(picker().querySelectorAll("fieldset")).map(group => group.querySelector("legend")!.textContent);
-    expect(groups).toEqual(["Conversations", "Routines", "Archived"]);
-    const archived = Array.from(picker().querySelectorAll("fieldset")).find(group => group.querySelector("legend")!.textContent === "Archived")!;
-    expect(archived.querySelector("legend")!.textContent).toBe("Archived");
-    // Conversations the person or their Mico started take a title; routine and delegated threads do not.
-    const renames = Array.from(picker().querySelectorAll('button[aria-label="Rename conversation"]'))
-      .map(item => item.parentElement!.querySelector("span[dir]")!.textContent);
-    expect(renames).toEqual(["Plan", "Legacy", "Compare offers", "Old budget"]);
+    const rows = () => Array.from(picker().querySelectorAll<HTMLButtonElement>("button:not([aria-label])")).map(item => item.textContent);
+    // As in the reference app: New conversation, one list by activity (the Mico's name is the main
+    // chat, so the list repeats no Main chat row) and archived conversations folded at the end.
+    expect(rows()).toEqual(["New conversation", "Plan", "Daily digestRoutine", "Publish stepWorkflow",
+      "Check pricesDelegated", "Legacy", "Compare offers", "Archived2"]);
+    expect(picker().querySelectorAll("fieldset")).toHaveLength(0);
+    const toggle = picker().querySelector<HTMLButtonElement>("[data-archived-toggle]")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await act(() => toggle.click());
+    const archived = picker().querySelector("[data-archived-list]")!;
+    expect(Array.from(archived.querySelectorAll("button")).map(item => item.textContent)).toEqual(["Old budget", "Nightly reportRoutine"]);
     const reopen = Array.from(archived.querySelectorAll<HTMLButtonElement>("button:not([aria-label])")).find(item => item.textContent === "Old budget")!;
     await act(() => reopen.click());
     expect(restore).toHaveBeenCalledWith({ botId: "mico", taskThreadId: "old" });
     expect(select).toHaveBeenLastCalledWith("old");
     expect(readConversationTabs("kinds").ids).toContain("old");
+    // Conversations the person or their Mico started take a title, from the row's context menu.
+    await act(() => button("All conversations", host).click());
+    await openMenu(Array.from(picker().querySelectorAll("button")).find(item => item.textContent === "Plan")!);
+    expect(menuItem("Rename conversation")).toBeDefined();
   });
 
   it("shows status marks on tabs and picker rows, newest activity first, with a dot for hidden replies", async () => {
@@ -275,7 +278,9 @@ describe("Mico task navigation", () => {
     await act(() => render(1));
     expect(host.querySelector('button[title="Preparar presupuesto"]')).not.toBeNull();
     await act(() => button("All conversations", host).click());
-    await act(() => button("Rename conversation").click());
+    // The list's rows rename from their context menu, as tabs do.
+    await openMenu(Array.from(picker().querySelectorAll("button")).find(item => item.textContent === "Preparar presupuesto")!);
+    await act(() => menuItem("Rename conversation").click());
     const input = document.querySelector<HTMLInputElement>("input")!;
     await act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Presupuesto 2027");
@@ -572,7 +577,7 @@ describe("tab keyboard, mouse and menu", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it("turns into a switcher with the current title below 440 px and into the picker button below 48 px", async () => {
+  it("turns into a switcher with the current title below 200 px and into the picker button below 48 px", async () => {
     const compact = await setup("compact", "b");
     expect(compact.host.querySelector("nav")!.getAttribute("data-tabs-layout")).toBe("tabs");
     queryClient.setQueryData(["conversation-tabs", "narrow", "width"], 160);
@@ -582,6 +587,13 @@ describe("tab keyboard, mouse and menu", () => {
     expect(host.querySelector("nav")!.getAttribute("data-tabs-layout")).toBe("compact");
     expect(button("Beta · All conversations", host).textContent).toBe("Beta");
     expect(button("New conversation", host)).not.toBeNull();
+    // On the main chat the Mico's name is already the tab: the switcher shows only its chevron.
+    queryClient.setQueryData(["conversation-tabs", "narrow-main", "width"], 160);
+    const main = mount();
+    await act(() => main.root.render(<MicoTaskTabs botId="mico" scope="narrow-main" rpc={rpc} onSelect={vi.fn()} />));
+    expect(main.host.querySelector("nav")!.getAttribute("data-tabs-layout")).toBe("compact");
+    expect(button("All conversations", main.host).textContent).toBe("");
+    expect(main.host.textContent).not.toContain("Main chat");
     queryClient.setQueryData(["conversation-tabs", "tiny", "width"], 40);
     const tiny = mount();
     await act(() => tiny.root.render(<MicoTaskTabs botId="mico" scope="tiny" taskThreadId="b" rpc={rpc} onSelect={vi.fn()} />));
@@ -594,11 +606,11 @@ describe("tab keyboard, mouse and menu", () => {
 describe("readable conversation tabs", () => {
   const tabs = Array.from({ length: 8 }, (_, index) => ({ threadId: String(index), title: `Conversation ${index}` }));
   it("keeps the active conversation visible when many tabs are open", () => {
-    expect(fitConversationTabs(tabs, "1", 740).map(tab => tab.threadId)).toEqual(["1", "7"]);
+    expect(fitConversationTabs(tabs, "1", 740).map(tab => tab.threadId)).toEqual(["1", "5", "6", "7"]);
     expect(fitConversationTabs(tabs, "1", 280).map(tab => tab.threadId)).toEqual(["1"]);
   });
   it("shows recent tabs on the main chat and restores more only when space allows", () => {
-    expect(fitConversationTabs(tabs, undefined, 740).map(tab => tab.threadId)).toEqual(["6", "7"]);
+    expect(fitConversationTabs(tabs, undefined, 740).map(tab => tab.threadId)).toEqual(["4", "5", "6", "7"]);
     expect(fitConversationTabs(tabs, "1", 2000)).toEqual(tabs);
     expect(fitConversationTabs([], undefined, 0)).toEqual([]);
     expect(fitConversationTabs(tabs, "1", 0).map(tab => tab.threadId)).toEqual(["1"]);

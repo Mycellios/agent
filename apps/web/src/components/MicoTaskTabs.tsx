@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button, ContextMenu, ContextMenuTrigger, Input, Popover, PopoverContent, PopoverTrigger, toast } from "@mycellios/ui-web";
-import { ArchiveRestore, ChevronDown, MessageCircle, MessageCirclePlus, Pencil, Plus, X } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, MessageCircle, MessageCirclePlus, Plus, X } from "lucide-react";
 import { isRetryableError } from "@mycellios/core";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RpcClient } from "../lib/rpc";
@@ -29,17 +29,19 @@ const ownConversation = renamable;
 /** A conversation that waits for the person holds no work: deleting it cancels the wait. */
 const working = (tab: TaskTab) => tab.state === "running" || tab.state === "queued";
 const LIST_LIMIT = 1000;
+const RENAME_FOCUS_GUARD_MS = 400;
 /** The navigation of the tab row on screen per Mico, for actions that end after a remount (Undo). */
 const mountedSelectors = new Map<string, (target?: string) => void>();
 /** Below these widths the tab row turns into a switcher, then into the picker button alone. */
-// Leave room for the main chat, labeled picker, and new-conversation action.
-const DESKTOP_CONTROLS_WIDTH = 360;
-export const COMPACT_TABS_WIDTH = 440;
+// The row holds only the tabs, + and the chevron: the Mico's name before it is the main chat.
+const DESKTOP_CONTROLS_WIDTH = 72;
+const TAB_WIDTH = 160;
+export const COMPACT_TABS_WIDTH = 200;
 export const MINIMAL_TABS_WIDTH = 48;
 
 /** Keep readable tabs; the picker retains every conversation, including closed tabs. */
 export function fitConversationTabs<T extends { threadId: string }>(tabs: T[], activeId: string | undefined, width: number): T[] {
-  const capacity = Math.max(1, Math.floor((width - DESKTOP_CONTROLS_WIDTH) / 176));
+  const capacity = Math.max(1, Math.floor((width - DESKTOP_CONTROLS_WIDTH) / TAB_WIDTH));
   if (tabs.length <= capacity) return tabs;
   const recent = tabs.slice(-capacity);
   const active = tabs.find(tab => tab.threadId === activeId);
@@ -98,6 +100,7 @@ export function MicoTaskTabs({
   const nav = useRef<HTMLElement>(null);
   const [availableWidth, setAvailableWidth] = useState(() => queryClient.getQueryData<number>(["conversation-tabs", scope, "width"]) ?? 0);
   const [threadPickerOpen, setThreadPickerOpen] = useState(false);
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<TaskTab | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -113,6 +116,7 @@ export function MicoTaskTabs({
   const [renameError, setRenameError] = useState("");
   const renameInput = useRef<HTMLInputElement>(null);
   const cancellingRename = useRef(false);
+  const renameStartedAt = useRef(Number.NEGATIVE_INFINITY);
 
   useEffect(() => {
     update(state => {
@@ -420,8 +424,9 @@ export function MicoTaskTabs({
     }
   }
 
-  function startRename(tab: TaskTab, inPicker = false) {
+  function startRename(tab: TaskTab, inPicker = false, fromMenu = false) {
     cancellingRename.current = false;
+    renameStartedAt.current = fromMenu ? performance.now() : Number.NEGATIVE_INFINITY;
     setName(tab.title); setRenameError(""); setRenameTarget(tab);
     setThreadPickerOpen(inPicker || !displayedTabs.some(row => row.threadId === tab.threadId));
   }
@@ -445,7 +450,15 @@ export function MicoTaskTabs({
       aria-invalid={Boolean(renameError)} className="h-7 min-w-0 flex-1 rounded-md border-0 bg-background px-2 text-sm shadow-none"
       onFocus={event => event.currentTarget.select()}
       onChange={event => { setName(event.target.value); setRenameError(""); }}
-      onBlur={() => { if (!renameError) void rename(); }}
+      onBlur={event => {
+        // A closing menu hands focus back to its trigger: keep the editor that it just opened.
+        if (performance.now() - renameStartedAt.current < RENAME_FOCUS_GUARD_MS) {
+          const field = event.currentTarget;
+          requestAnimationFrame(() => { if (field.isConnected) field.focus(); });
+          return;
+        }
+        if (!renameError) void rename();
+      }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
         if (event.key === "Enter") { event.preventDefault(); void rename(); }
@@ -460,7 +473,7 @@ export function MicoTaskTabs({
     if (tab.threadId === NEW_CONVERSATION_TAB || !ownConversation(tab)) return {};
     const closed = isClosedConversation(tab);
     return {
-      onRename: () => startRename(tab),
+      onRename: () => startRename(tab, false, true),
       ...(closed ? { onRestore: () => void restore(tab) } : { onArchive: () => void archive(tab) }),
       onDelete: () => requestDelete(tab),
       deleteDisabled: working(tab),
@@ -551,9 +564,8 @@ export function MicoTaskTabs({
     </ContextMenu>;
   }
 
-  /** `grouped`: the row sits under its kind's own heading, so it needs no kind badge. */
-  function pickerRow(tab: TaskTab, grouped = false) {
-    const kind = grouped ? null : kindLabel(tab);
+  function pickerRow(tab: TaskTab) {
+    const kind = kindLabel(tab);
     const closed = isClosedConversation(tab);
     const status = conversationStatus(tab);
     const busy = busyIds.has(tab.threadId);
@@ -571,7 +583,6 @@ export function MicoTaskTabs({
         <span data-status-slot className="flex w-3.5 shrink-0 justify-center">{status ? <ThreadStatusMark status={status} /> : null}</span>
         <span className="min-w-0 flex-1">
           <span className={inMenu ? "line-clamp-2 whitespace-normal break-words" : "block truncate"} title={titleOf(tab)} dir="auto">{titleOf(tab)}</span>
-          {!closed && tabIds.includes(tab.threadId) ? <span data-open-tab className="block text-xs text-muted-foreground"><Trans>Open tab</Trans></span> : null}
         </span>
         {inMenu && !closed && tab.unread && status !== "unread" ? <ThreadStatusMark status="unread" /> : null}
         {kind ? <span data-thread-kind={tab.kind} className="ms-auto shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{kind}</span> : null}
@@ -579,51 +590,49 @@ export function MicoTaskTabs({
       </Button>}
     </>;
     const actions = ownConversation(tab)
-      ? { ...conversationActions(tab), label: t`Actions for ${titleOf(tab)}`, onRename: () => startRename(tab, true) }
+      // An open tab is renamed in place; other rows keep the list open for the editor.
+      ? { ...conversationActions(tab), label: t`Actions for ${titleOf(tab)}`, onRename: () => startRename(tab, inMenu, true) }
       : null;
     if (inMenu) return <div key={tab.threadId} className={rowClass} data-mobile-conversation={tab.threadId}>
       {row}
       {actions && !editing ? <ThreadMenuButton {...actions} /> : null}
     </div>;
+    // As in the reference app the desktop list holds plain rows; their actions live in the context menu.
     return <ContextMenu key={tab.threadId}>
       <ContextMenuTrigger render={<div />} className={rowClass}>
       {row}
-      {closed && ownConversation(tab) ? <Button size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground opacity-0 group-hover/conversation-row:opacity-100 group-focus-within/conversation-row:opacity-100 [@media(hover:none)]:opacity-100"
-        aria-label={t`Restore conversation`} disabled={busy} onClick={() => void restore(tab)}><ArchiveRestore size={14} aria-hidden="true" /></Button> : null}
-      {renamable(tab) ? <Button size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground opacity-0 group-hover/conversation-row:opacity-100 group-focus-within/conversation-row:opacity-100 [@media(hover:none)]:opacity-100" aria-label={t`Rename conversation`} onClick={() => startRename(tab, true)}><Pencil size={14} aria-hidden="true" /></Button> : null}
       </ContextMenuTrigger>
       {actions ? <ThreadMenu {...actions} /> : null}
     </ContextMenu>;
   }
 
   const allConversationsLabel = t`All conversations`;
-  // Desktop groups routine runs apart from conversations, each group in its usual order.
-  const conversationRows = picker.open.filter(tab => tab.kind !== "routine");
-  const routineRows = picker.open.filter(tab => tab.kind === "routine");
   const pickerLabel = inMenu
     ? (hiddenReplies ? t`Conversations, new replies` : t`Conversations`)
     : (hiddenReplies ? t`All conversations, new replies` : allConversationsLabel);
   const replyDot = hiddenReplies ? <span aria-hidden="true" data-testid="conversations-new-replies" className="absolute end-1 top-1 size-1.5 rounded-full bg-primary" /> : null;
 
+  // The switcher names only a side conversation: on the main chat the Mico's name is already its tab.
+  const switcher = compact && !minimal && Boolean(current);
   const pickerElement = showPicker || minimal || (compact && current) ? <Popover open={threadPickerOpen} onOpenChange={setThreadPickerOpen}>
-      <PopoverTrigger render={compact && !minimal
+      <PopoverTrigger render={switcher
         ? <Button size="sm" variant="ghost" aria-label={`${currentTitle} · ${pickerLabel}`} title={currentTitle} className="relative h-7 min-w-0 flex-1 justify-between gap-1 px-2 font-normal" />
         : minimal || inMenu
           ? <Button size="icon-sm" variant="ghost" aria-label={pickerLabel} title={pickerLabel} className="relative" data-mobile-chat-action={inMenu || undefined} />
           : <Button size="icon-sm" variant="ghost" aria-label={pickerLabel} title={pickerLabel} className="relative size-7 shrink-0 text-muted-foreground hover:text-foreground" />}>
         {inMenu ? <><MessageCircle aria-hidden /><Trans>Conversations</Trans></>
-          : compact && !minimal ? <><span className="min-w-0 truncate" dir="auto">{currentTitle}</span><ChevronDown size={15} aria-hidden="true" className="shrink-0" /></>
+          : switcher ? <><span className="min-w-0 truncate" dir="auto">{currentTitle}</span><ChevronDown size={15} aria-hidden="true" className="shrink-0" /></>
           : <ChevronDown size={15} aria-hidden="true" className="shrink-0" />}
         {replyDot}
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[60dvh] w-80 max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto p-1 [&_button]:font-normal">
-        <div className="mb-1 border-b border-border pb-1">
+      <PopoverContent align={inMenu ? "end" : "start"} className="max-h-[60dvh] w-80 max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto p-1 [&_button]:font-normal">
+        <div className={picker.open.length || picker.archived.length || inMenu ? "mb-1 border-b border-border pb-1" : ""}>
           <Button size="sm" variant="ghost" className={`w-full justify-start gap-2 ${inMenu ? "min-h-11" : ""}`} onClick={openDraft}>
             <MessageCirclePlus size={15} aria-hidden="true" /><Trans>New conversation</Trans>
           </Button>
         </div>
-        <Button size="sm" variant="ghost" className={`justify-start aria-[current=page]:bg-muted ${inMenu ? "min-h-11" : ""}`} aria-current={!current ? "page" : undefined} onClick={() => select()}><Trans>Main chat</Trans></Button>
         {inMenu ? <>
+          <Button size="sm" variant="ghost" className="min-h-11 justify-start aria-[current=page]:bg-muted" aria-current={!current ? "page" : undefined} onClick={() => select()}><Trans>Main chat</Trans></Button>
           <WaitingForYouBadge count={picker.open.filter(row => row.state === "waiting").length} className="mx-2 my-1 self-start" />
           {unread.length ? <fieldset className="m-0 min-w-0 border-0 p-0">
             <legend className="px-2.5 py-1 text-xs font-medium text-muted-foreground"><Trans>Unread</Trans> · {unread.length}</legend>
@@ -633,22 +642,26 @@ export function MicoTaskTabs({
             <legend className="px-2.5 py-1 text-xs font-medium text-muted-foreground"><Trans>Read</Trans></legend>
             {read.map(tab => pickerRow(tab))}
           </fieldset> : null}
+          {picker.archived.length ? <div className="mt-1 border-t border-border pt-1">
+            <fieldset className="m-0 min-w-0 border-0 p-0">
+              <legend className="px-2.5 py-1 text-xs font-medium text-muted-foreground"><Trans>Archived</Trans></legend>
+              {picker.archived.map(tab => pickerRow(tab))}
+            </fieldset>
+          </div> : null}
         </> : <>
-          {conversationRows.length ? <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="px-2.5 py-1 text-xs font-medium text-muted-foreground"><Trans>Conversations</Trans></legend>
-            {conversationRows.map(tab => pickerRow(tab))}
-          </fieldset> : null}
-          {routineRows.length ? <fieldset className="m-0 mt-1 min-w-0 border-0 border-t border-border p-0 pt-1">
-            <legend className="px-2.5 py-1 text-xs font-medium text-muted-foreground"><Trans>Routines</Trans></legend>
-            {routineRows.map(tab => pickerRow(tab, true))}
-          </fieldset> : null}
+          {/* As in the reference app: one list by latest activity, archived folded at the end. */}
+          {picker.open.length ? <div data-conversation-list className="flex min-w-0 flex-col">{picker.open.map(tab => pickerRow(tab))}</div> : null}
+          {picker.archived.length ? <div className="mt-1 border-t border-border pt-1">
+            <Button size="sm" variant="ghost" aria-expanded={archivedOpen} data-archived-toggle
+              className="w-full justify-start gap-2 text-muted-foreground" onClick={() => setArchivedOpen(open => !open)}>
+              <Archive size={14} aria-hidden="true" />
+              <span className="flex-1 text-start"><Trans>Archived</Trans></span>
+              <span className="text-xs">{picker.archived.length}</span>
+              <ChevronRight size={14} aria-hidden="true" className={`transition-transform ${archivedOpen ? "rotate-90" : ""}`} />
+            </Button>
+            {archivedOpen ? <div data-archived-list className="flex min-w-0 flex-col">{picker.archived.map(tab => pickerRow(tab))}</div> : null}
+          </div> : null}
         </>}
-        {picker.archived.length ? <div className="mt-1 border-t border-border pt-1">
-          <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="px-2.5 py-1 text-xs font-medium text-muted-foreground"><Trans>Archived</Trans></legend>
-            {picker.archived.map(tab => pickerRow(tab))}
-          </fieldset>
-        </div> : null}
         {loadFailed ? <Button size="sm" variant="ghost" onClick={() => setRevision(value => value + 1)}><Trans>Retry</Trans></Button> : null}
         {error && threadPickerOpen ? <p role="alert" className="px-2.5 py-1 text-xs text-destructive">{error}</p> : null}
       </PopoverContent>

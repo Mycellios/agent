@@ -908,7 +908,9 @@
   the picker lists open threads by updatedAt with a ThreadStatusMark (working dots,
   queued clock, needs-you question, failed X, unread dot) and a relative time, marks
   routine, workflow and delegated threads with a short label, lists archived
-  conversations last under Archived (choosing one restores it and opens its tab),
+  conversations last in a folded Archived section (choosing one restores it and
+  opens its tab; desktop rows keep their actions in the context menu, with no Main
+  chat row since the Mico name is the main chat),
   hides deleting ones, and offers rename, archive and delete only for the person's
   conversations and the ones their Mico started. A task tab marks its own thread read once that
   task's snapshot has loaded (never on hover) and never clears the main chat's dot.
@@ -955,8 +957,9 @@
   closes (its open view leaves for the tab on the left) and returns on restore. A
   conversation the Mico started (startedBy agent) joins the end of the tabs in the
   background without navigating, shows "{Mico} opened this conversation" and can be
-  renamed and deleted like the person's own. Below 440 px the row is a title
-  switcher; below 48 px only the picker button. Side threads use the placeholder
+  renamed and deleted like the person's own. Below 200 px the row is a title
+  switcher while a side conversation is open (on the main chat only the chevron);
+  below 48 px only the picker button. Side threads use the placeholder
   "Message {Mico} in this conversation", show the thread's lastError card until the
   next turn and load older messages by themselves near the top. A "thread" mention
   (same owner, Space and Mico only) stores a thread_link block shown as "Open

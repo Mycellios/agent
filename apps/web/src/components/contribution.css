@@ -3,7 +3,7 @@ body[data-mycellios-contributing="true"]::after { content:""; position:fixed; po
 body[data-mycellios-contributing="true"]::before { content:""; position:fixed; pointer-events:none; z-index:69; bottom:-26px; inset-inline:-5%; height:48px; background:radial-gradient(ellipse at 50% 100%,rgb(238 180 61 / 45%),rgb(238 180 61 / 16%) 40%,transparent 74%); filter:blur(8px); animation:contribution-breathe 4s ease-in-out infinite alternate; }
 /* Credits and Earn credits share one card at the foot of the sidebar: the balance
    leads, and earning is a single pill action. Flat fills only. */
-.rk-wallet-card { gap:10px; padding:12px 10px 10px; border:1px solid var(--border); border-radius:16px; background:var(--background); }
+.rk-wallet-card { gap:10px; padding:10px 8px 10px 14px; border:1px solid var(--border); border-radius:16px; background:var(--background); }
 .rk-wallet-label { font-size:10px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--muted-foreground); }
 .rk-wallet-amount { line-height:1; }
 .rk-wallet-amount-lead { font-size:21px; font-weight:600; letter-spacing:-.03em; }

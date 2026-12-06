@@ -148,7 +148,7 @@ export function MycelliosCredits({ ownerId, onConnect }: { ownerId: string; onCo
   return (
     <div
       data-testid="mycellios-micos"
-      className="flex w-full min-w-0 items-start gap-2 text-xs text-muted-foreground"
+      className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground"
       aria-live="polite"
       aria-busy={loading}
       data-balance-status={loading ? "loading" : unavailable ? (account ? "stale" : "unavailable") : account ? "ready" : "unavailable"}
