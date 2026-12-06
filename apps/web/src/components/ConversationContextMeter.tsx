@@ -9,8 +9,8 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 /**
  * How full this conversation was at its latest answer, as a small ring beside the model
- * picker. It reads the recorded usage of that model call; nothing is estimated, and it
- * stays hidden when the model's context window is unknown.
+ * picker, shown only once the context is filling up. It reads the recorded usage of that
+ * model call; nothing is estimated, and it stays hidden when the window is unknown.
  */
 export function ConversationContextMeter({ rpc, scope, botId, taskThreadId, refreshKey }: {
   rpc: RpcClient;
@@ -30,15 +30,15 @@ export function ConversationContextMeter({ rpc, scope, botId, taskThreadId, refr
     retry: false,
   });
   const state = contextMeterState(query.data);
-  if (!state) return null;
+  // A conversation with plenty of room needs no meter; it appears only once the context
+  // starts to fill (CONTEXT_HIGH), when the person may want to start a new conversation.
+  if (!state || state.level === "ok") return null;
   const compact = new Intl.NumberFormat(i18n.locale, { notation: "compact", maximumFractionDigits: 1 });
   const used = compact.format(state.usedTokens);
   const total = compact.format(state.contextWindow);
   const percent = state.percent;
-  const label = state.level === "ok"
-    ? t`Context ${percent}% full: ${used} of ${total} tokens.`
-    : t`Context ${percent}% full: ${used} of ${total} tokens. Older messages are summarized automatically when it fills up.`;
-  const color = state.level === "full" ? "text-destructive" : state.level === "high" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground";
+  const label = t`Context ${percent}% full: ${used} of ${total} tokens. Older messages are summarized automatically when it fills up.`;
+  const color = state.level === "full" ? "text-destructive" : "text-amber-600 dark:text-amber-400";
   return (
     <IconTooltip label={label}>
       <span role="img" tabIndex={0} aria-label={label} data-testid="conversation-context"

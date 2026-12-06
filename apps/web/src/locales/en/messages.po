@@ -18445,3 +18445,12 @@ msgstr "Wake up for routines"
 #: src/components/KeepAwake.tsx
 msgid "Wakes this computer from sleep a couple of minutes before a routine of its Micos. On Windows the power plan must allow wake timers; on a Mac, turning it on asks once for an administrator password."
 msgstr "Wakes this computer from sleep a couple of minutes before a routine of its Micos. On Windows the power plan must allow wake timers; on a Mac, turning it on asks once for an administrator password."
+
+msgid "Could not connect to {name}. You are still on {current}."
+msgstr "Could not connect to {name}. You are still on {current}."
+
+msgid "Finish active work, drafts and calls before changing servers."
+msgstr "Finish active work, drafts and calls before changing servers."
+
+msgid "Could not connect to that server. Check the address and try again."
+msgstr "Could not connect to that server. Check the address and try again."

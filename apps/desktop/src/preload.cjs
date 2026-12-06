@@ -17,7 +17,7 @@ const desktopBridge = {
     uninstall: input => ipcRenderer.invoke("desktop.hostedApps.uninstall", input),
     open: input => ipcRenderer.invoke("desktop.hostedApps.open", input),
   },
-  servers: { list: () => ipcRenderer.invoke("desktop.servers.list"), manage: url => ipcRenderer.invoke("desktop.servers.manage", url), updateIdentity: (url, identity) => ipcRenderer.invoke("desktop.servers.updateIdentity", url, identity) },
+  servers: { list: () => ipcRenderer.invoke("desktop.servers.list"), manage: url => ipcRenderer.invoke("desktop.servers.manage", url), updateIdentity: (url, identity) => ipcRenderer.invoke("desktop.servers.updateIdentity", url, identity), connect: (url, name) => ipcRenderer.invoke("desktop.servers.connect", url, name) },
   platform: process.platform,
   localScripts: {
     state: () => ipcRenderer.invoke("desktop.localScripts.state"),

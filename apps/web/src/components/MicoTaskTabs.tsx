@@ -679,7 +679,7 @@ export function MicoTaskTabs({
         {displayedTabs.map(tabItem)}
       </div> : null}
       {addElement}{pickerElement}
-    </> : <>{pickerElement}{addElement}</>}
+    </> : <>{addElement}{pickerElement}</>}
     {error && !threadPickerOpen ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     {renameError ? <p role="alert" className="max-w-52 text-xs text-destructive">{renameError}</p> : null}
     <DeleteConversationDialog open={Boolean(deleteTarget)} title={deleteTarget ? titleOf(deleteTarget) : ""}

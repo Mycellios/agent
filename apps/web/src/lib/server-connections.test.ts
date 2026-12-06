@@ -26,7 +26,8 @@ it("propagates storage failures without claiming success", () => {
 });
 it("persists the view and uses readable defaults without overwriting custom names", () => {
  expect(readServerView()).toBe("menu"); saveServerView("rail"); expect(readServerView()).toBe("rail");
- expect(serverDisplayName({mode:"existing",serverUrl:"http://127.0.0.1:5192",name:"127.0.0.1:5192"})).toBe("Mycellios local");
+ expect(serverDisplayName({mode:"existing",serverUrl:"http://127.0.0.1:5192",name:"127.0.0.1:5192"})).toBe("Mycellios local · 5192");
+ expect(serverDisplayName({mode:"existing",serverUrl:"http://localhost",name:"localhost"})).toBe("Mycellios local");
  expect(serverDisplayName({mode:"existing",serverUrl:"https://www.mycellios.com/agent",name:"www.mycellios.com"})).toBe("Mycellios");
  expect(serverDisplayName({mode:"existing",serverUrl:"https://a.test",name:"Team"})).toBe("Team");
 });

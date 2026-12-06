@@ -17,7 +17,8 @@ export function SidebarCredits({ ownerId, onConnect }: { ownerId: string; onConn
         <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground"
           aria-label={t`Contribution controls`} title={t`Contribution controls`} aria-controls={id} aria-expanded={open}
           onClick={() => setOpen(value => !value)}>
-          <ChevronDown aria-hidden className={open ? "rotate-180" : undefined} />
+          {/* The card sits at the bottom of the sidebar and grows upwards: closed points up, open points down. */}
+          <ChevronDown aria-hidden className={`transition-transform motion-reduce:transition-none ${open ? "" : "rotate-180"}`} />
         </Button>
       </div>
       {/* Keep the contributor mounted so closing the card leaves its status checks and setup running. */}

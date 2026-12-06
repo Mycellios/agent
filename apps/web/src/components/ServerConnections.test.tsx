@@ -80,3 +80,21 @@ it("preserves the open dialog and its unsaved draft when responsive navigation u
 it("closes another account's open server dialog immediately on account change",async()=>{
  await render();await click("Server settings");f.owner="bob";await render();expect(host.querySelector('[role=dialog]')).toBeNull();
 });
+it("switches to another server inside the app and stays on the current one when it does not answer",async()=>{
+ const connect=vi.fn(async()=>({ok:false as const,reason:"unreachable" as const,error:"down"})),manage=vi.fn();
+ f.bridge={servers:{list:vi.fn(async()=>({servers:[{mode:"existing",serverUrl:"https://a.test",name:"A"},{mode:"existing",serverUrl:"https://b.test",name:"B"}],current:"https://a.test"})),manage,connect}};
+ await render();await click("B");
+ expect(connect).toHaveBeenCalledWith("https://b.test");expect(manage).not.toHaveBeenCalled();
+ expect(host.querySelector('[role=alert]')?.textContent).toContain("Could not connect to");
+});
+it("adds a server from an in-app dialog that connects right away and closes only on success",async()=>{
+ const connect=vi.fn().mockResolvedValueOnce({ok:false,reason:"unreachable",error:"down"}).mockResolvedValueOnce({ok:true}),manage=vi.fn();
+ f.bridge={servers:{list:vi.fn(async()=>({servers:[{mode:"existing",serverUrl:"https://a.test",name:"A"}],current:"https://a.test"})),manage,connect}};
+ await render();await click("Add a server");expect(manage).not.toHaveBeenCalled();
+ const input=host.querySelector<HTMLInputElement>('input[type=url]')!;
+ await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,"https://c.test");input.dispatchEvent(new Event("input",{bubbles:true}));});
+ const submit=async()=>act(async()=>{host.querySelector("form")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));});
+ await submit();expect(connect).toHaveBeenCalledWith("https://c.test",undefined);expect(host.querySelector("form")).not.toBeNull();
+ expect(host.textContent).toContain("Could not connect to that server");
+ await submit();expect(host.querySelector("form")).toBeNull();
+});

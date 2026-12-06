@@ -442,6 +442,14 @@
         modeToggle.hidden = true;
         document.getElementById("mode-existing").checked = true;
       }
+      // Reached from the app's server menu: offer a plain way back to the server in use. Closing
+      // this window shows the app again (restoreAppWindowAfterSetup), nothing is saved.
+      if (state.manager && state.activeServer && state.recovery !== true) {
+        const back = document.getElementById("back");
+        back.hidden = false;
+        document.getElementById("titlebar-name").hidden = true;
+        back.onclick = () => { if (!setupBusy) window.close(); };
+      }
       recovering = state.recovery === true;
       showRecoveryDiagnostic(recovering ? state.error : null);
       recovery.hidden = state.recovery !== true;

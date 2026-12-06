@@ -4888,7 +4888,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       data-testid="sidebar-search"
       className={isMobileSidebar
         ? "rk-sidebar-search mx-4 mb-[max(1rem,env(safe-area-inset-bottom))] mt-2 min-h-12 w-auto shrink-0 rounded-full border border-border text-muted-foreground"
-        : "rk-sidebar-search h-8 min-w-0 flex-1 rounded-md border-border text-muted-foreground"}
+        : "rk-sidebar-search h-[34px] min-w-0 flex-1 rounded-full text-muted-foreground"}
     >
       <InputGroupAddon>
         <Search size={16} strokeWidth={1.8} aria-hidden="true" />

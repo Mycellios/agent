@@ -242,6 +242,11 @@ export interface MycelliosDesktop {
     manage(url?: string): Promise<void>;
     /** Device-local connection identity. Never changes a remote server or its permissions. */
     updateIdentity?(url: string, identity: { name: string; color: string }): Promise<void>;
+    /**
+     * Opens a saved or new server from inside the app. A failure keeps the current server open
+     * and answers why; older Desktops omit it and open the setup window through manage().
+     */
+    connect?(url: string, name?: string): Promise<{ ok: true } | { ok: false; reason: "invalid" | "busy" | "unreachable"; error: string }>;
   };
   companions?: {
     state: () => Promise<DesktopCompanionPreferences>;

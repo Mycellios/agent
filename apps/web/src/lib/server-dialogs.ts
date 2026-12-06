@@ -1,6 +1,8 @@
 import type { SavedServer } from "./server-connections";
 type ServerDialogInput = { ownerId: string | null } & (
-  | { kind: "add"; currentUrl: string }
+  | { kind: "add"; currentUrl: string;
+      /** Desktop: open the new server right away; a failure keeps the dialog and the current server. */
+      connect?(url: string, name?: string): Promise<{ ok: true } | { ok: false; reason: "invalid" | "busy" | "unreachable"; error: string }> }
   | { kind: "settings"; server: SavedServer; current: boolean; initial: "general" | "notifications"; canEdit: boolean;
       save(identity: { name: string; color: string }): Promise<void>; manage(): Promise<void> }
 );

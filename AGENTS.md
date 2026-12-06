@@ -341,6 +341,10 @@
   authenticated account policy, preserving Mico overrides. Do not represent
   Space ownership or a deprecated deployment owner field as server administration.
   Shared server capabilities require their own authorized backend implementation.
+  Desktop switches and adds servers inside the app (`servers.connect`): the same probe, open,
+  persist and rollback as setup, but a failure keeps the current window and the app explains
+  it; the setup window is for first runs and recovery only. Development launches forget earlier
+  loopback ports; the managed local installation stays.
   Verify server-connections/dialogs, native directory/IPC and setup/preload tests.
 
 

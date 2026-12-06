@@ -73,13 +73,39 @@
 /* Give sidebar search a distinct, readable surface in both appearances. */
 .rk-sidebar-search {
   background-color: #e5e3df;
-  border-color: #c9c6c0;
+  border-color: transparent;
   --muted-foreground: #66635e;
+  transition: background-color 160ms ease;
 }
+.rk-sidebar-search:hover { background-color: #dedbd6; }
+.rk-sidebar-search:focus-within { background-color: #f8f5f0; --muted-foreground: #1e2a22; }
+/* Focus shows as the lighter field, never as a ring or border change. */
+.rk-sidebar-search, .rk-sidebar-search:focus-within { box-shadow: none; }
 [data-theme="dark"] .rk-sidebar-search {
-  background-color: #292929;
-  border-color: #484848;
+  background-color: #262628;
+  border-color: transparent;
   --muted-foreground: #bdbdbd;
+}
+[data-theme="dark"] .rk-sidebar-search:hover { background-color: #2c2c2f; }
+[data-theme="dark"] .rk-sidebar-search:focus-within { background-color: #323236; --muted-foreground: #eeeeef; }
+.rk-sidebar-search [data-slot="input-group-control"]::placeholder { transition: transform 200ms ease, opacity 200ms ease; }
+.rk-sidebar-search:focus-within [data-slot="input-group-control"]::placeholder { opacity: 0.55; }
+.rk-sidebar-search [data-slot="input-group-addon"]:first-child svg { transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rk-sidebar-search:focus-within [data-slot="input-group-addon"]:first-child svg { transform: scale(1.1) rotate(-8deg); }
+/* New Mico / group / project: the sidebar's primary action, a flat filled button. */
+.rk-create-button {
+  width: 34px; height: 34px; flex-shrink: 0; border-radius: 11px;
+  background: var(--primary); color: var(--primary-foreground);
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+.rk-create-button:hover { background: var(--primary-hover); }
+.rk-create-button:active { transform: scale(0.94); }
+.rk-create-button > svg { transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rk-create-button:hover > svg { transform: rotate(90deg); }
+.rk-create-button[data-popup-open] > svg { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) {
+  .rk-sidebar-search, .rk-create-button, .rk-create-button > svg,
+  .rk-sidebar-search [data-slot="input-group-addon"]:first-child svg { transition: none; }
 }
 
 /* The composer overlays the transcript: tint an opaque surface, not the messages below. */
@@ -303,12 +329,32 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 /* Shared web/Desktop workspace: page rail, chat list and compact title row. */
 .rk-workspace-rail { display: none; }
 .rk-sidebar-topbar { min-height: 51px; border-bottom: 1px solid var(--border); }
+/* Rail pages: squircle buttons; the current page glows in mycelium green with a bar that grows
+   from the rail edge. */
 .rk-rail-button {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; border-radius: 7px; flex-shrink: 0;
+  --rk-rail-accent: var(--working-dot);
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
   color: var(--muted-foreground); outline: none;
+  transition: color 160ms ease, background-color 160ms ease;
 }
-.rk-rail-button:hover, .rk-rail-button[aria-current="page"] { background: var(--sidebar-accent); color: var(--foreground); }
+.rk-rail-button > svg { transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rk-rail-button::before {
+  content: ""; position: absolute; inset-inline-start: -8px; top: 50%;
+  width: 3px; height: 18px; margin-top: -9px; border-radius: 0 3px 3px 0;
+  background: var(--rk-rail-accent); transform: scaleY(0); transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.rk-rail-button:hover { background: var(--sidebar-accent); color: var(--foreground); }
+.rk-rail-button:hover > svg { transform: translateY(-1px); }
+.rk-rail-button[aria-current="page"] {
+  background: color-mix(in srgb, var(--rk-rail-accent) 16%, transparent); color: var(--rk-rail-accent);
+}
+.rk-rail-button[aria-current="page"]::before { transform: scaleY(1); }
+.rk-rail-divider { width: 18px; height: 1px; margin: 3px 0; flex-shrink: 0; background: var(--border); }
+@media (prefers-reduced-motion: reduce) {
+  .rk-rail-button, .rk-rail-button > svg, .rk-rail-button::before { transition: none; }
+  .rk-rail-button:hover > svg { transform: none; }
+}
 .rk-rail-button:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
 .rk-rail-pages { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .rk-workspace-rail > div:last-child { flex-shrink: 0; }

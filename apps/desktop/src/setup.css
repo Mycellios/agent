@@ -76,6 +76,24 @@ html[data-platform="win32"] .titlebar-quit {
   border-radius: 6px;
 }
 
+/* Opened from the app: closing this window returns to the server already in use. */
+.titlebar-back {
+  -webkit-app-region: no-drag;
+  background: var(--accent);
+  border: 0;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+
+.titlebar-back:hover {
+  background: var(--muted);
+}
+
 .titlebar-quit:hover {
   color: var(--foreground);
   background: var(--accent);

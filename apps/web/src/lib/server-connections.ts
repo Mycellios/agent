@@ -17,8 +17,17 @@ export function safeServerUrl(value: string): string | null {
 export function serverDisplayName(entry: SavedServer): string {
   const url = new URL(entry.serverUrl);
   if (entry.name && entry.name !== url.host) return entry.name;
-  if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return "Mycellios local";
+  // Several local servers differ only by port, so the port keeps them apart.
+  if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return url.port ? `Mycellios local · ${url.port}` : "Mycellios local";
   return ["mycellios.com", "www.mycellios.com"].includes(url.hostname) ? "Mycellios" : url.host;
+}
+export const SERVER_COLORS = ["#476b5c", "#c67b37", "#547fab", "#9673a9", "#ae6266", "#65707b"] as const;
+/** The saved color, else a stable one derived from the address so unnamed servers look different. */
+export function serverColor(entry: Pick<SavedServer, "serverUrl" | "color">): string {
+  if (entry.color) return entry.color;
+  let hash = 0;
+  for (const char of entry.serverUrl) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return SERVER_COLORS[hash % SERVER_COLORS.length]!;
 }
 export function readBrowserServers(currentUrl: string): SavedServer[] {
   const current = safeServerUrl(currentUrl);

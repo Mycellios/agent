@@ -3,11 +3,11 @@ import { Button, Dialog, DialogContent, DialogTitle, Input } from "@mycellios/ui
 import { Bell, Plug, Settings, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NotificationsPanel } from "../pages/settings/NotificationsPanel";
-import { serverDisplayName, type SavedServer } from "../lib/server-connections";
+import { SERVER_COLORS, serverColor, serverDisplayName, type SavedServer } from "../lib/server-connections";
 import { SettingsGroup, SettingsRow } from "./SettingsRows";
 import "./server-connections.css";
 
-const colors = ["#476b5c", "#c67b37", "#547fab", "#9673a9", "#ae6266", "#65707b"];
+const colors = SERVER_COLORS;
 export function ServerConnectionSettings({ server, current, userId, initial = "general", canEdit, onSave, onManage, onClose }: {
   server: SavedServer; current: boolean; userId: string | null;
   initial?: "general" | "notifications"; canEdit: boolean;
@@ -17,12 +17,12 @@ export function ServerConnectionSettings({ server, current, userId, initial = "g
   const { t } = useLingui();
   const [section, setSection] = useState<"general" | "notifications" | "connection">(initial);
   const [search, setSearch] = useState("");
-  const [name, setName] = useState(serverDisplayName(server)), [color, setColor] = useState(server.color ?? colors[0]!);
+  const [name, setName] = useState(serverDisplayName(server)), [color, setColor] = useState<string>(serverColor(server));
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [discard, setDiscard] = useState(false);
   const alive = useRef(true), lock = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const dirty = name.trim() !== serverDisplayName(server) || color !== (server.color ?? colors[0]);
+  const dirty = name.trim() !== serverDisplayName(server) || color !== serverColor(server);
   const items = [{ id: "general", label: t`General`, icon: Settings }, { id: "notifications", label: t`Notifications`, icon: Bell }, { id: "connection", label: t`Connection`, icon: Plug }] as const;
   async function save() {
     if (lock.current || !name.trim()) return;
@@ -55,7 +55,7 @@ export function ServerConnectionSettings({ server, current, userId, initial = "g
               <SettingsRow label={t`Server color`} description={t`Recognize each connection at a glance.`} control={<div className="flex gap-2">{colors.map(value => <button key={value} type="button" aria-label={value} aria-pressed={color === value} disabled={busy || !canEdit} onClick={() => setColor(value)} className="rk-server-swatch" style={{ backgroundColor: value }} />)}</div>} />
             </SettingsGroup>
             <p className="text-xs leading-relaxed text-muted-foreground">{t`Connection names and colors stay on this device. Shared Space settings and permissions are managed separately.`}</p>
-            {canEdit && dirty && <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={() => { setName(serverDisplayName(server)); setColor(server.color ?? colors[0]!); }}>{t`Cancel`}</Button><Button type="submit" disabled={busy || !name.trim()}>{busy ? t`Saving…` : t`Save`}</Button></div>}
+            {canEdit && dirty && <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={() => { setName(serverDisplayName(server)); setColor(serverColor(server)); }}>{t`Cancel`}</Button><Button type="submit" disabled={busy || !name.trim()}>{busy ? t`Saving…` : t`Save`}</Button></div>}
           </form>}
           {section === "notifications" && (current && userId ? <NotificationsPanel scope={userId} serverName={serverDisplayName(server)} onBusyChange={setBusy} /> : <SettingsGroup><SettingsRow label={t`Connect to this server to manage notifications.`} control={<Button variant="outline" onClick={() => void manage()} disabled={busy}>{t`Connect`}</Button>} /></SettingsGroup>)}
           {section === "connection" && <div className="space-y-6"><SettingsGroup title={t`Connection`}><SettingsRow label={t`Server address`}><code className="mt-2 block break-all text-xs text-muted-foreground">{server.serverUrl}</code></SettingsRow><SettingsRow label={current ? t`Current server` : t`Saved server`} description={t`Each server keeps its own sign-in, conversations and permissions.`} control={<Button variant="outline" disabled={busy} onClick={() => void manage()}>{current ? t`Manage connection` : t`Connect`}</Button>} /></SettingsGroup><p className="text-xs text-muted-foreground">{t`Changing a connection never moves or deletes your conversations.`}</p></div>}

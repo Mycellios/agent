@@ -182,6 +182,8 @@ let setupError: string | null = null;
 // Native-owned failed target. The recovery renderer cannot choose a retry URL.
 let setupRetryTarget: string | null = null;
 let setupSaveInProgress = false;
+/** An in-app server switch: a failure keeps the current window instead of opening setup. */
+let quietServerSwitch = false;
 const appOpener = createAppOpener(openAppOnce);
 /** Prior app window kept until setup is persisted (or the switch is abandoned). */
 let pendingPreviousWindow: BrowserWindow | null = null;
@@ -1578,6 +1580,13 @@ async function openAppOnce(targetUrl: string, switching: boolean) {
     pendingPreviousWindow = null;
     // Keep the previous app window so Cancel / close can restore it.
     if (previous !== null && !previous.isDestroyed()) mainWindow = previous;
+    // Switching from inside the app: stay on the server in use; the app reports the failure.
+    if (switching && quietServerSwitch && previous !== null && !previous.isDestroyed()) {
+      if (win !== null && !win.isDestroyed()) win.destroy();
+      previous.show();
+      previous.focus();
+      return false;
+    }
     // Show the setup window BEFORE destroying the failed one: on Windows/Linux,
     // destroying the last window fires "window-all-closed" -> app.quit() before
     // showSetupWindow() runs, so the app silently exits instead of showing this error.
@@ -2111,6 +2120,9 @@ app.whenReady().then(async () => {
   currentSetup = await readSetup(userDataDir);
   const knownTarget = normalizeServerUrl(process.env.RAKAZO_WEB_URL ?? currentSetup?.serverUrl ?? "");
   if (knownTarget) await serverDirectory.remember({mode: currentSetup?.serverUrl === knownTarget ? currentSetup.mode : "existing", serverUrl: knownTarget}).catch(() => {});
+  // Development builds get a new loopback port on each launch; forget the earlier ones.
+  if (knownTarget && ISOLATED_DEV)
+    await serverDirectory.forgetOtherLoopback(knownTarget).catch(() => {});
   const target = resolveStartupTarget({
     envUrl: process.env.RAKAZO_WEB_URL,
     saved: currentSetup,
@@ -3031,6 +3043,31 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("desktop.setup.save", async (event, payload: unknown) => {
     if (!fromSetupWindow(event)) return { ok: false, error: "Setup is not active." };
+    return switchServer(payload);
+  });
+
+  // Switching or adding a server from inside the app never leaves it: an unreachable server
+  // answers with a reason the app shows, and the current server stays open.
+  ipcMain.handle("desktop.servers.connect", async (event, url: unknown, name: unknown) => {
+    if (!fromUpdateWindow(event)) throw new Error("Servers require the main app window");
+    const serverUrl = typeof url === "string" ? normalizeServerUrl(url) : null;
+    if (serverUrl === null) return { ok: false, reason: "invalid", error: "Enter a valid server address." };
+    if (serverUrl === normalizeServerUrl(currentTargetUrl ?? "")) return { ok: true };
+    if (hostComputer?.hasActiveWork() || cloudComputer?.busy() || accountComputer?.busy())
+      return { ok: false, reason: "busy", error: "Finish active work before changing servers." };
+    if (!await prepareRendererUpdate()) return { ok: false, reason: "busy", error: "Save drafts and finish calls before changing servers." };
+    const known = serverDirectory.list().find(entry => entry.serverUrl === serverUrl);
+    const label = typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : known?.name;
+    quietServerSwitch = true;
+    try {
+      const result = await switchServer({ mode: known?.mode ?? "existing", serverUrl, ...(label ? { name: label } : {}) });
+      return result.ok ? result : { ...result, reason: "unreachable" };
+    } finally {
+      quietServerSwitch = false;
+    }
+  });
+
+  const switchServer = async (payload: unknown): Promise<{ ok: true } | { ok: false; error: string }> => {
     // A launch still loading counts too: the switch must open and check its own server.
     if (setupSaveInProgress || appOpener.busy())
       return { ok: false, error: "A connection attempt is already running." };
@@ -3063,7 +3100,7 @@ app.whenReady().then(async () => {
       }
 
       const reachability = await probeServer(openSetup.serverUrl);
-      if (!reachability.ok) return { ok: false, error: reachability.error };
+      if (!reachability.ok) return { ok: false, error: reachability.error ?? "The server did not answer." };
 
       // Open before persisting so a failed renderer load keeps the last working setup.
       currentSetup = openSetup;
@@ -3117,7 +3154,7 @@ app.whenReady().then(async () => {
     } finally {
       setupSaveInProgress = false;
     }
-  });
+  };
 
   ipcMain.handle("desktop.setup.quit", (event) => {
     if (fromSetupWindow(event)) requestDesktopQuit();

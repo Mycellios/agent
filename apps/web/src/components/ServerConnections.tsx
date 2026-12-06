@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { NOTIFICATIONS_PAUSED_UNTIL_RESUMED_MS, type NotificationSettings } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@mycellios/ui-web";
-import { Bell, BellOff, Check, ChevronRight, ChevronsUpDown, ExternalLink, PanelLeft, PlusCircle, Settings, Trash2 } from "lucide-react";
+import { Bell, BellOff, Check, ChevronRight, ChevronsUpDown, ExternalLink, MoreHorizontal, PanelLeft, PlusCircle, Settings, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { desktopBridge } from "../lib/desktop";
 import { appPath } from "../lib/app-path";
@@ -9,7 +9,7 @@ import { useQueryUserId } from "../lib/query";
 import { rpc } from "../lib/rpc";
 import { rememberNotificationSettings } from "../lib/account-notifications";
 import { notificationPreferences, saveNotificationPreferences } from "../lib/notification-preferences";
-import { forgetBrowserServer, readBrowserServers, readServerView, safeServerUrl, saveBrowserServer, saveServerView, SERVER_CONNECTIONS_CHANGED, SERVER_VIEW_CHANGED, serverDisplayName, type SavedServer } from "../lib/server-connections";
+import { forgetBrowserServer, readBrowserServers, readServerView, safeServerUrl, saveBrowserServer, saveServerView, SERVER_CONNECTIONS_CHANGED, SERVER_VIEW_CHANGED, serverColor, serverDisplayName, type SavedServer } from "../lib/server-connections";
 import { openServerDialog } from "../lib/server-dialogs";
 import "./server-connections.css";
 
@@ -41,6 +41,8 @@ export function ServerConnections({ rail = false }: { rail?: boolean }) {
   const [busy, setBusy] = useState(false), lock = useRef(false), alive = useRef(true);
   const owner = useRef(userId); owner.current = userId;
   const [hover, setHover] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState<string | null>(null);
+  const currentEntry = data?.servers.find(entry => entry.serverUrl === data.current);
   useEffect(() => {
     const sync = () => setView(readServerView());
     window.addEventListener(SERVER_VIEW_CHANGED, sync); window.addEventListener("storage", sync);
@@ -55,6 +57,23 @@ export function ServerConnections({ rail = false }: { rail?: boolean }) {
     finally { lock.current = false; if (alive.current) setBusy(false); }
   }
   async function manage(url?: string) {
+    // Current Desktops switch and add servers inside the app; older ones open setup.
+    const connect = bridge?.connect;
+    if (connect) {
+      if (!url) { openServerDialog({ kind: "add", ownerId: userId, currentUrl: data?.current ?? currentBrowserUrl(), connect }); return; }
+      if (url === data?.current) return;
+      const target = data?.servers.find(entry => entry.serverUrl === url);
+      setConnecting(url);
+      try {
+        const result = await connect(url);
+        if (!result.ok && alive.current) {
+          const name = target ? serverDisplayName(target) : url;
+          const current = currentEntry ? serverDisplayName(currentEntry) : "Mycellios";
+          setError(result.reason === "busy" ? t`Finish active work, drafts and calls before changing servers.` : t`Could not connect to ${name}. You are still on ${current}.`);
+        }
+      } finally { if (alive.current) setConnecting(null); }
+      return;
+    }
     if (bridge) { await bridge.manage(url); return; }
     if (!url) { openServerDialog({ kind: "add", ownerId: userId, currentUrl: currentBrowserUrl() }); return; }
     const target = data?.servers.find(entry => entry.serverUrl === url);
@@ -109,13 +128,44 @@ export function ServerConnections({ rail = false }: { rail?: boolean }) {
     </>;
   }
   const current = data?.servers.find(entry => entry.serverUrl === data.current);
-  if (rail && view === "menu") return <Popover><PopoverTrigger className="flex size-9 items-center justify-center rounded-lg hover:bg-accent" aria-label={t`Servers`} title={current ? serverDisplayName(current) : t`Servers`}><span className="rk-server-mark" style={{ backgroundColor: current?.color ?? "#476b5c" }}/></PopoverTrigger><PopoverContent side="right" align="end" className="w-64 p-1"><ServerConnections/></PopoverContent></Popover>;
-  return <section data-testid="desktop-server-menu" className={rail ? "rk-server-strip app-no-drag col-span-full" : "flex flex-col gap-0.5 border-b border-border pb-1 [&_button]:font-normal"}>
-    {!rail && <p className="px-3 py-1 text-xs text-muted-foreground">{t`Servers`}</p>}
+  if (rail && view === "menu") return <Popover><PopoverTrigger className="flex size-9 items-center justify-center rounded-lg hover:bg-accent" aria-label={t`Servers`} title={current ? serverDisplayName(current) : t`Servers`}><span className="rk-server-mark" style={{ backgroundColor: current ? serverColor(current) : "#476b5c" }}/></PopoverTrigger><PopoverContent side="right" align="end" className="w-64 p-1"><ServerConnections/></PopoverContent></Popover>;
+  if (!rail) {
+    // One plain list: the server in use first; another switches with a single click and the less
+    // common actions wait behind each row's options button.
+    const options = (entry: SavedServer) => <DropdownMenu open={hover === entry.serverUrl} onOpenChange={open => setHover(open ? entry.serverUrl : null)}>
+      <DropdownMenuTrigger className="rk-server-options" aria-label={t`More`} title={t`More`}><MoreHorizontal size={15}/></DropdownMenuTrigger>
+      <DropdownMenuContent side="right" className="rk-server-menu w-60">{actions(entry)}</DropdownMenuContent>
+    </DropdownMenu>;
+    const others = data?.servers.filter(entry => entry.serverUrl !== data.current) ?? [];
+    return <section data-testid="desktop-server-menu" className="flex flex-col gap-0.5 [&_button]:font-normal">
+      <p className="px-3 py-1 text-xs text-muted-foreground">{t`Servers`}</p>
+      {loadError ? <div role="alert" className="px-3 py-2 text-xs text-destructive">{t`Could not load servers.`} <button type="button" className="underline" onClick={retry}>{t`Retry`}</button></div> : !data ? <p role="status" className="px-3 py-2 text-xs">{t`Loading…`}</p> : <>
+        {current ? <div className="rk-server-row" data-current="">
+          <span className="rk-server-mark" style={{ backgroundColor: serverColor(current) }}/>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{serverDisplayName(current)}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{t`Connected`}</span>
+          {options(current)}
+        </div> : null}
+        {others.map(entry => <div key={entry.serverUrl} className="rk-server-row">
+          <button type="button" className="rk-server-switch" disabled={busy} title={serverDisplayName(entry)} onClick={() => void action(() => manage(entry.serverUrl))}>
+            <span className="rk-server-mark" style={{ backgroundColor: serverColor(entry) }}/>
+            <span className="min-w-0 flex-1 truncate text-start">{serverDisplayName(entry)}</span>
+            {connecting === entry.serverUrl ? <span role="status" className="shrink-0 text-xs text-muted-foreground">{t`Connecting…`}</span> : null}
+          </button>
+          {options(entry)}
+        </div>)}
+      </>}
+      <div className="my-1 border-t border-border"/>
+      <Button variant="ghost" className="justify-start px-3 text-sm font-normal" disabled={busy} onClick={() => void action(() => manage())}><PlusCircle size={15}/>{t`Add a server`}</Button>
+      <Button variant="ghost" className="justify-start px-3 text-sm font-normal" disabled={loadError || !current} onClick={() => { if (current) openSettings(current, "general"); }}><Settings size={15}/>{t`Server settings`}</Button>
+      {error && <p role="alert" className="px-3 py-2 text-xs text-destructive">{error}</p>}
+    </section>;
+  }
+  return <section data-testid="desktop-server-menu" className="rk-server-strip app-no-drag col-span-full">
     {loadError ? <div role="alert" className="px-3 py-2 text-xs text-destructive">{t`Could not load servers.`} <button type="button" className="underline" onClick={retry}>{t`Retry`}</button></div> : !data ? <p role="status" className="px-3 py-2 text-xs">{t`Loading…`}</p> : data.servers.map(entry => <DropdownMenu key={entry.serverUrl} open={hover === entry.serverUrl} onOpenChange={open => setHover(open ? entry.serverUrl : null)}>
       <DropdownMenuTrigger className={rail ? "flex size-8 items-center justify-center rounded-lg hover:bg-accent" : "flex h-8 w-full items-center gap-2 rounded-md px-3 text-sm hover:bg-accent"} aria-label={serverDisplayName(entry)} title={serverDisplayName(entry)} openOnHover={!rail} delay={150} closeDelay={200} onClick={event => { if (!rail && entry.serverUrl !== data.current) { event.preventDefault(); void action(() => manage(entry.serverUrl)); } }} onKeyDown={event => { if (!rail && (event.key === "Enter" || event.key === " ") && entry.serverUrl !== data.current) { event.preventDefault(); void action(() => manage(entry.serverUrl)); } }}>
         {!rail && <span className="flex size-4 items-center justify-center">{data.current === entry.serverUrl && <Check size={13}/>}</span>}
-        <span className="rk-server-mark" style={{ backgroundColor: entry.color ?? "#476b5c" }} />{!rail && <><span className="min-w-0 flex-1 truncate text-start">{serverDisplayName(entry)}</span><ChevronRight size={13}/></>}
+        <span className="rk-server-mark" style={{ backgroundColor: serverColor(entry) }} />{!rail && <><span className={`min-w-0 flex-1 truncate text-start ${data.current === entry.serverUrl ? "font-medium" : "text-muted-foreground"}`}>{serverDisplayName(entry)}</span><ChevronRight size={13}/></>}
       </DropdownMenuTrigger><DropdownMenuContent side="right" className="rk-server-menu w-60">{actions(entry)}</DropdownMenuContent>
     </DropdownMenu>)}
     <Button variant="ghost" className={rail ? "size-8 p-0" : "justify-start px-3 text-sm font-normal"} aria-label={t`Add a server`} disabled={busy} onClick={() => void action(() => manage())}><PlusCircle size={15}/>{!rail && t`Add a server`}</Button>

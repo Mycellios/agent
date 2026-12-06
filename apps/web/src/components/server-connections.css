@@ -8,6 +8,15 @@
 .rk-server-swatch[aria-pressed=true] { box-shadow:0 0 0 1px var(--foreground); }
 .rk-server-strip { display:flex; flex-direction:column; align-items:center; gap:4px; max-height:240px; overflow:auto; padding:4px 0; }
 .rk-server-strip button { flex-shrink:0; }
+.rk-server-row { display:flex; align-items:center; gap:8px; min-height:34px; padding-inline:12px 4px; border-radius:6px; }
+.rk-server-row:not([data-current]) { padding-inline-start:0; }
+.rk-server-row:not([data-current]):hover { background:var(--accent); }
+.rk-server-switch { display:flex; flex:1; min-width:0; align-items:center; gap:8px; align-self:stretch; padding-inline-start:12px; font-size:14px; color:var(--muted-foreground); text-align:start; }
+.rk-server-row:hover .rk-server-switch { color:var(--foreground); }
+.rk-server-options { display:flex; width:26px; height:26px; flex-shrink:0; align-items:center; justify-content:center; border-radius:6px; color:var(--muted-foreground); opacity:0; }
+.rk-server-row:is(:hover, :focus-within) .rk-server-options, .rk-server-options[data-popup-open], .rk-server-options[aria-expanded=true] { opacity:1; }
+.rk-server-options:hover { background:var(--accent); color:var(--foreground); }
+@media (hover:none), (pointer:coarse) { .rk-server-options { opacity:1; } }
 .rk-server-menu [data-slot=dropdown-menu-item],.rk-server-menu [data-slot=dropdown-menu-sub-trigger] { font-weight:400; min-height:32px; }
 @media(max-width:640px) {
   .rk-server-settings { width:calc(100vw - 16px); height:calc(100dvh - 24px); grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr); }

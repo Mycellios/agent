@@ -30,3 +30,11 @@ it("serializes writes, preserves other servers and leaves memory unchanged after
  io.write.mockRejectedValueOnce(Error("disk")); await expect(dir.remove("https://a.test")).rejects.toThrow(); expect(dir.list()).toHaveLength(2);
  await dir.remove("https://a.test"); expect(dir.list()[0].serverUrl).toBe("https://b.test");
 });
+it("forgets earlier development ports but keeps the managed local installation and remote servers", async () => {
+ const io={read:async()=>null,write:vi.fn(async()=>{})},dir=new ServerDirectory(io);
+ for (const serverUrl of ["http://127.0.0.1:5001","http://localhost:5002","https://a.test","http://127.0.0.1:5003"]) await dir.remember({mode:"existing",serverUrl});
+ await dir.remember({mode:"new",serverUrl:"http://localhost:3000"});
+ await dir.forgetOtherLoopback("http://127.0.0.1:5003");
+ expect(dir.list().map(e=>e.serverUrl)).toEqual(["https://a.test","http://127.0.0.1:5003","http://localhost:3000"]);
+ io.write.mockClear();await dir.forgetOtherLoopback("http://127.0.0.1:5003");expect(io.write).not.toHaveBeenCalled();
+});
