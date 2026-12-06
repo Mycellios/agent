@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-06
+
+### Changed
+
+- Show whether each Mico in "Waiting for replies" is queued, working, needs you, answered, failed or stopped, with a compact reply count.
+
+### Fixed
+
+- Simplify the conversation bar: the list opens with New conversation, then one list by activity with archived conversations folded, and the narrow switcher no longer repeats Main chat.
+- Keep the title editor open when renaming a conversation from its menu.
+- Center the credits card in the sidebar.
+
 ## [0.71.1] - 2026-12-06
 
 ### Fixed
