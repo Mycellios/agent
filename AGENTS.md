@@ -1,3 +1,13 @@
+- Release QA sign-in (`packages/auth/src/qa-sign-in.ts`) admits exactly one dedicated
+  account: `MYCELLIOS_QA_ACCOUNT_EMAIL` with a password checked against the scrypt
+  `MYCELLIOS_QA_ACCOUNT_PASSWORD_HASH` (never the password). Missing or malformed values keep
+  `/api/auth/sign-in/qa-password` at 404. The first valid sign-in creates a verified account with
+  no password, SSO link or passkey and an ordinary Space; an existing account with any login method
+  is never adopted. Keep the per-address limit, the global failure lockout, the audit of failures
+  and every other account on its normal sign-in. Provision or rotate with
+  `scripts/provision-release-qa-account.mjs`, which writes Infisical and the API value files
+  without printing secrets. Verify qa-sign-in and QaSignIn tests.
+
 - Gmail support inbox reviews use the connected account and show proposed replies
   and cases needing attention in chat. Gmail send, reply and forward tools use a
   one-time approval for the exact request, including in Never ask mode. Reject

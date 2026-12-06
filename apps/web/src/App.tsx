@@ -53,6 +53,9 @@ import { eventDemoRoute } from "./lib/event-demo";
 const EventDemoPage = lazyComponent(() => import("./pages/demo/EventDemo").then(module => module.EventDemoPage));
 
 const AuthPage = lazyComponent(() => import("./pages/Auth").then((module) => module.AuthPage));
+const QaSignInPage = lazyComponent(() =>
+  import("./pages/QaSignIn").then((module) => module.QaSignInPage),
+);
 const PasswordResetPage = lazyComponent(() =>
   import("./pages/Auth").then((module) => module.PasswordResetPage),
 );
@@ -224,6 +227,11 @@ function SessionApp() {
               element={
                 user ? <Navigate to="/app" replace /> : <AuthPage key="forgot" mode="forgot" />
               }
+            />
+            {/* Release QA account only; the API refuses every other account and answers 404 when unset. */}
+            <Route
+              path="/qa-sign-in"
+              element={user ? <Navigate to="/app" replace /> : <QaSignInPage />}
             />
             <Route path="/reset-password" element={<PasswordResetPage />} />
             <Route path="/quick-ask" element={<QuickAskPage />} />

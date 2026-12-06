@@ -42,6 +42,9 @@ import { passwordResetEmail, signInCodeEmail, verificationEmail } from "./email.
 import type { OidcConfig } from "./oidc.js";
 import { isCurrentOidcAccount, oidcDiscovery } from "./oidc.js";
 import { passkeyRelyingParty } from "./passkey.js";
+import { dedicatedQaUser } from "./qa-account.js";
+import type { QaAccountConfig, QaSignInRejection } from "./qa-sign-in.js";
+import { QA_SIGN_IN_PATH, QA_SIGN_IN_RATE_LIMIT, qaPasswordSignIn } from "./qa-sign-in.js";
 import type { TokenKey } from "./token-storage.js";
 import { encryptStoredOAuthTokens, openIdToken, sealIdToken } from "./token-storage.js";
 
@@ -53,6 +56,8 @@ export {
 } from "./email.js";
 export type { OidcConfig } from "./oidc.js";
 export { passkeyRelyingParty } from "./passkey.js";
+export type { QaAccountConfig, QaSignInRejection } from "./qa-sign-in.js";
+export { qaAccountFromEnv } from "./qa-sign-in.js";
 
 export interface AuthEnv {
   /** Rolling authenticated-device lifetime; expiry and revocation remain enforced. */
@@ -80,6 +85,13 @@ export interface AuthEnv {
   beforeDeleteUser?: (userId: string) => Promise<void>;
   /** Runs when a session row is deleted. Delivery also drops a token whose session is missing or expired. */
   afterDeleteSession?: (session: AuthSession) => Promise<void>;
+  /**
+   * The one dedicated release QA account allowed to sign in with its long random password, while
+   * every other account keeps the normal sign-in. Unset keeps that path closed.
+   */
+  qaAccount?: QaAccountConfig;
+  /** A rejected release QA sign-in, for the operator log. Never receives the submitted values. */
+  onQaSignInRejected?: (reason: QaSignInRejection) => void;
   /** Runs when a password change replaces the caller's own session instead of ending it. */
   afterReplaceSession?: (previous: AuthSession, session: AuthSession) => Promise<void>;
 }
@@ -152,6 +164,7 @@ export function authRateLimitOptions(nodeEnv = process.env.NODE_ENV, explicit?: 
     storage: "database" as const,
     customRules: {
       ...Object.fromEntries(CREDENTIAL_PATHS.map((path) => [path, rule])),
+      [QA_SIGN_IN_PATH]: QA_SIGN_IN_RATE_LIMIT,
       "/request-account-deletion": { window: 600, max: 3 },
       "/passkey/verify-authentication": rule,
       "/passkey/verify-registration": rule,
@@ -337,6 +350,11 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           ]
         : []),
       ...(env.breachedPasswordCheck ? [breachedPasswordCheck()] : []),
+      // Present even when unconfigured, so a missing secret answers 404 instead of opening anything.
+      qaPasswordSignIn(env.qaAccount, {
+        dedicatedUser: (email) => dedicatedQaUser(prisma, email, env),
+        onRejected: env.onQaSignInRejected,
+      }),
       // Registration keeps the plugin default: a fresh session of the signed-in user.
       // Sign-in creates its session through the session hooks below like every other method.
       ...(relyingParty

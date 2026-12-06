@@ -561,8 +561,12 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const notifications = notificationsOverride ?? notificationChannels(nativeNotifications, webPush);
   // iOS Live Activities; undefined unless MYCELLIOS_APPLE_COMPANIONS=1 (specs/apple-live-activities).
   const liveActivities = liveActivityServiceFromEnv(prisma, env.encryptionKey, process.env);
+  if (env.qaAccountIssue)
+    getLogger().warn("Release QA sign-in stays closed", { reason: env.qaAccountIssue });
   const auth = createAuth(prisma, {
     sessionDurationSeconds: env.authSessionDurationSeconds,
+    qaAccount: env.qaAccount,
+    onQaSignInRejected: (reason) => getLogger().warn("Release QA sign-in rejected", { reason }),
     analytics,
     passwordAuth: env.passwordAuth,
     breachedPasswordCheck: env.breachedPasswordCheck,

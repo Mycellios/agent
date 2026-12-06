@@ -5098,6 +5098,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       data-task-desktop={Boolean(desktopBridge())}
       data-window-buttons={desktopHidesTitleBar() ? "darwin" : undefined}
       data-testid="shell-root"
+      data-qa="app-shell"
       data-ready={shellReady}
       className={`${marketplaceView ? "rk-task-shell rk-market-shell" : usageView ? "rk-task-shell rk-usage-shell" : scheduleView ? "rk-task-shell rk-schedule-shell" : taskView ? "rk-task-shell" : ""} relative flex h-full min-h-0 min-w-0 overflow-hidden bg-background text-foreground/90 [&[data-resizing-sidebar]_*[data-slot=sidebar-gap]]:transition-none [&[data-resizing-sidebar]_*[data-slot=sidebar-container]]:transition-none`}
       onTouchStartCapture={(event) => {

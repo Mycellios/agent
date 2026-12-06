@@ -737,7 +737,7 @@ export function OnboardingPage() {
   if (step === "loading") return <PageLoading />;
 
   return (
-    <div className="min-h-full bg-background px-4 py-10 sm:px-6 sm:py-14">
+    <div className="min-h-full bg-background px-4 py-10 sm:px-6 sm:py-14" data-qa="onboarding">
       <div className="mx-auto w-full max-w-[480px]">
         <div className="mb-10 flex justify-center">
           <MycelliosWordmark />

@@ -41,7 +41,7 @@ export function LanguageEntry({ children }: { children: ReactNode }) {
           options={[{value:"system",label:t`System default`}, ...UI_LOCALES.map(value => ({value, label: UI_LOCALE_LABELS[value]}))]} />
       </Field>
       {error ? <p role="alert" className="text-sm text-destructive">{t`Could not load this language. Try again.`}</p> : null}
-      <Button type="submit" disabled={busy} className="w-full"><Trans>Continue</Trans></Button>
+      <Button type="submit" disabled={busy} className="w-full" data-qa="language-continue"><Trans>Continue</Trans></Button>
     </form>
   </main>;
 }

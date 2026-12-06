@@ -28,6 +28,19 @@ describe("loadEnv", () => {
         .defaultModelMaxTokens,
     ).toBe(128);
   });
+  it("keeps release QA sign-in closed unless both QA values are present and valid", () => {
+    expect(loadEnv(base)).toMatchObject({ qaAccount: undefined, qaAccountIssue: undefined });
+    const partial = loadEnv({ ...base, MYCELLIOS_QA_ACCOUNT_EMAIL: "qa@example.test" });
+    expect(partial.qaAccount).toBeUndefined();
+    expect(partial.qaAccountIssue).toBe("incomplete configuration");
+    const plain = loadEnv({
+      ...base,
+      MYCELLIOS_QA_ACCOUNT_EMAIL: "qa@example.test",
+      MYCELLIOS_QA_ACCOUNT_PASSWORD_HASH: "a-plain-password-is-not-a-hash",
+    });
+    expect(plain.qaAccount).toBeUndefined();
+    expect(plain.qaAccountIssue).toBe("invalid password hash");
+  });
   it("keeps calls off unless explicitly enabled", () => {
     expect(loadEnv(base).phoneCallsEnabled).toBe(false);
     for (const value of ["false", "1", ""]) {

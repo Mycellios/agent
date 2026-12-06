@@ -12,7 +12,8 @@ import {
   secretStoreOptionsFromEnv,
   telegramBotsFromEnv,
 } from "@mycellios/adapters";
-import type { OidcConfig } from "@mycellios/auth";
+import type { OidcConfig, QaAccountConfig } from "@mycellios/auth";
+import { qaAccountFromEnv } from "@mycellios/auth";
 import type { MinimumClientBuilds } from "@mycellios/contracts";
 import {
   DEFAULT_MODEL_CONTEXT_WINDOW,
@@ -47,6 +48,10 @@ export interface AppEnv {
   authRateLimit?: boolean;
   oidc?: OidcConfig;
   mycelliosSso?: boolean;
+  /** The dedicated release QA account (MYCELLIOS_QA_ACCOUNT_EMAIL and _PASSWORD_HASH); unset keeps it closed. */
+  qaAccount?: QaAccountConfig;
+  /** Why a QA account configuration that is present was ignored. */
+  qaAccountIssue?: string;
   /** Desktop releases below this version are asked to update before continuing. */
   desktopMinimumVersion?: string;
   /** Operator-approved speech replicas with current physical contribution evidence. */
@@ -260,6 +265,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const desktopMinimumVersion = optional(source.MYCELLIOS_DESKTOP_MINIMUM_VERSION);
   if (desktopMinimumVersion !== undefined && !DESKTOP_VERSION_PATTERN.test(desktopMinimumVersion))
     throw new Error("MYCELLIOS_DESKTOP_MINIMUM_VERSION must be a major.minor.patch version");
+  const qa = qaAccountFromEnv(source);
   const sandboxProvider = resolveSandboxProvider(source);
   const cloudAgentProvider = resolveCloudAgentProvider(source);
   const deploymentModel = resolveDeploymentModel(source);
@@ -272,6 +278,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       : undefined,
     oidc,
     mycelliosSso: source.MYCELLIOS_SSO_ENABLED === "true" && Boolean(oidc),
+    qaAccount: qa.account,
+    qaAccountIssue: qa.issue,
     desktopMinimumVersion,
     defaultModelMaxTokens,
     defaultModelContextWindow,
