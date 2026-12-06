@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-06
+
+### Changed
+
+- The "What's new" window has a new look, with an icon and colour for each kind of change, and it fits on phone screens.
+
+### Fixed
+
+- Retry Windows updates with a normal console if the hidden PowerShell launcher cannot initialize.
+- Prevent Windows updates from aborting while the previous app is closing.
+
 ## [0.72.0] - 2026-12-06
 
 ### Changed
