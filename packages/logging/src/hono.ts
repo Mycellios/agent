@@ -11,7 +11,10 @@ export type StartRequestSpan = (
   correlation: RequestCorrelation,
 ) => (route: string | undefined, status: number) => void;
 
-export function requestLogging(logger?: Logger, startRequestSpan?: StartRequestSpan): MiddlewareHandler {
+export function requestLogging(
+  logger?: Logger,
+  startRequestSpan?: StartRequestSpan,
+): MiddlewareHandler {
   return async (c, next) => {
     const log = logger ?? getLogger();
     const correlation = establishRequestCorrelation({
@@ -35,7 +38,10 @@ export function requestLogging(logger?: Logger, startRequestSpan?: StartRequestS
         const status = failure && c.res.status < 400 ? 500 : c.res.status;
         const routePath = c.req.routePath;
         finishSpan?.(routePath && routePath !== "/*" ? routePath : undefined, status);
-        const level = status >= 500 ? "error" : status >= 400 ? "warn" : "info";
+        // A 503 with Retry-After is a planned "come back shortly" (a PC updating or a run being
+        // resumed), not a server failure; any other 5xx is still an error.
+        const plannedRetry = !failure && status === 503 && c.res.headers.has("retry-after");
+        const level = status >= 500 && !plannedRetry ? "error" : status >= 400 ? "warn" : "info";
         const route = matchedRoute(c.req.path, routePath);
         const procedure = rpcProcedure(c.req.path, route);
         log[level]("http.request.completed", {
@@ -69,7 +75,10 @@ function rpcProcedure(path: string, route: string): string | undefined {
   const prefix = route.slice(0, -1);
   const at = path.indexOf(prefix);
   if (at === -1) return undefined;
-  const segments = path.slice(at + prefix.length).split("/").filter(Boolean);
+  const segments = path
+    .slice(at + prefix.length)
+    .split("/")
+    .filter(Boolean);
   if (!segments.length || segments.length > 3) return undefined;
   return segments.every((segment) => RPC_PROCEDURE_SEGMENT.test(segment))
     ? segments.join("/")

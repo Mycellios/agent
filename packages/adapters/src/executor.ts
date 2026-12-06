@@ -156,6 +156,7 @@ import {
   userRunError,
   userTurnMessageForRun,
   desktopSetupInterruptedMessage,
+  isInterruptedRunError,
   ASK_LOCATION_TOOL,
   isLocationAnswerPrompt,
   hideLocationValues,
@@ -11808,14 +11809,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             error instanceof TransientModelError ||
             error instanceof ModelAccountError ||
             error instanceof ModelOutputError ||
-            error instanceof SandboxRateLimitError
+            error instanceof SandboxRateLimitError ||
+            isExpectedPcInterruption(error, message)
           ) {
             // Provider outages that outlasted retries, provider accounts, plans and model
-            // choices the user fixes, unusable model output and the computer provider's own
-            // rate limit are not server faults; the run error already tells the user what to do.
+            // choices the user fixes, unusable model output, the computer provider's own
+            // rate limit and a PC that went offline or updated mid-turn are not server faults;
+            // the run error already tells the user what to do.
             getLogger().warn("run.failed", {
               "run.outcome": "failed",
-              "run.failure": error.name,
+              "run.failure": error instanceof Error ? error.name : "unknown",
               reason: message,
               ...activeModel,
             });
@@ -11873,7 +11876,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const reportedSetupError = sanitizedError(setupError, (text) =>
           redactSecrets(text, runSecrets),
         );
-        if (!computerBusy) getLogger().error("run setup failed", reportedSetupError);
+        // The user's PC being away or updating is its state, not a server fault: a warning.
+        if (computerBusy) {
+          // A busy computer waits silently; the setup retries until it is free.
+        } else if (isExpectedPcInterruption(setupError, setupMessage)) {
+          getLogger().warn("run setup failed", { error: reportedSetupError, "run.failure": "pc_unavailable" });
+        } else getLogger().error("run setup failed", reportedSetupError);
         // A setup failure after the turn reached the PC is an interruption, not a
         // retryable setup: requeueing would replay a turn that may have changed files.
         if (desktopRunDispatched) {
@@ -14578,4 +14586,13 @@ export async function withRecentTurnImages(
       ...(update.images ? { images: update.images } : {}),
     };
   });
+}
+
+/**
+ * The user's PC was unreachable, updating or disconnected while it held the turn. The run
+ * error already tells the person what to check, and nothing on the server failed.
+ */
+function isExpectedPcInterruption(error: unknown, message: string): boolean {
+  return error instanceof DesktopUnreachableError || error instanceof ComputerUpdatingError ||
+    isInterruptedRunError(message);
 }

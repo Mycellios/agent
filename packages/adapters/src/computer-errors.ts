@@ -9,6 +9,8 @@ export class ComputerBusyError extends Error {
 
 /** Only the authenticated native transport may signal a planned interruption. */
 export class ComputerUpdatingError extends ComputerBusyError {
+  /** The PC updating is its own planned state, logged as a warning (see @mycellios/logging). */
+  readonly expectedInterruption = true;
   constructor(readonly dispatched = true) {
     super();
     this.name = "ComputerUpdatingError";
@@ -22,6 +24,7 @@ export class ComputerUpdatingError extends ComputerBusyError {
  * check runs before anything is sent to the PC, so the run can wait and try again.
  */
 export class DesktopUnreachableError extends Error {
+  readonly expectedInterruption = true;
   constructor(options?: { cause?: unknown }) {
     super(DESKTOP_UNREACHABLE_ERROR, options);
     this.name = "DesktopUnreachableError";

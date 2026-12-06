@@ -14,3 +14,17 @@ export function wasReportedError(error: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * An error that stands for the user's own device being away or updating (the job waits or the
+ * person is told what to check). It sets `expectedInterruption = true`; logs keep it as a warning.
+ */
+export function isExpectedInterruption(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  while (error instanceof Error && !seen.has(error) && seen.size < 10) {
+    if ((error as { expectedInterruption?: unknown }).expectedInterruption === true) return true;
+    seen.add(error);
+    error = error.cause;
+  }
+  return false;
+}

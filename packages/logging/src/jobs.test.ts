@@ -137,4 +137,24 @@ describe("job correlation envelope", () => {
     ).rejects.toThrow("different failure");
     expect(sink.events.at(-1)).toMatchObject({ "error.report": true });
   });
+
+  it("logs an expected device interruption as a warning and still rethrows it", async () => {
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "worker", sinks: [sink] }));
+    const updating = Object.assign(new Error("The PC is updating"), { expectedInterruption: true });
+    await expect(
+      runCorrelatedJob({
+        name: "run.start",
+        payload: {},
+        run: async () => {
+          throw updating;
+        },
+      }),
+    ).rejects.toBe(updating);
+    expect(sink.events.at(-1)).toMatchObject({
+      level: "warn",
+      message: "job.completed",
+      "job.outcome": "interrupted",
+    });
+  });
 });
