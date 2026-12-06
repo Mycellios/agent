@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.78.1] - 2026-12-06
+
+### Fixed
+
+- Work delegated to a Mico whose PC is away no longer blocks the rest of your delegated work. Before, one task waiting for its PC could hold up every other Mico's tasks for days.
+- Delegated tasks on different computers now run at the same time. Tasks that use the same computer, browser or folder still take turns, and when a PC comes back two of its waiting tasks no longer start together.
+- Keep other delegated work moving when a Mico is waiting for its PC before starting. The waiting task keeps its place and checks for conflicting work when its PC returns.
+- Show why delegated work is waiting and reserve the ten-minute warning for tasks without a known hold.
+- On phones the chat header is a clean bar with a centered Mico name and one round "more" button, the model picker moved into that menu, and the conversation row under the header is gone (conversations stay in the same menu).
+- On phones the chat list shows round buttons on top and the Space as a large title, and the message box is a borderless card with 16 px text and larger icons.
+
 ## [0.78.0] - 2026-12-06
 
 ### Added
