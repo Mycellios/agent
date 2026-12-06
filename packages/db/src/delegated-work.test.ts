@@ -66,6 +66,33 @@ describe("delegated work that has not started", () => {
     expect(delegatedWorkNotStarted(task({ paused: true }), [], [], now)).toBe(false);
   });
 
+  it("waits only on siblings that hold a conflicting reservation on its own machine", () => {
+    const server = task({ resources: ["browser"], machine: "computer:server" });
+    const mac = sibling({ machine: "pc:mac" });
+    // The incident: a sibling's first turn parked for the away Mac holds nothing.
+    expect(delegatedWorkNotStarted(server, [], [{ ...mac, parked: true }], now)).toBe(true);
+    expect(delegatedWorkState(server, undefined, false)).toBe("queued");
+    // Host on another machine never holds the server's browser or another PC.
+    expect(delegatedWorkNotStarted(server, [], [mac], now)).toBe(true);
+    expect(delegatedWorkNotStarted(task({ machine: "pc:studio" }), [], [mac], now)).toBe(true);
+    // The same machine, or one that is not known, still waits.
+    expect(delegatedWorkNotStarted(task({ machine: "pc:mac" }), [], [mac], now)).toBe(false);
+    expect(delegatedWorkNotStarted(task(), [], [mac], now)).toBe(false);
+    expect(delegatedWorkNotStarted(task({ machine: "pc:mac" }), [], [sibling()], now)).toBe(false);
+    // App files are shared by every machine.
+    expect(delegatedWorkNotStarted(task({ resources: ["site:index.html"], machine: "computer:server" }), [],
+      [sibling({ resources: ["site:index.html"], machine: "pc:mac" })], now)).toBe(false);
+  });
+
+  it("counts a first turn that ended unstarted from its end, when its task went back to the queue", () => {
+    const requeued = task({ createdAt: minutesAgo(40) });
+    const ended = (minutes: number) => run({ status: "cancelled", createdAt: minutesAgo(40), completedAt: minutesAgo(minutes) });
+    expect(delegatedWorkNotStarted(requeued, [ended(5)], [], now)).toBe(false);
+    expect(delegatedWorkNotStarted(requeued, [ended(11)], [], now)).toBe(true);
+    // Only for this task's own turns.
+    expect(delegatedWorkNotStarted(requeued, [{ ...ended(5), taskId: "other" }], [], now)).toBe(true);
+  });
+
   it("counts from when the work it waited on settled", () => {
     const after = task({ dependencies: ["sibling"] });
     expect(delegatedWorkNotStarted(after, [], [sibling({ delegationState: "completed", updatedAt: minutesAgo(5) })], now)).toBe(false);
@@ -137,6 +164,55 @@ describe("what the list shows of delegated work", () => {
     expect((await delegatedWorkDetails(db as never, scope, [parked], now)).get("child")).toMatchObject({
       state: "queued", notStarted: true,
     });
+  });
+});
+
+describe("reservations the list reads", () => {
+  /** A server Mico's queued task beside a Mac Mico's sibling that holds host. */
+  function listDatabase(options: { macRunParked: boolean; serverComputer?: "docker" | "desktop" }) {
+    const queued = { ...task({ resources: ["browser"] }), botId: "pi-server", threadId: "thread", prompt: "Check the site" };
+    const mac = { ...sibling({ id: "mac-task" }), botId: "mac", delegatedRunId: "mac-run", returnRunId: null };
+    const runs = {
+      findMany: vi.fn(async (query: { where: { trigger?: string; id?: { in: string[] } } }) =>
+        query.where.trigger === "delegated_task"
+          ? (options.macRunParked && query.where.id?.in.includes("mac-run") ? [{ id: "mac-run" }] : [])
+          : []),
+    };
+    const db = {
+      run: runs,
+      thread: { findMany: vi.fn(async () => []) },
+      task: { findMany: vi.fn(async () => [mac]) },
+      event: { groupBy: vi.fn(async () => []), findMany: vi.fn(async () => []) },
+      desktopDevice: { findMany: vi.fn(async () => []) },
+      bot: { findMany: vi.fn(async () => [
+        { id: "pi-server", computer: { id: "server-computer", kind: options.serverComputer ?? "docker" } },
+        { id: "mac", computer: { id: "mac-computer", kind: "desktop" } },
+      ]) },
+      desktopBotDevice: { findMany: vi.fn(async () => [{ botId: "mac", deviceKey: "mac-key" }]) },
+    };
+    return { db, queued };
+  }
+  const scope = { spaceId: "space", userId: "owner" };
+
+  it("never lets a Mac task waiting for its PC hold back work on another machine", async () => {
+    const parked = listDatabase({ macRunParked: true });
+    expect((await delegatedWorkDetails(parked.db as never, scope, [parked.queued], now)).get("child"))
+      .toMatchObject({ state: "queued", notStarted: true });
+    expect(parked.db.desktopBotDevice.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { ...scope, botId: { in: ["pi-server", "mac"] } },
+    }));
+    // Running on the Mac, host stays on the Mac: the server's browser does not wait for it.
+    const running = listDatabase({ macRunParked: false });
+    expect((await delegatedWorkDetails(running.db as never, scope, [running.queued], now)).get("child"))
+      .toMatchObject({ state: "queued", notStarted: true });
+  });
+
+  it("keeps the wait on the same machine and for a PC that is not known yet", async () => {
+    // A This PC Mico without a home may run on the Mac.
+    const anyPc = listDatabase({ macRunParked: false, serverComputer: "desktop" });
+    const details = (await delegatedWorkDetails(anyPc.db as never, scope, [anyPc.queued], now)).get("child");
+    expect(details?.state).toBe("waiting");
+    expect(details?.notStarted).toBeUndefined();
   });
 });
 

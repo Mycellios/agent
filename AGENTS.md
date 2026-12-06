@@ -2050,10 +2050,18 @@
   ends the request silently: reconcileWork queues one fresh task_return run (nonce
   work-recovery:<failed run>, wakeAt 30 s, 2 min, then 5 min, WORK_RECOVERY_MARKER note to
   check before acting), never a replay; only the failure that ends recovery alerts. A failed
-  child's normalized reason (≤500) travels as data in the receipt and work_status. Verify
-  native-command-journal/recovery, work-continuation, work-resources, work-stop-reconciler
-  and API work-controls tests plus scripts/verify-resilient-work-db.ts through the
-  shared scheduler. Keep production and existing user accounts out of these fixtures.
+  child's normalized reason (≤500) travels as data in the receipt and work_status.
+  Reservations are per machine (workReservationsConflict, workMachines): host, browser
+  and workspace: meet only on the same server/Team computer or home PC, site: is
+  account-wide, and an unknown machine (or a homeless This PC Mico against any PC) stays
+  conservative. A first turn parked for its away PC (waitingForDevice, never started)
+  holds nothing in reconcileWork or delegated-work.ts; checkPcAway takes the reservation
+  back under the work lock before it leaves the wait (admitParkedWorkRun) and a loser
+  is cancelled unstarted and requeued, never replayed or re-parked
+  (specs/mico-progress/spec.md, Reservations). Verify
+  native-command-journal/recovery, work-continuation, work-resources, work-stop-reconciler,
+  delegated-work, pc-away and API work-controls tests plus scripts/verify-resilient-work-db.ts
+  through the shared scheduler. Keep production and existing user accounts out of these fixtures.
 
 - Pi requests to Anthropic keep the system prompt's stable part cacheable across turns:
   `stable-system-cache.ts` (an onPayload hook after the automated-message relabel) moves the

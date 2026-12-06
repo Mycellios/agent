@@ -5,11 +5,12 @@ import {
   AwaitingWorkStepSchema,
   DELEGATED_WORK_NOT_STARTED_MS,
 } from "@mycellios/contracts";
-import { ACTIVE_RUN_STATUSES, escapePromptData, workResourcesConflict } from "@mycellios/core";
+import { ACTIVE_RUN_STATUSES, escapePromptData, type WorkMachine, workReservationsConflict } from "@mycellios/core";
 import type { Prisma, PrismaClient } from "./client.js";
 import { ownWords, WORK_RETURN_MARKER } from "./event-waits.js";
 import { isSharedChannelThread } from "./shared-channels.js";
 import { withTransactionRetry } from "./transaction-retry.js";
+import { parkedWorkTasks, workMachines } from "./work-reservations.js";
 
 /**
  * The truth about delegated work (specs/mico-progress/spec.md, part A): whether a delegated task
@@ -28,6 +29,8 @@ export type DelegatedRun = {
   status: string;
   startedAt: Date | null;
   createdAt: Date;
+  /** When a turn that never began ended (its task went back to the delegation queue). */
+  completedAt?: Date | null;
   waitingForDevice: string | null;
   wakeAt: Date | null;
 };
@@ -42,6 +45,8 @@ export type DelegatedTask = {
   dependencies: string[];
   resources: string[];
   createdAt: Date;
+  /** The machine it runs on (work-delegation's workMachines); unknown when absent. */
+  machine?: WorkMachine;
 };
 
 /** Another task of the same request, for dependencies and shared reservations. */
@@ -51,29 +56,70 @@ export type DelegatedSibling = {
   delegationState: string | null;
   resources: string[];
   updatedAt: Date;
+  /** The machine it runs on; unknown when absent, which conflicts as before. */
+  machine?: WorkMachine;
+  /** Its first turn waits for an away PC and has not begun, so it holds no reservation. */
+  parked?: boolean;
 };
 
 const SETTLED_STATES = new Set(["completed", "failed", "cancelled"]);
 const RUN_SELECT = {
-  id: true, taskId: true, status: true, startedAt: true, createdAt: true, waitingForDevice: true, wakeAt: true,
+  id: true, taskId: true, status: true, startedAt: true, createdAt: true, completedAt: true, waitingForDevice: true, wakeAt: true,
 } as const;
 const SIBLING_SELECT = {
   id: true, parentTaskId: true, delegationState: true, resources: true, updatedAt: true,
+  botId: true, delegatedRunId: true, returnRunId: true,
 } as const;
 /** A Mico without a home waits for any of its PCs (ANY_PC in the adapters' pc-away.ts): no name. */
 const ANY_PC = "*";
 const TITLE_LIMIT = 100;
 
+/** Whether two tasks' reservations conflict on the machines they run on (work-resources). */
+function reservationsMeet(task: DelegatedTask, sibling: DelegatedSibling) {
+  return workReservationsConflict(
+    { resources: task.resources, machine: task.machine },
+    { resources: sibling.resources, machine: sibling.machine },
+  );
+}
+
 /**
  * Whether a task that has no turn yet waits on other work of its own request: a dependency that
- * has not completed, or a sibling whose running turn holds a reservation it needs. The work
- * reconciler starts it once that clears, so it is not "not started".
+ * has not completed, or a sibling whose running turn holds a reservation it needs on the same
+ * machine. A sibling whose first turn waits for an away PC holds none. The work reconciler starts
+ * it once that clears, so it is not "not started".
  */
 export function waitsOnRequest(task: DelegatedTask, siblings: readonly DelegatedSibling[]): boolean {
   if (task.dependencies.some((id) => siblings.find((sibling) => sibling.id === id)?.delegationState !== "completed"))
     return true;
   return siblings.some((sibling) => sibling.id !== task.id && sibling.parentTaskId === task.parentTaskId &&
-    sibling.delegationState === "running" && workResourcesConflict(task.resources, sibling.resources));
+    sibling.delegationState === "running" && !sibling.parked && reservationsMeet(task, sibling));
+}
+
+type SiblingRow = DelegatedSibling & { botId: string; delegatedRunId: string | null; returnRunId: string | null };
+
+/**
+ * Where the tasks and the siblings that can hold them back run, and which running siblings wait
+ * for an away PC before their first turn, as the work reconciler reads its reservations. Reads
+ * only when another task of the request could hold, or have held, one.
+ */
+async function placeReservations<T extends DelegatedTask & { botId: string }>(
+  db: Pick<Prisma.TransactionClient, "bot" | "desktopBotDevice" | "run">,
+  scope: Scope,
+  tasks: readonly T[],
+  siblings: readonly SiblingRow[],
+): Promise<{ tasks: T[]; siblings: DelegatedSibling[] }> {
+  const others = siblings.filter((sibling) => sibling.resources.length > 0 &&
+    (sibling.delegationState === "running" || SETTLED_STATES.has(sibling.delegationState ?? "")) &&
+    tasks.some((task) => task.id !== sibling.id && task.parentTaskId === sibling.parentTaskId));
+  if (!others.length) return { tasks: [...tasks], siblings: [...siblings] };
+  const [machines, parked] = await Promise.all([
+    workMachines(db, scope, [...tasks, ...others].map((row) => row.botId)),
+    parkedWorkTasks(db, scope, others.filter((sibling) => sibling.delegationState === "running")),
+  ]);
+  return {
+    tasks: tasks.map((task) => ({ ...task, machine: machines.get(task.botId) ?? null })),
+    siblings: siblings.map((sibling) => ({ ...sibling, machine: machines.get(sibling.botId) ?? null, parked: parked.has(sibling.id) })),
+  };
 }
 
 /** The tasks that can hold a delegated task back: its siblings and its dependencies. */
@@ -135,11 +181,17 @@ export function notStartedSince(
   if (delegatedWorkState(task, run, waitsOnRequest(task, siblings)) !== "queued") return null;
   if (run?.wakeAt && run.wakeAt > now) return null;
   let since = task.createdAt;
-  for (const own of runs) if (own.taskId === task.id && own.createdAt > since) since = own.createdAt;
+  for (const own of runs) {
+    if (own.taskId !== task.id) continue;
+    // A turn that ended before it began (its PC returned while its reservation was taken) counts
+    // from its end: the task went back to the delegation queue then.
+    const at = own.completedAt && own.completedAt > own.createdAt ? own.completedAt : own.createdAt;
+    if (at > since) since = at;
+  }
   for (const sibling of siblings) {
     if (sibling.id === task.id || !SETTLED_STATES.has(sibling.delegationState ?? "")) continue;
     const related = task.dependencies.includes(sibling.id) ||
-      (sibling.parentTaskId === task.parentTaskId && workResourcesConflict(task.resources, sibling.resources));
+      (sibling.parentTaskId === task.parentTaskId && reservationsMeet(task, sibling));
     if (related && sibling.updatedAt > since) since = sibling.updatedAt;
   }
   return since;
@@ -186,15 +238,15 @@ export type DelegatedWorkDetails = Omit<AwaitingWork, "taskId" | "botId" | "name
  * of a turn that works. A few bounded reads per list; a failed one leaves the list as it was.
  */
 export async function delegatedWorkDetails(
-  prisma: Pick<PrismaClient, "run" | "thread" | "task" | "event" | "desktopDevice">,
+  prisma: Pick<PrismaClient, "run" | "thread" | "task" | "event" | "desktopDevice" | "bot" | "desktopBotDevice">,
   scope: Scope,
-  tasks: readonly ListedTask[],
+  listed: readonly ListedTask[],
   now = new Date(),
 ): Promise<Map<string, DelegatedWorkDetails>> {
-  if (!tasks.length) return new Map();
-  const ids = tasks.map((task) => task.id);
-  const related = relatedTasksWhere(tasks);
-  const [runs, threads, siblings] = await Promise.all([
+  if (!listed.length) return new Map();
+  const ids = listed.map((task) => task.id);
+  const related = relatedTasksWhere(listed);
+  const [runs, threads, siblingRows] = await Promise.all([
     prisma.run.findMany({
       where: { ...scope, taskId: { in: ids } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -202,7 +254,7 @@ export async function delegatedWorkDetails(
       select: RUN_SELECT,
     }),
     prisma.thread.findMany({
-      where: { ...scope, id: { in: [...new Set(tasks.map((task) => task.threadId))] } },
+      where: { ...scope, id: { in: [...new Set(listed.map((task) => task.threadId))] } },
       select: { id: true, title: true, taskBotId: true, groupId: true },
     }),
     related.length ? prisma.task.findMany({
@@ -211,6 +263,7 @@ export async function delegatedWorkDetails(
       select: SIBLING_SELECT,
     }) : Promise.resolve([]),
   ]);
+  const { tasks, siblings } = await placeReservations(prisma, scope, listed, siblingRows);
   const current = new Map(tasks.flatMap((task) => {
     const run = currentDelegatedRun(task, runs);
     return run ? [[task.id, run] as const] : [];
@@ -338,17 +391,18 @@ async function claimNotStartedInScope(tx: Tx, scope: Scope, ids: string[], now: 
   // The same scoped lock as delegation and the work reconciler: a turn cannot start, and the
   // request cannot wake, between this read and the claim.
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`work:${scope.spaceId}:${scope.userId}`}, 0))`;
-  const tasks = await tx.task.findMany({
+  const candidates = await tx.task.findMany({
     where: { ...scope, id: { in: ids }, paused: false, workStopPending: false, notStartedNoticeAt: null,
       delegationState: { in: ["queued", "running"] } },
   });
   const runIds: string[] = [];
   const notices: NotStartedNotice[] = [];
-  if (!tasks.length) return { runIds, notices };
-  const [runs, siblings] = await Promise.all([
-    tx.run.findMany({ where: { ...scope, taskId: { in: tasks.map((task) => task.id) } }, take: 500, select: RUN_SELECT }),
-    tx.task.findMany({ where: { ...scope, OR: relatedTasksWhere(tasks) }, take: 500, select: SIBLING_SELECT }),
+  if (!candidates.length) return { runIds, notices };
+  const [runs, siblingRows] = await Promise.all([
+    tx.run.findMany({ where: { ...scope, taskId: { in: candidates.map((task) => task.id) } }, take: 500, select: RUN_SELECT }),
+    tx.task.findMany({ where: { ...scope, OR: relatedTasksWhere(candidates) }, take: 500, select: SIBLING_SELECT }),
   ]);
+  const { tasks, siblings } = await placeReservations(tx, scope, candidates, siblingRows);
   for (const task of tasks) {
     const taskRuns = runs.filter((run) => run.taskId === task.id);
     if (!task.parentTaskId || !delegatedWorkNotStarted(task, taskRuns, siblings, now)) continue;

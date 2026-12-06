@@ -4144,7 +4144,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         await retryUnansweredDesktopCheck(deps, run, { workerId, fence }, resumeCheckpoint, heldForTakeover, pcAway);
         return;
       }
-      if (pcAway?.action === "parked" || pcAway?.action === "skipped" || pcAway?.action === "lost") return;
+      // requeued: a delegated task's first turn ended unstarted; the work reconciler starts it again.
+      if (pcAway?.action === "parked" || pcAway?.action === "skipped" || pcAway?.action === "requeued" ||
+        pcAway?.action === "lost") return;
       // The backup model answers as a Pi turn on the server loop (recorded on the run above).
       const backupOnServer = pcAway?.action === "server" && pcAway.backup === true;
       if (backupOnServer) agentEngine = "pi";

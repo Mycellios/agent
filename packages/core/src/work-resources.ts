@@ -56,8 +56,47 @@ export function normalizeWorkResources(resources: string[]): string[] {
     return "workspace:" + value.replace(/\/+$/, "");
   }).filter(resource => resource !== "none"))].sort();
 }
-export function workResourcesConflict(left: string[], right: string[]) {
+/**
+ * Whether two sets of delegation resources overlap on one machine. `host` is the whole computer
+ * the task runs on and overlaps everything there; `browser` is that computer's browser;
+ * `workspace:<absolute path>` is a folder there and everything under it; `site:<app file>` is a
+ * file (or folder) of the hosted app draft, which lives on the server and is the same for every
+ * machine. Use workReservationsConflict when the tasks may run on different machines.
+ */
+export function workResourcesConflict(left: readonly string[], right: readonly string[]) {
   return left.some(a => right.some(b => a === "host" || b === "host" || a === b ||
     (((a.startsWith("workspace:") && b.startsWith("workspace:")) || (a.startsWith("site:") && b.startsWith("site:"))) &&
       (a.startsWith(b + "/") || b.startsWith(a + "/")))));
+}
+
+/** Resources of the computer a task runs on: the whole machine, its browser and its folders. */
+export function isMachineLocalResource(resource: string) {
+  return resource === "host" || resource === "browser" || resource.startsWith("workspace:");
+}
+
+/**
+ * The machine a delegated task executes on, as a key: `computer:<id>` for a server computer,
+ * `pc:<device key>` for a known PC and ANY_PC_MACHINE for a This PC Mico without a home PC, which
+ * may run on any of its owner's PCs. null or undefined is unknown.
+ */
+export type WorkMachine = string | null | undefined;
+export const ANY_PC_MACHINE = "pc:*";
+
+/** Whether two tasks may run on the same machine; an unknown machine may be any machine. */
+export function mayShareMachine(left: WorkMachine, right: WorkMachine) {
+  if (!left || !right || left === right) return true;
+  return (left === ANY_PC_MACHINE && right.startsWith("pc:")) || (right === ANY_PC_MACHINE && left.startsWith("pc:"));
+}
+
+/** A task's resources and the machine it runs on. */
+export type WorkReservation = { resources: readonly string[]; machine?: WorkMachine };
+
+/**
+ * Whether two reservations conflict. Machine-local resources (host, browser, workspace:) meet only
+ * on the same machine, or when either machine is unknown; site: files are shared by every machine.
+ */
+export function workReservationsConflict(left: WorkReservation, right: WorkReservation) {
+  if (mayShareMachine(left.machine, right.machine)) return workResourcesConflict(left.resources, right.resources);
+  const shared = (resources: readonly string[]) => resources.filter(resource => !isMachineLocalResource(resource));
+  return workResourcesConflict(shared(left.resources), shared(right.resources));
 }

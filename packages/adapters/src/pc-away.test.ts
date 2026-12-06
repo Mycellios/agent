@@ -26,6 +26,7 @@ import {
 } from "./pc-away.js";
 
 const db = vi.hoisted(() => ({
+  admitParkedWorkRun: vi.fn(async (..._args: unknown[]): Promise<"admitted" | "requeued" | "lost"> => "admitted"),
   appendEventInTransaction: vi.fn(async () => ({ seq: 9 })),
   clearEndedRunState: vi.fn(async (_tx: unknown, _runIds: string[]) => undefined),
   createThreadMessageInTransaction: vi.fn(async (_tx: unknown, _input: { blocks: Array<{ text: string }>; clientNonce: string }) =>
@@ -102,6 +103,7 @@ function withEvents<T extends ReturnType<typeof fixture>>(base: T, pcName: strin
 }
 
 beforeEach(() => {
+  db.admitParkedWorkRun.mockClear();
   db.appendEventInTransaction.mockClear();
   db.clearEndedRunState.mockClear();
   db.createThreadMessageInTransaction.mockClear();
@@ -186,6 +188,43 @@ describe("checkPcAway", () => {
       id: { not: "run-1" },
     });
     expect(enqueue).toHaveBeenCalledWith(runContinueJob("run-2"));
+  });
+
+  it("takes a parked delegated task's reservations again before its first turn leaves the wait", async () => {
+    const parked = run({ trigger: "delegated_task", clientNonce: "work-start:task-1:1", waitingForDevice: "home-key",
+      waitingSince: new Date(now.getTime() - 3_600_000) });
+    // The PC is back and nothing conflicting runs: the admission clears the wait under the work lock.
+    const back = fixture();
+    back.hostPresence.mockResolvedValue("connected");
+    await expect(checkPcAway(back, { ...input({ run: parked }), lease, now })).resolves.toEqual({ action: "run", presence: "connected" });
+    expect(db.admitParkedWorkRun).toHaveBeenCalledWith(back.prisma, parked, lease, undefined);
+    expect(back.updateMany).not.toHaveBeenCalled();
+    // Two tasks parked for the same PC: the second finds the first's reservation and goes back to
+    // the delegation queue, unstarted. The rest of the PC's work is still released.
+    const busy = fixture();
+    busy.hostPresence.mockResolvedValue("connected");
+    busy.findMany.mockResolvedValue([{ id: "run-2" }]);
+    db.admitParkedWorkRun.mockResolvedValueOnce("requeued");
+    await expect(checkPcAway(busy, { ...input({ run: parked }), lease, now })).resolves.toEqual({ action: "requeued" });
+    expect(busy.enqueue).toHaveBeenCalledWith(runContinueJob("run-2"));
+    db.admitParkedWorkRun.mockResolvedValueOnce("lost");
+    await expect(checkPcAway(fixture(), { ...input({ run: parked, computer: { kind: "docker", scope: "dedicated" } }), lease, now }))
+      .resolves.toEqual({ action: "lost" });
+    // A Pi Mico whose model the server serves starts there, through the same admission.
+    db.admitParkedWorkRun.mockClear();
+    const server = fixture();
+    await expect(checkPcAway(server, { ...input({ run: parked, agentEngine: "pi" }), serverStart: true, lease, now }))
+      .resolves.toEqual({ action: "server", device: "home-key" });
+    expect(db.admitParkedWorkRun).toHaveBeenCalledWith(server.prisma, parked, lease, { serverLoop: true });
+    expect(server.updateMany).not.toHaveBeenCalled();
+    // Still away: it parks again, holding nothing; other turns never ask for an admission.
+    db.admitParkedWorkRun.mockClear();
+    await expect(checkPcAway(fixture(), { ...input({ run: parked }), lease, now })).resolves.toEqual({ action: "parked" });
+    const fresh = fixture();
+    fresh.hostPresence.mockResolvedValue("connected");
+    await checkPcAway(fresh, { ...input({ run: run({ trigger: "delegated_task", clientNonce: null }) }), lease, now });
+    await checkPcAway(fresh, { ...input({ run: run({ waitingForDevice: "home-key" }) }), lease, now });
+    expect(db.admitParkedWorkRun).not.toHaveBeenCalled();
   });
 
   it("answers with the backup model only when the routine chose it for a native engine", async () => {

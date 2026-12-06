@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import EmbeddedPostgres from "embedded-postgres";
-import { createDb, asSystem, delegateWork, reconcileWork, saveWorkState, workStatus, controlWorkTree, settleObservedShell } from "@mycellios/db";
+import { createDb, asSystem, admitParkedWorkRun, delegateWork, reconcileWork, saveWorkState, workStatus, controlWorkTree, settleObservedShell } from "@mycellios/db";
 import { nativeWorkProjectSession } from "@mycellios/core";
 import { reconcileWorkStops } from "../packages/adapters/src/work-stop-reconciler.js";
 
@@ -144,6 +144,76 @@ try {
   assert.equal(projectChildThread.projectKey,projectKey);
   assert.equal(nativeWorkProjectSession(projectChildThread,projectChildTask),projectChildThread.id);
   checks.push("explicit project delegation still requires its independently admitted native binding");
+
+  // Reservations per machine (specs/mico-progress): the 2026-12-06 incident and the PC's return,
+  // in a Space of its own so the work above holds nothing here.
+  const machineSuffix=randomUUID(),machines={spaceId:`space-${machineSuffix}`,userId:`user-${machineSuffix}`};
+  await prisma.user.create({data:{id:machines.userId,name:"Synthetic owner",email:`${machineSuffix}@example.invalid`}});
+  await prisma.organization.create({data:{id:`org-${machineSuffix}`,name:"Synthetic",slug:machineSuffix,createdAt:new Date()}});
+  await prisma.space.create({data:{id:machines.spaceId,organizationId:`org-${machineSuffix}`,name:"Synthetic"}});
+  await prisma.member.create({data:{id:`member-${machineSuffix}`,userId:machines.userId,organizationId:`org-${machineSuffix}`,role:"owner",createdAt:new Date()}});
+  await prisma.spaceMember.create({data:{id:`space-member-${machineSuffix}`,userId:machines.userId,organizationId:`org-${machineSuffix}`,spaceId:machines.spaceId,role:"owner",createdAt:new Date()}});
+  const placedMico=async(name:string,kind?:string,home?:string)=>{
+    const computer=kind?await prisma.computer.create({data:{...machines,scope:kind==="desktop"?"dedicated":"isolated",scopeKey:`${name}-${machineSuffix}`,homeKey:`${name}-home-${machineSuffix}`,kind}}):undefined;
+    const bot=await prisma.bot.create({data:{...machines,name,color:"green",computerId:computer?.id,thread:{create:{...machines}}},include:{thread:true}});
+    if(home)await prisma.desktopBotDevice.create({data:{...machines,botId:bot.id,deviceKey:home}});
+    return bot;
+  };
+  const leadMico=await placedMico("lead");
+  const macMico=await placedMico("mac","desktop","mac-key"),macCodex=await placedMico("mac-codex","desktop","mac-key");
+  const studioCodex=await placedMico("studio-codex","desktop","studio-key"),serverPi=await placedMico("server-pi","docker");
+  const roaming=await placedMico("roaming","desktop");
+  const leadTask=await prisma.task.create({data:{...machines,botId:leadMico.id,threadId:leadMico.thread!.id,prompt:"Synthetic machine reservations",status:"running"}});
+  const leadRun=await prisma.run.create({data:{...machines,botId:leadTask.botId,threadId:leadTask.threadId,taskId:leadTask.id,status:"running",trigger:"user",leaseOwner:"synthetic-worker",leaseFence:1,leaseExpiresAt:new Date(Date.now()+60000)}});
+  const lead={...machines,id:leadRun.id,taskId:leadTask.id,botId:leadTask.botId,threadId:leadTask.threadId,leaseOwner:"synthetic-worker",leaseFence:1};
+  const assign=(name:string,botId:string,resources:string[])=>delegateWork(prisma,lead,{key:`${name}-${suffix}`,botId,instruction:`Synthetic ${name}`,expectedResult:`${name} checked`,resources});
+  const runOf=async(taskId:string)=>(await prisma.task.findUniqueOrThrow({where:{id:taskId}})).delegatedRunId;
+  const onMac=await assign("on-mac",macMico.id,["host"]);
+  await reconcileWork(prisma);
+  const macRun=await runOf(onMac.taskId);assert.ok(macRun);
+  const onServer=await assign("on-server",serverPi.id,["browser"]);
+  const onStudio=await assign("on-studio",studioCodex.id,["host"]);
+  const onMacToo=await assign("on-mac-too",macCodex.id,["host"]);
+  const onAnyPc=await assign("on-any-pc",roaming.id,["host"]);
+  await reconcileWork(prisma);
+  assert.ok(await runOf(onServer.taskId));assert.ok(await runOf(onStudio.taskId));
+  assert.equal(await runOf(onMacToo.taskId),null);assert.equal(await runOf(onAnyPc.taskId),null);
+  checks.push("host on one PC no longer blocks a server Mico's browser or another PC; the same PC and a PC not known yet still wait");
+  // The Mac goes away: its first turn parks (checkPcAway) and holds nothing, as in the incident.
+  const parkOnMac=(runId:string)=>prisma.run.update({where:{id:runId},data:{status:"queued",waitingForDevice:"mac-key",waitingSince:new Date(),wakeAt:new Date(Date.now()+7*86400000)}});
+  await parkOnMac(macRun);
+  await reconcileWork(prisma);
+  const macTooRun=await runOf(onMacToo.taskId);assert.ok(macTooRun);
+  assert.equal(await runOf(onAnyPc.taskId),null);
+  assert.equal(await runOf(onMac.taskId),macRun);
+  checks.push("a first turn parked for its away PC holds no reservation, while every other machine keeps its own");
+  // Both Mac tasks parked; the Mac returns and two workers claim both turns at once.
+  await parkOnMac(macTooRun);
+  const claim=(runId:string,workerId:string)=>prisma.run.update({where:{id:runId},data:{status:"running",leaseOwner:workerId,leaseFence:7,leaseExpiresAt:new Date(Date.now()+60000)}});
+  await claim(macRun,"mac-worker-1");await claim(macTooRun,"mac-worker-2");
+  const admissions=await Promise.all([
+    admitParkedWorkRun(prisma,{id:macRun,...machines},{workerId:"mac-worker-1",fence:7}),
+    admitParkedWorkRun(prisma,{id:macTooRun,...machines},{workerId:"mac-worker-2",fence:7}),
+  ]);
+  assert.deepEqual([...admissions].sort(),["admitted","requeued"]);
+  const [winnerRun,loserRun,loserTask]=admissions[0]==="admitted"?[macRun,macTooRun,onMacToo.taskId]:[macTooRun,macRun,onMac.taskId];
+  assert.equal((await prisma.run.findUniqueOrThrow({where:{id:winnerRun}})).waitingForDevice,null);
+  const ended=await prisma.run.findUniqueOrThrow({where:{id:loserRun}});
+  assert.equal(ended.status,"cancelled");assert.equal(ended.startedAt,null);assert.equal(ended.waitingForDevice,null);
+  const requeued=await prisma.task.findUniqueOrThrow({where:{id:loserTask}});
+  assert.equal(requeued.delegationState,"queued");assert.equal(requeued.delegatedRunId,null);
+  assert.equal(await admitParkedWorkRun(prisma,{id:loserRun,...machines},{workerId:"mac-worker-2",fence:7}),"lost");
+  checks.push("when the PC returns, two parked tasks for it never both start: one is admitted, the other goes back to the queue unstarted");
+  await reconcileWork(prisma);
+  assert.equal((await prisma.task.findUniqueOrThrow({where:{id:loserTask}})).delegatedRunId,null);
+  await prisma.run.update({where:{id:winnerRun},data:{status:"completed",completedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}});
+  await reconcileWork(prisma);
+  const readmitted=await prisma.task.findUniqueOrThrow({where:{id:loserTask}});
+  assert.ok(readmitted.delegatedRunId);assert.notEqual(readmitted.delegatedRunId,loserRun);
+  assert.equal(readmitted.prompt.split("Coordination resources (not a permission grant)").length,2);
+  assert.equal((await prisma.run.findUniqueOrThrow({where:{id:readmitted.delegatedRunId}})).trigger,"delegated_task");
+  assert.equal(await runOf(onAnyPc.taskId),null);
+  checks.push("the requeued task starts once the same machine is free, with one fresh turn and its brief once; unknown PCs stay conservative");
   await writeFile(path.join(directory,"result.json"),JSON.stringify({passed:true,checks,productionAccess:false},null,2));
   console.log(JSON.stringify({passed:true,checks,receipt:path.join(directory,"result.json"),productionAccess:false},null,2));
 } finally {

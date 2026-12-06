@@ -1,5 +1,6 @@
 import type { MessageBlock, TaskReportOutcome } from "@mycellios/contracts";
-import { ACTIVE_RUN_STATUSES, DELEGATED_RESULT_FORMAT, escapePromptData, isInterruptedRunError, isMicoTaskThread, normalizeRunError, normalizeWorkResources, taskAnswerText, taskReportText, workResourcesConflict } from "@mycellios/core";
+import { ACTIVE_RUN_STATUSES, DELEGATED_RESULT_FORMAT, escapePromptData, isInterruptedRunError, isMicoTaskThread, normalizeRunError,
+  normalizeWorkResources, taskAnswerText, taskReportText, workReservationsConflict, type WorkReservation } from "@mycellios/core";
 import { appendEventInTransaction } from "./events.js";
 import { createThreadMessageInTransaction } from "./messages.js";
 import { micoTurnLimit, nativeConcurrencyEnabled, slotRunsWhere } from "./mico-concurrency.js";
@@ -10,6 +11,7 @@ import { eventWaitReceipt, eventWaitState, eventWaitWakeNote, INTERRUPTED_TURN_R
   resolveEventWaitTasks, WORK_RECOVERY_MARKER, WORK_RETURN_MARKER } from "./event-waits.js";
 import { reopenThreadForWakeInTransaction } from "./thread-lifecycle.js";
 import { isSharedChannelThread } from "./shared-channels.js";
+import { heldReservations, RESERVATION_TASK_SELECT, workMachines } from "./work-reservations.js";
 
 type Scope = { spaceId: string; userId: string };
 type Source = Scope & { id: string; taskId: string; botId: string; threadId: string; leaseOwner: string; leaseFence: number };
@@ -68,6 +70,54 @@ export async function saveWorkState(prisma: PrismaClient, source: Source, state:
 async function lock(tx: Prisma.TransactionClient, scope: Scope) {
   // One scoped admission transaction serializes dependency/resource changes across workers.
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`work:${scope.spaceId}:${scope.userId}`}, 0))`;
+}
+
+export type ParkedWorkAdmission = "admitted" | "requeued" | "lost";
+
+/**
+ * Before a delegated task's first turn that waited for its away PC starts, it takes its
+ * reservations again under the scoped work lock, as the work reconciler admits new work: its
+ * runs.waitingForDevice is cleared (with `data`) only when no running task holds a conflicting
+ * reservation. Otherwise the turn ends unstarted and the task goes back to the delegation queue,
+ * so two tasks parked for the same PC never both start when it returns; the reconciler starts it
+ * once the reservation is free. Other runs only leave their wait. `lost`: the run's lease moved on.
+ */
+export async function admitParkedWorkRun(prisma: PrismaClient,
+  run: { id: string; spaceId: string; userId: string },
+  lease: { workerId: string; fence: number },
+  data: { serverLoop?: true } = {}, now = new Date()): Promise<ParkedWorkAdmission> {
+  const scope = { spaceId: run.spaceId, userId: run.userId };
+  const owned = { id: run.id, ...scope, status: "running", leaseOwner: lease.workerId, leaseFence: lease.fence };
+  return withTransactionRetry(() => prisma.$transaction(async tx => {
+    await lock(tx, scope);
+    const leaveWait = async (): Promise<ParkedWorkAdmission> =>
+      (await tx.run.updateMany({ where: owned, data: { waitingForDevice: null, ...data } })).count === 1 ? "admitted" : "lost";
+    const claimed = await tx.run.findFirst({ where: owned, select: { taskId: true, trigger: true, startedAt: true, waitingForDevice: true } });
+    if (!claimed) return "lost";
+    if (claimed.trigger !== "delegated_task" || claimed.startedAt || !claimed.waitingForDevice) return leaveWait();
+    const task = await tx.task.findFirst({ where: { id: claimed.taskId, ...scope },
+      select: { ...RESERVATION_TASK_SELECT, delegationState: true, parentTaskId: true } });
+    // Only the work tree's current first turn of a delegated task is admitted here.
+    if (!task?.parentTaskId || task.delegatedRunId !== run.id || task.delegationState !== "running") return leaveWait();
+    const running = await tx.task.findMany({ where: { ...scope, delegationState: "running", id: { not: task.id } }, select: RESERVATION_TASK_SELECT });
+    const machines = await workMachines(tx, scope, [task.botId, ...running.map(other => other.botId)]);
+    const held = await heldReservations(tx, scope, running, machines);
+    const reservation = { resources: task.resources, machine: machines.get(task.botId) };
+    if (!held.some(other => workReservationsConflict(reservation, other))) return leaveWait();
+    // Nothing of it ran: the turn ends unstarted and the task waits for its reservation again.
+    const ended = await tx.run.updateMany({ where: owned, data: { status: "cancelled", completedAt: now, leaseOwner: null,
+      leaseExpiresAt: null, waitingForDevice: null, wakeAt: null } });
+    if (ended.count !== 1) return "lost";
+    // As a resume does: no current turn, a new revision for the next start's nonce.
+    await tx.task.update({ where: { id: task.id }, data: { delegationState: "queued", delegatedRunId: null, returnRunId: null,
+      status: "queued", delegationRevision: { increment: 1 } } });
+    return "requeued";
+  }, { maxWait: 5000, timeout: 20000 }));
+}
+
+/** The note a delegated task's first turn carries after its brief (kept once across a requeue). */
+function delegatedBriefSuffix(task: { expectedResult: string | null; resources: string[] }) {
+  return `\n\nExpected result: ${task.expectedResult}\nCoordination resources (not a permission grant): ${JSON.stringify(task.resources)}\nThis is a delegated part of an existing request. Verify your result, preserve other agents' changes and do not expand authorization. ${DELEGATED_RESULT_FORMAT}`;
 }
 
 export async function delegateWork(prisma: PrismaClient, source: Source, input: {
@@ -222,7 +272,13 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
       const roots = [...new Set(open.map(task => task.delegationRootId ?? task.id))];
       const tasks = await tx.task.findMany({ where: { ...scope, OR: [{ id: { in: roots } }, { delegationRootId: { in: roots } }] }, orderBy: { createdAt: "asc" }, take: 2500 });
       await tx.task.updateMany({ where: { id: { in: open.map(task => task.id) } }, data: { delegationCheckedAt: new Date() } });
-      const reservations = await tx.task.findMany({ where: { ...scope, delegationState: "running" }, select: { id: true, resources: true } });
+      // Reservations are scoped to the machine each task runs on; a first turn parked for an
+      // away PC holds none until it is admitted again (admitParkedWorkRun).
+      const running = await tx.task.findMany({ where: { ...scope, delegationState: "running" }, select: RESERVATION_TASK_SELECT });
+      const machines = await workMachines(tx, scope, [...running, ...tasks].map(task => task.botId));
+      const reservations = await heldReservations(tx, scope, running, machines);
+      const placed = (task: { botId: string; resources: string[] }): WorkReservation =>
+        ({ resources: task.resources, machine: machines.get(task.botId) });
       const queued: string[] = [];
       const now = new Date();
       await resolveEventWaitTasks(tx, tasks, now);
@@ -307,7 +363,7 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
           status: "queued", trigger: "task_return", clientNonce: `work-return:${parent.id}:${parent.delegationRevision}` } });
         await tx.task.update({ where: { id: parent.id }, data: { returnRunId: run.id, ...(parent.parentTaskId ? { delegatedRunId: run.id } : {}) } });
         parent.delegationState = "running";
-        reservations.push({ id: parent.id, resources: parent.resources });
+        reservations.push({ id: parent.id, ...placed(parent) });
         await tx.task.updateMany({ where: { ...scope, id: { in: children.map(child => child.id) } }, data: { returnedToParentAt: now } });
         // Waits are not assignments: only work another Mico did leaves a result card.
         await writeDelegationReportCards(tx, scope, parent, children.filter(child => !eventWaitState(child.workPlan)), failureOf);
@@ -334,13 +390,16 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
         }
         if (await tx.run.count({ where: { botId: task.botId, ...scope, status: { in: ["queued", "leased", "running"] },
           ...slotRunsWhere({ agentEngine: destination.agentEngine, mainThreadId: destination.thread?.id, computer: destination.computer }, nativeConcurrency) } }) >= micoTurnLimit(destination, nativeConcurrency)) continue;
-        if (reservations.some(other => other.id !== task.id && workResourcesConflict(task.resources, other.resources))) continue;
+        const reservation = placed(task);
+        if (reservations.some(other => other.id !== task.id && workReservationsConflict(reservation, other))) continue;
         const run = await tx.run.create({ data: { ...scope, botId: task.botId, threadId: task.threadId,
           taskId: task.id, status: "queued", trigger: "delegated_task", clientNonce: `work-start:${task.id}:${task.delegationRevision}` } });
+        // A task that went back to the queue when its PC returned (admitParkedWorkRun) already carries the note.
+        const brief = delegatedBriefSuffix(task);
         await tx.task.update({ where: { id: task.id }, data: { delegatedRunId: run.id, delegationState: "running",
-          prompt: `${task.prompt}\n\nExpected result: ${task.expectedResult}\nCoordination resources (not a permission grant): ${JSON.stringify(task.resources)}\nThis is a delegated part of an existing request. Verify your result, preserve other agents' changes and do not expand authorization. ${DELEGATED_RESULT_FORMAT}` } });
+          prompt: task.prompt.endsWith(brief) ? task.prompt : `${task.prompt}${brief}` } });
         task.delegationState = "running";
-        reservations.push({ id: task.id, resources: task.resources });
+        reservations.push({ id: task.id, ...reservation });
         queued.push(run.id);
       }
       return queued;
