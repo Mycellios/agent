@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.78.2] - 2026-12-06
+
+### Fixed
+
+- Chat shows when all replies have arrived and labels delegated work by its current state. Routine blockers appear once, with model changes suggested only for model-related errors.
+
 ## [0.78.1] - 2026-12-06
 
 ### Fixed
