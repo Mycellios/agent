@@ -118,9 +118,9 @@ it.runIf(process.platform === "win32")("starts the hidden helper and keeps a rej
     const result = await readFile(path.join(updates, job!.name, "result.json"), "utf8");
     expect(JSON.parse(result.replace(/^\uFEFF/, ""))).toMatchObject({ installed: false, phase: "preflight" });
     const diagnostic = JSON.parse(await readFile(path.join(updates, job!.name, "handoff-error.json"), "utf8"));
-    expect(diagnostic).toMatchObject({ schema: "mycellios-update-handoff-error/1", signal: null });
+    expect(diagnostic).toMatchObject({ schema: "mycellios-update-handoff-error/1", signal: null, hideConsole: true });
     expect(diagnostic.exitCode).not.toBeNull();
-    expect(Object.keys(diagnostic).sort()).toEqual(["at", "exitCode", "phase", "schema", "signal", "spawnErrorCode"]);
+    expect(Object.keys(diagnostic).sort()).toEqual(["at", "exitCode", "hideConsole", "phase", "schema", "signal", "spawnErrorCode"]);
   } finally {
     await rm(profile, { recursive: true, force: true });
   }
@@ -395,7 +395,7 @@ setTimeout(()=>clearInterval(poll),2000).unref();`;
 });
 
 // Windows exit codes are 32-bit; POSIX truncates 0xC0000142 to 8 bits.
-it.runIf(process.platform === "win32")("retries a launcher that Windows could not initialize, in a fresh job folder", async () => {
+it.runIf(process.platform === "win32")("retries PowerShell initialization with a normal console in a fresh job folder", async () => {
   const fixture = await initFixture("init");
   try {
     const counter = path.join(fixture.profile, "attempts.txt");
@@ -412,6 +412,14 @@ setTimeout(()=>{},1000);`;
     const files = await Promise.all(jobs.map(job => readdir(path.join(fixture.updates, job.name))));
     expect(files.filter(list => list.includes("handoff-error.json"))).toHaveLength(2);
     expect(files.filter(list => list.includes("commit.json"))).toHaveLength(1);
+    const failures = await Promise.all(jobs.flatMap((job, index) =>
+      files[index]?.includes("handoff-error.json")
+        ? [readFile(path.join(fixture.updates, job.name, "handoff-error.json"), "utf8").then(contents => JSON.parse(contents))]
+        : []));
+    expect(failures).toEqual(expect.arrayContaining([
+      expect.objectContaining({ exitCode: 0xc0000142, phase: null, hideConsole: true }),
+      expect.objectContaining({ exitCode: 0xc0000142, phase: null, hideConsole: false }),
+    ]));
   } finally {
     await rm(fixture.profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }

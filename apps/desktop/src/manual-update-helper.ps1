@@ -1,5 +1,27 @@
 param([Parameter(Mandatory=$true)][string]$ConfigFile,[switch]$Launch)
 $ErrorActionPreference='Stop'
+if($Launch){
+ # The launcher only supervises the worker. Compile Windows interop once,
+ # in the worker that uses it for attachment checks and path identity.
+ $job=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($ConfigFile))
+ $argsForWorker=@('-NoLogo','-NoProfile','-NonInteractive','-File',('"' + $PSCommandPath + '"'),'-ConfigFile',('"' + $ConfigFile + '"'))
+ $worker=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $argsForWorker -WindowStyle Hidden -WorkingDirectory $env:TEMP -RedirectStandardOutput (Join-Path $job 'helper.log') -RedirectStandardError (Join-Path $job 'helper-error.log') -PassThru
+ # Windows PowerShell can lose the native process handle returned by
+ # Start-Process. Retain it before waiting so exit/acknowledgement is real.
+ $null=$worker.Handle
+ $cancel=Join-Path $job 'cancel.json'
+ $commit=Join-Path $job 'commit.json'
+ while(!$worker.WaitForExit(200)){
+  if((Test-Path -LiteralPath $cancel) -and !(Test-Path -LiteralPath $commit)){
+   # This is the exact child of this launcher, before the app authorized shutdown.
+   try {$worker.Kill()} catch {if(!$worker.HasExited){throw}}
+   $worker.WaitForExit()
+   break
+  }
+ }
+ $worker.Refresh()
+ exit $worker.ExitCode
+}
 Add-Type -TypeDefinition @'
 using System;
 using System.IO;
@@ -77,31 +99,11 @@ public static class MycelliosUpdatePath {
 # installer's fast-install step renames it.
 Set-Location -LiteralPath $env:TEMP
 $job=[IO.Path]::GetDirectoryName([MycelliosUpdatePath]::Canonical($ConfigFile))
-if($Launch){
- # PowerShell 5.1 needs a console to initialize. The hidden launcher starts
- # another process so the update worker outlives Electron's direct-child job.
- $argsForWorker=@('-NoLogo','-NoProfile','-NonInteractive','-File',('"' + $PSCommandPath + '"'),'-ConfigFile',('"' + $ConfigFile + '"'))
- $worker=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $argsForWorker -WindowStyle Hidden -WorkingDirectory $env:TEMP -RedirectStandardOutput (Join-Path $job 'helper.log') -RedirectStandardError (Join-Path $job 'helper-error.log') -PassThru
- # Windows PowerShell can lose the native process handle returned by
- # Start-Process. Retain it before waiting so exit/acknowledgement is real.
- $null=$worker.Handle
- $cancel=Join-Path $job 'cancel.json'
- $commit=Join-Path $job 'commit.json'
- while(!$worker.WaitForExit(200)){
-  if((Test-Path -LiteralPath $cancel) -and !(Test-Path -LiteralPath $commit)){
-   # This is the exact child of this launcher, before the app authorized shutdown.
-   try {$worker.Kill()} catch {if(!$worker.HasExited){throw}}
-   $worker.WaitForExit()
-   break
-  }
- }
- $worker.Refresh()
- exit $worker.ExitCode
-}
 $result=Join-Path $job 'result.json'
 $phase='preflight'
 $installerLock=$null
 $updateLock=$null
+$old=$null
 $canReopen=$false
 $verifiedVersion=$null
 $window=$null
@@ -208,6 +210,9 @@ try {
  $owner=[IntPtr]::Zero
  if($old){
   if(!([MycelliosUpdatePath]::Canonical($old.Path)).Equals($executable,[StringComparison]::OrdinalIgnoreCase)){throw 'The previous process identity changed'}
+  # Keep the exact process handle across the restart. A PID lookup can race a
+  # process exit and return an object whose StartTime is already unavailable.
+  $null=$old.Handle
   if($config.ownerWindow){$owner=[MycelliosUpdatePath]::OwnedWindow([long]$config.ownerWindow,[uint32]$config.oldPid)}
  }
  # Apply Windows attachment policy and any required owner confirmation BEFORE
@@ -234,15 +239,11 @@ try {
  $installerLock=[IO.File]::Open($installer,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
  Installer-Valid
  if($old){
-  $started=$old.StartTime.ToUniversalTime().ToFileTimeUtc()
   Progress 'waiting-for-app'
   $deadline=(Get-Date).AddMinutes(5)
-  while($true){
+  while(!$old.WaitForExit(250)){
    Require-NotCancelled
-   $current=Get-Process -Id $config.oldPid -ErrorAction SilentlyContinue
-   if(!$current -or $current.StartTime.ToUniversalTime().ToFileTimeUtc() -ne $started){break}
    if((Get-Date) -gt $deadline){throw 'The previous app has not finished saving; update was not applied'}
-   Start-Sleep -Milliseconds 250
   }
  }
  $childrenDeadline=(Get-Date).AddSeconds(30)
@@ -303,4 +304,4 @@ try {
  if(!$verifiedVersion -and $canReopen -and (Test-Path -LiteralPath $executable) -and !(Installed-Process).Count){try{Reopen}catch{}}
  Write-Result @{installed=($null -ne $verifiedVersion);version=$verifiedVersion;reopened=$false;phase=$failedPhase;error=$_.Exception.Message}
  exit 1
-} finally {if($window){$window.Close();$window.Dispose()};if($installerLock){$installerLock.Dispose()};if($updateLock){$updateLock.Dispose()}}
+} finally {if($window){$window.Close();$window.Dispose()};if($old){$old.Dispose()};if($installerLock){$installerLock.Dispose()};if($updateLock){$updateLock.Dispose()}}

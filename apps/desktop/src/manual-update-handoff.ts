@@ -51,12 +51,10 @@ export async function launchManualUpdate(options: {
   for (let attempt = 0; ; attempt++) {
     options.attempt?.signal.throwIfAborted();
     try {
-      return await launchManualUpdateOnce(options, profile, appExecutable, installer);
+      return await launchManualUpdateOnce(options, profile, appExecutable, installer, attempt === 0);
     } catch (error) {
-      // Windows can briefly refuse to initialize a new PowerShell process
-      // (STATUS_DLL_INIT_FAILED, e.g. while many console processes exhaust the
-      // desktop heap). That launcher ran no script line: nothing was verified,
-      // locked or installed, so a fresh attempt in a new job folder is safe.
+      // If Windows cannot initialize the hidden launcher, allow a normal
+      // console on retry. The worker still owns verification and consent.
       if (!(error instanceof LauncherInitFailure) || attempt >= delays.length) throw error;
       await delay(delays[attempt], undefined, { signal: options.attempt?.signal });
     }
@@ -70,7 +68,7 @@ const LAUNCHER_INIT_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000, 8
 class LauncherInitFailure extends Error {}
 
 async function launchManualUpdateOnce(options: Parameters<typeof launchManualUpdate>[0],
-  profile: string, appExecutable: string, installer: string): Promise<void> {
+  profile: string, appExecutable: string, installer: string, hideConsole: boolean): Promise<void> {
   await requireNoManualUpdate(profile);
   const directory = path.join(profile, "updates", randomUUID());
   const helper = path.join(directory, "manual-update-helper.ps1");
@@ -86,13 +84,13 @@ async function launchManualUpdateOnce(options: Parameters<typeof launchManualUpd
     path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   const args = options.launcher?.args(helper, config) ??
     ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", helper, "-ConfigFile", config, "-Launch"];
-  // Detached PowerShell 5.1 can exit before running the script. A hidden
-  // launcher starts the actual helper outside Electron's direct-child job.
+  // Keep the launcher non-detached. It starts the worker outside Electron's
+  // direct-child job and waits for its exit.
   const output = await open(path.join(directory, "launcher.log"), "wx", 0o600);
   const child = (() => {
     try {
       return spawn(executable, args, {
-        windowsHide: true, cwd: tmpdir(), stdio: ["ignore", output.fd, output.fd],
+        windowsHide: hideConsole, cwd: tmpdir(), stdio: ["ignore", output.fd, output.fd],
       });
     } finally {
       void output.close().catch(() => undefined);
@@ -154,6 +152,7 @@ async function launchManualUpdateOnce(options: Parameters<typeof launchManualUpd
     await writePrivateFile(path.join(directory, "handoff-error.json"), JSON.stringify({
       schema: "mycellios-update-handoff-error/1", at: new Date().toISOString(),
       phase: lastPhase, exitCode: child.exitCode, signal: child.signalCode,
+      hideConsole,
       spawnErrorCode: typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code) ? code : null,
     })).catch(() => undefined);
     throw error;

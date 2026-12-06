@@ -1548,8 +1548,9 @@
   a newer package; never relaunch it on every idle tick. Preserve the bounded
   local handoff-error.json process receipt when PowerShell exits without logs.
   Retry the handoff in a fresh job folder only when the launcher exits with
-  STATUS_DLL_INIT_FAILED before any progress, result or worker log, with bounded
-  backoff; any other helper failure keeps the existing explicit retry.
+  STATUS_DLL_INIT_FAILED before any progress, result or worker log. Allow the
+  retry to open a normal console, keep bounded backoff and record the launch
+  mode. Any other helper failure keeps the existing explicit retry.
   Restart now transfers the queued policy intent to the manual controller before
   handoff, so its failure cannot leave a second idle restart waiting or retrying.
   A pending restart is cancellable. The hidden same-user helper waits for normal
@@ -1560,9 +1561,10 @@
   Read PowerShell progress receipts as UTF-8 with an optional BOM. Retry only
   temporary Windows sharing and lock violations on progress writes. Qualify real
   Windows file contention and encoding in manual-update-helper tests. Start the
-  worker through a hidden non-detached launcher so it survives Desktop's exit.
+  worker through a non-detached launcher so it survives Desktop's exit.
   Canonicalize owned file paths before Windows process identity checks, including
-  8.3 TEMP aliases. Retain process handles before waiting or reading exit codes.
+  8.3 TEMP aliases. Retain process handles before waiting or reading exit codes,
+  including for the old app so an exit during restart cannot race a PID lookup.
   Wait on the installer process handle with a deadline before checking its exit
   code and the installed version. Do not wait on the installer's entire process
   tree or roll back over an installer still running. Confirm the reopened
