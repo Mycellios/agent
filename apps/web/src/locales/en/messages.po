@@ -14358,6 +14358,18 @@ msgid "{name} picks it up next"
 msgstr "{name} picks it up next"
 
 #: src/components/AwaitingReplies.tsx
+msgid "{name} hasn't started yet"
+msgstr "{name} hasn't started yet"
+
+#: src/components/AwaitingReplies.tsx
+msgid "{done}/{total}"
+msgstr "{done}/{total}"
+
+#: src/components/AwaitingReplies.tsx
+msgid "{done}/{total} · {failed} failed"
+msgstr "{done}/{total} · {failed} failed"
+
+#: src/components/AwaitingReplies.tsx
 msgid "{name} is working on it"
 msgstr "{name} is working on it"
 

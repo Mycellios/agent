@@ -9,7 +9,7 @@ import { BotAvatar, Button, DEFAULT_BOT_AVATAR_COLOR, NativeSelect } from "@myce
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@mycellios/ui-web/components/ui/collapsible";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
 import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
-import { ChevronDown, ChevronUp, CircleAlert, Clock, Square, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { RpcClient } from "../lib/rpc";
 
@@ -138,14 +138,32 @@ export function AwaitingReplies({
   const progress = endedWithFailures
     ? t`${done} answered · ${failed} failed`
     : total > 1 ? t`${done} of ${total} replies in` : null;
+  // The header names what is happening now: someone who needs the person, then whoever works,
+  // then whoever is still in line, then a stopped task.
   const active = recipients.find((recipient) => recipient.state === "needs_you")
-    ?? recipients.find((recipient) => recipient.state === "working");
+    ?? recipients.find((recipient) => recipient.state === "working")
+    ?? recipients.find((recipient) => recipient.state === "asked");
+  const stoppedWork = data.work.find((work) => work.paused);
+  const runningWork = data.work.find((work) => !work.paused);
   const finished = settled && done === total && !error;
   const open = disclosure?.botId === botId && disclosure.finished === finished ? disclosure.open : !finished;
-  const name = active?.name;
-  const summary = open || !name ? label : active?.state === "needs_you"
-    ? t`${name} needs you`
-    : t`${name} is working on it`;
+  const lead: { state: MarkState; name: string } | null = settled ? null
+    : active?.state === "needs_you" || active?.state === "working" ? active
+    : runningWork ? { state: "working", name: runningWork.name }
+    : active ? active
+    : stoppedWork ? { state: "stopped", name: stoppedWork.name }
+    : null;
+  const name = lead?.name;
+  const summary = !lead || !name ? label
+    : lead.state === "needs_you" ? t`${name} needs you`
+    : lead.state === "working" ? t`${name} is working on it`
+    : lead.state === "asked" ? t`${name} hasn't started yet`
+    : t`The task for ${name} is stopped`;
+  // A filling ring while replies come in, a check once all answered, a cross when some failed.
+  const glyph = endedWithFailures ? <StateMark state="failed" />
+    : finished || (settled && total === 0) ? <StateMark state="replied" />
+    : <ProgressRing done={done} total={total} />;
+  const count = total === 0 ? null : endedWithFailures ? t`${done}/${total} · ${failed} failed` : t`${done}/${total}`;
   const dismiss = () => void hide(requests.map((request) => request.requestId));
   const activity = hasActivity ? (
     <div className="flex min-w-0 flex-col gap-1">
@@ -205,8 +223,8 @@ export function AwaitingReplies({
             aria-label={sheetTitle}
             className="h-11 max-w-full gap-2 rounded-full px-4"
           >
-            <Clock aria-hidden="true" />
-            <span className="min-w-0 truncate" dir="auto">{mobileQueue?.preview ?? label}</span>
+            {mobileQueue ? <Clock aria-hidden="true" /> : glyph}
+            <span className="min-w-0 truncate" dir="auto">{mobileQueue?.preview ?? summary}</span>
             <ChevronUp aria-hidden="true" />
           </SheetTrigger>
           <SheetContent
@@ -255,19 +273,12 @@ export function AwaitingReplies({
             aria-describedby={progress ? progressId : undefined}
             className="group min-w-0 flex-1 justify-start gap-2 text-start"
           >
-            {endedWithFailures ? <CircleAlert className="text-destructive" aria-hidden="true" /> : total > 0 ? (
-              <svg viewBox="0 0 16 16" className="size-4 shrink-0 -rotate-90" fill="none" aria-hidden="true">
-                <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="2" className="text-border" />
-                <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="2" pathLength="1"
-                  strokeDasharray={`${done / total} 1`} className="text-primary" />
-              </svg>
-            ) : <Clock className="text-muted-foreground" aria-hidden="true" />}
+            {glyph}
             <span className="min-w-0 flex-1 truncate" dir="auto">{summary}</span>
-            {progress ? (
-              <span id={progressId} className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                {progress}
-              </span>
+            {count ? (
+              <span className="shrink-0 text-sm tabular-nums text-muted-foreground" aria-hidden="true">{count}</span>
             ) : null}
+            {progress ? <span id={progressId} className="sr-only">{progress}</span> : null}
             <ChevronDown className="text-muted-foreground group-aria-expanded:rotate-180" aria-hidden="true" />
           </CollapsibleTrigger>
           {settled ? (
@@ -283,6 +294,63 @@ export function AwaitingReplies({
         </CollapsibleContent>
       </Collapsible>
     </section>
+  );
+}
+
+type MarkState = AwaitingReplyRecipient["state"];
+
+/**
+ * A recipient's state as one ring: dotted while still in line or waiting on the person,
+ * a turning arc while working, a filled check once answered and a filled cross when it
+ * failed (muted when stopped). Decorative: the state is always written beside it.
+ */
+function StateMark({ state, className = "" }: { state: MarkState; className?: string }) {
+  const ended = state === "replied" || state === "failed" || state === "stopped";
+  const fill = state === "failed" ? "fill-destructive" : state === "replied" ? "fill-foreground/70" : "fill-muted-foreground/50";
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      data-mark={state}
+      className={`size-4 shrink-0 overflow-visible ${
+        state === "working" ? "animate-spin [animation-duration:0.9s] motion-reduce:animate-none" : ""
+      } ${className}`}
+    >
+      {state === "asked" || state === "needs_you" ? (
+        <circle cx="8" cy="8" r="6" strokeWidth="1.5" strokeDasharray="1.2 2"
+          className={state === "needs_you" ? "stroke-warning" : "stroke-muted-foreground"} />
+      ) : null}
+      {state === "working" ? (
+        <>
+          <circle cx="8" cy="8" r="6" strokeWidth="1.5" className="stroke-border" />
+          <circle cx="8" cy="8" r="6" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="12 100"
+            className="stroke-foreground" />
+        </>
+      ) : null}
+      {ended ? <circle cx="8" cy="8" r="8" className={fill} /> : null}
+      {state === "replied" ? (
+        <path d="M4.8 8.4 7.04 10.8 11.52 6" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"
+          className="stroke-background" />
+      ) : null}
+      {state === "failed" || state === "stopped" ? (
+        <path d="M5.6 5.6 10.4 10.4M10.4 5.6 5.6 10.4" strokeWidth="1.75" strokeLinecap="round"
+          className="stroke-background" />
+      ) : null}
+    </svg>
+  );
+}
+
+/** The header's progress: a ring that fills as replies come in. */
+function ProgressRing({ done, total }: { done: number; total: number }) {
+  const length = 2 * Math.PI * 6;
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-4 shrink-0">
+      <circle cx="8" cy="8" r="6" strokeWidth="1.5" className="stroke-border" />
+      <circle cx="8" cy="8" r="6" strokeWidth="1.5" strokeLinecap="round"
+        className="stroke-foreground transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none"
+        strokeDasharray={length} strokeDashoffset={length * (1 - done / Math.max(total, 1))} transform="rotate(-90 8 8)" />
+    </svg>
   );
 }
 
@@ -332,10 +400,19 @@ function RequestRows({
             className="flex min-h-9 min-w-0 items-center gap-2 text-sm pointer-coarse:min-h-11"
           >
             <BotAvatar color={bots.find((bot) => bot.id === recipient.botId)?.color ?? DEFAULT_BOT_AVATAR_COLOR} identity={recipient.botId} size={20} />
-            <span className="min-w-0 flex-1 truncate font-medium" dir="auto" title={name}>{name}</span>
-            <span className={recipient.state === "failed" ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-              {states[recipient.state]}
-            </span>
+            <span
+              className={`min-w-0 flex-1 truncate font-medium ${recipient.state === "stopped" ? "text-muted-foreground" : ""}`}
+              dir="auto"
+              title={name}
+            >{name}</span>
+            <span
+              className={`shrink-0 text-xs ${
+                recipient.state === "failed" ? "text-destructive"
+                  : recipient.state === "needs_you" ? "text-warning"
+                  : "text-muted-foreground"
+              }`}
+            >{states[recipient.state]}</span>
+            <StateMark state={recipient.state} />
             {stoppable ? (
               <Button
                 size="xs"
@@ -422,6 +499,7 @@ function WorkRow({
           ? t`${name} waits on other work`
           : t`${name} is working on a delegated task`}
       </span>
+      <StateMark state={work.delegationState === "waiting" ? "asked" : "working"} />
       <Button
         size="xs"
         variant="ghost"

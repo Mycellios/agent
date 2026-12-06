@@ -14726,6 +14726,18 @@ msgid "{name} picks it up next"
 msgstr "{name} lo atiende a continuación"
 
 #: src/components/AwaitingReplies.tsx
+msgid "{name} hasn't started yet"
+msgstr "{name} aún no ha empezado"
+
+#: src/components/AwaitingReplies.tsx
+msgid "{done}/{total}"
+msgstr "{done}/{total}"
+
+#: src/components/AwaitingReplies.tsx
+msgid "{done}/{total} · {failed} failed"
+msgstr "{done}/{total} · {failed} fallidas"
+
+#: src/components/AwaitingReplies.tsx
 msgid "{name} is working on it"
 msgstr "{name} está trabajando en ello"
 
