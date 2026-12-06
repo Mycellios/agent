@@ -1,7 +1,7 @@
 import type { AdapterContext, JobPublisher, NotificationMessage, NotificationProvider } from "@mycellios/adapter-kit";
 import { runContinueJob } from "@mycellios/adapter-kit";
-import type { NotStartedNotice, PrismaClient } from "@mycellios/db";
-import { claimNotStartedWork } from "@mycellios/db";
+import type { NotStartedCursor, NotStartedNotice, PrismaClient } from "@mycellios/db";
+import { claimNotStartedWork, notStartedNoticeOpen } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 
 /**
@@ -30,13 +30,13 @@ export function notStartedNoticeText(notice: Pick<NotStartedNotice, "workerName"
   };
 }
 
-export async function sweepNotStartedWork(deps: Deps): Promise<{ woke: number; notified: number }> {
-  const { runIds, notices } = await claimNotStartedWork(deps.prisma, deps.now ?? new Date());
+export async function sweepNotStartedWork(deps: Deps, cursor?: NotStartedCursor) {
+  const { runIds, notices, next } = await claimNotStartedWork(deps.prisma, deps.now ?? new Date(), cursor);
   for (const runId of runIds) await deps.jobs.enqueue({ ...runContinueJob(runId), keepExisting: true });
   let notified = 0;
   for (const notice of notices) if (await sendNotStartedNotice(deps, notice)) notified += 1;
   if (notices.length) getLogger().info("work.not_started", { "work.count": notices.length, "work.woke": runIds.length });
-  return { woke: runIds.length, notified };
+  return { woke: runIds.length, notified, ...(next ? { next } : {}) };
 }
 
 async function sendNotStartedNotice(deps: Deps, notice: NotStartedNotice): Promise<boolean> {
@@ -57,6 +57,7 @@ async function sendNotStartedNotice(deps: Deps, notice: NotStartedNotice): Promi
     spaceId: notice.spaceId, botId: notice.parentBotId, signal: AbortSignal.timeout(20_000),
   };
   try {
+    if (!await notStartedNoticeOpen(deps.prisma, notice)) return false;
     const outcome = notifications.deliver
       ? await notifications.deliver(message, context)
       : (await notifications.send(message, context), "delivered" as const);

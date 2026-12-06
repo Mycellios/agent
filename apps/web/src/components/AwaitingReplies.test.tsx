@@ -117,6 +117,17 @@ const button = (host: ParentNode, label: string) =>
   );
 
 describe("Waiting for replies", () => {
+  it("recovers the list after a transient read failure without a new turn", async () => {
+    vi.useFakeTimers();
+    const view = render([open]);
+    view.tasks.awaitingReplies.mockReset().mockRejectedValueOnce(new Error("temporary failure")).mockResolvedValue(open);
+    await view.draw();
+    expect(view.host.querySelector("[data-testid=awaiting-replies]")).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(view.tasks.awaitingReplies).toHaveBeenCalledTimes(2);
+    expect(view.host.querySelector("[data-testid=awaiting-replies]")).not.toBeNull();
+  });
+
   it("shows nothing while no teammate owes an answer", async () => {
     const view = render([{ requests: [], work: [] }]);
     await view.draw();
@@ -435,6 +446,19 @@ describe("Waiting for replies", () => {
     const link = row.querySelector<HTMLAnchorElement>("[data-testid=awaiting-work-open]")!;
     expect(link.textContent).toBe("Resolve the pending invoices");
     expect(link.getAttribute("href")).toBe("/app/mac?task=thread-mac");
+  });
+
+  it("names a shared resource wait instead of inviting cancellation for a stalled start", async () => {
+    const view = render([{ requests: [], work: [delegated({ state: "waiting", reason: "resource", delegatedAt: minutesAgo(30) })] }]);
+    await view.draw();
+    await flush();
+    const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
+    const trigger = button(list, "Waiting for replies")!;
+    expect(trigger.textContent).toContain("Waiting for a shared resource");
+    const row = view.host.querySelector("[data-awaiting-work]")!;
+    expect(row.textContent).toContain("Waiting for a shared resource");
+    expect(row.hasAttribute("data-attention")).toBe(false);
+    expect(button(row, "Cancel task")).toBeUndefined();
   });
 
   it("says when delegated work waits for its away PC", async () => {

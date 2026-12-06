@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import EmbeddedPostgres from 'embedded-postgres';
-import { archiveSideThreadInTransaction, asSystem, closeEventWait, createDb, listEventWaits, listSideThreads, openEventWait,
+import { admitParkedWorkRun, archiveSideThreadInTransaction, asSystem, claimMicoRun, claimNotStartedWork, closeEventWait, createDb, delegatedWorkDetails, listEventWaits, listSideThreads, notStartedNoticeOpen, openEventWait,
   reconcileWork, workStatus, controlWorkTree, delegateWork, workReturnWillRecover, WORK_RECOVERY_MARKER, INTERRUPTED_TURN_RECOVERY_DELAYS_MS } from '@mycellios/db';
 import { DESKTOP_OWNER_UNRESOLVED_ERROR, DESKTOP_RUN_INTERRUPTED_ERROR } from '@mycellios/core';
 import { reconcileWorkStops } from '../packages/adapters/src/work-stop-reconciler.js';
@@ -410,6 +410,113 @@ try {
   assert.equal((await prisma.task.findUniqueOrThrow({ where: { id: splitRequest.taskId } })).delegationState, 'completed');
   assert.equal(await returned(splitRequest.taskId), 2, 'each result wakes the request once');
   checks.push('a failed check wakes its conversation while its sibling works; a result arriving during that return wakes it once more');
+
+  const macRequest = await source('Delegate work to an offline PC');
+  const macTask = await delegateWork(prisma, macRequest, {
+    key: 'offline-pc-reservation', botId: other.id, resources: ['host'],
+    instruction: 'Read a file on its own PC', expectedResult: 'The file was inspected',
+  });
+  await reconcileWork(prisma);
+  const mac = await prisma.task.findUniqueOrThrow({ where: { id: macTask.taskId } });
+  assert.ok(mac.delegatedRunId);
+  const beforePark = await prisma.run.findUniqueOrThrow({ where: { id: mac.delegatedRunId } });
+  const blocked = await delegateWork(prisma, await source('Inspect a resource reserved by another request'), {
+    key: 'tell-why-work-waits', botId: helper.id, resources: ['workspace:/synthetic-review'],
+    instruction: 'Inspect the shared resource', expectedResult: 'Review completed',
+  });
+  const blockedTask = await prisma.task.update({ where: { id: blocked.taskId }, data: {
+    createdAt: new Date(Date.now() - 11 * 60_000),
+  } });
+  await reconcileWork(prisma);
+  const held = (await delegatedWorkDetails(prisma, scope, [blockedTask])).get(blockedTask.id);
+  assert.equal(held?.state, 'waiting');
+  assert.equal(held?.reason, 'resource', 'a reservation from another request is visible without its contents');
+  assert.equal(held?.notStarted, undefined);
+  assert.equal((await claimNotStartedWork(prisma)).notices.some(notice => notice.taskId === blockedTask.id), false,
+    'a known hold is not a stuck worker alert');
+  await prisma.task.update({ where: { id: blockedTask.id }, data: { notStartedNoticeAt: new Date() } });
+  assert.equal(await notStartedNoticeOpen(prisma, { ...scope, taskId: blockedTask.id }), false,
+    'an alert queued before a hold appeared is discarded on delivery');
+  await controlWorkTree(prisma, scope, {
+    taskId: blockedTask.id, expectedRevision: blockedTask.delegationRevision, action: 'cancel',
+  });
+  assert.equal(await prisma.run.count({ where: { taskId: blockedTask.id } }), 0, 'cancelling held work does not start it');
+  checks.push('a cross-request resource hold is visible, does not send a stall alert, and can be cancelled without a turn');
+
+  const park = (id: string, waitingForDevice: string) => prisma.run.update({
+    where: { id }, data: { waitingForDevice, waitingSince: new Date(), wakeAt: new Date(Date.now() + 60_000) },
+  });
+  const parked = await park(beforePark.id, 'offline-pc');
+  const anotherPc = await delegateWork(prisma, await source('Delegate to a second PC'), {
+    key: 'second-offline-pc-reservation', botId: secondSpecialist.id, resources: ['host'],
+    instruction: 'Read a file on the second PC', expectedResult: 'The file was inspected',
+  });
+  await reconcileWork(prisma);
+  const secondRunId = (await prisma.task.findUniqueOrThrow({ where: { id: anotherPc.taskId } })).delegatedRunId;
+  assert.ok(secondRunId);
+  await park(secondRunId, 'second-offline-pc');
+  // A parked initial turn is not one of the target Mico's active conversation slots.
+  await prisma.bot.update({ where: { id: secondSpecialist.id }, data: { taskConcurrency: 1 } });
+  const freeSlot = await delegateWork(prisma, await source('Use an otherwise free conversation slot'), {
+    key: 'parked-turn-yields-slot', botId: secondSpecialist.id, resources: ['none'],
+    instruction: 'Use a separate service', expectedResult: 'The service was checked',
+  });
+  await reconcileWork(prisma);
+  const slotRun = (await prisma.task.findUniqueOrThrow({ where: { id: freeSlot.taskId } })).delegatedRunId;
+  assert.ok(slotRun, 'a parked turn does not fill the target Mico’s slot');
+  const fullSlot = await delegateWork(prisma, await source('Wait for the same Mico to have a free slot'), {
+    key: 'tell-why-capacity-waits', botId: secondSpecialist.id, resources: ['none'],
+    instruction: 'Check another service', expectedResult: 'The service was checked',
+  });
+  const capacityTask = await prisma.task.findUniqueOrThrow({ where: { id: fullSlot.taskId } });
+  assert.equal((await delegatedWorkDetails(prisma, scope, [capacityTask])).get(capacityTask.id)?.reason, 'capacity');
+  await finish(slotRun);
+  await reconcileWork(prisma);
+  assert.ok((await prisma.task.findUniqueOrThrow({ where: { id: fullSlot.taskId } })).delegatedRunId,
+    'the oldest ready task starts after the slot is released');
+  checks.push('the parked turn yields its conversation slot; a full slot shows its hold until dispatch resumes');
+
+  const independent = await delegateWork(prisma, await source('Delegate an independent request'), {
+    key: 'independent-of-offline-pc', botId: helper.id, resources: ['workspace:/synthetic-review'],
+    instruction: 'Inspect the server workspace', expectedResult: 'Review completed',
+  });
+  const dispatched = (await Promise.all([reconcileWork(prisma), reconcileWork(prisma)])).flat();
+  const review = await prisma.task.findUniqueOrThrow({ where: { id: independent.taskId } });
+  assert.ok(review.delegatedRunId, 'independent work is admitted while the host reservation is parked');
+  assert.equal(dispatched.filter(id => id === review.delegatedRunId).length, 1, 'competing sweeps dispatch the review once');
+  const reconnected = await prisma.run.update({ where: { id: parked.id }, data: { wakeAt: new Date(0) } });
+  const claim = (run: typeof parked) => claimMicoRun(prisma, run,
+    { status: 'queued', wakeAt: { lte: new Date() } },
+    { status: 'leased', leaseOwner: 'synthetic-worker', leaseFence: { increment: 1 },
+      leaseExpiresAt: new Date(Date.now() + 60_000) });
+  await finish(review.delegatedRunId);
+  await reconcileWork(prisma);
+  const reconnectedSecond = await prisma.run.update({ where: { id: secondRunId }, data: { wakeAt: new Date(0) } });
+  const returning = [reconnected, reconnectedSecond];
+  const claims = await Promise.all(returning.map(claim));
+  assert.deepEqual(claims.map(result => result.count), [1, 1], 'each PC can check its presence before resource admission');
+  const admissions = await Promise.all(returning.map(async run => {
+    const live = await prisma.run.update({ where: { id: run.id }, data: { status: "running" } });
+    return admitParkedWorkRun(prisma, live, { workerId: "synthetic-worker", fence: live.leaseFence });
+  }));
+  assert.deepEqual([...admissions].sort(), ["admitted", "requeued"], 'only one returning PC can take the conflicting reservation');
+  const winner = returning[admissions.indexOf("admitted")]!;
+  const loser = returning[admissions.indexOf("requeued")]!;
+  assert.equal((await claim(winner)).count, 0, 'the admitted run cannot be leased again');
+  assert.equal((await prisma.run.findUniqueOrThrow({ where: { id: loser.id } })).startedAt, null);
+
+  await prisma.run.update({ where: { id: winner.id }, data: {
+    status: 'queued', startedAt: new Date(), checkpoint: 'synthetic prior work', waitingForDevice: 'offline-pc',
+    leaseOwner: null, leaseExpiresAt: null,
+  } });
+  const later = await delegateWork(prisma, await source('Delegate work while another task is paused mid-turn'), {
+    key: 'paused-pc-keeps-reservation', botId: helper.id, resources: ['workspace:/synthetic-review'],
+    instruction: 'Use the same workspace', expectedResult: 'Review completed',
+  });
+  await reconcileWork(prisma);
+  assert.equal((await prisma.task.findUniqueOrThrow({ where: { id: later.taskId } })).delegatedRunId, null,
+    'a PC wait after execution began keeps its reservation');
+  checks.push('an offline PC yields before its first turn; re-admission is fenced, exclusive, and waits for conflicts to clear');
 
   const result = { ok: true, isolatedPostgres: true, paidModelCalls: 0, productionAccess: false,
     verification: 'Real PostgreSQL scheduling and recovery; synthetic execution receipts, not live model inference', checks };

@@ -37,10 +37,8 @@ export const AwaitingReplyRequestSchema = z.object({
 export type AwaitingReplyRequest = z.infer<typeof AwaitingReplyRequestSchema>;
 
 /**
- * Where a delegated task actually stands (specs/mico-progress/spec.md): queued (no turn of it has
- * begun), waiting_for_pc (its turn waits for the Mico's away PC, specs/pc-away-work), working (a
- * turn of it runs), needs_you (it waits on the person), waiting (it waits on other work of the
- * same request: a dependency, a shared reservation or its own delegated work) and stopped (paused).
+ * Where delegated work stands: queued for start or retry, waiting for its PC,
+ * working, awaiting the person, held by work or capacity, or stopped.
  */
 export const AwaitingWorkStateSchema = z.enum([
   "queued",
@@ -51,6 +49,16 @@ export const AwaitingWorkStateSchema = z.enum([
   "stopped",
 ]);
 export type AwaitingWorkState = z.infer<typeof AwaitingWorkStateSchema>;
+
+export const AwaitingWorkReasonSchema = z.enum([
+  "dependency",
+  "resource",
+  "capacity",
+  "scheduled",
+  "starting",
+  "returning",
+]);
+export type AwaitingWorkReason = z.infer<typeof AwaitingWorkReasonSchema>;
 
 /** How long delegated work may stay queued before it needs attention (one notice and one wake). */
 export const DELEGATED_WORK_NOT_STARTED_MS = 10 * 60_000;
@@ -80,6 +88,8 @@ export const AwaitingWorkSchema = z.object({
   stopping: z.boolean(),
   /** The true state; absent from older servers, where delegationState is all there is. */
   state: AwaitingWorkStateSchema.optional(),
+  /** A known reason for the current wait or transition. No resource names or task contents. */
+  reason: AwaitingWorkReasonSchema.optional(),
   /** The delegated task's own conversation of that Mico, when it has one (not a group). */
   threadId: Id.optional(),
   /** A short title from the delegation brief. */
@@ -87,6 +97,8 @@ export const AwaitingWorkSchema = z.object({
   /** The away PC's name while the state is waiting_for_pc and the PC is known. */
   pcName: z.string().max(128).optional(),
   delegatedAt: IsoDate.optional(),
+  /** When the latest turn became eligible to start, when that time can be measured. */
+  queuedSince: IsoDate.optional(),
   /** When the current turn of the task began. */
   startedAt: IsoDate.optional(),
   /** The latest recorded event of the current turn. */

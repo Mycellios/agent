@@ -19030,6 +19030,30 @@ msgstr "Esperando a {pc}"
 msgid "Waiting on other work"
 msgstr "Esperando otro trabajo"
 
+#: src/lib/delegated-work.ts
+msgid "Waiting for a required task"
+msgstr "Espera a una tarea previa"
+
+#: src/lib/delegated-work.ts
+msgid "Waiting for a shared resource"
+msgstr "Espera a un recurso compartido"
+
+#: src/lib/delegated-work.ts
+msgid "Waiting for a free slot"
+msgstr "Espera un turno libre"
+
+#: src/lib/delegated-work.ts
+msgid "Waiting to retry"
+msgstr "En espera de reintento"
+
+#: src/lib/delegated-work.ts
+msgid "Preparing to start"
+msgstr "Preparando el inicio"
+
+#: src/lib/delegated-work.ts
+msgid "Returning the result"
+msgstr "Devolviendo el resultado"
+
 #: src/components/AwaitingReplies.tsx
 msgid "Delegated task"
 msgstr "Tarea delegada"

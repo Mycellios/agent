@@ -18671,6 +18671,30 @@ msgstr "Waiting for {pc}"
 msgid "Waiting on other work"
 msgstr "Waiting on other work"
 
+#: src/lib/delegated-work.ts
+msgid "Waiting for a required task"
+msgstr "Waiting for a required task"
+
+#: src/lib/delegated-work.ts
+msgid "Waiting for a shared resource"
+msgstr "Waiting for a shared resource"
+
+#: src/lib/delegated-work.ts
+msgid "Waiting for a free slot"
+msgstr "Waiting for a free slot"
+
+#: src/lib/delegated-work.ts
+msgid "Waiting to retry"
+msgstr "Waiting to retry"
+
+#: src/lib/delegated-work.ts
+msgid "Preparing to start"
+msgstr "Preparing to start"
+
+#: src/lib/delegated-work.ts
+msgid "Returning the result"
+msgstr "Returning the result"
+
 #: src/components/AwaitingReplies.tsx
 msgid "Delegated task"
 msgstr "Delegated task"

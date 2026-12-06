@@ -56,6 +56,11 @@ export function mainChatCountsTowardLimit(
 
 type SlotComputer = { scope: string; kind: string } | null;
 
+export const delegatedMicoSlotSelect = {
+  id: true, agentEngine: true, taskConcurrency: true,
+  thread: { select: { id: true } }, computer: { select: { scope: true, kind: true } },
+} satisfies Prisma.BotSelect;
+
 /**
  * Whether this Mico's separate-browser routine turns leave its computer: they take a private
  * server workspace and answer with a server Pi model (selectRoutineCloudWorkspace), so they
@@ -110,6 +115,25 @@ export function slotRunsWhere(
       : { threadId: { not: bot.mainThreadId } }),
     ...(routineBrowserRunsOnServer(bot) ? { NOT: SERVER_ROUTINE_RUN } : {}),
   };
+}
+
+/** Queue admission and the status list use the same conversation budget. */
+export async function delegatedMicoHasCapacity(
+  db: Pick<Prisma.TransactionClient, "run">,
+  scope: { spaceId: string; userId: string },
+  bot: Prisma.BotGetPayload<{ select: typeof delegatedMicoSlotSelect }>,
+) {
+  const nativeConcurrency = nativeConcurrencyEnabled();
+  const count = await db.run.count({
+    where: {
+      ...scope, botId: bot.id, status: { in: ["queued", "leased", "running"] },
+      AND: [
+        slotRunsWhere({ agentEngine: bot.agentEngine, mainThreadId: bot.thread?.id, computer: bot.computer }, nativeConcurrency),
+        { NOT: { status: "queued", waitingForDevice: { not: null }, startedAt: null, checkpoint: null } },
+      ],
+    },
+  });
+  return count < micoTurnLimit(bot, nativeConcurrency);
 }
 
 /** Admission is atomic across worker processes; queued runs do not consume slots. */

@@ -13,7 +13,7 @@ import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
 import { ChevronDown, ChevronUp, Clock, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { delegatedWorkState, workAgo, workElapsed, workStepLabel } from "../lib/delegated-work";
+import { delegatedWorkState, workAgo, workElapsed, workReasonLabel, workStepLabel } from "../lib/delegated-work";
 import type { RpcClient } from "../lib/rpc";
 
 /** While something is still owed, how often the list checks for answers given elsewhere. */
@@ -96,7 +96,8 @@ export function AwaitingReplies({
         delay = listed.work.some((work) => work.state === "working") ? AWAITING_LIVE_POLL_MS : AWAITING_POLL_MS;
         if (owed) timer = window.setTimeout(tick, delay);
       } catch {
-        // The list stays as it was; the next turn change reads it again.
+        // Retain the last confirmed state and recover even if this chat has no new turn.
+        if (live) timer = window.setTimeout(tick, AWAITING_POLL_MS);
       }
     };
     void load();
@@ -216,12 +217,14 @@ export function AwaitingReplies({
     const queued = workIn("queued");
     if (queued) {
       const name = queued.name;
-      return { from: "work", mark: "asked", text: t`${name} hasn't started yet` };
+      const reason = workReasonLabel(queued.reason);
+      return { from: "work", mark: "asked", text: reason ? `${name} · ${reason}` : t`${name} hasn't started yet` };
     }
     const waiting = workIn("waiting");
     if (waiting) {
       const name = waiting.name;
-      return { from: "work", mark: "asked", text: t`${name} waits on other work` };
+      const reason = workReasonLabel(waiting.reason);
+      return { from: "work", mark: "asked", text: reason ? `${name} · ${reason}` : t`${name} waits on other work` };
     }
     const stopped = workIn("stopped");
     if (stopped) {
@@ -607,19 +610,20 @@ function WorkRow({
   const attention = Boolean(work.notStarted) && state === "queued";
   const pc = work.pcName;
   const stateLabel = attention ? t`Hasn't started after 10 minutes`
-    : state === "queued" ? t`Not started yet`
+    : workReasonLabel(work.reason) ?? (state === "queued" ? t`Not started yet`
     : state === "waiting_for_pc" ? pc ? t`Waiting for ${pc}` : t`Waiting for its PC`
     : state === "needs_you" ? t`Needs you`
     : state === "waiting" ? t`Waiting on other work`
-    : t`Working`;
+    : t`Working`);
   const when = state === "working" ? workAgo(work.lastActivityAt ?? work.startedAt, now)
-    : state === "queued" ? workAgo(work.delegatedAt, now)
+    : state === "queued" && work.reason !== "scheduled" ? workAgo(work.queuedSince ?? work.delegatedAt, now)
     : null;
   const running = state === "working" ? workElapsed(work.startedAt, now) : null;
   const steps = state === "working" ? work.steps ?? [] : [];
   // Older servers name no title or state: the row keeps their single line.
   const fallback = !work.state
-    ? state === "waiting" ? t`${name} waits on other work` : t`${name} is working on a delegated task`
+    ? state === "waiting" ? t`${name} waits on other work`
+      : state === "queued" ? t`${name} hasn't started yet` : t`${name} is working on a delegated task`
     : t`Delegated task`;
   const mark: MarkState = attention || state === "needs_you" ? "needs_you" : state === "working" ? "working" : "asked";
   return (
@@ -656,7 +660,7 @@ function WorkRow({
       {work.state ? (
         <p
           data-testid="awaiting-work-state"
-          className={`min-w-0 truncate ps-6 text-xs ${attention ? "text-warning" : "text-muted-foreground"}`}
+          className={`min-w-0 wrap-anywhere ps-6 text-xs ${attention ? "text-warning" : "text-muted-foreground"}`}
           dir="auto"
         >
           {name} · {stateLabel}{when ? ` · ${when}` : ""}

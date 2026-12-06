@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const claim = vi.hoisted(() => vi.fn());
-vi.mock("@mycellios/db", () => ({ claimNotStartedWork: claim }));
+const noticeOpen = vi.hoisted(() => vi.fn());
+vi.mock("@mycellios/db", () => ({ claimNotStartedWork: claim, notStartedNoticeOpen: noticeOpen }));
 
 import { notStartedNoticeText, sweepNotStartedWork } from "./work-not-started.js";
 
@@ -26,7 +27,10 @@ function deps(deliver = vi.fn(async () => "delivered" as const)) {
 }
 
 describe("delegated work that has not started", () => {
-  beforeEach(() => claim.mockReset());
+  beforeEach(() => {
+    claim.mockReset();
+    noticeOpen.mockReset().mockResolvedValue(true);
+  });
 
   it("starts the wake and sends one not_started notice that opens the request's chat", async () => {
     claim.mockResolvedValue({ runIds: ["wake-run"], notices: [notice] });
@@ -54,6 +58,14 @@ describe("delegated work that has not started", () => {
     }));
     expect(await sweepNotStartedWork(sweep)).toEqual({ woke: 0, notified: 0 });
     expect(claim).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a notice when work starts or enters a known hold before delivery", async () => {
+    claim.mockResolvedValue({ runIds: [], notices: [notice] });
+    noticeOpen.mockResolvedValue(false);
+    const sweep = deps();
+    expect(await sweepNotStartedWork(sweep)).toEqual({ woke: 0, notified: 0 });
+    expect(sweep.notifications.deliver).not.toHaveBeenCalled();
   });
 
   it("opens a task conversation of the Mico as one", async () => {

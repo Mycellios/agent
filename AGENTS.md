@@ -1796,6 +1796,14 @@
   assignments continue. Keep the original request open, preserve conversation
   scope and tool admission, and verify partial returns on isolated PostgreSQL
   with scripts/verify-autonomy-waits-db.ts.
+- A delegated first turn parked before execution for its PC yields its slot and
+  resources. Recheck reservations under the work lock after the PC returns and
+  before execution. An already-started turn keeps its reservations while paused.
+  Verify the isolated PostgreSQL autonomy script.
+- The delegated queue projects dependencies, reservations and Mico capacity using
+  dispatch rules. Known holds stay out of the ten-minute stall notice. Dispatch
+  before the bounded rotating notice scan, and recheck the hold before delivery.
+  Queue start, actual execution and result return are distinct in AwaitingReplies.
   A person-started turn that delegates ends with one short line naming who does
   what (delegation-report.ts writes it when the model stays silent); only silent
   event waits park quietly. A return may send message_user at once, within the

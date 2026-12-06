@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type { AwaitingWork, AwaitingWorkState } from "@mycellios/contracts";
+import type { AwaitingWork, AwaitingWorkReason, AwaitingWorkState } from "@mycellios/contracts";
 
 /**
  * A delegated task's true state (specs/mico-progress). Older servers send only delegationState,
@@ -9,7 +9,19 @@ import type { AwaitingWork, AwaitingWorkState } from "@mycellios/contracts";
 export function delegatedWorkState(work: AwaitingWork): AwaitingWorkState {
   if (work.state) return work.state;
   if (work.paused) return "stopped";
+  if (work.delegationState === "queued") return "queued";
   return work.delegationState === "waiting" ? "waiting" : "working";
+}
+
+export function workReasonLabel(reason: AwaitingWorkReason | undefined): string | undefined {
+  switch (reason) {
+    case "dependency": return t`Waiting for a required task`;
+    case "resource": return t`Waiting for a shared resource`;
+    case "capacity": return t`Waiting for a free slot`;
+    case "scheduled": return t`Waiting to retry`;
+    case "starting": return t`Preparing to start`;
+    case "returning": return t`Returning the result`;
+  }
 }
 
 function minutesSince(iso: string | undefined, now: number): number | null {

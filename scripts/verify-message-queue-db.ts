@@ -126,7 +126,7 @@ try {
     await assert.rejects(call("queueReorder", { botId: "mico", expected: [m1.messageId, m2.messageId, m3.messageId], order: [m2.messageId, m1.messageId, m3.messageId] }), conflict("stale"));
     const positions = (await system.steeringMessage.findMany({ where: { originTrigger: "queued_user", runId: null } })).map((row) => row.position!).sort((a, b) => a - b);
     assert.deepEqual(positions, [m1.seq, m2.seq, m3.seq].sort((a, b) => a - b));
-    await queue("Cuatro");
+    const m4 = await queue("Cuatro");
     assert.deepEqual(await order(), ["Tres", "Uno", "Dos", "Cuatro"]);
     checks.push("reorder keeps the queue's own positions, a later message still goes last, and an order someone else changed is refused as stale");
 
@@ -150,6 +150,9 @@ try {
     assert.equal(taken.draft, "Tres, revisado");
     await assert.rejects(call("queueEditSave", { botId: "mico", messageId: m3.messageId, holdId: holdA, text: "Viejo" }), conflict("not_held"));
     await assert.rejects(call("queueEditSave", { botId: "mico", messageId: m3.messageId, holdId: holdB, text: "   " }), conflict("empty"));
+    // A second edit stops the batch at the next message and leaves the rest for the queue controls below.
+    const nextHold = randomUUID();
+    await call("queueEdit", { botId: "mico", messageId: m1.messageId, holdId: nextHold });
     await call("queueEditSave", { botId: "mico", messageId: m3.messageId, holdId: holdB, text: "Tres, revisado" });
     const edited = await system.message.findUniqueOrThrow({ where: { id: m3.messageId } });
     assert.deepEqual(edited.blocks, [{ kind: "text", text: "Tres, revisado" }]);
@@ -157,6 +160,8 @@ try {
     const started = await system.run.findFirstOrThrow({ where: { threadId: main, sourceMessageId: m3.messageId } });
     assert.deepEqual([started.status, started.trigger], ["queued", "follow_up"]);
     assert.equal((await queuedRow(m3.messageId))?.runId, started.id);
+    assert.equal((await queuedRow(m1.messageId))?.runId, null);
+    await call("queueEditCancel", { botId: "mico", messageId: m1.messageId, holdId: nextHold });
     checks.push("an edit holds the first message so nothing is sent, survives a new client, refuses a second device unless it takes over (keeping the draft), and Save rewrites the message and starts it");
 
     // 5. Delete only while queued; a message someone edits needs confirmation.
@@ -182,18 +187,26 @@ try {
     assert.deepEqual(await order(), ["Uno", "Cuatro"]);
     await endRun(next.id);
     const following = await runAsTenant(actor, () => prisma.$transaction((tx) => createPendingSteeringRun(tx, { spaceId: "space", threadId: main, botId: "mico" })));
-    assert.equal((await system.run.findUniqueOrThrow({ where: { id: following! } })).sourceMessageId, m1.messageId);
+    assert.ok(following);
+    assert.equal((await system.run.findUniqueOrThrow({ where: { id: following } })).sourceMessageId, m4.messageId);
+    assert.equal((await queuedRow(m1.messageId))?.runId, following);
+    assert.equal((await queuedRow(m4.messageId))?.runId, following);
     await endRun(following!);
     // A queued message whose turn has not started yet goes back to the queue instead.
     const r2b = await liveRun(main);
-    const [, gamma] = [await queue("Beta"), await queue("Gamma")];
+    const [beta, gamma] = [await queue("Beta"), await queue("Gamma")];
+    const gammaHold = randomUUID();
+    await call("queueEdit", { botId: "mico", messageId: gamma.messageId, holdId: gammaHold });
     await endRun(r2b.id);
     const waitingTurn = await runAsTenant(actor, () => prisma.$transaction((tx) => createPendingSteeringRun(tx, { spaceId: "space", threadId: main, botId: "mico" })));
-    assert.deepEqual(await order(), ["Beta", "Gamma"]);
+    assert.ok(waitingTurn);
+    assert.equal((await queuedRow(beta.messageId))?.runId, waitingTurn);
+    await call("queueEditCancel", { botId: "mico", messageId: gamma.messageId, holdId: gammaHold });
+    assert.deepEqual(await order(), ["Gamma"]);
     const jumped = await call("queueSendNow", { botId: "mico", messageId: gamma.messageId });
-    assert.equal((await system.run.findUniqueOrThrow({ where: { id: waitingTurn! } })).status, "cancelled");
+    assert.equal((await system.run.findUniqueOrThrow({ where: { id: waitingTurn } })).status, "cancelled");
     assert.equal((await system.run.findUniqueOrThrow({ where: { id: jumped.runId } })).sourceMessageId, gamma.messageId);
-    assert.deepEqual(await order(), ["Cuatro", "Beta"]);
+    assert.deepEqual(await order(), ["Beta"]);
     await endRun(jumped.runId);
     checks.push("Send now cancels only the running turn, starts that message next and leaves the rest of the queue in order; a queued turn that had not started gives its message back");
 

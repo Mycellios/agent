@@ -3,7 +3,7 @@ import { ACTIVE_RUN_STATUSES, DELEGATED_RESULT_FORMAT, escapePromptData, isInter
   normalizeWorkResources, taskAnswerText, taskReportText, workReservationsConflict, type WorkReservation } from "@mycellios/core";
 import { appendEventInTransaction } from "./events.js";
 import { createThreadMessageInTransaction } from "./messages.js";
-import { micoTurnLimit, nativeConcurrencyEnabled, slotRunsWhere } from "./mico-concurrency.js";
+import { delegatedMicoHasCapacity, delegatedMicoSlotSelect } from "./mico-concurrency.js";
 import type { PrismaClient, Prisma } from "./client.js";
 import { IsolationError } from "./scope.js";
 import { withTransactionRetry } from "./transaction-retry.js";
@@ -11,7 +11,7 @@ import { eventWaitReceipt, eventWaitState, eventWaitWakeNote, INTERRUPTED_TURN_R
   resolveEventWaitTasks, WORK_RECOVERY_MARKER, WORK_RETURN_MARKER } from "./event-waits.js";
 import { reopenThreadForWakeInTransaction } from "./thread-lifecycle.js";
 import { isSharedChannelThread } from "./shared-channels.js";
-import { heldReservations, RESERVATION_TASK_SELECT, workMachines } from "./work-reservations.js";
+import { heldReservations, lockWorkReservations as lock, RESERVATION_TASK_SELECT, workMachines } from "./work-reservations.js";
 
 type Scope = { spaceId: string; userId: string };
 type Source = Scope & { id: string; taskId: string; botId: string; threadId: string; leaseOwner: string; leaseFence: number };
@@ -67,11 +67,6 @@ export async function saveWorkState(prisma: PrismaClient, source: Source, state:
     data: { workPlan: state as Prisma.InputJsonValue } });
   if (saved.count !== 1) throw new IsolationError("Work state lost its execution owner");
 }
-async function lock(tx: Prisma.TransactionClient, scope: Scope) {
-  // One scoped admission transaction serializes dependency/resource changes across workers.
-  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`work:${scope.spaceId}:${scope.userId}`}, 0))`;
-}
-
 export type ParkedWorkAdmission = "admitted" | "requeued" | "lost";
 
 /**
@@ -381,15 +376,13 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
           continue;
         }
         if (task.dependencies.some(id => !tasks.some(dependency => dependency.id === id && dependency.delegationState === "completed"))) continue;
-        const destination = await tx.bot.findFirst({ where: { id: task.botId, ...scope, archivedAt: null }, select: { agentEngine: true, taskConcurrency: true, thread: { select: { id: true } }, computer: { select: { scope: true, kind: true } } } });
+        const destination = await tx.bot.findFirst({ where: { id: task.botId, ...scope, archivedAt: null }, select: delegatedMicoSlotSelect });
         // Delegated work uses the Mico's conversation slots; with lanes, its main chat has one of its own.
-        const nativeConcurrency = nativeConcurrencyEnabled();
         if (!destination) {
           await tx.task.update({ where: { id: task.id }, data: { delegationState: "failed", status: "failed" } });
           continue;
         }
-        if (await tx.run.count({ where: { botId: task.botId, ...scope, status: { in: ["queued", "leased", "running"] },
-          ...slotRunsWhere({ agentEngine: destination.agentEngine, mainThreadId: destination.thread?.id, computer: destination.computer }, nativeConcurrency) } }) >= micoTurnLimit(destination, nativeConcurrency)) continue;
+        if (!await delegatedMicoHasCapacity(tx, scope, destination)) continue;
         const reservation = placed(task);
         if (reservations.some(other => other.id !== task.id && workReservationsConflict(reservation, other))) continue;
         const run = await tx.run.create({ data: { ...scope, botId: task.botId, threadId: task.threadId,

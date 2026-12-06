@@ -143,6 +143,7 @@ export function createJobReconciler(
   let reconciling: Promise<void> | undefined;
   let lastCompletedAt = Date.now();
   let stuckCursor: Cursor | undefined;
+  let notStartedCursor: Cursor | undefined;
   let runCursor: Cursor | undefined;
   let routineCursor: Cursor | undefined;
   let controlCursor: ControlCursor | undefined;
@@ -160,10 +161,12 @@ export function createJobReconciler(
           () => reconcileWorkflowExecutions(deps.prisma, deps.jobs),
           () => reconcileComputerRuns(deps.prisma),
           () => deps.sandbox ? reconcileWorkStops({ ...deps, sandbox: deps.sandbox }) : undefined,
-          async () => { for (const runId of await reconcileWork(deps.prisma, batchSize))
-            await deps.jobs.enqueue({ ...runContinueJob(runId), keepExisting: true }); },
-          // Delegated work still queued 10 minutes after it could start (specs/mico-progress).
-          () => sweepNotStartedWork(deps),
+          async () => {
+            for (const runId of await reconcileWork(deps.prisma, batchSize))
+              await deps.jobs.enqueue({ ...runContinueJob(runId), keepExisting: true });
+            // Dispatch ready work first, so a cleared hold starts a fresh queue interval.
+            notStartedCursor = (await sweepNotStartedWork(deps, notStartedCursor)).next;
+          },
           deps.reconcileCloudAgents,
           deps.reconcileModelCredits,
           deps.reconcileComputerUpdates,

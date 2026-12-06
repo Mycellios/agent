@@ -7,6 +7,12 @@ import type { Prisma } from "./client.js";
  */
 type Scope = { spaceId: string; userId: string };
 
+/** Dispatch and admission of a returning PC both use this transaction lock. */
+export async function lockWorkReservations(tx: Prisma.TransactionClient, scope: Scope) {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`work:${scope.spaceId}:${scope.userId}`}, 0))`;
+}
+
+
 /** The task columns a reservation reads. */
 export type ReservationTask = { id: string; botId: string; resources: string[]; delegatedRunId: string | null; returnRunId: string | null };
 export const RESERVATION_TASK_SELECT = { id: true, botId: true, resources: true, delegatedRunId: true, returnRunId: true } as const;
