@@ -1,23 +1,24 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } from "@mycellios/ui-web";
-import { ChevronDown, ExternalLink, type LucideIcon, Sparkles, TrendingUp, TriangleAlert, Wrench, X } from "lucide-react";
+import { ChevronDown, ExternalLink, type LucideIcon, Sparkles, TrendingUp, Wrench, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { getSnapshot as activeCall } from "../lib/call-session";
 import { CLIENT_BUILD } from "../lib/client-build";
+import { desktopBridge } from "../lib/desktop";
 import { dictation } from "../lib/dictation";
 import {
   acknowledgeRelease,
   browserStorage,
-  LATEST_RELEASE,
   observeRelease,
   type Release,
   type ReleaseGroupType,
   releaseEntry,
-  releaseForBuild,
+  releaseVersionForClient,
   selectReleases,
   summarizeReleases,
 } from "../lib/release-notes";
 import { AuthMushroomMark } from "./AuthMushroom";
+import { useDesktopUpdateSettings } from "./DesktopUpdates";
 
 export const CHANGELOG_URL = "https://www.mycellios.com/changelog";
 /** A longer fix list starts closed, so the new features stay in view. */
@@ -46,17 +47,21 @@ export function ReleaseNotes({
   open: boolean;
   onOpenChange: (value: boolean) => void;
 }) {
-  const observed = useRef<ReturnType<typeof observeRelease> | undefined>(undefined);
-  const [automatic, setAutomatic] = useState<{ releases: Release[]; previousBuild: string | null } | null>(null);
+  const nativeState = useDesktopUpdateSettings()?.state;
+  const version = releaseVersionForClient(desktopBridge()?.update ? nativeState?.currentVersion ?? null : undefined);
+  const observed = useRef<ReturnType<typeof observeRelease>>(null);
+  const [automatic, setAutomatic] = useState<ReturnType<typeof observeRelease>>(null);
   useEffect(() => {
-    observed.current ??= observeRelease(
+    if (!version) return;
+    if (observed.current?.version !== version) observed.current = observeRelease(
+      version,
       CLIENT_BUILD,
       browserStorage("localStorage"),
       browserStorage("sessionStorage"),
     );
     const observation = observed.current;
     if (!observation?.show) return;
-    setAutomatic({ releases: observation.releases, previousBuild: observation.previousBuild });
+    setAutomatic(observation);
     // Don't stack the announcement over another modal or an active recording.
     const show = () => {
       if (!observation.show) return true;
@@ -75,17 +80,16 @@ export function ReleaseNotes({
       if (show()) clearInterval(timer);
     }, 1500);
     return () => clearInterval(timer);
-  }, [onOpenChange]);
+  }, [onOpenChange, version]);
 
   // Opened by hand (Help > What's new): the notes of the version that runs now.
-  const manual = CLIENT_BUILD ? selectReleases(CLIENT_BUILD, null) : [LATEST_RELEASE];
-  const pending = observed.current?.show ? automatic : null;
+  const manual = version ? selectReleases(version, null) : [];
+  const pending = observed.current?.show && automatic?.version === version ? automatic : null;
   const releases = pending?.releases ?? manual;
-  const from = pending ? releaseForBuild(pending.previousBuild) : null;
 
   function close(value: boolean) {
     if (!value) {
-      acknowledgeRelease(browserStorage("localStorage"), releases[0]?.version);
+      if (version && releases.length > 0) acknowledgeRelease(browserStorage("localStorage"), version);
       if (observed.current) observed.current.show = false;
     }
     onOpenChange(value);
@@ -120,7 +124,7 @@ export function ReleaseNotes({
             <Trans>What's new in Mycellios</Trans>
           </DialogTitle>
           <DialogDescription className="relative mt-1 inline-block rounded-full border border-border bg-background/60 px-3 py-1 text-center text-xs font-medium text-muted-foreground backdrop-blur-sm animate-in fade-in delay-150 duration-500 fill-mode-both motion-reduce:animate-none">
-            <VersionLine to={releases[0] ?? null} from={from} />
+            <VersionLine to={releases[0] ?? null} fromVersion={pending?.previousVersion ?? null} />
           </DialogDescription>
         </header>
         <ScrollFadeBody>
@@ -213,14 +217,13 @@ function ScrollFadeBody({ children }: { children: ReactNode }) {
   );
 }
 
-function VersionLine({ to, from }: { to: Release | null; from: Release | null }) {
+function VersionLine({ to, fromVersion }: { to: Release | null; fromVersion: string | null }) {
   const { i18n } = useLingui();
   if (!to) return null;
   const date = new Intl.DateTimeFormat(i18n?.locale || "en", { dateStyle: "long", timeZone: "UTC" }).format(
     new Date(to.date + "T12:00:00Z"),
   );
   const toVersion = to.version;
-  const fromVersion = from?.version;
   return (
     <>
       {fromVersion && fromVersion !== toVersion ? (
@@ -235,46 +238,21 @@ function VersionLine({ to, from }: { to: Release | null; from: Release | null })
 }
 
 export function ReleaseBody({ releases }: { releases: readonly Release[] }) {
-  const { i18n } = useLingui();
-  const summary = summarizeReleases(releases);
-  if (summary.notices.length === 0 && summary.groups.length === 0)
-    return (
-      <div className="py-6 text-center">
-        <h3 className="font-medium">
-          <Trans>No new features in this version</Trans>
-        </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          <Trans>This version has no notes to show here. The full changelog shows all changes.</Trans>
-        </p>
-      </div>
-    );
+  const groups = summarizeReleases(releases);
+  if (groups.length === 0) return (
+    <div className="py-6 text-center">
+      <h3 className="font-medium">
+        <Trans>No new features in this version</Trans>
+      </h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        <Trans>This version has no notes to show here. The full changelog shows all changes.</Trans>
+      </p>
+    </div>
+  );
   return (
     <>
-      {summary.notices.length > 0 ? (
-        <section
-          className={cn(
-            "rounded-2xl bg-amber-500/10 px-4 pb-4 pt-3.5 ring-1 ring-inset ring-amber-500/25 [--release-tone:var(--color-amber-600)] dark:[--release-tone:var(--color-amber-400)]",
-            ENTER,
-          )}
-          style={enterDelay(0)}
-          data-testid="release-notes-notices"
-        >
-          <h3 className="mb-3 flex items-center gap-2.5 text-sm font-semibold text-[var(--release-tone)]">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/15" aria-hidden="true">
-              <TriangleAlert className="size-4" />
-            </span>
-            <Trans>Do this after the update</Trans>
-          </h3>
-          <ReleaseList items={summary.notices.map((item) => i18n._(item))} />
-        </section>
-      ) : null}
-      {summary.groups.map((group, index) => (
-        <ReleaseGroupSection
-          key={group.type}
-          type={group.type}
-          items={group.items.map((item) => i18n._(item))}
-          order={index + (summary.notices.length > 0 ? 1 : 0)}
-        />
+      {groups.map((group, index) => (
+        <ReleaseGroupSection key={group.type} type={group.type} items={group.items} order={index} />
       ))}
     </>
   );

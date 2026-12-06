@@ -12,3 +12,8 @@ interface ImportMeta {
 declare module "*.po" {
   export const messages: Record<string, unknown>;
 }
+
+declare module "virtual:agent-changelog" {
+  const changelog: string;
+  export default changelog;
+}

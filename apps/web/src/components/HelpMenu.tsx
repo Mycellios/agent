@@ -28,8 +28,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { desktopBridge } from "../lib/desktop";
 import { collectDiagnosticReport } from "../lib/diagnostic-report";
-import { LATEST_RELEASE } from "../lib/release-notes";
+import { releaseVersionForClient } from "../lib/release-notes";
+import { useDesktopUpdateSettings } from "./DesktopUpdates";
 
 /** Shared by the desktop rail and mobile sidebar; no second release feed. */
 export function HelpMenu({
@@ -40,6 +42,8 @@ export function HelpMenu({
   compact?: boolean;
 }) {
   const { t } = useLingui();
+  const nativeState = useDesktopUpdateSettings()?.state;
+  const releaseVersion = releaseVersionForClient(desktopBridge()?.update ? nativeState?.currentVersion ?? null : undefined);
   const [open, setOpen] = useState(false);
   const [guides, setGuides] = useState(false);
   async function copyDiagnosticReport() {
@@ -125,7 +129,7 @@ export function HelpMenu({
               <span className={copy}>
                 {t`What's new`}
                 <span className={detail}>
-                  {t`Release notes`} · {LATEST_RELEASE.version}
+                  {t`Release notes`}{releaseVersion ? ` · ${releaseVersion}` : ""}
                 </span>
               </span>
             </DropdownMenuItem>

@@ -2383,12 +2383,13 @@
   Automatic and required upgrades still wait for unsent drafts. All upgrades keep the
   attachment, recording and call guards. Verify client-update, client-update-work and WebUpdates.
   Refreshing the client must never cancel or replay server tasks.
-  Curated release notes live in `lib/release-notes.ts` and `ReleaseNotes.tsx`.
-  Show them after a newer bundle actually loads, using the prior observed build
-  or the guarded update marker; don't describe a first visit or rollback as an
-  upgrade. Keep acknowledgement browser-local and allow reopening from the account
-  menu. Update the notes edition, date and minimum build together for each authored
-  announcement; don't invent semantic versions or copy upstream release claims.
+  `lib/release-notes.ts` and `ReleaseNotes.tsx` use published sections of
+  `src/agent/CHANGELOG.md` through the shared changelog parser. Each release
+  already gathers its notes from `changelog.d`. In Desktop, wait for the actual
+  installed version and cap notes at the version of the loaded bundle. Keep
+  first visits and rollbacks quiet, and persist pending notes until the user
+  acknowledges or reopens them. The old observed build and guarded update marker
+  can migrate existing profiles without guessing a previous product version.
 
 - The loopback production preview proxies the fixed authenticated Agent API; it
   never starts development workers against production data. Keep first-party

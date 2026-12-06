@@ -1,4 +1,5 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import { agentChangelogRecent } from "../../../../scripts/agent-changelog-recent.mjs";
 import { buildNativeSourceProvenance } from "../../../../scripts/native-build-provenance.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import type { ClientRequest, IncomingMessage } from "node:http";
@@ -547,6 +548,7 @@ export default defineConfig(async ({ command, mode }) => {
     build: { sourcemap: true },
     define: { "import.meta.env.RAKAZO_BUILD": JSON.stringify(buildId), __MYCELLIOS_BUILD_IDENTITY__: JSON.stringify((({schema,version,sourceId}) => ({schema,version,sourceId}))(buildNativeSourceProvenance(path.resolve(import.meta.dirname, "../../../..")))) },
     plugins: [
+      agentChangelogRecent(path.resolve(import.meta.dirname, "../../../.."), Infinity),
       {
         // The API reads this to name the deployed build, and a tab fetches it to confirm the
         // server already serves a newer build before it reloads.

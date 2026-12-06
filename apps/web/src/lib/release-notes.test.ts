@@ -1,110 +1,100 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { LATEST_RELEASE, RELEASES, releaseEntry, releaseForBuild, selectReleases, summarizeReleases } from "./release-notes";
+import { PRODUCT_VERSION, RELEASES, releaseEntry, releaseVersionForClient, selectReleases, summarizeReleases } from "./release-notes";
 
 beforeEach(() => vi.resetModules());
+const build = "20261206112000";
+const previousBuild = "20261206092943";
+const previousVersion = "0.71.0";
+
 function store() {
   const map = new Map<string, string>();
   return {
     getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
+    setItem: (key: string, value: string) => { map.set(key, value); },
   };
 }
-const old = "20261103211604",
-  current = LATEST_RELEASE.minimumBuild;
-it("keeps the editorial list newest first with valid builds and dates", () => {
-  for (let i = 1; i < RELEASES.length; i++) expect(RELEASES[i - 1]!.minimumBuild > RELEASES[i]!.minimumBuild).toBe(true);
-  for (const release of RELEASES) {
-    expect(release.minimumBuild).toMatch(/^\d{14}$/);
-    expect(release.minimumBuild.startsWith(release.date.replaceAll("-", ""))).toBe(true);
-  }
+
+it("reads the released versions and fixes from the same changelog used for publication", () => {
+  expect(selectReleases(PRODUCT_VERSION, null)[0]?.version).toBe(PRODUCT_VERSION);
+  const release = RELEASES.find(item => item.version === "0.73.0");
+  expect(release?.groups.find(group => group.kind === "Fixed")?.items)
+    .toContain("Prevent Windows updates from aborting while the previous app is closing.");
+  expect(RELEASES.some(release => release.version === "Unreleased")).toBe(false);
 });
-it("collects every skipped release and names the version updated from", () => {
-  const from = RELEASES[2]!;
-  const releases = selectReleases(current, from.minimumBuild);
-  expect(releases.map((release) => release.version)).toEqual([RELEASES[0]!.version, RELEASES[1]!.version]);
-  expect(releaseForBuild(from.minimumBuild)?.version).toBe(from.version);
-  expect(selectReleases(current, null)).toEqual([LATEST_RELEASE]);
+
+it("limits notes to the release actually available in the bundle and native app", () => {
+  expect(releaseVersionForClient()).toBe(PRODUCT_VERSION);
+  expect(releaseVersionForClient(null)).toBeNull();
+  expect(releaseVersionForClient(previousVersion)).toBe(previousVersion);
+  expect(releaseVersionForClient("999.0.0")).toBe(PRODUCT_VERSION);
+  expect(selectReleases(previousVersion, null)[0]?.version).toBe(previousVersion);
 });
-it("summarizes skipped releases into one list per group", () => {
-  const summary = summarizeReleases(RELEASES);
-  expect(summary.groups.map((group) => group.type)).toEqual(["added", "changed", "fixed"]);
-  const total = RELEASES.flatMap((release) => release.groups).reduce((n, group) => n + group.items.length, 0);
-  expect(summary.groups.reduce((n, group) => n + group.items.length, 0)).toBe(total);
+
+it("includes skipped versions in release order and groups their changes", () => {
+  const releases = selectReleases("0.73.0", previousVersion);
+  expect(releases.map(release => release.version)).toEqual(["0.73.0", "0.72.0", "0.71.1"]);
+  const groups = summarizeReleases(releases);
+  expect(groups.map(group => group.type)).toEqual(["changed", "fixed"]);
+  expect(groups.flatMap(group => group.items)).toContain("Center the credits card in the sidebar.");
 });
-it("splits a note into a headline and its detail", () => {
+
+it("splits a note into a headline and detail", () => {
   expect(releaseEntry("Create Mico teams. Micos in a team work together.")).toEqual({
-    headline: "Create Mico teams.",
-    detail: "Micos in a team work together.",
+    headline: "Create Mico teams.", detail: "Micos in a team work together.",
   });
-  expect(releaseEntry("Publish your apps in Hifa Store.")).toEqual({ headline: "Publish your apps in Hifa Store.", detail: "" });
+  expect(releaseEntry("Create Mico teams.")).toEqual({ headline: "Create Mico teams.", detail: "" });
 });
-it("records the first visit without claiming an update", async () => {
+
+it("records a first visit and same-version rebuild silently", async () => {
   const { observeRelease } = await import("./release-notes");
-  const s = store();
-  expect(observeRelease(current, s, null)?.show).toBe(false);
-  expect(observeRelease(current, s, null)?.show).toBe(false);
+  const storage = store();
+  expect(observeRelease("0.73.0", previousBuild, storage, null)?.show).toBe(false);
+  expect(observeRelease("0.73.0", build, storage, null)?.show).toBe(false);
 });
-it("shows a newer loaded build but not an ordinary reload", async () => {
+
+it("keeps pending notes across reloads and a second upgrade, then respects dismissal", async () => {
+  const { acknowledgeRelease, observeRelease } = await import("./release-notes");
+  const storage = store();
+  observeRelease(previousVersion, previousBuild, storage, null);
+  expect(observeRelease("0.72.0", build, storage, null)?.show).toBe(true);
+  expect(observeRelease("0.73.0", build, storage, null)).toMatchObject({ show: true, previousVersion });
+  expect(observeRelease("0.73.0", build, storage, null)?.releases.map(release => release.version))
+    .toEqual(["0.73.0", "0.72.0", "0.71.1"]);
+  acknowledgeRelease(storage, "0.73.0");
+  expect(observeRelease("0.73.0", build, storage, null)?.show).toBe(false);
+});
+
+it("does not display notes or rewind state during a rollback", async () => {
   const { observeRelease } = await import("./release-notes");
-  const s = store();
-  observeRelease(old, s, null);
-  const shown = observeRelease(current, s, null);
-  expect(shown?.show).toBe(true);
-  expect(shown?.releases.length).toBe(RELEASES.length);
-  expect(observeRelease(current, s, null)?.show).toBe(false);
+  const storage = store();
+  observeRelease("0.73.0", build, storage, null);
+  expect(observeRelease(previousVersion, previousBuild, storage, null)?.show).toBe(false);
+  expect(observeRelease("0.73.0", build, storage, null)?.show).toBe(false);
 });
-it("recognizes the preexisting guarded update marker on the first upgraded load", async () => {
+
+it("recovers the missing 0.73.0 announcement for users of the old build observer", async () => {
   const { observeRelease } = await import("./release-notes");
-  const s = store(),
-    session = store();
-  session.setItem("rk:client-update-attempt", JSON.stringify({ from: old, to: current }));
-  expect(observeRelease(current, s, session)).toMatchObject({ previousBuild: old, show: true });
+  const storage = store();
+  storage.setItem("mycellios.release-notes.last-build.v1", previousBuild);
+  const notes = observeRelease(PRODUCT_VERSION, build, storage, null);
+  expect(notes).toMatchObject({ show: true, previousVersion: null });
+  expect(notes?.releases.some(release => release.version === "0.73.0")).toBe(true);
 });
-it.each([
-  "broken",
-  '{"from":"fake","to":"20261102090000"}',
-  '{"from":"20261101164621","to":"20990101000000"}',
-])("rejects a malformed or not-yet-loaded update (%s)", async (marker) => {
+
+it("migrates a guarded upgrade marker only after the target bundle loads", async () => {
   const { observeRelease } = await import("./release-notes");
   const session = store();
-  session.setItem("rk:client-update-attempt", marker);
-  expect(observeRelease(current, store(), session)?.show).toBe(false);
+  session.setItem("rk:client-update-attempt", JSON.stringify({ from: previousBuild, to: build }));
+  expect(observeRelease("0.73.0", previousBuild, store(), session)?.show).toBe(false);
+  expect(observeRelease("0.73.0", build, store(), session)?.show).toBe(true);
 });
-it("does not advertise unreleased notes or treat a rollback as a new version", async () => {
-  const { observeRelease } = await import("./release-notes");
-  const s = store();
-  observeRelease("20261001000000", s, null);
-  expect(observeRelease(old, s, null)?.show).toBe(false);
-  observeRelease(current, s, null);
-  expect(observeRelease(old, s, null)?.show).toBe(false);
-  expect(observeRelease(current, s, null)?.show).toBe(false);
-});
-it("consumes an update without new notes silently", async () => {
-  const { observeRelease } = await import("./release-notes");
-  const s = store();
-  observeRelease(current, s, null);
-  expect(observeRelease("20990101000000", s, null)).toMatchObject({ show: false, releases: [] });
-});
-it("acknowledges one notes edition without resetting it for hotfix builds", async () => {
-  const { observeRelease, acknowledgeRelease } = await import("./release-notes");
-  const s = store();
-  observeRelease(old, s, null);
-  expect(observeRelease(current, s, null)?.show).toBe(true);
-  acknowledgeRelease(s);
-  expect(observeRelease("20990101000000", s, null)?.show).toBe(false);
-});
-it("handles development and denied storage without breaking startup", async () => {
+
+it("does not break development or denied storage", async () => {
   const { observeRelease } = await import("./release-notes");
   const denied = {
-    getItem: () => {
-      throw Error("denied");
-    },
-    setItem: () => {
-      throw Error("denied");
-    },
+    getItem: () => { throw Error("denied"); },
+    setItem: () => { throw Error("denied"); },
   };
-  expect(observeRelease("", denied, null)).toBeNull();
-  expect(() => observeRelease(current, denied, denied)).not.toThrow();
+  expect(observeRelease(PRODUCT_VERSION, "", denied, denied)).toBeNull();
+  expect(() => observeRelease(PRODUCT_VERSION, build, denied, denied)).not.toThrow();
 });

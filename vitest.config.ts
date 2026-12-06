@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 import { lingui } from "@lingui/vite-plugin";
+import { agentChangelogRecent } from "../../scripts/agent-changelog-recent.mjs";
 
 const chatRequire = createRequire(new URL("./packages/chat-ui/package.json", import.meta.url));
 const markdownSource = path.join(path.dirname(chatRequire.resolve(
@@ -12,7 +13,7 @@ const markdownSource = path.join(path.dirname(chatRequire.resolve(
 export default defineConfig({
   // Related-test discovery traverses the real renderer's lazy catalog imports.
   // Compile those assets with the production loader instead of treating PO as JS.
-  plugins: [lingui({
+  plugins: [agentChangelogRecent(path.resolve(import.meta.dirname, "../.."), Infinity), lingui({
     cwd: fileURLToPath(new URL("./apps/web/", import.meta.url)),
     configPath: fileURLToPath(new URL("./apps/web/lingui.config.ts", import.meta.url)),
   })],

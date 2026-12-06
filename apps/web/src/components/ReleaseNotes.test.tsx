@@ -11,7 +11,17 @@ vi.mock('@lingui/react/macro',()=>({useLingui:()=>({i18n:{locale:'en',_:(d:{mess
 vi.mock('../lib/client-build',()=>({CLIENT_BUILD:'20261117180000'}));
 vi.mock('../lib/call-session',()=>({getSnapshot:()=>mock.call}));
 vi.mock('../lib/dictation',()=>({dictation:{get state(){return {status:mock.recording};}}}));
-vi.mock('../lib/release-notes',async(original)=>{const actual=await original<typeof import('../lib/release-notes')>();return {...actual,observeRelease:()=>({previousBuild:actual.RELEASES[3]!.minimumBuild,releases:actual.RELEASES.slice(0,3),show:mock.show}),acknowledgeRelease:mock.ack,browserStorage:()=>null};});
+vi.mock('./DesktopUpdates',()=>({useDesktopUpdateSettings:()=>null}));
+vi.mock('../lib/release-notes', async (original) => {
+  const actual = await original<typeof import('../lib/release-notes')>();
+  return {
+    ...actual,
+    releaseVersionForClient: () => '0.73.0',
+    observeRelease: () => ({ version: '0.73.0', previousVersion: '0.71.0', releases: actual.selectReleases('0.73.0', '0.71.0'), show: mock.show }),
+    acknowledgeRelease: mock.ack,
+    browserStorage: () => null,
+  };
+});
 import {ReleaseNotes} from './ReleaseNotes';
 i18n.load('en',{});i18n.activate('en');
 let host:HTMLDivElement;let root:ReturnType<typeof createRoot>;
@@ -42,8 +52,10 @@ it('does not reopen a manually acknowledged notice when a delayed call ends',asy
 });
 it('summarizes skipped versions like an update and links the full changelog',async()=>{
  await mount();const dialog=document.querySelector('[data-testid=release-notes-dialog]')!;
- expect(dialog.textContent).toContain('Updated from 0.3.58 to 0.3.61');
- expect([...dialog.querySelectorAll('[data-release-group]')].map(n=>n.getAttribute('data-release-group'))).toEqual(['added','changed','fixed']);
- expect(dialog.textContent).toContain('Searches adapt their time to the task.');
+ expect(dialog.textContent).toContain('Updated from 0.71.0 to 0.73.0');
+ expect([...dialog.querySelectorAll('[data-release-group]')].map(n=>n.getAttribute('data-release-group'))).toEqual(['changed','fixed']);
+ const showFixes = [...dialog.querySelectorAll('button')].find(button => /^Show \d+ fixes$/.test(button.textContent ?? ''))!;
+ await act(async () => showFixes.click());
+ expect(dialog.textContent).toContain('Center the credits card in the sidebar.');
  expect(dialog.querySelector('a[href="https://www.mycellios.com/changelog"]')).not.toBeNull();
 });
