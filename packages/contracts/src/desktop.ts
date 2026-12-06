@@ -129,6 +129,9 @@ export interface DesktopUpdateState {
   supportsForceRestart?: boolean;
   restartMode?: "whenIdle" | "now";
   waitingFor?: "local_work" | "unsaved_work";
+  installerCheck?: "verifying" | "windows_approval";
+  installCommitted?: boolean;
+  installerError?: "verification" | "windows_approval";
 }
 
 export interface MycelliosDesktopUpdate {

@@ -365,12 +365,34 @@ async function initFixture(label: string) {
   const installer = path.join(updates, fileName);
   await writeFile(installer, "fixture, never executable");
   const jobs = async () => (await readdir(updates, { withFileTypes: true })).filter(entry => entry.isDirectory());
-  const launch = (launcher: { executable: string; args(helper: string, config: string): string[] }, retryDelaysMs: number[]) =>
+  const launch = (launcher: { executable: string; args(helper: string, config: string): string[] }, retryDelaysMs: number[],
+    attempt?: Parameters<typeof launchManualUpdate>[0]["attempt"]) =>
     launchManualUpdate({ profile, executable: process.execPath, oldPid: process.pid, installer,
       release: { version: "0.0.1", fileName, bytes: 1, sha256: "a".repeat(64), url: "https://example.test/fixture" },
-      reopenUrl: "https://example.test", retryDelaysMs, launcher });
+      reopenUrl: "https://example.test", retryDelaysMs, launcher, attempt });
   return { profile, updates, jobs, launch };
 }
+
+it("cancels a pending Windows consent before the launcher can commit", async () => {
+  const fixture = await initFixture("approval-cancel");
+  const abort = new AbortController();
+  const script = `const fs=require("node:fs"),path=require("node:path");
+const job=path.dirname(process.argv[1]), phase=path.join(job,"progress.json");
+fs.writeFileSync(phase,'{"phase":"waiting-for-windows-approval"}');
+const poll=setInterval(()=>{if(fs.existsSync(path.join(job,"cancel.json")))clearInterval(poll);},10);
+setTimeout(()=>clearInterval(poll),2000).unref();`;
+  try {
+    const check = fixture.launch({ executable: process.execPath, args: (_helper, config) => ["-e", script, config] }, [],
+      { signal: abort.signal, report: phase => { if (phase === "windows_approval") abort.abort(); }, commit: () => {} });
+    await expect(check).rejects.toMatchObject({ name: "AbortError" });
+    const [job] = await fixture.jobs();
+    const files = await readdir(path.join(fixture.updates, job!.name));
+    expect(files).toContain("cancel.json");
+    expect(files).not.toContain("commit.json");
+  } finally {
+    await rm(fixture.profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+});
 
 // Windows exit codes are 32-bit; POSIX truncates 0xC0000142 to 8 bits.
 it.runIf(process.platform === "win32")("retries a launcher that Windows could not initialize, in a fresh job folder", async () => {

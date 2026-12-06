@@ -73,6 +73,20 @@ it("keeps automatic restarts cancellable in the sidebar without covering the cha
   expect(host.textContent).not.toContain("Updating shortly");
   expect(gate()).toBeNull();
 });
+it("shows the Windows approval and its failure in the compact notice", async () => {
+  fixture.state = { ...fixture.state, installPending: true, installerCheck: "windows_approval" };
+  await render();
+  expect(host.textContent).toContain("Confirm in Windows");
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Later"]')?.disabled).toBe(false);
+  fixture.state = { ...fixture.state, installerCheck: undefined, installCommitted: true };
+  await refresh();
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Restarting…"]')?.disabled).toBe(true);
+  fixture.state = { ...fixture.state, installPending: false, installCommitted: undefined,
+    installerError: "windows_approval", relaunchError: true, message: "Could not complete the update. Try again." };
+  await refresh();
+  expect(host.textContent).toContain("Windows confirmation did not complete.");
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Try again"]')?.disabled).toBe(false);
+});
 it("keeps downloads and staged updates in the sidebar until the owner's explicit restart", async () => {
   fixture.state.phase = "downloading"; fixture.state.percent = 72;
   await render(); expect(gate()).toBeNull();

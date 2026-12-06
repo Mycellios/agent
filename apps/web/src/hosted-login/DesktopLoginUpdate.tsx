@@ -51,12 +51,19 @@ export function DesktopLoginUpdate({ update, locale, disabled }: {
       ? text("Open installer", "Abrir instalador") : text("Restart to update", "Reiniciar para actualizar"))
     : state?.phase === "available" ? text("Download update", "Descargar actualización")
     : text("Check for Desktop updates", "Buscar actualizaciones de Desktop");
-  const status = installing ? text("Waiting to restart…", "Esperando para reiniciar…")
+  const status = installing ? state?.installerCheck === "windows_approval" ? text("Confirm in Windows", "Confirma en Windows")
+    : state?.installerCheck === "verifying" ? text("Checking installer…", "Comprobando el instalador…")
+    : text("Waiting to restart…", "Esperando para reiniciar…")
     : progress && typeof state?.percent === "number" ? `${Math.round(state.percent)} %`
     : state?.phase === "idle" && state.checkedAt && !state.message
       ? text("Mycellios Desktop is up to date.", "Mycellios Desktop está al día.") : null;
   const error = failed || state?.phase === "error" || state?.relaunchError ||
     (state?.message && !installing && !state.handoffComplete);
+  const errorMessage = state?.installerError === "windows_approval"
+    ? text("Windows confirmation did not complete.", "No se completó la confirmación de Windows.")
+    : state?.installerError === "verification"
+      ? text("The installer check did not complete.", "No se completó la comprobación del instalador.")
+      : text("Could not update Mycellios Desktop. Try again.", "No se ha podido actualizar Mycellios Desktop. Inténtalo de nuevo.");
   if (state?.handoffComplete) {
     return <p className="login-desktop-update" role="status">{text(
       "Finish installing in the window that opened, then reopen Mycellios Desktop.",
@@ -69,7 +76,7 @@ export function DesktopLoginUpdate({ update, locale, disabled }: {
       <button type="button" className="login-switch" disabled={disabled || working || installing || progress || state?.phase === "checking"} onClick={() => void act()}>
         {label}
       </button>
-      {error ? <p role="alert">{text("Could not update Mycellios Desktop. Try again.", "No se ha podido actualizar Mycellios Desktop. Inténtalo de nuevo.")}</p>
+      {error ? <p role="alert">{errorMessage}</p>
         : status ? <p role="status">{status}</p>
         : <p className="login-desktop-update-hint">{text(
           "You can update Mycellios without signing in.",

@@ -3,8 +3,9 @@ import { spawn } from "node:child_process";
 import { access, mkdir, open, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { writePrivateFile } from "./setup-store.js";
-import type { ManualRelease } from "./manual-update.js";
+import { ManualUpdatePreflightError, type ManualRelease, type ManualUpdateHandoff } from "./manual-update.js";
 import { requireNoManualUpdate } from "./manual-update-lock.js";
 
 const UPDATE_JOB = /^--manual-update-job=([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
@@ -36,6 +37,7 @@ export async function launchManualUpdate(options: {
   release: ManualRelease; reopenUrl: string;
   ownerWindow?: string;
   prepareToQuit?(): Promise<void>;
+  attempt?: ManualUpdateHandoff;
   /** Test seam: the launcher command. Defaults to Windows PowerShell 5.1. */
   launcher?: { executable: string; args(helper: string, config: string): string[] };
   retryDelaysMs?: readonly number[];
@@ -47,6 +49,7 @@ export async function launchManualUpdate(options: {
   const installer = await realpath(options.installer);
   const delays = options.retryDelaysMs ?? LAUNCHER_INIT_RETRY_DELAYS_MS;
   for (let attempt = 0; ; attempt++) {
+    options.attempt?.signal.throwIfAborted();
     try {
       return await launchManualUpdateOnce(options, profile, appExecutable, installer);
     } catch (error) {
@@ -55,7 +58,7 @@ export async function launchManualUpdate(options: {
       // desktop heap). That launcher ran no script line: nothing was verified,
       // locked or installed, so a fresh attempt in a new job folder is safe.
       if (!(error instanceof LauncherInitFailure) || attempt >= delays.length) throw error;
-      await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+      await delay(delays[attempt], undefined, { signal: options.attempt?.signal });
     }
   }
 }
@@ -97,7 +100,7 @@ async function launchManualUpdateOnce(options: Parameters<typeof launchManualUpd
   })();
   // A successful spawn is not a successful handoff: wait for the exact worker's acknowledgement.
   // Windows scans and any owner file confirmation happen while Desktop stays open.
-  const started = Date.now();
+  let phaseStarted = Date.now();
   let lastPhase: string | null = null;
   try {
     await new Promise<void>((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });
@@ -105,7 +108,12 @@ async function launchManualUpdateOnce(options: Parameters<typeof launchManualUpd
     while (true) {
       const phase = await readFile(path.join(directory, "progress.json"), "utf8")
         .then(manualUpdatePhase).catch(() => null);
-      if (phase) lastPhase = phase;
+      if (phase && phase !== lastPhase) {
+        lastPhase = phase;
+        phaseStarted = Date.now();
+        options.attempt?.report(phase === "waiting-for-windows-approval" ? "windows_approval" : "verifying");
+      }
+      options.attempt?.signal.throwIfAborted();
       if (child.exitCode !== null || child.signalCode !== null) {
         const failure = await readFile(path.join(directory, "result.json"), "utf8")
           .then(contents => JSON.parse(contents.replace(/^\uFEFF/, "")) as { error?: unknown })
@@ -116,25 +124,29 @@ async function launchManualUpdateOnce(options: Parameters<typeof launchManualUpd
             !await access(path.join(directory, "helper.log")).then(() => true, () => false)) {
           throw new LauncherInitFailure("The update helper could not start: Windows did not initialize PowerShell");
         }
-        throw Error(`The update helper exited before handoff (${child.exitCode ?? child.signalCode})${detail}`);
+        const message = `The update helper exited before handoff (${child.exitCode ?? child.signalCode})${detail}`;
+        if (lastPhase === "waiting-for-windows-approval" || lastPhase === "scanning-installer" || lastPhase === "checking-installer") {
+          throw new ManualUpdatePreflightError(lastPhase === "waiting-for-windows-approval" ? "windows_approval" : "verification", message);
+        }
+        throw Error(message);
       }
       if (phase === "waiting-for-app") {
         await options.prepareToQuit?.();
+        options.attempt?.signal.throwIfAborted();
         await writePrivateFile(commit, JSON.stringify({ approved: true }));
         return;
       }
-      const checkingWithWindows = lastPhase === "waiting-for-windows-approval" || lastPhase === "scanning-installer";
-      if (Date.now() >= started + (checkingWithWindows ? 8 * 60_000 : 120_000)) {
-        throw Error(checkingWithWindows ? "The Windows installer check did not finish" : "The update helper did not acknowledge the handoff");
+      const awaitingApproval = lastPhase === "waiting-for-windows-approval";
+      const checkingWithWindows = awaitingApproval || lastPhase === "scanning-installer";
+      if (Date.now() >= phaseStarted + (checkingWithWindows ? 8 * 60_000 : 120_000)) {
+        throw new ManualUpdatePreflightError(awaitingApproval ? "windows_approval" : "verification",
+          awaitingApproval ? "The Windows confirmation timed out" : "The installer check did not finish");
       }
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await delay(100, undefined, { signal: options.attempt?.signal });
     }
   } catch (error) {
-    // The launcher owns the worker's process handle. Cancel only this uncommitted
-    // attempt so a suspended Windows scan cannot hold the profile lock forever.
-    if (child.exitCode === null && child.signalCode === null) {
-      await writePrivateFile(path.join(directory, "cancel.json"), "{}").catch(() => undefined);
-    }
+    // The worker also checks this marker in case its launcher exited first.
+    await writePrivateFile(path.join(directory, "cancel.json"), "{}").catch(() => undefined);
     // An early launcher failure can leave both PowerShell logs empty. Record
     // bounded process facts locally so it can be diagnosed without user content,
     // credentials, an installer retry or a forced application shutdown.

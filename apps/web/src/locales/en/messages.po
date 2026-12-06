@@ -18405,6 +18405,27 @@ msgstr "Keep this computer awake"
 msgid "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."
 msgstr "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."
 
+#: src/components/DesktopUpdates.tsx
+msgid "Confirm in Windows"
+msgstr "Confirm in Windows"
+
+#: src/components/DesktopUpdates.tsx
+msgid "Checking installer…"
+msgstr "Checking installer…"
+
+#: src/components/DesktopUpdates.tsx
+msgid "Windows confirmation did not complete."
+msgstr "Windows confirmation did not complete."
+
+#: src/components/DesktopUpdates.tsx
+msgid "The installer check did not complete."
+msgstr "The installer check did not complete."
+
+#: src/components/DesktopUpdates.tsx
+msgid "Restarting…"
+msgstr "Restarting…"
+
+
 #: src/components/KeepAwake.tsx
 msgid "Wake up for routines"
 msgstr "Wake up for routines"

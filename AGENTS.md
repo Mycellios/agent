@@ -3509,6 +3509,11 @@
   download links in update settings, not stacked beneath the sidebar action.
   Preserve native draft/call/work guards and explicit install consent; waiting
   for those guards must not cover the chat with a full-screen update dialog.
+  Surface the native installer verification and Windows approval in the same row.
+  Keep the app open during these checks, allow cancellation until shutdown is
+  committed and require that commit before a helper replaces the running app.
+  The published unsigned Windows qualification job also tests the candidate
+  helper on Windows with an isolated installer and confirmed process relaunch.
   The one exception is a server-required release, as in the reference app (behavior reference
   only): MYCELLIOS_DESKTOP_MINIMUM_VERSION reaches Desktop through the public auth
   capabilities, reread every six hours. Below it, DesktopRequiredUpdate covers the

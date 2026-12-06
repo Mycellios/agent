@@ -128,6 +128,9 @@ function Write-Result($receipt){
  $receipt|ConvertTo-Json|Set-Content -LiteralPath $temporary -Encoding UTF8
  [IO.File]::Move($temporary,$result)
 }
+function Require-NotCancelled {
+ if(Test-Path -LiteralPath (Join-Path $job 'cancel.json')){throw 'The native update was cancelled before installation'}
+}
 function Pump-Window {if($window){[Windows.Forms.Application]::DoEvents()}}
 # The app has quit by now. Show progress at once instead of leaving the owner
 # with nothing on screen while the installation runs.
@@ -224,18 +227,27 @@ try {
  }else{throw 'The installer download origin is missing; download it again'}
  # Windows trust services are allowed to update ADS evidence or quarantine a
  # file. Release only its verification handle, then re-open and hash again.
+ Require-NotCancelled
  $installerLock.Dispose();$installerLock=$null
  [MycelliosAttachment]::Approve($installer,$source,$owner,[Action[string]]{param($phaseName) Progress $phaseName})
+ Require-NotCancelled
  $installerLock=[IO.File]::Open($installer,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
  Installer-Valid
  if($old){
   $started=$old.StartTime.ToUniversalTime().ToFileTimeUtc()
   Progress 'waiting-for-app'
   $deadline=(Get-Date).AddMinutes(5)
-  while($true){$current=Get-Process -Id $config.oldPid -ErrorAction SilentlyContinue;if(!$current -or $current.StartTime.ToUniversalTime().ToFileTimeUtc() -ne $started){break};if((Get-Date) -gt $deadline){throw 'The previous app has not finished saving; update was not applied'};Start-Sleep -Milliseconds 250}
+  while($true){
+   Require-NotCancelled
+   $current=Get-Process -Id $config.oldPid -ErrorAction SilentlyContinue
+   if(!$current -or $current.StartTime.ToUniversalTime().ToFileTimeUtc() -ne $started){break}
+   if((Get-Date) -gt $deadline){throw 'The previous app has not finished saving; update was not applied'}
+   Start-Sleep -Milliseconds 250
+  }
  }
  $childrenDeadline=(Get-Date).AddSeconds(30)
  while((Installed-Process).Count){if((Get-Date) -gt $childrenDeadline){throw 'Another instance is using this installation'};Start-Sleep -Milliseconds 250}
+ Require-NotCancelled
  $commit=Get-Content -LiteralPath (Join-Path $job 'commit.json') -Raw -Encoding UTF8|ConvertFrom-Json
  if($commit.approved -ne $true){throw 'The native install request was not committed'}
  $canReopen=$true
@@ -246,7 +258,8 @@ try {
  Progress 'checking-storage'
  Show-Status ('Instalando la actualizaci'+[char]0xF3+'n. Mycellios se abrir'+[char]0xE1+' al terminar.')
  if((Get-PSDrive -Name ([IO.Path]::GetPathRoot($installation).Substring(0,1))).Free -lt 6GB){throw 'Not enough free space for a recoverable update'}
- Installer-Valid
+ # The verified post-scan handle is still open with FileShare.Read and prevents
+ # writers or replacement. Avoid rereading the whole installer after Desktop quits.
  if((Installed-Process).Count){throw 'The previous application reopened before installation'}
  Progress 'starting-installer'
  # Wait for NSIS itself. Start-Process -Wait waits for its whole process tree,

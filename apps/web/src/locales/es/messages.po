@@ -18763,6 +18763,27 @@ msgstr "Mantener este ordenador despierto"
 msgid "A sleeping PC runs its routines only when it wakes. While plugged in, it stays awake; the screen can turn off."
 msgstr "Un PC en reposo solo ejecuta sus rutinas cuando se despierta. Mientras esté enchufado, seguirá despierto; la pantalla puede apagarse."
 
+#: src/components/DesktopUpdates.tsx
+msgid "Confirm in Windows"
+msgstr "Confirma en Windows"
+
+#: src/components/DesktopUpdates.tsx
+msgid "Checking installer…"
+msgstr "Comprobando el instalador…"
+
+#: src/components/DesktopUpdates.tsx
+msgid "Windows confirmation did not complete."
+msgstr "No se completó la confirmación de Windows."
+
+#: src/components/DesktopUpdates.tsx
+msgid "The installer check did not complete."
+msgstr "No se completó la comprobación del instalador."
+
+#: src/components/DesktopUpdates.tsx
+msgid "Restarting…"
+msgstr "Reiniciando…"
+
+
 #: src/components/KeepAwake.tsx
 msgid "Wake up for routines"
 msgstr "Despertar para las rutinas"

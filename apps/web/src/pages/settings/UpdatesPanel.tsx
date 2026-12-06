@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import type { DesktopUpdatePreferences } from "@mycellios/contracts";
+import { productBrand, type DesktopUpdatePreferences } from "@mycellios/contracts";
 import { compareBuilds, isBuildId } from "@mycellios/contracts/client-build";
 import { Button, Label, Switch } from "@mycellios/ui-web";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -63,8 +63,12 @@ export function UpdatesPanel({ ownerId, onWhatsNew, onClose, onBusyChange }: {
       : t`The update will install when Micos are idle, after saving drafts and finishing calls.`
     : t`Restart when Micos are idle, after saving drafts and finishing calls.`;
   const legacyRestartMayUpdate = !restarting && !updateOnRestart && !bridge?.relaunchWhenIdle && preferences?.channel !== "development";
-  const nativeMessage = restarting ? (state?.relaunchWaitingFor === "update_download" ? t`Waiting for the update download to finish.` : state?.relaunchWaitingFor === "unsaved_work" || state?.waitingFor === "unsaved_work"
-      ? t`Save changes or finish the call to restart.` : t`Waiting for Micos to finish. You can keep working.`)
+  const waitingMessage = native?.installerCheckLabel ?? (state?.relaunchWaitingFor === "update_download"
+    ? t`Waiting for the update download to finish.`
+    : state?.relaunchWaitingFor === "unsaved_work" || state?.waitingFor === "unsaved_work"
+      ? t`Save changes or finish the call to restart.` : t`Waiting for Micos to finish. You can keep working.`);
+  const nativeMessage = restarting ? waitingMessage
+    : state?.message && native?.message ? native.message
     : state?.relaunchError ? t`Could not restart. Try again.`
     : state?.handoffComplete ? t`Opened the system installer. Restart Mycellios when it finishes.`
     : phase === "unsupported" ? preferences?.channel === "development" ? t`This development build updates from the project. Installed apps use published releases.` : t`No published update is available for this installation. You can check again later.`
@@ -92,11 +96,14 @@ export function UpdatesPanel({ ownerId, onWhatsNew, onClose, onBusyChange }: {
             control={<Button variant="outline" size="sm" disabled={pending || restarting || !supported || state.handoffComplete || phase === "checking" || phase === "downloading"}
               onClick={() => void native?.act(action)}>{phase === "downloading" ? `${Math.round(state.percent ?? 0)} %` : phase === "checking" ? t`Checking…` : phase === "ready" ? (systemInstaller ? t`Open installer` : t`Restart to update`) : phase === "available" ? t`Download update` : t`Check for updates`}</Button>} />
           {phase === "downloading" && <div className="px-4 pb-3"><progress aria-label={t`Download progress`} max={100} value={Math.max(0, Math.min(100, state.percent ?? 0))} className="h-1.5 w-full accent-primary" /></div>}
+          {!restarting && !state.handoffComplete && (phase === "error" || state.relaunchError || (phase === "ready" && state.message)) &&
+            <a href={new URL("/downloads/desktop", productBrand.apiBaseUrl).href} target="_blank" rel="noopener noreferrer"
+              className="mx-4 my-2 inline-block text-xs text-muted-foreground underline underline-offset-4">{t`Download the latest version`}</a>}
           {(bridge.relaunchWhenIdle || bridge.restartWhenIdle) && <SettingsRow label={t`Restart Mycellios`}
             description={<span id={`${id}-restart`}>{restartDescription}{legacyRestartMayUpdate && <> {t`If an update is ready when you click, this can also start the update.`}</>}</span>}
-            control={<Button variant="outline" size="sm" disabled={pending} aria-describedby={`${id}-restart`}
+            control={<Button variant="outline" size="sm" disabled={pending || state.installCommitted} aria-describedby={`${id}-restart`}
               onClick={() => void native?.act(restarting ? "cancelRestart" : updateOnRestart ? "installWhenIdle" : "restartWhenIdle")}>
-              {restarting ? t`Cancel restart` : updateOnRestart ? (systemInstaller ? t`Open installer when idle` : t`Update and restart when idle`) : t`Restart when idle`}</Button>} />}
+              {state.installCommitted ? t`Restarting…` : restarting ? t`Cancel restart` : updateOnRestart ? (systemInstaller ? t`Open installer when idle` : t`Update and restart when idle`) : t`Restart when idle`}</Button>} />}
           {preferences && <>
             <SettingsRow label={<Label htmlFor={`${id}-download`}>{t`Download updates automatically`}</Label>} description={preferences.supported ? t`Download new versions in the background.` : t`This installation is updated from the project or its system installer.`}
               control={<Switch id={`${id}-download`} checked={preferences.autoDownload} disabled={pending || !preferences.supported}

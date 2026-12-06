@@ -44,6 +44,18 @@ export class ManualUpdateDiskSpaceError extends Error {
   constructor() { super("Free at least 6 GB of disk space before restarting to update."); }
 }
 
+export class ManualUpdatePreflightError extends Error {
+  constructor(readonly reason: NonNullable<DesktopUpdateState["installerError"]>, message: string) {
+    super(message);
+  }
+}
+
+export type ManualUpdateHandoff = {
+  signal: AbortSignal;
+  report(check: DesktopUpdateState["installerCheck"]): void;
+  commit(): void;
+};
+
 export async function requireManualUpdateSpace(profile: string, executable: string): Promise<void> {
   const volumes = await Promise.all([statfs(profile), statfs(path.dirname(executable))]);
   if (volumes.some(volume => volume.bavail * volume.bsize < MIN_INSTALL_BYTES)) throw new ManualUpdateDiskSpaceError();
@@ -108,6 +120,7 @@ export class ManualUpdateController {
   private operation: Promise<DesktopUpdateState> | null = null;
   private intent = 0;
   private committed = false;
+  private preflight: AbortController | null = null;
   private checkRequested = false;
   private force = false;
   constructor(private readonly options: {
@@ -115,7 +128,7 @@ export class ManualUpdateController {
     fetch?: typeof fetch;
     busy(): boolean;
     prepare(): Promise<boolean>;
-    handoff(file: string, release: ManualRelease, force: boolean): Promise<void>;
+    handoff(file: string, release: ManualRelease, force: boolean, attempt: ManualUpdateHandoff): Promise<void>;
     /** Defaults to the Windows installer; the RPM/DEB entries use their own catalog and handoff. */
     packageKind?: ManualPackageKind;
     catalogUrl?: string;
@@ -132,7 +145,8 @@ export class ManualUpdateController {
   }
   state() { return { ...this.current }; }
   private fail(error?: unknown) { this.committed = false; this.current = { ...this.current, phase: this.file ? "ready" : "error",
-    installPending: false, restartMode: undefined, waitingFor: undefined,
+    installPending: false, restartMode: undefined, waitingFor: undefined, installerCheck: undefined, installCommitted: undefined,
+    installerError: error instanceof ManualUpdatePreflightError ? error.reason : undefined,
     message: error instanceof ManualUpdateDiskSpaceError || error instanceof ManualUpdateInProgressError ? error.message : "Could not complete the update. Try again." }; }
   check(userInitiated: boolean): Promise<DesktopUpdateState> {
     if ((!userInitiated && !this.options.backgroundDownloads) || this.current.installPending) return Promise.resolve(this.state());
@@ -143,7 +157,14 @@ export class ManualUpdateController {
   }
   private async runCheck() {
     const previous = this.state();
-    const staged = this.file ? this.release : null;
+    const staged = this.file && this.release ? { file: this.file, release: this.release, mirror: this.mirror } : null;
+    const restoreStaged = () => {
+      if (!staged) return;
+      this.file = staged.file;
+      this.release = staged.release;
+      this.mirror = staged.mirror;
+      this.current = previous;
+    };
     if (!staged) this.current = { ...this.current, phase: "checking", message: null };
     try {
       // The published GitHub release comes first: for the same version its CDN is far
@@ -157,17 +178,21 @@ export class ManualUpdateController {
       if (!available.length) throw Error("Release feeds unavailable");
       const release = available.reduce<ManualRelease | null>((latest, r) =>
         r && newerRelease(r.version, latest?.version ?? this.options.version) ? r : latest, null);
-      if (staged && (!release || !newerRelease(release.version, staged.version))) return this.state();
+      if (staged && (!release || !newerRelease(release.version, staged.release.version))) return this.state();
       this.file = null;
       this.release = release;
       this.mirror = available.find(r => r && release && r.url !== release.url && r.version === release.version &&
         r.fileName === release.fileName && r.sha256 === release.sha256 && r.bytes === release.bytes)?.url ?? null;
       this.current = { ...this.current, phase: this.release ? "available" : "idle",
-        availableVersion: this.release?.version ?? null, checkedAt: new Date().toISOString(), handoffComplete: false };
-      if (this.release && (this.options.autoDownload?.() ?? true)) await this.runDownload();
+        availableVersion: this.release?.version ?? null, checkedAt: new Date().toISOString(), handoffComplete: false,
+        installerError: undefined };
+      if (this.release && (this.options.autoDownload?.() ?? true)) {
+        await this.runDownload();
+        if (this.current.phase === "error") restoreStaged();
+      }
     } catch {
-      if (staged && this.file) return this.state();
-      if (this.checkRequested || this.current.availableVersion) this.fail();
+      if (staged) restoreStaged();
+      else if (this.checkRequested || this.current.availableVersion) this.fail();
       else this.current = previous;
     }
     return this.state();
@@ -279,7 +304,7 @@ export class ManualUpdateController {
     });
   }
   install(force = false): Promise<DesktopUpdateState> {
-    if (force && this.current.phase === "ready" && this.current.installPending && !this.committed) {
+    if (force && this.current.phase === "ready" && this.current.installPending && !this.committed && !this.preflight) {
       this.force = true;
       this.current = { ...this.current, restartMode: "now" };
       return Promise.resolve(this.state());
@@ -287,12 +312,17 @@ export class ManualUpdateController {
     if (this.current.phase !== "ready" || this.current.installPending || !this.file || !this.release)
       return Promise.resolve(this.state());
     this.force = force;
-    this.current = { ...this.current, installPending: true, restartMode: force ? "now" : "whenIdle", waitingFor: "local_work", message: "Waiting for local tasks and unsaved work…" };
+    this.current = { ...this.current, installPending: true, restartMode: force ? "now" : "whenIdle", waitingFor: "local_work",
+      installerError: undefined, message: "Waiting for local tasks and unsaved work…" };
     void this.finishInstall(++this.intent);
     return Promise.resolve(this.state());
   }
   cancelInstall(): Promise<DesktopUpdateState> {
     if (this.committed) return Promise.resolve(this.state());
+    if (this.preflight) {
+      this.preflight.abort();
+      return Promise.resolve(this.state());
+    }
     ++this.intent;
     this.force = false;
     this.current = { ...this.current, installPending: false, restartMode: undefined, waitingFor: undefined, message: null };
@@ -312,14 +342,31 @@ export class ManualUpdateController {
           if (intent !== this.intent) return;
           if (canInterrupt() && await this.options.prepare() && canInterrupt()) {
             if (intent !== this.intent) return;
-            this.current = { ...this.current, waitingFor: undefined };
-            this.committed = true;
-            await this.options.handoff(this.file!, this.release!, this.force);
+            this.current = { ...this.current, waitingFor: undefined, installerCheck: "verifying" };
+            const preflight = this.preflight = new AbortController();
+            try {
+              await this.options.handoff(this.file!, this.release!, this.force, {
+                signal: preflight.signal,
+                report: installerCheck => { this.current = { ...this.current, installerCheck }; },
+                commit: () => {
+                  preflight.signal.throwIfAborted();
+                  this.committed = true;
+                  this.current = { ...this.current, installerCheck: undefined, installCommitted: true };
+                },
+              });
+            } catch (error) {
+              if (!preflight.signal.aborted) throw error;
+              this.current = { ...this.current, installPending: false, restartMode: undefined,
+                installerCheck: undefined, message: null };
+              return;
+            } finally {
+              this.preflight = null;
+            }
             // The system package manager applies the update; the app stays open so the
             // owner can finish work and restart after the installer exits.
             if (this.options.installAction === "system-installer") {
               this.current = { ...this.current, phase: "ready", installPending: false, restartMode: undefined,
-                waitingFor: undefined, handoffComplete: true, percent: 100,
+                waitingFor: undefined, installerCheck: undefined, installCommitted: undefined, handoffComplete: true, percent: 100,
                 message: "Opened the system installer. Restart Mycellios when it finishes." };
             }
             return;

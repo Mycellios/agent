@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ManualUpdateController, ManualUpdateDiskSpaceError, catalogManualRelease, windowsManualRelease, type ManualPackageKind, type ManualRelease } from "./manual-update.js";
+import { ManualUpdateController, ManualUpdateDiskSpaceError, ManualUpdatePreflightError, catalogManualRelease, windowsManualRelease, type ManualPackageKind, type ManualRelease, type ManualUpdateHandoff } from "./manual-update.js";
 import { UpdatePreferences } from "./update-preferences.js";
 
 const bytes = new Uint8Array(Buffer.from("MZcontrolled-installer-fixture"));
@@ -18,7 +18,7 @@ async function fixture(overrides: { busy?: () => boolean; prepare?: () => Promis
   autoDownload?: () => boolean; backgroundDownloads?: boolean; publishedRelease?: () => Promise<ManualRelease | null>; catalogUnavailable?: boolean;
   packageKind?: ManualPackageKind; installAction?: "restart" | "system-installer"; catalog?: unknown } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "manual-update-")); folders.push(directory);
-  const handoff = vi.fn(async () => {});
+  const handoff = vi.fn<(_file: string, _release: ManualRelease, _force: boolean, attempt: ManualUpdateHandoff) => Promise<void>>(async () => {});
   const request = vi.fn(async (url: string | URL | Request) => String(url).includes("/public/v1/desktop-downloads")
     ? overrides.catalogUnavailable ? new Response(null, {status: 503}) : new Response(JSON.stringify(overrides.catalog ?? catalog)) : new Response(overrides.body ?? bytes));
   const controller = new ManualUpdateController({ version: "0.3.13", directory: () => directory,
@@ -97,6 +97,19 @@ describe("official Windows manual releases", () => {
     expect(await controller.check(false)).toMatchObject({ phase: "ready", availableVersion: version });
     expect(handoff).not.toHaveBeenCalled();
   });
+  it("keeps the verified restart available if a newer background download fails", async () => {
+    let published: ManualRelease | null = null;
+    const { controller, handoff, request } = await fixture({ backgroundDownloads: true, publishedRelease: async () => published });
+    await controller.check(false);
+    const version = "0.3.17", fileName = `Mycellios-Desktop-${version}-windows-x64-pilot.exe`;
+    published = { version, fileName, bytes: entry.bytes, sha256: entry.sha256,
+      url: `https://github.com/Mycellios/mycellios/releases/download/desktop-v${version}-windows-preview/${fileName}` };
+    request.mockImplementation(async url => String(url).includes("/public/v1/desktop-downloads")
+      ? new Response(JSON.stringify(catalog)) : new Response(null, { status: 503 }));
+    expect(await controller.check(false)).toMatchObject({ phase: "ready", availableVersion: entry.version, message: null });
+    await controller.install();
+    await vi.waitFor(() => expect(handoff.mock.calls[0]?.[1].version).toBe(entry.version));
+  });
   it("keeps a verified update available for recovery after a failed transfer", async () => {
     const { controller, request, handoff } = await fixture({ backgroundDownloads: true, body: bytes.subarray(0, 3) });
     expect(await controller.check(false)).toMatchObject({ phase: "error", availableVersion: "0.3.15" });
@@ -168,6 +181,36 @@ describe("official Windows manual releases", () => {
     }));
     await controller.install();
     await vi.waitFor(() => expect(handoff).toHaveBeenCalledTimes(2));
+  });
+  it("cancels while waiting for Windows approval and keeps the verified download", async () => {
+    const { controller, handoff, request } = await fixture();
+    let finishApproval!: () => void;
+    handoff.mockImplementationOnce(async (_file, _release, _force, attempt) => {
+      attempt.report("windows_approval");
+      await new Promise<void>(resolve => { finishApproval = resolve; });
+      attempt.commit();
+    });
+    await controller.check(true);
+    await controller.install(true);
+    await vi.waitFor(() => expect(controller.state()).toMatchObject({ installerCheck: "windows_approval" }));
+    await controller.cancelInstall();
+    await controller.install(true);
+    expect(handoff).toHaveBeenCalledOnce();
+    finishApproval();
+    await vi.waitFor(() => expect(controller.state()).toMatchObject({ phase: "ready", installPending: false, message: null }));
+    expect(controller.state().installCommitted).toBeUndefined();
+    await controller.install(true);
+    await vi.waitFor(() => expect(handoff).toHaveBeenCalledTimes(2));
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it("keeps the native installer failure category after an accepted restart", async () => {
+    const { controller, handoff } = await fixture();
+    handoff.mockRejectedValueOnce(new ManualUpdatePreflightError("windows_approval", "Windows confirmation timed out"));
+    await controller.check(true);
+    await controller.install(true);
+    await vi.waitFor(() => expect(controller.state()).toMatchObject({
+      phase: "ready", installPending: false, installerError: "windows_approval",
+    }));
   });
   it.each(["Windows file check was cancelled", "Windows blocked the installer"])("keeps a refused Windows check retryable: %s", async (reason) => {
     const { controller, handoff, request, directory } = await fixture();

@@ -390,7 +390,10 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
     ...(catalogPackage !== "windows-x64" && !macosSelfUpdate ? { installAction: "system-installer" as const } : {}),
     busy: desktopUpdateBusy,
     prepare: prepareRendererUpdate,
-    handoff: catalogPackage !== "windows-x64" && !macosSelfUpdate ? file => openSystemInstaller(file) : async (file, release, force) => {
+    handoff: catalogPackage !== "windows-x64" && !macosSelfUpdate ? (file, _release, _force, attempt) => {
+      attempt.commit();
+      return openSystemInstaller(file);
+    } : async (file, release, force, attempt) => {
       const profile = app.getPath("userData");
       await requireManualUpdateSpace(profile, process.execPath);
       const win = mainWindow;
@@ -401,8 +404,14 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
         url.hash = "";
         return url.href;
       };
+      const expectedUrl = reopenUrl();
       let preparingToQuit = false;
       const prepareToQuit = async () => {
+        if (!await prepareRendererUpdate() || mainWindow !== win || win.isDestroyed() ||
+            reopenUrl() !== expectedUrl || (!force && desktopUpdateBusy())) {
+          throw Error("The app changed during the installer check. Save or finish your work and retry.");
+        }
+        attempt.commit();
         preparingToQuit = true;
         win.setEnabled(false);
         await win.webContents.session.cookies.flushStore();
@@ -419,25 +428,19 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
         await Promise.allSettled([accountComputer?.released(), cloudComputer?.release("update")]);
         hostComputer?.activate(false);
       };
+      const releaseAwake = holdAwakeWhileWorking();
       try {
         if (macosSelfUpdate) {
-          await prepareToQuit();
-          await launchMacosUpdate({ profile, bundle: macosSelfUpdate, dmg: file, release, oldPid: process.pid });
+          await launchMacosUpdate({ profile, executable: process.execPath, bundle: macosSelfUpdate,
+            dmg: file, release, oldPid: process.pid, attempt, prepareToQuit });
         } else {
           if (win.isMinimized()) win.restore();
           win.show();
           win.focus();
-          const expectedUrl = reopenUrl();
           await launchManualUpdate({ profile, executable: process.execPath,
             oldPid: process.pid, ownerWindow: win.getNativeWindowHandle().readBigUInt64LE().toString(),
             installer: file, release, reopenUrl: expectedUrl,
-            prepareToQuit: async () => {
-              if (!await prepareRendererUpdate() || mainWindow !== win || win.isDestroyed() ||
-                  reopenUrl() !== expectedUrl || (!force && desktopUpdateBusy())) {
-                throw Error("The app changed during the Windows check. Save or finish your work and retry.");
-              }
-              await prepareToQuit();
-            },
+            attempt, prepareToQuit,
           });
         }
         quitting = true;
@@ -451,6 +454,8 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
           accountComputer?.start();
         }
         throw error;
+      } finally {
+        releaseAwake();
       }
     },
   }) : null;
@@ -2977,7 +2982,7 @@ app.whenReady().then(async () => {
     return updatePreferences!.cancel();
   });
   ipcMain.handle("desktop.update.cancelInstall", (event) =>
-    fromUpdateWindow(event) && manualDesktopUpdater ? manualDesktopUpdater.cancelInstall() : desktopUpdater.state(),
+    fromUpdateWindow(event) && manualDesktopUpdater ? updatePreferences!.cancel() : desktopUpdater.state(),
   );
   ipcMain.handle("desktop.update.check", (event) =>
     fromUpdateWindow(event) ? desktopUpdater.check(true) : desktopUpdater.state(),
