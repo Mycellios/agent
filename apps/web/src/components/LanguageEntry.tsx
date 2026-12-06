@@ -30,7 +30,7 @@ export function LanguageEntry({ children }: { children: ReactNode }) {
     finally { setBusy(false); }
   }
   if (confirmed || eventDemoRoute(appRoute(window.location.pathname)) || eventAgentContext() || desktopBridge()?.development?.isDevelopment) return children;
-  return <main className="grid min-h-dvh place-items-center bg-background px-6 py-10" data-testid="language-entry">
+  return <main className="grid min-h-dvh place-items-center bg-background px-6 py-10" data-testid="language-entry" data-qa="language-entry">
     <form className="w-full max-w-sm space-y-6" onSubmit={event => { event.preventDefault(); void choose(); }}>
       <div className="flex justify-center"><AuthMushroom /></div>
       <h1 className="text-center text-2xl font-medium"><Trans>Choose your language</Trans></h1>
