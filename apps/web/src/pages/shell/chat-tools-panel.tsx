@@ -23,12 +23,14 @@ export function ChatHeaderTools({ open, onToggle, triggerRef, attention = false 
 }) {
   const { t } = useLingui();
   return <Button ref={triggerRef} variant="ghost" size="icon-sm"
-    className="app-no-drag relative size-8 shrink-0 rounded-lg text-muted-foreground"
+    className="app-no-drag relative size-8 shrink-0 rounded-lg text-muted-foreground max-md:size-12 max-md:rounded-full max-md:bg-muted/90 max-md:text-foreground/75 max-md:backdrop-blur"
     aria-label={t`Chat tools`} aria-expanded={open} aria-controls="chat-tools-sidebar"
     title={attention ? t`A conversation waits for you` : undefined}
     onClick={onToggle}>
-    <PanelRightOpen size={17} strokeWidth={1.75} aria-hidden />
-    {attention ? <span aria-hidden="true" data-tools-attention className="absolute end-1 top-1 size-1.5 rounded-full bg-warning" /> : null}
+    {/* Phones show one round "more" button, as the reference app's chat header does. */}
+    <PanelRightOpen size={17} strokeWidth={1.75} className="max-md:hidden" aria-hidden />
+    <Ellipsis className="size-6 md:hidden" aria-hidden />
+    {attention ? <span aria-hidden="true" data-tools-attention className="absolute end-1 top-1 size-1.5 rounded-full bg-warning max-md:end-2 max-md:top-2 max-md:size-2" /> : null}
   </Button>;
 }
 

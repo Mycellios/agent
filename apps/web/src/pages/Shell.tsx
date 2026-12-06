@@ -4850,6 +4850,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           return <>
             {active && !inGroup && !desktopBridge()?.chatWindow ? <FloatingChatButton userId={userId} spaceId={currentSpaceId} botId={active.id} inMenu onOpened={closeTools} /> : null}
             {active && !inGroup && !taskScope && !activeProject ? <OpenMycelliosDev key={`dev:${userId}:${shellSpaceId}:${active.id}`} botId={active.id} /> : null}
+            {isMobileSidebar && active && !inGroup ? <ChatHeaderModel key={`menu-model:${active.id}`} inMenu bot={active} me={bootstrapMe}
+              onConnections={() => { closeTools(); openSettings("models"); }} onSave={patch => saveChatModel(active.id, patch)} /> : null}
             {isMobileSidebar ? renderTaskTabs(closeTools) : null}
             {isMobileSidebar && activeSnapshot && !newConversation ? <>
               {pinTarget ? <Button variant="ghost" data-mobile-chat-action onClick={() => { closeTools(); setMobileMessageTool("search"); }}>
@@ -4873,7 +4875,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     <>
     {/* Mobile opens search and pins from Chat tools. Desktop keeps its header and shortcut. */}
     {!inGroup && active && desktopBridge()?.chatWindow ? <FloatingChatButton userId={userId} spaceId={currentSpaceId} botId={active.id} /> : null}
-      {!inGroup && active ? <ChatHeaderModel key={`model:${active.id}`} bot={active} me={bootstrapMe} onConnections={() => openSettings("models")} onSave={patch => saveChatModel(active.id, patch)} /> : null}
+      {!inGroup && active && !isMobileSidebar ? <ChatHeaderModel key={`model:${active.id}`} bot={active} me={bootstrapMe} onConnections={() => openSettings("models")} onSave={patch => saveChatModel(active.id, patch)} /> : null}
       {!inGroup && active && activeSnapshot && !newConversation ? <span className="contents @max-[28rem]:hidden"><ConversationContextMeter key={`context:${activeSnapshot.threadId}`} rpc={rpc}
         scope={JSON.stringify([userId, shellSpaceId])} botId={active.id} taskThreadId={taskScope?.taskThreadId}
         refreshKey={contextRefreshKey(activeSnapshot.run)} /></span> : null}
@@ -5353,7 +5355,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         /> : null}</RoutinesAvailability> : <>
         {/* The header floats so the transcript scrolls under its buttons. */}
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <div data-testid="conversation-header" className={`${desktopDragClass()} rk-conversation-header rk-window-buttons-clear @container relative z-10 flex h-[51px] shrink-0 items-center gap-2 border-b border-border px-3 max-md:h-14 [&_button]:pointer-events-auto`}>
+          <div data-testid="conversation-header" className={`${desktopDragClass()} rk-conversation-header rk-window-buttons-clear @container relative z-10 flex h-[51px] shrink-0 items-center gap-2 border-b border-border px-3 max-md:h-16 max-md:border-b-0 max-md:bg-background max-md:px-4 [&_button]:pointer-events-auto`}>
             <div className={floatingChat ? "hidden" : "flex items-center"}>
               <Button
                 variant="floating"
@@ -5367,7 +5369,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               </Button>
             </div>
             {firstMicoSetup ? <span className="text-sm font-medium"><Trans>New bot</Trans></span> : <Button
-              variant={active && !inGroup && !activeProject ? "ghost" : "floating"}
+              variant={active && !inGroup && !activeProject && !isMobileSidebar ? "ghost" : "floating"}
               data-testid="bot-settings-trigger"
               // As in the reference app, the Mico's name is the main chat's tab: from another
               // conversation it opens the main chat, and in the main chat it opens the Mico's settings.
@@ -5382,8 +5384,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 } else setPanel(inGroup ? "group-settings" : "settings");
               }}
               className={active && !inGroup && !activeProject
-                ? "app-no-drag h-7 min-w-0 max-w-[32%] shrink-0 gap-1.5 rounded-md px-2 aria-[current=page]:bg-muted max-md:h-12 max-md:max-w-[calc(100%-112px)] max-md:rounded-full max-md:px-3 max-md:aria-[current=page]:bg-transparent"
-                : "app-no-drag h-8 min-w-0 max-w-[40%] gap-2 rounded-md px-1.5 max-md:h-12 max-md:max-w-[calc(100%-112px)] max-md:rounded-full max-md:px-3"}
+                ? "app-no-drag h-7 min-w-0 max-w-[32%] shrink-0 gap-1.5 rounded-md px-2 aria-[current=page]:bg-muted max-md:absolute max-md:left-1/2 max-md:h-12 max-md:max-w-[min(14rem,calc(100%-11rem))] max-md:-translate-x-1/2 max-md:rounded-full max-md:ps-2 max-md:pe-4"
+                : "app-no-drag h-8 min-w-0 max-w-[40%] gap-2 rounded-md px-1.5 max-md:absolute max-md:left-1/2 max-md:h-12 max-md:max-w-[min(14rem,calc(100%-11rem))] max-md:-translate-x-1/2 max-md:rounded-full max-md:ps-2 max-md:pe-4"}
             >
               {inGroup ? (
                 <GroupAvatar
@@ -5394,12 +5396,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 <BotAvatar
                   color={active.color}
                   identity={active.id}
-                  size={isMobileSidebar ? 28 : 22}
+                  size={isMobileSidebar ? 32 : 22}
                   status={active.status}
                 />
               ) : null}
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-foreground" dir="auto">
+                <span className="block truncate text-sm font-medium text-foreground max-md:text-base max-md:font-semibold" dir="auto">
                   {inGroup
                     ? (activeGroup?.name ?? activeSnapshot?.groupName ?? t`Group`)
                     : (activeProject ? `${activeProject.name} · ${activeProject.conversations.find(chat => chat.threadId === taskScope?.taskThreadId)?.title ?? active?.name}` : active?.name ?? t`Select a bot`)}
@@ -5417,11 +5419,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               {renderHeaderActions()}
             </div>
           </div>
-          {isMobileSidebar && active && !inGroup && !activeProject ? (
-            <div data-testid="mobile-conversation-tabs" className="@container flex h-10 shrink-0 items-center border-b border-border px-3">
-              {renderTaskTabs(undefined, false)}
-            </div>
-          ) : null}
           {firstMicoSetup ? (
             <CreateBotDialog
               inline

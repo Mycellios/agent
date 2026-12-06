@@ -882,7 +882,7 @@ export const Composer = memo(function Composer({
         ref={composerBarRef}
         data-testid="composer-bar"
         data-expanded={expanded}
-        className={`grid grid-cols-[auto_minmax(0,1fr)_auto] content-end items-center border border-border pe-2.5 ps-3 transition-colors focus-within:border-input ${desktopVoice ? "rounded-xl bg-card" : voice.state ? "rounded-[26px] bg-muted/70" : "rounded-[26px] bg-background"} ${
+        className={`grid grid-cols-[auto_minmax(0,1fr)_auto] content-end items-center border border-border pe-2.5 ps-3 transition-colors focus-within:border-input max-md:rounded-3xl max-md:border-transparent max-md:bg-muted max-md:pe-2 max-md:ps-2 max-md:focus-within:border-transparent ${desktopVoice ? "rounded-xl bg-card" : voice.state ? "rounded-[26px] bg-muted/70" : "rounded-[26px] bg-background"} ${
           expanded ? "gap-x-2 gap-y-2 pb-[9px] pt-3" : "gap-x-3.5 py-[9px]"
         }`}
       >
@@ -903,11 +903,11 @@ export const Composer = memo(function Composer({
           ref={attachButtonRef}
           aria-label={t`Add to message`}
           disabled={disabled || desktopVoice}
-          className={`col-start-1 size-10 shrink-0 rounded-full border-0 bg-muted text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:size-7 ${
+          className={`col-start-1 size-10 shrink-0 rounded-full border-0 text-foreground transition-colors hover:bg-accent max-md:-ms-1.5 md:size-7 md:bg-muted md:text-muted-foreground md:hover:text-foreground ${
             expanded ? "row-start-2" : ""
           }`}
         >
-          <Plus size={16} strokeWidth={2} />
+          <Plus size={16} strokeWidth={2} className="max-md:size-6" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" sideOffset={8} className={`${busyMessages ? "w-56" : "w-48"} max-w-[calc(100vw-2rem)] p-1.5`} aria-label={t`Add to message`}>
           <DropdownMenuItem className="min-h-8 gap-2" onClick={() => {
@@ -1076,7 +1076,7 @@ export const Composer = memo(function Composer({
             autoComplete="off"
             dir="auto"
             rows={1}
-            className="rk-scroll max-h-25 min-h-[24px] min-w-[8rem] flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-body1 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-40 max-md:text-[18px]/[26px]"
+            className="rk-scroll max-h-25 min-h-[24px] min-w-[8rem] flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-body1 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-40 max-md:text-[16px]/[22px]"
           />
           {offeredPrompt ? (
             <>
@@ -1107,7 +1107,7 @@ export const Composer = memo(function Composer({
             <Button type="button" variant="ghost" size="icon" aria-label={t`Stop`} data-guest-allowed
               title={t`Stop`} disabled={sending} onClick={() => void onStop()}
               className="rk-chat-control size-10 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 hover:text-background md:size-7">
-              <Square size={12} strokeWidth={0} fill="currentColor" aria-hidden />
+              <Square size={12} strokeWidth={0} fill="currentColor" className="max-md:size-3.5" aria-hidden />
             </Button>
           ) : !running && !canSend && onOpenVoice && sideQuestionBotId && !sending && !disabled && (!onCall || voiceConversationActive) ? (
             <Button type="button" variant="ghost" size="icon"
@@ -1117,7 +1117,7 @@ export const Composer = memo(function Composer({
               disabled={reviewedVoice.stage !== "closed" || (voiceConversationActive && !onCloseVoice)}
               onClick={() => voiceConversationActive ? onCloseVoice?.() : onOpenVoice()}
               className="size-10 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 hover:text-background md:size-7">
-              {voiceConversationActive ? <X size={16} aria-hidden /> : <AudioLines size={16} aria-hidden />}
+              {voiceConversationActive ? <X size={16} className="max-md:size-5" aria-hidden /> : <AudioLines size={16} className="max-md:size-5" aria-hidden />}
             </Button>
           ) : (
             <Button type="button" size="icon" data-guest-allowed
@@ -1126,7 +1126,7 @@ export const Composer = memo(function Composer({
               disabled={sending || !canSend || disabled || reviewedVoice.stage !== "closed"}
               onClick={send}
               className="rk-chat-control size-10 shrink-0 rounded-full disabled:bg-primary-disabled disabled:text-foreground/30 disabled:opacity-100 md:size-7">
-              <ArrowUp size={16} strokeWidth={2.2} aria-hidden />
+              <ArrowUp size={16} strokeWidth={2.2} className="max-md:size-5" aria-hidden />
             </Button>
           ) : null}
         </div>
