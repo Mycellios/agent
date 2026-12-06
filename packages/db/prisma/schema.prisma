@@ -1482,6 +1482,9 @@ model Task {
   delegationCheckedAt DateTime?
   workStopPending Boolean @default(false)
   workStopTargets Json?
+  /// Delegated work still queued 10 minutes after it could start (specs/mico-progress): when its
+  /// one owner notice and parent wake were claimed. Never cleared, so a delegation alerts once.
+  notStartedNoticeAt DateTime?
   assignmentVersion Int @default(1)
   paused Boolean @default(false)
   id        String   @id @default(cuid())

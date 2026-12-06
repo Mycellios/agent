@@ -4,6 +4,7 @@ import type {
   AwaitingReplyRecipient,
   AwaitingReplyRequest,
   AwaitingWork,
+  AwaitingWorkState,
 } from "@mycellios/contracts";
 import { BotAvatar, Button, DEFAULT_BOT_AVATAR_COLOR, NativeSelect } from "@mycellios/ui-web";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@mycellios/ui-web/components/ui/collapsible";
@@ -11,10 +12,14 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@myce
 import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
 import { ChevronDown, ChevronUp, Clock, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { delegatedWorkState, workAgo, workElapsed, workStepLabel } from "../lib/delegated-work";
 import type { RpcClient } from "../lib/rpc";
 
 /** While something is still owed, how often the list checks for answers given elsewhere. */
 const AWAITING_POLL_MS = 30_000;
+/** While a delegated task works, its live card follows its steps this often. */
+const AWAITING_LIVE_POLL_MS = 10_000;
 
 type AwaitingClient = {
   tasks: Pick<
@@ -50,8 +55,15 @@ export function AwaitingReplies({
   const { t } = useLingui();
   const mobile = useIsMobile();
   const progressId = useId();
-  const [disclosure, setDisclosure] = useState<{ botId: string; finished: boolean; open: boolean }>();
+  const [disclosure, setDisclosure] = useState<{
+    botId: string;
+    finished: boolean;
+    attention: string;
+    open: boolean;
+  }>();
   const [data, setData] = useState<AwaitingRepliesData>(EMPTY);
+  /** When the list was last read: relative times move with each read. */
+  const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -68,17 +80,21 @@ export function AwaitingReplies({
   useEffect(() => {
     let live = true;
     let timer: number | undefined;
+    let delay = AWAITING_POLL_MS;
     const tick = () => {
       if (document.visibilityState === "visible") void load();
-      else timer = window.setTimeout(tick, AWAITING_POLL_MS);
+      else timer = window.setTimeout(tick, delay);
     };
     const load = async () => {
       try {
         const listed = await rpc.tasks.awaitingReplies({ botId });
         if (!live) return;
         setData(listed);
+        setNow(Date.now());
         const owed = listed.work.length > 0 || listed.requests.some((request) => !request.settled);
-        if (owed) timer = window.setTimeout(tick, AWAITING_POLL_MS);
+        // A working task's live card follows its steps; everything else checks less often.
+        delay = listed.work.some((work) => work.state === "working") ? AWAITING_LIVE_POLL_MS : AWAITING_POLL_MS;
+        if (owed) timer = window.setTimeout(tick, delay);
       } catch {
         // The list stays as it was; the next turn change reads it again.
       }
@@ -138,32 +154,94 @@ export function AwaitingReplies({
   const progress = endedWithFailures
     ? t`${done} answered · ${failed} failed`
     : total > 1 ? t`${done} of ${total} replies in` : null;
-  // The header names what is happening now: someone who needs the person, then whoever works,
-  // then whoever is still in line, then a stopped task.
+  // The header names what is happening now, and only what is true: delegated work that has not
+  // started after 10 minutes, someone who needs the person, whoever actually works, a task
+  // waiting for its PC, whoever is still in line, work waiting on other work, a stopped task.
   const active = recipients.find((recipient) => recipient.state === "needs_you")
     ?? recipients.find((recipient) => recipient.state === "working")
     ?? recipients.find((recipient) => recipient.state === "asked");
-  const stoppedWork = data.work.find((work) => work.paused);
-  const runningWork = data.work.find((work) => !work.paused);
+  const work = data.work.map((item) => ({ item, state: delegatedWorkState(item) }));
+  const workIn = (state: AwaitingWorkState) => work.find((entry) => entry.state === state)?.item;
+  const stalled = work.filter((entry) => entry.item.notStarted && entry.state === "queued").map((entry) => entry.item);
+  const attention = stalled.map((item) => item.taskId).join(",");
   const finished = settled && done === total && !error;
-  const open = disclosure?.botId === botId && disclosure.finished === finished ? disclosure.open : !finished;
-  const lead: { state: MarkState; name: string } | null = settled ? null
-    : active?.state === "needs_you" || active?.state === "working" ? active
-    : runningWork ? { state: "working", name: runningWork.name }
-    : active ? active
-    : stoppedWork ? { state: "stopped", name: stoppedWork.name }
-    : null;
-  const name = lead?.name;
-  const summary = !lead || !name ? label
-    : lead.state === "needs_you" ? t`${name} needs you`
-    : lead.state === "working" ? t`${name} is working on it`
-    : lead.state === "asked" ? t`${name} hasn't started yet`
-    : t`The task for ${name} is stopped`;
+  const open = disclosure?.botId === botId && disclosure.finished === finished && disclosure.attention === attention
+    ? disclosure.open
+    : !finished;
+  type Lead = { from: "request" | "work"; mark: MarkState; text: string; when?: string | null };
+  const leadOf = (): Lead | null => {
+    if (settled) return null;
+    const stalledWork = stalled[0];
+    if (stalledWork) {
+      const name = stalledWork.name;
+      return { from: "work", mark: "needs_you", text: t`${name} hasn't started after 10 minutes` };
+    }
+    if (active?.state === "needs_you") {
+      const name = active.name;
+      return { from: "request", mark: "needs_you", text: t`${name} needs you` };
+    }
+    const waitingOnPerson = workIn("needs_you");
+    if (waitingOnPerson) {
+      const name = waitingOnPerson.name;
+      return { from: "work", mark: "needs_you", text: t`${name} needs you` };
+    }
+    if (active?.state === "working") {
+      const name = active.name;
+      return { from: "request", mark: "working", text: t`${name} is working on it` };
+    }
+    const working = workIn("working");
+    if (working) {
+      const name = working.name;
+      return {
+        from: "work",
+        mark: "working",
+        text: t`${name} is working on it`,
+        when: workAgo(working.lastActivityAt ?? working.startedAt, now),
+      };
+    }
+    const waitingForPc = workIn("waiting_for_pc");
+    if (waitingForPc) {
+      const name = waitingForPc.name;
+      const pc = waitingForPc.pcName;
+      return {
+        from: "work",
+        mark: "asked",
+        text: pc ? t`${name} is waiting for ${pc}` : t`${name} is waiting for its PC`,
+      };
+    }
+    if (active) {
+      const name = active.name;
+      return { from: "request", mark: "asked", text: t`${name} hasn't started yet` };
+    }
+    const queued = workIn("queued");
+    if (queued) {
+      const name = queued.name;
+      return { from: "work", mark: "asked", text: t`${name} hasn't started yet` };
+    }
+    const waiting = workIn("waiting");
+    if (waiting) {
+      const name = waiting.name;
+      return { from: "work", mark: "asked", text: t`${name} waits on other work` };
+    }
+    const stopped = workIn("stopped");
+    if (stopped) {
+      const name = stopped.name;
+      return { from: "work", mark: "stopped", text: t`The task for ${name} is stopped` };
+    }
+    return null;
+  };
+  const lead = leadOf();
+  const summary = lead?.text ?? label;
+  // The mobile trigger keeps everything on one line.
+  const headline = lead?.when ? `${summary} · ${lead.when}` : summary;
   // A filling ring while replies come in, a check once all answered, a cross when some failed.
+  // Delegated work shows its own state: the reply count says nothing about it.
   const glyph = endedWithFailures ? <StateMark state="failed" />
     : finished || (settled && total === 0) ? <StateMark state="replied" />
+    : lead?.from === "work" ? <StateMark state={lead.mark} />
     : <ProgressRing done={done} total={total} />;
-  const count = total === 0 ? null : endedWithFailures ? t`${done}/${total} · ${failed} failed` : t`${done}/${total}`;
+  const count = total === 0 || lead?.from === "work" ? null
+    : endedWithFailures ? t`${done}/${total} · ${failed} failed` : t`${done}/${total}`;
   const dismiss = () => void hide(requests.map((request) => request.requestId));
   const activity = hasActivity ? (
     <div className="flex min-w-0 flex-col gap-1">
@@ -186,6 +264,7 @@ export function AwaitingReplies({
           work={work}
           bots={bots}
           busy={busy}
+          now={now}
           onControl={(action, reassignTo) =>
             void act(work.taskId, () =>
               rpc.tasks.controlWork({
@@ -224,7 +303,7 @@ export function AwaitingReplies({
             className="h-11 max-w-full gap-2 rounded-full px-4"
           >
             {mobileQueue ? <Clock aria-hidden="true" /> : glyph}
-            <span className="min-w-0 truncate" dir="auto">{mobileQueue?.preview ?? summary}</span>
+            <span className="min-w-0 truncate" dir="auto">{mobileQueue?.preview ?? headline}</span>
             <ChevronUp aria-hidden="true" />
           </SheetTrigger>
           <SheetContent
@@ -263,7 +342,7 @@ export function AwaitingReplies({
     >
       <Collapsible
         open={open}
-        onOpenChange={(next) => setDisclosure({ botId, finished, open: next })}
+        onOpenChange={(next) => setDisclosure({ botId, finished, attention, open: next })}
         className="rounded-xl border border-border bg-background"
       >
         <div className="flex min-w-0 items-center gap-1 pe-1">
@@ -274,7 +353,10 @@ export function AwaitingReplies({
             className="group min-w-0 flex-1 justify-start gap-2 text-start"
           >
             {glyph}
-            <span className="min-w-0 flex-1 truncate" dir="auto">{summary}</span>
+            <span className="min-w-0 flex-1 truncate" dir="auto">
+              {summary}
+              {lead?.when ? <span className="text-muted-foreground"> · {lead.when}</span> : null}
+            </span>
             {count ? (
               <span className="shrink-0 text-sm tabular-nums text-muted-foreground" aria-hidden="true">{count}</span>
             ) : null}
@@ -431,19 +513,48 @@ function RequestRows({
   );
 }
 
+/** The delegated task's title, linked to its own conversation when the server names one. */
+function WorkTitle({ work, fallback }: { work: AwaitingWork; fallback: string }) {
+  const title = work.title ?? fallback;
+  const className = "min-w-0 flex-1 truncate font-medium";
+  return work.threadId ? (
+    <Link
+      data-testid="awaiting-work-open"
+      to={{
+        pathname: `/app/${encodeURIComponent(work.botId)}`,
+        search: `?task=${encodeURIComponent(work.threadId)}`,
+      }}
+      title={title}
+      dir="auto"
+      className={`${className} underline-offset-4 hover:underline`}
+    >{title}</Link>
+  ) : (
+    <span className={className} dir="auto" title={title}>{title}</span>
+  );
+}
+
+/**
+ * One delegated task: its title (opening its conversation), who does it, its true state and
+ * when it last moved. A working task is its live card: how long it has run and its last three
+ * steps, named by kind only. Work that has not started after 10 minutes says so and can be
+ * cancelled here.
+ */
 function WorkRow({
   work,
   bots,
   busy,
+  now,
   onControl,
 }: {
   work: AwaitingWork;
   bots: readonly ReplyBot[];
   busy: string | null;
+  now: number;
   onControl: (action: "pause" | "resume" | "cancel" | "reassign", botId?: string) => void;
 }) {
   const { t } = useLingui();
   const name = work.name;
+  const state = delegatedWorkState(work);
   if (work.paused) {
     // The stopped task card: continue where it stopped, give it to another Mico, or cancel it.
     return (
@@ -455,6 +566,11 @@ function WorkRow({
         <p className="text-sm" dir="auto">
           {work.stopping ? t`${name} is stopping its task` : t`The task for ${name} is stopped`}
         </p>
+        {work.title ? (
+          <div className="flex min-w-0 text-sm">
+            <WorkTitle work={work} fallback={work.title} />
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="xs"
@@ -488,25 +604,74 @@ function WorkRow({
       </div>
     );
   }
+  const attention = Boolean(work.notStarted) && state === "queued";
+  const pc = work.pcName;
+  const stateLabel = attention ? t`Hasn't started after 10 minutes`
+    : state === "queued" ? t`Not started yet`
+    : state === "waiting_for_pc" ? pc ? t`Waiting for ${pc}` : t`Waiting for its PC`
+    : state === "needs_you" ? t`Needs you`
+    : state === "waiting" ? t`Waiting on other work`
+    : t`Working`;
+  const when = state === "working" ? workAgo(work.lastActivityAt ?? work.startedAt, now)
+    : state === "queued" ? workAgo(work.delegatedAt, now)
+    : null;
+  const running = state === "working" ? workElapsed(work.startedAt, now) : null;
+  const steps = state === "working" ? work.steps ?? [] : [];
+  // Older servers name no title or state: the row keeps their single line.
+  const fallback = !work.state
+    ? state === "waiting" ? t`${name} waits on other work` : t`${name} is working on a delegated task`
+    : t`Delegated task`;
+  const mark: MarkState = attention || state === "needs_you" ? "needs_you" : state === "working" ? "working" : "asked";
   return (
     <div
       data-awaiting-work={work.taskId}
-      data-state={work.delegationState}
-      className="flex min-w-0 items-center gap-2 rounded-xl bg-muted/40 px-3 py-2 text-sm"
+      data-state={state}
+      data-attention={attention || undefined}
+      className="flex min-w-0 flex-col gap-1 rounded-xl bg-muted/40 px-3 py-2 text-sm"
     >
-      <span className="min-w-0 flex-1 truncate" dir="auto">
-        {work.delegationState === "waiting"
-          ? t`${name} waits on other work`
-          : t`${name} is working on a delegated task`}
-      </span>
-      <StateMark state={work.delegationState === "waiting" ? "asked" : "working"} />
-      <Button
-        size="xs"
-        variant="ghost"
-        aria-label={t`Stop ${name}`}
-        disabled={busy !== null || work.stopping}
-        onClick={() => onControl("pause")}
-      >{t`Stop`}</Button>
+      <div className="flex min-w-0 items-center gap-2">
+        <StateMark state={mark} />
+        <WorkTitle work={work} fallback={fallback} />
+        {running ? (
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+            <span className="sr-only">{t`Elapsed`} </span>{running}
+          </span>
+        ) : null}
+        {attention ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={busy !== null || work.stopping}
+            onClick={() => onControl("cancel")}
+          >{t`Cancel task`}</Button>
+        ) : null}
+        <Button
+          size="xs"
+          variant="ghost"
+          aria-label={t`Stop ${name}`}
+          disabled={busy !== null || work.stopping}
+          onClick={() => onControl("pause")}
+        >{t`Stop`}</Button>
+      </div>
+      {work.state ? (
+        <p
+          data-testid="awaiting-work-state"
+          className={`min-w-0 truncate ps-6 text-xs ${attention ? "text-warning" : "text-muted-foreground"}`}
+          dir="auto"
+        >
+          {name} · {stateLabel}{when ? ` · ${when}` : ""}
+        </p>
+      ) : null}
+      {steps.length ? (
+        <ol aria-label={t`Latest steps of ${name}`} className="flex min-w-0 flex-col gap-0.5 ps-6 text-xs text-muted-foreground">
+          {steps.map((step, index) => (
+            <li
+              key={`${step.at}:${index}`}
+              className={`truncate ${index === steps.length - 1 ? "text-foreground/80" : ""}`}
+            >{workStepLabel(step.tool)}</li>
+          ))}
+        </ol>
+      ) : null}
     </div>
   );
 }

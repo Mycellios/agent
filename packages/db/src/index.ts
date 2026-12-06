@@ -69,6 +69,7 @@ export * from "./voice-credentials.js";
 
 export * from "./run-secrets.js";
 export * from "./work-delegation.js";
+export * from "./delegated-work.js";
 export * from "./agent-tasks.js";
 export * from "./bot-message-requests.js";
 export * from "./conversation-branch.js";

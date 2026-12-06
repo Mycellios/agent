@@ -18,6 +18,7 @@ import { reconcileWork } from "@mycellios/db";
 import { reconcileWorkflowExecutions } from "./workflows.js";
 import type { SandboxProvider } from "@mycellios/adapter-kit";
 import { reconcileWorkStops } from "./work-stop-reconciler.js";
+import { sweepNotStartedWork } from "./work-not-started.js";
 
 const DEFAULT_INTERVAL_MS = 30_000;
 const DEFAULT_BATCH_SIZE = 100;
@@ -161,6 +162,8 @@ export function createJobReconciler(
           () => deps.sandbox ? reconcileWorkStops({ ...deps, sandbox: deps.sandbox }) : undefined,
           async () => { for (const runId of await reconcileWork(deps.prisma, batchSize))
             await deps.jobs.enqueue({ ...runContinueJob(runId), keepExisting: true }); },
+          // Delegated work still queued 10 minutes after it could start (specs/mico-progress).
+          () => sweepNotStartedWork(deps),
           deps.reconcileCloudAgents,
           deps.reconcileModelCredits,
           deps.reconcileComputerUpdates,

@@ -18,7 +18,7 @@ import type { NotificationKind, NotificationSettings, WebPushSubscription } from
 import { micoAvatarShape, parseBotAvatarValue } from "@mycellios/contracts";
 import { currentMicoAvatarValue } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
-import { runAsSystem } from "@mycellios/db";
+import { notStartedNoticeOpen, runAsSystem } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import webpush from "web-push";
 import { EncryptedSecretStore } from "./secrets.js";
@@ -130,6 +130,8 @@ const system = <T>(fn: () => Promise<T>) => runAsSystem("account-owned Web Push 
 const REQUEST_KINDS = new Set<NotificationKind>(["help", "takeover"]);
 /** Outbox rows of a `pc_away` notice carry this in place of a run id (specs/pc-away-work). */
 const PC_AWAY_RUN = "pc-away:";
+/** Outbox rows of a delegated task that has not started carry this in place of a run id (specs/mico-progress). */
+const WORK_NOT_STARTED_RUN = "work-not-started:";
 /** Kinds whose run ended failed; the later ones only refine why. */
 const FAILED_RUN_KINDS = new Set<NotificationKind>(["failure", "not_started", "usage_limit", "sign_in"]);
 
@@ -278,8 +280,10 @@ export class WebPushService {
    */
   async enqueue(message: NotificationMessage, context: AdapterContext) {
     const pcAway = message.kind === "pc_away" ? message.pcAway : undefined;
+    const notStarted = message.kind === "not_started" ? message.workNotStarted : undefined;
     const runId = message.taskReminder ? `task-reminder:${message.taskReminder.id}`
       : pcAway ? `${PC_AWAY_RUN}${pcAway.noticeId}`
+      : notStarted ? `${WORK_NOT_STARTED_RUN}${notStarted.taskId}`
       : message.kind === "pc_away" ? undefined : context.runId;
     if (!this.config || !runId || (message.taskReminder && (!Number.isFinite(Date.parse(message.taskReminder.at)) || Date.parse(message.taskReminder.at)>Date.now()))) return 0;
     const settings = await this.settings(context.userId);
@@ -294,7 +298,10 @@ export class WebPushService {
       const away = pcAway ? await this.openPcAwayNotice(pcAway.noticeId, {
         userId: context.userId, spaceId: context.spaceId, botId: message.botId, threadId: message.threadId,
       }) : null;
-      const run = message.taskReminder ? reminder : pcAway ? away : await this.db.run.findFirst({
+      const waiting = notStarted ? await this.openNotStartedWork(notStarted.taskId, {
+        userId: context.userId, spaceId: context.spaceId, botId: message.botId,
+      }) : null;
+      const run = message.taskReminder ? reminder : pcAway ? away : notStarted ? waiting : await this.db.run.findFirst({
         where: {
           id: runId,
           userId: context.userId,
@@ -310,11 +317,12 @@ export class WebPushService {
       if (!run) return 0;
       const event = message.taskReminder ? {id:message.taskReminder.at,createdAt:new Date()}
         : pcAway ? { id: pcAway.noticeId, createdAt: new Date() }
+        : notStarted ? { id: notStarted.taskId, createdAt: new Date() }
         : await this.notificationEvent(runId, message.kind);
       if (!event || (message.requestId && event.id !== message.requestId) || event.createdAt.getTime() < Date.now() - 300_000) return 0;
       const expiresAt = event.createdAt.getTime() + 300_000;
       const eventKey = message.taskReminder ? `${runId}:${event.id}` : event.id;
-      const name = message.taskReminder || pcAway ? message.title : run.thread.group?.name ?? run.bot.name;
+      const name = message.taskReminder || pcAway || notStarted ? message.title : run.thread.group?.name ?? run.bot.name;
       const appearance = parseBotAvatarValue(currentMicoAvatarValue(run.bot.color, message.botId));
       const art = settings.previews && !message.groupId && appearance.kind === "shape"
         ? micoAvatarShape(appearance.shapeIndex)
@@ -368,6 +376,19 @@ export class WebPushService {
       select: { id: true },
     });
     if (!notice) return null;
+    const bot = await this.db.bot.findFirst({
+      where: {
+        id: target.botId, userId: target.userId, spaceId: target.spaceId, archivedAt: null,
+        space: { memberships: { some: { userId: target.userId } } },
+      },
+      select: { name: true, color: true },
+    });
+    return bot ? { bot, thread: { group: null } } : null;
+  }
+
+  /** Delegated work still not started, whose notice opens a live Mico of a Space the person belongs to. */
+  private async openNotStartedWork(taskId: string, target: { userId: string; spaceId: string; botId: string }) {
+    if (!(await notStartedNoticeOpen(this.db, { taskId, userId: target.userId, spaceId: target.spaceId }))) return null;
     const bot = await this.db.bot.findFirst({
       where: {
         id: target.botId, userId: target.userId, spaceId: target.spaceId, archivedAt: null,
@@ -639,6 +660,10 @@ export class WebPushService {
         thread:{archivedAt:null,deleteAfter:null},remindAt:new Date(row.eventId),bot:{archivedAt:null},
         space:{memberships:{some:{userId:device.userId}}},
       },select:{id:true}}));
+    }
+    if (row.runId.startsWith(WORK_NOT_STARTED_RUN)) {
+      if (!notificationAllowed(await this.settings(device.userId), row.botId, row.kind)) return false;
+      return Boolean(await this.openNotStartedWork(row.eventId, { userId: device.userId, spaceId: row.spaceId, botId: row.botId }));
     }
     if (row.runId.startsWith(PC_AWAY_RUN)) {
       if (!notificationAllowed(await this.settings(device.userId), row.botId, row.kind)) return false;

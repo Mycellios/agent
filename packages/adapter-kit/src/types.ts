@@ -974,6 +974,11 @@ export interface NotificationMessage {
    * Its id is also the requestId, so the PC's return closes the notice on every device.
    */
   pcAway?: { noticeId: string };
+  /**
+   * Delegated work that has not started 10 minutes after it could (kind `not_started`, no run of
+   * its own): the task id, which is also the requestId (specs/mico-progress).
+   */
+  workNotStarted?: { taskId: string };
   kind: NotificationKind;
   title: string;
   body: string;

@@ -2,6 +2,7 @@ import type { AwaitingReplies, AwaitingReplyState, MessageBlock } from "@mycelli
 import { botMessageContext, buildBotRepliesWakePrompt, isInterruptedRunError } from "@mycellios/core";
 import { cancelRunsInTransaction } from "./cancel-runs.js";
 import type { Prisma, PrismaClient } from "./client.js";
+import { type DelegatedWorkDetails, delegatedWorkDetails } from "./delegated-work.js";
 import {
   INTERRUPTED_REQUEST_RECOVERY_NOTE,
   INTERRUPTED_TURN_RECOVERY_DELAYS_MS,
@@ -519,6 +520,13 @@ export async function awaitingRepliesForThread(
       select: {
         id: true,
         botId: true,
+        threadId: true,
+        parentTaskId: true,
+        prompt: true,
+        createdAt: true,
+        delegatedRunId: true,
+        dependencies: true,
+        resources: true,
         delegationState: true,
         delegationRevision: true,
         paused: true,
@@ -527,6 +535,13 @@ export async function awaitingRepliesForThread(
       },
     }),
   ]);
+  // Older clients ignore these; a failed read keeps the list with its controls only.
+  const details = await delegatedWorkDetails(
+    prisma,
+    { spaceId: scope.spaceId, userId: scope.userId },
+    work,
+    now,
+  ).catch(() => new Map<string, DelegatedWorkDetails>());
   const groupIds = [
     ...new Set(requests.map((request) => request.groupId).filter(Boolean)),
   ] as string[];
@@ -559,6 +574,7 @@ export async function awaitingRepliesForThread(
       revision: task.delegationRevision,
       paused: task.paused,
       stopping: task.workStopPending,
+      ...details.get(task.id),
     })),
   };
 }

@@ -18812,3 +18812,119 @@ msgstr "Termina el trabajo activo, los borradores y las llamadas antes de cambia
 
 msgid "Could not connect to that server. Check the address and try again."
 msgstr "No se ha podido conectar con ese servidor. Revisa la dirección y vuelve a intentarlo."
+
+#: src/components/AwaitingReplies.tsx
+msgid "{name} hasn't started after 10 minutes"
+msgstr "{name} no ha empezado en 10 minutos"
+
+#: src/components/AwaitingReplies.tsx
+msgid "{name} is waiting for {pc}"
+msgstr "{name} está esperando a {pc}"
+
+#: src/components/AwaitingReplies.tsx
+msgid "{name} is waiting for its PC"
+msgstr "{name} está esperando a su PC"
+
+#: src/components/AwaitingReplies.tsx
+msgid "Hasn't started after 10 minutes"
+msgstr "No ha empezado en 10 minutos"
+
+#: src/components/AwaitingReplies.tsx
+msgid "Not started yet"
+msgstr "Aún no ha empezado"
+
+#: src/components/AwaitingReplies.tsx
+msgid "Waiting for {pc}"
+msgstr "Esperando a {pc}"
+
+#: src/components/AwaitingReplies.tsx
+msgid "Waiting on other work"
+msgstr "Esperando otro trabajo"
+
+#: src/components/AwaitingReplies.tsx
+msgid "Delegated task"
+msgstr "Tarea delegada"
+
+#: src/components/AwaitingReplies.tsx
+msgid "Latest steps of {name}"
+msgstr "Últimos pasos de {name}"
+
+#: src/lib/delegated-work.ts
+msgid "{minutes} min ago"
+msgstr "hace {minutes} min"
+
+#: src/lib/delegated-work.ts
+msgid "{hours} h ago"
+msgstr "hace {hours} h"
+
+#: src/lib/delegated-work.ts
+msgid "<1 min"
+msgstr "<1 min"
+
+#: src/lib/delegated-work.ts
+msgid "{minutes} min"
+msgstr "{minutes} min"
+
+#: src/lib/delegated-work.ts
+msgid "{hours} h {rest} min"
+msgstr "{hours} h {rest} min"
+
+#: src/lib/delegated-work.ts
+msgid "{hours} h"
+msgstr "{hours} h"
+
+#: src/lib/delegated-work.ts
+msgid "Using a connected app"
+msgstr "Usando una app conectada"
+
+#: src/lib/delegated-work.ts
+msgid "Searching the web"
+msgstr "Buscando en la web"
+
+#: src/lib/delegated-work.ts
+msgid "Using the browser"
+msgstr "Usando el navegador"
+
+#: src/lib/delegated-work.ts
+msgid "Running a command"
+msgstr "Ejecutando un comando"
+
+#: src/lib/delegated-work.ts
+msgid "Editing files"
+msgstr "Editando archivos"
+
+#: src/lib/delegated-work.ts
+msgid "Reading files"
+msgstr "Leyendo archivos"
+
+#: src/lib/delegated-work.ts
+msgid "Using the computer"
+msgstr "Usando el ordenador"
+
+#: src/lib/delegated-work.ts
+msgid "Messaging a teammate"
+msgstr "Escribiendo a un compañero"
+
+#: src/lib/delegated-work.ts
+msgid "Handing off part of the work"
+msgstr "Encargando parte del trabajo"
+
+#: src/lib/delegated-work.ts
+msgid "Writing to you"
+msgstr "Escribiéndote"
+
+#: src/lib/delegated-work.ts
+msgid "Updating its plan"
+msgstr "Actualizando su plan"
+
+#: src/lib/delegated-work.ts
+msgid "Checking its notes"
+msgstr "Revisando sus notas"
+
+#: src/lib/delegated-work.ts
+msgid "Creating media"
+msgstr "Creando contenido multimedia"
+
+#: src/lib/delegated-work.ts
+msgid "Working on a step"
+msgstr "Trabajando en un paso"

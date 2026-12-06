@@ -37,8 +37,38 @@ export const AwaitingReplyRequestSchema = z.object({
 export type AwaitingReplyRequest = z.infer<typeof AwaitingReplyRequestSchema>;
 
 /**
+ * Where a delegated task actually stands (specs/mico-progress/spec.md): queued (no turn of it has
+ * begun), waiting_for_pc (its turn waits for the Mico's away PC, specs/pc-away-work), working (a
+ * turn of it runs), needs_you (it waits on the person), waiting (it waits on other work of the
+ * same request: a dependency, a shared reservation or its own delegated work) and stopped (paused).
+ */
+export const AwaitingWorkStateSchema = z.enum([
+  "queued",
+  "waiting_for_pc",
+  "working",
+  "needs_you",
+  "waiting",
+  "stopped",
+]);
+export type AwaitingWorkState = z.infer<typeof AwaitingWorkStateSchema>;
+
+/** How long delegated work may stay queued before it needs attention (one notice and one wake). */
+export const DELEGATED_WORK_NOT_STARTED_MS = 10 * 60_000;
+
+/**
+ * One step of a delegated turn for the live task card: the tool's name only, never its
+ * arguments, output, paths or commands. The client turns it into a content-free label.
+ */
+export const AwaitingWorkStepSchema = z.object({
+  tool: z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/),
+  at: IsoDate,
+});
+export type AwaitingWorkStep = z.infer<typeof AwaitingWorkStepSchema>;
+
+/**
  * A task this conversation delegated (delegate_task) that has not finished, with what the
  * revisioned work controls need. A paused one is the "stopped" task the card offers to continue.
+ * The optional fields come from newer servers; older ones send only the first seven.
  */
 export const AwaitingWorkSchema = z.object({
   taskId: Id,
@@ -48,6 +78,23 @@ export const AwaitingWorkSchema = z.object({
   revision: z.number().int().nonnegative(),
   paused: z.boolean(),
   stopping: z.boolean(),
+  /** The true state; absent from older servers, where delegationState is all there is. */
+  state: AwaitingWorkStateSchema.optional(),
+  /** The delegated task's own conversation of that Mico, when it has one (not a group). */
+  threadId: Id.optional(),
+  /** A short title from the delegation brief. */
+  title: z.string().max(120).optional(),
+  /** The away PC's name while the state is waiting_for_pc and the PC is known. */
+  pcName: z.string().max(128).optional(),
+  delegatedAt: IsoDate.optional(),
+  /** When the current turn of the task began. */
+  startedAt: IsoDate.optional(),
+  /** The latest recorded event of the current turn. */
+  lastActivityAt: IsoDate.optional(),
+  /** Still queued DELEGATED_WORK_NOT_STARTED_MS after it could start: it needs attention. */
+  notStarted: z.literal(true).optional(),
+  /** The last steps (at most three, oldest first) of a turn that is working. */
+  steps: z.array(AwaitingWorkStepSchema).max(3).optional(),
 });
 export type AwaitingWork = z.infer<typeof AwaitingWorkSchema>;
 
