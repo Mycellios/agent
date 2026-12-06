@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-06
+
+### Changed
+
+- While a Mico works, its status line now says what it is doing, such as "Assigning a task to another Mico", "Sending a message to Marketing", "Checking the delegated work", "Searching the web" or "Using Gmail", instead of a general phrase. It never shows commands, paths, links or message text, and it no longer shows playful phrases.
+- With the natural reply style, the Mico's latest finished note now shows under its status while it works, so you can follow its progress without opening the activity.
+- After two minutes without news, the status shows when the Mico last did something. After five minutes it names the last step instead of only waiting for an update.
+- When a Mico hands part of your request to another Mico, it now tells you once who is doing what and that it will report back, instead of going quiet.
+- A Mico coordinating several teammates can share a useful partial result as soon as one of them finishes, while the others keep working.
+- Each finished assignment leaves a result card in your conversation with the teammate's answer or error and a link to its conversation.
+- Micos finish the whole request before stopping, put failures, skipped parts and delays first, and say what they understood (and roughly how long a long job takes) before they start.
+- Micos show their plan before a long task by default and start right away. To review a plan card with Start and Cancel first, choose a wait in Settings → Micos → Show a plan before long tasks.
+
+### Fixed
+
+- The status and steps of a turn started by another Mico's message now stay after you reload the chat or open it on your phone. Before, they disappeared until the turn ended.
+- The final report after delegated work now always reaches you and sends a notification. Before, it could end with no message or a bare "done.", and the result arrived without an alert.
+- A Mico that promises to report back later now sets up the follow-up or drops the promise. Before, it could promise an update that never came.
+- After Mycellios cut a turn short (a tool loop, a failed compaction or a system stop), the next turn now checks what already ran instead of repeating it or blaming you for stopping it.
+- A turn that shows no progress for 15 minutes (an hour inside one long step) now stops with a clear message and a notification. Before, it could look busy indefinitely.
+- A turn you asked for that ended before replying (stopped, stuck or failed) now says so in the conversation. Before, your message just sat there without an answer.
+- Recover Windows updates when the installer launcher fails before starting, then reopen Mycellios after installation.
+- Show What's new automatically when the main workspace is ready, even if a hidden panel is still mounted.
+
 ## [0.76.0] - 2026-12-06
 
 ### Added
