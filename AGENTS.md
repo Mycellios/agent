@@ -1542,8 +1542,8 @@
   SharePolicyTest; physical phone share sheets are separate acceptance. iOS is phase 2.
 
 - Windows updates check the official HTTPS catalog and stage verified packages in
-  the background. Eligible new Windows installations enable automatic idle updates;
-  preserve saved opt-outs and leave development/system-installer channels manual.
+  the background. Keep unsigned, development and system-installer channels
+  manual and preserve saved opt-outs for channels that support idle updates.
   After fresh native/renderer readiness, expose a cancellable fifteen-second grace
   period. New work, unsaved state or a changed release restarts that grace period.
   Unreadable saved preferences disable automatic installation, never erase an opt-out.
@@ -1551,8 +1551,7 @@
   Cover the app only after an explicit restart request and renderer readiness;
   preserve Cancel while waiting. A call continues until the owner chooses to end it and restart.
   Keep an explicit retry and official download link for failed updates.
-  RAKAZO_DISABLE_AUTO_UPDATE=1 suppresses background requests. Keep the unsigned
-  automatic-install channel disabled. Bound and
+  RAKAZO_DISABLE_AUTO_UPDATE=1 suppresses background requests. Bound and
   verify catalog/payload bytes, platform, paths, versions and SHA-256; never accept
   renderer-provided installer paths. Normal updates may wait for native work; an
   explicit Restart now checkpoints owned operations and queues the same fenced Run.
@@ -1564,9 +1563,10 @@
   An asynchronously failed helper defers that release until an explicit retry or
   a newer package; never relaunch it on every idle tick. Preserve the bounded
   local handoff-error.json process receipt when PowerShell exits without logs.
-  Retry the handoff in a fresh job folder only when the launcher exits with
-  STATUS_DLL_INIT_FAILED before any progress, result or worker log. Allow the
-  retry to open a normal console, keep bounded backoff and record the launch
+  When the direct launcher exits with STATUS_DLL_INIT_FAILED before any progress,
+  result or worker log, try opening the same launcher once through the Windows
+  shell in a fresh job. Wait for the worker's preflight receipt and preserve
+  attachment approval and the app's commit before quitting. Record the launch
   mode. Any other helper failure keeps the existing explicit retry.
   Restart now transfers the queued policy intent to the manual controller before
   handoff, so its failure cannot leave a second idle restart waiting or retrying.
@@ -2416,8 +2416,9 @@
   already gathers its notes from `changelog.d`. In Desktop, wait for the actual
   installed version and cap notes at the version of the loaded bundle. Keep
   first visits and rollbacks quiet, and persist pending notes until the user
-  acknowledges or reopens them. The old observed build and guarded update marker
-  can migrate existing profiles without guessing a previous product version.
+  dismisses them. Open automatically in the ready main workspace when visible;
+  defer for active calls, recording or visible dialogs. The old observed build
+  and guarded update marker migrate profiles without guessing a previous version.
 
 - The loopback production preview proxies the fixed authenticated Agent API; it
   never starts development workers against production data. Keep first-party

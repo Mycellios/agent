@@ -4,8 +4,10 @@ import { ChevronDown, ExternalLink, type LucideIcon, Sparkles, TrendingUp, Wrenc
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { getSnapshot as activeCall } from "../lib/call-session";
 import { CLIENT_BUILD } from "../lib/client-build";
+import { hasContinuousVoice } from "../lib/continuous-voice-owner";
 import { desktopBridge } from "../lib/desktop";
 import { dictation } from "../lib/dictation";
+import { hasOpenDialog } from "../lib/open-dialog";
 import {
   acknowledgeRelease,
   browserStorage,
@@ -43,16 +45,18 @@ const GROUP_TONE: Record<ReleaseGroupType, string> = {
 export function ReleaseNotes({
   open,
   onOpenChange,
+  allowAutomatic,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
+  allowAutomatic: boolean;
 }) {
   const nativeState = useDesktopUpdateSettings()?.state;
   const version = releaseVersionForClient(desktopBridge()?.update ? nativeState?.currentVersion ?? null : undefined);
   const observed = useRef<ReturnType<typeof observeRelease>>(null);
   const [automatic, setAutomatic] = useState<ReturnType<typeof observeRelease>>(null);
   useEffect(() => {
-    if (!version) return;
+    if (!version || !allowAutomatic) return;
     if (observed.current?.version !== version) observed.current = observeRelease(
       version,
       CLIENT_BUILD,
@@ -68,19 +72,24 @@ export function ReleaseNotes({
       if (
         document.visibilityState === "hidden" ||
         activeCall() ||
+        hasContinuousVoice() ||
         dictation.state.status !== "idle" ||
-        document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')
+        hasOpenDialog()
       )
         return false;
       onOpenChange(true);
       return true;
     };
     if (show()) return;
-    const timer = setInterval(() => {
-      if (show()) clearInterval(timer);
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [onOpenChange, version]);
+    const retry = () => { if (show()) stop(); };
+    const timer = setInterval(retry, 1500);
+    const stop = () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", retry);
+    };
+    document.addEventListener("visibilitychange", retry);
+    return stop;
+  }, [allowAutomatic, onOpenChange, version]);
 
   // Opened by hand (Help > What's new): the notes of the version that runs now.
   const manual = version ? selectReleases(version, null) : [];

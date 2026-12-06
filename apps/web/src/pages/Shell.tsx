@@ -5053,7 +5053,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     {userId && currentSpaceId ? <MicoEdgeDock key={JSON.stringify([userId, currentSpaceId])}
       bots={bots} spaceId={currentSpaceId} scope={JSON.stringify([userId, currentSpaceId])} activeId={active?.id}
       onOpen={id => openSpaceChat(currentSpaceId, `/app/${encodeURIComponent(id)}`)} onCreate={() => setCreateBotOpen(true)} /> : null}
-    <ReleaseNotes open={releaseNotesOpen} onOpenChange={setReleaseNotesOpen} />
+    <ReleaseNotes open={releaseNotesOpen} onOpenChange={setReleaseNotesOpen}
+      allowAutomatic={shellReady && !floatingChat && !guestMode} />
     {userId && shellReady && !floatingChat && !isMobileSidebar ? <GitHubStarPrompt /> : null}
     {isMobileSidebar && !floatingChat ? <Sheet handle={mobileNavigation} onOpenChange={open => {
       // The roster moves without rerendering the conversation when the drawer toggles.

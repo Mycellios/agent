@@ -99,7 +99,7 @@ export function SidebarFooter({
   return (
     <>
       <MobileInstallOffer showOffer={false} open={mobileHelpOpen} onOpenChange={setMobileHelpOpen} />
-      {!onWhatsNew ? <ReleaseNotes open={releaseNotesOpen} onOpenChange={setReleaseNotesOpen} /> : null}
+      {!onWhatsNew ? <ReleaseNotes open={releaseNotesOpen} onOpenChange={setReleaseNotesOpen} allowAutomatic={false} /> : null}
       {!mini && showUpdates && <WebUpdateSlot />}
       {!mini && showUpdates && <DesktopSidebarUpdate />}
       <div

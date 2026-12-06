@@ -4,23 +4,37 @@ if($Launch){
  # The launcher only supervises the worker. Compile Windows interop once,
  # in the worker that uses it for attachment checks and path identity.
  $job=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($ConfigFile))
- $argsForWorker=@('-NoLogo','-NoProfile','-NonInteractive','-File',('"' + $PSCommandPath + '"'),'-ConfigFile',('"' + $ConfigFile + '"'))
- $worker=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $argsForWorker -WindowStyle Hidden -WorkingDirectory $env:TEMP -RedirectStandardOutput (Join-Path $job 'helper.log') -RedirectStandardError (Join-Path $job 'helper-error.log') -PassThru
- # Windows PowerShell can lose the native process handle returned by
- # Start-Process. Retain it before waiting so exit/acknowledgement is real.
- $null=$worker.Handle
  $cancel=Join-Path $job 'cancel.json'
  $commit=Join-Path $job 'commit.json'
- while(!$worker.WaitForExit(200)){
-  if((Test-Path -LiteralPath $cancel) -and !(Test-Path -LiteralPath $commit)){
-   # This is the exact child of this launcher, before the app authorized shutdown.
-   try {$worker.Kill()} catch {if(!$worker.HasExited){throw}}
-   $worker.WaitForExit()
-   break
+ $launcherResult=Join-Path $job 'result.json'
+ try {
+  if((Test-Path -LiteralPath $cancel) -or (Test-Path -LiteralPath $launcherResult)){exit 1}
+  $argsForWorker=@('-NoLogo','-NoProfile','-NonInteractive','-File',('"' + $PSCommandPath + '"'),'-ConfigFile',('"' + $ConfigFile + '"'))
+  $worker=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $argsForWorker -WindowStyle Hidden -WorkingDirectory $env:TEMP -RedirectStandardOutput (Join-Path $job 'helper.log') -RedirectStandardError (Join-Path $job 'helper-error.log') -PassThru
+  # Windows PowerShell can lose the native process handle returned by
+  # Start-Process. Retain it before waiting so exit/acknowledgement is real.
+  $null=$worker.Handle
+  while(!$worker.WaitForExit(200)){
+   if((Test-Path -LiteralPath $cancel) -and !(Test-Path -LiteralPath $commit)){
+    # This is the exact child of this launcher, before the app authorized shutdown.
+    try {$worker.Kill()} catch {if(!$worker.HasExited){throw}}
+    $worker.WaitForExit()
+    exit 1
+   }
   }
+  $worker.Refresh()
+  if(!(Test-Path -LiteralPath $launcherResult)){throw "The update worker exited without a result ($($worker.ExitCode))"}
+  exit $worker.ExitCode
+ } catch {
+  # A shell launch doesn't return a process handle to Desktop. Publish the
+  # failure here so the owner can retry without waiting for the preflight timeout.
+  if(!(Test-Path -LiteralPath $launcherResult)){
+   $temporary=$launcherResult+'.launcher.tmp'
+   @{installed=$false;reopened=$false;phase='launcher';error=$_.Exception.Message}|ConvertTo-Json|Set-Content -LiteralPath $temporary -Encoding UTF8
+   [IO.File]::Move($temporary,$launcherResult)
+  }
+  exit 1
  }
- $worker.Refresh()
- exit $worker.ExitCode
 }
 Add-Type -TypeDefinition @'
 using System;

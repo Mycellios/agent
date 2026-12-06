@@ -18,7 +18,7 @@ import { installWhatsApp } from "./whatsapp/whatsapp-ipc.js";
 import { installAppsStudio } from "./apps-studio-ipc.js";
 import { DESKTOP_CATALOG_ALL_URL, ManualUpdateController, requireManualUpdateSpace, type ManualPackageKind } from "./manual-update.js";
 import { publishedDesktopRelease } from "./published-desktop-release.js";
-import { acknowledgeManualUpdate, launchManualUpdate } from "./manual-update-handoff.js";
+import { acknowledgeManualUpdate, launchManualUpdate, openManualUpdateLauncher } from "./manual-update-handoff.js";
 import { manualUpdateBlocksStartup } from "./manual-update-lock.js";
 import { launchMacosUpdate, macosSelfUpdateBundle } from "./manual-update-macos.js";
 import { pruneManualUpdates } from "./manual-update-retention.js";
@@ -443,6 +443,7 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
             oldPid: process.pid, ownerWindow: win.getNativeWindowHandle().readBigUInt64LE().toString(),
             installer: file, release, reopenUrl: expectedUrl,
             attempt, prepareToQuit,
+            openLauncherWithShell: (directory, executable, args) => openManualUpdateLauncher(shell, directory, executable, args),
           });
         }
         quitting = true;
