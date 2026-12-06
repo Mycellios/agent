@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-06
+
+### Changed
+
+- The chat filter menu is cleaner: each option has an icon and a check, folders show their own name first and Clear filters sits beside Show.
+
+### Fixed
+
+- Show published release notes automatically after an update, including when several versions were skipped.
+- Show the complete release history and upgrade instructions on the public changelog.
+
 ## [0.74.0] - 2026-12-06
 
 ### Changed
