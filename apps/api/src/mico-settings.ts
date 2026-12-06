@@ -21,7 +21,12 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
     if (locked.count !== 1) throw new ORPCError("CONFLICT", { message: "Preferences changed elsewhere. Reload and try again." });
     if (input.kind === "defaults") {
       const user = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true } });
-      await tx.user.update({ where: { id: actor.userId }, data: { micoDefaults: { ...readMicoDefaults(user.micoDefaults), ...input.patch } } });
+      const { planAutoStartSeconds, ...patch } = input.patch;
+      const { planAutoStartSeconds: savedWait, ...defaults } = { ...readMicoDefaults(user.micoDefaults), ...patch };
+      // 0 is "start at once", the unset default: never store it, so older servers can read the row.
+      const wait = planAutoStartSeconds === undefined ? savedWait : planAutoStartSeconds === 0 ? undefined : planAutoStartSeconds;
+      await tx.user.update({ where: { id: actor.userId },
+        data: { micoDefaults: { ...defaults, ...(wait !== undefined ? { planAutoStartSeconds: wait } : {}) } } });
     } else {
       const bots = await tx.bot.findMany({ where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null,
         ...(input.kind === "bot" ? { id: input.botId } : {}) }, select: { id: true, micoPreferences: true } });

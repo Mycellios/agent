@@ -13365,8 +13365,8 @@ msgid "Plan details"
 msgstr "Plan details"
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
-msgid "Before a long task, the Mico shows its plan in a card with Start and Cancel. Without an answer it can start by itself. Simple replies stay direct."
-msgstr "Before a long task, the Mico shows its plan in a card with Start and Cancel. Without an answer it can start by itself. Simple replies stay direct."
+msgid "Before a long task, the Mico shows its plan and starts right away. Choose a wait below to get a card with Start and Cancel first. Simple replies stay direct."
+msgstr "Before a long task, the Mico shows its plan and starts right away. Choose a wait below to get a card with Start and Cancel first. Simple replies stay direct."
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Start the plan by itself"
@@ -18743,3 +18743,23 @@ msgstr "Download the latest version"
 #: components/DesktopUpdates.tsx
 msgid "Waiting for local tasks and unsaved work…"
 msgstr "Waiting for local tasks and unsaved work…"
+
+#: src/lib/run-error.ts
+msgid "Mycellios stopped this turn after {minutes} minutes without progress. Check what it already did before continuing."
+msgstr "Mycellios stopped this turn after {minutes} minutes without progress. Check what it already did before continuing."
+
+#: src/pages/shell/transcript.tsx
+msgid "Stopped before replying."
+msgstr "Stopped before replying."
+
+#: src/pages/shell/transcript.tsx
+msgid "Ended without replying: no progress for too long."
+msgstr "Ended without replying: no progress for too long."
+
+#: src/pages/shell/transcript.tsx
+msgid "Ended without replying."
+msgstr "Ended without replying."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Right away"
+msgstr "Right away"

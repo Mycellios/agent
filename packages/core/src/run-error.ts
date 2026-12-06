@@ -189,7 +189,9 @@ export type RunErrorKind =
   /** The Mico's own continuation limits ended the turn (WORK_INCOMPLETE): not a model fault. */
   | "incomplete"
   /** No PC of the owner can take the Mico now (its home is offline, or none is chosen): the fix is its PC choice. */
-  | "home";
+  | "home"
+  /** The host cut a turn that sent nothing for too long (runStalledError): some steps may have run. */
+  | "stalled";
 
 export const DESKTOP_RUN_INTERRUPTED_ERROR =
   "Desktop execution interrupted; check existing results before retrying";
@@ -242,6 +244,21 @@ export function desktopSetupInterruptedMessage(reason: string): string {
 /** A deploy drained the worker before this turn finished. Safe to retry when it produced no output. */
 export const RUN_INTERRUPTED_BY_MAINTENANCE_ERROR =
   "Backend maintenance in progress. This turn was interrupted; retry in a minute.";
+
+const RUN_STALLED = /^Mycellios stopped this turn after (\d{1,4}) minutes without progress\b/;
+
+/**
+ * The host ended a turn whose model, engine or tool sent nothing for too long (15 minutes, or an
+ * hour inside one tool call). It is a failure, never replayed: steps before it may have run.
+ */
+export function runStalledError(minutes: number): string {
+  return `Mycellios stopped this turn after ${Math.max(1, Math.round(minutes))} minutes without progress. Some steps may already have run; check them before you continue.`;
+}
+
+/** Whether a run error is the host's stall cut (runStalledError). */
+export function isStalledRunError(details: string | null | undefined): boolean {
+  return RUN_STALLED.test(details?.trim() ?? "");
+}
 
 const UNCERTAIN_DESKTOP_RUN = new Set([
   DESKTOP_RUN_INTERRUPTED_ERROR,
@@ -371,6 +388,14 @@ export function normalizeRunError(
   }
   if (trimmed === INTERNAL_RUN_ERROR) {
     return { summary: translate("Mycellios encountered an internal error."), details };
+  }
+  const stalled = RUN_STALLED.exec(trimmed);
+  if (stalled) {
+    return {
+      summary: translate("Mycellios stopped this turn after {minutes} minutes without progress. Check what it already did before continuing.", { minutes: Number(stalled[1]) }),
+      details,
+      kind: "stalled",
+    };
   }
   if (trimmed === "This user and Space are not authorized to use the server's native agents.") {
     return {

@@ -8,6 +8,7 @@ vi.mock("@mycellios/adapters", () => ({
   nativeEngineModels: (engines: Array<{ id: string; models?: unknown }>) => Object.fromEntries(engines.flatMap(engine => engine.models ? [[engine.id, engine.models]] : [])),
   defaultLocalEngine: (signedIn: string[] = []) => ["claude", "codex"].find(engine => signedIn.includes(engine)),
   installNativeEngine: vi.fn(), nativeEngineStoreRoot: vi.fn(), reconcileWorkStops: vi.fn(),
+  PERSON_PC_TURN_TRIGGERS: ["user", "reaction", "follow_up"], ANY_PC: "*",
 }));
 import { localCapabilityRoutes } from "./routes/local-capabilities.js";
 import type { RouterContext } from "./routes/context.js";

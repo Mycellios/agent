@@ -156,3 +156,24 @@ it("keeps the account instruction draft when saving fails", async () => {
   expect(instructionsArea().value).toBe("Always plan first.");
   expect(button("Save").disabled).toBe(false);
 });
+
+it("starts a plan right away unless the owner picks a wait, and can go back to right away", async () => {
+  let state = { ...initial(), defaults: { ...initial().defaults, showPlan: true } };
+  const updateMicos = vi.fn(async (input) => {
+    const { planAutoStartSeconds, ...patch } = input.patch;
+    state = { ...state, revision: state.revision + 1, defaults: { ...state.defaults, ...patch,
+      ...(planAutoStartSeconds ? { planAutoStartSeconds } : { planAutoStartSeconds: undefined }) } };
+    return state;
+  });
+  mocked.client = { preferences: { micos: vi.fn(async () => state), updateMicos } } as unknown as RpcClient;
+  await render(); await open("Show a plan");
+  const wait = () => el.querySelector<HTMLSelectElement>('[aria-label="Start the plan by itself"]')!;
+  expect(wait().value).toBe("0");
+  expect([...wait().options].map(option => option.textContent)[0]).toBe("Right away");
+  await act(async () => { wait().value = "30"; wait().dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "defaults", revision: 1, patch: { planAutoStartSeconds: 30 } });
+  expect(wait().value).toBe("30");
+  await act(async () => { wait().value = "0"; wait().dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "defaults", revision: 2, patch: { planAutoStartSeconds: 0 } });
+  expect(wait().value).toBe("0");
+});

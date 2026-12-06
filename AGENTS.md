@@ -458,9 +458,13 @@
   "N messages with …" row (peer-exchange-groups); jumps open the row first. Pi and
   native runtimes both repeat the turn-style reminder. update_work_plan becomes a
   `plan` block leading the final message (PlanDisclosure: folded "{done} of {total}
-  tasks done"). With showPlan on, direct user runs get `acknowledge_request`: a
+  tasks done"). showPlan is on unless saved off. With no saved planAutoStartSeconds
+  (Settings "Right away" sends 0, which the API stores as unset so older servers still
+  read the row) the plan never holds the work: the Mico puts it in its plan tool and
+  starts, and acknowledge_request is not offered. Only a chosen wait gives direct user
+  runs `acknowledge_request`: a
   pausing ask with a `plan` field, fixed start/alternative/cancel answers and a
-  server `plan.autostart` job after the owner's planAutoStartSeconds (default 10; null
+  server `plan.autostart` job after the owner's planAutoStartSeconds (5-60; null
   waits for a person) that answers only through the fenced commit with the internal
   autoStart flag, never from client input. reconcilePlanAutoStarts restores lost jobs.
   update_work_plan also travels on agent.tool.called so the live task list stays open
@@ -471,9 +475,18 @@
   a neutral status whose only action writes an editable follow-up into an idle, empty
   composer (never sent, details folded). No model picker or failed-run replay there;
   quota, credit and model errors keep theirs. Notifications use notificationLead (whole
-  leading sentences, 200 characters). Verify natural-turn, message-view,
+  leading sentences, 200 characters). A turn whose runtime sends nothing for
+  RUN_STALL_MS (15 min; RUN_STALL_IN_TOOL_MS, 60 min, inside a tool, a background wait
+  or a helper) fails with runStalledError (kind `stalled`) through the ordinary
+  failure path: aborted, notified, released, never replayed. Pauses, a PC-routed turn
+  before its first event and native slot waits (isNativeProcessWaitText) have no limit;
+  the lease owner runs it, so no singleton is involved. A person's newest turn that
+  stopped, stalled or failed before writing anything shows "ended without replying"
+  under their message (endedWithoutReply); background and Mico-to-Mico turns never do.
+  Verify natural-turn, message-view,
   peer-exchange-groups, PlanCard, plan-card, user-progress, run-error,
-  markdown-plain, conversation-style and bot-messages tests.
+  markdown-plain, conversation-style, bot-messages, runtime-stream, executor-stall,
+  ended-without-reply and transcript-ended tests.
 
 - The Hifa Store library unifies hosted static apps and fixed Desktop app launchers.
   Hifa Store is available by default for the independent app launch.

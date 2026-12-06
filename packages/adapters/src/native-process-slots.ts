@@ -15,6 +15,12 @@ export function nativeProcessMemoryWaitText() {
   return "Waiting for this PC: it is low on free memory. This turn starts when another one finishes or memory frees up.";
 }
 
+/** Whether a status line is a native turn waiting for its PC's slots or memory: not a stall. */
+export function isNativeProcessWaitText(text: string): boolean {
+  return text === nativeProcessMemoryWaitText() ||
+    /^Waiting for this PC: (?:1 agent engine turn is|\d+ agent engine turns are) already running on it\. This one starts when one finishes\.$/.test(text);
+}
+
 export type NativeProcessWaitReason = "slots" | "memory";
 
 /**

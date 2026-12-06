@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
-import { effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, MicoSettingsUpdate, readMicoDefaults, readMicoOverrides } from "./mico-settings.js";
+import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, MicoSettingsUpdate, readMicoDefaults, readMicoOverrides } from "./mico-settings.js";
 import { DEFAULT_SKILL_LEARNING_MODE, LearnedSkillDraft, readSkillLearningMode } from "./learned-skills.js";
 
 it("defaults to denied automation and preserves explicit overrides", () => {
-  expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: false, gitCoauthor: true });
+  expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: true, gitCoauthor: true });
+  expect(effectiveMicoSettings({ showPlan: false }, {}).showPlan).toBe(false);
   expect(effectiveMicoSettings({ localScripts: true }, { localScripts: false }).localScripts).toBe(false);
   expect(effectiveMicoSettings({ showPlan: true }, {}).showPlan).toBe(true);
 });
@@ -62,4 +63,15 @@ it("accepts automatic backup approval only as an explicit Mico override", () => 
   expect(readMicoOverrides({}).automaticBackup).toBeUndefined();
   expect(MicoSettingsUpdate.safeParse({ kind: "all", revision: 1, key: "automaticBackup", value: true }).success).toBe(false);
   expect(MicoSettingsUpdate.safeParse({ kind: "defaults", revision: 1, patch: { automaticBackup: true } }).success).toBe(false);
+});
+
+it("shows the plan by default without waiting, and keeps a saved wait", () => {
+  expect(effectiveMicoSettings({}, {}).planAutoStartSeconds).toBeUndefined();
+  expect(DEFAULT_PLAN_AUTO_START_SECONDS).toBe(0);
+  expect(readMicoDefaults({ planAutoStartSeconds: 30 }).planAutoStartSeconds).toBe(30);
+  expect(readMicoDefaults({ planAutoStartSeconds: null }).planAutoStartSeconds).toBeNull();
+  // 0 only travels in a Settings change ("start at once"); it is never stored.
+  expect(MicoSettingsUpdate.parse({ revision: 1, kind: "defaults", patch: { planAutoStartSeconds: 0 } })).toMatchObject({ patch: { planAutoStartSeconds: 0 } });
+  expect(readMicoDefaults({ planAutoStartSeconds: 0, gitCoauthor: false }).gitCoauthor).toBe(true);
+  expect(MicoSettingsUpdate.safeParse({ revision: 1, kind: "defaults", patch: { planAutoStartSeconds: 15 } }).success).toBe(false);
 });

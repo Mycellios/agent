@@ -37,7 +37,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
   const settings: { key: MicoBehaviorKey; title: string; description: string }[] = [
     { key: "localScripts", title: t`Local scripts`, description: t`Allow scripts on an authorized computer to send messages, run routines, answer questions and allow or deny individual approval requests.` },
     { key: "agentNewChat", title: t`Mico starts new chats`, description: t`In a long personal chat, the Mico can save handoff notes and start fresh context after finishing its task. History is kept.` },
-    { key: "showPlan", title: t`Show a plan before long tasks`, description: t`Before a long task, the Mico shows its plan in a card with Start and Cancel. Without an answer it can start by itself. Simple replies stay direct.` },
+    { key: "showPlan", title: t`Show a plan before long tasks`, description: t`Before a long task, the Mico shows its plan and starts right away. Choose a wait below to get a card with Start and Cancel first. Simple replies stay direct.` },
   ];
   const modes = [{ value: "inherit", label: t`Use default` }, { value: "on", label: t`Enabled` }, { value: "off", label: t`Disabled` }];
   const rows = bots.filter(bot => state?.bots.some(item => item.id === bot.id));
@@ -96,10 +96,10 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
       {chosen.key === "showPlan" && <SettingsGroup><SettingsRow label={t`Start the plan by itself`}
         control={<OptionSelect aria-label={t`Start the plan by itself`} disabled={saving}
           value={state.defaults.planAutoStartSeconds === null ? "never" : String(state.defaults.planAutoStartSeconds ?? DEFAULT_PLAN_AUTO_START_SECONDS)}
-          options={[...([5, 10, 30, 60] as const).map(seconds => ({ value: String(seconds), label: t`After ${seconds} seconds` })), { value: "never", label: t`Never` }]}
+          options={[{ value: "0", label: t`Right away` }, ...([5, 10, 30, 60] as const).map(seconds => ({ value: String(seconds), label: t`After ${seconds} seconds` })), { value: "never", label: t`Never` }]}
           onValueChange={value => {
             const seconds = value === "never" ? null : Number(value);
-            if (seconds === null || seconds === 5 || seconds === 10 || seconds === 30 || seconds === 60)
+            if (seconds === null || seconds === 0 || seconds === 5 || seconds === 10 || seconds === 30 || seconds === 60)
               void save({ kind: "defaults", patch: { planAutoStartSeconds: seconds } });
           }} />} /></SettingsGroup>}
     </> : <>

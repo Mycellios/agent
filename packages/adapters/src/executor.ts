@@ -531,7 +531,8 @@ import { capturesTurnModel, readTurnModelSelection } from "./turn-model-selectio
 
 export { selectRunConnections } from "./connection-context.js";
 
-import { withRuntimeCleanup } from "./runtime-stream.js";
+import { RUN_STALL_IN_TOOL_MS, RUN_STALL_MS, withRuntimeCleanup } from "./runtime-stream.js";
+import { isNativeProcessWaitText } from "./native-process-slots.js";
 import {
   cancelScheduleFromTool,
   commandWatchFromTool,
@@ -5570,7 +5571,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ? [createWebhookRoutineTool] : []),
           ...(effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).agentNewChat && run.trigger === "user" && thread.botId === bot.id && !thread.groupId && !disabledBuiltinTools.has("start_new_chat") ? [agentNewChatTool] : []),
           // The plan card follows the Mico's "Show a plan before long tasks" preference in direct user chats.
-          ...(effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).showPlan && run.trigger === "user" && thread.botId === bot.id && !thread.groupId ? [planCardTool] : []),
+          // The pausing card only when the owner chose a wait; by default the plan never holds the work.
+          ...(effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).showPlan && planWaitSeconds !== 0 &&
+            run.trigger === "user" && thread.botId === bot.id && !thread.groupId ? [planCardTool] : []),
           ...selectBuiltinToolsForRun({
             ticketBoardEnabled: deps.ticketBoardEnabled,
             phoneCallsEnabled: deps.phoneCallsEnabled,
@@ -10937,7 +10940,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               throw error;
             }
           }
-          for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController)) {
+          // A turn that sends nothing for too long ends as stalled (RunStalledError), never replayed.
+          // Pauses wait without a limit, and so does a turn that waits for its PC: before anything
+          // arrives from a PC-routed turn (the relay and the PC's engine slots) or while it waits
+          // for a slot there. Inside a tool, a background wait or a helper's work it waits longer.
+          const stallWatch = {
+            limitMs: (last: AgentRuntimeEvent | undefined) => {
+              if (approvalPausePending || restartPausePending || pcPausePending || desktopUpdateRequested) return null;
+              if (!last) return nativeEngine || lightRun || computerKind === "desktop" ? null : RUN_STALL_IN_TOOL_MS;
+              if (last.type === "progress" && isNativeProcessWaitText(last.text)) return null;
+              if (last.type === "tool" || (last.type === "progress" && last.waiting === "background") || runningHelpers.size)
+                return RUN_STALL_IN_TOOL_MS;
+              return RUN_STALL_MS;
+            },
+          };
+          for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
             turnStarted = true;
             if (desktopUpdateRequested) { await pauseForRestart(); return; }
             if (approvalPausePending || restartPausePending || pcPausePending) return;

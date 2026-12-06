@@ -4,6 +4,7 @@ import {
   DEFAULT_NATIVE_MIN_FREE_MB,
   NATIVE_PROCESS_LIMIT,
   NativeProcessSlots,
+  isNativeProcessWaitText,
   nativeProcessMemoryGuard,
   nativeProcessMemoryWaitText,
   nativeProcessWaitText,
@@ -15,6 +16,13 @@ afterEach(() => {
 });
 
 const open = () => new AbortController().signal;
+
+it("recognizes its own waiting lines so the stall cut leaves a waiting turn alone", () => {
+  expect(isNativeProcessWaitText(nativeProcessWaitText(1))).toBe(true);
+  expect(isNativeProcessWaitText(nativeProcessWaitText(NATIVE_PROCESS_LIMIT))).toBe(true);
+  expect(isNativeProcessWaitText(nativeProcessMemoryWaitText())).toBe(true);
+  expect(isNativeProcessWaitText("Reading the project files.")).toBe(false);
+});
 
 describe("native process slots", () => {
   it("defaults to six CLI processes per PC and refuses a bound below one", () => {

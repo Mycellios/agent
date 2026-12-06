@@ -13749,8 +13749,8 @@ msgid "Plan details"
 msgstr "Detalles del plan"
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
-msgid "Before a long task, the Mico shows its plan in a card with Start and Cancel. Without an answer it can start by itself. Simple replies stay direct."
-msgstr "Antes de una tarea larga, el Mico muestra su plan en una tarjeta con Empezar y Cancelar. Si no respondes, puede empezar solo. Las respuestas simples siguen siendo directas."
+msgid "Before a long task, the Mico shows its plan and starts right away. Choose a wait below to get a card with Start and Cancel first. Simple replies stay direct."
+msgstr "Antes de una tarea larga, el Mico muestra su plan y empieza de inmediato. Elige una espera abajo para ver antes una tarjeta con Empezar y Cancelar. Las respuestas simples siguen siendo directas."
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Start the plan by itself"
@@ -19093,3 +19093,23 @@ msgstr "Creando contenido multimedia"
 #: src/lib/delegated-work.ts
 msgid "Working on a step"
 msgstr "Trabajando en un paso"
+
+#: src/lib/run-error.ts
+msgid "Mycellios stopped this turn after {minutes} minutes without progress. Check what it already did before continuing."
+msgstr "Mycellios detuvo este turno tras {minutes} minutos sin avances. Revisa lo que ya hizo antes de continuar."
+
+#: src/pages/shell/transcript.tsx
+msgid "Stopped before replying."
+msgstr "Se detuvo antes de responder."
+
+#: src/pages/shell/transcript.tsx
+msgid "Ended without replying: no progress for too long."
+msgstr "Terminó sin responder: demasiado tiempo sin avances."
+
+#: src/pages/shell/transcript.tsx
+msgid "Ended without replying."
+msgstr "Terminó sin responder."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Right away"
+msgstr "De inmediato"

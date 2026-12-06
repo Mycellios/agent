@@ -1,5 +1,6 @@
 import { PeerExchangeSummary } from "../../components/ai/PeerExchangeSummary";
 import { joinMessageBubbles } from "../../lib/message-bubble-group";
+import { endedWithoutReply } from "../../lib/ended-without-reply";
 import { peerExchanges } from "../../lib/peer-exchange-groups";
 import { earlierProgressNotes, isTurnNarration, naturalTurnLayout, projectTurnActivity } from "../../lib/natural-turn";
 import { useResponseStyle } from "../../lib/response-style";
@@ -336,6 +337,8 @@ export const Transcript = memo(function Transcript({
     [visibleMessages, showToolActivity],
   );
   const separatorIds = useMemo(() => timeSeparatorIds(shownMessages), [shownMessages]);
+  // The person's newest turn ended before it wrote anything: say so where the reply would be.
+  const ended = !running && !workingElsewhere && !pendingMessages.length ? endedWithoutReply(lastRun, shownMessages) : undefined;
   const answersShownAsMessages = useMemo(() => composerAnswers(shownMessages), [shownMessages]);
   const branchableIds = useMemo(
     () => (onBranch ? branchableMessageIds(reactionView.visibleMessages) : new Set<string>()),
@@ -1075,6 +1078,16 @@ export const Transcript = memo(function Transcript({
           <div data-testid="mico-resting" aria-hidden="true" className="rk-chat-live-row flex px-1 pb-2 pt-0.5">
             <ThinkingAvatar members={[{ botId: conversationBot.id, color: conversationBot.color, status: "idle" }]} size={24} />
           </div>
+        ) : null}
+        {ended ? (
+          <p role="status" data-testid="ended-without-reply" data-ended={ended}
+            className="px-1 py-2 text-xs text-muted-foreground">
+            {ended === "stopped"
+              ? t`Stopped before replying.`
+              : ended === "stalled"
+                ? t`Ended without replying: no progress for too long.`
+                : t`Ended without replying.`}
+          </p>
         ) : null}
         {footer}
         </div>
