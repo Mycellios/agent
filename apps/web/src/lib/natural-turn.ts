@@ -111,6 +111,32 @@ export function earlierProgressNotes(
   return result;
 }
 
+/**
+ * The newest milestone a running turn wrote, for the line under its status: the latest finished
+ * sentence of its live message or, before that exists, its latest durable progress note. Uses the
+ * same rules as the notes (finished sentences only, no filler, no repeats); a held answer is not a
+ * milestone. Messages of other runs never count.
+ */
+export function latestTurnNote(
+  messages: readonly { id: string; role: string; runId?: string; progress?: true; blocks: readonly MessageBlock[] }[],
+  runId: string,
+): string | undefined {
+  const earlier = earlierProgressNotes(messages);
+  let note: string | undefined;
+  for (const message of messages) {
+    if (message.role !== "bot" || message.runId !== runId) continue;
+    if (message.id.startsWith("progress:")) {
+      note = naturalTurnLayout(message.blocks, true, earlier.get(message.id)).notes.at(-1) ?? note;
+    } else if (message.progress) {
+      const texts = message.blocks
+        .filter((block): block is TextBlock => block.kind === "text" && !isFiller(block.text))
+        .map((block) => block.text.trim());
+      note = texts.at(-1) ?? note;
+    }
+  }
+  return note;
+}
+
 type MicoUpdate = Extract<MessageBlock, { kind: "bot_message_received" }>;
 
 export interface TurnActivityHistory {

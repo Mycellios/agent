@@ -2949,7 +2949,12 @@
   browser after checking the loopback URL. Keep web work in its project or Mico
   workspace and give the path to the user. Verify executor-lazy-computer.test.ts.
 
-- Running-chat status shows the current step and elapsed time. The timeline
+- Running-chat status shows the current step and elapsed time. Its line names the
+  step concretely from the tool name (lib/run-activity-label.ts): a teammate from
+  its delivered receipt or a connector's name at most, never a command, path,
+  query, URL or message text, and no playful phrases. After 2 quiet minutes it adds
+  the last activity time; a quiet run names its last step. Natural style keeps the
+  latest finished note (latestTurnNote) under the folded status. The timeline
   lists the specific command, path or query, with live output
   on that step. Mark errors or waits there. Leave worker timestamps and empty
   metadata out of the chat. On narrow screens, keep a single activity row and open

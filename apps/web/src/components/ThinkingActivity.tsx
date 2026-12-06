@@ -21,22 +21,16 @@ export function ActivityShine({ text, spoken }: { text: string; spoken?: string 
 
 /** How long each thinking phrase stays before the next one. */
 export const THINKING_PHRASE_MS = 3200;
-/** Plain phrases come first; the last ones are the playful pool. */
-const FACTUAL_PHRASES = 7;
-const PHRASE_COUNT = 10;
-/** Chance of a playful phrase at each pick. */
-const PLAYFUL_SHARE = 0.3;
+/** Short, plain phrases only: a running status never jokes about what the Mico is doing. */
+const PHRASE_COUNT = 7;
 
 const chosen = new Map<string, number>();
 let previous: number | undefined;
 
-/** A random phrase, mostly plain and sometimes playful, never `avoid`. */
+/** A random plain phrase, never `avoid`. */
 export function pickThinkingPhrase(avoid: number | undefined, random: () => number = Math.random): number {
-  const playful = random() < PLAYFUL_SHARE;
-  const start = playful ? FACTUAL_PHRASES : 0;
-  const size = playful ? PHRASE_COUNT - FACTUAL_PHRASES : FACTUAL_PHRASES;
-  const index = start + Math.min(size - 1, Math.floor(random() * size));
-  return index === avoid ? start + ((index - start + 1) % size) : index;
+  const index = Math.min(PHRASE_COUNT - 1, Math.floor(random() * PHRASE_COUNT));
+  return index === avoid ? (index + 1) % PHRASE_COUNT : index;
 }
 
 /** The phrase a turn opens with: kept for that turn, never the previous turn's opening. */
@@ -51,8 +45,8 @@ export function thinkingPhraseIndex(key: string, random: () => number = Math.ran
 }
 
 /**
- * While a Mico thinks without a reported step, its line moves through short phrases every few
- * seconds (our own phrases). They stay generic: none claims a search, a file or a command the
+ * While a Mico thinks without a reported step, its line moves through short plain phrases every
+ * few seconds (our own phrases). They stay generic: none claims a search, a file or a command the
  * runtime has not reported; a real step replaces them. `spoken` is the steady line for screen
  * readers.
  */
@@ -66,9 +60,6 @@ export function useThinkingLabel(turnKey: string, active = true): { text: string
     t`Going over the details…`,
     t`Piecing it together…`,
     t`Getting the answer ready…`,
-    t`The spores are busy…`,
-    t`Growing an idea…`,
-    t`Asking the mycelium…`,
   ];
   const [shown, setShown] = useState(() => ({ key: turnKey, index: thinkingPhraseIndex(turnKey) }));
   const index = shown.key === turnKey ? shown.index : thinkingPhraseIndex(turnKey);

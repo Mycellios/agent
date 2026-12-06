@@ -16383,8 +16383,6 @@ msgstr "Earning credits"
 msgid "Power"
 msgstr "Power"
 
-
-
 #: src/components/ContributionPower.tsx
 msgid "You will barely notice it. Earns slowly."
 msgstr "You will barely notice it. Earns slowly."
@@ -17107,7 +17105,6 @@ msgstr "Exported the Space"
 #: src/pages/SpaceExportSection.tsx
 msgid "Export space"
 msgstr "Export space"
-
 
 #: src/pages/SpaceExportSection.tsx
 msgid "Could not export this space. Try again."
@@ -17964,10 +17961,8 @@ msgstr "Link a Telegram chat or approve a Slack or Telegram group in this Space.
 msgid "By default, Slack mentions get a reply in the same thread. Other triggers keep the result in the workflow."
 msgstr "By default, Slack mentions get a reply in the same thread. Other triggers keep the result in the workflow."
 
-
 msgid "Choose a messaging destination"
 msgstr "Choose a messaging destination"
-
 
 msgid "Open each unassigned step and choose a channel connected to this Space."
 msgstr "Open each unassigned step and choose a channel connected to this Space."
@@ -18437,7 +18432,6 @@ msgstr "The installer check did not complete."
 msgid "Restarting…"
 msgstr "Restarting…"
 
-
 #: src/components/KeepAwake.tsx
 msgid "Wake up for routines"
 msgstr "Wake up for routines"
@@ -18454,6 +18448,200 @@ msgstr "Finish active work, drafts and calls before changing servers."
 
 msgid "Could not connect to that server. Check the address and try again."
 msgstr "Could not connect to that server. Check the address and try again."
+
+#: src/components/run-activity-text.ts
+#: src/lib/delegated-work.ts
+msgid "Running a command"
+msgstr "Running a command"
+
+#: src/components/run-activity-text.ts
+#: src/lib/delegated-work.ts
+msgid "Reading files"
+msgstr "Reading files"
+
+#: src/components/run-activity-text.ts
+#: src/lib/delegated-work.ts
+msgid "Editing files"
+msgstr "Editing files"
+
+#: src/components/run-activity-text.ts
+#: src/lib/delegated-work.ts
+msgid "Searching the web"
+msgstr "Searching the web"
+
+#: src/components/run-activity-text.ts
+msgid "Reading a web page"
+msgstr "Reading a web page"
+
+#: src/components/run-activity-text.ts
+msgid "Watching a video"
+msgstr "Watching a video"
+
+#: src/components/run-activity-text.ts
+#: src/lib/delegated-work.ts
+msgid "Using the browser"
+msgstr "Using the browser"
+
+#: src/components/run-activity-text.ts
+#: src/lib/delegated-work.ts
+msgid "Using the computer"
+msgstr "Using the computer"
+
+#: src/components/run-activity-text.ts
+msgid "Using an app on your PC"
+msgstr "Using an app on your PC"
+
+#: src/components/run-activity-text.ts
+msgid "Looking up a saved password"
+msgstr "Looking up a saved password"
+
+#: src/components/run-activity-text.ts
+msgid "Assigning a task to another Mico"
+msgstr "Assigning a task to another Mico"
+
+#: src/components/run-activity-text.ts
+msgid "Sending a message to another Mico"
+msgstr "Sending a message to another Mico"
+
+#: src/components/run-activity-text.ts
+msgid "Sending a message to {peers}"
+msgstr "Sending a message to {peers}"
+
+#: src/components/run-activity-text.ts
+msgid "Sending a message to the group"
+msgstr "Sending a message to the group"
+
+#: src/components/run-activity-text.ts
+msgid "Talking with another agent"
+msgstr "Talking with another agent"
+
+#: src/components/run-activity-text.ts
+msgid "Checking the delegated work"
+msgstr "Checking the delegated work"
+
+#: src/components/run-activity-text.ts
+msgid "Checking what your Micos are doing"
+msgstr "Checking what your Micos are doing"
+
+#: src/components/run-activity-text.ts
+msgid "Stopping a teammate's work"
+msgstr "Stopping a teammate's work"
+
+#: src/components/run-activity-text.ts
+msgid "Handing the conversation to another Mico"
+msgstr "Handing the conversation to another Mico"
+
+#: src/components/run-activity-text.ts
+msgid "Pausing until an update arrives"
+msgstr "Pausing until an update arrives"
+
+#: src/components/run-activity-text.ts
+msgid "Checking its open waits"
+msgstr "Checking its open waits"
+
+#: src/components/run-activity-text.ts
+msgid "Working on a separate task"
+msgstr "Working on a separate task"
+
+#: src/components/run-activity-text.ts
+msgid "Checking the task board"
+msgstr "Checking the task board"
+
+#: src/components/run-activity-text.ts
+msgid "Updating the task board"
+msgstr "Updating the task board"
+
+#: src/components/run-activity-text.ts
+msgid "Checking schedules"
+msgstr "Checking schedules"
+
+#: src/components/run-activity-text.ts
+msgid "Updating a schedule"
+msgstr "Updating a schedule"
+
+#: src/components/run-activity-text.ts
+msgid "Updating its notes"
+msgstr "Updating its notes"
+
+#: src/components/run-activity-text.ts
+msgid "Searching its memory"
+msgstr "Searching its memory"
+
+#: src/components/run-activity-text.ts
+msgid "Saving to memory"
+msgstr "Saving to memory"
+
+#: src/components/run-activity-text.ts
+msgid "Looking through the conversation"
+msgstr "Looking through the conversation"
+
+#: src/components/run-activity-text.ts
+msgid "Using a skill"
+msgstr "Using a skill"
+
+#: src/components/run-activity-text.ts
+msgid "Working with a helper"
+msgstr "Working with a helper"
+
+#: src/components/run-activity-text.ts
+msgid "Making a chart"
+msgstr "Making a chart"
+
+#: src/components/run-activity-text.ts
+msgid "Creating an image"
+msgstr "Creating an image"
+
+#: src/components/run-activity-text.ts
+msgid "Creating a video"
+msgstr "Creating a video"
+
+#: src/components/run-activity-text.ts
+msgid "Preparing a question for you"
+msgstr "Preparing a question for you"
+
+#: src/components/run-activity-text.ts
+msgid "Sending you an update"
+msgstr "Sending you an update"
+
+#: src/components/run-activity-text.ts
+msgid "Connecting an app"
+msgstr "Connecting an app"
+
+#: src/components/run-activity-text.ts
+msgid "Working with a cloud agent"
+msgstr "Working with a cloud agent"
+
+#: src/components/run-activity-text.ts
+msgid "Working on a workflow"
+msgstr "Working on a workflow"
+
+#: src/components/run-activity-text.ts
+msgid "Updating the plan"
+msgstr "Updating the plan"
+
+#: src/components/run-activity-text.ts
+msgid "Working on an app"
+msgstr "Working on an app"
+
+#: src/components/run-activity-text.ts
+msgid "Organizing your Micos"
+msgstr "Organizing your Micos"
+
+#: src/components/run-activity-text.ts
+msgid "Using {app}"
+msgstr "Using {app}"
+
+#: src/components/run-activity-text.ts
+msgid "Using a tool"
+msgstr "Using a tool"
+
+#: src/components/RunActivityStatus.tsx
+msgid "Last step: {lastStepText}"
+msgstr "Last step: {lastStepText}"
+
+#: src/components/RunActivityStatus.tsx
+msgid "last activity {lastActivityAge} ago"
+msgstr "last activity {lastActivityAge} ago"
 
 #: src/components/AwaitingReplies.tsx
 msgid "{name} hasn't started after 10 minutes"
@@ -18518,30 +18706,6 @@ msgstr "{hours} h"
 #: src/lib/delegated-work.ts
 msgid "Using a connected app"
 msgstr "Using a connected app"
-
-#: src/lib/delegated-work.ts
-msgid "Searching the web"
-msgstr "Searching the web"
-
-#: src/lib/delegated-work.ts
-msgid "Using the browser"
-msgstr "Using the browser"
-
-#: src/lib/delegated-work.ts
-msgid "Running a command"
-msgstr "Running a command"
-
-#: src/lib/delegated-work.ts
-msgid "Editing files"
-msgstr "Editing files"
-
-#: src/lib/delegated-work.ts
-msgid "Reading files"
-msgstr "Reading files"
-
-#: src/lib/delegated-work.ts
-msgid "Using the computer"
-msgstr "Using the computer"
 
 #: src/lib/delegated-work.ts
 msgid "Messaging a teammate"

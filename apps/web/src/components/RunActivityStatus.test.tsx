@@ -21,9 +21,10 @@ vi.mock("@mycellios/ui-web", () => ({
 import { RunActivityStatus } from "./RunActivityStatus";
 import { resetLiveThreadConnection, setLiveThreadConnection } from "../lib/live-thread-connection";
 import { setToolActivityPreference } from "../lib/tool-activity-preference";
+import { ResponseStyleContext } from "../lib/response-style";
 
 /** A thinking turn shows a changing phrase; screen readers keep the steady "Thinking it through…". */
-const PHRASES = "(Thinking it through|On it|Looking at it closely|Weighing the options|Going over the details|Piecing it together|Getting the answer ready|The spores are busy|Growing an idea|Asking the mycelium)…";
+const PHRASES = "(Thinking it through|On it|Looking at it closely|Weighing the options|Going over the details|Piecing it together|Getting the answer ready)…";
 const THINKING = new RegExp(`^(?:${PHRASES})?Thinking it through…$`);
 const THINKING_ANYWHERE = new RegExp(PHRASES);
 const now = Date.parse("2026-01-01T12:00:00Z");
@@ -231,7 +232,7 @@ it("shows real tool activity without claiming the worker is connected or opening
   } as import("@mycellios/contracts").ThreadMessage;
   mount({ ...run, leaseExpiresAt: undefined, observedAt: undefined }, false, [message]);
   expect(node.querySelector('ol[aria-label="Task activity"]')?.textContent).toContain("List files");
-  expect(node.querySelector("[role=status]")?.textContent).toBe("Reading files…");
+  expect(node.querySelector("[role=status]")?.textContent).toBe("Reading files");
   expect(node.querySelector("details")?.open).toBe(false);
   expect(node.querySelector("details")?.contains(node.querySelector('ol[aria-label="Task activity"]'))).toBe(true);
   expect(node.textContent).not.toContain("Technical details");
@@ -254,7 +255,8 @@ it("keeps commands and paths inside details and preserves the disclosure choice 
   expect(details.textContent).toContain(activity);
   act(() => { details.open = true; details.dispatchEvent(new Event("toggle")); });
   const summary = details.querySelector("summary");
-  expect(summary?.textContent).toContain("Waiting for an activity update");
+  // A quiet run says concretely what it last did, never the command itself.
+  expect(summary?.textContent).toContain("Running a command");
   expect(summary?.textContent).not.toContain("ssh");
   expect(summary?.textContent).not.toContain("/srv/");
   const technical = details.querySelector("details")!;
@@ -344,7 +346,7 @@ it("summarizes a write tool without exposing its path or input", () => {
       tools: [{ id: "write-1", name: "write_file", outcome: "running", updatedAt: at(0), detail: "/private/a.ts" }] }],
   } as import("@mycellios/contracts").ThreadMessage;
   mount({ ...run, startedAt: new Date(now - 8000).toISOString() }, false, [message]);
-  expect(node.querySelector("[role=status]")?.textContent).toContain("Updating files");
+  expect(node.querySelector("[role=status]")?.textContent).toBe("Editing files");
   expect(node.querySelector("summary")?.textContent).not.toContain("/private");
   expect(node.querySelector("details")?.open).toBe(false);
 });
@@ -365,4 +367,93 @@ it("says a new turn is thinking while it starts, and shows a start that takes lo
   expect(node.textContent).not.toContain("Queued");
   act(() => { vi.advanceTimersByTime(9_000); });
   expect(node.textContent).toContain("Queued");
+});
+
+type Message = import("@mycellios/contracts").ThreadMessage;
+type Tool = NonNullable<Extract<Message["blocks"][number], { kind: "steps" }>["tools"]>[number];
+const liveTools = (tools: Tool[], createdAt = at(-1), extra: Message["blocks"] = []): Message => ({
+  id: "progress:run", runId: "run", threadId: "thread", seq: 3, role: "bot", botId: "bot", createdAt,
+  blocks: [...extra, { kind: "steps", steps: tools.map((tool) => ({ label: tool.detail ?? tool.name, count: 1 })), tools }],
+});
+const status = () => node.querySelector("[role=status]")?.textContent ?? "";
+
+it.each([
+  ["delegate_task", "Using delegate_task", "Assigning a task to another Mico"],
+  ["message_bot", "Using message_bot", "Sending a message to another Mico"],
+  ["work_status", "Using work_status", "Checking the delegated work"],
+  ["list_agents", "Using list_agents", "Checking what your Micos are doing"],
+  ["ticket_update", "Using ticket_update", "Updating the task board"],
+  ["schedule_update", "Using schedule_update", "Updating a schedule"],
+  ["await_event", "Using await_event", "Pausing until an update arrives"],
+  ["web_search", "Searching the web: private query", "Searching the web"],
+  ["web_fetch", "Reading page: https://example.test/private", "Reading a web page"],
+  ["read_file", "Reading /private/notes.md", "Reading files"],
+  ["shell", "Running: export TOKEN=secret && deploy", "Running a command"],
+  ["mcp__capflux__search_items", "Using capflux: search_items", "Using Capflux"],
+  ["GMAIL_SEND_EMAIL", "Using GMAIL_SEND_EMAIL", "Using Gmail"],
+  ["some_future_tool", "Using some_future_tool", "Using a tool"],
+])("names the running %s step concretely without its input", (name, detail, label) => {
+  mount(run, false, [liveTools([{ id: "t1", name, outcome: "running", updatedAt: at(-1), detail }])]);
+  expect(status()).toBe(label);
+  for (const secret of ["private", "secret", "TOKEN", "example.test", "search_items", "delegate_task"])
+    expect(node.querySelector("summary")?.textContent).not.toContain(secret);
+});
+
+it("names the teammate a message goes to from its delivered receipt", () => {
+  const receipt: Message = {
+    id: "echo", runId: "run", threadId: "thread", seq: 2, role: "bot", botId: "bot", createdAt: at(-1),
+    blocks: [{ kind: "bot_message_sent", toBotId: "m1", toBotName: "Marketing", text: "Draft the launch post",
+      recipients: [{ botId: "m1", botName: "Marketing" }, { botId: "m2", botName: "MAC" }] }],
+  };
+  mount(run, false, [receipt, liveTools([{ id: "t1", name: "message_bot", outcome: "running", updatedAt: at(-1) }])]);
+  expect(status()).toBe("Sending a message to Marketing and MAC");
+  expect(node.textContent).not.toContain("Draft the launch post");
+});
+
+it("says the Mico is thinking, without playful phrases, once its tools have settled", () => {
+  mount(run, false, [liveTools([{ id: "t1", name: "shell", outcome: "succeeded", updatedAt: at(-1), detail: "Running: ls" }])]);
+  expect(status()).toMatch(THINKING);
+  for (let tick = 0; tick < 12; tick += 1) {
+    act(() => { vi.advanceTimersByTime(3200); });
+    expect(status()).not.toMatch(/spores|mycelium|Growing an idea/);
+  }
+});
+
+it("shows when the Mico last did something only after two quiet minutes", () => {
+  const tool = (minutes: number): Tool => ({ id: "t1", name: "shell", outcome: "running", updatedAt: at(minutes), detail: "Running: npm test" });
+  mount(run, false, [liveTools([tool(-1)], at(-1))]);
+  expect(node.querySelector("[data-testid=run-last-activity]")).toBeNull();
+  act(() => root!.render(<RunActivityStatus run={run} messages={[liveTools([tool(-3)], at(-3))]} bots={[]} onRefresh={async () => undefined} />));
+  expect(status()).toBe("Running a command");
+  expect(node.querySelector("[data-testid=run-last-activity]")?.textContent).toBe("· last activity 3 min ago");
+});
+
+it("says concretely what a quiet run last did", () => {
+  const settled: Tool = { id: "t1", name: "list_agents", outcome: "succeeded", updatedAt: at(-6) };
+  mount(run, false, [liveTools([settled], at(-6))]);
+  expect(status()).toBe("Last step: Checking what your Micos are doing");
+  expect(node.querySelector("[data-testid=run-last-activity]")?.textContent).toBe("· last activity 6 min ago");
+  act(() => root!.render(<RunActivityStatus run={run} messages={[liveTools([{ ...settled, name: "shell", outcome: "running" }], at(-6))]} bots={[]} onRefresh={async () => undefined} />));
+  expect(status()).toBe("Running a command");
+});
+
+it("keeps the latest finished milestone visible under the folded status in natural style", () => {
+  const message = liveTools([{ id: "t1", name: "read_file", outcome: "running", updatedAt: at(-1), detail: "Reading job.log" }], at(-1),
+    [{ kind: "text", text: "The registry is **reachable**." }]);
+  const render = (style: "natural" | "classic") => root!.render(
+    <ResponseStyleContext.Provider value={style}>
+      <RunActivityStatus run={run} messages={[message]} bots={[]} turnActivity={<p>All notes</p>} onRefresh={async () => undefined} />
+    </ResponseStyleContext.Provider>,
+  );
+  setToolActivityPreference("on");
+  mount(run);
+  act(() => render("classic"));
+  expect(node.querySelector("[data-testid=run-milestone]")).toBeNull();
+  act(() => render("natural"));
+  const details = node.querySelector("details")!;
+  expect(details.open).toBe(false);
+  expect(node.querySelector("[data-testid=run-milestone]")?.textContent).toBe("The registry is reachable.");
+  expect(details.contains(node.querySelector("[data-testid=run-milestone]"))).toBe(false);
+  act(() => { details.open = true; details.dispatchEvent(new Event("toggle")); });
+  expect(node.querySelector("[data-testid=run-milestone]")).toBeNull();
 });

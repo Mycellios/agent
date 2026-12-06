@@ -525,13 +525,15 @@ export async function threadSnapshot(
           ]);
           const currentRun =
             pickPrimaryPrivateActiveRun(activeRuns) ?? (terminal?.status === "failed" ? terminal : null);
-          const liveRuns = activeRuns.filter((run) => run.trigger !== "bot_message");
+          // Every active run this private chat already shows, including turns another Mico's
+          // message or delegated work started, keeps its live status and steps after a reload,
+          // as the live stream showed them. Events stay scoped to this thread and these runs.
           const liveEvents =
-            liveRuns.length > 0
+            activeRuns.length > 0
               ? await tx.event.findMany({
                   where: {
                     threadId: target.threadId,
-                    runId: { in: liveRuns.map((run) => run.id) },
+                    runId: { in: activeRuns.map((run) => run.id) },
                     type: {
                       in: [
                         "thread.progress",

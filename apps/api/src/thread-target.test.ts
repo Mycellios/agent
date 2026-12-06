@@ -725,8 +725,8 @@ describe("threadSnapshot", () => {
     expect(devices).not.toHaveBeenCalled();
   });
 
-  it.each(["user", "bot_message"])(
-    "reloads live messages only for an active user run (%s)",
+  it.each(["user", "bot_message", "delegated_task", "task_return"])(
+    "reloads live status and steps for an active private run (%s)",
     async (trigger) => {
       const run = {
         id: "run-1",
@@ -782,16 +782,13 @@ describe("threadSnapshot", () => {
       const snapshot = await threadSnapshot({ prisma }, target);
 
       expect(tx.$queryRaw).not.toHaveBeenCalled();
-      if (trigger === "bot_message") {
-        expect(snapshot.run).toMatchObject({ id: run.id, status: "running" });
-        expect(snapshot.activeRuns).toEqual([expect.objectContaining({ id: run.id })]);
-        expect(snapshot.messages).toEqual([]);
-        expect(findManyEvents).not.toHaveBeenCalled();
-        return;
-      }
+      expect(snapshot.run).toMatchObject({ id: run.id, status: "running" });
+      expect(snapshot.activeRuns).toEqual([expect.objectContaining({ id: run.id })]);
       expect(findManyEvents).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
+            threadId: "thread-1",
+            runId: { in: ["run-1"] },
             type: {
               in: [
                 "thread.progress",

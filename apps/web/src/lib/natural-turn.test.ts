@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ThreadMessage } from "@mycellios/contracts";
-import { earlierProgressNotes, naturalTurnLayout, projectTurnActivity } from "./natural-turn";
+import { earlierProgressNotes, latestTurnNote, naturalTurnLayout, projectTurnActivity } from "./natural-turn";
 
 const steps = (label: string, durationMs?: number) => ({ kind: "steps" as const, steps: [{ label, count: 1 }], durationMs });
 
@@ -102,4 +102,25 @@ it("folds same-run activity while keeping questions, errors and activity without
   expect(history.history.get("reply")).toEqual({ messages: [note], updates: update.blocks });
   expect(projectTurnActivity(messages, undefined, "note").folded.has("note")).toBe(false);
   expect(projectTurnActivity(messages, { id: "r1", threadId: "main" }).history.get("progress:r1")?.messages).toEqual([note]);
+});
+
+it("shows a running turn's latest finished milestone, never a held answer or another run's note", () => {
+  const durable = turnMessage("note", "r1", [{ kind: "text", text: "Checked the deploy job." }], { progress: true });
+  expect(latestTurnNote([durable], "r1")).toBe("Checked the deploy job.");
+  expect(latestTurnNote([durable], "r2")).toBeUndefined();
+  const live = turnMessage("progress:r1", "r1", [
+    { kind: "text", text: "The registry is reachable." },
+    steps("Read the job log"),
+    { kind: "text", text: "Now rerunning the bui" },
+  ]);
+  expect(latestTurnNote([durable, live], "r1")).toBe("The registry is reachable.");
+  // Text after the last step is the held answer, not a milestone, until another step follows.
+  const growing = turnMessage("progress:r1", "r1", [{ kind: "progress", text: "Looking at the" }]);
+  expect(latestTurnNote([durable, growing], "r1")).toBe("Checked the deploy job.");
+  // A repeated note keeps the one already shown; filler never counts.
+  const repeated = turnMessage("progress:r1", "r1", [
+    { kind: "text", text: "Checked the deploy job." }, steps("Build"), { kind: "text", text: "…" }, steps("Build"),
+  ]);
+  expect(latestTurnNote([durable, repeated], "r1")).toBe("Checked the deploy job.");
+  expect(latestTurnNote([turnMessage("filler", "r1", [{ kind: "text", text: "." }], { progress: true })], "r1")).toBeUndefined();
 });

@@ -15,15 +15,16 @@ describe("thinking phrase per turn", () => {
     expect(b).not.toBe(a);
   });
 
-  it("draws mostly plain phrases and sometimes a playful one", () => {
-    expect(thinkingPhraseIndex("turn-plain", () => 0.5)).toBeLessThan(7);
-    const playful = thinkingPhraseIndex("turn-playful", () => 0.1);
-    expect(playful).toBeGreaterThanOrEqual(7);
-    expect(playful).toBeLessThan(10);
+  it("draws only plain phrases, never a playful one", () => {
+    for (const roll of [0, 0.1, 0.29, 0.5, 0.99]) {
+      const index = pickThinkingPhrase(undefined, () => roll);
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(index).toBeLessThan(7);
+    }
   });
 
   it("moves to a different phrase at each change", () => {
-    for (let current = 0; current < 10; current += 1) {
+    for (let current = 0; current < 7; current += 1) {
       for (const roll of [0.05, 0.25, 0.5, 0.95]) expect(pickThinkingPhrase(current, () => roll)).not.toBe(current);
     }
   });
