@@ -1688,9 +1688,13 @@
   Verify scripts/verify-workspace-sync-db.ts and verify-workspace-sync-ui.mjs;
   the browser fixture uses synthetic RPCs and does not qualify real agent execution.
 - Realtime Mico calls follow specs/realtime-mico-calls/spec.md: off unless
-  MYCELLIOS_REALTIME_CALLS=true and the person's device switch. The server only relays
-  the WebRTC offer with the person's own OpenAI voice key (never another payer, never
-  the key in the browser); the speech model gets four tools (ask_mico, read_conversation,
+  MYCELLIOS_REALTIME_CALLS=true and the person's device switch (Settings or the pill's
+  Live switch). The server only relays the WebRTC offer with the person's own OpenAI voice
+  key, or, without one and with MYCELLIOS_REALTIME_CREDITS_API_KEY, the operator's key paid
+  by the person's Credits: a hold before the call, a server control socket that meters
+  OpenAI's usage at list price (no margin) and hangs up at 15 minutes, at the hold or when
+  the socket breaks, then settles; missing usage stays held, never free. Never another
+  person's payer, never a key in the browser; the speech model gets four tools (ask_mico, read_conversation,
   answer_request, end_call) that RealtimeCallTools runs in the person's client through the
   ordinary thread RPCs and the call's client nonce. A send needs new transcribed words
   since the previous send, runs once per provider call id and is never retried when
@@ -1698,6 +1702,12 @@
   person's own last words. A failed realtime start continues on the turn-based call.
   Verify voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
   fixtures do not qualify a real provider session, microphone or latency.
+  While a voice conversation is open and the main window is unfocused, minimized or
+  hidden, Desktop shows a focus-less always-on-top pill (voice-overlay.ts) mirroring
+  name, phase, mute and level, and turns off the main renderer's background
+  throttling until the conversation ends. Only the owned main frame publishes its
+  bounded state; the pill sends back only mute, end or open. Verify voice-overlay
+  and preload tests.
 - Continuous voice keeps its immutable Space/task client and stops its owned audio
   resources on close. Track the accepted turn by run and task ID so an older
   chat failure cannot stop the microphone or speak an unrelated reply.

@@ -4,6 +4,7 @@ import { Button, Spinner } from "@mycellios/ui-web";
 import { Check, Mic, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { dictation } from "../../lib/dictation";
+import { isTechnicalTranscriptionError, TRANSCRIPTION_FAILED } from "../../lib/local-transcription";
 
 type Capture = {
   scope: string;
@@ -77,6 +78,7 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
     attach: t`Could not attach the recording.`,
     prepare: t`Could not prepare the recording.`,
     empty: t`No speech was detected.`,
+    failed: t`Could not turn that recording into text. Record again.`,
   };
   const latest = useRef({ scope, onText, onAudio, labels });
   latest.current = { scope, onText, onAudio, labels };
@@ -126,6 +128,8 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
       if (!owns(session) || (dictation.state.status !== "idle" && dictation.owns(session.onFinal)) || session.finalizing) return;
       session.finalizing = true;
       let failure = snapshot.error ?? dictation.state.error ?? null;
+      // A reason from the voice process itself means nothing to a person: say it plainly.
+      if (failure && (failure === TRANSCRIPTION_FAILED || isTechnicalTranscriptionError(failure))) failure = latest.current.labels.failed;
       if (session.audio) {
         try {
           const file = await voiceFile(session.audio, latest.current.labels.name);
@@ -213,7 +217,7 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
 }
 
 function VoiceWave({ startedAt, compact = false }: { startedAt: number; compact?: boolean }) {
-  const [levels, setLevels] = useState(() => Array<number>(compact ? 14 : 64).fill(0));
+  const [levels, setLevels] = useState(() => Array<number>(compact ? 30 : 64).fill(0));
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -226,9 +230,13 @@ function VoiceWave({ startedAt, compact = false }: { startedAt: number; compact?
   return <>
     {!compact ? <span className="size-2 shrink-0 rounded-full bg-destructive motion-safe:animate-pulse" aria-hidden /> : null}
     <span className={compact ? "sr-only" : "shrink-0 tabular-nums"}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
-    <span dir="ltr" className={`flex min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden ${compact ? "h-4 text-foreground/75" : "h-6 text-status-working"}`} aria-hidden>
-      {levels.map((level, index) => <span key={index} className={`${compact ? "h-[14px]" : "h-[22px]"} w-[3px] shrink-0 rounded-full bg-current transition-transform duration-100 motion-reduce:transition-none`} style={{ transform: `scaleY(${0.2 + Math.min(1, level * 1.3) * 0.8})` }} />)}
-    </span>
+    {compact
+      ? <span dir="ltr" className="flex h-4 min-w-0 flex-1 items-center justify-end gap-[2px] overflow-hidden text-foreground/80" aria-hidden>
+        {levels.map((level, index) => <span key={index} className="w-[2px] shrink-0 rounded-full bg-current transition-[height] duration-100 motion-reduce:transition-none" style={{ height: `${2 + Math.round(Math.min(1, level * 1.4) * 14)}px` }} />)}
+      </span>
+      : <span dir="ltr" className="flex h-6 min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden text-status-working" aria-hidden>
+        {levels.map((level, index) => <span key={index} className="h-[22px] w-[3px] shrink-0 rounded-full bg-current transition-transform duration-100 motion-reduce:transition-none" style={{ transform: `scaleY(${0.2 + Math.min(1, level * 1.3) * 0.8})` }} />)}
+      </span>}
   </>;
 }
 
@@ -254,15 +262,15 @@ export function ComposerVoiceStrip({ voice, compact = false }: { voice: ReturnTy
   }
   const recording = voice.state.phase === "recording";
   if (compact) return (
-    <div data-testid="composer-voice-strip" className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 text-muted-foreground">
-      <div className="flex w-[74px] items-center justify-center ps-1">
+    <div data-testid="composer-voice-strip" className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-muted ps-2.5 pe-1 text-muted-foreground">
+      <div className="flex w-[118px] items-center justify-center">
         {recording ? <VoiceWave startedAt={voice.state.startedAt} compact /> : <Spinner className="size-3.5" />}
       </div>
       <span role="status" className="sr-only">{recording ? t`Listening…` : t`Transcribing…`}</span>
-      <Button type="button" variant="ghost" size="icon" className="size-6 rounded-full" aria-label={t`Discard recording`} onClick={voice.cancel}>
+      <Button type="button" variant="ghost" size="icon" className="size-6 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground" aria-label={t`Discard recording`} onClick={voice.cancel}>
         <X className="size-3.5" aria-hidden="true" />
       </Button>
-      <Button type="button" size="icon" className="size-6 rounded-full" aria-label={t`Stop recording`} disabled={!recording} onClick={voice.finish}>
+      <Button type="button" size="icon" className="size-6 rounded-full bg-foreground text-background hover:bg-foreground/90" aria-label={t`Stop recording`} disabled={!recording} onClick={voice.finish}>
         <Check className="size-3.5" aria-hidden="true" />
       </Button>
     </div>

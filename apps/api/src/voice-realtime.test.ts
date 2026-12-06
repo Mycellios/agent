@@ -3,6 +3,20 @@ import { IsolationError } from "@mycellios/db";
 import { ORPCError } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 import type { VoiceDeps } from "./voice.js";
+const credits = vi.hoisted(() => ({
+  payer: vi.fn(),
+  reserve: vi.fn(),
+  release: vi.fn(),
+  meter: vi.fn(),
+}));
+vi.mock("./voice-realtime-credits.js", () => ({
+  realtimeCreditsPayer: credits.payer,
+  reserveRealtimeCall: credits.reserve,
+  releaseRealtimeHold: credits.release,
+  meterRealtimeCall: credits.meter,
+  hangUpAbandonedRealtimeCalls: vi.fn(),
+  insufficientCredits: (error: unknown) => error instanceof Error && error.message === "insufficient",
+}));
 import {
   createRealtimeCall,
   REALTIME_CALL_TOOLS,
@@ -55,6 +69,71 @@ function deps(options: { enabled?: boolean; bot?: boolean; key?: boolean } = {})
   } as unknown as VoiceDeps & { prisma: typeof prisma };
 }
 
+const creditsConfig = {
+  apiKey: "sk-operator",
+  model: "gpt-realtime-mini",
+  maxMinutes: 15,
+  holdUsd: 1,
+  prices: {} as never,
+};
+
+describe("realtime calls paid with Credits", () => {
+  const withCredits = () => {
+    const base = deps({ key: false });
+    return { ...base, env: { realtimeCalls: { ...realtimeCalls, credits: creditsConfig } } } as typeof base;
+  };
+  const hold = { reservationId: "hold-1", callId: "realtime-call:1", organizationId: "org-1" };
+
+  it("holds the Credits, calls on the operator's key with the mini model and meters the call", async () => {
+    credits.payer.mockResolvedValue({ organizationId: "org-1" });
+    credits.reserve.mockResolvedValue(hold);
+    const fetchMock = vi.fn(async () =>
+      new Response(ANSWER, { status: 201, headers: { location: "/v1/realtime/calls/rtc_42" } }),
+    );
+    const answer = await createRealtimeCall(withCredits(), actor, { botId: "bot-1", sdp: OFFER }, fetchMock as unknown as typeof fetch);
+    expect(answer).toEqual({ sdp: ANSWER, model: "gpt-realtime-mini", payer: "credits", maxMinutes: 15 });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer sk-operator");
+    expect(JSON.parse(String((init.body as FormData).get("session"))).model).toBe("gpt-realtime-mini");
+    expect(credits.meter).toHaveBeenCalledWith(expect.anything(), actor, creditsConfig, hold, "rtc_42");
+    expect(credits.release).not.toHaveBeenCalled();
+  });
+
+  it("returns the hold when OpenAI refuses the call or gives no call id", async () => {
+    credits.payer.mockResolvedValue({ organizationId: "org-1" });
+    credits.reserve.mockResolvedValue(hold);
+    credits.release.mockClear(); credits.meter.mockClear();
+    const refused = vi.fn(async () => new Response("no", { status: 429 }));
+    await expect(createRealtimeCall(withCredits(), actor, { botId: "bot-1", sdp: OFFER }, refused as unknown as typeof fetch))
+      .rejects.toBeInstanceOf(ORPCError);
+    expect(credits.release).toHaveBeenCalledWith(expect.anything(), hold);
+    const untracked = vi.fn(async () => new Response(ANSWER, { status: 201 }));
+    await expect(createRealtimeCall(withCredits(), actor, { botId: "bot-1", sdp: OFFER }, untracked as unknown as typeof fetch))
+      .rejects.toBeInstanceOf(ORPCError);
+    expect(credits.release).toHaveBeenCalledTimes(2);
+    expect(credits.meter).not.toHaveBeenCalled();
+  });
+
+  it("asks for Credits without calling OpenAI when the balance is short", async () => {
+    credits.payer.mockResolvedValue({ organizationId: "org-1" });
+    credits.reserve.mockRejectedValue(new Error("insufficient"));
+    const fetchMock = vi.fn();
+    const error = await createRealtimeCall(withCredits(), actor, { botId: "bot-1", sdp: OFFER }, fetchMock as unknown as typeof fetch)
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "PAYMENT_REQUIRED" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps asking for a key when the account has no Credits", async () => {
+    credits.payer.mockResolvedValue(null);
+    credits.reserve.mockClear();
+    const error = await createRealtimeCall(withCredits(), actor, { botId: "bot-1", sdp: OFFER }, vi.fn() as unknown as typeof fetch)
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "CONFLICT" });
+    expect(credits.reserve).not.toHaveBeenCalled();
+  });
+});
+
 describe("createRealtimeCall", () => {
   it("is unavailable until the operator turns it on", async () => {
     const fetchMock = vi.fn();
@@ -106,7 +185,7 @@ describe("createRealtimeCall", () => {
       fetchMock as unknown as typeof fetch,
     );
 
-    expect(answer).toEqual({ sdp: ANSWER, model: "gpt-realtime" });
+    expect(answer).toEqual({ sdp: ANSWER, model: "gpt-realtime", payer: "own_key" });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.openai.com/v1/realtime/calls");
     expect((init.headers as Record<string, string>).authorization).toBe("Bearer sk-openai");

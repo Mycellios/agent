@@ -8,16 +8,19 @@ import {
 } from "@mycellios/core";
 import { Button, buttonVariants, Collapsible, CollapsibleContent, cn } from "@mycellios/ui-web";
 import { ChevronDown, Phone, PhoneIncoming, PhoneMissed } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BuiCard } from "../ai/primitives";
 
 export function VoiceChatCard({
   group,
   revealMessageId,
   onCallBack,
+  liveSince,
 }: {
   group: VoiceChatGroup;
   revealMessageId?: string;
+  /** The voice conversation is still open: its duration counts up from this instant. */
+  liveSince?: string;
   onCallBack?: () => void;
 }) {
   const { t } = useLingui();
@@ -29,7 +32,15 @@ export function VoiceChatCard({
   if (revealed && !open) setOpen(true);
   /** Present when the bot placed this call; the card then follows the call's outcome. */
   const request = callRequestBlock(group.messages[0]?.blocks);
-  const seconds = voiceChatDuration(group);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!liveSince) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [liveSince]);
+  const liveSeconds = liveSince ? Math.floor((now - Date.parse(liveSince)) / 1000) : NaN;
+  const seconds = Number.isFinite(liveSeconds) ? Math.max(0, liveSeconds) : voiceChatDuration(group);
   const duration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   const ringing = request?.status === "ringing" && Date.parse(request.expiresAt) > Date.now();
   // A call that rang out reads as missed even before the server's ring-out lands.

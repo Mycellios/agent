@@ -174,6 +174,7 @@ describe("desktop preload bridge", () => {
       "settings",
       "update",
       "videoEdit",
+      "voiceOverlay",
       "whatsapp",
       "window",
     ]);

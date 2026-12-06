@@ -214,6 +214,18 @@ export interface DesktopInstalledHostedApp {
 export type DesktopConversationText = { id: string; role: "user" | "bot"; text: string };
 export type DesktopConversationScope = { userId: string; spaceId: string; botId: string; threadId: string };
 
+export type DesktopVoiceOverlayState = {
+  name: string;
+  color: string;
+  phase: "starting" | "listening" | "thinking" | "speaking" | "ready" | "preparing";
+  status: string;
+  /** The end of what is being heard or said, at most 240 characters. */
+  caption?: string;
+  muted: boolean;
+  level: number;
+  labels: { mute: string; unmute: string; end: string; open: string };
+};
+
 export interface MycelliosDesktop {
   /** Recent text of opened conversations, sealed at rest on this PC; the server snapshot replaces it. */
   conversationHistory?: {
@@ -247,6 +259,11 @@ export interface MycelliosDesktop {
      * and answers why; older Desktops omit it and open the setup window through manage().
      */
     connect?(url: string, name?: string): Promise<{ ok: true } | { ok: false; reason: "invalid" | "busy" | "unreachable"; error: string }>;
+  };
+  /** A floating pill that mirrors an open voice conversation while the app is behind another window. */
+  voiceOverlay?: {
+    update: (state: DesktopVoiceOverlayState | null) => Promise<void>;
+    onAction: (listener: (action: "mute" | "end" | "open") => void) => () => void;
   };
   companions?: {
     state: () => Promise<DesktopCompanionPreferences>;

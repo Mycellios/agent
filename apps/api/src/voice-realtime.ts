@@ -4,7 +4,17 @@ import { transcriptionVocabulary } from "@mycellios/core";
 import { IsolationError, runAsTenant } from "@mycellios/db";
 import { ORPCError } from "@orpc/server";
 import type { Context, Hono } from "hono";
+import { hangUpRealtimeCall, realtimeCallIdFromLocation } from "@mycellios/adapters";
 import { readBoundedBody } from "./http-body.js";
+import {
+  hangUpAbandonedRealtimeCalls,
+  insufficientCredits,
+  meterRealtimeCall,
+  realtimeCreditsPayer,
+  releaseRealtimeHold,
+  reserveRealtimeCall,
+  type RealtimeCreditsHold,
+} from "./voice-realtime-credits.js";
 import { loadVoiceCredential, type VoiceDeps, voiceHttpError } from "./voice.js";
 
 /**
@@ -132,7 +142,7 @@ export async function createRealtimeCall(
   actor: Actor,
   input: { botId: string; sdp: string; language?: string; signal?: AbortSignal },
   fetchImpl: typeof fetch = fetch,
-): Promise<{ sdp: string; model: string }> {
+): Promise<{ sdp: string; model: string; payer: RealtimeCallPayer; maxMinutes?: number }> {
   const config = deps.env?.realtimeCalls;
   if (!config)
     throw new ORPCError("NOT_FOUND", { message: "Realtime calls are not enabled on this server." });
@@ -144,12 +154,30 @@ export async function createRealtimeCall(
     select: { id: true, name: true },
   });
   if (!bot) throw new IsolationError();
+  // The person's own key first; without one, their Credits on the operator's key.
   const loaded = await loadVoiceCredential(deps, actor, "openai");
+  const credits = loaded ? undefined : config.credits;
+  let hold: RealtimeCreditsHold | undefined;
   if (!loaded) {
-    throw new ORPCError("CONFLICT", {
-      message: "Connect an OpenAI voice key in Settings → Voice to use realtime calls.",
-    });
+    const payer = credits ? await realtimeCreditsPayer(deps.prisma, actor) : null;
+    if (!credits || !payer) {
+      throw new ORPCError("CONFLICT", {
+        message: "Connect an OpenAI voice key in Settings → Voice to use realtime calls.",
+      });
+    }
+    try {
+      hold = await reserveRealtimeCall({ prisma: deps.prisma }, actor, credits, payer);
+    } catch (error) {
+      if (insufficientCredits(error))
+        throw new ORPCError("PAYMENT_REQUIRED", { message: REALTIME_CREDITS_NEEDED });
+      throw error;
+    }
   }
+  const apiKey = loaded?.apiKey ?? credits!.apiKey;
+  const model = credits?.model ?? config.model;
+  const release = async () => {
+    if (hold) await releaseRealtimeHold({ prisma: deps.prisma }, hold);
+  };
   const others = await deps.prisma.bot
     .findMany({
       where: {
@@ -165,6 +193,7 @@ export async function createRealtimeCall(
     .catch(() => []);
   const session = realtimeSession({
     ...config,
+    model,
     instructions: realtimeCallInstructions({ micoName: bot.name }),
     language: languageCode(input.language),
     vocabulary: transcriptionVocabulary([
@@ -186,17 +215,25 @@ export async function createRealtimeCall(
   try {
     res = await fetchImpl(REALTIME_CALLS_URL, {
       method: "POST",
-      headers: { authorization: `Bearer ${loaded.apiKey}` },
+      headers: { authorization: `Bearer ${apiKey}` },
       body: form,
       signal,
     });
   } catch {
+    await release();
     throw new ORPCError("BAD_GATEWAY", {
       message: "OpenAI could not be reached to start the call.",
     });
   }
-  const body = await readBoundedText(res, MAX_REALTIME_ANSWER_BYTES);
+  let body: string;
+  try {
+    body = await readBoundedText(res, MAX_REALTIME_ANSWER_BYTES);
+  } catch (error) {
+    await release();
+    throw error;
+  }
   if (!res.ok) {
+    await release();
     // The provider's body can echo request details; keep only the status.
     const message =
       res.status === 401 || res.status === 403
@@ -206,17 +243,62 @@ export async function createRealtimeCall(
           : "OpenAI could not start the realtime call.";
     throw new ORPCError(res.status === 429 ? "TOO_MANY_REQUESTS" : "BAD_GATEWAY", { message });
   }
-  if (!body.startsWith("v=0"))
+  const providerCallId = realtimeCallIdFromLocation(res.headers.get("location"));
+  if (!body.startsWith("v=0") || (hold && !providerCallId)) {
+    // A Credits call the server cannot follow must not run: end it and return the hold.
+    if (hold && providerCallId) await hangUpRealtimeCall(apiKey, providerCallId, fetchImpl);
+    await release();
     throw new ORPCError("BAD_GATEWAY", { message: "OpenAI did not return a call answer." });
-  return { sdp: body, model: config.model };
+  }
+  if (hold && credits && providerCallId) {
+    meterRealtimeCall({ prisma: deps.prisma, fetch: fetchImpl }, actor, credits, hold, providerCallId);
+    return { sdp: body, model, payer: "credits", maxMinutes: credits.maxMinutes };
+  }
+  return { sdp: body, model, payer: "own_key" };
 }
 
-/** POST /api/voice/realtime/call: { botId, sdp, language? } → { sdp, model }. */
+export type RealtimeCallPayer = "own_key" | "credits";
+const REALTIME_CREDITS_NEEDED = "Not enough Credits for a live call. Add Credits in Billing.";
+
+/** Who would pay this person's next realtime call; null when none is possible. */
+export async function realtimeCallStatus(
+  deps: VoiceDeps,
+  actor: Actor,
+): Promise<{ enabled: boolean; payer: RealtimeCallPayer | null; maxMinutes?: number }> {
+  const config = deps.env?.realtimeCalls;
+  if (!config) return { enabled: false, payer: null };
+  if (await loadVoiceCredential(deps, actor, "openai")) return { enabled: true, payer: "own_key" };
+  if (config.credits && (await realtimeCreditsPayer(deps.prisma, actor)))
+    return { enabled: true, payer: "credits", maxMinutes: config.credits.maxMinutes };
+  return { enabled: true, payer: null };
+}
+
+/**
+ * POST /api/voice/realtime/call: { botId, sdp, language? } → { sdp, model, payer, maxMinutes? }.
+ * GET /api/voice/realtime/status → { enabled, payer, maxMinutes? }.
+ */
 export function mountRealtimeCallRoutes(
   app: Hono,
   deps: VoiceDeps,
   authenticate: (c: Context) => Promise<Actor | null>,
 ) {
+  const credits = deps.env?.realtimeCalls?.credits;
+  if (credits) {
+    // Calls whose control socket died with an earlier server process are still open.
+    const sweep = setInterval(() => {
+      void hangUpAbandonedRealtimeCalls({ prisma: deps.prisma }, credits).catch(() => undefined);
+    }, 60_000);
+    sweep.unref?.();
+  }
+  app.get("/api/voice/realtime/status", async (c) => {
+    const actor = await authenticate(c);
+    if (!actor) return c.json({ error: "Unauthorized" }, 401);
+    try {
+      return c.json(await runAsTenant(actor, () => realtimeCallStatus(deps, actor)));
+    } catch (error) {
+      return voiceHttpError(c, error);
+    }
+  });
   app.post("/api/voice/realtime/call", async (c) => {
     const actor = await authenticate(c);
     if (!actor) return c.json({ error: "Unauthorized" }, 401);

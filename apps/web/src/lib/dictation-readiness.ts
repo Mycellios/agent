@@ -84,7 +84,11 @@ export function transcriptionProblem(input: {
     // A short silence also loads the model, so the real transcription starts warm.
     return withTimeout(input.native.transcribe(new Float32Array(8_000)).then(
       () => null,
-      (error: unknown) => errorText(error, "Local transcription failed."),
+      // Busy means the engine is already loaded or loading for another request: not a refusal.
+      (error: unknown) => {
+        const text = errorText(error, "Local transcription failed.");
+        return /not ready or is busy/i.test(text) ? null : text;
+      },
     ), timeoutMs);
   }
   const network = input.network;

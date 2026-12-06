@@ -50,6 +50,7 @@ import {
 import { PendingRunActivity, RunActivityStatus } from "../../components/RunActivityStatus";
 import { RunExecutionDetails } from "../../components/RunExecutionDetails";
 import { VoiceChatCard } from "../../components/call/VoiceChatCard";
+import { useLiveVoiceCall } from "../../lib/live-voice-call";
 import { TranscriptEmptyAvatar } from "./transcript-empty-avatar";
 import type { ArtifactTarget } from "../../lib/artifact-open";
 import { quoteDraftForSelection } from "../../lib/quote-selection";
@@ -112,6 +113,7 @@ export function bubbleFrameWidth(role: ThreadMessage["role"]) {
 
 export const Transcript = memo(function Transcript({
   headerTabs = false,
+  threadId,
   banner = null,
   footer = null,
   conversationBot,
@@ -172,6 +174,8 @@ export const Transcript = memo(function Transcript({
   /** After the messages, e.g. how this conversation's last turn failed. */
   footer?: ReactNode;
   conversationBot?: { id: string; color: string };
+  /** The open conversation's thread: a voice conversation running in it shows its card at once. */
+  threadId?: string;
   scrollRef: RefObject<HTMLDivElement | null>;
   scrollRequest: { messageId: string; nonce: number } | null;
   onScrollRequestHandled: () => void;
@@ -344,7 +348,16 @@ export const Transcript = memo(function Transcript({
     () => (onBranch ? branchableMessageIds(reactionView.visibleMessages) : new Set<string>()),
     [onBranch, reactionView.visibleMessages],
   );
-  const threadItems = useMemo(() => groupVoiceChats(visibleMessages), [visibleMessages]);
+  const liveCall = useLiveVoiceCall(threadId);
+  const threadItems = useMemo(() => {
+    const items = groupVoiceChats(visibleMessages);
+    // A voice conversation that heard sound shows its card before its first turn is sent.
+    // The key matches the card its messages form later, so the card stays in place.
+    if (liveCall && !items.some(item => item.kind === "voiceChat" && item.callId === liveCall.callId)) {
+      items.push({ kind: "voiceChat", key: `call:${liveCall.callId}`, callId: liveCall.callId, messages: [] });
+    }
+    return items;
+  }, [visibleMessages, liveCall]);
   // Runs of messages between Micos fold into one row until the reader opens them.
   const exchangeOf = useMemo(() => peerExchanges(threadItems), [threadItems]);
   // Routine runs that worked in their own conversation: one line per stretch of one routine.
@@ -813,7 +826,8 @@ export const Transcript = memo(function Transcript({
           const itemIndex = firstItem + index;
           if (item.kind === "voiceChat") {
             return (
-              <div key={item.key}>
+              // Space like a message row; two calls in a row must not touch.
+              <div key={item.key} data-voice-chat-row className="mt-2.5">
                 {item.messages[0] && separatorIds.has(item.messages[0].id) ? (
                   <TimeSeparator
                     createdAt={item.messages[0].createdAt}
@@ -829,6 +843,7 @@ export const Transcript = memo(function Transcript({
                 ) : null}
                 <VoiceChatCard
                   group={item}
+                  liveSince={liveCall?.callId === item.callId ? liveCall.startedAt : undefined}
                   revealMessageId={scrollRequest?.messageId}
                   onCallBack={onCallBack}
                 />

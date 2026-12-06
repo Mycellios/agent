@@ -9,9 +9,13 @@ import type { VoiceOpeningConfirmation } from "../../lib/tts";
 const audio = vi.hoisted(() => ({ listen: vi.fn(), stop: vi.fn(), speak: vi.fn(), silence: vi.fn() }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (parts: TemplateStringsArray, ...values: unknown[]) => parts.reduce((text, part, index) => text + part + (values[index] ?? ""), ""), i18n: { locale: "en" } }) }));
 vi.mock("@mycellios/ui-web", () => ({ BotAvatar: () => <span />, Button: ({ variant: _v, size: _s, ...props }: any) => <button {...props} /> }));
-vi.mock("../../lib/dictation", () => ({ webSpeechAvailable: () => true, dictation: { listen: audio.listen, stop: audio.stop, subscribe: () => () => {} } }));
+vi.mock("../IconTooltip", () => ({ IconTooltip: ({ children }: any) => children }));
+const dictationWatchers = vi.hoisted(() => new Set<(state: { status: string; level?: number; transcript?: string }) => void>());
+vi.mock("../../lib/dictation", () => ({ webSpeechAvailable: () => true, dictation: { listen: audio.listen, stop: audio.stop, subscribe: (fn: any) => { dictationWatchers.add(fn); return () => dictationWatchers.delete(fn); } } }));
 vi.mock("../../lib/tts", () => ({ browserSpeechAvailable: () => true, speaker: { speak: audio.speak, stop: audio.silence, subscribe: () => () => {} } }));
 vi.mock("../../lib/call-session", () => ({ endCall: vi.fn() }));
+const realtime = vi.hoisted(() => ({ connect: vi.fn() }));
+vi.mock("../../lib/realtime-call", () => ({ connectRealtimeCall: realtime.connect }));
 import { VoiceConversation } from "./VoiceConversation";
 
 let root: ReturnType<typeof createRoot> | undefined;
@@ -47,7 +51,7 @@ it("ignores a previous failed turn and reads only the new reply in the owned tas
     setGeneralPreferences({ busyMessageMode: "queue" });
   }
   expect(send).toHaveBeenCalledOnce();
-  expect(send.mock.calls[0]![0]).toMatchObject({ botId: "mico", taskThreadId: "private-task", text: "Hola", clientNonce: expect.any(String), delivery: "steer" });
+  expect(send.mock.calls[0]![0]).toMatchObject({ botId: "mico", taskThreadId: "private-task", text: "Hola", clientNonce: expect.stringMatching(/^call:voice-[^:]+:/), delivery: "steer" });
   expect(send.mock.calls[0]![1]).toMatchObject({ context: { responseLocale: undefined } });
   expect(get.mock.calls.every(call => call[0].taskThreadId === "private-task")).toBe(true);
   await act(async () => {
@@ -58,6 +62,51 @@ it("ignores a previous failed turn and reads only the new reply in the owned tas
   await act(async () => root!.unmount()); root = undefined;
   expect(audio.stop).toHaveBeenCalledWith("cancel");
   expect(audio.silence).toHaveBeenCalled();
+});
+
+it("shows the call card in the chat once the conversation hears sound", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { useLiveVoiceCall } = await import("../../lib/live-voice-call");
+  const seen: unknown[] = [];
+  function Probe() { seen.push(useLiveVoiceCall("thread-1")); return null; }
+  const get = vi.fn().mockResolvedValue({ threadId: "thread-1", cursor: 1, messages: [] });
+  const client = { threads: { get, send: vi.fn() } } as unknown as RpcClient;
+  const host = document.createElement("div");
+  root = createRoot(host);
+  await act(async () => root!.render(<><Probe /><VoiceConversation rpc={client} spaceId="owned-space" taskThreadId="private-task" bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} transcribe /></>));
+  expect(seen.at(-1)).toBeNull();
+  await act(async () => { for (const watch of dictationWatchers) watch({ status: "listening", level: 0.02 }); });
+  expect(seen.at(-1)).toBeNull();
+  await act(async () => { for (const watch of dictationWatchers) watch({ status: "listening", level: 0.5 }); });
+  expect(seen.at(-1)).toMatchObject({ threadId: "thread-1", callId: expect.stringMatching(/^voice-/) });
+  await act(async () => root!.render(<Probe />));
+  expect(seen.at(-1)).toBeNull();
+});
+
+it("closes with the farewell when the Mico hangs up", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const get = vi.fn().mockResolvedValue({ cursor: 1, messages: [] });
+  const send = vi.fn(async () => {
+    get.mockResolvedValue({
+      cursor: 4, activeRuns: [],
+      run: { id: "voice-run", taskId: "voice-turn", status: "completed" },
+      messages: [{ id: "bye", runId: "voice-run", role: "bot", blocks: [{ kind: "voice_call", title: "Plan", farewell: "Hasta luego." }] }],
+    });
+    return { taskId: "voice-turn", runId: "voice-run", seq: 2 };
+  });
+  const client = { threads: { get, send } } as unknown as RpcClient;
+  const close = vi.fn(), host = document.createElement("div");
+  root = createRoot(host);
+  await act(async () => root!.render(<VoiceConversation rpc={client} spaceId="owned-space" taskThreadId="private-task" bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={close} onSettings={() => {}} transcribe />));
+  const turn = audio.listen.mock.calls[0]![0] as { onFinal: (text: string) => void };
+  await act(async () => { turn.onFinal("Cuelga"); });
+  await act(async () => {
+    await vi.waitFor(() => expect(audio.speak).toHaveBeenCalledWith("Hasta luego.", expect.anything()));
+  });
+  // Hanging up releases the microphone instead of listening again.
+  await act(async () => { await vi.waitFor(() => expect(audio.stop).toHaveBeenCalled()); });
+  // Only the first turn and its interruption listener; no new turn after the farewell.
+  expect(audio.listen).toHaveBeenCalledTimes(2);
 });
 
 it("steers the same active task from a second voice turn", async () => {
@@ -299,4 +348,48 @@ it.each([
       setGeneralPreferences({ networkSpeechAccount: "", networkAntseedSpeechAccount: "", dictationLanguage: "auto" });
     });
   }
+});
+
+it("talks live when realtime calls are on, and keeps the conversation's thread for its tools", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const controller = { setMuted: vi.fn(), notify: vi.fn(), interrupt: vi.fn(), close: vi.fn() };
+  realtime.connect.mockResolvedValue(controller);
+  const get = vi.fn().mockResolvedValue({ cursor: 1, messages: [] });
+  const client = { threads: { get, send: vi.fn(), followUp: vi.fn(), answer: vi.fn() } } as unknown as RpcClient;
+  const host = document.createElement("div");
+  root = createRoot(host);
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    await act(async () => root!.render(<VoiceConversation rpc={client} spaceId="owned-space" taskThreadId="side" bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} transcribe />));
+  } finally {
+    setGeneralPreferences({ realtimeCalls: false });
+  }
+  expect(realtime.connect).toHaveBeenCalledOnce();
+  const options = realtime.connect.mock.calls[0]![0];
+  expect(options).toMatchObject({ botId: "mico", spaceId: "owned-space", greeting: false });
+  await options.rpc.threads.get({ botId: "mico" });
+  expect(get).toHaveBeenCalledWith({ botId: "mico", taskThreadId: "side" });
+  expect(audio.listen).not.toHaveBeenCalled();
+  // No playback speed in a live call; mute and interrupt reach the live line.
+  expect(host.querySelector("[aria-label='Playback speed']")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>("[aria-label='Mute microphone']")!.click());
+  expect(controller.setMuted).toHaveBeenLastCalledWith(true);
+  await act(async () => root!.unmount()); root = undefined;
+  expect(controller.close).toHaveBeenCalled();
+});
+
+it("continues with the standard voice when the live call cannot start", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  realtime.connect.mockRejectedValue(new Error("Realtime calls are not enabled on this server."));
+  const client = { threads: { get: vi.fn().mockResolvedValue({ cursor: 1, messages: [] }) } } as unknown as RpcClient;
+  const host = document.createElement("div");
+  root = createRoot(host);
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    await act(async () => root!.render(<VoiceConversation rpc={client} bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} transcribe />));
+  } finally {
+    setGeneralPreferences({ realtimeCalls: false });
+  }
+  await act(async () => { await vi.waitFor(() => expect(audio.listen).toHaveBeenCalledOnce()); });
+  expect(host.textContent).toContain("Live voice is not available on this server. Continuing with standard voice.");
 });

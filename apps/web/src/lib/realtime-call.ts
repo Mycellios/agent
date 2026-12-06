@@ -17,12 +17,16 @@ export interface RealtimeCallHooks {
   bot(text: string): void;
   /** The model hung up (end_call) or the connection ended on its own. */
   ended(reason: "hang_up" | "lost"): void;
+  /** Loudness of whoever is talking now, 0..1, a few times a second. */
+  level?(value: number): void;
 }
 
 export interface RealtimeCallController {
   setMuted(muted: boolean): void;
   /** Tells the call about other work; spoken at the next pause. */
   notify(text: string): void;
+  /** Cuts the Mico's current spoken answer short. */
+  interrupt(): void;
   close(): void;
 }
 
@@ -63,6 +67,8 @@ export async function connectRealtimeCall(options: {
   micoName: string;
   callId: string;
   language?: string;
+  /** Whether the Mico opens with a short greeting, as when it answers the phone. */
+  greeting?: boolean;
   spaceId?: string | null;
   rpc: RealtimeCallRpc;
   hooks: RealtimeCallHooks;
@@ -88,8 +94,10 @@ export async function connectRealtimeCall(options: {
   const [track] = stream.getAudioTracks();
   if (!track) fail("Could not use the microphone.");
   peer.addTrack(track as MediaStreamTrack, stream);
+  let remote: MediaStream | null = null;
   peer.ontrack = (event) => {
-    audio.srcObject = event.streams[0] ?? null;
+    remote = event.streams[0] ?? null;
+    audio.srcObject = remote;
   };
   const channel = peer.createDataChannel("oai-events");
   const offer = await peer.createOffer();
@@ -148,9 +156,11 @@ export async function connectRealtimeCall(options: {
     });
     requestResponse();
   };
+  const meter = options.hooks.level ? loudnessMeter(stream, () => remote, options.hooks.level) : null;
   const close = (reason?: "hang_up" | "lost") => {
     if (closed) return;
     closed = true;
+    meter?.stop();
     tools.close();
     try {
       channel.close();
@@ -254,13 +264,15 @@ export async function connectRealtimeCall(options: {
   });
 
   // The Mico answers the phone.
-  responseActive = true;
-  send({
-    type: "response.create",
-    response: {
-      instructions: `Answer the phone as ${options.micoName} with one short, friendly sentence.`,
-    },
-  });
+  if (options.greeting !== false) {
+    responseActive = true;
+    send({
+      type: "response.create",
+      response: {
+        instructions: `Answer the phone as ${options.micoName} with one short, friendly sentence.`,
+      },
+    });
+  }
 
   return {
     setMuted(muted) {
@@ -270,6 +282,48 @@ export async function connectRealtimeCall(options: {
       notices.push(`NOTICE: ${text}`);
       flushNotices();
     },
+    interrupt() {
+      if (responseActive) send({ type: "response.cancel" });
+      send({ type: "output_audio_buffer.clear" });
+    },
     close: () => close(),
   };
+}
+
+/**
+ * Measures the louder of the microphone and the Mico's voice for a waveform. Without Web Audio
+ * (tests, old browsers) it reports nothing; the call itself never depends on it.
+ */
+function loudnessMeter(local: MediaStream, remote: () => MediaStream | null, report: (value: number) => void) {
+  const Context = typeof window === "undefined" ? undefined : window.AudioContext;
+  if (!Context) return null;
+  let context: AudioContext;
+  try { context = new Context(); } catch { return null; }
+  const analyser = (source: MediaStream) => {
+    const node = context.createAnalyser();
+    node.fftSize = 512;
+    context.createMediaStreamSource(source).connect(node);
+    return node;
+  };
+  const mine = analyser(local);
+  let theirs: AnalyserNode | null = null;
+  let theirsFor: MediaStream | null = null;
+  const samples = new Float32Array(512);
+  const loudness = (node: AnalyserNode) => {
+    node.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (const sample of samples) sum += sample * sample;
+    const rms = Math.sqrt(sum / samples.length);
+    // -60 dB is silence, -10 dB is loud speech.
+    return rms > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(rms) + 60) / 50)) : 0;
+  };
+  const timer = setInterval(() => {
+    const stream = remote();
+    if (stream && stream !== theirsFor) {
+      theirsFor = stream;
+      try { theirs = analyser(stream); } catch { theirs = null; }
+    }
+    report(Math.max(loudness(mine), theirs ? loudness(theirs) : 0));
+  }, 80);
+  return { stop() { clearInterval(timer); void context.close().catch(() => {}); } };
 }

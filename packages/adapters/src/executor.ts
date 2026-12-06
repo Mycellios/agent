@@ -756,6 +756,16 @@ const WORK_COORDINATION_TOOLS = new Set([
 const VOICE_CALL_BASE_INSTRUCTION =
   "You are on a live voice call. Reply in one to three short spoken sentences. No markdown, lists, links, or option cards; do not use ask_user unless you truly cannot proceed. Answer directly from what you already know when you can; use tools or subagents only when the answer requires them.";
 export const VOICE_CALL_INSTRUCTION = `${VOICE_CALL_BASE_INSTRUCTION} If the user asks to end the call or hang up, or the conversation is finished, call end_call with a short title and a one-sentence farewell instead of saying goodbye in text, then do any remaining work as a normal chat reply.`;
+/**
+ * A spoken reply has to start within a breath, so voice-call turns reason at most at
+ * "low" (a reasoning model without a saved level is asked for "low" too). The saved
+ * choice is untouched and every other turn keeps it.
+ */
+export function voiceCallThinkingLevel<T extends string | null | undefined>(level: T, reasoning: boolean | undefined): T | "low" {
+  if (!reasoning) return level;
+  return level === "off" || level === "minimal" || level === "low" ? level : "low";
+}
+
 export function voiceCallInstruction(disabled?: ReadonlySet<string>): string {
   return builtinOffered(disabled, "end_call")
     ? VOICE_CALL_INSTRUCTION
@@ -10594,7 +10604,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 maxTokens: resolved.maxTokens,
                 acceptsImages: resolved.acceptsImages,
                 maxImagesPerPrompt: resolved.maxImagesPerPrompt,
-                thinkingLevel: effectiveThinkingLevel,
+                thinkingLevel: voiceCall ? voiceCallThinkingLevel(effectiveThinkingLevel, resolved.reasoning) : effectiveThinkingLevel,
                 oauth: resolved.oauth
                   ? {
                       credential: resolved.oauth,

@@ -6,6 +6,7 @@ import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { desktopBridge } from "../../lib/desktop";
 import { setGeneralPreferences, useGeneralPreferences, type GeneralPreferences } from "../../lib/general-preferences";
 import { UI_LOCALES, UI_LOCALE_LABELS } from "../../lib/ui-locale";
+import { useRealtimeStatus } from "../../lib/realtime-status";
 import { browserSpeechAvailable, speaker } from "../../lib/tts";
 import { errorText } from "../../lib/user-error";
 
@@ -13,6 +14,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   accountId?: string; previewBotId?: string; spaceId?: string | null; onModels?: () => void; onBusyChange?: (busy: boolean) => void;
 }) {
   const { t, i18n } = useLingui(); const id = useId(); const value = useGeneralPreferences();
+  const realtime = useRealtimeStatus(spaceId);
   const native = desktopBridge()?.localVoice;
   const [status, setStatus] = useState<Awaited<ReturnType<NonNullable<typeof native>["status"]>>>();
   const [operation, setOperation] = useState<LocalVoiceModelKind | "both">();
@@ -181,8 +183,14 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
       {separateModels && modelRow("tts", "Supertonic 3", t`Reads replies aloud on this computer.`)}
       <SettingsRow label={<Label htmlFor={id}>{t`Read new replies aloud`}</Label>} description={t`Read new replies in the open chat on this device. Existing Mico voice preferences still apply.`}
         control={<Switch id={id} checked={value.readReplies} onCheckedChange={readReplies => save({ readReplies })} />} />
-      <SettingsRow label={<Label htmlFor={`${id}-realtime`}>{t`Realtime calls`}</Label>}
-        description={t`Calls answer as you speak and you can interrupt. Uses your OpenAI voice key, which is charged by OpenAI, when this server offers it; otherwise calls keep the standard voice.`}
+      <SettingsRow label={<Label htmlFor={`${id}-realtime`}>{t`Live voice`}</Label>}
+        description={realtime?.payer === "credits"
+          ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your Credits at cost, up to ${realtime.maxMinutes ?? 15} minutes per call. You can also switch it from the voice conversation.`
+          : realtime?.payer === "own_key"
+            ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, charged by OpenAI. You can also switch it from the voice conversation.`
+            : realtime && !realtime.enabled
+              ? t`This server does not offer live voice yet; calls keep the standard voice.`
+              : t`Calls and voice conversations answer as you speak and you can interrupt. Add Credits or an OpenAI voice key to use it.`}
         control={<Switch id={`${id}-realtime`} checked={value.realtimeCalls} onCheckedChange={realtimeCalls => save({ realtimeCalls })} />} />
       <SettingsRow label={t`Voice`} control={<div className="flex min-w-0 items-center gap-2">
         <Button variant="ghost" size="sm" disabled={!canPreview} onClick={() => { if (previewRunning.current) stopPreview(); else void previewNetworkVoice(); }}>{previewing ? t`Stop` : t`Listen`}</Button>

@@ -1,4 +1,5 @@
 import { renderNetworkTranscription } from "./mycellios-network-transcription.js";
+import type { RealtimeCallsConfig } from "./env.js";
 import { ORPCError } from "@orpc/server";
 import type { AdapterContext, SecretStore } from "@mycellios/adapter-kit";
 import { VoiceAccountError } from "@mycellios/adapter-kit";
@@ -56,7 +57,7 @@ export interface VoiceDeps {
     mycelliosNetworkSpeechIdentityIds?: string[];
     mycelliosAntseedSpeechUserId?: string;
     mycelliosNetworkTranscriptionIdentityIds?: string[];
-    realtimeCalls?: { model: string; voice: string; transcriptionModel: string };
+    realtimeCalls?: RealtimeCallsConfig;
   };
 }
 

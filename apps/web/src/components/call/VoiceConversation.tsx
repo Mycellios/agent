@@ -1,14 +1,21 @@
 import { desktopBridge } from "../../lib/desktop";
-import { getGeneralPreferences, useGeneralPreferences } from "../../lib/general-preferences";
-import type { GroupMember, LocalVoiceStatus } from "@mycellios/contracts";
+import { getGeneralPreferences, setGeneralPreferences, useGeneralPreferences } from "../../lib/general-preferences";
+import { useRealtimeStatus } from "../../lib/realtime-status";
+import type { DesktopVoiceOverlayState, GroupMember, LocalVoiceStatus } from "@mycellios/contracts";
 import { useLingui } from "@lingui/react/macro";
-import { isEchoOfSpeech, isRunWorking, isSecretAskBlock, normalizeRunError, speakable, speechFromBlocks, toUtterances } from "@mycellios/core";
+import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, normalizeRunError, speakable, speechFromBlocks, toUtterances } from "@mycellios/core";
 import { BotAvatar, Button } from "@mycellios/ui-web";
-import { Mic, MicOff, Square, X } from "lucide-react";
+import { LiquidDrop } from "./LiquidDrop";
+import { connectRealtimeCall, type RealtimeCallController } from "../../lib/realtime-call";
+import type { RealtimeCallRpc } from "../../lib/realtime-call-tools";
+import { IconTooltip } from "../IconTooltip";
+import { Mic, MicOff, Settings2, Square, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { dictation, webSpeechAvailable } from "../../lib/dictation";
+import { isTechnicalTranscriptionError, TRANSCRIPTION_FAILED } from "../../lib/local-transcription";
 import type { RpcClient } from "../../lib/rpc";
 import { browserSpeechAvailable, speaker, type VoiceOpeningConfirmation } from "../../lib/tts";
+import { clearLiveVoiceCall, setLiveVoiceCall } from "../../lib/live-voice-call";
 import { registerContinuousVoiceCloser } from "../../lib/continuous-voice-owner";
 import { endCall } from "../../lib/call-session";
 import { isAndroidHost } from "../../lib/android-host";
@@ -25,8 +32,15 @@ export type VoiceGroup = { id: string; name: string; members: GroupMember[]; lea
  * message, and each member that answers is read in its own voice. `bot` is the Mico shown
  * first (a group's lead).
  */
-export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, taskThreadId, bot, group, transcribe, voiceReady, onClose, onSettings }: {
-  hidden?: boolean; rpc: RpcClient; accountId?: string; spaceId?: string | null; taskThreadId?: string;
+/** Loud enough to be someone speaking, not room noise: the call card appears from here. */
+const HEARD_LEVEL = 0.12;
+/** Silence that ends a spoken turn. */
+const VOICE_TURN_SILENCE_MS = 800;
+/** One local synthesis: about a sentence, so speech starts soon and parts stay natural. */
+const LOCAL_SPEECH_PART_CHARS = 220;
+
+export function VoiceConversation({ hidden = false, closing = false, rpc, accountId, spaceId, taskThreadId, bot, group, transcribe, voiceReady, onClose, onSettings }: {
+  hidden?: boolean; closing?: boolean; rpc: RpcClient; accountId?: string; spaceId?: string | null; taskThreadId?: string;
   bot: VoiceMico; group?: VoiceGroup; transcribe?: boolean; voiceReady?: boolean;
   onClose: () => void; onSettings: () => void;
 }) {
@@ -38,6 +52,7 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
   const [phase, setPhase] = useState("ready");
   const [caption, setCaption] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [level, setLevel] = useState(0);
   const [speed, setSpeed] = useState(() => getGeneralPreferences().speechSpeed);
@@ -51,6 +66,54 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
   const preparationTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const seen = useRef(new Set<string>());
   const native = desktopBridge()?.localVoice;
+  const [anchor, setAnchor] = useState<{ x: number; y: number; width: number } | null>(null);
+  const [ending, setEnding] = useState(false);
+  const leaving = ending || closing;
+  const releaseVoice = useRef<() => void>(() => {});
+  // Live mode, as the reference app's live voice: with "Realtime calls" on, the pill streams audio
+  // both ways through the person's own OpenAI voice key and the Mico answers as they speak. Groups,
+  // and any failure to connect, keep the turn-based conversation below.
+  const live = useRef<RealtimeCallController | null>(null);
+  const [isLive, setIsLive] = useState(false);
+  const [liveChosen, setLiveChosen] = useState(() => !group && getGeneralPreferences().realtimeCalls);
+  // Who pays live voice here; the switch shows only when someone can.
+  const realtime = useRealtimeStatus(spaceId, Boolean(group));
+  // One call id for the whole session, so the chat folds its turns into one voice card.
+  const sessionCallId = useRef(`voice-${crypto.randomUUID()}`);
+  // The chat shows this session's call card from the first sound it hears.
+  const callThreadId = useRef<string | null>(null), heardAt = useRef<string | null>(null);
+  const publishCall = () => {
+    if (alive.current && callThreadId.current && heardAt.current) {
+      setLiveVoiceCall({ threadId: callThreadId.current, callId: sessionCallId.current, startedAt: heardAt.current });
+    }
+  };
+  const heardSound = () => {
+    if (heardAt.current) return;
+    heardAt.current = new Date().toISOString();
+    if (callThreadId.current) { publishCall(); return; }
+    // Which thread the card belongs to: read only once something was heard.
+    void Promise.resolve().then(() => rpc.threads.get(target, { signal: abort.current.signal })).then(snapshot => {
+      callThreadId.current = snapshot?.threadId ?? null;
+      publishCall();
+    }, () => {});
+  };
+  const wantsLive = useRef(!group && getGeneralPreferences().realtimeCalls);
+  useEffect(() => {
+    // The pill hangs from the top of the chat column, centred on it, like a drop from the header.
+    const main = document.querySelector<HTMLElement>("main[data-space-switch=main]");
+    if (!main) return;
+    const place = () => {
+      const box = main.getBoundingClientRect();
+      const header = main.querySelector<HTMLElement>("header")?.getBoundingClientRect();
+      const edge = header && header.bottom > box.top && header.bottom < box.top + 120 ? header.bottom : box.top + 50;
+      setAnchor({ x: box.left, y: edge, width: box.width });
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(main);
+    window.addEventListener("resize", place);
+    return () => { observer.disconnect(); window.removeEventListener("resize", place); };
+  }, []);
   const preferences = useGeneralPreferences();
   const networkDictation = Boolean(accountId && preferences.networkTranscriptionAccount === accountId);
   const canCapture = Boolean(networkDictation || transcribe || isAndroidHost() || webSpeechAvailable());
@@ -65,13 +128,14 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     alive.current = true;
     if (abort.current.signal.aborted) abort.current = new AbortController();
     let mounted = true;
-    void (async () => {
-      try {
-        if (native) { const status = await native.status(); if (!mounted) return; setModel(status); if (modelsReady(status)) await start(); }
-        else if (canCapture) await start();
-      } catch { if (mounted) setError(t`Could not check local voice. Try again.`); }
-    })();
-    const stop = dictation.subscribe(s => { if (!alive.current) return; setLevel(s.level ?? 0); if (s.transcript) setCaption(s.transcript); if (s.error && enabled.current) stopWithError(errorText(s.error, t`Could not use the microphone. Check its permission and try again.`)); });
+    if (wantsLive.current) void startLive();
+    else void startTurnBased();
+    const stop = dictation.subscribe(s => { if (!alive.current) return; setLevel(s.level ?? 0); if (s.status === "listening" && (s.level ?? 0) > HEARD_LEVEL) heardSound(); if (s.transcript) setCaption(s.transcript); if (s.error && enabled.current) {
+      // A recording that could not become text is not worth ending the conversation over:
+      // say so and keep listening.
+      if (s.error === TRANSCRIPTION_FAILED || isTechnicalTranscriptionError(s.error)) { setHint(t`Could not catch that. Say it again.`); setTimeout(() => { if (alive.current && enabled.current) void listen(); }, 0); }
+      else stopWithError(errorText(s.error, t`Could not use the microphone. Check its permission and try again.`));
+    } });
     const stopSpeaker = speaker.subscribe(s => {
       if (!alive.current || !s.botId || !speakers.current.has(s.botId)) return;
       if (s.level !== undefined) setLevel(s.level);
@@ -80,13 +144,88 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     });
     const release = () => {
       if (!alive.current) return;
+      live.current?.close(); live.current = null;
       clearInterval(preparationTimer.current);
       alive.current = false; enabled.current = false; generation.current++; abort.current.abort(); openingFeed.current?.abort();
+      clearLiveVoiceCall(sessionCallId.current);
       dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); void native?.stop().catch(() => {});
     };
+    releaseVoice.current = release;
     const unregister = registerContinuousVoiceCloser(() => { release(); onClose(); });
     return () => { mounted = false; unregister(); release(); stop(); stopSpeaker(); };
   }, []);
+  async function startTurnBased() {
+    try {
+      if (native) { const status = await native.status(); if (!alive.current) return; setModel(status); if (modelsReady(status)) await start(); else setPhase("ready"); }
+      else if (canCapture) await start();
+      else setPhase("ready");
+    } catch { if (alive.current) setError(t`Could not check local voice. Try again.`); }
+  }
+  /** The pill's own switch: change between live and standard voice without closing. */
+  function toggleLive() {
+    const next = !liveChosen;
+    setGeneralPreferences({ realtimeCalls: next });
+    wantsLive.current = next;
+    setLiveChosen(next);
+    setHint(null); setError(null); setCaption("");
+    if (next) {
+      silence(); enabled.current = false;
+      void startLive();
+      return;
+    }
+    live.current?.close(); live.current = null;
+    setIsLive(false); setLevel(0);
+    void startTurnBased();
+  }
+  function leaveLive(reason: string) {
+    live.current?.close(); live.current = null;
+    setIsLive(false); setLevel(0);
+    if (!alive.current) return;
+    setHint(`${reason} ${t`Continuing with standard voice.`}`);
+    void startTurnBased();
+  }
+  /** The reason live voice could not start, in the person's language. */
+  function liveFailure(failure: unknown) {
+    const message = errorText(failure, "");
+    if (/microphone/i.test(message)) return t`Could not use the microphone.`;
+    if (/not enabled on this server/i.test(message)) return t`Live voice is not available on this server.`;
+    if (/OpenAI voice key/i.test(message)) return t`Live voice needs an OpenAI voice key in Voice settings.`;
+    if (/Not enough Credits/i.test(message)) return t`Not enough Credits for live voice. Add Credits in Billing.`;
+    return t`Live voice could not connect.`;
+  }
+  async function startLive() {
+    setPhase("starting"); setError(null);
+    const own = generation.current;
+    // The call's tools act on this conversation (a side conversation keeps its thread).
+    const liveRpc: RealtimeCallRpc = {
+      threads: {
+        get: input => rpc.threads.get({ ...input, taskThreadId }),
+        send: input => rpc.threads.send({ ...input, taskThreadId }),
+        followUp: input => rpc.threads.followUp({ ...input, taskThreadId }),
+        answer: input => rpc.threads.answer({ ...input, taskThreadId }),
+      },
+    };
+    const explicitLanguage = preferences.dictationLanguage === "auto" ? undefined : preferences.dictationLanguage.split("-")[0];
+    try {
+      const controller = await connectRealtimeCall({
+        botId: bot.id, micoName: bot.name, callId: sessionCallId.current,
+        language: explicitLanguage ?? i18n.locale.split("-")[0], spaceId, rpc: liveRpc, greeting: false,
+        hooks: {
+          phase: next => { if (live.current) setPhase(next); },
+          user: text => { if (live.current) { heardSound(); setHint(null); setCaption(text); } },
+          bot: text => { if (live.current) setCaption(text); },
+          level: value => { if (live.current) { if (!mute.current && value > HEARD_LEVEL) heardSound(); setLevel(mute.current ? 0 : value); } },
+          ended: reason => { if (!live.current) return; if (reason === "hang_up") { live.current = null; setEnding(true); } else leaveLive(t`The live call was lost.`); },
+        },
+      });
+      if (!alive.current || own !== generation.current) { controller.close(); return; }
+      live.current = controller;
+      controller.setMuted(mute.current);
+      setIsLive(true); setPhase("listening");
+    } catch (failure) {
+      if (alive.current) leaveLive(liveFailure(failure));
+    }
+  }
   function silence() {
     generation.current++; openingFeed.current?.abort(); dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setLevel(0);
   }
@@ -98,10 +237,13 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
   }
   async function listen(background = false) {
     if (!alive.current || !enabled.current || mute.current) return;
-    if (!background) setPhase("listening"); setError(null);
-    try { await dictation.listen({ spaceId, botId: bot.id, mode: "endpoint", transcribe, preferServer: transcribe,
+    setError(null);
+    // Say "listening" only once the microphone records, so the first words are not lost.
+    // A shorter pause ends a spoken turn than a dictated draft: replies should come soon.
+    try { await dictation.listen({ spaceId, botId: bot.id, mode: "endpoint", endpointMs: VOICE_TURN_SILENCE_MS, transcribe, preferServer: transcribe,
+      onReady: () => { if (!background && alive.current) setPhase("listening"); },
       onSpeechStart: () => { if (!background) return; generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setPhase("listening"); },
-      onFinal: text => { if (background) { generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; } void send(text); } }); }
+      onFinal: text => { setHint(null); if (background) { generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; } void send(text); } }); }
     catch { if (alive.current && enabled.current) stopWithError(t`Could not use the microphone. Check its permission and try again.`); }
   }
   async function speak(text: string, own: number, speakerId = bot.id,
@@ -117,13 +259,24 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     const explicitLanguage = preferences.dictationLanguage === "auto" ? undefined : preferences.dictationLanguage.split("-")[0];
     const language = explicitLanguage ?? i18n.locale.split("-")[0]!;
     if (native && localReplies) {
-      // Capture and synthesis share one local worker. Stop capture before inference.
-      dictation.stop("cancel");
-      // Native synthesis is bounded; play sequential parts, never truncate the reply.
-      for (const part of toUtterances(text, { minChars: 12, maxChars: 1200 })) {
+      // Capture and synthesis share one local worker. Stop capture before inference, but keep
+      // the microphone open so the next turn starts recording at once.
+      dictation.stop("replace");
+      // Speak sentence by sentence and prepare the next one while this one plays, so the
+      // first words come after one short sentence's synthesis, not the whole reply's.
+      const parts = toUtterances(text, { minChars: 12, maxChars: LOCAL_SPEECH_PART_CHARS });
+      const synthesize = (part: string) => {
+        const pending = native.speak({ text: part, language, speed: rate.current });
+        pending.catch(() => {});
+        return pending;
+      };
+      let upcoming = parts[0] ? synthesize(parts[0]) : undefined;
+      for (const [index, part] of parts.entries()) {
         if (!alive.current || own !== generation.current) return;
-        setPhase("thinking");
-        const audio = await native.speak({ text: part, language, speed: rate.current });
+        if (index === 0) setPhase("thinking");
+        const audio = await upcoming!;
+        const following = parts[index + 1];
+        upcoming = following ? synthesize(following) : undefined;
         if (!alive.current || own !== generation.current) return;
         if (!audio.samples || !audio.sampleRate) throw new Error("No audio");
         const ctx = new AudioContext(); output.current = ctx; await ctx.resume();
@@ -198,7 +351,7 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
       const sent = await rpc.threads.send({
         ...target,
         text,
-        clientNonce: crypto.randomUUID(),
+        clientNonce: callClientNonce(sessionCallId.current),
         ...(quickReply && taskThreadId ? { taskInstructions: VOICE_REPLY_INSTRUCTIONS } : {}),
         ...(busyMessageMode === "steer" ? { delivery: "steer" } : {}),
       }, {
@@ -296,12 +449,16 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
           messages.forEach(m => seen.current.add(m.id));
           const text = group ? "" : messages.map(m => speechFromBlocks(m.blocks)).filter(Boolean).join("\n\n");
           failureMessage = t`Could not play the reply. You can read it in the chat.`;
-          await readReply(text);
+          // The Mico hung up (end_call): read its farewell and close, as a call does.
+          const farewell = messages.flatMap(m => m.blocks).find(b => b.kind === "voice_call");
+          const spokenText = farewell?.kind === "voice_call" && farewell.farewell ? [text, farewell.farewell].filter(Boolean).join("\n\n") : text;
+          await readReply(spokenText);
+          if (farewell && own === generation.current) { end(); return; }
           if (own === generation.current) { setCaption(""); setLevel(0); await listen(); }
           return;
         }
         if (!durableReply) await new Promise<void>(resolve => {
-          const timer = setTimeout(() => wakeSnapshot?.(), 500);
+          const timer = setTimeout(() => wakeSnapshot?.(), 250);
           wakeSnapshot = () => {
             clearTimeout(timer);
             wakeSnapshot = undefined;
@@ -322,10 +479,12 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     const own = ++generation.current;
     setError(null); setPhase("starting"); endCall();
     try {
-      const snapshot = await rpc.threads.get(target, { signal: abort.current.signal });
-      if (!alive.current || own !== generation.current) return;
-      snapshot.messages.forEach(m => seen.current.add(m.id));
-      enabled.current = true; await listen();
+      enabled.current = true;
+      // Listen at once; the chat read only marks earlier replies as already seen.
+      void rpc.threads.get(target, { signal: abort.current.signal }).then(snapshot => {
+        if (alive.current && own === generation.current) snapshot.messages.forEach(m => seen.current.add(m.id));
+      }, () => {});
+      await listen();
     } catch { if (alive.current && own === generation.current) stopWithError(t`Could not open this chat for voice. Try again.`); }
   }
   async function prepare() {
@@ -343,30 +502,123 @@ export function VoiceConversation({ hidden = false, rpc, accountId, spaceId, tas
     catch { if (alive.current) stopWithError(t`Could not prepare local voice. Try again.`); }
     finally { clearInterval(preparationTimer.current); preparationTimer.current = undefined; preparing.current = false; }
   }
-  const needsModels = Boolean(native && !modelsReady(model));
+  // While live (or connecting to it) nothing on this PC is needed.
+  const turnBased = !isLive && !(wantsLive.current && phase === "starting");
+  const needsModels = turnBased && Boolean(native && !modelsReady(model));
   const canStart = native ? modelsReady(model) : canCapture;
   const download = localReplies ? model : model?.models?.asr ?? model;
-  return <aside style={{ display: hidden ? "none" : undefined }} aria-hidden={hidden || undefined} role="dialog" data-continuous-voice aria-label={t`Voice conversation`} className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-border bg-background md:w-[400px]">
-    <header data-testid="voice-panel-header" className="flex h-[50px] shrink-0 items-center justify-between border-b border-border px-4"><span className="text-sm font-medium">{group?.name ?? bot.name}</span><Button variant="ghost" size="icon" aria-label={t`Close voice`} onClick={onClose}><X /></Button></header>
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6">
-    <p aria-live="polite" className="mt-2 text-center text-sm text-muted-foreground">{phase === "listening" ? t`Listening` : phase === "speaking" ? t`Speaking` : phase === "thinking" ? t`Thinking` : phase === "preparing" ? t`Preparing local voice…` : t`Voice`}</p>
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
-      <div style={{ transform: `scale(${1 + level * .12})` }}><BotAvatar identity={voice.id} color={voice.color} size={112} /></div>
-      {group ? <p data-testid="voice-member" className="-mt-3 text-sm font-medium">{voice.name}</p> : null}
-      <div className="flex h-6 items-center gap-1" aria-hidden="true">{Array.from({length: 24}, (_, i) => <span key={i} className="w-0.5 rounded-full bg-muted-foreground" style={{ height: 2 + level * 24 * (1 - Math.abs(i-11.5)/24) }} />)}</div>
-      <p className="max-h-40 overflow-y-auto text-center text-sm text-muted-foreground" dir="auto">{caption || (phase === "listening" ? t`Speak now` : "")}</p>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      {needsModels ? <Button disabled={phase === "preparing"} onClick={() => void prepare()}>{phase === "preparing" ? `${Math.round((download?.downloaded ?? 0)/1024/1024)} / ${Math.round((download?.total ?? 0)/1024/1024)} MB` : t`Activate local voice`}</Button> : phase === "ready" ? <Button disabled={!canStart} onClick={() => void start()}>{t`Start talking`}</Button> : null}
-      {needsModels ? <p className="max-w-xs text-center text-xs text-muted-foreground">{localReplies ? t`Parakeet and Supertonic 3. Download once, then process audio on this computer without credits.` : t`Download Parakeet to transcribe on this computer.`}</p> : null}
-      {!canStart && !needsModels ? <p className="text-center text-sm text-muted-foreground">{t`Connect a transcription provider in Voice settings, or use local voice in Desktop.`}</p> : null}
-      {!native ? <Button variant="ghost" onClick={onSettings}>{t`Voice settings`}</Button> : null}
-    </div>
-    </div>
-    <footer className="flex shrink-0 justify-center gap-3 px-6 py-4">
-      <Button className="rounded-full" variant="secondary" aria-label={t`Playback speed`} onClick={() => { rate.current = rate.current === 1 ? 1.25 : rate.current === 1.25 ? 1.5 : 1; setSpeed(rate.current); }}>{speed}×</Button>
-      <Button className="rounded-full" variant="secondary" size="icon" aria-label={t`Mute microphone`} aria-pressed={muted} onClick={() => { mute.current = !mute.current; setMuted(mute.current); silence(); if (!mute.current) void listen(); }}>{muted ? <MicOff/> : <Mic/>}</Button>
-      <Button className="rounded-full" variant="secondary" size="icon" aria-label={t`Interrupt reply`} onClick={() => { silence(); void listen(); }}><Square/></Button>
-      <Button className="rounded-full" variant="destructive" size="icon" aria-label={t`End voice conversation`} onClick={onClose}><X/></Button>
-    </footer>
-  </aside>;
+  const listening = phase === "listening" && !muted;
+  const audible = listening || phase === "speaking";
+  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } silence(); if (!mute.current) void listen(); }
+  const status = phase === "listening" ? (muted ? t`Microphone off` : t`Listening`) : phase === "speaking" ? t`Speaking` : phase === "thinking" ? t`Thinking` : phase === "preparing" ? t`Preparing local voice…` : phase === "starting" ? t`Starting voice…` : t`Voice`;
+  const downloaded = download?.total ? Math.min(1, (download.downloaded ?? 0) / download.total) : 0;
+  const note = needsModels && phase !== "preparing"
+    ? (localReplies ? t`Parakeet and Supertonic 3. Download once, then process audio on this computer without credits.` : t`Download Parakeet to transcribe on this computer.`)
+    : turnBased && !canStart && !needsModels ? t`Connect a transcription provider in Voice settings, or use local voice in Desktop.` : null;
+  // Ending stops the microphone and any reply at once; the pill then drips back into the header.
+  useEffect(() => { if (leaving) releaseVoice.current(); }, [leaving]);
+  const end = () => setEnding(true);
+  // Desktop mirrors the conversation in a small floating pill while the app is behind another window.
+  const overlay = desktopBridge()?.voiceOverlay;
+  const overlayActions = useRef({ toggleMute, end });
+  overlayActions.current = { toggleMute, end };
+  const overlayLevel = audible ? Math.round(level * 8) / 8 : 0;
+  const overlayCaption = caption && (phase === "listening" || phase === "speaking") ? overlayTail(caption) : "";
+  const overlayName = group?.name ?? bot.name, overlayVoiceName = voice.name, overlayColor = voice.color;
+  useEffect(() => {
+    if (!overlay || leaving || !OVERLAY_PHASES.has(phase)) { void overlay?.update(null).catch(() => {}); return; }
+    void overlay.update({
+      name: group && overlayVoiceName !== overlayName ? `${overlayName} · ${overlayVoiceName}` : overlayName,
+      color: /^#[0-9a-f]{3,8}$/i.test(overlayColor ?? "") ? overlayColor! : "#7cc9aa",
+      phase: phase as DesktopVoiceOverlayState["phase"], status, caption: overlayCaption, muted, level: overlayLevel,
+      labels: { mute: t`Mute microphone`, unmute: t`Turn microphone on`, end: t`End voice conversation`, open: t`Open Mycellios` },
+    }).catch(() => {});
+  }, [overlay, leaving, phase, status, overlayCaption, muted, overlayLevel, overlayName, overlayVoiceName, overlayColor, group, t]);
+  useEffect(() => {
+    if (!overlay) return;
+    const stop = overlay.onAction(action => {
+      if (action === "mute") overlayActions.current.toggleMute();
+      else if (action === "end") overlayActions.current.end();
+    });
+    return () => { stop(); void overlay.update(null).catch(() => {}); };
+  }, [overlay]);
+  return <div style={{ display: hidden ? "none" : undefined, ...(anchor ? { left: anchor.x, top: anchor.y, width: anchor.width } : {}) }} aria-hidden={hidden || undefined}
+    className={`pointer-events-none fixed z-40 px-4 [--voice-fill:color-mix(in_oklab,var(--muted),var(--foreground)_4%)] ${anchor ? "" : "inset-x-0 top-[50px]"}`}>
+    <LiquidDrop open={!leaving} onClosed={onClose} fill="var(--voice-fill)" below={(caption && (phase === "listening" || phase === "speaking")) || error || hint || note ? <>
+    {caption && (phase === "listening" || phase === "speaking") ? <p className="pointer-events-auto max-h-24 max-w-full overflow-y-auto rounded-2xl bg-[var(--voice-fill)] px-3.5 py-2 text-center text-sm text-muted-foreground" dir="auto">{caption}</p> : null}
+    {hint && !error ? <p role="status" className="pointer-events-auto max-w-full rounded-2xl bg-[var(--voice-fill)] px-3.5 py-2 text-center text-sm text-muted-foreground">{hint}</p> : null}
+    {error ? <p role="alert" className="pointer-events-auto max-w-full rounded-2xl bg-[var(--voice-fill)] px-3.5 py-2 text-center text-sm text-destructive">{error}</p> : null}
+    {note ? <div className="pointer-events-auto flex max-w-sm flex-col items-center gap-1 rounded-2xl bg-[var(--voice-fill)] px-3.5 py-2 text-center text-xs text-muted-foreground">
+      <p>{note}</p>
+      {needsModels ? <button type="button" className="font-medium text-foreground underline-offset-2 hover:underline" onClick={onSettings}>{t`Or use a professional cloud voice`}</button> : null}
+    </div> : null}
+    </> : null}>
+    <section role="dialog" data-continuous-voice aria-label={t`Voice conversation`} data-phase={phase} data-muted={muted || undefined}
+      onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); end(); } }}
+      className="pointer-events-auto flex h-12 max-w-full items-center gap-1 rounded-full ps-1.5 pe-1.5">
+      <span data-testid="voice-panel-header" className="sr-only">{group?.name ?? bot.name}</span>
+      <span className={`flex size-9 shrink-0 items-center justify-center transition-[transform,opacity] duration-150 motion-reduce:transition-none ${muted ? "opacity-50" : ""}`} style={{ transform: `scale(${1 + (audible ? level : 0) * .14})` }}>
+        <BotAvatar identity={voice.id} color={voice.color} size={32} />
+      </span>
+      {group ? <span data-testid="voice-member" className="max-w-24 shrink truncate text-xs font-medium">{voice.name}</span> : null}
+      <span aria-live="polite" className="sr-only">{status}</span>
+      <div className="flex h-8 w-[136px] shrink-0 items-center justify-center px-1.5">
+        {needsModels
+          ? phase === "preparing"
+            ? <div role="progressbar" aria-label={t`Preparing local voice…`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(downloaded * 100)}
+                className="relative flex h-7 w-full items-center justify-center overflow-hidden rounded-full bg-background/60 text-[11px] tabular-nums text-muted-foreground">
+                <span className="absolute inset-y-0 start-0 bg-foreground/15 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${downloaded * 100}%` }} />
+                <span className="relative">{`${Math.round((download?.downloaded ?? 0)/1024/1024)} / ${Math.round((download?.total ?? 0)/1024/1024)} MB`}</span>
+              </div>
+            : <Button size="sm" className="h-7 w-full rounded-full px-3 text-xs" onClick={() => void prepare()}>{t`Activate local voice`}</Button>
+          : phase === "ready"
+            ? canStart
+              ? <Button size="sm" className="h-7 w-full rounded-full px-3 text-xs" onClick={() => void start()}>{t`Start talking`}</Button>
+              : <Button size="sm" className="h-7 w-full rounded-full px-3 text-xs" onClick={onSettings}>{t`Choose a voice`}</Button>
+            : <VoiceLevels level={audible ? level : 0} thinking={phase === "thinking" || phase === "starting"} speaking={phase === "speaking"} />}
+      </div>
+      {!group && realtime?.enabled && (realtime.payer || liveChosen) ? <IconTooltip side="bottom" label={realtime.payer === "credits"
+        ? t`Live voice answers as you speak. Uses your Credits at cost, up to ${realtime.maxMinutes ?? 15} minutes per call.`
+        : t`Live voice answers as you speak. Uses your OpenAI voice key.`}>
+        <Button className={`h-8 gap-1 rounded-full px-2.5 text-xs font-medium ${liveChosen ? "bg-foreground text-background hover:bg-foreground/90 hover:text-background" : "text-muted-foreground hover:text-foreground"}`}
+          variant="ghost" aria-label={t`Live voice`} aria-pressed={liveChosen} onClick={toggleLive}>
+          <Zap className="size-3.5"/>{t`Live`}
+        </Button>
+      </IconTooltip> : null}
+      {isLive ? null :       <IconTooltip side="bottom" label={t`Playback speed`}><Button className="h-8 min-w-8 rounded-full px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground" variant="ghost" aria-label={t`Playback speed`} onClick={() => { rate.current = rate.current === 1 ? 1.25 : rate.current === 1.25 ? 1.5 : 1; setSpeed(rate.current); }}>{speed}×</Button></IconTooltip>}
+      <IconTooltip side="bottom" label={t`Mute microphone`}><Button className={`size-8 rounded-full ${muted ? "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive" : "text-muted-foreground hover:text-foreground"}`} variant="ghost" size="icon" aria-label={t`Mute microphone`} aria-pressed={muted} onClick={toggleMute}>{muted ? <MicOff className="size-4"/> : <Mic className="size-4"/>}</Button></IconTooltip>
+      <IconTooltip side="bottom" label={t`Interrupt reply`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`Interrupt reply`} disabled={phase !== "speaking" && phase !== "thinking"} onClick={() => { if (live.current) { live.current.interrupt(); return; } silence(); void listen(); }}><Square className="size-3.5 fill-current"/></Button></IconTooltip>
+      <IconTooltip side="bottom" label={t`Voice settings`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`Voice settings`} onClick={onSettings}><Settings2 className="size-4"/></Button></IconTooltip>
+      <IconTooltip side="bottom" label={t`End voice conversation`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`End voice conversation`} onClick={end}><X className="size-4"/></Button></IconTooltip>
+    </section>
+    </LiquidDrop>
+  </div>;
+}
+
+const VOICE_BARS = 16;
+/** The floating pill shows the last words, cut at a word so it reads naturally. */
+function overlayTail(text: string, max = 240) {
+  const clean = text.replace(/s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const tail = clean.slice(clean.length - (max - 1));
+  const space = tail.indexOf(" ");
+  return `…${space > 0 && space < 40 ? tail.slice(space + 1) : tail}`;
+}
+const OVERLAY_PHASES = new Set(["starting", "listening", "thinking", "speaking", "ready", "preparing"]);
+
+/** The pill's waveform: the last moments of sound scroll in from the right; silence is a row of dots. */
+function VoiceLevels({ level, thinking, speaking }: { level: number; thinking: boolean; speaking: boolean }) {
+  const [levels, setLevels] = useState(() => Array<number>(VOICE_BARS).fill(0));
+  const latest = useRef(level);
+  latest.current = level;
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const next = Math.max(0, Math.min(1, latest.current));
+      setLevels(previous => next === 0 && previous.every(sample => sample === 0) ? previous : [...previous.slice(1), next]);
+    }, 80);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <span dir="ltr" aria-hidden="true" className={`flex h-6 w-full items-center justify-center gap-[3px] transition-colors duration-200 ${speaking ? "text-primary" : "text-foreground/75"} ${thinking ? "motion-safe:animate-pulse" : ""}`}>
+    {levels.map((sample, index) => <span key={index} className="w-[3px] shrink-0 rounded-full bg-current transition-[height] duration-100 motion-reduce:transition-none" style={{ height: `${3 + Math.round(Math.min(1, sample * 1.5) * 19)}px` }} />)}
+  </span>;
 }

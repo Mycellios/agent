@@ -488,7 +488,20 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const pushPublicKey = useWebPushPresence(userId);
   const chatHistory = useChatHistory();
   const [taskAgentsOpen, setTaskAgentsOpen] = useState(false);
-  const [voiceConversation, setVoiceConversation] = useState<{ id: string; name: string; color: string; busyMessageMode?: "queue" | "steer" | null; group?: VoiceGroup } | null>(null);
+  // A voice conversation keeps the chat it started in (client, Space and side thread), so it
+  // goes on in the background while the person moves around the app.
+  const [voiceConversation, setVoiceConversation] = useState<{ id: string; name: string; color: string; busyMessageMode?: "queue" | "steer" | null; group?: VoiceGroup; rpc: RpcClient; spaceId: string | null | undefined; taskThreadId?: string } | null>(null);
+  // Closing from the composer lets the voice pill drip back into the header before it unmounts;
+  // opening it again (a new conversation object) cancels that.
+  const [voiceClosing, setVoiceClosing] = useState(false);
+  const [voiceEpoch, setVoiceEpoch] = useState(0);
+  const voiceClosingRef = useRef(false);
+  voiceClosingRef.current = voiceClosing;
+  useEffect(() => {
+    // A pill already released its microphone and speaker while closing: start a fresh one.
+    if (voiceClosingRef.current) setVoiceEpoch(epoch => epoch + 1);
+    setVoiceClosing(false);
+  }, [voiceConversation]);
   const [sideQuestionTargets, setSideQuestionTargets] = useState<Record<string, SideQuestionTarget>>({});
   useEffect(() => setSideQuestionTargets({}), [userId]);
   const [creatingProject, setCreatingProject] = useState(false);
@@ -4585,14 +4598,14 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     } }));
   }
   const chatTools = {
-    onBrowser: () => { hideAside(); setVoiceConversation(null); setPanel(null); reviewWorkspace?.show(); },
+    onBrowser: () => { hideAside(); setPanel(null); reviewWorkspace?.show(); },
     onFiles: () => showLibrary(),
-    onSettings: () => { hideAside(); setVoiceConversation(null); reviewWorkspace?.hide(); setPanel(inGroup ? "group-settings" : "settings"); },
-    onVoice: inGroup ? (groupVoiceTarget ? () => { hideAside(); reviewWorkspace?.hide(); setPanel(null); setVoiceConversation(groupVoiceTarget); } : undefined)
-      : active ? () => { hideAside(); reviewWorkspace?.hide(); setPanel(null); setVoiceConversation({ id: active.id, name: active.name, color: active.color, busyMessageMode: active.busyMessageMode }); } : undefined,
+    onSettings: () => { hideAside(); reviewWorkspace?.hide(); setPanel(inGroup ? "group-settings" : "settings"); },
+    onVoice: inGroup ? (groupVoiceTarget ? () => { hideAside(); reviewWorkspace?.hide(); setPanel(null); setVoiceConversation({ ...groupVoiceTarget, rpc, spaceId: currentSpaceId }); } : undefined)
+      : active ? () => { hideAside(); reviewWorkspace?.hide(); setPanel(null); setVoiceConversation({ id: active.id, name: active.name, color: active.color, busyMessageMode: active.busyMessageMode, rpc, spaceId: currentSpaceId, taskThreadId: taskScope?.taskThreadId }); } : undefined,
   };
   const openComputerWorkspace = () => {
-    hideAside(); setVoiceConversation(null); reviewWorkspace?.hide(); setPanel("computer");
+    hideAside(); reviewWorkspace?.hide(); setPanel("computer");
     if (active) void refreshThread(active.id).catch(() => undefined);
   };
   const workAreaHeader = (mode: "browser" | "computer") => <WorkAreaHeader active={mode} onBrowser={chatTools.onBrowser}
@@ -4606,7 +4619,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const openMemoryNote = (noteId: string) => showMemory(noteId);
   function showMemory(noteId?: string) {
     if (activityMode) toggleActivityMode();
-    setVoiceConversation(null);
     reviewWorkspace?.hide();
     setPanel(null);
     setComputerOpen(false);
@@ -4621,7 +4633,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }
   function showLibrary(botId?: string) {
     if (activityMode) toggleActivityMode();
-    setVoiceConversation(null);
     reviewWorkspace?.hide();
     setPanel(null);
     setComputerOpen(false);
@@ -4664,7 +4675,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const appsOpen = marketplaceView && activeMarketplaceTab === "mycellios-apps";
   const openApps = () => { if (storeAvailable) showMarketplace("mycellios-apps"); };
   function showMarketplace(tab:MarketplaceTab="apps") {
-    if(activityMode) toggleActivityMode(); setVoiceConversation(null); reviewWorkspace?.hide();setPanel(null);setComputerOpen(false);
+    if(activityMode) toggleActivityMode(); reviewWorkspace?.hide();setPanel(null);setComputerOpen(false);
     const next=withShellOverlay(searchParams,null);next.set("view","marketplace");next.set("market",tab);next.delete("task");next.delete("routine");setSearchParams(next);setMobileSidebarOpen(false);
   }
   useEffect(()=>{if(searchParams.has("integrations")){const next=withShellOverlay(searchParams,null);next.set("view","marketplace");next.set("market","apps");setSearchParams(next,{replace:true});}},[searchParams,setSearchParams]);
@@ -4674,7 +4685,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const showUsage = () => openUsage();
   function openUsage(botId?: string) {
     if (activityMode) toggleActivityMode();
-    setVoiceConversation(null);
     reviewWorkspace?.hide();
     setPanel(null);
     setComputerOpen(false);
@@ -4688,10 +4698,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     setMobileSidebarOpen(false);
   }
   const scheduleView = searchParams.get("view") === "schedule";
-  const showSchedule = () => { if (activityMode) toggleActivityMode(); setVoiceConversation(null); reviewWorkspace?.hide(); setPanel(null); setComputerOpen(false); const next = new URLSearchParams(searchParams); next.set("view", "schedule"); next.delete("task"); next.delete("routine"); setSearchParams(next); setMobileSidebarOpen(false); };
+  const showSchedule = () => { if (activityMode) toggleActivityMode(); reviewWorkspace?.hide(); setPanel(null); setComputerOpen(false); const next = new URLSearchParams(searchParams); next.set("view", "schedule"); next.delete("task"); next.delete("routine"); setSearchParams(next); setMobileSidebarOpen(false); };
   const taskView = searchParams.get("view") === "tasks";
-  const showTasks = () => { if (activityMode) toggleActivityMode(); setVoiceConversation(null); reviewWorkspace?.hide(); setPanel(null); setComputerOpen(false); const next = new URLSearchParams(searchParams); next.set("view", "tasks"); next.delete("task"); setSearchParams(next); setMobileSidebarOpen(false); };
-  const showWorkflows = () => { if (activityMode) toggleActivityMode(); setVoiceConversation(null); reviewWorkspace?.hide(); setPanel(null); setComputerOpen(false); const next = new URLSearchParams(searchParams); next.set("view", "workflows"); next.delete("flow"); setSearchParams(next); };
+  const showTasks = () => { if (activityMode) toggleActivityMode(); reviewWorkspace?.hide(); setPanel(null); setComputerOpen(false); const next = new URLSearchParams(searchParams); next.set("view", "tasks"); next.delete("task"); setSearchParams(next); setMobileSidebarOpen(false); };
+  const showWorkflows = () => { if (activityMode) toggleActivityMode(); reviewWorkspace?.hide(); setPanel(null); setComputerOpen(false); const next = new URLSearchParams(searchParams); next.set("view", "workflows"); next.delete("flow"); setSearchParams(next); };
   const routineView = searchParams.get("view") === "routines";
   const exitRoutineView = () => {
     const next = new URLSearchParams(searchParams); next.delete("view"); next.delete("flow"); next.delete("task"); next.delete("usageBot");
@@ -4705,7 +4715,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       setPanel(null); setSearchParams(next); return;
     }
     if (activityMode) toggleActivityMode();
-    setVoiceConversation(null); reviewWorkspace?.hide(); setPanel(null);
+    reviewWorkspace?.hide(); setPanel(null);
     if (inGroup || !active) {
       const first = bots[0];
       if (first) navigate(`/app/${first.id}?view=routines`);
@@ -4879,7 +4889,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         open={panel === "tools"} onToggle={() => {
           close?.();
           if (panel === "tools") setPanel(null);
-          else { hideAside(); setVoiceConversation(null); reviewWorkspace?.hide(); setComputerOpen(false); setPanel("tools"); }
+          else { hideAside(); reviewWorkspace?.hide(); setComputerOpen(false); setPanel("tools"); }
         }} /> : null}
     </>
   );
@@ -5451,6 +5461,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               )}
               onMarkRead={markReadFromBanner}
               conversationBot={inGroup ? undefined : active}
+              threadId={activeSnapshot?.threadId}
               key={activeSnapshot?.threadId}
               scrollRef={messageScroll}
               scrollRequest={scrollRequest}
@@ -5615,8 +5626,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               onStop={stopRun}
               onOpenVoice={!newConversation ? chatTools.onVoice : undefined}
               onAskAside={!inGroup && active && !newConversation ? openAside : undefined}
-              voiceConversationActive={Boolean(voiceConversation)}
-              onCloseVoice={() => setVoiceConversation(null)}
+              voiceConversationActive={Boolean(voiceConversation) && !voiceClosing}
+              onCloseVoice={() => setVoiceClosing(true)}
               voiceShortcutRequested={!inGroup && !newConversation && Boolean(active && activeSnapshot?.botId === active.id) && searchParams.get("dictate") === "1"}
               onVoiceShortcutConsumed={() => {
                 const next = new URLSearchParams(searchParams);
@@ -5656,7 +5667,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       {Object.entries(sideQuestionTargets).map(([key, target]) => <SideQuestion key={key} {...target} enterToSend={enterToSend}
         active={key === asideKey && target.visible && !libraryView && !memoryView && !marketplaceView && !usageView && !scheduleView && !taskView && !workflowView && !routineView && !panel && !reviewWorkspace?.open}
         onClose={() => closeAside(key)} onBrowser={chatTools.onBrowser} onFiles={chatTools.onFiles} onSettings={chatTools.onSettings} onVoice={chatTools.onVoice}/>) }
-      {voiceConversation ? <VoiceConversation hidden={asideVisible} key={JSON.stringify([userId,currentSpaceId,voiceConversation.group?.id ?? voiceConversation.id,voiceConversation.group ? null : taskScope?.taskThreadId])} rpc={rpc} accountId={userId} spaceId={currentSpaceId} taskThreadId={voiceConversation.group ? undefined : taskScope?.taskThreadId} bot={voiceConversation} group={voiceConversation.group} transcribe={voiceStatus?.transcribe} voiceReady={voiceStatus?.ready} onClose={() => setVoiceConversation(null)} onSettings={() => { setVoiceConversation(null); openSettings("voice"); }} /> : null}
+      {voiceConversation ? <VoiceConversation hidden={asideVisible} closing={voiceClosing} key={JSON.stringify([voiceEpoch,userId,voiceConversation.spaceId,voiceConversation.group?.id ?? voiceConversation.id,voiceConversation.group ? null : voiceConversation.taskThreadId])} rpc={voiceConversation.rpc} accountId={userId} spaceId={voiceConversation.spaceId} taskThreadId={voiceConversation.group ? undefined : voiceConversation.taskThreadId} bot={voiceConversation} group={voiceConversation.group} transcribe={voiceStatus?.transcribe} voiceReady={voiceStatus?.ready} onClose={() => setVoiceConversation(null)} onSettings={() => { setVoiceConversation(null); openSettings("voice"); }} /> : null}
 
       <CallCard onSettings={() => openSettings("voice")} />
       <IncomingCall

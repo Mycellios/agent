@@ -47,6 +47,14 @@ const desktopBridge = {
       return () => ipcRenderer.off("desktop.companions.select", handler);
     },
   },
+  voiceOverlay: {
+    update: state => ipcRenderer.invoke("desktop.voiceOverlay.update", state),
+    onAction: listener => {
+      const handler = (_event, action) => { if (action === "mute" || action === "end" || action === "open") listener(action); };
+      ipcRenderer.on("desktop.voiceOverlay.action", handler);
+      return () => ipcRenderer.off("desktop.voiceOverlay.action", handler);
+    },
+  },
   localVoice: {
     status: () => ipcRenderer.invoke("desktop.localVoice.status"),
     prepare: () => ipcRenderer.invoke("desktop.localVoice.prepare"),

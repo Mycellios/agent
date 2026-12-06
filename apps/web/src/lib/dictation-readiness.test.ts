@@ -45,6 +45,12 @@ describe("transcriptionProblem", () => {
     expect(working.transcribe).toHaveBeenCalledWith(expect.any(Float32Array));
   });
 
+  it("does not cancel a recording because the local engine is busy loading", async () => {
+    const busy = { transcribe: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'desktop.localVoice.transcribe': Error: Local voice is not ready or is busy")) };
+    await expect(transcriptionProblem({ local: true, native: busy as never, network: null, spaceId: null }))
+      .resolves.toBeNull();
+  });
+
   it("returns the server's reason before any audio is sent, and accepts older servers", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ error: "Connect a voice provider." }, { status: 409 }))

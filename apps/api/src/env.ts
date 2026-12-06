@@ -1,4 +1,5 @@
-import type { TelegramBotCredentials } from "@mycellios/adapters";
+import { DEFAULT_REALTIME_MINI_PRICES, type TelegramBotCredentials } from "@mycellios/adapters";
+import type { RealtimeCreditsConfig } from "./voice-realtime-credits.js";
 import { readEnv } from "@mycellios/core/legacy-env";
 import { networkSpeechIdentityIds } from "./network-speech-placement.js";
 import {
@@ -52,8 +53,8 @@ export interface AppEnv {
   mycelliosNetworkSpeechIdentityIds?: string[];
   mycelliosAntseedSpeechUserId?: string;
   mycelliosNetworkTranscriptionIdentityIds?: string[];
-  /** Realtime Mico calls on the person's own OpenAI voice key (specs/realtime-mico-calls); off by default. */
-  realtimeCalls?: { model: string; voice: string; transcriptionModel: string };
+  /** Realtime Mico calls on the person's own OpenAI voice key, or on Credits (specs/realtime-mico-calls); off by default. */
+  realtimeCalls?: RealtimeCallsConfig;
   defaultModelMaxTokens?: number;
   defaultModelContextWindow?: number;
   nodeEnv: string;
@@ -439,8 +440,20 @@ function androidCertFingerprints(value: string | undefined): string[] {
 
 const REALTIME_IDENTIFIER = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 
-/** MYCELLIOS_REALTIME_CALLS=true turns realtime calls on; the model ids are operator choices. */
-export function realtimeCallsFromEnv(source: Record<string, string | undefined>) {
+export type RealtimeCallsConfig = {
+  model: string;
+  voice: string;
+  transcriptionModel: string;
+  /** Calls paid with the person's Credits on the operator's key; absent without that key. */
+  credits?: RealtimeCreditsConfig;
+};
+
+/**
+ * MYCELLIOS_REALTIME_CALLS=true turns realtime calls on; the model ids are operator choices.
+ * MYCELLIOS_REALTIME_CREDITS_API_KEY also lets people without their own key pay with Credits,
+ * at OpenAI's list price (MYCELLIOS_REALTIME_CREDITS_PRICES overrides figures) and no margin.
+ */
+export function realtimeCallsFromEnv(source: Record<string, string | undefined>): RealtimeCallsConfig | undefined {
   if (source.MYCELLIOS_REALTIME_CALLS !== "true") return undefined;
   const pick = (name: string, fallback: string) => {
     const value = source[name]?.trim();
@@ -449,8 +462,48 @@ export function realtimeCallsFromEnv(source: Record<string, string | undefined>)
     return value;
   };
   return {
-    model: pick("MYCELLIOS_REALTIME_MODEL", "gpt-realtime"),
+    model: pick("MYCELLIOS_REALTIME_MODEL", "gpt-realtime-2.1"),
     voice: pick("MYCELLIOS_REALTIME_VOICE", "marin"),
     transcriptionModel: pick("MYCELLIOS_REALTIME_TRANSCRIPTION_MODEL", "gpt-4o-mini-transcribe"),
+    credits: realtimeCreditsFromEnv(source, pick),
+  };
+}
+
+function realtimeCreditsFromEnv(
+  source: Record<string, string | undefined>,
+  pick: (name: string, fallback: string) => string,
+): RealtimeCreditsConfig | undefined {
+  const apiKey = source.MYCELLIOS_REALTIME_CREDITS_API_KEY?.trim();
+  if (!apiKey) return undefined;
+  const number = (name: string, fallback: number, max: number) => {
+    const raw = source[name]?.trim();
+    if (!raw) return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0 || value > max) throw new Error(`${name} must be a positive number up to ${max}`);
+    return value;
+  };
+  const prices = { ...DEFAULT_REALTIME_MINI_PRICES };
+  const override = source.MYCELLIOS_REALTIME_CREDITS_PRICES?.trim();
+  if (override) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(override);
+    } catch {
+      throw new Error("MYCELLIOS_REALTIME_CREDITS_PRICES must be JSON");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw new Error("MYCELLIOS_REALTIME_CREDITS_PRICES must be an object");
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!(key in prices) || typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1_000)
+        throw new Error(`MYCELLIOS_REALTIME_CREDITS_PRICES has an invalid ${key}`);
+      prices[key as keyof typeof prices] = value;
+    }
+  }
+  return {
+    apiKey,
+    model: pick("MYCELLIOS_REALTIME_CREDITS_MODEL", "gpt-realtime-2.1-mini"),
+    maxMinutes: number("MYCELLIOS_REALTIME_CREDITS_MAX_MINUTES", 15, 60),
+    holdUsd: number("MYCELLIOS_REALTIME_CREDITS_HOLD_USD", 1, 20),
+    prices,
   };
 }

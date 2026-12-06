@@ -53,6 +53,22 @@ describe("VoiceChatCard", () => {
     return container;
   }
 
+  it("shows an open voice conversation before its first turn, counting up", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(Date.parse("2026-12-06T14:01:00Z"));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const empty: VoiceChatGroup = { kind: "voiceChat", key: "call:voice-1", callId: "voice-1", messages: [] };
+    act(() => root?.render(<VoiceChatCard group={empty} liveSince="2026-12-06T14:01:00Z" />));
+    expect(container.textContent).toContain("Phone call");
+    expect(container.textContent).toContain("0:00");
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(container.textContent).toContain("0:03");
+    vi.useRealTimers();
+  });
+
   it("stays collapsed until a jump targets a message inside it", () => {
     const collapsed = render();
     expect(collapsed.querySelector("[data-message-id]")).toBeNull();

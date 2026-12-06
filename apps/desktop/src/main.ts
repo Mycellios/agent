@@ -6,6 +6,8 @@ import { AppBehavior } from "./app-behavior.js";
 import { UpdatePreferences } from "./update-preferences.js";
 import { installedFonts, validDesktopIcon } from "./appearance-settings.js";
 import { installDesktopCompanions } from "./desktop-companions.js";
+import { installVoiceOverlay } from "./voice-overlay.js";
+import { keepCompanionAbove } from "./floating-window.js";
 import { windowIcon } from "./window-icon.js";
 import { RendererInterception } from "./renderer-interception.js";
 import { FloatingChats } from "./floating-chats.js";
@@ -498,6 +500,7 @@ let requestingComputerAccess = false;
 let keepRunningInBackground = false;
 let appBehavior: AppBehavior | undefined;
 let desktopCompanions: Awaited<ReturnType<typeof installDesktopCompanions>> | undefined;
+let voiceOverlay: ReturnType<typeof installVoiceOverlay> | undefined;
 let floatingChats: FloatingChats | undefined;
 let hostedAppWindows: HostedAppWindows | undefined;
 // A shortcut launch, or a second launch that arrived before the app windows were ready.
@@ -1956,6 +1959,7 @@ app.whenReady().then(async () => {
       }
     },
   });
+  voiceOverlay = installVoiceOverlay({ mainWindow: () => mainWindow, allowed: fromUpdateWindow, keepAbove: win => keepCompanionAbove(win) });
   if (launchHostedApp) { hostedAppWindows.request(launchHostedApp); launchHostedApp = null; }
   ipcMain.handle("desktop.settings.state", event => {
     if (!fromUpdateWindow(event)) throw new Error("Settings require the main app window");
@@ -2367,7 +2371,8 @@ app.whenReady().then(async () => {
     if (!input || typeof input.language !== "string" || !/^[a-z]{2}$/.test(input.language) || !Number.isFinite(input.speed)) throw new Error("Invalid voice input");
     return localVoice.run(voiceOwner(event), { text: input.text, language: input.language, speed: input.speed });
   });
-  ipcMain.handle("desktop.localVoice.stop", event => localVoice.stop(voiceOwner(event)));
+  // Stopping cuts a spoken reply short; the recognition process stays loaded for the next words.
+  ipcMain.handle("desktop.localVoice.stop", event => localVoice.stop(voiceOwner(event), ["tts"]));
   const localModelsCaller = (event: Electron.IpcMainInvokeEvent) => {
     if (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)) throw new Error("Untrusted local models caller");
   };
@@ -3304,6 +3309,7 @@ app.on("before-quit", (event) => {
   }
   appBehavior?.dispose();
   desktopCompanions?.dispose();
+  voiceOverlay?.dispose();
   floatingChats?.clear();
   quickAsk?.reset();
   hostedAppWindows?.clear();

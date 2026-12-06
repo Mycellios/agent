@@ -43,15 +43,26 @@ async function verifiedModel(target: string, file: { bytes: number; sha256: stri
   } catch { return false; }
 }
 
+/**
+ * One voice process per model: speech recognition and speech synthesis run in separate processes,
+ * so cutting a spoken reply short (which stops the synthesis process) never unloads the
+ * recognition model, and recognising the person never waits behind a reply being generated.
+ */
+function voiceLane() {
+  return {
+    worker: undefined as ChildProcess | undefined,
+    tree: undefined as NativeProcessTree | undefined,
+    owner: undefined as number | undefined,
+    busy: false,
+    stopping: undefined as Promise<void> | undefined,
+    idleTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+  };
+}
+
 export class LocalVoice {
   private readonly models = { asr: modelState("asr"), tts: modelState("tts") };
-  private tree?: NativeProcessTree;
-  private worker?: ChildProcess;
-  private owner?: number;
-  private busy = false;
+  private readonly lanes = { asr: voiceLane(), tts: voiceLane() };
   private removing = false;
-  private stopping?: Promise<void>;
-  private idleTimer?: ReturnType<typeof setTimeout>;
   constructor(private directory: string, private nodeExecutable = process.execPath) {}
   private modelStatus(kind: LocalVoiceModelKind): LocalVoiceModelStatus {
     const { ready, preparing, downloaded, total, error } = this.models[kind];
@@ -141,14 +152,14 @@ export class LocalVoice {
     state.ready = true;
   }
   async removeModel(kind: LocalVoiceModelKind) {
-    if (this.busy || this.removing || modelKinds.some(model => this.models[model].preparing)) {
+    if (modelKinds.some(model => this.lanes[model].busy) || this.removing || modelKinds.some(model => this.models[model].preparing)) {
       throw new Error("Wait for local voice to finish before removing a model");
     }
     this.removing = true;
     const state = this.models[kind];
     try {
       await state.checking;
-      await this.stop();
+      await this.stop(undefined, modelKinds);
       state.ready = false;
       state.downloaded = 0;
       state.nextCheck = 0;
@@ -173,38 +184,40 @@ export class LocalVoice {
   }
   async run(owner: number, input: { samples?: Float32Array; text?: string; language?: string; speed?: number }) {
     const kind = input.samples ? "asr" : "tts";
-    if (!this.models[kind].ready || this.busy || this.removing || this.stopping) {
+    const lane = this.lanes[kind];
+    if (!this.models[kind].ready || lane.busy || this.removing || lane.stopping) {
       throw new Error("Local voice is not ready or is busy");
     }
     if (input.samples && (!(input.samples instanceof Float32Array) || !input.samples.length || input.samples.length > 16000 * 60 ||
       !input.samples.every(Number.isFinite))) throw new Error("Invalid audio");
     if (!input.samples && (typeof input.text !== "string" || !input.text.trim() || input.text.length > 2000)) throw new Error("Invalid speech text");
-    this.busy = true;
-    this.owner = owner;
-    clearTimeout(this.idleTimer);
+    lane.busy = true;
+    lane.owner = owner;
+    clearTimeout(lane.idleTimer);
     try {
       const unpacked = (file: string) => file.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
-      if (!this.worker?.connected) {
-        this.worker = spawn(unpacked(this.nodeExecutable), ["-e", VOICE_WORKER], { windowsHide: true,
+      if (!lane.worker?.connected) {
+        const spawned = spawn(unpacked(this.nodeExecutable), ["-e", VOICE_WORKER], { windowsHide: true,
           serialization: "json", stdio: ["ignore", "ignore", "pipe", "ipc"],
           env: Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(PATH|SYSTEMROOT|WINDIR|TEMP|TMP|HOME|USERPROFILE|LANG|LC_.*)$/i.test(key))),
         });
-        this.worker.on("error", () => undefined);
-        this.worker.stderr?.resume();
+        lane.worker = spawned;
+        spawned.on("error", () => undefined);
+        spawned.stderr?.resume();
         if (process.platform === "win32") {
-          if (!this.worker.pid) throw new Error("Voice process could not start");
-          const tree = windowsProcessTree(this.worker.pid);
-          this.tree = tree;
-          this.worker.once("exit", () => tree.close());
+          if (!spawned.pid) throw new Error("Voice process could not start");
+          const tree = windowsProcessTree(spawned.pid);
+          lane.tree = tree;
+          spawned.once("exit", () => tree.close());
         }
       }
-      const worker = this.worker;
+      const worker = lane.worker!;
       return await new Promise<{ text?: string; samples?: Float32Array; sampleRate?: number }>((resolve, reject) => {
         const clean = () => { clearTimeout(timer); worker.off("message", message); worker.off("error", fail); worker.off("exit", exited); };
         const fail = (error: Error) => { clean(); reject(error); };
         const exited = () => fail(new Error("Voice stopped"));
         const message = (result: {error?: boolean; detail?: string; text?: string; pcm?: string; sampleRate?: number}) => {
-          clean(); result.error ? reject(new Error("Local voice inference failed", {cause:new Error(result.detail ?? "Unknown native failure")})) : (() => {
+          clean(); result.error ? reject(new Error(`Local voice inference failed: ${(result.detail ?? "unknown native failure").slice(0, 200)}`)) : (() => {
             if (result.pcm) {
               const bytes = Buffer.from(result.pcm, "base64");
               if (bytes.length > 48_000 * 180 * 4 || bytes.length % 4 || !result.sampleRate || result.sampleRate < 8000 || result.sampleRate > 48000) return reject(new Error("Invalid native audio"));
@@ -212,33 +225,40 @@ export class LocalVoice {
             } else resolve({text:result.text});
           })();
         };
-        const timer = setTimeout(() => { this.tree?.kill(); worker.kill(); fail(new Error("Voice timed out")); }, 120_000);
+        const timer = setTimeout(() => { lane.tree?.kill(); worker.kill(); fail(new Error("Voice timed out")); }, 120_000);
         worker.once("message", message); worker.once("error", fail); worker.once("exit", exited);
         worker.send({directory:this.directory,runtime:unpacked(require.resolve("sherpa-onnx-node")),input:{...input,samples:input.samples ? Buffer.from(input.samples.buffer,input.samples.byteOffset,input.samples.byteLength).toString("base64") : undefined}}, error => { if(error) fail(error); });
       });
     } catch (error) {
-      await this.stop(); throw error;
+      await this.stop(undefined, [kind]); throw error;
     } finally {
-      this.busy = false;
-      this.idleTimer = setTimeout(() => { if(!this.busy) void this.stop(); },60_000);
-      this.idleTimer.unref();
+      lane.busy = false;
+      clearTimeout(lane.idleTimer);
+      // Recognition stays loaded through a conversation's pauses (a cold load takes seconds);
+      // synthesis is cheaper to restart and gives its memory back sooner.
+      lane.idleTimer = setTimeout(() => { if (!lane.busy) void this.stop(undefined, [kind]); }, kind === "asr" ? 5 * 60_000 : 60_000);
+      lane.idleTimer.unref();
     }
   }
-  async stop(owner?: number) {
-    if (owner !== undefined && owner !== this.owner) return;
-    if (this.stopping) return this.stopping;
-    this.stopping = this.stopWorker().finally(() => { this.stopping = undefined; });
-    return this.stopping;
+  /** Stops the given voice processes (both by default), only those last used by `owner` when given. */
+  async stop(owner?: number, kinds: readonly LocalVoiceModelKind[] = modelKinds) {
+    await Promise.all(kinds.map(kind => {
+      const lane = this.lanes[kind];
+      if (owner !== undefined && owner !== lane.owner) return undefined;
+      lane.stopping ??= this.stopWorker(kind).finally(() => { lane.stopping = undefined; });
+      return lane.stopping;
+    }));
   }
-  private async stopWorker() {
-    clearTimeout(this.idleTimer);
-    const tree = this.tree; this.tree = undefined;
+  private async stopWorker(kind: LocalVoiceModelKind) {
+    const lane = this.lanes[kind];
+    clearTimeout(lane.idleTimer);
+    const tree = lane.tree; lane.tree = undefined;
     tree?.kill();
-    const host=this.worker; this.worker=undefined;
+    const host = lane.worker; lane.worker = undefined;
     if (!host || host.exitCode !== null) { tree?.close(); return; }
     await new Promise<void>(resolve => {
-      const timer=setTimeout(resolve,2000); timer.unref();
-      host.once("exit",()=>{clearTimeout(timer);resolve();}); host.kill();
+      const timer = setTimeout(resolve, 2000); timer.unref();
+      host.once("exit", () => { clearTimeout(timer); resolve(); }); host.kill();
     });
     tree?.close();
   }

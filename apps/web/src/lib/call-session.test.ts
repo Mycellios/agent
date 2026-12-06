@@ -233,7 +233,7 @@ describe("call session", () => {
 
   describe("realtime voice", () => {
     function controller() {
-      return { setMuted: vi.fn(), notify: vi.fn(), close: vi.fn() };
+      return { setMuted: vi.fn(), notify: vi.fn(), close: vi.fn(), interrupt: vi.fn() };
     }
 
     it("stays on the standard voice unless the person turned realtime on", async () => {

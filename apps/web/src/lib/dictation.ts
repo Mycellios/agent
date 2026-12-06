@@ -2,6 +2,13 @@ import { desktopBridge } from "./desktop";
 import { authClient } from "./auth";
 import { speaker } from "./tts";
 import { prepareNetworkTranscriptionAudio } from "./transcription-audio";
+import {
+  isTechnicalTranscriptionError,
+  joinPieces,
+  localTranscriptionSamples,
+  TRANSCRIPTION_FAILED,
+  transcriptionPieces,
+} from "./local-transcription";
 import { getGeneralPreferences } from "./general-preferences";
 import { playRecordingLimitStop, playRecordingLimitWarning, RECORDING_WARNING_LEAD_MS, unlockReplySound } from "./reply-sound";
 import { readBoundedResponseBytes, speechLocaleTag } from "@mycellios/core";
@@ -58,6 +65,7 @@ export const MAX_TRANSCRIPTION_RESPONSE_BYTES = 64 * 1024;
 const ENDPOINT_UNSUPPORTED =
   "This browser can't detect when you stop talking. Use Chrome, the desktop app, or hold-to-talk in the composer.";
 /** Web Speech codes that mean the cloud recognizer cannot be used. */
+const WARM_MICROPHONE_MS = 60_000;
 const WEB_SPEECH_SERVICE_ERRORS = new Set(["network", "service-not-allowed"]);
 
 export function webSpeechAvailable(): boolean {
@@ -205,9 +213,23 @@ export class Dictation {
   private vadTimer: ReturnType<typeof setInterval> | undefined;
   private onFinal: ((text: string) => void) | null = null;
   private onSpeechStart: (() => void) | undefined;
+  private onReady: (() => void) | undefined;
+  /**
+   * The microphone of the last endpoint recording, kept open between turns of a voice
+   * conversation: reopening it takes long enough to cut off the start of the next sentence.
+   */
+  private warmStream: MediaStream | null = null;
+  private warmRelease: ReturnType<typeof setTimeout> | undefined;
+  /** The last stop handed the microphone to the next recording instead of closing it. */
+  private stopKeepsMicrophone = false;
+  /** The transcription path that last proved ready, and when. */
+  private readyKey = "";
+  private readyAt = 0;
   private onRecording: ((audio: Blob) => void) | undefined;
   private skipRecordingTranscription = false;
   private useLocalTranscription = false;
+  /** Whether the server's transcription may take over when the PC's own model fails. */
+  private serverTranscription = false;
   private networkTarget: { accountId: string; botId: string } | null = null;
   private waitForSpeechEnd = false;
   private finishingSpeech = false;
@@ -244,6 +266,9 @@ export class Dictation {
   }
 
   stop(reason: "submit" | "cancel" | "replace" = "cancel") {
+    this.stopKeepsMicrophone = reason === "replace";
+    if (reason !== "replace") this.releaseWarmStream();
+    this.onReady = undefined;
     this.nativeCapture?.cancel();
     this.nativeCapture = null;
     clearTimeout(this.recordingLimit);
@@ -285,6 +310,7 @@ export class Dictation {
     this.onRecording = undefined;
     this.skipRecordingTranscription = false;
     this.useLocalTranscription = false;
+    this.serverTranscription = false;
     this.networkTarget = null;
     this.waitForSpeechEnd = false;
     this.finishingSpeech = false;
@@ -301,6 +327,8 @@ export class Dictation {
     endpointMs?: number;
     onFinal: (text: string) => void;
     onSpeechStart?: () => void;
+    /** The microphone is recording: words said from now on are heard. */
+    onReady?: () => void;
     onRecording?: (audio: Blob) => void;
     waitForSpeechEnd?: boolean;
     liveTranscript?: boolean;
@@ -311,6 +339,7 @@ export class Dictation {
     const spaceId = opts.spaceId !== undefined ? opts.spaceId : selectedSpaceId();
     this.onFinal = opts.onFinal;
     this.onSpeechStart = opts.onSpeechStart;
+    this.onReady = opts.onReady;
     this.onRecording = opts.onRecording;
     this.skipRecordingTranscription = Boolean(opts.onRecording && opts.transcribe === false);
     this.waitForSpeechEnd = opts.waitForSpeechEnd === true;
@@ -345,6 +374,7 @@ export class Dictation {
       return;
     }
     if (isAndroidHost() && engine !== "local") {
+      this.ready(mine);
       this.nativeCapture = startAndroidDictation({
         transcript: text => { if (this.token === mine) this.set({ status: "listening", transcript: text }); },
         final: text => this.finish(text, mine),
@@ -357,6 +387,7 @@ export class Dictation {
     if (this.token !== mine) return;
     if (nativeStatus?.models?.asr.ready ?? nativeStatus?.ready) {
       this.useLocalTranscription = true;
+      this.serverTranscription = transcribe && engine !== "local";
       await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
       return;
     }
@@ -410,6 +441,7 @@ export class Dictation {
   ) {
     const Ctor = speechRecognitionCtor();
     if (!Ctor) return;
+    this.ready(mine);
     const rec = new Ctor();
     let live = true;
     rec.continuous = true;
@@ -566,7 +598,7 @@ export class Dictation {
     }
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      stream = this.takeWarmStream(mode) ?? await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
       });
     } catch (error) {
@@ -597,7 +629,8 @@ export class Dictation {
         if (event.data.size) this.chunks.push(event.data);
       };
       media.onstop = () => {
-        for (const track of stream.getTracks()) track.stop();
+        if (mode === "endpoint" && (this.token === mine || this.stopKeepsMicrophone)) this.parkWarmStream(stream);
+        else for (const track of stream.getTracks()) track.stop();
         if (this.token !== mine) return;
         clearTimeout(this.recordingLimit);
         clearTimeout(this.recordingWarning);
@@ -622,6 +655,7 @@ export class Dictation {
         this.finish(prefix, mine, "Could not record audio.");
       };
       media.start(mode === "endpoint" ? 250 : undefined);
+      this.ready(mine);
       if (mode === "hold" && (this.onRecording || this.onSpeechStart)) this.armSilence(stream, mine, null);
       if (!this.skipRecordingTranscription) this.checkReadiness(stream, mine, spaceId);
       const limitMs = this.networkTarget ? 29_000 : 60_000;
@@ -668,6 +702,10 @@ export class Dictation {
     void microphoneDeliversSignal(stream).then(delivers => {
       if (delivers === false) cancel(MICROPHONE_SILENT);
     });
+    // A path that just answered is still ready: probing again before every sentence of a voice
+    // conversation only keeps the local engine busy when the real recording needs it.
+    const key = JSON.stringify([this.useLocalTranscription, this.networkTarget, spaceId]);
+    if (key === this.readyKey && Date.now() - this.readyAt < TRANSCRIPTION_READY_REUSE_MS) return;
     const probe = transcriptionProblem({
       local: this.useLocalTranscription,
       native: desktopBridge()?.localVoice,
@@ -675,7 +713,10 @@ export class Dictation {
       spaceId,
     });
     void probe.then(
-      problem => { if (problem) cancel(problem); },
+      problem => {
+        if (problem) { this.readyKey = ""; cancel(problem); return; }
+        this.readyKey = key; this.readyAt = Date.now();
+      },
       // A slow or unreachable check is not a refusal; the recording keeps going.
       () => undefined,
     );
@@ -760,6 +801,38 @@ export class Dictation {
     } catch { stream?.getTracks().forEach(track => track.stop()); }
   }
 
+  private ready(mine: number) {
+    const ready = this.onReady;
+    this.onReady = undefined;
+    if (ready && this.token === mine) ready();
+  }
+
+  private takeWarmStream(mode: DictationMode): MediaStream | null {
+    const stream = this.warmStream;
+    this.warmStream = null;
+    clearTimeout(this.warmRelease);
+    if (!stream) return null;
+    if (mode === "endpoint" && stream.getTracks().some(track => track.readyState !== "ended")) return stream;
+    for (const track of stream.getTracks()) track.stop();
+    return null;
+  }
+
+  private parkWarmStream(stream: MediaStream) {
+    if (this.warmStream === stream) return;
+    this.releaseWarmStream();
+    this.warmStream = stream;
+    // Long enough for a spoken reply between turns; an idle microphone does not stay open.
+    this.warmRelease = setTimeout(() => this.releaseWarmStream(), WARM_MICROPHONE_MS);
+  }
+
+  private releaseWarmStream() {
+    clearTimeout(this.warmRelease);
+    this.warmRelease = undefined;
+    const stream = this.warmStream;
+    this.warmStream = null;
+    for (const track of stream?.getTracks() ?? []) track.stop();
+  }
+
   private stopVad() {
     this.meterStream?.getTracks().forEach(track => track.stop());
     this.meterStream = null;
@@ -800,27 +873,116 @@ export class Dictation {
       () => abort.abort(new Error("Transcription request timed out.")),
       TRANSCRIPTION_RESPONSE_TIMEOUT_MS,
     );
-    try {
-      const native = desktopBridge()?.localVoice;
-      if (this.useLocalTranscription) {
-        if (!native) throw new Error("Local transcription is unavailable.");
-        const context = new AudioContext();
-        try {
-          const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-          const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
-          const source = offline.createBufferSource(); source.buffer = decoded; source.connect(offline.destination); source.start();
-          const samples = (await offline.startRendering()).getChannelData(0);
-          if (this.token !== mine) return;
-          const result = await native.transcribe(samples);
-          if (this.token === mine) this.finish(result.text ?? "", mine);
-          return;
-        } finally { await context.close(); }
+    // The recorder captures fresh audio, so matching words are intentional repetitions.
+    const deliver = (text: string) => {
+      const prefix = normalizedTranscript(this.snapshot.transcript);
+      if (relisten && !prefix && !text.trim()) {
+        this.set({ status: "listening", transcript: "" });
+        relisten();
+        return;
       }
+      this.finish(prefix ? [prefix, normalizedTranscript(text)].filter(Boolean).join(" ") : text, mine);
+    };
+    const native = desktopBridge()?.localVoice;
+    try {
+      // Dictation always ends in text one way or another: the PC's own model first when it is
+      // ready, the server's transcription when that fails, and the PC's model again when the
+      // server fails. Only when every way failed does the person see one plain sentence.
+      if (this.useLocalTranscription) {
+        try {
+          if (!native) throw new Error(TRANSCRIPTION_FAILED);
+          const text = await this.transcribeLocally(native, blob, mine);
+          if (this.token === mine) deliver(text);
+          return;
+        } catch (error) {
+          if (this.token !== mine) return;
+          // Only the reason, never audio or text: it explains a failure the person sees as one sentence.
+          console.warn("Local transcription failed:", error instanceof Error ? `${error.message}${error.cause instanceof Error ? ` (${error.cause.message})` : ""}` : String(error));
+          if (!this.serverTranscription) throw error;
+        }
+      }
+      const server = await this.transcribeOnServer(blob, spaceId, mine, abort);
+      if (!server || this.token !== mine) return;
+      if ("text" in server) {
+        deliver(server.text);
+        return;
+      }
+      if (!this.useLocalTranscription && native && await localModelReady(native)) {
+        try {
+          const text = await this.transcribeLocally(native, blob, mine);
+          if (this.token === mine) deliver(text);
+          return;
+        } catch {
+          // The server's own reason explains the failure better than the fallback's.
+        }
+      }
+      this.failListening(mine, server.failure);
+    } catch (error) {
+      // User cancel bumps token in stop() before aborting, so a matching token
+      // means the deadline timer fired. Browsers may reject fetch as AbortError
+      // instead of signal.reason; surface the timeout either way.
+      if (this.token !== mine) return;
+      const timedOut =
+        (abort.signal.reason instanceof Error &&
+          abort.signal.reason.message === "Transcription request timed out.") ||
+        (error instanceof Error && error.message === "Transcription request timed out.");
+      if (timedOut || (error instanceof Error && error.name === "AbortError")) {
+        this.failListening(mine, "Transcription request timed out.");
+        return;
+      }
+      const message = errorText(error, TRANSCRIPTION_FAILED);
+      this.failListening(mine, isTechnicalTranscriptionError(message) ? TRANSCRIPTION_FAILED : message);
+    } finally {
+      clearTimeout(timer);
+      if (this.transcribeAbort === abort) this.transcribeAbort = null;
+    }
+  }
+
+  /** Transcribes on this PC, in pieces the model accepts, retrying a piece once. */
+  private async transcribeLocally(native: LocalVoiceBridge, blob: Blob, mine: number): Promise<string> {
+    const pieces = transcriptionPieces(await localTranscriptionSamples(blob));
+    const texts: string[] = [];
+    for (const piece of pieces) {
+      if (this.token !== mine) return "";
+      const audio = piece.slice();
+      // The PC runs one voice job at a time and a voice conversation stops it to cut a spoken
+      // reply short, so "busy" is normal for a few seconds: wait for it rather than fail. Any
+      // other failure gets one more try, since a restarted voice process usually answers.
+      const deadline = Date.now() + LOCAL_BUSY_WAIT_MS;
+      let retried = false;
+      let result: { text?: string } | undefined;
+      while (!result) {
+        try {
+          result = await native.transcribe(audio);
+        } catch (error) {
+          const busy = /not ready or is busy/i.test(errorText(error, ""));
+          if ((busy && Date.now() >= deadline) || (!busy && retried)) throw error;
+          if (!busy) retried = true;
+          await new Promise((resolve) => setTimeout(resolve, busy ? LOCAL_BUSY_POLL_MS : LOCAL_RETRY_MS));
+          if (this.token !== mine) return "";
+        }
+      }
+      texts.push(result.text ?? "");
+    }
+    return joinPieces(texts);
+  }
+
+  /**
+   * Sends the recording to the server's transcription. Answers its text, the reason it
+   * refused, or null once this dictation is no longer current.
+   */
+  private async transcribeOnServer(
+    blob: Blob,
+    spaceId: string | null,
+    mine: number,
+    abort: AbortController,
+  ): Promise<{ text: string } | { failure: string } | null> {
+    {
       const network = this.networkTarget;
       const upload = network ? await prepareNetworkTranscriptionAudio(blob) : blob;
       if (network) {
         const session = await authClient.getSession({ query: { disableCookieCache: true } });
-        if (this.token !== mine) return;
+        if (this.token !== mine) return null;
         if (session.data?.user.id !== network.accountId) throw new Error("The account changed. Record again after signing in.");
         // Network dictation may have been turned off while recording: never upload under the old consent.
         if (getGeneralPreferences().networkTranscriptionAccount !== network.accountId) {
@@ -828,7 +990,7 @@ export class Dictation {
         }
       }
       const audioBase64 = await blobToBase64(upload);
-      if (this.token !== mine) return;
+      if (this.token !== mine) return null;
       const res = await withAbort(
         fetch(appPath("/api/voice/transcribe"), {
           method: "POST",
@@ -846,46 +1008,12 @@ export class Dictation {
       );
       if (this.token !== mine) {
         cancelResponse(res);
-        return;
+        return null;
       }
       const body = await readTranscriptionBody(res, abort.signal);
-      if (this.token !== mine) return;
-      if (!res.ok) {
-        this.failListening(
-          mine,
-          voiceAccountErrorText(body) ?? body.error ?? "Could not transcribe that recording.",
-        );
-        return;
-      }
-      // The recorder captures fresh audio, so matching words are intentional repetitions.
-      const prefix = normalizedTranscript(this.snapshot.transcript);
-      const text = body.text ?? "";
-      if (relisten && !prefix && !text.trim()) {
-        this.set({ status: "listening", transcript: "" });
-        relisten();
-        return;
-      }
-      this.finish(
-        prefix ? [prefix, normalizedTranscript(text)].filter(Boolean).join(" ") : text,
-        mine,
-      );
-    } catch (error) {
-      // User cancel bumps token in stop() before aborting, so a matching token
-      // means the deadline timer fired. Browsers may reject fetch as AbortError
-      // instead of signal.reason; surface the timeout either way.
-      if (this.token !== mine) return;
-      const timedOut =
-        (abort.signal.reason instanceof Error &&
-          abort.signal.reason.message === "Transcription request timed out.") ||
-        (error instanceof Error && error.message === "Transcription request timed out.");
-      if (timedOut || (error instanceof Error && error.name === "AbortError")) {
-        this.failListening(mine, "Transcription request timed out.");
-        return;
-      }
-      this.failListening(mine, errorText(error, "Could not transcribe that recording."));
-    } finally {
-      clearTimeout(timer);
-      if (this.transcribeAbort === abort) this.transcribeAbort = null;
+      if (this.token !== mine) return null;
+      if (!res.ok) return { failure: voiceAccountErrorText(body) ?? body.error ?? "Could not transcribe that recording." };
+      return { text: body.text ?? "" };
     }
   }
 
@@ -954,6 +1082,20 @@ export class Dictation {
     if (error) this.set({ ...IDLE, error });
     if (trimmed) onFinal?.(trimmed);
   }
+}
+
+type LocalVoiceBridge = NonNullable<NonNullable<ReturnType<typeof desktopBridge>>["localVoice"]>;
+
+/** Pause before a local piece is tried again. */
+const LOCAL_RETRY_MS = 700;
+const LOCAL_BUSY_POLL_MS = 100;
+const TRANSCRIPTION_READY_REUSE_MS = 120_000;
+const LOCAL_BUSY_WAIT_MS = 20_000;
+
+/** Whether this PC's speech model can transcribe now; an unreadable status counts as not ready. */
+async function localModelReady(native: LocalVoiceBridge): Promise<boolean> {
+  const status = await native.status().catch(() => null);
+  return Boolean(status?.models?.asr.ready ?? status?.ready);
 }
 
 async function blobToBase64(blob: Blob): Promise<string> {

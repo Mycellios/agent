@@ -16175,8 +16175,8 @@ msgid "Realtime calls"
 msgstr "Realtime calls"
 
 #: src/pages/settings/DeviceVoiceSettings.tsx
-msgid "Calls answer as you speak and you can interrupt. Uses your OpenAI voice key, which is charged by OpenAI, when this server offers it; otherwise calls keep the standard voice."
-msgstr "Calls answer as you speak and you can interrupt. Uses your OpenAI voice key, which is charged by OpenAI, when this server offers it; otherwise calls keep the standard voice."
+msgid "Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, which is charged by OpenAI, when this server offers it; otherwise they keep the standard voice."
+msgstr "Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, which is charged by OpenAI, when this server offers it; otherwise they keep the standard voice."
 
 msgid "Your Micos, in Chrome"
 msgstr "Your Micos, in Chrome"
@@ -18763,3 +18763,83 @@ msgstr "Ended without replying."
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Right away"
 msgstr "Right away"
+
+#: src/components/composer/ComposerVoice.tsx
+msgid "Could not turn that recording into text. Record again."
+msgstr "Could not turn that recording into text. Record again."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Microphone off"
+msgstr "Microphone off"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Starting voice…"
+msgstr "Starting voice…"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Or use a professional cloud voice"
+msgstr "Or use a professional cloud voice"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Choose a voice"
+msgstr "Choose a voice"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not catch that. Say it again."
+msgstr "Could not catch that. Say it again."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "The live call was lost."
+msgstr "The live call was lost."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone."
+msgstr "Could not use the microphone."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice is not available on this server."
+msgstr "Live voice is not available on this server."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice needs an OpenAI voice key in Voice settings."
+msgstr "Live voice needs an OpenAI voice key in Voice settings."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice could not connect."
+msgstr "Live voice could not connect."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Not enough Credits for live voice. Add Credits in Billing."
+msgstr "Not enough Credits for live voice. Add Credits in Billing."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+msgstr "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your OpenAI voice key."
+msgstr "Live voice answers as you speak. Uses your OpenAI voice key."
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Calls and voice conversations answer as you speak and you can interrupt. Uses your Credits at cost, up to {0} minutes per call. You can also switch it from the voice conversation."
+msgstr "Calls and voice conversations answer as you speak and you can interrupt. Uses your Credits at cost, up to {0} minutes per call. You can also switch it from the voice conversation."
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, charged by OpenAI. You can also switch it from the voice conversation."
+msgstr "Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, charged by OpenAI. You can also switch it from the voice conversation."
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "This server does not offer live voice yet; calls keep the standard voice."
+msgstr "This server does not offer live voice yet; calls keep the standard voice."
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Calls and voice conversations answer as you speak and you can interrupt. Add Credits or an OpenAI voice key to use it."
+msgstr "Calls and voice conversations answer as you speak and you can interrupt. Add Credits or an OpenAI voice key to use it."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Turn microphone on"
+msgstr "Turn microphone on"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Open Mycellios"
+msgstr "Open Mycellios"
