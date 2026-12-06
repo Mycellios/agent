@@ -150,22 +150,21 @@ export function AwaitingReplies({
   const total = recipients.length;
   const done = recipients.filter((recipient) => recipient.state === "replied").length;
   const failed = recipients.filter((recipient) => recipient.state === "failed").length;
-  const endedWithFailures = settled && failed > 0;
-  const label = endedWithFailures ? t`Requests finished` : settled ? t`Replies in` : t`Waiting for replies`;
-  const progress = endedWithFailures
-    ? t`${done} answered · ${failed} failed`
-    : total > 1 ? t`${done} of ${total} replies in` : null;
   // The header names what is happening now, and only what is true: delegated work that has not
   // started after 10 minutes, someone who needs the person, whoever actually works, a task
   // waiting for its PC, whoever is still in line, work waiting on other work, a stopped task.
   const active = recipients.find((recipient) => recipient.state === "needs_you")
     ?? recipients.find((recipient) => recipient.state === "working")
     ?? recipients.find((recipient) => recipient.state === "asked");
+  // Recipients can finish before the server releases their combined result.
+  const allAnswered = total > 0 && done === total;
+  const requestsFinished = total > 0 && !active;
+  const endedWithFailures = requestsFinished && failed > 0;
   const work = data.work.map((item) => ({ item, state: delegatedWorkState(item) }));
   const workIn = (state: AwaitingWorkState) => work.find((entry) => entry.state === state)?.item;
   const stalled = work.filter((entry) => entry.item.notStarted && entry.state === "queued").map((entry) => entry.item);
   const attention = stalled.map((item) => item.taskId).join(",");
-  const finished = settled && done === total && !error;
+  const finished = allAnswered && data.work.length === 0 && !error;
   const open = disclosure?.botId === botId && disclosure.finished === finished && disclosure.attention === attention
     ? disclosure.open
     : !finished;
@@ -234,16 +233,25 @@ export function AwaitingReplies({
     return null;
   };
   const lead = leadOf();
+  const showingWork = lead?.from === "work";
+  const label = showingWork ? t`Delegated work`
+    : allAnswered ? t`Replies in`
+    : requestsFinished || settled ? t`Requests finished`
+    : t`Waiting for replies`;
   const summary = lead?.text ?? label;
   // The mobile trigger keeps everything on one line.
   const headline = lead?.when ? `${summary} · ${lead.when}` : summary;
   // A filling ring while replies come in, a check once all answered, a cross when some failed.
   // Delegated work shows its own state: the reply count says nothing about it.
-  const glyph = endedWithFailures ? <StateMark state="failed" />
-    : finished || (settled && total === 0) ? <StateMark state="replied" />
-    : lead?.from === "work" ? <StateMark state={lead.mark} />
+  const glyph = lead?.from === "work" ? <StateMark state={lead.mark} />
+    : endedWithFailures ? <StateMark state="failed" />
+    : allAnswered ? <StateMark state="replied" />
+    : requestsFinished || settled ? <StateMark state="stopped" />
     : <ProgressRing done={done} total={total} />;
-  const count = total === 0 || lead?.from === "work" ? null
+  const progress = showingWork ? null
+    : endedWithFailures ? t`${done} answered · ${failed} failed`
+    : total > 1 ? t`${done} of ${total} replies in` : null;
+  const count = total === 0 || showingWork ? null
     : endedWithFailures ? t`${done}/${total} · ${failed} failed` : t`${done}/${total}`;
   const dismiss = () => void hide(requests.map((request) => request.requestId));
   const activity = hasActivity ? (

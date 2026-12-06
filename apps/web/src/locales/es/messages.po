@@ -14706,6 +14706,14 @@ msgid "Waiting for replies"
 msgstr "Esperando respuestas"
 
 #: src/components/AwaitingReplies.tsx
+msgid "Delegated work"
+msgstr "Trabajo delegado"
+
+#: src/pages/shell/composer-error.tsx
+msgid "Routine incomplete"
+msgstr "Rutina sin completar"
+
+#: src/components/AwaitingReplies.tsx
 msgid "Requests finished"
 msgstr "Solicitudes terminadas"
 

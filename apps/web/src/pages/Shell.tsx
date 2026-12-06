@@ -5600,6 +5600,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               onOpenMicoPc={active && !inGroup ? () => { setPanel("settings"); setPcFocusRequest(Date.now()); } : undefined}
               runError={newConversation ? null : displayedRunError}
               runErrorId={newConversation ? null : displayedRunErrorId}
+              runErrorFromRoutine={failedRun?.trigger === "routine"}
               runErrorProviderLabel={failedProviderLabel}
               runErrorModelAction={canChangeFailedModel ? (
                 <ChatHeaderModel

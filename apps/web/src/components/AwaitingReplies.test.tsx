@@ -232,6 +232,26 @@ describe("Waiting for replies", () => {
     expect(list.querySelector("[data-recipient=writer]")?.textContent).toBe("WriterAnswered");
   });
 
+  it.each([false, true])("shows all replies received before the server settles the request (mobile: %s)", async (mobile) => {
+    viewport.mobile = mobile;
+    const view = render([{
+      ...open,
+      requests: open.requests.map((request) => ({
+        ...request,
+        recipients: request.recipients.slice(0, 3).map((recipient) => ({ ...recipient, state: "replied" })),
+      })),
+    }]);
+    await view.draw();
+    await flush();
+    const trigger = button(view.host, "Replies in")!;
+    expect(trigger.textContent).toContain("Replies in");
+    expect(trigger.querySelector("[data-mark=replied]")).not.toBeNull();
+    expect(trigger.textContent).not.toContain("Waiting for replies");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
+    expect(button(document, "Hide this list")).toBeUndefined();
+  });
+
   it("keeps stopped replies visible until they are dismissed, and hides them at once", async () => {
     const view = render([settled]);
     let finish: (value: unknown) => void = () => {};
@@ -243,7 +263,7 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
-    expect(list.getAttribute("aria-label")).toBe("Replies in");
+    expect(list.getAttribute("aria-label")).toBe("Requests finished");
     expect(list.querySelector("[data-recipient=analyst]")?.textContent).toBe("AnalystAnswered");
     expect(list.querySelector("[data-recipient=writer]")?.textContent).toBe("WriterStopped");
     expect(list.textContent).not.toContain("Waiting for replies");
@@ -434,10 +454,11 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
-    const trigger = button(list, "Waiting for replies")!;
+    const trigger = button(list, "Delegated work")!;
     expect(trigger.textContent).toContain("MAC hasn't started yet");
     expect(trigger.textContent).not.toContain("working");
     expect(trigger.textContent).not.toContain("2/2");
+    expect(trigger.hasAttribute("aria-describedby")).toBe(false);
     const row = list.querySelector("[data-awaiting-work=task-mac]")!;
     expect(row.getAttribute("data-state")).toBe("queued");
     expect(row.querySelector("[data-testid=awaiting-work-state]")?.textContent).toBe(
@@ -453,7 +474,7 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
-    const trigger = button(list, "Waiting for replies")!;
+    const trigger = button(list, "Delegated work")!;
     expect(trigger.textContent).toContain("Waiting for a shared resource");
     const row = view.host.querySelector("[data-awaiting-work]")!;
     expect(row.textContent).toContain("Waiting for a shared resource");
@@ -466,7 +487,7 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
-    expect(button(list, "Waiting for replies")!.textContent).toContain("MAC is waiting for Studio");
+    expect(button(list, "Delegated work")!.textContent).toContain("MAC is waiting for Studio");
     expect(list.querySelector("[data-testid=awaiting-work-state]")?.textContent).toBe("MAC · Waiting for Studio");
   });
 
@@ -487,7 +508,7 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
-    const trigger = button(list, "Waiting for replies")!;
+    const trigger = button(list, "Delegated work")!;
     expect(trigger.textContent).toContain("MAC is working on it · 2 min ago");
     expect(trigger.textContent).not.toContain("2/2");
     const card = list.querySelector("[data-awaiting-work=task-mac]")!;
@@ -513,7 +534,7 @@ describe("Waiting for replies", () => {
     await view.draw("run-1:queued");
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
-    const trigger = button(list, "Waiting for replies")!;
+    const trigger = button(list, "Delegated work")!;
     await act(async () => trigger.click());
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     await view.draw("run-1:waiting");
@@ -539,7 +560,7 @@ describe("Waiting for replies", () => {
     const view = render([{ requests: [], work: [delegated({ state: "working", startedAt: minutesAgo(3), lastActivityAt: minutesAgo(1) })] }]);
     await view.draw();
     await flush();
-    const trigger = button(view.host, "Waiting for replies")!;
+    const trigger = button(view.host, "Delegated work")!;
     expect(trigger.textContent).toBe("MAC is working on it · 1 min ago");
     expect(view.host.querySelector("[data-awaiting-work]")).toBeNull();
   });

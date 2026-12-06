@@ -14338,6 +14338,14 @@ msgid "Waiting for replies"
 msgstr "Waiting for replies"
 
 #: src/components/AwaitingReplies.tsx
+msgid "Delegated work"
+msgstr "Delegated work"
+
+#: src/pages/shell/composer-error.tsx
+msgid "Routine incomplete"
+msgstr "Routine incomplete"
+
+#: src/components/AwaitingReplies.tsx
 msgid "Requests finished"
 msgstr "Requests finished"
 

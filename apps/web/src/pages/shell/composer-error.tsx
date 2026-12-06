@@ -12,6 +12,7 @@ export function ComposerError({
   sendError,
   runError,
   runErrorId,
+  runErrorFromRoutine,
   runErrorProviderLabel,
   runErrorModelAction,
   onRunErrorPresented,
@@ -29,6 +30,7 @@ export function ComposerError({
   sendError: string | null;
   runError: string | null;
   runErrorId: string | null;
+  runErrorFromRoutine?: boolean;
   runErrorProviderLabel?: string;
   runErrorModelAction?: ReactNode;
   onRunErrorPresented: (runId: string) => void;
@@ -92,14 +94,22 @@ export function ComposerError({
   const diagnostic = !sendError && runError ? desktopRunDiagnosticText(runError,runErrorId) : undefined;
   // A deploy interruption is not a model problem: keep the message neutral and
   // do not offer a model change; the turn can be retried as-is.
-  const maintenance = normalizedRunError?.kind === "maintenance";
+  const maintenance = !sendError && normalizedRunError?.kind === "maintenance";
   // The Mico's own continuation limits ended the turn (WORK_INCOMPLETE): the model and
   // provider worked, so neither a model change nor a replay of the whole run is the fix.
   // The person asks it to continue from what it already did, with a draft they can edit.
   const incomplete = !sendError && normalizedRunError?.kind === "incomplete";
-  const neutral = maintenance || incomplete;
   const missingModel = !sendError && runError?.trim() === MISSING_MODEL_RUN_ERROR;
-  const modelAction = !sendError && runError && !interrupted && !neutral && recovery !== "computer" ? runErrorModelAction : null;
+  // Routine reports are stored as plain reasons. A readable, unclassified
+  // reason is already the explanation, so show it once as a routine outcome.
+  const readableReason = normalizedRunError !== null &&
+    normalizedRunError.summary === normalizedRunError.details.trim();
+  const routineOutcome = !sendError && runErrorFromRoutine && readableReason &&
+    !normalizedRunError.kind && !recovery;
+  const neutral = maintenance || incomplete || routineOutcome;
+  const modelAction = missingModel || recovery === "model" || (!sendError && normalizedRunError?.kind === "context")
+    ? runErrorModelAction
+    : null;
   const summary = interrupted
     ? t`Mycellios could not confirm what your PC completed.`
     : missingModel ? t`No model was available for this Mico.` : normalizedRunError?.summary;
@@ -122,7 +132,7 @@ export function ComposerError({
   return sendError || runError ? (
     <div
       ref={runErrorRef}
-      role={incomplete ? "status" : "alert"}
+      role={incomplete || routineOutcome ? "status" : "alert"}
       data-testid="composer-error"
       data-tone={neutral ? "neutral" : undefined}
       className={`mb-3 flex items-center gap-2 rounded-[14px] border px-4 py-2 text-[13px] animate-in fade-in-0 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none ${
@@ -132,6 +142,7 @@ export function ComposerError({
       }`}
     >
       <div className="min-w-0 flex-1">
+        {routineOutcome ? <p className="font-medium">{t`Routine incomplete`}</p> : null}
         {isModelRequiredSendError(sendError) ? (
           <button
             type="button"
@@ -170,7 +181,7 @@ export function ComposerError({
             {t`Draft a continuation`}
           </button>
         ) : null}
-        {!interrupted && !incomplete && !(recovery === "computer" && recoveryAction) && !sendError && runError && runErrorId && onRetryError ? (
+        {!interrupted && !incomplete && !routineOutcome && !(recovery === "computer" && recoveryAction) && !sendError && runError && runErrorId && onRetryError ? (
           <button
             type="button"
             data-testid="composer-error-retry"
@@ -182,7 +193,7 @@ export function ComposerError({
             {retrying ? t`Retrying…` : t`Retry`}
           </button>
         ) : null}
-        {!sendError && runError && !missingModel ? (
+        {!sendError && runError && !missingModel && (!readableReason || diagnostic) ? (
           <details key={runError} className="mt-1">
             <summary data-guest-allowed className="w-fit cursor-pointer">{t`Details`}</summary>
             <pre className="mt-2 whitespace-pre-wrap break-words text-xs">
@@ -200,7 +211,7 @@ export function ComposerError({
       </div>
       <button
         type="button"
-        aria-label={t`Dismiss error`}
+        aria-label={routineOutcome ? t`Dismiss` : t`Dismiss error`}
         data-testid="composer-error-dismiss"
         data-guest-allowed
         onClick={() => {

@@ -81,6 +81,7 @@ export const Composer = memo(function Composer({
   onOpenMicoPc,
   runError,
   runErrorId,
+  runErrorFromRoutine,
   runErrorProviderLabel,
   runErrorModelAction,
   onRunErrorPresented,
@@ -137,6 +138,7 @@ export const Composer = memo(function Composer({
   onOpenMicoPc?: () => void;
   runError: string | null;
   runErrorId: string | null;
+  runErrorFromRoutine?: boolean;
   runErrorProviderLabel?: string;
   runErrorModelAction?: ReactNode;
   onRunErrorPresented: (runId: string) => void;
@@ -684,6 +686,7 @@ export const Composer = memo(function Composer({
         sendError={sendError}
         runError={runError}
         runErrorId={runErrorId}
+        runErrorFromRoutine={runErrorFromRoutine}
         runErrorProviderLabel={runErrorProviderLabel}
         runErrorModelAction={runErrorModelAction}
         onRunErrorPresented={onRunErrorPresented}

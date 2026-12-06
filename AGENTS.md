@@ -484,7 +484,9 @@
   WORK_INCOMPLETE has its own sentence and kind `incomplete`; the composer shows it as
   a neutral status whose only action writes an editable follow-up into an idle, empty
   composer (never sent, details folded). No model picker or failed-run replay there;
-  quota, credit and model errors keep theirs. Notifications use notificationLead (whole
+  quota, credit and model errors keep theirs. Offer model changes only for model-related
+  recovery. Show a readable reason from a routine once as a neutral outcome.
+  Notifications use notificationLead (whole
   leading sentences, 200 characters). A turn whose runtime sends nothing for
   RUN_STALL_MS (15 min; RUN_STALL_IN_TOOL_MS, 60 min, inside a tool, a background wait
   or a helper) fails with runStalledError (kind `stalled`) through the ordinary
@@ -1168,7 +1170,9 @@
   (tasks.awaitingReplies) reuses the person's Stop and the revisioned work controls
   (Continue = resume). Desktop keeps an initially open, bounded disclosure above
   the composer. Narrow main chats use one bottom sheet for replies and queued
-  messages, with a compact trigger. list_agents is read-only;
+  messages, with a compact trigger. Use recipient states for the reply heading and
+  use the server's settlement flag for dismissal. When delegated work leads the
+  panel, show its state without the reply total. list_agents is read-only;
   interrupt_agent stops only turns working on the caller's own messages through
   the durable Stop and refuses the rest. Groups keep a
   purpose and a person-chosen leadBotId (additive `20261123090000` migration); routing is
