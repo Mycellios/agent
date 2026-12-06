@@ -676,6 +676,17 @@ describe("notification kinds", () => {
     expect(runSendsCompletionNotification("task_report")).toBe(true);
     expect(runSendsCompletionNotification("agent_task")).toBe(false);
   });
+  it("notifies the turn that answers the person after Mico-to-Mico work, not the hand-offs in between", () => {
+    // A teammate's reply that closes the person's request notifies like their own turn.
+    expect(runSendsCompletionNotification("bot_message", { answersOwner: true })).toBe(true);
+    expect(runSendsCompletionNotification("task_return", { answersOwner: true })).toBe(true);
+    // A return inside delegated work, and the turn that only announced the hand-off, stay quiet.
+    expect(runSendsCompletionNotification("task_return", { intermediate: true })).toBe(false);
+    expect(runSendsCompletionNotification("task_return")).toBe(true);
+    expect(runSendsCompletionNotification("user", { announcedDelegation: true })).toBe(false);
+    // Never for background work, whatever it answers.
+    expect(runSendsCompletionNotification("project_prepare", { answersOwner: true })).toBe(false);
+  });
   it("names what a failed run needs: a sign-in, a usage limit, a start or a look", () => {
     expect(failureNotice("Research", "The native agent needs you to sign in again. Check its account connection."))
       .toMatchObject({ kind: "sign_in", title: "Research needs you to reconnect its provider" });

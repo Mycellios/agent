@@ -1109,8 +1109,10 @@ export class NativeAgentRuntime implements AgentRuntime {
           await continuity.flush();
           if (signal.aborted || paused) return;
           if (note && continueTurn) {
+            // A closing check (a missing final report, an unbacked promise) has the answer rewritten.
+            const replacing = continuity.takeReplacingNote();
             answerText = "";
-            queue.push({ type: "turn" });
+            queue.push(replacing ? { type: "text", text: "", replace: true } : { type: "turn" });
             finishing = false;
             await continueTurn(note);
             return;

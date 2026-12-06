@@ -16,6 +16,29 @@ export function requestsTimedFollowup(prompt: string): boolean {
   return action.test(text) && time.test(text);
 }
 
+const LATER_REPORT_PROMISE = new RegExp([
+  // Spanish future forms always promise: "te avisaré", "te escribiré", "te mantendré al tanto".
+  String.raw`\bte (?:avisare|informare|escribire|contare|dire|mandare|enviare|mantendre al tanto|actualizare)\b`,
+  // The present ("te aviso", "te informo") is a promise only with a later time, or closing the sentence.
+  String.raw`\bte (?:aviso|informo|escribo|digo algo|lo digo|mando|envio|paso)\b[^.!?\n]{0,50}\b(?:cuando|en cuanto|apenas|al (?:terminar|acabar)|luego|despues|mas tarde|manana|en un rato|pronto)\b`,
+  String.raw`\b(?:y |ya )?te (?:aviso|lo digo|digo algo)\s*(?:[.!]|$)`,
+  String.raw`\b(?:volvere (?:a escribirte|contigo|con el resultado)|te vuelvo a escribir|vuelvo a escribirte)\b`,
+  String.raw`\bcuando [^.!?\n]{0,60}\bte (?:mando|envio|paso|aviso|digo|cuento|escribo|informo|comento)\b`,
+  // English: "I'll let you know", "I will report back", "when it's done I'll send it".
+  String.raw`\bi(?:'ll|’ll| will) (?:let you know|report back|get back to you|update you|follow up|keep you (?:posted|updated)|notify you|check back|circle back)\b`,
+  String.raw`\b(?:once|when) [^.!?\n]{0,40}\b(?:done|finished|finishes|ready|complete)\b[^.!?\n]{0,30}\bi(?:'ll|’ll| will) (?:send|share|tell|let|report|post|message)\b`,
+].join("|"), "i");
+
+/**
+ * Whether an answer promises the person a later report or follow-up ("te aviso cuando termine",
+ * "I'll let you know"). Such a promise needs something that brings the Mico back: pending
+ * delegated work, a saved wait or a routine.
+ */
+export function promisesLaterReport(answer: string): boolean {
+  const text = answer.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
+  return LATER_REPORT_PROMISE.test(text);
+}
+
 export function finishCheckInput(input: {
   request: string;
   answer: string;

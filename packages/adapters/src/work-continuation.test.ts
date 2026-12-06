@@ -197,3 +197,43 @@ it('bounds finish reviews across recovery and never starts them while waiting or
  restored.stop();
  expect(restored.afterFinishCheck('Done','Inspect the pending result.')).toBeUndefined();
 });
+
+const closingRequest=(extra:Partial<AgentRunRequest>={})=>({instructions:'Scope',tools:[{name:'shell'},{name:'await_event'}],
+  executeTool:async()=>({ok:true}),...extra} as unknown as AgentRunRequest);
+it('asks a turn that closes delegated work for its final report once, replacing an empty or NO_RESPONSE answer',()=>{
+ const state=new WorkContinuation();
+ withWorkContinuation(closingRequest({closingReport:true,finishCheck:'returned-work'}),state);
+ const note=state.next('NO_RESPONSE');
+ expect(note).toContain('Write the final report now');
+ expect(state.takeReplacingNote()).toBe(true);
+ // Bounded: a second silent answer is left to the host's factual fallback.
+ expect(state.next('')).toBeUndefined();
+ expect(state.next('Hecho: los dos arreglos están en main.')).toBeUndefined();
+});
+it('asks once to back or drop a promise of a later report that nothing will bring the Mico back for',async()=>{
+ const state=new WorkContinuation();
+ withWorkContinuation(closingRequest({finishCheck:'interactive'}),state);
+ const note=state.next('He revisado el servidor. Te avisaré cuando termine la copia.');
+ expect(note).toContain('promises the person a later report');
+ expect(note).toContain('await_event');
+ expect(state.takeReplacingNote()).toBe(true);
+ expect(state.next('He revisado el servidor. Te avisaré cuando termine la copia.')).toBeUndefined();
+ // Restored across runtime instances, the question is not asked again.
+ let snapshot:unknown;state.configure(state.snapshot(),async value=>{snapshot=value;});
+ const restored=new WorkContinuation();restored.configure(state.snapshot());
+ restored.closing={reportRequired:false,promises:true,followUpTools:true};
+ expect(restored.next('Te avisaré mañana.')).toBeUndefined();
+ void snapshot;
+});
+it('accepts a promise backed by a routine, a wait or delegated work',async()=>{
+ const routine=new WorkContinuation();
+ const wrapped=withWorkContinuation(closingRequest({finishCheck:'interactive',tools:[{name:'schedule_create'}]} as Partial<AgentRunRequest>),routine);
+ await wrapped.executeTool!('schedule_create',{prompt:'check'},'call-1');
+ expect(routine.next("I'll let you know tomorrow morning.")).toBeUndefined();
+ const waiting=new WorkContinuation();
+ withWorkContinuation(closingRequest({finishCheck:'interactive',waitingForTasks:true}),waiting);
+ expect(waiting.next('Te aviso cuando termine.')).toBeUndefined();
+ const background=new WorkContinuation();
+ withWorkContinuation(closingRequest(),background);
+ expect(background.next('Te aviso cuando termine.')).toBeUndefined();
+});

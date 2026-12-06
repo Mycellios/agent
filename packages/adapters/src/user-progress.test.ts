@@ -114,6 +114,12 @@ describe("midTurnProgressBudgetAllows", () => {
     expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_MAX_PER_RUN - 1, age)).toBe(true);
   });
 
+  it("lets a returned partial result through at once, still within the cap", () => {
+    expect(midTurnProgressBudgetAllows(0, 0, { immediate: true })).toBe(true);
+    expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_MAX_PER_RUN, 0, { immediate: true })).toBe(false);
+    expect(midTurnProgressBudgetAllows(0, 0, { immediate: false })).toBe(false);
+  });
+
   it("stops posting once the per-run cap is reached", () => {
     const age = MID_TURN_PROGRESS_MIN_TURN_AGE_MS * 10;
     expect(midTurnProgressBudgetAllows(MID_TURN_PROGRESS_MAX_PER_RUN, age)).toBe(false);

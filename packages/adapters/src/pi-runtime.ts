@@ -839,6 +839,11 @@ export class PiAgentRuntime implements AgentRuntime {
               }
               const answer = assistantText(turn.message);
               let note = continuity.next(answer);
+              // A closing check (a missing final report, an unbacked promise) has the answer rewritten.
+              if (note && continuity.takeReplacingNote()) {
+                streamed = streamed.slice(0, assistantMessageStart);
+                queue.push({ type: "text", text: "", replace: true });
+              }
               if (!note && request.finishCheck &&
                 continuity.canCheckFinish(answer, timedFollowup || request.finishCheck === "returned-work") &&
                 !await request.steeringPending?.().catch(() => true) && !signal.aborted && !turnSignal?.aborted) {
@@ -1837,10 +1842,11 @@ const LIGHT_STYLE =
   "Reply in the user's language. Answer the question itself, directly and briefly; do not announce what you are going to do. Use a tool only when the request needs files, commands or the web.";
 
 const LIVE_TURN_NARRATION =
-  "Before the first tool call, write one short sentence in the user's language saying what you are about to do. Write another sentence only when the plan changes, something fails, or you need the user. Do not narrate every tool call, and do not send a sentence only to say you are still working.";
+  "Before the first tool call, write one short sentence in the user's language saying what you understood and what you will do first; for a long job, add roughly how long it will take. Write another sentence only when the plan changes, something fails, or you need the user. Do not narrate every tool call, and do not send a sentence only to say you are still working.";
 
-function withLiveTurnNarration(prompt: string): string {
-  if (prompt.includes("before the first tool call")) return prompt;
+export function withLiveTurnNarration(prompt: string): string {
+  // The host's own narration sentence starts with "Before", so the check ignores case.
+  if (/before (?:the|your) first tool call/i.test(prompt)) return prompt;
   return `${prompt} ${LIVE_TURN_NARRATION}`;
 }
 

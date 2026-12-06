@@ -357,7 +357,7 @@ import {
 import { checkpointRunComputerWorkspace } from "./computer-workspace.js";
 import { nativeWorkProjectSession } from "@mycellios/core";
 import { projectExecutionLeaseKey, PROJECT_SHARED_SCREEN_TOOLS } from "./project-execution.js";
-import { delegateWork, workStatus, workReturnWillRecover, saveWorkState, settleObservedShell, eventWaitState, openEventWait, listEventWaits, closeEventWait, isSharedChannelThread, IsolationError, type EventWaitView } from "@mycellios/db";
+import { delegateWork, ownWords, workStatus, workReturnWillRecover, saveWorkState, settleObservedShell, eventWaitState, openEventWait, listEventWaits, closeEventWait, isSharedChannelThread, IsolationError, type EventWaitView } from "@mycellios/db";
 import type { NativeCommandReceipt } from "./native-command-journal.js";
 import { isNativeSignInRefusal } from "./native-acp-agents.js";
 import { isNativeUsageLimit, nativeQuotaResetAt } from "./native-agent-errors.js";
@@ -611,6 +611,8 @@ import {
   updateTicket,
 } from "./ticket-tools.js";
 import { advanceToolCallLoopGuard, loopGuardStopText } from "./tool-loop.js";
+import { delegatedWorkFallbackReport, delegationAcknowledgement, requestReadsSpanish } from "./delegation-report.js";
+import { hostStopNote } from "./host-stop-note.js";
 import { textContentArg } from "./tool-text.js";
 import { argumentGiven, parseUpdateBotPatch } from "./update-bot-patch.js";
 import {
@@ -746,6 +748,8 @@ const READ_ONLY_AGENT_TOOLS = new Set([
 const WORK_COORDINATION_TOOLS = new Set([
   "delegate_task", "list_fleet", "list_agents", "list_workflows", "read_workflow_run",
   "search_history", "read_history", "recall_memory", "search_local_memory", "read_local_memory",
+  // A short note to the person (a returned partial result) depends on nothing still on its way.
+  "message_user",
 ]);
 /** Added to the turn prompt when the user spoke this message on a live voice call. */
 const VOICE_CALL_BASE_INSTRUCTION =
@@ -4706,6 +4710,20 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 .then((count) => count === 0)
             : Promise.resolve(false),
         );
+        // The previous turn here, read beside setup: a host-ended one gets a note below.
+        const previousTurnPromise = startedEarly(async () => {
+          if (isBackgroundRunTrigger(run.trigger)) return null;
+          try {
+            return await deps.prisma.run.findFirst({
+              where: { threadId: thread.id, botId: bot.id, id: { not: runId }, createdAt: { lt: run.createdAt },
+                status: { in: ["completed", "failed", "cancelled"] } },
+              orderBy: { createdAt: "desc" },
+              select: { status: true, error: true, startedAt: true },
+            });
+          } catch {
+            return null;
+          }
+        });
         const routineIsolatedBrowserPromise = startedEarly(() =>
           run.trigger === "routine" && run.routineId && ownedRoutine
             ? deps.prisma.routine
@@ -5455,7 +5473,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // A workflow started from this chat reports back by itself; the turn ends without a reply.
         let awaitingSilentEvent = outstandingWork.some(child => eventWaitState(child.workPlan)?.workflowExecutionId);
         let awaitingDelegatedWork = outstandingWork.some(child => !eventWaitState(child.workPlan));
-        const parkWithoutReply = () => privateWorkCoordination && (awaitingDelegatedWork || awaitingSilentEvent);
+        // A turn the person started that hands work to other Micos ends with one short line saying
+        // who does what (never a silent park); returns with work still pending park quietly.
+        let delegatedThisTurn = false;
+        const delegatedTo: string[] = [];
+        const announcesDelegation = () => privateWorkCoordination && ownerStartedRun && delegatedThisTurn && !awaitingSilentEvent;
+        const parkWithoutReply = () => privateWorkCoordination &&
+          (awaitingSilentEvent || (awaitingDelegatedWork && !announcesDelegation()));
+        // This turn closes a person's request: the work it delegated (or the replies other Micos
+        // owed it) came back and nothing else is pending. It must report, and it notifies.
+        const closingCandidate = privateWorkCoordination && !agentStartedThread && thread.startedBy !== "delegation" &&
+          ((run.trigger === "task_return" && !task.parentTaskId) ||
+            (run.trigger === "bot_message" && peerMessage?.repliesToRequest === true));
+        const closesOwnerRequest = () => closingCandidate && !awaitingDelegatedWork && !awaitingEvent;
         if (thread.taskBotId) disabledBuiltinTools.add("call_user");
         // Tasks belong to the Mico's own main chat and routine conversations only.
         const agentTasksAllowed = await agentTasksAllowedPromise;
@@ -5751,7 +5781,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const eventWaitInstruction = [
           tools.some(tool => tool.name === "await_event") ? EVENT_WAIT_GUIDANCE : "",
           privateWorkCoordination && tools.some(tool => tool.name === "delegate_task") && tools.some(tool => tool.name === "list_agents")
-            ? "Own the original objective until it is verified or genuinely blocked. Use list_agents and delegate_task for parts that need another owned Mico. Assign independent parts in the same turn with separate briefs, expected evidence and appropriate resource reservations. After dispatch, finish independent evidence checks. Results and failures wake this chat without a new person message. On return, inspect work_status. Act on useful arrivals even while another Mico works. If one fails or its answer does not meet the requirement, try a different qualified Mico or an independent check in scope. Do not replay an action with an uncertain outcome. While only pending work remains, end quietly with NO_RESPONSE. Give one final result once verified, or ask for the concrete decision you actually need."
+            ? "Own the original objective until it is verified or genuinely blocked. Use list_agents and delegate_task for parts that need another owned Mico. Assign independent parts in the same turn with separate briefs, expected evidence and appropriate resource reservations. After dispatch, finish independent evidence checks. Results and failures wake this chat without a new person message. On return, inspect work_status. Act on useful arrivals even while another Mico works. If one fails or its answer does not meet the requirement, try a different qualified Mico or an independent check in scope. Do not replay an action with an uncertain outcome. In a turn the person started, after dispatching, end with one short message in the person's language naming which Mico does what and that you will report back. On a return while other assignments are still pending, send a material partial result with one short message_user and otherwise end with NO_RESPONSE; never narrate the coordination itself. Once nothing is pending, give one final report: whether it is done, failures, skipped parts or delays first, why, and what comes next; or ask for the concrete decision you actually need."
             : "",
           tools.some(tool => tool.name === "run_workflow")
             ? "When the owner asks to run a saved process by name, find it with list_workflows and use its saved version and trigger. If that step follows a check or delegation, verify the owner's condition on the return and run the named workflow only if it is met. Its result returns to this chat. Once run_workflow saves a wait, end with NO_RESPONSE. On the next return, read the existing execution with read_workflow_run and report the outcome with its link instead of launching it again."
@@ -5871,8 +5901,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         let midTurnProgressCount = 0;
         const turnStartedAtMs = run.startedAt?.getTime() ?? Date.now();
         // Durable interim messages only on genuinely long turns, capped per run.
-        const canPublishDurableProgress = () =>
-          midTurnProgressBudgetAllows(midTurnProgressCount, Date.now() - turnStartedAtMs);
+        const canPublishDurableProgress = (immediate = false) =>
+          midTurnProgressBudgetAllows(midTurnProgressCount, Date.now() - turnStartedAtMs, { immediate });
         const canPublishDurableNarration = () =>
           runPromotesMidTurnNarration(run.trigger) && !parkWithoutReply() && canPublishDurableProgress();
         {
@@ -9577,7 +9607,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const truncated = isProgressMessageTruncated(rawMessage, maxLength);
             await flushProgress();
             await publishMidTurnNarration();
-            if (!canPublishDurableProgress()) {
+            // A return that brings one result while other delegated work is pending may share it at once.
+            if (!canPublishDurableProgress(run.trigger === "task_return" && privateWorkCoordination && awaitingDelegatedWork)) {
               return finish({
                 ok: true,
                 note: "This update was not posted. The turn is still fresh, or the chat already has enough interim messages for this run. Do not send more progress updates — keep working and give a concise final result with any required next action or important blocker.",
@@ -9667,7 +9698,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               dependencies: Array.isArray(args.dependencies) ? args.dependencies.map(String) : undefined,
             });
             awaitingDelegatedWork = true;
-            return finish({ ...delegated, note: privateWorkCoordination
+            delegatedThisTurn = true;
+            const assignee = await deps.prisma.bot.findFirst({ where: { id: String(args.bot_id ?? ""), spaceId: run.spaceId,
+              userId: run.userId }, select: { name: true } }).catch(() => null);
+            if (assignee?.name) delegatedTo.push(assignee.name);
+            return finish({ ...delegated, note: announcesDelegation()
+              ? "Assigned. Dispatch any other independent assignment and finish independent checks, then end this turn with one short line for the person, in their language, naming which Mico does what and that you will report back. New results will wake this request. Do not poll."
+              : privateWorkCoordination
               ? "Assigned. Dispatch any other independent assignment and finish independent checks, then end quietly. New results will wake this request. Do not poll."
               : "Assigned. End the turn; the result will resume the request. Do not poll." });
           }
@@ -10169,6 +10206,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // A turn that waited for its PC says so, unless the routine's lateness note already does.
         // A server loop waits only at a step, and its saved turn hears of that in its instructions.
         const pcWaitNote = lateRoutineNote || serverLoop ? undefined : pcWaitInstruction(run.waitingSince, executionStartedAt);
+        // The previous turn here ended by the host (a stall, a loop, a failure, a system cancel):
+        // say so, so this turn checks its partial steps instead of repeating them.
+        const hostStopInstruction = lightRun ? undefined : hostStopNote(await previousTurnPromise);
         // Personal memory had the rest of setup to arrive; past the deadline this turn starts
         // without it rather than wait (specs/warm-turn-context).
         const personalTaken = await personalRecall.take(recallDeadlineMs);
@@ -10208,6 +10248,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             : formatCurrentTimeInstruction(new Date(), userTimeZone),
           lateRoutineNote,
           pcWaitNote,
+          hostStopInstruction,
           ownRoutineNote,
           personalMemory && !disabledBuiltinTools.has("recall_memory")
             ? personalMemoryInstruction(
@@ -10424,6 +10465,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     "For local coding, inspect the actual project files, its manifest and existing test command.",
                     "Outside the mounted workspace, use shell with the project directory as cwd. On Windows Git Bash use apply_project_patch when offered. Read the relevant lines and keep edits small.",
                     "Preserve existing tests and assertions. Add a regression that fails with the original behavior, fix the source, inspect the diff, then run the full requested suite. Diagnose failures and rerun after the last edit. Report test success only when the command exits successfully.",
+                    // The owner watches this turn too: keep the opening line and the message_user rules.
+                    runReplyGuidance(run.trigger),
                   ].join(" ")
                 : runReplyGuidance(run.trigger, { personRequestedRoutine: personRequestedRoutineRun }),
               disabledBuiltinTools,
@@ -10502,6 +10545,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               workState: task.workPlan,
               waitingForTasks: awaitingDelegatedWork || awaitingEvent,
               finishCheck,
+              ...(closingCandidate && !awaitingDelegatedWork && !awaitingEvent ? { closingReport: true as const } : {}),
               saveWorkState: (state) => saveWorkState(deps.prisma, { ...run, leaseOwner: workerId, leaseFence: fence },
                 JSON.parse(redactSecrets(JSON.stringify(state), runSecrets))),
               sourceMessageId: run.sourceMessageId,
@@ -11399,12 +11443,23 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             !reactionBlocked && !latestPlan
             ? quickChatReactionReply(quickReaction, assembled, messageSegments)
             : undefined;
+          // A turn the person must hear from: it handed their work to other Micos, or it closes
+          // their request after that work came back. NO_RESPONSE or nothing is never its answer.
+          const announcedDelegation = !handedOff && announcesDelegation();
+          const closingReport = !handedOff && closesOwnerRequest();
+          const mustReply = announcedDelegation || closingReport;
           // Silent-allowed runs can choose an explicit NO_RESPONSE or finish empty.
           // Other runs still drop a stray sentinel at the edges of a real reply.
-          const silentReply = allowSilentEmptyRun
+          const silentReply = allowSilentEmptyRun || mustReply
             ? stripNoResponseReply(assembled, messageSegments)
             : stripStrayNoResponse(assembled, messageSegments);
           let completionBlocks = silentReply.blocks;
+          // What the host knows, when the model wrote nothing where the person must hear from it.
+          const mustReplyFallback = mustReply && !completionNotificationBody(silentReply.assembled, completionBlocks).trim()
+            ? announcedDelegation
+              ? delegationAcknowledgement(delegatedTo, requestReadsSpanish(ownWords(task.prompt)))
+              : await closingReportFallback(deps, run, task, emptyResponseText)
+            : undefined;
           if (!silentReply.assembled || isBackgroundRunTrigger(run.trigger)) {
             // Mid-turn progress already posted durable chat messages; skip the empty
             // "…" fallback so we do not add a junk final bubble. Delegated bot_message
@@ -11412,12 +11467,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             // only progress was posted, result when a final reply exists). Exact
             // NO_RESPONSE finals are treated as empty before this fallback runs.
             completionBlocks = completionMessageSegments(completionBlocks, {
-              allowSilentEmpty: allowSilentEmptyRun || awaitingEvent || parkWithoutReply() || publishedMidTurnUserMessage,
-              emptyResponseText,
+              allowSilentEmpty: !mustReply &&
+                (allowSilentEmptyRun || awaitingEvent || parkWithoutReply() || publishedMidTurnUserMessage),
+              emptyResponseText: mustReplyFallback ?? emptyResponseText,
               // Project setup retains a bounded result for Browser details. The API
               // and history loaders exclude its text from the main conversation.
               suppressOutput: handedOff || (isBackgroundRunTrigger(run.trigger) && run.trigger !== "project_prepare"),
-              skipEmptyFallback: publishedTerminalSubagent || publishedMidTurnUserMessage,
+              skipEmptyFallback: !mustReply && (publishedTerminalSubagent || publishedMidTurnUserMessage),
             });
           }
           const finalBlocks = handedOff || parkWithoutReply()
@@ -11527,7 +11583,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               threadId: thread.id,
             });
           } else if (
-            runSendsCompletionNotification(run.trigger) &&
+            runSendsCompletionNotification(run.trigger, {
+              answersOwner: closingReport,
+              intermediate: Boolean(task.parentTaskId),
+              announcedDelegation,
+            }) &&
             // A silent last turn in a group still ends the group's work for the request.
             (notifyBody || (thread.groupId && run.trigger !== "routine")) &&
             !completed.continuationRunId
@@ -12193,6 +12253,38 @@ function observeLiveActivity(deps: ExecutorDeps, input: LiveActivityObservation)
   void deps.liveActivities
     .observe(input)
     .catch(() => getLogger().warn("Live Activity update unavailable"));
+}
+
+/**
+ * The closing report of a person's request when the model wrote none: a teammate's reply keeps
+ * its own words; returned delegated work lists how each part ended, failures first.
+ */
+async function closingReportFallback(
+  deps: ExecutorDeps,
+  run: { spaceId: string; userId: string; taskId: string; trigger: string },
+  task: { id: string; prompt: string },
+  peerUpdate: string | undefined,
+): Promise<string | undefined> {
+  if (run.trigger !== "task_return") return peerUpdate;
+  const spanish = requestReadsSpanish(ownWords(task.prompt));
+  try {
+    const parts = (await workStatus(deps.prisma, { spaceId: run.spaceId, userId: run.userId, taskId: task.id }))
+      .filter((part) => part.parentTaskId === task.id);
+    const bots = await deps.prisma.bot.findMany({
+      where: { id: { in: [...new Set(parts.map((part) => part.botId))] }, spaceId: run.spaceId, userId: run.userId },
+      select: { id: true, name: true },
+    });
+    const names = new Map(bots.map((bot) => [bot.id, bot.name]));
+    return delegatedWorkFallbackReport(parts.map((part) => ({
+      name: displayName(names.get(part.botId) ?? "", "Mico"),
+      state: part.delegationState,
+      error: "executionError" in part ? part.executionError : undefined,
+      result: part.result,
+    })), spanish);
+  } catch (error) {
+    getLogger().error("closing report fallback", error);
+    return delegatedWorkFallbackReport([], spanish);
+  }
 }
 
 async function notifyRun(
@@ -13025,10 +13117,19 @@ export function runSendsFinishNotification(trigger: string): boolean {
 
 /**
  * A turn another Mico started (a message or a delegated task) stays quiet when it completes:
- * its reply can still be unread, but questions, approvals and failures are what alert.
+ * its reply can still be unread, but questions, approvals and failures are what alert. So does
+ * an intermediate return inside delegated work. The turn that answers the person's request after
+ * that work (answersOwner) notifies like the person's own turn; a turn that only announced the
+ * hand-off (announcedDelegation) does not, since its report comes later.
  */
-export function runSendsCompletionNotification(trigger: string): boolean {
-  return runSendsFinishNotification(trigger) && trigger !== "bot_message" && trigger !== "delegated_task";
+export function runSendsCompletionNotification(
+  trigger: string,
+  options: { answersOwner?: boolean; intermediate?: boolean; announcedDelegation?: boolean } = {},
+): boolean {
+  if (!runSendsFinishNotification(trigger) || options.announcedDelegation) return false;
+  if (options.answersOwner) return true;
+  if (trigger === "task_return" && options.intermediate) return false;
+  return trigger !== "bot_message" && trigger !== "delegated_task";
 }
 
 /** Open the model only while this worker still owns the running lease. */
@@ -13050,7 +13151,7 @@ const LIGHT_COMPUTER_INSTRUCTION =
   "You run on the user's own PC. Use the file and shell tools only when the request needs files or commands; otherwise answer directly.";
 
 export const LIVE_TURN_NARRATION =
-  "Before the first tool call, write one short sentence in the user's language saying what you are about to do. Write another sentence only when the plan changes, something fails, or you need the user. Do not narrate every tool call, and do not send a sentence only to say you are still working. Keep chain-of-thought out of the reply; the host shows a short thinking summary.";
+  "Before the first tool call, write one short sentence in the user's language saying what you understood and what you will do first; for a long job, add roughly how long it will take. Write another sentence only when the plan changes, something fails, or you need the user. Do not narrate every tool call, and do not send a sentence only to say you are still working. Keep chain-of-thought out of the reply; the host shows a short thinking summary.";
 
 export function longWorkProgressGuidance(maxLength = messageUserMaxLength()): string {
   return `${LIVE_TURN_NARRATION} During long computer tasks or multi-step jobs, use message_user only when a material finding, changed plan or blocker is useful to the user. Do not send updates merely because time has passed. Base updates on observed actions and results, in the user's language; do not invent progress, percentages or completion estimates. Do not interrupt a running tool just to send an update. message_user is capped at ${maxLength} characters and will be silently cut off if you exceed it \u2014 never put your final answer, a report, or any long-form deliverable in it. Put a concise, self-contained final answer in your normal reply: the result, any required next action and important limits. Do not repeat the investigation or progress log. Provide a full report only when requested.`;
@@ -13094,8 +13195,10 @@ function replyGuidanceForOfferedTools(
   disabled?: ReadonlySet<string>,
 ): string | undefined {
   if (!disabled?.has("message_user")) return guidance;
-  if (guidance === longWorkProgressGuidance()) {
-    return `${LIVE_TURN_NARRATION} Always put the complete final answer in your normal reply.`;
+  // Exactly, or after the coding guidance of a person's Desktop turn.
+  const longWork = longWorkProgressGuidance();
+  if (guidance.endsWith(longWork)) {
+    return `${guidance.slice(0, guidance.length - longWork.length)}${LIVE_TURN_NARRATION} Always put the complete final answer in your normal reply.`;
   }
   if (guidance === REACTION_SILENT_REPLY_GUIDANCE) {
     return guidance.replace(", with no message_user call.", ".");

@@ -28,11 +28,18 @@ export function isRedundantProgressNote(text: string, shown: readonly string[]):
 /**
  * Whether the run may post another durable interim chat message right now.
  * Short turns stay silent in durable chat; long turns keep a few replyable
- * beats without flooding the thread.
+ * beats without flooding the thread. `immediate` drops the minimum age, never
+ * the cap: a turn woken by one returned result while other delegated work is
+ * still pending may share that partial result at once.
  */
-export function midTurnProgressBudgetAllows(publishedCount: number, turnAgeMs: number): boolean {
+export function midTurnProgressBudgetAllows(
+  publishedCount: number,
+  turnAgeMs: number,
+  options: { immediate?: boolean } = {},
+): boolean {
   return (
-    publishedCount < MID_TURN_PROGRESS_MAX_PER_RUN && turnAgeMs >= MID_TURN_PROGRESS_MIN_TURN_AGE_MS
+    publishedCount < MID_TURN_PROGRESS_MAX_PER_RUN &&
+    (options.immediate === true || turnAgeMs >= MID_TURN_PROGRESS_MIN_TURN_AGE_MS)
   );
 }
 

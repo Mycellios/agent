@@ -1,4 +1,7 @@
-import { ACTIVE_RUN_STATUSES, DELEGATED_RESULT_FORMAT, escapePromptData, isInterruptedRunError, isMicoTaskThread, normalizeRunError, normalizeWorkResources, workResourcesConflict } from "@mycellios/core";
+import type { MessageBlock, TaskReportOutcome } from "@mycellios/contracts";
+import { ACTIVE_RUN_STATUSES, DELEGATED_RESULT_FORMAT, escapePromptData, isInterruptedRunError, isMicoTaskThread, normalizeRunError, normalizeWorkResources, taskAnswerText, taskReportText, workResourcesConflict } from "@mycellios/core";
+import { appendEventInTransaction } from "./events.js";
+import { createThreadMessageInTransaction } from "./messages.js";
 import { micoTurnLimit, nativeConcurrencyEnabled, slotRunsWhere } from "./mico-concurrency.js";
 import type { PrismaClient, Prisma } from "./client.js";
 import { IsolationError } from "./scope.js";
@@ -161,6 +164,51 @@ export async function workStatus(prisma: PrismaClient, source: Scope & { taskId:
   }));
 }
 
+type ReturnedChild = { id: string; botId: string; threadId: string; delegationState: string | null; delegatedRunId: string | null };
+
+/** Client nonce of the result card a returned assignment leaves in the requester's conversation. */
+export function delegationReportNonce(childTaskId: string): string {
+  return `delegation-report:${childTaskId}`;
+}
+
+/**
+ * One folded result card per returned assignment in the requester's private conversation, as a
+ * conversation the Mico opened leaves one (TaskReportCard): who did it, how it ended, its answer
+ * or error, and a link to that Mico's own conversation. Shared and group conversations, where
+ * the work happens in the same thread, get none. Written once per assignment, as a system line
+ * that marks nothing unread: the requester's next turn gives the person the result.
+ */
+async function writeDelegationReportCards(tx: Prisma.TransactionClient, scope: Scope,
+  parent: { botId: string; threadId: string }, children: readonly ReturnedChild[], failureOf: (child: ReturnedChild) => string | undefined) {
+  const thread = await tx.thread.findFirst({ where: { id: parent.threadId, ...scope, groupId: null, externalConversationId: null,
+    memberUserId: null, deleteAfter: null }, select: { id: true, taskBotId: true, taskKey: true } });
+  if (!thread || isSharedChannelThread(thread)) return;
+  for (const child of children) {
+    if (child.threadId === thread.id) continue;
+    const nonce = delegationReportNonce(child.id);
+    if (await tx.message.findUnique({ where: { threadId_clientNonce: { threadId: thread.id, clientNonce: nonce } }, select: { id: true } })) continue;
+    const [bot, childThread, messages] = await Promise.all([
+      tx.bot.findFirst({ where: { id: child.botId, ...scope }, select: { name: true } }),
+      tx.thread.findFirst({ where: { id: child.threadId, ...scope }, select: { title: true } }),
+      child.delegatedRunId ? tx.message.findMany({ where: { runId: child.delegatedRunId, threadId: child.threadId, role: "bot" },
+        orderBy: { seq: "asc" }, select: { blocks: true } }) : Promise.resolve([]),
+    ]);
+    if (!bot || !childThread) continue;
+    const outcome: TaskReportOutcome = child.delegationState === "completed" ? "completed"
+      : child.delegationState === "failed" ? "failed" : "stopped";
+    const answer = messages.map(message => taskAnswerText(Array.isArray(message.blocks) ? message.blocks as MessageBlock[] : []))
+      .findLast(text => text.length > 0) ?? "";
+    const title = childThread.title?.trim() || "Task";
+    const report = taskReportText({ outcome, answer, error: failureOf(child), title });
+    const blocks: MessageBlock[] = [{ kind: "task_report", fromBotId: child.botId, fromBotName: bot.name, taskId: child.threadId,
+      title, outcome, text: report.text, ...(report.truncated ? { truncated: true as const } : {}) }];
+    const message = await createThreadMessageInTransaction(tx, { threadId: thread.id, role: "system", blocks,
+      botId: parent.botId, clientNonce: nonce, markUnread: false });
+    await appendEventInTransaction(tx, { spaceId: scope.spaceId, threadId: thread.id, botId: parent.botId,
+      type: "thread.message.created", payload: { messageId: message.id, role: "system", blocks } });
+  }
+}
+
 /** DB rows are the outbox: missed enqueue is repaired by the ordinary queued-Run scan. */
 export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promise<string[]> {
   const scopes = await prisma.task.findMany({ where: { delegationState: { in: ["queued", "running", "waiting"] } },
@@ -236,9 +284,10 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
         const failedRuns = await tx.run.findMany({ where: { ...scope, id: { in: children.flatMap(child =>
           child.delegationState === "failed" && child.delegatedRunId ? [child.delegatedRunId] : []) } },
           select: { id: true, error: true } });
+        const failureOf = (child: ReturnedChild) => child.delegationState === "failed" && !child.delegatedRunId ? DELEGATE_UNAVAILABLE
+          : runFailure(failedRuns.find(row => row.id === child.delegatedRunId)?.error);
         const receipt = children.map(child => {
-          const failure = child.delegationState === "failed" && !child.delegatedRunId ? DELEGATE_UNAVAILABLE
-            : runFailure(failedRuns.find(row => row.id === child.delegatedRunId)?.error);
+          const failure = failureOf(child);
           return `${child.id}: ${child.delegationState}; run=${child.delegatedRunId ?? "none"}; ${eventWaitReceipt(child.workPlan)}` +
             (failure ? `; error (data): <run_error>${escapePromptData(failure)}</run_error>` : "");
         }).join("\n");
@@ -260,6 +309,8 @@ export async function reconcileWork(prisma: PrismaClient, batchSize = 50): Promi
         parent.delegationState = "running";
         reservations.push({ id: parent.id, resources: parent.resources });
         await tx.task.updateMany({ where: { ...scope, id: { in: children.map(child => child.id) } }, data: { returnedToParentAt: now } });
+        // Waits are not assignments: only work another Mico did leaves a result card.
+        await writeDelegationReportCards(tx, scope, parent, children.filter(child => !eventWaitState(child.workPlan)), failureOf);
         queued.push(run.id);
       }
       for (const task of tasks.filter(task => task.parentTaskId && task.delegationState === "queued" && !task.delegatedRunId)) {

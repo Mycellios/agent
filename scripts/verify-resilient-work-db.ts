@@ -94,6 +94,13 @@ try {
   assert.equal(await prisma.run.count({where:{taskId:parent.id,trigger:"task_return"}}),1);
   assert.equal((await workStatus(prisma,{...scope,taskId:parent.id})).find(task=>task.id===two.taskId)?.delegationState,"failed");
   checks.push("failure returns durably to the parent once, without claiming success");
+  const cards=await prisma.message.findMany({where:{threadId:parent.threadId,clientNonce:{startsWith:"delegation-report:"}},select:{role:true,blocks:true,clientNonce:true}});
+  // Only the first assignment has returned (a partial return); the others wait for the next one.
+  assert.equal(cards.length,1);assert.equal(cards[0]!.role,"system");assert.equal(cards[0]!.clientNonce,`delegation-report:${one.taskId}`);
+  const card=(cards[0]!.blocks as Array<{kind:string;outcome:string;fromBotId:string;taskId:string}>)[0];
+  assert.equal(card?.kind,"task_report");assert.equal(card?.outcome,"completed");assert.equal(card?.fromBotId,bots[1]!.id);
+  assert.equal(card?.taskId,first.threadId);
+  checks.push("a returned assignment leaves one result card linking its conversation, also across repeated reconciliation");
   const fresh=await prisma.run.update({where:{id:resumed.returnRunId!},data:{status:"running",leaseOwner:"new-worker",leaseFence:2}});
   const owner={...source,id:fresh.id,leaseOwner:"new-worker",leaseFence:2};
   await saveWorkState(prisma,owner,{version:1,steps:[{id:"verify",title:"Verify synthetic output",status:"running"}],count:1,nextCount:0,repairs:0});

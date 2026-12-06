@@ -6,7 +6,7 @@ it("delivers the current compact default for each run without changing optional 
   const text = micoBehaviorInstructions({}, {});
   expect(text).toContain(CONVERSATION_STYLE);
   expect(text).toContain("requests for detail, tutorials, code or complete reports");
-  expect(text).toContain("required approvals, costs and unfinished work");
+  expect(text).toContain("Keep approvals, costs and open work clear");
   expect(text).not.toContain("Before a long");
 });
 
@@ -44,7 +44,8 @@ it("co-author instructions preserve the human author and require authorized comm
 
 it("delivers the chosen style with the same safety and explicit plan preferences", () => {
   const classic = micoBehaviorInstructions({responseStyle: "classic", showPlan: true}, {});
-  expect(classic).toContain("Skip setup narration");
+  // Classic skips filler, not the opening line saying what it understood.
+  expect(classic).toContain("open with one short line saying what you understood");
   expect(classic).not.toContain("start with one line in your own words");
   expect(classic).toContain("Before a long");
   expect(micoBehaviorInstructions({}, {})).toContain("start with one line in your own words");

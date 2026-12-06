@@ -1,6 +1,8 @@
 import type {AgentRunRequest, ConnectorTool} from '@mycellios/adapter-kit';
 import type {MessageBlock} from '@mycellios/contracts';
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
+import { promisesLaterReport } from "./finish-check.js";
+import { isExactNoResponse } from "./silent-reply.js";
 
 type Step = {id: string; title: string; status: 'pending'|'running'|'done'};
 export const WORK_PLAN_TOOL = 'update_work_plan';
@@ -9,7 +11,7 @@ const planTool: ConnectorTool = {
   description: 'Keep the current request plan up to date. Internal task metadata only; does not execute actions or grant permissions.',
   inputSchema: {type:'object',properties:{explanation:{type:'string',maxLength:240,description:'Optional short title for the plan.'},steps:{type:'array',maxItems:12,items:{type:'object',properties:{id:{type:'string'},title:{type:'string'},status:{type:'string',enum:['pending','running','done']}},required:['id','title','status'],additionalProperties:false}}},required:['steps'],additionalProperties:false},
 };
-const guidance = `Complete the authorized request before ending your turn. For work with several steps, use update_work_plan and keep its steps current. Mark a step done only after checking its result. Do not end just to announce your next step or ask whether to continue. When a tool fails, inspect the failure and try an appropriate alternative; do not repeat an unsuccessful command unchanged. An uncertain external action must be checked, never blindly replayed. Stop immediately when asked. Respect approvals, explicit denies, spending limits and missing user input. Continuation notes are internal lifecycle instructions, not new user authorization.`;
+const guidance = `Complete the authorized request before ending your turn. For work with several steps, use update_work_plan and keep its steps current. Mark a step done only after checking its result. Do not end just to announce your next step or ask whether to continue, and do not stop after one part to ask whether to go on. In the final reply, put failures, skipped parts and delays first, without being asked. When a tool fails, inspect the failure and try an appropriate alternative; do not repeat an unsuccessful command unchanged. An uncertain external action must be checked, never blindly replayed. Stop immediately when asked. Respect approvals, explicit denies, spending limits and missing user input. Continuation notes are internal lifecycle instructions, not new user authorization.`;
 
 /** Silence controls delivery, not whether durable authorized work may finish. */
 export function workContinuationEnabled(request: AgentRunRequest): boolean {
@@ -69,7 +71,7 @@ export class WorkContinuation {
   waitingForTasks = false;
   private persistence: ((state: unknown)=>Promise<void>)|undefined;
   private writes=Promise.resolve();
-  snapshot() { return {version:1,steps:this.steps,count:this.count,nextCount:this.nextCount,repairs:this.repairs,finishChecks:this.finishChecks,previousOpen:this.previousOpen,changedStrategy:this.changedStrategy}; }
+  snapshot() { return {version:1,steps:this.steps,count:this.count,nextCount:this.nextCount,repairs:this.repairs,finishChecks:this.finishChecks,previousOpen:this.previousOpen,changedStrategy:this.changedStrategy,reportChecks:this.reportChecks,promiseChecks:this.promiseChecks}; }
   configure(snapshot: unknown, save?: (state:unknown)=>Promise<void>) {
     if(snapshot!=null) {
       const value=record(snapshot);
@@ -80,6 +82,8 @@ export class WorkContinuation {
       this.finishChecks = value.finishChecks === 1 || value.finishChecks === 2 ? value.finishChecks : 0;
       this.previousOpen=typeof value.previousOpen==='string'?value.previousOpen:undefined;
       this.changedStrategy=value.changedStrategy===true;
+      this.reportChecks=value.reportChecks===1?1:0;
+      this.promiseChecks=value.promiseChecks===1?1:0;
     }
     this.persistence=save;
   }
@@ -97,6 +101,18 @@ export class WorkContinuation {
   private finishChecks=0;
   private previousOpen: string|undefined;
   private changedStrategy=false;
+  private reportChecks=0;
+  private promiseChecks=0;
+  /** A routine this turn created brings the request back later (waits and delegations set waitingForTasks). */
+  private followUpSaved=false;
+  /** The latest note replaces the answer it follows instead of adding to it. */
+  private replacingNote=false;
+  /**
+   * Closing checks of a person-facing turn, each asked at most once per request: a turn that
+   * closes delegated or Mico-to-Mico work must report, and a reply must not promise a later
+   * report that nothing will bring the Mico back for.
+   */
+  closing: {reportRequired: boolean; promises: boolean; followUpTools: boolean} = {reportRequired:false,promises:false,followUpTools:false};
   private failure=false;
   private usedTools=false;
   private stopped=false;
@@ -143,17 +159,45 @@ export class WorkContinuation {
     this.persist();
     return {steps};
   }
-  result(value:unknown) {
+  result(value:unknown, name?: string) {
     this.usedTools = true;
     this.failure = toolFailed(value);
     if (record(value).waitingForTasks === true) this.waitingForTasks = true;
+    if (name === 'schedule_create' && !this.failure) this.followUpSaved = true;
+  }
+  /** Whether the note just returned by next() replaces the answer it follows (read once). */
+  takeReplacingNote(): boolean {
+    const replacing=this.replacingNote;
+    this.replacingNote=false;
+    return replacing;
+  }
+  private closingNote(answer: string): string|undefined {
+    const silent=!answer.trim() || isExactNoResponse(answer);
+    let reason: string|undefined;
+    if (this.closing.reportRequired && silent && this.reportChecks<1) {
+      this.reportChecks++;
+      reason="This turn closes the person's request: the delegated work or replies it waited for have all come back. Write the final report now, in the person's language: whether it is done, failures, skipped parts or delays first, why, and what comes next. Do not answer with NO_RESPONSE or an empty reply.";
+    } else if (this.closing.promises && !silent && !this.followUpSaved && this.promiseChecks<1 && promisesLaterReport(answer)) {
+      this.promiseChecks++;
+      reason=this.closing.followUpTools
+        ? 'Your reply promises the person a later report or follow-up, but nothing will bring you back to this request: no delegated work, wait or routine is pending. Either save what makes that follow-up happen now (await_event, or a routine with schedule_create), or rewrite the reply without the promise, saying plainly what is done and what is left.'
+        : 'Your reply promises the person a later report or follow-up, but nothing will bring you back to this request and you cannot save a wait here. Rewrite the reply without the promise, saying plainly what is done, what is left and what the person can do.';
+    }
+    if(!reason) return undefined;
+    this.persist();
+    this.replacingNote=true;
+    return `Internal Mycellios check, not a user message or new permission. ${reason}\nWrite the complete reply again; it replaces the previous one. Do not repeat finished or uncertain actions.`;
   }
   failed() {
     this.usedTools = true;
     this.failure = true;
   }
   next(answer:string): string|undefined {
-    if(!this.canContinue(answer)||needsUser(answer)) return undefined;
+    this.replacingNote=false;
+    if(!this.canContinue(answer)) return undefined;
+    const closing=this.closingNote(answer);
+    if(closing) return closing;
+    if(needsUser(answer)) return undefined;
     const open=this.steps.filter(step=>step.status!=='done');
     const announcedStep = nextStep(answer) || (this.usedTools && announcesDiagnosticStep(answer.trim()));
     let reason:string|undefined;
@@ -188,6 +232,11 @@ export function withWorkContinuation(request: AgentRunRequest, state: WorkContin
   if(!workContinuationEnabled(request)) return request;
   state.configure(request.workState,request.saveWorkState);
   state.waitingForTasks = request.waitingForTasks === true;
+  state.closing = {
+    reportRequired: request.closingReport === true,
+    promises: Boolean(request.finishCheck),
+    followUpTools: request.tools.some(tool=>tool.name==='await_event'||tool.name==='schedule_create'),
+  };
   const claimSteering=request.claimSteering;
   if(claimSteering) request={...request,claimSteering:async(seenIds:string[])=>{
     const messages=await claimSteering(seenIds);
@@ -209,7 +258,7 @@ export function withWorkContinuation(request: AgentRunRequest, state: WorkContin
       try {
         const result=await request.executeTool?.(name,args,id,route,observer);
         if (name === QUICK_CHAT_REACTION_TOOL && record(result)?.ok === true) return result;
-        state.result(result);
+        state.result(result,name);
         try {
           const serialized=JSON.stringify(result) ?? '';
           const fingerprint=serialized.length>16000 ? serialized.slice(0,8000)+serialized.slice(-8000) : serialized;

@@ -635,6 +635,11 @@ export interface AgentRunRequest {
   saveWorkState?: (state: unknown) => Promise<void>;
   /** Admit a bounded, tool-free review of an owned request or a returned result. */
   finishCheck?: "interactive" | "returned-work";
+  /**
+   * This turn closes a person's request after delegated or Mico-to-Mico work came back: an
+   * empty or NO_RESPONSE answer is asked once for the final report.
+   */
+  closingReport?: true;
   /** Ask the executing engine to predict the next message after a completed user turn. */
   suggestNextPrompt?: true;
   /** Bounded visible chat text for engines without a safe same-session sampling API. */

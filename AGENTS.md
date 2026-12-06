@@ -1773,6 +1773,20 @@
   assignments continue. Keep the original request open, preserve conversation
   scope and tool admission, and verify partial returns on isolated PostgreSQL
   with scripts/verify-autonomy-waits-db.ts.
+  A person-started turn that delegates ends with one short line naming who does
+  what (delegation-report.ts writes it when the model stays silent); only silent
+  event waits park quietly. A return may send message_user at once, within the
+  per-run cap. The turn that closes the request (task_return of a root task, or a
+  bot_message answering it) gets closingReport: an empty or NO_RESPONSE reply is
+  asked again once, then replaced by a work_status summary with failures first,
+  never "done."; it notifies (answersOwner), intermediate Mico turns do not.
+  WorkContinuation also asks once to back a "I'll report back" promise with
+  await_event/schedule_create or drop it. reconcileWork leaves one task_report
+  system card per returned assignment in a private requester thread (nonce
+  delegation-report:<child>). A turn after a host-ended one (failed, or cancelled
+  with an error) gets hostStopNote. Verify delegation-report, host-stop-note,
+  finish-check, work-continuation, executor-delegation-reports and
+  scripts/verify-resilient-work-db.ts.
   Keep command/workflow/delegation tools in the canonical built-in registry so
   saved tool blocks remain enforceable. Pi shell parameters retain the declared
   bounded timeout, including its description and validation.
@@ -1893,8 +1907,9 @@
   Refined failure kinds (not_started, helper_failed, usage_limit, sign_in from
   runErrorNotice) and pc_away (a PC that work waits for, no run: `pc-away:<notice>`
   outbox rows) travel as `detail` beside a base kind old workers accept. Turns
-  another Mico started (bot_message, delegated_task) finish without notice or cue;
-  their requests and failures still alert. A group notifies once, from the last
+  another Mico started (bot_message, delegated_task) finish without notice or cue,
+  except the turn that answers the person's request (answersOwner); a turn that only
+  announced a delegation sends none. Their requests and failures still alert. A group notifies once, from the last
   member turn, while unread (groupWorkEndedWithUnread). The account taskReplies
   switch only silences finishes/failures of non-routine task conversations. An
   indefinite pause stores NOTIFICATIONS_PAUSED_UNTIL_RESUMED. notification_requests

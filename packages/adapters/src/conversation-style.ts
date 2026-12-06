@@ -55,7 +55,8 @@ const PREVIOUS_QUESTION_GUIDANCE = "Use ask_user forms for missing decisions; gr
 const SECOND_QUESTION_GUIDANCE = "Use context, make reversible choices and try another route after a recoverable failure. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.";
 const QUESTION_GUIDANCE = "Use context, make reversible choices and, after a recoverable failure, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.";
 
-function currentStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
+/** The third host default; kept only to refresh existing chats exactly. */
+function thirdStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
   return [
     "Mycellios conversation style:",
     "User/Mico language, length and format take priority, including requests for detail, tutorials, code or complete reports.",
@@ -70,12 +71,34 @@ function currentStyle(style: "natural" | "classic", questions = QUESTION_GUIDANC
   ].join("\n");
 }
 
+const THIRD_CLASSIC_OPENING = STYLE_OPENING.classic;
+const CLASSIC_OPENING =
+  "Put the shortest complete answer first. When you use tools, open with one short line saying what you understood and, for a long job, roughly how long it will take; skip any other setup narration, filler openers, apologies and recaps. Report results, failures and any input or approval you need; never pause just to report progress. Follow the user's tone and length; explain internal workings only on request.";
+const THIRD_COORDINATION = "Keep routine coordination between agents to yourself.";
+const COORDINATION = "Say once who does what when you hand work off; keep agent back-and-forth to yourself.";
+const THIRD_CLOSING = "Keep failures, required approvals, costs and unfinished work clear; keep reasoning private.";
+const CLOSING =
+  "Finish the whole request; put failures and delays first, unasked. Keep approvals, costs and open work clear; reasoning private.";
+
+/*
+ * Current default: the third one with an opening line in classic too (only filler is skipped),
+ * delegation announced once, and the whole request finished with failures and delays first.
+ */
+function currentStyle(style: "natural" | "classic"): string {
+  return thirdStyle(style)
+    .replace(THIRD_CLASSIC_OPENING, CLASSIC_OPENING)
+    .replace(THIRD_COORDINATION, COORDINATION)
+    .replace(THIRD_CLOSING, CLOSING);
+}
+
 export const CONVERSATION_STYLE = currentStyle("natural");
 export const CLASSIC_CONVERSATION_STYLE = currentStyle("classic");
-const PREVIOUS_NATURAL_QUESTIONS_STYLE = currentStyle("natural", PREVIOUS_QUESTION_GUIDANCE);
-const PREVIOUS_CLASSIC_QUESTIONS_STYLE = currentStyle("classic", PREVIOUS_QUESTION_GUIDANCE);
-const SECOND_NATURAL_QUESTIONS_STYLE = currentStyle("natural", SECOND_QUESTION_GUIDANCE);
-const SECOND_CLASSIC_QUESTIONS_STYLE = currentStyle("classic", SECOND_QUESTION_GUIDANCE);
+const PREVIOUS_NATURAL_QUESTIONS_STYLE = thirdStyle("natural", PREVIOUS_QUESTION_GUIDANCE);
+const PREVIOUS_CLASSIC_QUESTIONS_STYLE = thirdStyle("classic", PREVIOUS_QUESTION_GUIDANCE);
+const SECOND_NATURAL_QUESTIONS_STYLE = thirdStyle("natural", SECOND_QUESTION_GUIDANCE);
+const SECOND_CLASSIC_QUESTIONS_STYLE = thirdStyle("classic", SECOND_QUESTION_GUIDANCE);
+const THIRD_NATURAL_STYLE = thirdStyle("natural");
+const THIRD_CLASSIC_STYLE = thirdStyle("classic");
 
 /**
  * The natural style's first-line rule, repeated in front of each user turn: deep in a long thread
@@ -106,9 +129,10 @@ const KNOWN_STYLES = [LEGACY_CONVERSATION_STYLE, PREVIOUS_CONVERSATION_STYLE,
   PREVIOUS_CLASSIC_STYLE, SECOND_CONVERSATION_STYLE, SECOND_CLASSIC_STYLE,
   PREVIOUS_NATURAL_QUESTIONS_STYLE, PREVIOUS_CLASSIC_QUESTIONS_STYLE,
   SECOND_NATURAL_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE,
+  THIRD_NATURAL_STYLE, THIRD_CLASSIC_STYLE,
   CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE];
 const CLASSIC_STYLES = new Set([PREVIOUS_CLASSIC_STYLE, SECOND_CLASSIC_STYLE,
-  PREVIOUS_CLASSIC_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE, CLASSIC_CONVERSATION_STYLE]);
+  PREVIOUS_CLASSIC_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE, THIRD_CLASSIC_STYLE, CLASSIC_CONVERSATION_STYLE]);
 
 /** The style of the last known host block in these instructions; natural when none. */
 function selectedStyle(instructions: string): "natural" | "classic" {
