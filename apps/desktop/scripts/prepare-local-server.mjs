@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import {
   cp,
   mkdir,
@@ -87,8 +87,12 @@ if (!process.argv.includes("--bundle-only")) {
     npm(["install", "--package-lock-only", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund"]);
     npm(["ci", "--omit=dev", "--no-audit", "--no-fund"]);
     npm(["run", "generate", "--workspace", "@mycellios/db"]);
-    // Keep the relocatable hoisted production tree together with its workspace links.
-    await cp(staging, target, {recursive:true, dereference:true});
+    // Clone files on APFS when both paths support it. Node otherwise copies the same bytes.
+    await cp(staging, target, {
+      recursive: true,
+      dereference: true,
+      mode: process.platform === "darwin" ? constants.COPYFILE_FICLONE : 0,
+    });
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

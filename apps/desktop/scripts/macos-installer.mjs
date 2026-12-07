@@ -6,7 +6,7 @@ import path from 'node:path';
 import {compactResourceLayout} from './compact-resource-layout.mjs';
 
 /** Apple Silicon preview: one shared UI and the pinned existing native runtime. */
-export async function prepareMacInstaller({desktopRoot,runtimePkg,runtimeSha256,output,version,arch='arm64',development,compact,separateRuntime=false}) {
+export async function prepareMacInstaller({desktopRoot,runtimePkg,runtimeSha256,output,version,arch='arm64',development,compact,separateRuntime=false,dmgOnly=false}) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid Desktop version');
   if(!['arm64','x64'].includes(arch))throw Error('Unsupported Mac architecture');
   if(arch==='x64'&&(runtimePkg||runtimeSha256))throw Error('Intel Desktop must not bundle an ARM runtime');
@@ -48,7 +48,7 @@ export async function prepareMacInstaller({desktopRoot,runtimePkg,runtimeSha256,
     ],
     // Ad-hoc seals the final bundle without a paid certificate. It does not
     // establish Developer ID trust or notarization; preview updates stay manual.
-    mac:{target:[{target:'dmg',arch:[arch]},{target:'zip',arch:[arch]}],minimumSystemVersion:'13.0',category:'public.app-category.productivity',icon:path.join(desktopRoot,'assets/icon-macos.png'),identity:'-',notarize:false,hardenedRuntime:false,strictVerify:true,extendInfo:{NSMicrophoneUsageDescription:'Mycellios uses the microphone for dictation and voice calls.'}},
+    mac:{target:(dmgOnly?['dmg']:['dmg','zip']).map(target=>({target,arch:[arch]})),minimumSystemVersion:'13.0',category:'public.app-category.productivity',icon:path.join(desktopRoot,'assets/icon-macos.png'),identity:'-',notarize:false,hardenedRuntime:false,strictVerify:true,extendInfo:{NSMicrophoneUsageDescription:'Mycellios uses the microphone for dictation and voice calls.'}},
     publish:[],
   };
 }

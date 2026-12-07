@@ -113,15 +113,22 @@ export async function verifyCompactServer(root) {
   return receipt;
 }
 
-export async function stageCompactResources(desktopRoot, development, output) {
+export async function stageCompactResources(desktopRoot, development, output, { parallel = false } = {}) {
   const destination=path.join(output,'compact-resources');
   const server=path.join(destination,'local-server');
-  const receipt=await compactServer(path.join(desktopRoot,'local-server'),server);
-  if(receipt.physicalFiles>3000) throw Error('Local server exceeds the compact physical-file budget');
-  // A directory inside the archive can be copied by Electron fs.cp; the .asar
-  // file itself is a regular file to stat and must never be used as a seed root.
-  const sourceFiles=await filesIn(development.source);
-  await asar.createPackageFromFiles(path.dirname(development.source),path.join(destination,'development-source.asar'),sourceFiles.map(f=>path.join(development.source,f)));
-  await compactDirectory(development.npm,path.join(destination,'development-npm.asar'));
-  return {server,source:path.join(destination,'development-source.asar'),npm:path.join(destination,'development-npm.asar'),receipt};
+  const source = path.join(destination,'development-source.asar');
+  const npm = path.join(destination,'development-npm.asar');
+  const archiveDevelopment = async () => {
+    // Electron copies the source directory inside the archive, not the archive file itself.
+    const files = await filesIn(development.source);
+    await asar.createPackageFromFiles(path.dirname(development.source),source,files.map(f=>path.join(development.source,f)));
+    await compactDirectory(development.npm,npm);
+  };
+  const stageServer = compactServer(path.join(desktopRoot,'local-server'),server).then(receipt => {
+    if (receipt.physicalFiles > 3000) throw Error('Local server exceeds the compact physical-file budget');
+    return receipt;
+  });
+  const developmentArchives = parallel ? archiveDevelopment() : stageServer.then(archiveDevelopment);
+  const [receipt] = await Promise.all([stageServer, developmentArchives]);
+  return {server,source,npm,receipt};
 }

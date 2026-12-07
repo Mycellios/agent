@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,rm,access} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm,access,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {spawn} from 'node:child_process';
-import {compactServer,verifyCompactServer} from './compact-resources.mjs';
+import {compactServer,stageCompactResources,verifyCompactServer} from './compact-resources.mjs';
 const require=createRequire(import.meta.url),asar=require('@electron/asar');
 
 async function fixture() {
@@ -48,6 +48,25 @@ test('keeps every JavaScript/license byte and external native package without a 
     await writeFile(path.join(f.target,'dist/desktop-local-entry.js'),'Unexpected legacy duplicate');
     await assert.rejects(verifyCompactServer(f.target),/duplicate or unexpected/);
   }finally{await rm(f.root,{recursive:true,force:true});}
+});
+
+test('parallel staging preserves the verified server and both independent development archives',async()=>{
+  const f=await fixture();
+  try {
+    await rename(f.source,path.join(f.root,'local-server'));
+    const development={source:path.join(f.root,'development','source'),npm:path.join(f.root,'development','npm')};
+    for (const [root,name,contents] of [
+      [development.source,'project.js','development fixture'],
+      [development.npm,'npm-cli.js','npm fixture'],
+    ]) {
+      await mkdir(root,{recursive:true});
+      await writeFile(path.join(root,name),contents);
+    }
+    const parallel=await stageCompactResources(f.root,development,path.join(f.root,'parallel'),{parallel:true});
+    assert.deepEqual(await verifyCompactServer(parallel.server),f.receipt);
+    assert.equal(asar.extractFile(parallel.source,path.normalize('source/project.js')).toString(),'development fixture');
+    assert.equal(asar.extractFile(parallel.npm,'npm-cli.js').toString(),'npm fixture');
+  } finally { await rm(f.root,{recursive:true,force:true}); }
 });
 
 test('real Windows Electron resolves ESM/CJS across native packages and its migration child', {skip:process.platform!=='win32',timeout:40000},async()=>{

@@ -37,6 +37,15 @@ test('compact Mac resources retain development and server payloads without dupli
  assert.equal(config.mac.identity,'-');assert.equal(config.mac.notarize,false);
 });
 
+test('the public macOS package targets only DMG and retains strict signing checks',async()=>{
+ const config=await prepareMacInstaller({desktopRoot:'/fixture/desktop',arch:'x64',output:'/fixture/output',version:'0.3.50',dmgOnly:true});
+ assert.deepEqual(config.mac.target,[{target:'dmg',arch:['x64']}]);
+ assert.equal(config.mac.identity,'-');
+ assert.equal(config.mac.strictVerify,true);
+ assert.equal(config.mac.notarize,false);
+ assert.ok(config.beforePack.endsWith('verify-release.cjs'));
+});
+
 test('actual Mac builder copies native packages alongside the compact archive',async()=>{
  const root=await mkdtemp(path.join(tmpdir(),'mycellios-mac-resource-copy-'));
  try{
