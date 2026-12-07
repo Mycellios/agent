@@ -18896,3 +18896,7 @@ msgstr "Choose a language for Cohere or let it detect the language automatically
 
 msgid "Automatic uses Cohere Transcribe 2 Nano on this computer."
 msgstr "Automatic uses Cohere Transcribe 2 Nano on this computer."
+
+#: src/components/RunActivityStatus.tsx
+msgid "Retrying the model request…"
+msgstr "Retrying the model request…"

@@ -68,6 +68,7 @@ import {
   MISSING_TOOL_FINAL_RESPONSE_ERROR,
   MODEL_OUTPUT_CUT_ERROR,
   MODEL_OUTPUT_LIMIT_ERROR,
+  MODEL_RETRY_ACTIVITY,
   modelFallbackFailure,
   normalizeRunError,
   parseModelFallbackFailure,
@@ -717,6 +718,7 @@ export class PiAgentRuntime implements AgentRuntime {
             contextPolicy = contextPolicyFor(target);
           },
           onQuotaRefusal: (message, resetAt) => quotaRefusals.set(message.content, resetAt),
+          onRetry: () => queue.push({ type: "progress", activity: true, text: MODEL_RETRY_ACTIVITY }),
           onSwitch: async (target, resetAt) => {
             if (request.onModelChange) {
               const messages = [...agent.state.messages];
@@ -3473,6 +3475,7 @@ interface FallbackStreamState {
   continuingCutReply?: boolean;
   onSwitch(target: RuntimeModelTarget, primaryQuotaResetAt?: number): Promise<void>;
   onQuotaRefusal?: (message: AssistantMessage, resetAt: number) => void;
+  onRetry?: () => void;
   onContextLimit(contextWindow: number): void;
   /** One bounded retry of a rejected input; never restarts the agent or tools. */
   onContextOverflow?: () => boolean;
@@ -4057,6 +4060,7 @@ function fallbackAwareModelStream(
                 }
                 // Ordinary failures and backoff share the remaining retry window.
                 if (delay !== undefined && Date.now() - startedAt + delay < timeoutMs) {
+                  if (retries === 0) state.onRetry?.();
                   retries += 1;
                   await abortableDelay(delay, signal);
                   if (failIfAborted(target)) return;

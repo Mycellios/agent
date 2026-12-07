@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Run, TaskCost, ThreadMessage, ThreadSnapshot } from "@mycellios/contracts";
 import { lastRunOutput, runHealth } from "@mycellios/core/run-health";
-import { notificationLead, observedTools, type ToolObservation } from "@mycellios/core";
+import { MODEL_RETRY_ACTIVITY, notificationLead, observedTools, type ToolObservation } from "@mycellios/core";
 import { Button } from "@mycellios/ui-web";
 import type { GroupAvatarMember } from "@mycellios/ui-web";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
@@ -135,8 +135,12 @@ export function PendingRunActivity({ messages, bots, onRefresh, turnActivity }: 
   const natural = useResponseStyle() === "natural";
   const running = live ? observedTools(live.blocks).findLast(tool => tool.outcome === "running") : undefined;
   const current = running && live?.runId ? toolActivity(running, messages, live.runId, true) : undefined;
-  const thinking = useThinkingLabel(live?.runId ?? live?.id ?? "pending", !current);
-  const shine = current
+  const tail = live?.blocks.at(-1);
+  const retrying = tail?.kind === "progress" && tail.activity && tail.text === MODEL_RETRY_ACTIVITY;
+  const thinking = useThinkingLabel(live?.runId ?? live?.id ?? "pending", !current && !retrying);
+  const shine = retrying
+    ? <ActivityShine text={t`Retrying the model request…`} />
+    : current
     ? <ActivityShine text={describe(current)} />
     : <ActivityShine text={thinking.text} spoken={thinking.spoken} />;
   const milestone = natural && live?.runId ? latestTurnNote(messages, live.runId) : undefined;
@@ -243,7 +247,8 @@ export function RunActivityStatus({
   const legacyActivity = messages.some(message => message.id.startsWith("progress:")) ? undefined : activity;
   const latestActivity = scopedActivity || latestTool || legacyActivity;
   const thinking = scopedActivity === "Thinking…";
-  const showActivity = !thinking && latestActivity && ["running", "quiet", "unknown", "recovering"].includes(health.state);
+  const retrying = scopedActivity === MODEL_RETRY_ACTIVITY;
+  const showActivity = !thinking && !retrying && latestActivity && ["running", "quiet", "unknown", "recovering"].includes(health.state);
   const conversation = queuedBehind?.title;
   const labels = {
     idle: t`Finished`,
@@ -332,6 +337,7 @@ export function RunActivityStatus({
   const primaryLabel = pcWaitLabel ?? (startingGrace ? t`Thinking it through…` : liveUpdatesStopped
     ? t`Live updates stopped. The task was not cancelled.`
     : backgroundWait && (working || health.state === "quiet") ? t`Waiting for background work…`
+    : retrying && (working || health.state === "quiet") ? t`Retrying the model request…`
     : health.state === "quiet" ? (current ? describe(current) : lastStepText ? t`Last step: ${lastStepText}` : t`Waiting for an activity update…`)
     : working && thinking ? t`Thinking it through…`
     : working && current ? describe(current)

@@ -246,6 +246,23 @@ it("checks a partial terminal answer without tools and resumes the same Pi turn 
 
 
 describe("Pi runtime transient model retries", () => {
+  it("keeps the turn open and retries a concurrency refusal wrapped as auth", async () => {
+    providerState.stream
+      .mockImplementationOnce(() =>
+        stream(primary, message(primary, [], "error", 'authentication failed (status:503): {"error":"Too many concurrent requests"}')),
+      )
+      .mockImplementationOnce(() =>
+        stream(primary, message(primary, [{ type: "text", text: "Recovered." }], "stop")),
+      );
+    const events = await run(request());
+    const progress = events.findIndex(event => event.type === "progress" && event.text === "Retrying the model request…");
+    const reply = events.findIndex(event => event.type === "text" && event.text === "Recovered.");
+    expect(progress).toBeGreaterThanOrEqual(0);
+    expect(reply).toBeGreaterThan(progress);
+    expect(providerState.stream).toHaveBeenCalledTimes(2);
+    expect(providerState.delay.mock.calls.map(([delay]) => delay)).toEqual([2_000]);
+  });
+
   it("recovers one empty idle stream after the header retry budget expires", async () => {
     vi.useFakeTimers();
     providerState.delay.mockImplementation(async (delay) => {

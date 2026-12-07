@@ -22,6 +22,14 @@ import {
 } from "./run-error.js";
 
 describe("normalizeRunError", () => {
+  it("presents an exhausted concurrency retry as overload", () => {
+    const details = 'authentication failed (status:503): {"error":"Too many concurrent requests"}';
+    expect(normalizeRunError(details)).toMatchObject({
+      summary: "Your model provider is overloaded right now. Try again in a moment.",
+      details,
+    });
+  });
+
   it("identifies native host admission without blaming the model or inviting another paid retry", () => {
     expect(normalizeRunError("This user and Space are not authorized to use the server's native agents.")).toMatchObject({
       summary: "This server cannot run this Mico's native agent for your account. Connect your Desktop or review the Mico settings.", recovery: "computer",

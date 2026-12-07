@@ -60,7 +60,13 @@ function errorFacts(value: unknown) {
       statuses.add(Number(match[1]));
     }
   }
-  return { text: text.join(" ").toLowerCase(), statuses };
+  // Some gateways wrap a concurrency refusal in their authentication error.
+  // Ignore only that wrapper; genuine credential failures still take precedence.
+  const normalized = text.join(" ").replace(
+    /\bauthentication failed\s*(?=\(\s*status\s*:\s*503\s*\)\s*:\s*\{\s*"error"\s*:\s*"too many concurrent requests"\s*\})/gi,
+    "",
+  );
+  return { text: normalized.toLowerCase(), statuses };
 }
 
 /** Transport timeouts may expire before the model request's overall budget. */

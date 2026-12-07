@@ -154,6 +154,18 @@ it("does not offer an empty disclosure before the first recorded step", () => {
   expect(node.querySelector("details")).toBeNull();
   expect(node.textContent).not.toContain("known-model");
 });
+it("shows the model retry as live activity in the current turn", () => {
+  mount(run, false, [{
+    id: "progress:run", runId: "run", threadId: "thread", seq: 1,
+    role: "bot", botId: "bot", createdAt: at(0),
+    blocks: [{ kind: "progress", text: "Retrying the model request…", activity: true }],
+  }]);
+  expect(node.querySelector("[role=status]")?.textContent).toContain("Retrying the model request…");
+  expect(node.querySelector("[role=alert]")).toBeNull();
+  expect(node.querySelector("details")).toBeNull();
+  act(() => root!.render(<RunActivityStatus run={run} messages={[]} bots={[]} onRefresh={async () => undefined} />));
+  expect(node.textContent).not.toContain("Retrying the model request…");
+});
 it("shows the active run's thinking status without a details panel", () => {
   mount(run, false, [{
     id: "progress:run", runId: "run", threadId: "thread", seq: 1,

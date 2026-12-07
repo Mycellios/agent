@@ -193,6 +193,9 @@ export type RunErrorKind =
   /** The host cut a turn that sent nothing for too long (runStalledError): some steps may have run. */
   | "stalled";
 
+/** The current model call is automatically retrying within the same turn. */
+export const MODEL_RETRY_ACTIVITY = "Retrying the model request…";
+
 export const DESKTOP_RUN_INTERRUPTED_ERROR =
   "Desktop execution interrupted; check existing results before retrying";
 
@@ -690,7 +693,7 @@ export function normalizeRunError(
     summary = translate("{provider} can't run this model.", { provider });
   } else if (
     status === 529 ||
-    /overload|over capacity|experiencing high demand/i.test(signals)
+    /overload|over capacity|experiencing high demand|too many concurrent requests/i.test(signals)
   ) {
     summary = translate("{provider} is overloaded right now. Try again in a moment.", { provider });
   } else if (

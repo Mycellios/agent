@@ -2394,6 +2394,9 @@
   an owned connection. Preserve the backup order and the existing funding checks.
   Pi's implicit reasoning default does not constrain the saved backups. Preserve
   explicit thinking preferences and image requirements, and check pi-runtime-fallback.
+  An upstream concurrency refusal wrapped as a 503 authentication failure is transient.
+  Show Pi's bounded retries as live activity in the current turn and preserve
+  its existing checks for abandoned calls, settled tools and approved backups.
   Automatic backup approval is an owner preference for one Mico. It uses the
   existing ordered backups and retains the selected model for a resumed turn.
   A provider-confirmed quota window records the exact route and backup connection

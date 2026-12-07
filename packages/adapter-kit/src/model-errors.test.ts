@@ -8,6 +8,7 @@ describe("transient model errors", () => {
       "Codex error: Our servers are currently overloaded. Please try again later.",
     ],
     ["overloaded status", "529 overloaded_error: Overloaded"],
+    ["concurrency limit wrapped as auth", 'authentication failed (status:503): {"error":"Too many concurrent requests"}'],
     [
       "provider concurrency limit",
       "ResourceExhausted: Worker local total request limit reached (16/16)",
@@ -62,6 +63,7 @@ describe("transient model errors", () => {
       },
     ],
     ["billing", { status: 402, message: "provider quota exhausted" }],
+    ["auth rejection even with concurrency text", 'authentication failed (status:401): {"error":"Too many concurrent requests"}'],
     ["payment required", '402: {"message":"This request requires more credits.","code":402}'],
     ["credit balance", "Your credit balance is too low to access the API."],
     ...[
