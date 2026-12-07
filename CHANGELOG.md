@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.78.4] - 2026-12-07
+
+### Fixed
+
+- Desktop updates wait for active Mico work to finish before restarting. To install immediately, choose Restart now in update settings.
+
 ## [0.78.3] - 2026-12-07
 
 ### Fixed
