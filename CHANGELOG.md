@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.78.3] - 2026-12-07
+
+### Fixed
+
+- Agent web now shows when all replies have arrived, reports pending delegated work separately, and explains routine blockers without suggesting an unrelated model change.
+
 ## [0.78.2] - 2026-12-06
 
 ### Fixed
