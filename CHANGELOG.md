@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.79.2] - 2026-12-07
+
+### Fixed
+
+- Keep “Update and restart” queued if a newer installer arrives while Desktop waits for Micos or saved work. Check readiness again before starting the replacement installer.
+
 ## [0.79.1] - 2026-12-07
 
 ### Fixed
