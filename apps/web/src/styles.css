@@ -596,3 +596,7 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 [data-guest-shell] [data-guest-allowed] :is([data-guest-locked], [data-guest-locked] *):is(button, a[href], [role=button], [role=menuitem], [role=tab], [role=switch], [role=combobox], input, select) {
   opacity: 0.4;
 }
+
+/* Seasonal composer snow (ComposerSnow): flat fills only. */
+.rk-composer-snow { --rk-snow-flake: #9cbde8; --rk-snow-cap: #dce9f9; --rk-snow-edge: #bcd4f3; --rk-snow-rim: #a6c5ee; --rk-frost: #7fa8de; --rk-frost-haze: #e6effb; --rk-frost-strength: 1; }
+[data-theme="dark"] .rk-composer-snow { --rk-snow-flake: #c9d9ef; --rk-snow-cap: #d5e2f3; --rk-snow-edge: #a9c0de; --rk-snow-rim: #8eaad0; --rk-frost: #a9c2e4; --rk-frost-haze: #3a4556; --rk-frost-strength: 0.75; }

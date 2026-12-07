@@ -1,6 +1,7 @@
 import type { RenderAwaitingReplies } from "../../components/AwaitingReplies";
 import { useGeneralPreferences } from "../../lib/general-preferences";
 import { NewChatControl } from "../../components/composer/NewChatControl";
+import { ComposerSnow } from "../../components/composer/ComposerSnow";
 import { isAndroidHost } from "../../lib/android-host";
 import { useSpaceRpc, useBoundTaskThreadScope } from "../../lib/space-rpc";
 import { useLingui } from "@lingui/react/macro";
@@ -885,7 +886,7 @@ export const Composer = memo(function Composer({
         ref={composerBarRef}
         data-testid="composer-bar"
         data-expanded={expanded}
-        className={`grid grid-cols-[auto_minmax(0,1fr)_auto] content-end items-center border border-border pe-2.5 ps-3 transition-colors focus-within:border-input max-md:rounded-3xl max-md:border-transparent max-md:bg-muted max-md:pe-2 max-md:ps-2 max-md:focus-within:border-transparent ${desktopVoice ? "rounded-xl bg-card" : voice.state ? "rounded-[26px] bg-muted/70" : "rounded-[26px] bg-background"} ${
+        className={`relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] content-end items-center border border-border pe-2.5 ps-3 transition-colors focus-within:border-input max-md:rounded-3xl max-md:border-transparent max-md:bg-muted max-md:pe-2 max-md:ps-2 max-md:focus-within:border-transparent ${desktopVoice ? "rounded-xl bg-card" : voice.state ? "rounded-[26px] bg-muted/70" : "rounded-[26px] bg-background"} ${
           expanded ? "gap-x-2 gap-y-2 pb-[9px] pt-3" : "gap-x-3.5 py-[9px]"
         }`}
       >
@@ -897,6 +898,7 @@ export const Composer = memo(function Composer({
           className="hidden"
           onChange={(event) => pickAttachments(event.target.files)}
         />
+        <ComposerSnow />
         {voice.state && mobileVoice ? (
           <Button type="button" variant="ghost" size="icon" className="col-start-1 row-start-2 size-11 rounded-full text-muted-foreground"
             aria-label={t`Discard recording`} onClick={voice.cancel}><Trash2 size={17} aria-hidden /></Button>
