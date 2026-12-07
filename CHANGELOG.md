@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-07
+
+### Added
+
+- Let explicitly authorized CapFlux integrations attach verified review images to Mico Script messages.
+- Add a Video step to Workflows. Choose an available model and duration, review the live Credit quote, and open the generated clip from the workflow.
+- Network dictation can use a qualified Nano replica with automatic Spanish and English detection.
+
+### Fixed
+
+- Return a USD cost receipt for completed Mico Script runs when their usage has a complete price, with an indication of whether the amount is estimated.
+
 ## [0.80.0] - 2026-12-07
 
 ### Added
