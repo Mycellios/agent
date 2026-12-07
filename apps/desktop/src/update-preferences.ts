@@ -1,4 +1,5 @@
 import type { DesktopUpdatePreferences, DesktopUpdateState } from "@mycellios/contracts";
+import { recordDesktopDiagnostic } from "./diagnostics.js";
 
 type Ports = {
   packaged: boolean; allowed: boolean;
@@ -12,6 +13,16 @@ type Ports = {
   now?: () => number;
 };
 
+type RestartWait = NonNullable<DesktopUpdateState["relaunchWaitingFor"]>;
+
+function updateIsPreparing(state: DesktopUpdateState) {
+  return state.phase === "checking" || state.phase === "available" || state.phase === "downloading";
+}
+
+function restartAwaitsDownload(state: DesktopUpdateState, intent: "update" | "relaunch") {
+  return updateIsPreparing(state) && (intent === "update" || state.phase !== "available");
+}
+
 /** User-owned update choices. Every restart still requires a fresh idle and renderer check. */
 export class UpdatePreferences {
   private value: DesktopUpdatePreferences;
@@ -19,7 +30,8 @@ export class UpdatePreferences {
   private working = false;
   private intent: "update" | "relaunch" | null = null;
   private revision = 0;
-  private waiting: "local_work" | "unsaved_work" | "update_download" | undefined;
+  private waiting: RestartWait | undefined;
+  private lastReportedWait: RestartWait | undefined;
   private failed = false;
   private deferredVersion: string | null = null;
   private readonly installSupported: boolean;
@@ -67,9 +79,16 @@ export class UpdatePreferences {
     this.writes = run.then(() => undefined, () => undefined); return run;
   }
   request(kind: "update" | "relaunch") {
-    if (kind === "update" && this.ports.state().phase !== "ready") return this.state();
-    ++this.revision; this.intent = kind; this.waiting = "local_work"; this.failed = false;
+    const state = this.ports.state();
+    recordDesktopDiagnostic("update_requested");
+    if (kind === "update" && state.phase !== "ready" && !updateIsPreparing(state)) {
+      this.failed = true;
+      recordDesktopDiagnostic("update_request_failed");
+      return this.state();
+    }
+    ++this.revision; this.intent = kind; this.waiting = undefined; this.lastReportedWait = undefined; this.failed = false;
     this.automaticIntent = false; this.automaticRestartAt = undefined;
+    if (restartAwaitsDownload(state, kind)) this.waitFor("update_download");
     void this.tick(); return this.state();
   }
   async forceInstall() {
@@ -81,44 +100,71 @@ export class UpdatePreferences {
     return this.ports.install(true);
   }
   async cancel() {
+    if (this.intent || this.ports.state().installPending) recordDesktopDiagnostic("update_cancelled");
     ++this.revision; this.intent = null; this.waiting = undefined; this.failed = false;
     this.automaticIntent = false; this.automaticRestartAt = undefined;
     this.deferredVersion = this.ports.state().availableVersion;
     await this.ports.cancelInstall(); return this.state();
   }
+  private waitFor(reason: RestartWait) {
+    this.waiting = reason;
+    this.automaticRestartAt = undefined;
+    if (reason !== this.lastReportedWait) {
+      this.lastReportedWait = reason;
+      recordDesktopDiagnostic("update_waiting", { updateWait: reason });
+    }
+  }
   async tick() {
     if (this.working) return;
     this.working = true;
+    let revision = this.revision;
     try {
       let state = this.ports.state();
-      if (this.value.supported && this.value.autoDownload && state.phase === "available") state = await this.ports.download();
+      if (this.value.supported && state.phase === "available" && (this.value.autoDownload || this.intent === "update")) {
+        if (this.intent === "update") this.waitFor("update_download");
+        state = await this.ports.download();
+      }
       // install() accepts a pending handoff immediately. Its helper may fail later,
       // after that request has settled. Do not silently start the same helper on
       // every tick: retain the failure until an explicit retry or a new release.
       if (!this.intent && state.phase === "ready" && !state.installPending &&
           !state.handoffComplete && state.message) {
+        if (!this.failed || this.deferredVersion !== state.availableVersion) recordDesktopDiagnostic("update_request_failed");
         this.deferredVersion = state.availableVersion;
         this.failed = true;
       }
       if (!this.intent && this.value.supported && this.installSupported && this.value.autoInstall && state.phase === "ready" &&
           !state.installPending && state.availableVersion !== this.deferredVersion) {
         this.intent = "update"; this.automaticIntent = true; this.failed = false; ++this.revision;
+        this.lastReportedWait = undefined;
       }
       if (!this.intent || state.installPending) return;
-      if (state.phase === "checking" || state.phase === "downloading") { this.automaticRestartAt = undefined; this.waiting = "update_download"; return; }
-      if (this.intent === "update" && state.phase !== "ready") {
-        this.automaticRestartAt = undefined;
-        if (state.phase === "error") throw new Error("Update is no longer ready");
-        this.waiting = "update_download"; return;
+      revision = this.revision;
+      const intent = this.intent;
+      if (restartAwaitsDownload(state, intent)) {
+        this.waitFor("update_download");
+        return;
       }
-      const revision = this.revision, intent = this.intent;
-      if (this.ports.busy()) { this.automaticRestartAt = undefined; this.waiting = "local_work"; return; }
+      if (intent === "update" && state.phase !== "ready") throw new Error("Update is no longer ready");
+      if (this.ports.busy()) { this.waitFor("local_work"); return; }
       this.waiting = "unsaved_work";
-      if (!await this.ports.prepare() || revision !== this.revision || !this.intent) { this.automaticRestartAt = undefined; return; }
-      if (this.ports.busy()) { this.automaticRestartAt = undefined; this.waiting = "local_work"; return; }
+      const prepared = await this.ports.prepare();
+      if (revision !== this.revision) return;
+      if (!prepared) { this.waitFor("unsaved_work"); return; }
+      if (this.ports.busy()) { this.waitFor("local_work"); return; }
+      // The renderer acknowledgement can outlive the staged package it was checked for.
+      const latest = this.ports.state();
+      if (restartAwaitsDownload(latest, intent)) {
+        this.waitFor("update_download");
+        return;
+      }
+      if (intent === "update" && latest.phase !== "ready") throw new Error("Update is no longer ready");
+      if (intent === "update" && latest.availableVersion !== state.availableVersion) {
+        this.waiting = undefined;
+        this.automaticRestartAt = undefined;
+        return;
+      }
       if (this.automaticIntent) {
-        const latest = this.ports.state();
-        if (latest.phase !== "ready" || latest.availableVersion !== state.availableVersion) { this.automaticRestartAt = undefined; return; }
         if (this.automaticVersion !== state.availableVersion) {
           this.automaticVersion = state.availableVersion; this.automaticRestartAt = undefined;
         }
@@ -129,10 +175,21 @@ export class UpdatePreferences {
       }
       if (intent === "update") {
         const result = await this.ports.install();
-        if (result.message && !result.installPending && !result.handoffComplete) throw new Error("Update handoff failed");
+        if (revision !== this.revision) return;
+        if (!result.installPending && !result.handoffComplete && updateIsPreparing(result)) {
+          this.waitFor("update_download");
+          return;
+        }
+        if (!result.installPending && !result.handoffComplete && (result.phase !== "ready" || result.message))
+          throw new Error("Update handoff failed");
       } else await this.ports.relaunch();
-      if (revision === this.revision) { this.intent = null; this.waiting = undefined; this.automaticRestartAt = undefined; this.automaticIntent = false; }
+      if (revision === this.revision) {
+        recordDesktopDiagnostic("update_handoff");
+        this.intent = null; this.waiting = undefined; this.automaticRestartAt = undefined; this.automaticIntent = false;
+      }
     } catch {
+      if (revision !== this.revision) return;
+      recordDesktopDiagnostic("update_request_failed");
       this.deferredVersion = this.ports.state().availableVersion;
       this.intent = null; this.waiting = undefined; this.failed = true; this.automaticRestartAt = undefined; this.automaticIntent = false;
     }

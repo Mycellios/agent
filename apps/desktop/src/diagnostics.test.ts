@@ -52,6 +52,21 @@ it("keeps only two bounded files and recovers valid records after a partial cras
   await writeFile(path.join(dir, "desktop.ndjson"), '\n{"partial":', { flag: "a" });
   expect((await value.snapshot()).events.length).toBeGreaterThan(0);
 });
+it("records update wait reasons without copying arbitrary text", async () => {
+  const { value } = await create();
+  value.record("update_requested");
+  value.record("update_waiting", { updateWait: "local_work" });
+  value.record("update_waiting", { updateWait: "private data" });
+  value.record("update_handoff");
+  const { events } = await value.snapshot();
+  expect(events).toEqual([
+    expect.objectContaining({ event: "update_requested" }),
+    expect.objectContaining({ event: "update_waiting", updateWait: "local_work" }),
+    expect.objectContaining({ event: "update_waiting" }),
+    expect.objectContaining({ event: "update_handoff" }),
+  ]);
+  expect(events[2]).not.toHaveProperty("updateWait");
+});
 it("bounds pending disk work and reports dropped records without failing a run", async () => {
   const { value } = await create({ maxPending: 2 });
   for (let i = 0; i < 100; i++) value.record("operation_received", { runId: `run_${i}` });

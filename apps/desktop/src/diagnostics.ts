@@ -33,6 +33,11 @@ const EVENTS = [
   /** A resumable agent run sent its frames again to a relay that restarted. */
   "operation_resumed",
   "delivery_lost",
+  "update_requested",
+  "update_waiting",
+  "update_cancelled",
+  "update_handoff",
+  "update_request_failed",
   "update_started",
 ] as const;
 type Event = (typeof EVENTS)[number];
@@ -117,6 +122,8 @@ function safeFields(value: Record<string, unknown>) {
     )
       result[key] = value[key];
   if (typeof value.claimed === "boolean") result.claimed = value.claimed;
+  if (value.updateWait === "local_work" || value.updateWait === "unsaved_work" || value.updateWait === "update_download")
+    result.updateWait = value.updateWait;
   if (typeof value.reason === "string" && EXIT_REASONS.includes(value.reason))
     result.reason = value.reason;
   if (typeof value.errorName === "string" && ERROR_NAMES.includes(value.errorName))

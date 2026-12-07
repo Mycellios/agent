@@ -1564,6 +1564,9 @@
   Downloads and ready/error states stay in the sidebar without blocking chats.
   Cover the app only after an explicit restart request and renderer readiness;
   preserve Cancel while waiting. A call continues until the owner chooses to end it and restart.
+  Keep the explicit restart request when a background check replaces the staged
+  installer. Require fresh readiness once the replacement is ready. The private
+  Desktop diagnostics record the request, changes in wait reason and handoff.
   Keep an explicit retry and official download link for failed updates.
   RAKAZO_DISABLE_AUTO_UPDATE=1 suppresses background requests. Bound and
   verify catalog/payload bytes, platform, paths, versions and SHA-256; never accept
