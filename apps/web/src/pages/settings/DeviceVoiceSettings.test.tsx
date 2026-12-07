@@ -68,3 +68,23 @@ it("locks the language hint to automatic for active Parakeet without overwriting
   expect(language.disabled).toBe(true); expect(language.value).toBe("auto");
   expect(JSON.parse(localStorage.getItem("mycellios.general.v1")!).dictationLanguage).toBe("fr");
 });
+
+it("offers Cohere only on a native bridge that advertises it and saves its language", async () => {
+  nativeMock.bridge = { localVoice: {
+    status: async () => ({
+      models: { asr: { ready: true }, tts: { ready: true }, cohere: { ready: false } },
+    }),
+    prepareModel: vi.fn(),
+    removeModel: vi.fn(),
+  } };
+  const { div } = await mount(preview);
+  const model = div.querySelector<HTMLSelectElement>('select[aria-label="Dictation model"]')!;
+  expect([...model.options].some(option => option.value === "cohere")).toBe(true);
+  await act(async () => { model.value = "cohere"; model.dispatchEvent(new Event("change", { bubbles: true })); });
+  const language = div.querySelector<HTMLSelectElement>('select[aria-label="Dictation language"]')!;
+  expect(language.disabled).toBe(false);
+  expect(language.value).toBe("es");
+  expect(JSON.parse(localStorage.getItem("mycellios.general.v1")!).dictationEngine).toBe("cohere");
+  await act(async () => div.querySelector<HTMLButtonElement>('button[aria-label="Download Cohere Transcribe 2 Nano"]')!.click());
+  expect(nativeMock.bridge.localVoice.prepareModel).toHaveBeenCalledWith("cohere");
+});

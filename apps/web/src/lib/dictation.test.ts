@@ -1936,6 +1936,34 @@ describe("Dictation on this PC's speech model", () => {
     expect(dictation.state.error).toBeUndefined();
   });
 
+  it.each([
+    { gpuVerified: true, gpuFails: false, expected: "Cohere" },
+    { gpuVerified: false, gpuFails: false, expected: "Parakeet" },
+    { gpuVerified: true, gpuFails: true, expected: "Parakeet" },
+  ])("chooses $expected automatically with Vulkan verified=$gpuVerified and failing=$gpuFails", async ({ gpuVerified, gpuFails, expected }) => {
+    const fetchMock = vi.fn();
+    stubRecorderFallback(fetchMock);
+    const transcribe = vi.fn(async (audio: Float32Array, options?: { model: string; gpuOnly?: boolean }) => {
+      if (options?.gpuOnly && gpuFails) throw new Error("Cohere GPU acceleration is unavailable");
+      return { text: audio.length > 8_000 ? options ? "Cohere" : "Parakeet" : "" };
+    });
+    stubLocalModel(transcribe);
+    vi.stubGlobal("window", { mycelliosDesktop: { localVoice: {
+      status: async () => ({ models: { cohere: { ready: true, gpuVerified }, asr: { ready: true } } }),
+      transcribe,
+    } } });
+    const onFinal = vi.fn();
+    const dictation = new Dictation();
+
+    await dictation.listen({ mode: "hold", transcribe: true, onFinal });
+    dictation.submitHold();
+
+    await vi.waitFor(() => expect(onFinal).toHaveBeenCalledWith(expected));
+    const modelCalls = transcribe.mock.calls.filter(([samples]) => samples.length > 8_000);
+    expect(modelCalls.some(call => call[1]?.gpuOnly)).toBe(gpuVerified);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("transcribes a long recording in pieces and never shows the native reason", async () => {
     stubRecorderFallback(vi.fn());
     const transcribe = vi.fn(async (audio: Float32Array) => ({ text: `${audio.length > 0 ? "parte" : ""}` }));
@@ -1960,4 +1988,21 @@ describe("Dictation on this PC's speech model", () => {
 
     await vi.waitFor(() => expect(dictation.state.error).toBe("Could not turn that recording into text. Record again."), { timeout: 3000 });
   });
+});
+
+it("requires the explicitly selected Cohere download even when Parakeet is ready", async () => {
+  const getUserMedia = vi.fn(), fetcher = vi.fn(), prepareModel = vi.fn();
+  vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ dictationEngine: "cohere" }) });
+  vi.stubGlobal("navigator", { language: "es-ES", mediaDevices: { getUserMedia } });
+  vi.stubGlobal("window", { mycelliosDesktop: { localVoice: {
+    status: async () => ({ ready: true, models: { asr: { ready: true }, cohere: { ready: false } } }),
+    prepareModel,
+  } } });
+  vi.stubGlobal("fetch", fetcher);
+  const capture = new Dictation();
+  await capture.listen({ mode: "hold", transcribe: true, onFinal: () => {} });
+  expect(capture.state.error).toContain("Download Cohere");
+  expect(prepareModel).not.toHaveBeenCalled();
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(fetcher).not.toHaveBeenCalled();
 });

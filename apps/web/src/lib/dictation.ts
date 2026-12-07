@@ -1,3 +1,4 @@
+import { canAutomaticallyUseCohere, type LocalDictationOptions } from "@mycellios/contracts";
 import { desktopBridge } from "./desktop";
 import { authClient } from "./auth";
 import { speaker } from "./tts";
@@ -230,6 +231,7 @@ export class Dictation {
   private useLocalTranscription = false;
   /** Whether the server's transcription may take over when the PC's own model fails. */
   private serverTranscription = false;
+  private localOptions?: LocalDictationOptions;
   private networkTarget: { accountId: string; botId: string } | null = null;
   private waitForSpeechEnd = false;
   private finishingSpeech = false;
@@ -312,6 +314,7 @@ export class Dictation {
     this.useLocalTranscription = false;
     this.serverTranscription = false;
     this.networkTarget = null;
+    this.localOptions = undefined;
     this.waitForSpeechEnd = false;
     this.finishingSpeech = false;
     this.reportBufferedTranscript = false;
@@ -362,7 +365,7 @@ export class Dictation {
       await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
       return;
     }
-    const engine = getGeneralPreferences().dictationEngine ?? "auto";
+    const { dictationEngine: engine, dictationLanguage } = getGeneralPreferences();
     if (engine === "provider") {
       if (!transcribe) { this.failListening(mine, "Configure a transcription provider in Voice settings."); return; }
       await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
@@ -373,7 +376,7 @@ export class Dictation {
       this.listenWebSpeech(opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, mine, false, spaceId, opts.liveTranscript === true);
       return;
     }
-    if (isAndroidHost() && engine !== "local") {
+    if (isAndroidHost() && engine !== "local" && engine !== "cohere") {
       this.ready(mine);
       this.nativeCapture = startAndroidDictation({
         transcript: text => { if (this.token === mine) this.set({ status: "listening", transcript: text }); },
@@ -385,6 +388,22 @@ export class Dictation {
     const native = desktopBridge()?.localVoice;
     const nativeStatus = native ? await native.status().catch(() => null) : null;
     if (this.token !== mine) return;
+    const autoCohere = engine === "auto" && canAutomaticallyUseCohere(nativeStatus);
+    if (engine === "cohere" || autoCohere) {
+      if (nativeStatus && !nativeStatus.models?.cohere) {
+        this.failListening(mine, "Cohere local dictation is unavailable on this device. Choose another model in Voice settings.");
+        return;
+      }
+      if (!nativeStatus?.models?.cohere?.ready) {
+        this.failListening(mine, "Download Cohere Transcribe 2 Nano in Voice settings before using local dictation.");
+        return;
+      }
+      this.localOptions = { model: "cohere", language: dictationLanguage, ...(autoCohere && { gpuOnly: true }) };
+      this.useLocalTranscription = true;
+      this.serverTranscription = autoCohere && transcribe;
+      await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
+      return;
+    }
     if (nativeStatus?.models?.asr.ready ?? nativeStatus?.ready) {
       this.useLocalTranscription = true;
       this.serverTranscription = transcribe && engine !== "local";
@@ -704,17 +723,24 @@ export class Dictation {
     });
     // A path that just answered is still ready: probing again before every sentence of a voice
     // conversation only keeps the local engine busy when the real recording needs it.
-    const key = JSON.stringify([this.useLocalTranscription, this.networkTarget, spaceId]);
+    const key = JSON.stringify([this.useLocalTranscription, this.localOptions, this.networkTarget, spaceId]);
     if (key === this.readyKey && Date.now() - this.readyAt < TRANSCRIPTION_READY_REUSE_MS) return;
+    const mayUseParakeet = this.localOptions?.gpuOnly === true;
     const probe = transcriptionProblem({
       local: this.useLocalTranscription,
+      localOptions: this.localOptions,
       native: desktopBridge()?.localVoice,
       network: this.networkTarget,
       spaceId,
     });
     void probe.then(
       problem => {
-        if (problem) { this.readyKey = ""; cancel(problem); return; }
+        if (this.token !== mine) return;
+        if (problem) {
+          this.readyKey = "";
+          if (!mayUseParakeet) cancel(problem);
+          return;
+        }
         this.readyKey = key; this.readyAt = Date.now();
       },
       // A slow or unreachable check is not a refusal; the recording keeps going.
@@ -896,9 +922,21 @@ export class Dictation {
           return;
         } catch (error) {
           if (this.token !== mine) return;
+          let failure = error;
+          if (this.localOptions?.gpuOnly && native) {
+            this.localOptions = undefined;
+            if (await localModelReady(native) && this.token === mine) {
+              try {
+                const text = await this.transcribeLocally(native, blob, mine);
+                if (this.token === mine) deliver(text);
+                return;
+              } catch (fallbackError) { failure = fallbackError; }
+            }
+            if (this.token !== mine) return;
+          }
           // Only the reason, never audio or text: it explains a failure the person sees as one sentence.
-          console.warn("Local transcription failed:", error instanceof Error ? `${error.message}${error.cause instanceof Error ? ` (${error.cause.message})` : ""}` : String(error));
-          if (!this.serverTranscription) throw error;
+          console.warn("Local transcription failed:", errorText(failure, TRANSCRIPTION_FAILED));
+          if (!this.serverTranscription) throw failure;
         }
       }
       const server = await this.transcribeOnServer(blob, spaceId, mine, abort);
@@ -953,10 +991,10 @@ export class Dictation {
       let result: { text?: string } | undefined;
       while (!result) {
         try {
-          result = await native.transcribe(audio);
+          result = this.localOptions ? await native.transcribe(audio, this.localOptions) : await native.transcribe(audio);
         } catch (error) {
           const busy = /not ready or is busy/i.test(errorText(error, ""));
-          if ((busy && Date.now() >= deadline) || (!busy && retried)) throw error;
+          if ((busy && Date.now() >= deadline) || (!busy && (retried || this.localOptions?.gpuOnly))) throw error;
           if (!busy) retried = true;
           await new Promise((resolve) => setTimeout(resolve, busy ? LOCAL_BUSY_POLL_MS : LOCAL_RETRY_MS));
           if (this.token !== mine) return "";

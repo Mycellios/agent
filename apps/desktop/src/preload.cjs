@@ -60,7 +60,9 @@ const desktopBridge = {
     prepare: () => ipcRenderer.invoke("desktop.localVoice.prepare"),
     prepareModel: kind => ipcRenderer.invoke("desktop.localVoice.prepareModel", kind),
     removeModel: kind => ipcRenderer.invoke("desktop.localVoice.removeModel", kind),
-    transcribe: samples => ipcRenderer.invoke("desktop.localVoice.transcribe", samples),
+    transcribe: (samples, options) => options === undefined
+      ? ipcRenderer.invoke("desktop.localVoice.transcribe", samples)
+      : ipcRenderer.invoke("desktop.localVoice.transcribe", samples, options),
     speak: input => ipcRenderer.invoke("desktop.localVoice.speak", input),
     stop: () => ipcRenderer.invoke("desktop.localVoice.stop"),
   },

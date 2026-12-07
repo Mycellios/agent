@@ -41,7 +41,7 @@ await writeFile(path.join(dist, "voice-node-runtime.json"), JSON.stringify({
 if (process.platform !== "win32") await chmod(voiceNode, 0o755);
 await writeFile(path.join(dist, "voice-node-LICENSE.txt"), await fetchNodeRuntimeLicense(process.version));
 await mkdir(path.join(dist, "assets"), { recursive: true });
-await Promise.all(["icon.ico", "icon.png", "icon-macos.png"].map((file) =>
+await Promise.all(["icon.ico", "icon.png", "icon-macos.png", "cohere-qualification.wav"].map((file) =>
   copyFile(path.join(root, "assets", file), path.join(dist, "assets", file)),
 ));
 await Promise.all([

@@ -19225,3 +19225,12 @@ msgstr "Activar micrófono"
 #: src/components/call/VoiceConversation.tsx
 msgid "Open Mycellios"
 msgstr "Abrir Mycellios"
+
+msgid "Transcribes on this computer and uses GPU acceleration when available."
+msgstr "Transcribe en este ordenador y usa la GPU cuando está disponible."
+
+msgid "Choose a language for Cohere or let it detect the language automatically."
+msgstr "Elige un idioma para Cohere o deja que lo detecte automáticamente."
+
+msgid "Automatic uses Cohere Transcribe 2 Nano on this computer."
+msgstr "Automático usa Cohere Transcribe 2 Nano en este ordenador."

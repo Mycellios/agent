@@ -11,7 +11,7 @@ export const DEFAULT_GENERAL_PREFERENCES = {
   compactMessageActions: true, restoreLastWorkspace: true,
   sidebarChatOrder: "manual" as "manual" | "unread-group" | "unread-first" | "recent",
   speechEngine: "local" as "local" | "provider" | "device",
-  dictationEngine: "auto" as "auto" | "local" | "provider" | "device",
+  dictationEngine: "auto" as "auto" | "local" | "cohere" | "provider" | "device",
   networkSpeechAccount: "", networkAntseedSpeechAccount: "", networkTranscriptionAccount: "",
   dictationLanguage: "auto", speechSpeed: 1, deviceVoice: "default", readReplies: false,
   /** Calls use the realtime voice on the person's OpenAI key when the server offers it. */
@@ -45,7 +45,7 @@ export function parseGeneralPreferences(raw: string | null): GeneralPreferences 
       dictationLanguage: UI_LOCALES.includes(value.dictationLanguage) ? value.dictationLanguage : "auto",
       speechSpeed: [0.75, 1, 1.25, 1.5, 2].includes(value.speechSpeed) ? value.speechSpeed : 1,
       speechEngine: value.speechEngine === "provider" ? "provider" : value.speechEngine === "device" ? "device" : "local",
-      dictationEngine: ["local", "provider", "device"].includes(value.dictationEngine) ? value.dictationEngine : "auto",
+      dictationEngine: ["local", "cohere", "provider", "device"].includes(value.dictationEngine) ? value.dictationEngine : "auto",
       networkSpeechAccount: typeof value.networkSpeechAccount === "string" && value.networkSpeechAccount.length <= 128
         ? value.networkSpeechAccount : "",
       networkAntseedSpeechAccount: typeof value.networkAntseedSpeechAccount === "string" && value.networkAntseedSpeechAccount.length <= 128

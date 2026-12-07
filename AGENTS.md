@@ -2728,8 +2728,15 @@
 - Device Voice preferences select automatic/local/provider/device dictation and
   local/provider/device spoken output. Explicit device playback wins over an installed
   Supertonic model and never uploads text; explicit local dictation fails closed if
-  Parakeet is unavailable. Parakeet shows automatic language detection without
-  overwriting the saved provider hint. System-default recognition keeps the actual
+  the selected model is unavailable. Parakeet shows automatic language detection
+  without overwriting the saved provider hint. Windows x64 can explicitly select
+  Cohere Transcribe 2 Nano and set its language. Its hash-pinned model and runtime
+  download on request. Keep inference on authenticated loopback, with Vulkan
+  preferred and a local CPU fallback for explicit Cohere. Automatic dictation
+  chooses Cohere only after a packaged phrase is transcribed on Vulkan with the
+  pinned assets. If the accelerated route fails, invalidate the qualification
+  and try Parakeet. Selecting or downloading Cohere runs the device qualification.
+  System-default recognition keeps the actual
   browser language region. Voice previews are scoped, cancellable and stop on
   engine/voice/speed changes. Native preparation blocks settings navigation. Model downloads require a user gesture. Optional screen-usage reporting
   is off until this device opts in; this does not disable security/error reporting.

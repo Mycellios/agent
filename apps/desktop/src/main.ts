@@ -1,6 +1,6 @@
 import { ServerDirectory } from "./server-directory.js";
 import { registerServerDirectoryIpc } from "./server-directory-ipc.js";
-import { LocalVoice, requireVoiceModelKind } from "./local-voice.js";
+import { LocalVoice, requireDictationOptions, requireVoiceModelKind } from "./local-voice.js";
 import { LocalModels } from "./local-models.js";
 import { AppBehavior } from "./app-behavior.js";
 import { UpdatePreferences } from "./update-preferences.js";
@@ -2367,7 +2367,8 @@ app.whenReady().then(async () => {
     voiceOwner(event);
     return localVoice.removeModel(requireVoiceModelKind(kind));
   });
-  ipcMain.handle("desktop.localVoice.transcribe", (event, samples: Float32Array) => localVoice.run(voiceOwner(event), { samples }));
+  ipcMain.handle("desktop.localVoice.transcribe", (event, samples: unknown, options: unknown) =>
+    localVoice.transcribe(voiceOwner(event), samples, requireDictationOptions(options)));
   ipcMain.handle("desktop.localVoice.speak", (event, input: { text: string; language: string; speed: number }) => {
     if (!input || typeof input.language !== "string" || !/^[a-z]{2}$/.test(input.language) || !Number.isFinite(input.speed)) throw new Error("Invalid voice input");
     return localVoice.run(voiceOwner(event), { text: input.text, language: input.language, speed: input.speed });

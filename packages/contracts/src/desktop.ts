@@ -24,7 +24,9 @@ export type DesktopPasswordManagerState = {
   statuses?: Partial<Record<DesktopPasswordManagerKind, "ready" | "locked" | "signed_out" | "unavailable">>;
 };
 
-export type LocalVoiceModelKind = "asr" | "tts";
+export type LocalVoiceModelKind = "asr" | "tts" | "cohere";
+export const COHERE_DICTATION_LANGUAGES: readonly string[] = ["en", "fr", "de", "it", "es", "pt", "el", "nl", "pl", "zh", "ja", "ko", "vi", "ar"];
+export interface LocalDictationOptions { model: "cohere"; language?: string; gpuOnly?: true }
 export interface LocalVoiceModelStatus {
   ready: boolean;
   preparing: boolean;
@@ -33,7 +35,12 @@ export interface LocalVoiceModelStatus {
   error?: string;
 }
 export interface LocalVoiceStatus extends LocalVoiceModelStatus {
-  models?: Record<LocalVoiceModelKind, LocalVoiceModelStatus>;
+  models?: Record<"asr" | "tts", LocalVoiceModelStatus> & Partial<Record<"cohere", LocalVoiceModelStatus & { gpuVerified?: boolean }>>;
+}
+
+export function canAutomaticallyUseCohere(status: LocalVoiceStatus | null | undefined): boolean {
+  const model = status?.models?.cohere;
+  return Boolean(model?.ready && model.gpuVerified);
 }
 
 /** How well a local model runs on this PC: measured once it has run, estimated before. */
@@ -306,7 +313,7 @@ export interface MycelliosDesktop {
     prepare: () => Promise<void>;
     prepareModel?: (kind: LocalVoiceModelKind) => Promise<void>;
     removeModel?: (kind: LocalVoiceModelKind) => Promise<void>;
-    transcribe: (samples: Float32Array) => Promise<{ text?: string }>;
+    transcribe: (samples: Float32Array, options?: LocalDictationOptions) => Promise<{ text?: string }>;
     speak: (input: { text: string; language: string; speed: number }) => Promise<{ samples?: Float32Array; sampleRate?: number }>;
     stop: () => Promise<void>;
   };
