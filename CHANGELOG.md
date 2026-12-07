@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-07
+
+### Added
+
+- Snow falls over the chat box from December 1 to January 6, with a snow bank on its edge and frosted corners. It stays still when your device asks for reduced motion.
+
 ## [0.78.4] - 2026-12-07
 
 ### Fixed
