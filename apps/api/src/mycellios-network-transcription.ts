@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/server";
 import { createOpenAiCompatibleFetch } from "@mycellios/adapters";
 import { productBrand } from "@mycellios/contracts";
 import { readBoundedJsonResponse } from "@mycellios/core";
-import { TRANSCRIPTION_MODEL, MAX_TRANSCRIPTION_RESULT_BYTES, transcriptionInputSchema,
+import { configuredTranscriptionModel, MAX_TRANSCRIPTION_RESULT_BYTES, transcriptionInputSchema,
   transcriptionAudio, verifiedTranscriptionEnvelope } from "../../../../contracts/transcription.js";
 import { networkSpeechIdentityIds } from "./network-speech-placement.js";
 
@@ -23,13 +23,14 @@ export async function renderNetworkTranscription(token: string, input: {
       language: input.language ?? "auto" });
     transcriptionAudio(envelope);
   } catch { throw new ORPCError("BAD_REQUEST", { message: "Use a recording of up to 30 seconds in Spanish or English." }); }
+  const model = configuredTranscriptionModel(process.env.MYCELLIOS_NETWORK_TRANSCRIPTION_MODEL);
   const signal = AbortSignal.any([AbortSignal.timeout(60_000), ...(input.signal ? [input.signal] : [])]);
   let response: Response;
   try {
     response = await transport(`${productBrand.apiBaseUrl}/chat/completions`, {
       method: "POST", redirect: "error", cache: "no-store",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-mycellios-funding": "contribution-credits" },
-      body: JSON.stringify({ model: TRANSCRIPTION_MODEL, messages: [{ role: "user", content: JSON.stringify(envelope) }],
+      body: JSON.stringify({ model, messages: [{ role: "user", content: JSON.stringify(envelope) }],
         // No placement pin: the coordinator keeps paid dictation on replicas that can settle it (D7).
         max_tokens: 1, deadline_ms: 55_000, stream: false }), signal,
     });
@@ -45,6 +46,6 @@ export async function renderNetworkTranscription(token: string, input: {
     const body = await readBoundedJsonResponse<{ choices?: Array<{ finish_reason?: string; message?: { content?: string } }> }>(response, MAX_TRANSCRIPTION_RESULT_BYTES + 4096, signal);
     const choice = body.choices?.[0];
     if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string") throw new Error("Incomplete transcript");
-    return { text: verifiedTranscriptionEnvelope(choice.message.content, envelope).text };
+    return { text: verifiedTranscriptionEnvelope(choice.message.content, envelope, model).text };
   } catch { throw new ORPCError("BAD_GATEWAY", { message: "Mycellios returned an invalid transcript." }); }
 }
