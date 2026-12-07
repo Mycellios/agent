@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.79.1] - 2026-12-07
+
+### Fixed
+
+- Self-hosted servers no longer send an error report each time a Mico stops before finishing a task. The turn still shows that it stopped, and the server logs it as a warning.
+
 ## [0.79.0] - 2026-12-07
 
 ### Added
