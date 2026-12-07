@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-07
+
+### Added
+
+- Added Cohere Transcribe 2 Nano for local dictation on Windows x64. Automatic dictation prefers it after checking GPU transcription on this computer.
+
+### Fixed
+
+- Keep live terminal commands and output under Technical details so the chat activity stays readable.
+- Accept a Desktop update while it downloads and keep working until the app can restart safely. Micos direct Desktop update requests to the built-in updater.
+- Micos retry temporary model congestion automatically and show the retry in the same turn.
+
 ## [0.79.2] - 2026-12-07
 
 ### Fixed
