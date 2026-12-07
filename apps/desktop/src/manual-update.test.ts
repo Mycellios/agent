@@ -235,6 +235,22 @@ describe("official Windows manual releases", () => {
     await new Promise(resolve => setTimeout(resolve, 1_050)); expect(handoff).not.toHaveBeenCalled();
     await controller.cancelInstall();
   });
+  it("keeps the update pending when work starts during the native installer check", async () => {
+    let busy = false;
+    const { controller, handoff } = await fixture({ busy: () => busy });
+    handoff.mockImplementationOnce(async (_file, _release, _force, attempt) => {
+      busy = true;
+      attempt.commit();
+    }).mockImplementationOnce(async (_file, _release, _force, attempt) => attempt.commit());
+    await controller.check(true);
+    await controller.install();
+    await vi.waitFor(() => expect(handoff).toHaveBeenCalledOnce());
+    expect(controller.state()).toMatchObject({ installPending: true, waitingFor: "local_work" });
+    expect(controller.state().installCommitted).not.toBe(true);
+    busy = false;
+    await vi.waitFor(() => expect(controller.state().installCommitted).toBe(true), { timeout: 3_000 });
+    expect(handoff).toHaveBeenCalledTimes(2);
+  });
   it("rechecks the executable immediately before handoff and makes tampering retryable", async () => {
     const { controller, handoff, directory } = await fixture();
     await controller.check(true); await writeFile(path.join(directory, entry.fileName), "changed");

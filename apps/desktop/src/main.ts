@@ -397,7 +397,7 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
     handoff: catalogPackage !== "windows-x64" && !macosSelfUpdate ? (file, _release, _force, attempt) => {
       attempt.commit();
       return openSystemInstaller(file);
-    } : async (file, release, force, attempt) => {
+    } : async (file, release, _force, attempt) => {
       const profile = app.getPath("userData");
       await requireManualUpdateSpace(profile, process.execPath);
       const win = mainWindow;
@@ -411,20 +411,21 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
       const expectedUrl = reopenUrl();
       let preparingToQuit = false;
       const prepareToQuit = async () => {
-        if (!await prepareRendererUpdate() || mainWindow !== win || win.isDestroyed() ||
-            reopenUrl() !== expectedUrl || (!force && desktopUpdateBusy())) {
-          throw Error("The app changed during the installer check. Save or finish your work and retry.");
-        }
-        attempt.commit();
         preparingToQuit = true;
-        win.setEnabled(false);
+        await accountComputer?.freezeForUpdate();
         await win.webContents.session.cookies.flushStore();
         await win.webContents.session.flushStorageData();
-        await accountComputer?.freezeForUpdate();
-        await saveUpdateResume(app.getPath("userData"), app.getVersion(), release.version,
-          [...(accountComputer?.resumeBindings() ?? []), ...(cloudComputer?.resumeBindings() ?? [])]);
-        await Promise.all([accountComputer?.beginUpdate(), cloudComputer?.beginUpdate()]);
-        await hostComputer?.prepareUpdate();
+        if (!await prepareRendererUpdate() || mainWindow !== win || win.isDestroyed() ||
+            reopenUrl() !== expectedUrl) {
+          throw Error("The app changed during the installer check. Save or finish your work and retry.");
+        }
+        const bindings = [...(accountComputer?.resumeBindings() ?? []), ...(cloudComputer?.resumeBindings() ?? [])];
+        // The commit checks for late work. Close admission on every execution path
+        // in the same turn before any more asynchronous shutdown work.
+        attempt.commit();
+        win.setEnabled(false);
+        await Promise.all([accountComputer?.beginUpdate(), cloudComputer?.beginUpdate(), hostComputer?.prepareUpdate()]);
+        await saveUpdateResume(profile, app.getVersion(), release.version, bindings);
         accountComputer?.stop("update");
         // Tell the server now that this PC is going away, so new messages are not
         // handed to it during the install; the restored generation reconnects after.

@@ -129,7 +129,8 @@ export class AccountComputerConnection {
   }
   async freezeForUpdate() { this.updating = true; await this.pending; }
   resumeBindings() { return [...this.clients.values()].flatMap(client => client.resumeBindings()); }
-  async beginUpdate() { await this.freezeForUpdate(); await Promise.all([...this.clients.values()].map(client => client.beginUpdate())); }
+  /** Call after freezeForUpdate drains reconciliation, so every client seals admission immediately. */
+  async beginUpdate() { await Promise.all([...this.clients.values()].map(client => client.beginUpdate())); }
   cancelUpdate() { this.updating = false; for (const client of this.clients.values()) client.cancelUpdate(); }
   busy() {
     return [...this.clients.values()].some((c) => c.busy());

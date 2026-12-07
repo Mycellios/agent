@@ -112,10 +112,10 @@ function useDesktopUpdates() {
     revision.current++;
     setBusy(true);
     setError(null);
-    if ((action === "install" || action === "forceInstall") && desktopUpdateHasCall()) endDesktopUpdateCall();
+    if (action === "forceInstall" && desktopUpdateHasCall()) endDesktopUpdateCall();
     if (action === "check") setConfirmedCheck(null);
     try {
-      if ((action === "install" || action === "forceInstall") && canRestartDesktop()) await playUpdateMycelium(document.activeElement);
+      if (action === "forceInstall" && canRestartDesktop()) await playUpdateMycelium(document.activeElement);
       const method = action === "installWhenIdle" ? "install"
         : action === "restartWhenIdle" && bridge.relaunchWhenIdle ? "relaunchWhenIdle"
         : action === "cancelInstall" && state?.relaunchPending ? "cancelRestart"
@@ -206,8 +206,7 @@ export function DesktopRequiredUpdate() {
   const working = state.phase === "checking" || state.phase === "downloading" || state.installPending === true;
   const percent = typeof state.percent === "number" && Number.isFinite(state.percent)
     ? Math.max(0, Math.min(100, Math.round(state.percent))) : null;
-  const action = ready ? (state.installAction === "system-installer" ? t`Open installer`
-      : update.callActive ? t`End call and restart` : t`Restart to update`)
+  const action = ready ? (state.installAction === "system-installer" ? t`Open installer` : t`Restart to update`)
     : state.phase === "available" ? t`Download update`
     : state.phase === "downloading" ? (percent === null ? t`Downloading…` : `${percent}%`)
     : state.phase === "checking" ? t`Checking…`
@@ -286,15 +285,10 @@ export function useSidebarUpdate() {
   const updates = useContext(UpdatesContext);
   return {
     available: updates?.state?.phase === "ready",
-    busy: (updates?.busy ?? false) || (updates?.state?.installPending === true && (!updates?.forceAvailable || updates.state.restartMode === "now")),
+    busy: (updates?.busy ?? false) || updates?.state?.installPending === true,
     state: updates?.state ?? null,
-    callActive: updates?.callActive ?? false,
     error: updates?.message ?? null,
-    // Like the reference app, an explicit Restart restarts now: native work is checkpointed
-    // instead of leaving the update waiting. Unsaved drafts and calls still block it.
-    install: () => {
-      void updates?.act(updates?.forceAvailable ? "forceInstall" : "install");
-    },
+    install: () => { void updates?.act("installWhenIdle"); },
     download: () => { void updates?.act("download"); },
     check: () => { void updates?.act("check"); },
     cancel: () => { void updates?.act("cancelInstall"); },
@@ -339,8 +333,7 @@ export function DesktopSidebarUpdate() {
   const actionLabel = canPostpone ? t`Later` : waiting ? t`Restarting…` : failed && !handedOff ? t`Try again` : ready ? t`Install update` : t`Download update`;
   const action = waiting ? actionLabel : failed && !handedOff ? t`Try again`
     : downloading ? (percent === null ? state.phase === "checking" ? t`Checking…` : t`Downloading…` : `${percent}%`)
-    : ready ? state.installAction === "system-installer" ? t`Open installer`
-      : update.callActive ? t`End call and restart` : t`Restart`
+    : ready ? state.installAction === "system-installer" ? t`Open installer` : t`Restart`
     : t`Download`;
   return <UpdateNotice actionRef={actionRef} label={label} actionLabel={actionLabel}
     ready={ready} failed={failed && !handedOff} deferred={canPostpone}
@@ -357,7 +350,8 @@ export function DesktopUpdateSection() {
   const { state, busy, message, act, confirmedCheck, forceAvailable } = updates;
   const ready = state.phase === "ready";
   const downloading = state.phase === "available" || state.phase === "downloading";
-  const canForcePending = forceAvailable && state.restartMode !== "now" && !state.installerCheck && !state.installCommitted;
+  const canForcePending = ready && forceAvailable && state.installPending &&
+    state.restartMode !== "now" && !state.installerCheck && !state.installCommitted;
   return (
     <section
       data-testid="desktop-update-settings"
@@ -371,11 +365,10 @@ export function DesktopUpdateSection() {
         <Button
           variant="outline"
           disabled={busy || (state.installPending && !canForcePending) || downloading || state.phase === "checking"}
-          onClick={() => void act(ready && forceAvailable ? "forceInstall" : ready ? "install" : "check")}
+          onClick={() => void act(canForcePending ? "forceInstall" : ready ? "installWhenIdle" : "check")}
         >
-          {state.installAction === "system-installer" && ready && updates.callActive ? <Trans>End call to update</Trans>
-            : state.installAction === "system-installer" && ready ? <Trans>Open installer</Trans>
-            : ready && updates.callActive ? <Trans>End call and restart</Trans> : state.installPending && canForcePending ? <Trans>Restart now</Trans> : ready ? (
+          {state.installAction === "system-installer" && ready ? <Trans>Open installer</Trans>
+            : canForcePending ? (updates.callActive ? <Trans>End call and restart</Trans> : <Trans>Restart now</Trans>) : ready ? (
             <Trans>Restart to update</Trans>
           ) : downloading ? (
             <Trans>Downloading…</Trans>

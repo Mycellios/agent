@@ -50,6 +50,8 @@ export class ManualUpdatePreflightError extends Error {
   }
 }
 
+class ManualUpdateWorkPending extends Error {}
+
 export type ManualUpdateHandoff = {
   signal: AbortSignal;
   report(check: DesktopUpdateState["installerCheck"]): void;
@@ -350,11 +352,16 @@ export class ManualUpdateController {
                 report: installerCheck => { this.current = { ...this.current, installerCheck }; },
                 commit: () => {
                   preflight.signal.throwIfAborted();
+                  if (!canInterrupt()) throw new ManualUpdateWorkPending();
                   this.committed = true;
                   this.current = { ...this.current, installerCheck: undefined, installCommitted: true };
                 },
               });
             } catch (error) {
+              if (error instanceof ManualUpdateWorkPending && !preflight.signal.aborted) {
+                this.current = { ...this.current, waitingFor: "local_work", installerCheck: undefined };
+                continue;
+              }
               if (!preflight.signal.aborted) throw error;
               this.current = { ...this.current, installPending: false, restartMode: undefined,
                 installerCheck: undefined, message: null };

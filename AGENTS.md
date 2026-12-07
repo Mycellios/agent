@@ -1997,6 +1997,9 @@
   Disabling automatic downloads checks metadata without fetching the installer.
   Idle restarts require both a fresh renderer acknowledgement and an idle native
   executor check, remain cancellable and never interrupt an update download.
+  Normal update actions queue an idle restart. Settings can explicitly request
+  Restart now while it waits. Recheck native work at installer commit and return
+  to the waiting state if work arrived during installer preparation.
   Update settings name the installation or system installer before queuing it.
   Explicit plain restarts keep their intent even if the download becomes ready.
   Development/managed installations must not offer unsupported automatic updates.
