@@ -22,6 +22,18 @@ msgstr "Las herramientas del ordenador no están disponibles. Puedes seguir conv
 msgid "Technical details"
 msgstr "Detalles técnicos"
 
+#: src/components/RunActivityStatus.tsx
+msgid "Terminal command"
+msgstr "Comando de terminal"
+
+#: src/components/DesktopUpdates.tsx
+msgid "Update when idle"
+msgstr "Actualizar al terminar"
+
+#: src/components/DesktopUpdates.tsx
+msgid "Downloading update…"
+msgstr "Descargando actualización…"
+
 msgid "Message actions"
 msgstr "Acciones del mensaje"
 

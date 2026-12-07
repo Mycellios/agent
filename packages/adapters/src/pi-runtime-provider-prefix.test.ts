@@ -141,6 +141,7 @@ describe("Pi outgoing provider prefixes", () => {
       expect(requests[0]!.max_completion_tokens ?? requests[0]!.max_tokens).toBe(8192);
       expect(JSON.stringify(requests[0]!.messages)).toContain(historyContent);
       expect(JSON.stringify(requests[0]!.messages)).toContain(CONVERSATION_STYLE.replaceAll("\n", "\\n"));
+      expect(JSON.stringify(requests[0]!.messages)).toContain("Never use tools to quit, restart or replace the running Mycellios Desktop app");
       expect(JSON.stringify(requests[0]!.messages)).toContain("Do not send updates merely because time has passed.");
       expect(JSON.stringify(requests[0]!.messages)).toContain("Do not repeat the investigation or progress log.");
       expect(JSON.stringify(requests[0]!.messages)).not.toContain("after roughly a minute");

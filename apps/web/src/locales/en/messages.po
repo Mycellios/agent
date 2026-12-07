@@ -7439,6 +7439,18 @@ msgstr "No steps reported yet."
 msgid "Technical details"
 msgstr "Technical details"
 
+#: src/components/RunActivityStatus.tsx
+msgid "Terminal command"
+msgstr "Terminal command"
+
+#: src/components/DesktopUpdates.tsx
+msgid "Update when idle"
+msgstr "Update when idle"
+
+#: src/components/DesktopUpdates.tsx
+msgid "Downloading update…"
+msgstr "Downloading update…"
+
 msgid "Running a command…"
 msgstr "Running a command…"
 

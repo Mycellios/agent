@@ -21,6 +21,8 @@ const PREVIOUS_CONVERSATION_STYLE = [
   "Keep important failures, required approvals, costs and unfinished work clear. Never claim an unverified result. Keep reasoning private and respect approvals.",
 ].join("\n");
 
+const DESKTOP_UPDATE_GUIDANCE = "Use Settings → Updates or the sidebar to update Mycellios Desktop. It downloads in the background and waits for work to finish after the owner accepts the update. Never use tools to quit, restart or replace the running Mycellios Desktop app; this would interrupt the task.";
+
 const NATURAL_NARRATION = "Before tools, give one short line unless silence is required. Update only for a material finding, change or blocker; never narrate each tool call or repeat progress in the final answer.";
 const CLASSIC_NARRATION = "Answer directly without announcing setup or routine tool use. During work, update only for a material finding, changed plan, failure or required user input. End with the result and necessary limits; do not stop merely to report progress.";
 /** Second host default; kept only to refresh existing chats exactly. */
@@ -158,4 +160,10 @@ export function withConversationStyle(instructions: string): string {
   }
   const style = conversationStyle(selected);
   return updated ? `${updated}\n\n${style}` : style;
+}
+
+export function withMicoConversationInstructions(instructions: string): string {
+  const updateInstructions = instructions.includes(DESKTOP_UPDATE_GUIDANCE) ? instructions
+    : [instructions, DESKTOP_UPDATE_GUIDANCE].filter(Boolean).join("\n\n");
+  return withConversationStyle(updateInstructions);
 }

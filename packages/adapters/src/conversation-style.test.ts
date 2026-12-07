@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { CLASSIC_CONVERSATION_STYLE, conversationStyle, CONVERSATION_STYLE, NATURAL_TURN_REMINDER, turnStyleReminder, withConversationStyle } from "./conversation-style.js";
+import { CLASSIC_CONVERSATION_STYLE, conversationStyle, CONVERSATION_STYLE, NATURAL_TURN_REMINDER, turnStyleReminder, withConversationStyle, withMicoConversationInstructions } from "./conversation-style.js";
+
+it("adds Desktop update guidance once while preserving the owner's instructions and style", () => {
+  const instructions = withMicoConversationInstructions(`Owner\n\n${CLASSIC_CONVERSATION_STYLE}`);
+  expect(instructions.startsWith("Owner\n\nUse Settings → Updates")).toBe(true);
+  expect(instructions.endsWith(CLASSIC_CONVERSATION_STYLE)).toBe(true);
+  expect(withMicoConversationInstructions(instructions)).toBe(instructions);
+});
 
 it("keeps caller instructions verbatim and adds a stable default only once", () => {
   const owner = 'Responde solo «Listo».\nKeep all approval checks.';

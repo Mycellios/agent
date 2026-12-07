@@ -99,6 +99,23 @@ it("keeps downloads and staged updates in the sidebar until the owner's explicit
   await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === "Later")!.click());
   expect(bridge.cancelInstall).toHaveBeenCalledOnce(); expect(gate()).toBeNull();
 });
+it.each(["available", "downloading"] as const)("queues an offered update in phase %s without blocking the chat", async phase => {
+  fixture.state = { ...fixture.state, phase, canQueueUpdate: true, percent: phase === "downloading" ? 54 : null };
+  fixture.safe = false;
+  bridge.install.mockImplementationOnce(async () => (fixture.state = {
+    ...fixture.state, phase: "downloading", updateQueued: true, relaunchPending: true, relaunchWaitingFor: "update_download",
+  }));
+  await render();
+  expect(bridge.install).not.toHaveBeenCalled();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Update when idle"]')!.click());
+  expect(bridge.install).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain("Downloading update…");
+  expect(host.querySelector("main")?.textContent).toBe("Chat draft");
+  expect(gate()).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Later"]')!.click());
+  expect(bridge.cancelRestart).toHaveBeenCalledOnce();
+  expect(gate()).toBeNull();
+});
 it("leaves failures actionable without trapping the user on reopening", async () => {
   fixture.state.phase = "error"; fixture.state.message = "Download failed";
   await render(); expect(gate()).toBeNull();

@@ -1,6 +1,6 @@
 import { isPausingAskTool, pausingQuestionnaire } from "./ask-user-questionnaire.js";
 import { nativeCodexQuota } from "./native-codex-quota.js";
-import { turnStyleReminder, withConversationStyle } from "./conversation-style.js";
+import { turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 import { openCodeEnvironment, openCodeModelProvider, prepareOpenCodeFollowUpProfile, prepareOpenCodeProfile } from "./opencode-profile.js";
 import { runOpenCodeAuxiliary } from "./opencode-auxiliary.js";
@@ -785,7 +785,7 @@ export class NativeAgentRuntime implements AgentRuntime {
       : controller.signal;
     const queue = new NativeEventQueue<AgentRuntimeEvent>();
     const continuity = new WorkContinuation(workContinuationEnabled(request));
-    request = withWorkContinuation({ ...request, instructions: withConversationStyle(request.instructions ?? "") }, continuity);
+    request = withWorkContinuation({ ...request, instructions: withMicoConversationInstructions(request.instructions ?? "") }, continuity);
     const tools = request.tools.filter((tool) => tool.name !== "run_subagent");
     const openCodeFileToolNames = engine === "opencode"
       ? tools.filter(({ name }) => openCodeFileTools.has(name)).map(({ name }) => `${nativeMcpServerName}_${name}`)

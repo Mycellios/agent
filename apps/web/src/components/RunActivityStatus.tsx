@@ -22,9 +22,10 @@ type ActivityStep = {
   label: string;
   count: number;
   outcome?: "error" | "paused";
-  output?: string;
   elapsedMs?: number;
 };
+
+const commandLabel = /^\s*running:/i;
 
 function presentActivityLabel(value: string): string {
   const text = value.replace(/\s+/g, " ").trim();
@@ -74,13 +75,13 @@ function summarizeSteps(steps: readonly ActivityStep[], describe: (label: string
   }, []).slice(-8);
 }
 
-function RunActivityDiagnostics({ run, cost, tools, legacyCommand }: {
-  run: Run; cost?: TaskCost; tools: ToolObservation[]; legacyCommand: string | null;
+function RunActivityDiagnostics({ run, cost, tools, legacyCommands }: {
+  run: Run; cost?: TaskCost; tools: ToolObservation[]; legacyCommands: string[];
 }) {
   const { t } = useLingui();
   return <div className="mt-2 space-y-2">
     {run.modelId || run.modelProvider || cost?.runId === run.id ? <RunExecutionDetails run={run} cost={cost} /> : null}
-    {legacyCommand ? <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words" data-testid="latest-run-activity">{legacyCommand}</pre> : null}
+    {legacyCommands.map(command => <pre key={command} className="max-h-40 overflow-auto whitespace-pre-wrap break-words" data-testid="latest-run-activity">{command}</pre>)}
     {tools.filter((tool) => tool.command || tool.detail || tool.output || tool.error || tool.cwd).map((tool) => (
       <details key={tool.id}>
         <summary className="cursor-pointer rounded-sm py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
@@ -99,14 +100,14 @@ function RunActivityDiagnostics({ run, cost, tools, legacyCommand }: {
   </div>;
 }
 
-function TechnicalActivity({ run, cost, tools, legacyCommand }: {
-  run: Run; cost?: TaskCost; tools: ToolObservation[]; legacyCommand: string | null;
+function TechnicalActivity({ run, cost, tools, legacyCommands }: {
+  run: Run; cost?: TaskCost; tools: ToolObservation[]; legacyCommands: string[];
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   return <details className="text-muted-foreground" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="w-fit cursor-pointer rounded-sm py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{t`Technical details`}</summary>
-    {open ? <RunActivityDiagnostics run={run} cost={cost} tools={tools} legacyCommand={legacyCommand} /> : null}
+    {open ? <RunActivityDiagnostics run={run} cost={cost} tools={tools} legacyCommands={legacyCommands} /> : null}
   </details>;
 }
 
@@ -277,6 +278,8 @@ export function RunActivityStatus({
   };
   const toolSteps = latestSteps?.kind === "steps" ? latestSteps.steps : [];
   const toolEvents = useCommandActivity(run.id, run.botId, liveMessage ? observedTools(liveMessage.blocks) : []);
+  const terminalCommand = t`Terminal command`;
+  const timelineLabel = (label: string) => commandLabel.test(label) ? terminalCommand : presentActivityLabel(label);
   const stepElapsed = (tool: ToolObservation): number | undefined => {
     const started = tool.commandStartedAt ? Date.parse(tool.commandStartedAt) : NaN;
     const finished = tool.commandFinishedAt ? Date.parse(tool.commandFinishedAt) : NaN;
@@ -287,13 +290,14 @@ export function RunActivityStatus({
   };
   const visibleSteps: ActivityStep[] = toolEvents.length
     ? toolEvents.slice(-8).map((tool) => ({
-        label: toolActivityLabel(tool),
+        label: tool.command || tool.commandStatus || tool.output || tool.name === "shell" ||
+          tool.name === "command_status" || commandLabel.test(tool.detail ?? "")
+          ? terminalCommand : toolActivityLabel(tool),
         count: 1,
         outcome: tool.outcome === "error" || tool.outcome === "paused" ? tool.outcome : undefined,
-        output: tool.output?.trim() ? tool.output : undefined,
         elapsedMs: stepElapsed(tool),
       }))
-    : summarizeSteps(toolSteps, presentActivityLabel);
+    : summarizeSteps(toolSteps, timelineLabel);
   const runningTool = toolEvents.findLast(tool => tool.outcome === "running");
   const lastTool = toolEvents.at(-1);
   const settledTool = runningTool ? undefined : lastTool;
@@ -363,10 +367,12 @@ export function RunActivityStatus({
     : health.elapsedMs >= 5000 && !startingGrace ? <span aria-live="off" aria-label={run.startedAt ? t`Elapsed` : t`Waiting`} className="shrink-0 text-xs tabular-nums">{duration(health.elapsedMs)}</span> : null;
   const hasDetails = Boolean(visibleSteps.length || showActivity || turnActivity);
   const hasExecutionDetails = Boolean(run.modelId || run.modelProvider || (cost?.runId === run.id));
-  const legacyCommand = showActivity && !toolEvents.length && /^running:/i.test(latestActivity)
-    ? latestActivity : null;
-  const hasTechnicalDetails = hasExecutionDetails || legacyCommand ||
-    toolEvents.some(tool => tool.command || tool.detail || tool.output || tool.error || tool.cwd || tool.name === "shell");
+  const legacyCommands = toolEvents.length ? [] : [...new Set([
+    ...toolSteps.map(step => step.label),
+    ...(showActivity ? [latestActivity] : []),
+  ].filter(label => commandLabel.test(label)))].slice(-8);
+  const hasTechnicalDetails = hasExecutionDetails || legacyCommands.length > 0 ||
+    toolEvents.some(tool => tool.command || tool.detail || tool.output || tool.error || tool.cwd);
   const details = (
     <div className="mt-1 min-w-0 max-w-prose space-y-2 text-xs">
       {elapsed && !inlineElapsed && (!isMobile || expanded)
@@ -382,10 +388,9 @@ export function RunActivityStatus({
             {step.outcome === "error" ? <span className="text-destructive">{t`Reported an error`}</span> : null}
             {step.outcome === "paused" ? <span className="text-muted-foreground">{t`Waiting for input`}</span> : null}
           </div>
-          {step.output ? <div role="region" aria-label={t`A command's output`}><pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted px-2 py-1.5 font-mono text-[11px] text-foreground">{step.output}</pre></div> : null}
         </li>)}
-      </ol> : showActivity ? <p className="break-words">{presentActivityLabel(latestActivity)}</p> : null}
-      {hasTechnicalDetails ? <TechnicalActivity run={run} cost={cost} tools={toolEvents} legacyCommand={legacyCommand} /> : null}
+      </ol> : showActivity ? <p className="break-words">{timelineLabel(latestActivity)}</p> : null}
+      {hasTechnicalDetails ? <TechnicalActivity run={run} cost={cost} tools={toolEvents} legacyCommands={legacyCommands} /> : null}
     </div>
   );
   const computerAction = health.state === "blocked" && onOpenComputer ? (

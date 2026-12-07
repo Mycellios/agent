@@ -113,6 +113,9 @@ export type DesktopUpdatePhase =
   | "error";
 
 export interface DesktopUpdateState {
+  /** This install can accept restart consent before its verified package is ready. */
+  canQueueUpdate?: boolean;
+  updateQueued?: boolean;
   relaunchPending?: boolean;
   relaunchWaitingFor?: "local_work" | "unsaved_work" | "update_download";
   relaunchError?: boolean;
@@ -151,7 +154,7 @@ export interface MycelliosDesktopUpdate {
   state: () => Promise<DesktopUpdateState>;
   check: () => Promise<DesktopUpdateState>;
   download: () => Promise<DesktopUpdateState>;
-  /** Quits and relaunches into the downloaded release; only useful once `phase` is `ready`. */
+  /** Queues the verified update once ready, or earlier when `canQueueUpdate` is true. */
   install: () => Promise<DesktopUpdateState>;
   cancelInstall?: () => Promise<DesktopUpdateState>;
   /** Explicitly checkpoint local operations; renderer persistence still must succeed. */

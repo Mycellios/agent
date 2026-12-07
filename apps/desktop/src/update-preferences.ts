@@ -45,9 +45,14 @@ export class UpdatePreferences {
   }
   preferences() { return { ...this.value, installSupported: this.installSupported }; }
   state(): DesktopUpdateState {
-    return { ...this.ports.state(), relaunchPending: this.intent !== null, relaunchWaitingFor: this.waiting,
+    const state = this.ports.state();
+    return { ...state, canQueueUpdate: this.canQueueUpdate(state), updateQueued: this.intent === "update",
+      relaunchPending: this.intent !== null, relaunchWaitingFor: this.waiting,
       relaunchError: this.failed, autoInstallEnabled: this.value.supported && this.installSupported && this.value.autoInstall,
       automaticRestartAt: this.automaticRestartAt };
+  }
+  private canQueueUpdate(state: DesktopUpdateState) {
+    return this.value.supported && state.installAction === "restart";
   }
   async load() {
     try {
@@ -81,7 +86,8 @@ export class UpdatePreferences {
   request(kind: "update" | "relaunch") {
     const state = this.ports.state();
     recordDesktopDiagnostic("update_requested");
-    if (kind === "update" && state.phase !== "ready" && !updateIsPreparing(state)) {
+    if (kind === "update" && state.phase !== "ready" &&
+        (!this.canQueueUpdate(state) || !updateIsPreparing(state) || !state.availableVersion)) {
       this.failed = true;
       recordDesktopDiagnostic("update_request_failed");
       return this.state();

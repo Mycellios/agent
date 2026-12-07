@@ -514,6 +514,7 @@ describe("native agent protocol integration", () => {
       const saved = restoreTurnCheckpoint(capture(), test.request.model);
       expect(saved.systemPrompt).toContain("Mycellios conversation style:");
       expect(saved.systemPrompt).toContain(CONVERSATION_STYLE);
+      expect(saved.systemPrompt).toContain("Never use tools to quit, restart or replace the running Mycellios Desktop app");
       expect(saved.systemPrompt).toContain(test.request.instructions);
       expect(saved.messages.at(-1)).toMatchObject({
         role: "assistant",

@@ -46,9 +46,14 @@ function updateRequiresAttention(state: DesktopUpdateState | null) {
 
 /** Both native restart controllers feed the same pending-update presentation. */
 function observedUpdateState(state: DesktopUpdateState): DesktopUpdateState {
-  if (state.phase !== "ready" || state.installPending || !state.relaunchPending) return state;
+  if (state.installPending || !state.relaunchPending || (state.phase !== "ready" && !state.updateQueued)) return state;
   return { ...state, installPending: true, restartMode: "whenIdle",
     waitingFor: state.relaunchWaitingFor === "unsaved_work" ? "unsaved_work" : "local_work" };
+}
+
+function canScheduleDownload(state: DesktopUpdateState) {
+  return state.canQueueUpdate === true && Boolean(state.availableVersion) &&
+    (state.phase === "available" || state.phase === "downloading");
 }
 
 function useDesktopUpdates() {
@@ -271,6 +276,7 @@ function usePendingRestartLabel(state: DesktopUpdateState | null, compact = fals
   const { t } = useLingui();
   const installerCheckLabel = useInstallerCheckLabel(state);
   if (installerCheckLabel) return installerCheckLabel;
+  if (state?.updateQueued && state.relaunchWaitingFor === "update_download") return t`Downloading update…`;
   if (state?.waitingFor === "unsaved_work") return t`Save changes or finish the call to restart.`;
   if (state?.restartMode === "now") return t`Saving work and restarting…`;
   return compact ? t`Update waiting` : t`Waiting for local tasks and unsaved work…`;
@@ -321,6 +327,7 @@ export function DesktopSidebarUpdate() {
   const waiting = Boolean(state.installPending || state.automaticRestartAt);
   const canPostpone = waiting && !state.installCommitted;
   const failed = state.phase === "error" || (!waiting && Boolean(update.error));
+  const canSchedule = !waiting && !failed && canScheduleDownload(state);
   const percent = typeof state.percent === "number" && Number.isFinite(state.percent)
     ? Math.max(0, Math.min(100, Math.round(state.percent))) : null;
   const handedOff = state.handoffComplete === true;
@@ -328,19 +335,22 @@ export function DesktopSidebarUpdate() {
     : handedOff ? update.error ?? t`Update ready to install`
     : state.automaticRestartAt ? t`Updating shortly`
     : waiting ? waitingLabel
+    : state.phase === "downloading" ? t`Downloading update…`
     : ready ? t`Update ready to install` : t`New update available`;
   // One action per phase. Postponing keeps the downloaded update and uses the native cancellation guard.
-  const actionLabel = canPostpone ? t`Later` : waiting ? t`Restarting…` : failed && !handedOff ? t`Try again` : ready ? t`Install update` : t`Download update`;
+  const actionLabel = canPostpone ? t`Later` : waiting ? t`Restarting…` : failed && !handedOff ? t`Try again`
+    : canSchedule ? t`Update when idle` : ready ? t`Install update` : t`Download update`;
   const action = waiting ? actionLabel : failed && !handedOff ? t`Try again`
+    : canSchedule ? actionLabel
     : downloading ? (percent === null ? state.phase === "checking" ? t`Checking…` : t`Downloading…` : `${percent}%`)
     : ready ? state.installAction === "system-installer" ? t`Open installer` : t`Restart`
     : t`Download`;
   return <UpdateNotice actionRef={actionRef} label={label} actionLabel={actionLabel}
     ready={ready} failed={failed && !handedOff} deferred={canPostpone}
-    busy={canPostpone ? update.cancelBusy : waiting || update.busy || downloading}
-    disabled={canPostpone ? update.cancelBusy : waiting || update.busy || downloading || handedOff}
+    busy={canPostpone ? update.cancelBusy : waiting || update.busy || (downloading && !canSchedule)}
+    disabled={canPostpone ? update.cancelBusy : waiting || update.busy || (downloading && !canSchedule) || handedOff}
     progress={downloading ? percent : undefined} progressLabel={t`Download progress`}
-    action={action} onAction={waiting ? update.cancel : ready ? update.install : failed ? update.check : update.download}
+    action={action} onAction={waiting ? update.cancel : canSchedule || ready ? update.install : failed ? update.check : update.download}
   />;
 
 }
@@ -350,6 +360,7 @@ export function DesktopUpdateSection() {
   const { state, busy, message, act, confirmedCheck, forceAvailable } = updates;
   const ready = state.phase === "ready";
   const downloading = state.phase === "available" || state.phase === "downloading";
+  const canSchedule = !state.installPending && !message && canScheduleDownload(state);
   const canForcePending = ready && forceAvailable && state.installPending &&
     state.restartMode !== "now" && !state.installerCheck && !state.installCommitted;
   return (
@@ -364,12 +375,14 @@ export function DesktopUpdateSection() {
         <span className="text-sm text-muted-foreground">v{state.currentVersion}</span>
         <Button
           variant="outline"
-          disabled={busy || (state.installPending && !canForcePending) || downloading || state.phase === "checking"}
-          onClick={() => void act(canForcePending ? "forceInstall" : ready ? "installWhenIdle" : "check")}
+          disabled={busy || (state.installPending && !canForcePending) || (downloading && !canSchedule) || state.phase === "checking"}
+          onClick={() => void act(canForcePending ? "forceInstall" : ready || canSchedule ? "installWhenIdle" : "check")}
         >
           {state.installAction === "system-installer" && ready ? <Trans>Open installer</Trans>
             : canForcePending ? (updates.callActive ? <Trans>End call and restart</Trans> : <Trans>Restart now</Trans>) : ready ? (
             <Trans>Restart to update</Trans>
+          ) : canSchedule ? (
+            <Trans>Update when idle</Trans>
           ) : downloading ? (
             <Trans>Downloading…</Trans>
           ) : busy || state.phase === "checking" ? (

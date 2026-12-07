@@ -252,7 +252,8 @@ it("keeps commands and paths inside details and preserves the disclosure choice 
   act(render);
   const details = node.querySelector("details")!;
   expect(details.open).toBe(false);
-  expect(details.textContent).toContain(activity);
+  expect(details.textContent).toContain("Terminal command");
+  expect(details.textContent).not.toContain(activity);
   act(() => { details.open = true; details.dispatchEvent(new Event("toggle")); });
   const summary = details.querySelector("summary");
   // A quiet run says concretely what it last did, never the command itself.
@@ -268,7 +269,7 @@ it("keeps commands and paths inside details and preserves the disclosure choice 
   act(render);
   expect(node.querySelector("details")!.open).toBe(true);
 });
-it("shows the command, its output and elapsed time while the run is active", () => {
+it("keeps live terminal input and output under technical details even with activity expanded", () => {
   const message = {
     id: "progress:run",
     runId: "run",
@@ -300,15 +301,26 @@ it("shows the command, its output and elapsed time while the run is active", () 
     ],
   } as import("@mycellios/contracts").ThreadMessage;
   mount({ ...run, startedAt: new Date(now - 8000).toISOString() }, false, [message]);
+  act(() => setToolActivityPreference("expanded"));
+  expect(node.querySelector("details")?.open).toBe(true);
   const status = node.querySelector("[role=status]")?.textContent ?? "";
   const timeline = node.querySelector('ol[aria-label="Task activity"]')?.textContent ?? "";
   expect(status).toContain("Reading files");
   expect(status).not.toContain("Running a command");
-  expect(timeline).toContain("git status --short");
-  expect(timeline).toContain("M README.md");
+  expect(timeline).toContain("Terminal command");
+  expect(timeline).not.toContain("git status --short");
+  expect(timeline).not.toContain("M README.md");
   expect(timeline).not.toContain("×2");
-  expect(node.querySelector("pre")?.textContent).toContain("M README.md");
-  expect(node.querySelector("details")?.open).toBe(false);
+  expect(node.querySelector("pre")).toBeNull();
+  const technical = node.querySelector<HTMLDetailsElement>("details details")!;
+  act(() => {
+    technical.open = true;
+    technical.dispatchEvent(new Event("toggle"));
+  });
+  expect(technical.querySelector("details")?.open).toBe(false);
+  expect(technical.textContent).toContain("git status --short");
+  expect(technical.textContent).toContain("M README.md");
+  act(() => setToolActivityPreference("on"));
 });
 it("keeps different file steps separate", () => {
   const message = {

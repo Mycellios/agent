@@ -1,6 +1,6 @@
 import { isPausingAskTool, pausingQuestionnaire } from "./ask-user-questionnaire.js";
 import { createHash, randomUUID } from "node:crypto";
-import { turnStyleReminder, withConversationStyle } from "./conversation-style.js";
+import { turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 import { finishCheckGap, finishCheckInput, requestsTimedFollowup } from "./finish-check.js";
 import { WORK_PLAN_TOOL, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
@@ -517,7 +517,7 @@ export class PiAgentRuntime implements AgentRuntime {
         // Internal summaries already have explicit instructions and a tightly
         // measured input budget. User-facing style must not consume that reserve.
         const withTone = request.usageOperationKind === "compaction"
-          ? baseSystemPrompt : this.light ? `${baseSystemPrompt}\n\n${LIGHT_STYLE}` : withConversationStyle(baseSystemPrompt);
+          ? baseSystemPrompt : this.light ? `${baseSystemPrompt}\n\n${LIGHT_STYLE}` : withMicoConversationInstructions(baseSystemPrompt);
         const systemPrompt =
           toolDefs.some((tool) => tool.name === "edit_file") && !withTone.includes("File changes:")
             ? `${withTone}\n\n${FILE_EDIT_GUIDANCE}`
