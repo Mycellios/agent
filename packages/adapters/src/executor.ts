@@ -157,6 +157,7 @@ import {
   userTurnMessageForRun,
   desktopSetupInterruptedMessage,
   isInterruptedRunError,
+  normalizeRunError,
   ASK_LOCATION_TOOL,
   isLocationAnswerPrompt,
   hideLocationValues,
@@ -11812,12 +11813,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             error instanceof ModelAccountError ||
             error instanceof ModelOutputError ||
             error instanceof SandboxRateLimitError ||
-            isExpectedPcInterruption(error, message)
+            isExpectedPcInterruption(error, message) ||
+            normalizeRunError(message).kind === "incomplete"
           ) {
             // Provider outages that outlasted retries, provider accounts, plans and model
             // choices the user fixes, unusable model output, the computer provider's own
-            // rate limit and a PC that went offline or updated mid-turn are not server faults;
-            // the run error already tells the user what to do.
+            // rate limit, a PC that went offline or updated mid-turn and the Mico's own
+            // continuation limits (WORK_INCOMPLETE) are not server faults; the run error
+            // already tells the user what to do.
             getLogger().warn("run.failed", {
               "run.outcome": "failed",
               "run.failure": error instanceof Error ? error.name : "unknown",
