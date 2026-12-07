@@ -1,4 +1,4 @@
-import { runContinueJob, type JobPublisher } from "@mycellios/adapter-kit";
+import { runContinueJob, type ArtifactStore, type JobPublisher } from "@mycellios/adapter-kit";
 import {
   MessageBlock,
   MICO_SCRIPT_ANSWER_MAX_LENGTH,
@@ -11,15 +11,18 @@ import {
   type MicoScriptPending,
   type MicoScriptQuestion,
 } from "@mycellios/contracts";
+import { AttachmentValidationError, messageBlockForArtifact } from "@mycellios/core";
 import type { MicoScriptRunInput, PrismaClient, ThreadEvents } from "@mycellios/db";
 import {
-  findMicoScriptCredential, findMicoScriptDelivery, findMicoScriptQuestionDelivery,
+  checkMicoScriptAdmission, findMicoScriptCredential, findMicoScriptDelivery, findMicoScriptQuestionDelivery,
   currentMicoScriptQuestion, listWaitingMicoScripts, MicoScriptAdmission,
   runAsSystem, runAsTenant,
 } from "@mycellios/db";
 import { getLogger, redactSensitiveText } from "@mycellios/logging";
 import type { Hono } from "hono";
+import { storeInboundAttachment } from "./artifacts.js";
 import { readBoundedBody } from "./http-body.js";
+import { CAPFLUX_IMAGE_MAX_BYTES, capFluxImageMime, readCapFluxImage } from "./mico-script-capflux.js";
 import { formatUntrustedDeliveryPayload } from "./webhook-inbound.js";
 
 export async function authenticateMicoScript(
@@ -38,6 +41,9 @@ type MicoScriptsDeps = {
   prisma: PrismaClient;
   events: Pick<ThreadEvents, "sendUserMessage" | "answerRunInput">;
   jobs: Pick<JobPublisher, "enqueue">;
+  capFluxTokenIds?: ReadonlySet<string>;
+  capFluxOrigin?: URL;
+  artifacts?: ArtifactStore;
 };
 
 function redactScriptText(text: string) {
@@ -66,6 +72,41 @@ async function ordinaryQuestion(
         })),
       })),
   };
+}
+
+export async function readDeliveryUsage(
+  prisma: Pick<PrismaClient, "usageRecord">,
+  scope: { spaceId: string; userId: string; botId: string; runId: string },
+): Promise<MicoScriptDelivery["usage"]> {
+  const groups = await prisma.usageRecord.groupBy({
+    where: scope,
+    by: ["currency", "costSource", "usageSource"],
+    _count: { id: true, costUsd: true },
+    _sum: { costUsd: true },
+    _min: { costUsd: true },
+  });
+  if (!groups.length) return undefined;
+  let total = 0;
+  let estimated = false;
+  for (const group of groups) {
+    const amount = group._sum.costUsd;
+    const minimum = group._min.costUsd;
+    const priced = group.costSource === "provider-reported" || group.costSource === "pi-catalog-estimate";
+    const knownZero = amount === 0 && minimum === 0 &&
+      (group.usageSource === "provider-rejected" || group.usageSource === "not-started");
+    if (
+      group.currency.toLowerCase() !== "usd" ||
+      group._count.id !== group._count.costUsd ||
+      amount === null || !Number.isFinite(amount) ||
+      minimum === null || !Number.isFinite(minimum) || minimum < 0 ||
+      (!priced && !knownZero)
+    ) return undefined;
+    total += amount;
+    estimated ||= group.costSource === "pi-catalog-estimate";
+  }
+  const totalPrice = total.toFixed(10);
+  if (!/^\d{1,8}\.\d{10}$/.test(totalPrice)) return undefined;
+  return { totalPrice, currency: "USD", costSource: estimated ? "estimated" : "recorded" };
 }
 
 async function deliveryStatus(prisma: PrismaClient, credential: Credential, deliveryId: string): Promise<MicoScriptDelivery | null> {
@@ -107,6 +148,10 @@ async function deliveryStatus(prisma: PrismaClient, credential: Credential, deli
   if (run.status === "completed" || run.status === "failed" || run.status === "cancelled") {
     view.status = run.status;
     if (run.status === "failed") view.error = "Mico run failed.";
+    const usage = await readDeliveryUsage(prisma, {
+      spaceId: delivery.spaceId, userId: delivery.userId, botId: delivery.botId, runId: run.id,
+    });
+    if (usage) view.usage = usage;
   }
   if (run.status === "waiting_input" && await ordinaryQuestion(prisma, view)) view.waitingFor = "question";
   if (run.status === "completed") {
@@ -175,9 +220,31 @@ export function mountMicoScriptsHttp(app: Hono, deps: MicoScriptsDeps) {
       const prompt = input.kind === "message"
         ? formatUntrustedDeliveryPayload("[Mico Script message]", { text: input.text }) : "";
       try {
+        const blocks: MessageBlock[] = [{ kind: "text", text: prompt }];
+        if (input.kind === "message" && input.capfluxImage) {
+          const { artifacts, capFluxOrigin } = deps;
+          if (!artifacts || !capFluxOrigin || !deps.capFluxTokenIds?.has(scope.id)) return unavailable();
+          await checkMicoScriptAdmission(prisma, scope, input, scope.requestsPerHour);
+          const image = input.capfluxImage;
+          const name = image.path.slice(image.path.lastIndexOf("/") + 1);
+          const artifact = await storeInboundAttachment(
+            { prisma, artifacts, maxUploadSizeBytes: CAPFLUX_IMAGE_MAX_BYTES },
+            scope,
+            {
+              botId,
+              clientNonce: `mico-script-capflux:${scope.id}:${name}:${image.sha256}`,
+              attachment: {
+                name,
+                mimeType: capFluxImageMime(image.path),
+                fetch: () => readCapFluxImage(capFluxOrigin, image),
+              },
+            },
+          );
+          blocks.push(messageBlockForArtifact(artifact));
+        }
         const sent = await deps.events.sendUserMessage({
           botId, spaceId: scope.spaceId, userId: scope.userId, threadId: "",
-          blocks: [{ kind: "text", text: prompt }], prompt, trigger: "webhook",
+          blocks, prompt, trigger: "webhook",
           linkMessageToRun: true, script: { credential: scope, input },
         });
         if (sent.runId && sent.taskId) await deps.jobs.enqueue(runContinueJob(sent.runId)).catch((error) => {
@@ -186,6 +253,9 @@ export function mountMicoScriptsHttp(app: Hono, deps: MicoScriptsDeps) {
         const delivery = sent.scriptDeliveryId ? await deliveryStatus(prisma, scope, sent.scriptDeliveryId) : null;
         return delivery ? c.json({ ...delivery, duplicate: false }, 202) : unavailable();
       } catch (error) {
+        if (error instanceof AttachmentValidationError) {
+          return c.json({ error: "Could not verify the CapFlux image" }, 422);
+        }
         if (!(error instanceof MicoScriptAdmission)) throw error;
         if (error.kind === "duplicate" && error.deliveryId) {
           const delivery = await deliveryStatus(prisma, scope, error.deliveryId);

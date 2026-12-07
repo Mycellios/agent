@@ -3,7 +3,7 @@ import {
   MICO_SCRIPT_DELIVERY_DAYS,
   MICO_SCRIPT_RETRY_KEY_HOURS,
   MessageBlock,
-  type MicoScriptConversation,
+  type MicoScriptMessageInput,
 } from "@mycellios/contracts";
 import { escapePromptData, inboundRoutineBlock, isApprovalAskBlock, isSecretAskBlock } from "@mycellios/core";
 import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
@@ -15,7 +15,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export const MICO_SCRIPT_DELIVERY_NONCE = "mico-script:";
 export type MicoScriptCredentialScope = { id: string; botId: string; spaceId: string; userId: string };
 export type MicoScriptRunInput =
-  | { kind: "message"; text: string; clientMessageId?: string; conversation?: MicoScriptConversation }
+  | ({ kind: "message" } & MicoScriptMessageInput)
   | { kind: "routine"; routineId: string; clientRunId?: string; payload?: unknown };
 
 function isOrdinaryMicoScriptQuestion(ask: Extract<MessageBlock, { kind: "ask" }>): boolean {
@@ -74,6 +74,47 @@ export async function lockMicoScriptCredential(
   });
 }
 
+/** Cheap read before optional attachment IO. The write path checks again under the Mico lock. */
+export async function checkMicoScriptAdmission(
+  tx: Pick<Prisma.TransactionClient, "micoScriptDelivery">,
+  credential: MicoScriptCredentialScope,
+  input: MicoScriptRunInput,
+  requestsPerHour: number,
+) {
+  const scope = scopeOf(credential);
+  const now = new Date();
+  const requestKey = input.kind === "message" ? input.clientMessageId : input.clientRunId;
+  const keyDigest = requestKey ? digest(requestKey) : null;
+  const requestDigest = digest(JSON.stringify(input.kind === "message"
+    ? [
+        "message", input.text, input.conversation ?? "main",
+        ...(input.capfluxImage ? [input.capfluxImage.path, input.capfluxImage.sha256] : []),
+      ]
+    : ["routine", input.routineId, input.payload ?? null]));
+  const prior = keyDigest
+    ? await tx.micoScriptDelivery.findUnique({
+      where: { botId_keyDigest: { botId: scope.botId, keyDigest } },
+    })
+    : null;
+  if (prior && prior.createdAt.getTime() > now.getTime() - MICO_SCRIPT_RETRY_KEY_HOURS * HOUR_MS) {
+    if (prior.tokenId !== credential.id || prior.requestDigest !== requestDigest) {
+      throw new MicoScriptAdmission("conflict");
+    }
+    throw new MicoScriptAdmission("duplicate", prior.id);
+  }
+  const recent = await tx.micoScriptDelivery.findMany({
+    where: { ...scope, createdAt: { gt: new Date(now.getTime() - HOUR_MS) } },
+    orderBy: { createdAt: "asc" },
+    select: { createdAt: true },
+    take: requestsPerHour,
+  });
+  if (recent.length === requestsPerHour) {
+    const retryAfter = Math.max(1, Math.ceil((recent[0]!.createdAt.getTime() + HOUR_MS - now.getTime()) / 1000));
+    throw new MicoScriptAdmission("rate_limit", undefined, retryAfter);
+  }
+  return { keyDigest, requestDigest, prior, now };
+}
+
 export async function admitMicoScriptRun(
   tx: Prisma.TransactionClient,
   credential: MicoScriptCredentialScope,
@@ -82,33 +123,10 @@ export async function admitMicoScriptRun(
   const scope = scopeOf(credential);
   const token = await lockMicoScriptCredential(tx, credential);
   if (!token) throw new MicoScriptAdmission("unavailable");
-  const now = new Date();
-  const requestKey = input.kind === "message" ? input.clientMessageId : input.clientRunId;
-  const keyDigest = requestKey ? digest(requestKey) : null;
-  const requestDigest = digest(JSON.stringify(input.kind === "message"
-    ? ["message", input.text, input.conversation ?? "main"] : ["routine", input.routineId, input.payload ?? null]));
-  if (keyDigest) {
-    const prior = await tx.micoScriptDelivery.findUnique({
-      where: { botId_keyDigest: { botId: scope.botId, keyDigest } },
-    });
-    if (prior && prior.createdAt.getTime() > now.getTime() - MICO_SCRIPT_RETRY_KEY_HOURS * HOUR_MS) {
-      if (prior.tokenId !== credential.id || prior.requestDigest !== requestDigest) {
-        throw new MicoScriptAdmission("conflict");
-      }
-      throw new MicoScriptAdmission("duplicate", prior.id);
-    }
-    if (prior) await tx.micoScriptDelivery.update({ where: { id: prior.id }, data: { keyDigest: null } });
-  }
-  const recent = await tx.micoScriptDelivery.findMany({
-    where: { ...scope, createdAt: { gt: new Date(now.getTime() - HOUR_MS) } },
-    orderBy: { createdAt: "asc" },
-    select: { createdAt: true },
-    take: token.settings.requestsPerHour,
-  });
-  if (recent.length === token.settings.requestsPerHour) {
-    const retryAfter = Math.max(1, Math.ceil((recent[0]!.createdAt.getTime() + HOUR_MS - now.getTime()) / 1000));
-    throw new MicoScriptAdmission("rate_limit", undefined, retryAfter);
-  }
+  const { keyDigest, requestDigest, prior, now } = await checkMicoScriptAdmission(
+    tx, credential, input, token.settings.requestsPerHour,
+  );
+  if (prior) await tx.micoScriptDelivery.update({ where: { id: prior.id }, data: { keyDigest: null } });
   let thread: { id: string } | null;
   let routine: { id: string; name: string; prompt: string; modelProvider: string | null;
     modelId: string | null; thinkingLevel: string | null } | null = null;

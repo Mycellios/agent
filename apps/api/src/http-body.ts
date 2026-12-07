@@ -1,5 +1,5 @@
 /** Reads the exact body bytes (for a signature over them) without buffering more than maxBytes. */
-export async function readBoundedBytes(request: Request, maxBytes: number): Promise<Buffer | null> {
+export async function readBoundedBytes(request: Pick<Request, "headers" | "body">, maxBytes: number): Promise<Buffer | null> {
   const contentLengthHeader = request.headers.get("content-length");
   if (contentLengthHeader !== null) {
     const contentLength = Number(contentLengthHeader);

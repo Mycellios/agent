@@ -49,9 +49,17 @@ export const MicoScriptConversationSchema = z.union([
 ]);
 export type MicoScriptConversation = z.infer<typeof MicoScriptConversationSchema>;
 
+/** An immutable CapFlux image, including a contact sheet derived from a video. */
+export const MicoScriptCapFluxImageSchema = z.object({
+  path: z.string().regex(/^\/frame\/NOD\/capflux\/uploads\/\d{4}\/\d{2}\/\d{2}\/[a-f0-9]{32}\.(?:png|jpe?g|webp)$/),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+export type MicoScriptCapFluxImage = z.infer<typeof MicoScriptCapFluxImageSchema>;
+
 export const MicoScriptMessageInputSchema = z
   .object({
     text: z.string().trim().min(1).max(MICO_SCRIPT_TEXT_MAX_LENGTH),
+    capfluxImage: MicoScriptCapFluxImageSchema.optional(),
     /** The script's retry key: the same key within 24 hours returns the same delivery. */
     clientMessageId: RetryKeySchema.optional(),
     conversation: MicoScriptConversationSchema.optional(),
@@ -99,6 +107,12 @@ export const MicoScriptDeliverySchema = z.object({
    * only the owner can do in Mycellios (an approval, a credential or a takeover).
    */
   waitingFor: z.enum(["question", "mycellios"]).nullable(),
+  /** Mico usage for this run; absent when its full cost cannot be determined. */
+  usage: z.object({
+    totalPrice: z.string().regex(/^\d{1,8}(?:\.\d{1,10})?$/),
+    currency: z.literal("USD"),
+    costSource: z.enum(["recorded", "estimated"]),
+  }).optional(),
   /** The Mico's final answer, redacted, once the work ended. */
   answer: z.string().nullable(),
   /** Why the work failed or stopped, when it did. */
