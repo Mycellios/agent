@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { ATTACHMENT_MAX_COUNT } from "./attachments.js";
+import { MediaApprovalChoice } from "./media-approval.js";
 const Key = z.string().min(1).max(160);
 const FieldName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,47}$/);
 export const WorkflowAnswerFieldSchema = z.discriminatedUnion("type", [
@@ -39,12 +40,30 @@ export const WorkflowOutputDestinationOptionSchema = WorkflowOutputDestinationSc
 });
 export type WorkflowOutputDestinationOption = z.infer<typeof WorkflowOutputDestinationOptionSchema>;
 
+const WorkflowVideoOptionsSchema = z.object({
+  model: MediaApprovalChoice.shape.model,
+  duration: z.number().int().min(1).max(15),
+});
+export const WorkflowVideoApprovalSchema = MediaApprovalChoice.pick({ maximumMicrounits: true }).extend({
+  approvalId: z.uuid(),
+  quoteId: z.uuid().optional(),
+}).partial({ maximumMicrounits: true });
+export type WorkflowVideoApproval = z.infer<typeof WorkflowVideoApprovalSchema>;
+export const WorkflowVideoApprovalTargetSchema = z.object({ executionId: Key, stepId: Key, approvalId: z.uuid() });
+export const WorkflowVideoQuoteSchema = WorkflowVideoApprovalSchema.extend({
+  maximumMicrounits: WorkflowVideoApprovalSchema.shape.maximumMicrounits.unwrap(),
+  quoteId: z.uuid(),
+  availableMicrounits: z.number().int().nonnegative().safe().nullable(),
+  expiresAt: z.number().int().positive(),
+});
+
 export const WorkflowNodeSchema = z.object({
   id: Key,
   kind: z.enum([
     "trigger",
     "prompt",
     "agent",
+    "video",
     "condition",
     "approval",
     "output",
@@ -58,6 +77,7 @@ export const WorkflowNodeSchema = z.object({
   title: z.string().max(160).default(""),
   text: z.string().max(16_000).default(""),
   botId: Key.optional(),
+  video: WorkflowVideoOptionsSchema.optional(),
   attachmentIds: z.array(Key).max(ATTACHMENT_MAX_COUNT).optional(),
   trigger: z.enum(["manual", "schedule", "webhook", "slack"]).optional(),
   slackWorkspaceId: z.string().max(32).optional(),
@@ -94,6 +114,8 @@ export const WorkflowGraphSchema = z
       .max(120),
   })
   .superRefine((graph, ctx) => {
+    if (graph.nodes.some(node => node.video && node.kind !== "video"))
+      ctx.addIssue({ code: "custom", message: "Only Video steps can select a video model" });
     if (graph.nodes.some(node =>
       node.kind !== "output" && (node.outputDestination || node.outputNeedsDestination) ||
       node.outputDestination && node.outputNeedsDestination
@@ -137,6 +159,11 @@ export const WorkflowStepSchema = z.object({
   status: z.enum(["pending", "running", "completed", "failed", "cancelled", "skipped"]),
   runId: Key.optional(),
   output: z.string().max(32_000).optional(),
+  artifactId: Key.optional(),
+  video: WorkflowVideoOptionsSchema.extend({
+    approvalId: z.uuid(),
+    prompt: z.string().min(1).max(4_000),
+  }).optional(),
   /** Set when this execution computes a configured Output. Restart seeds omit it. */
   deliverOutput: z.literal(true).optional(),
   error: z.string().optional(),
@@ -164,7 +191,7 @@ export const WorkflowExecutionSchema = z.object({
 export type WorkflowExecution = z.infer<typeof WorkflowExecutionSchema>;
 
 export function isWorkflowStep(node: WorkflowNode) {
-  return ["trigger", "prompt", "agent", "condition", "approval", "output"].includes(node.kind);
+  return ["trigger", "prompt", "agent", "video", "condition", "approval", "output"].includes(node.kind);
 }
 /** A loop has one entry and exit so resetting it never repeats sibling work. */
 export function workflowLoop(graph: WorkflowGraph) {
@@ -240,7 +267,7 @@ export function workflowPlan(graph: WorkflowGraph, triggerId: string): WorkflowN
       left.delete(id);
     }
   }
-  if (!result.some((node) => node.kind === "agent"))
+  if (!result.some((node) => node.kind === "agent" || node.kind === "video"))
     throw new Error("Connect at least one agent step");
   for (const node of result)
     if (node.kind === "agent" && !node.botId)
@@ -254,6 +281,7 @@ export function workflowPlan(graph: WorkflowGraph, triggerId: string): WorkflowN
     }
     if (node.kind === "condition" && !node.condition && !node.fieldCondition) throw new Error("Choose a condition rule");
     if (node.kind === "approval" && !node.text.trim()) throw new Error("Say what the workflow owner needs to approve");
+    if (node.kind === "video" && !node.video) throw new Error("Choose a model and duration for each video step");
   }
   return result;
 }
@@ -315,8 +343,8 @@ export function workflowRestartSteps(
     }
     if (step?.status !== "completed" && step?.status !== "skipped") return;
     if (node.kind === "approval" && step.status === "completed" && ancestors.has(node.id)) continue;
-    const { status, output, fields, branch } = step;
-    seed[node.id] = { status, output, fields, branch };
+    const { status, output, fields, branch, artifactId } = step;
+    seed[node.id] = { status, output, fields, branch, artifactId };
   }
   return seed;
 }

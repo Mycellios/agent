@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { createHash } from "node:crypto";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,11 +20,12 @@ import { mountWorkflowWebhooks, replaceWorkflowWebhook, revokeWorkflowWebhook, w
 import { signRoutineEvent } from "../apps/api/src/routine-events.js";
 import { saveWorkflowAnswer, workflowAnswerFields } from "../packages/adapters/src/workflow-answers.js";
 import { workflowOutputDestinations, workflowOutputDestinationsAuthorized } from "../packages/adapters/src/workflow-output-messaging.js";
-import { WorkflowGraphSchema } from "@mycellios/contracts";
+import { OPENAI_COMPATIBLE_PROVIDER_ID, WorkflowGraphSchema, productBrand } from "@mycellios/contracts";
 import { userTurnMessageForRun } from "@mycellios/core";
 import { loadCurrentTurnImages } from "../packages/adapters/src/executor.js";
 import { createDb, asSystem, isOwnedWorkflowThread, runAsSystem } from "@mycellios/db";
 import { createWorkflowExecution, decideWorkflowApproval, ownedWorkflow, reconcileWorkflowExecutions, restartWorkflowExecution, restoreWorkflowVersion, saveWorkflowRevision, snapshotWorkflow } from "../packages/adapters/src/workflows.js";
+import { reconcileWorkflowVideo, recordWorkflowVideoQuote, waitingWorkflowVideo } from "../packages/adapters/src/workflow-video.js";
 
 // Fresh synthetic loopback database only; never load existing accounts or .env.
 process.env.RAKAZO_PROJECT_LOCAL = "1";
@@ -114,6 +114,97 @@ try {
     },
     remove: async id => { stored.delete(id); },
   };
+  {
+    const previousFlag = process.env.MYCELLIOS_MEDIA_STUDIO_ENABLED;
+    process.env.MYCELLIOS_MEDIA_STUDIO_ENABLED = "true";
+    const apiKey = "synthetic-workflow-video-key";
+    const secretStore = new EncryptedSecretStore(randomBytes(32).toString("hex"));
+    const sealed = await secretStore.put(JSON.stringify({
+      kind: "openai_compatible", baseUrl: productBrand.apiBaseUrl, apiKey,
+    }), { ...scope, operationId: "video-test", traceId: "video-test", signal: new AbortController().signal });
+    const secret = await prisma.secret.create({ data: {
+      id: sealed.id, userId: scope.userId, kind: "model-credential", ciphertext: sealed.ref,
+    } });
+    const credential = await prisma.userModelCredential.create({ data: {
+      userId: scope.userId, provider: OPENAI_COMPATIBLE_PROVIDER_ID, label: "Video test", secretId: secret.id,
+    } });
+    const videoGraph = WorkflowGraphSchema.parse({
+      nodes: [
+        { id: "start", kind: "trigger", x: 0, y: 0, trigger: "manual" },
+        { id: "clip", kind: "video", x: 1, y: 0, text: "Waves at dusk", video: { model: "test-video", duration: 5 } },
+        { id: "next", kind: "agent", x: 2, y: 0, botId: bot.id, text: "Use the generated file" },
+      ],
+      edges: [{ id: "a", from: "start", to: "clip" }, { id: "b", from: "clip", to: "next" }],
+    });
+    const videoFlow = await prisma.workflow.create({ data: { ...scope, id: randomUUID(), name: "Video", graph: videoGraph } });
+    const savedFlow = (await ownedWorkflow(prisma, scope, videoFlow.id))!;
+    const videoRun = await prisma.$transaction(tx => createWorkflowExecution(tx, savedFlow, "start", randomUUID()));
+    const calls: string[] = [];
+    let purchaseKey: string | null = null;
+    const mp4 = Buffer.from("00000010667479706d70343200000000", "hex");
+    const mediaFetch: typeof fetch = async (url, init) => {
+      const route = new URL(String(url)).pathname.split("/").at(-1)!;
+      calls.push(route);
+      assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${apiKey}`);
+      const payload = JSON.parse(String(init?.body));
+      if (route === "quote") {
+        assert.deepEqual(payload, { kind: "video", model: "test-video", duration: 5, prompt: "Waves at dusk" });
+        return Response.json({ maximumMicrounits: 120_000, token: "price-proof" });
+      }
+      if (route === "execute") {
+        assert.equal(payload.quoteToken, "price-proof");
+        purchaseKey = new Headers(init?.headers).get("idempotency-key");
+        throw new Error("Emulate a lost submit response");
+      }
+      assert.equal(payload.idempotencyKey, purchaseKey);
+      if (route === "status") return Response.json({ status: "completed", response: { video: {} } });
+      assert.equal(route, "content");
+      return new Response(mp4, { headers: { "content-type": "video/mp4" } });
+    };
+    const videoDeps = { artifacts, secretStore, maxUploadSizeBytes: 1_000_000, fetch: mediaFetch };
+    async function tickVideo() {
+      await reconcileWorkflowExecutions(prisma, jobs);
+      await reconcileWorkflowVideo(prisma, videoDeps);
+    }
+    const readVideoRun = () => prisma.workflowExecution.findUniqueOrThrow({ where: { id: videoRun.id } });
+    await tickVideo();
+    assert.deepEqual(calls, []);
+    const pending = (await readVideoRun()).steps as typeof videoRun.steps;
+    const target = { executionId: videoRun.id, stepId: "clip", approvalId: pending.clip!.video!.approvalId };
+    const quoteId = randomUUID();
+    const decision = { executionId: videoRun.id, stepId: "clip", decision: "approved" as const,
+      video: { approvalId: target.approvalId, quoteId, maximumMicrounits: 120_000 } };
+    assert.equal(await waitingWorkflowVideo(prisma, { ...scope, userId: "another-user" }, target), undefined);
+    assert.equal(await decideWorkflowApproval(prisma, scope, decision), "conflict");
+    assert.equal(await recordWorkflowVideoQuote(prisma, scope, target, {
+      id: quoteId, maximumMicrounits: 120_000, payerFingerprint: createHash("sha256").update(apiKey).digest("hex"), expiresAt: Date.now() + 120_000,
+    }), true);
+    assert.equal(await decideWorkflowApproval(prisma, scope, { ...decision, video: { ...decision.video, maximumMicrounits: 130_000 } }), "conflict");
+    assert.equal(await decideWorkflowApproval(prisma, scope, { ...decision, video: { ...decision.video, quoteId: randomUUID() } }), "conflict");
+    const approved = await decideWorkflowApproval(prisma, scope, decision);
+    assert.equal(typeof approved, "object");
+    assert.equal(JSON.stringify(approved).includes("payerFingerprint"), false);
+    await Promise.all([tickVideo(), tickVideo()]);
+    await tickVideo();
+    assert.deepEqual(calls, ["quote", "execute", "status", "content"]);
+    assert.equal(purchaseKey, target.approvalId);
+    const finished = (await readVideoRun()).steps as typeof videoRun.steps;
+    const artifactId = finished.clip!.artifactId!;
+    const artifact = await prisma.artifact.findUniqueOrThrow({ where: { id: artifactId } });
+    assert.deepEqual([artifact.userId, artifact.spaceId, artifact.mimeType], [scope.userId, scope.spaceId, "video/mp4"]);
+    assert.deepEqual(Buffer.from(stored.get(artifact.storageKey)!), mp4);
+    await tickVideo();
+    const next = (await readVideoRun()).steps as typeof videoRun.steps;
+    const nextRun = await prisma.run.findUniqueOrThrow({ where: { id: next.next!.runId } });
+    const source = await prisma.message.findUniqueOrThrow({ where: { id: nextRun.sourceMessageId! } });
+    assert.ok(JSON.stringify(source.blocks).includes(artifactId));
+    await prisma.workflowExecution.update({ where: { id: videoRun.id }, data: { status: "completed" } });
+    await prisma.run.update({ where: { id: nextRun.id }, data: { status: "completed" } });
+    await prisma.userModelCredential.delete({ where: { id: credential.id } });
+    await prisma.secret.delete({ where: { id: secret.id } });
+    if (previousFlag === undefined) delete process.env.MYCELLIOS_MEDIA_STUDIO_ENABLED;
+    else process.env.MYCELLIOS_MEDIA_STUDIO_ENABLED = previousFlag;
+  }
   const portable = await importWorkflowDraft({ prisma, artifacts, maxUploadSizeBytes: 1_000_000 }, scope, {
     format: "mycellios-workflow/2", name: "Synthetic photo", micos: { mico: "Synthetic" },
     assets: [{ key: "file-1", name: "sample.png", mimeType: "image/png", size: photo.byteLength,

@@ -332,6 +332,7 @@ export function mycelliosCreditMediaEnabled(env: NodeJS.ProcessEnv = process.env
 export async function ownedMycelliosApiKey(
   deps: { prisma: PrismaClient; secretStore: SecretStore },
   userId: string,
+  matches: (apiKey: string) => boolean = () => true,
 ): Promise<string | null> {
   const credentials = await deps.prisma.userModelCredential.findMany({
     where: { userId, provider: OPENAI_COMPATIBLE_PROVIDER_ID },
@@ -345,7 +346,7 @@ export async function ownedMycelliosApiKey(
     });
     if (!secret) continue;
     const saved = parseModelSecret(await deps.secretStore.load(secret.ciphertext, credential.secretId));
-    if (saved.kind === "openai_compatible" && isMycelliosBaseUrl(saved.baseUrl) && saved.apiKey?.trim())
+    if (saved.kind === "openai_compatible" && isMycelliosBaseUrl(saved.baseUrl) && saved.apiKey?.trim() && matches(saved.apiKey.trim()))
       return saved.apiKey.trim();
   }
   return null;

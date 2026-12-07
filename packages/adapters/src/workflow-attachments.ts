@@ -31,7 +31,7 @@ export async function resolveWorkflowAttachments(
   });
 }
 
-/** Only completed, enabled upstream Instructions contribute files to this Mico. */
+/** Only completed, enabled upstream steps contribute files to this Mico. */
 export function workflowStepAttachmentIds(graph: WorkflowGraph, target: WorkflowNode, steps: Record<string, WorkflowStep>) {
   const ids = new Set(target.attachmentIds);
   const visited = new Set([target.id]);
@@ -47,6 +47,7 @@ export function workflowStepAttachmentIds(graph: WorkflowGraph, target: Workflow
       pending.push(edge.from);
       const node = nodes.get(edge.from);
       if (node?.kind === "prompt") for (const id of node.attachmentIds ?? []) ids.add(id);
+      if (node?.kind === "video" && step.artifactId) ids.add(step.artifactId);
     }
   }
   return [...ids];

@@ -17,6 +17,10 @@ import {
   workflowOutputDestinationError,
   workflowOutputDestinations,
   workflowOutputDestinationsAuthorized,
+  waitingWorkflowVideo,
+  recordWorkflowVideoQuote,
+  workflowVideoContext,
+  workflowVideoProvider,
 } from "@mycellios/adapters";
 import type { ExecutionRow, WorkflowRow } from "@mycellios/adapters";
 import { ATTACHMENT_STORED_MIME_TYPES, ATTACHMENT_MAX_BYTES, attachmentMaxBytes, workflowBindingsNeeded, type Actor, type WorkflowGraph, type WorkflowOutputDestination } from "@mycellios/contracts";
@@ -28,6 +32,7 @@ import { slackWorkflowNoncePrefix, validateSlackWorkflowActivation } from "../wo
 import { exportWorkflowDraft, importWorkflowDraft } from "../workflow-transfer.js";
 
 export function workflowsRoutes({ deps, repos, authed }: RouterContext) {
+  const videoDeps = { prisma: deps.prisma, secretStore: deps.secrets, fetch: deps.modelConnectionFetch };
   const platforms = deps.messaging?.enabled
     ? deps.messaging.providers.filter(provider => provider !== "slack" || Boolean(deps.messagingInstallations))
     : [];
@@ -258,6 +263,38 @@ export function workflowsRoutes({ deps, repos, authed }: RouterContext) {
         if (restored === "conflict") throw new ORPCError("CONFLICT", { message: "This workflow changed on another device. Reload it before restoring." });
         if (restored === "mico_unavailable") throw new ORPCError("BAD_REQUEST", { message: "A Mico in this version is no longer available." });
         return restored;
+      }),
+      videoModels: authed.workflows.videoModels.handler(async ({ context }) => {
+        const payer = await workflowVideoProvider(videoDeps, context.actor.userId);
+        if (!payer) return [];
+        return payer.provider.catalog("video", workflowVideoContext(context.actor, "workflow-video-models",
+          context.signal ?? AbortSignal.timeout(20_000)));
+      }),
+      videoQuote: authed.workflows.videoQuote.handler(async ({ context, input }) => {
+        const step = await waitingWorkflowVideo(deps.prisma, context.actor, input);
+        if (!step) throw new ORPCError("CONFLICT", { message: "This video is no longer waiting for approval." });
+        const payer = await workflowVideoProvider(videoDeps, context.actor.userId);
+        if (!payer) throw new ORPCError("PRECONDITION_FAILED", { message: "Video generation is unavailable." });
+        const { provider, payerFingerprint } = payer;
+        const scope = workflowVideoContext(context.actor, input.approvalId, context.signal ?? AbortSignal.timeout(35_000));
+        try {
+          const [price, availableMicrounits] = await Promise.all([
+            provider.pricing.quote({ kind: "video", prompt: step.prompt, model: step.model, duration: step.duration }, scope),
+            provider.pricing.availableMicrounits(scope),
+          ]);
+          const expiresAt = Date.now() + 120_000;
+          const quoteId = randomUUID();
+          if (price.maximumMicrounits === 0 || availableMicrounits != null && availableMicrounits >= price.maximumMicrounits) {
+            const saved = await recordWorkflowVideoQuote(deps.prisma, context.actor, input, {
+              id: quoteId, maximumMicrounits: price.maximumMicrounits, payerFingerprint, expiresAt,
+            });
+            if (!saved) throw new ORPCError("CONFLICT", { message: "This video is no longer waiting for approval." });
+          }
+          return { approvalId: input.approvalId, quoteId, maximumMicrounits: price.maximumMicrounits, availableMicrounits, expiresAt };
+        } catch (error) {
+          if (error instanceof ORPCError) throw error;
+          throw new ORPCError("SERVICE_UNAVAILABLE", { message: "The video price is unavailable." });
+        }
       }),
       decideApproval: authed.workflows.decideApproval.handler(async ({ context, input }) => {
         const decision = await decideWorkflowApproval(deps.prisma, context.actor, input);

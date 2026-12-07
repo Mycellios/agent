@@ -40,6 +40,7 @@ import { useWorkflows } from "./use-workflows";
 import { WorkflowCanvas } from "./WorkflowCanvas";
 import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
 import { WorkflowWebhook } from "./WorkflowWebhook";
+import { WorkflowVideoApprovalCard } from "./WorkflowVideo";
 
 export function WorkflowWorkspace({
   client,
@@ -410,7 +411,17 @@ export function WorkflowWorkspace({
             t`Execution status unavailable. Running is disabled until the connection returns.`}
         </p>
       ) : null}
-      {approval && state.execution ? (
+      {approval?.[1].video && state.execution ? (
+        <WorkflowVideoApprovalCard
+          key={approval[1].video.approvalId}
+          client={client}
+          executionId={state.execution.id}
+          stepId={approval[0]}
+          video={approval[1].video}
+          busy={state.busy || Boolean(state.historyError)}
+          onDecision={(decision, video) => void state.decideApproval(state.execution!.id, approval[0], decision, video)}
+        />
+      ) : approval && state.execution ? (
         <section aria-label={t`Workflow approval`} className="border-b border-border px-4 py-3">
           <h2 className="text-sm font-medium">{t`Waiting for your approval`}</h2>
           <p className="mt-1 whitespace-pre-wrap break-words text-sm">{approval[1].approval?.message}</p>

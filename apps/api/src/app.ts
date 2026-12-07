@@ -730,6 +730,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     ? createJobReconciler({
         prisma,
         jobs,
+        workflowVideo: { artifacts, secretStore: secrets, maxUploadSizeBytes: env.maxUploadSizeBytes },
         events,
         notifications,
         reconcileModelCredits: createModelCreditReconciler({

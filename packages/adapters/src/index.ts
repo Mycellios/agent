@@ -198,6 +198,7 @@ export * from "./web-tools.js";
 export * from "./video-reader.js";
 export * from "./work-stop-reconciler.js";
 export * from "./workflows.js";
+export { recordWorkflowVideoQuote, waitingWorkflowVideo, workflowVideoContext, workflowVideoProvider } from "./workflow-video.js";
 export { workflowOutputDestinationError, workflowOutputDestinations, workflowOutputDestinationsAuthorized } from "./workflow-output-messaging.js";
 export * from "./workflow-attachments.js";
 

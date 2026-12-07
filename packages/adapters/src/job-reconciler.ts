@@ -16,6 +16,7 @@ import { isLoopGuardStopText } from "./tool-loop.js";
 import { isUserProgressClientNonce } from "./user-progress.js";
 import { reconcileWork } from "@mycellios/db";
 import { reconcileWorkflowExecutions } from "./workflows.js";
+import { reconcileWorkflowVideo, type WorkflowVideoDependencies } from "./workflow-video.js";
 import type { SandboxProvider } from "@mycellios/adapter-kit";
 import { reconcileWorkStops } from "./work-stop-reconciler.js";
 import { sweepNotStartedWork } from "./work-not-started.js";
@@ -119,6 +120,7 @@ export function createJobReconciler(
     events?: ThreadEvents;
     notifications?: NotificationProvider;
     leadership?: ReconciliationLeadership;
+    workflowVideo?: WorkflowVideoDependencies;
     reconcileComputerUpdates?: () => Promise<void>;
     reconcileCloudAgents?: () => Promise<void>;
     reconcileModelCredits?: () => Promise<void>;
@@ -141,6 +143,7 @@ export function createJobReconciler(
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   let timer: ReturnType<typeof setInterval> | undefined;
   let reconciling: Promise<void> | undefined;
+  let reconcilingVideo: Promise<void> | undefined;
   let lastCompletedAt = Date.now();
   let stuckCursor: Cursor | undefined;
   let notStartedCursor: Cursor | undefined;
@@ -154,6 +157,13 @@ export function createJobReconciler(
     reconciling = (async () => {
       if (deps.leadership && !(await deps.leadership.tryAcquire())) return;
 
+      if (deps.workflowVideo && !reconcilingVideo) {
+        // Supplier requests can outlast a normal reconciliation interval. Keep the other
+        // schedulers responsive while this bounded, separately leased batch is in progress.
+        reconcilingVideo = reconcileWorkflowVideo(deps.prisma, deps.workflowVideo)
+          .catch(() => getLogger().error("Workflow video reconciliation failed"))
+          .finally(() => { reconcilingVideo = undefined; });
+      }
       const auxiliary = await Promise.allSettled(
         [
           () => reconcileCallRequests(deps),
@@ -463,6 +473,7 @@ export function createJobReconciler(
       if (timer) clearInterval(timer);
       timer = undefined;
       await reconciling?.catch(() => undefined);
+      await reconcilingVideo;
       await deps.leadership?.release();
     },
   };

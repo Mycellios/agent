@@ -19250,3 +19250,90 @@ msgstr "Automático usa Cohere Transcribe 2 Nano en este ordenador."
 #: src/components/RunActivityStatus.tsx
 msgid "Retrying the model request…"
 msgstr "Reintentando la solicitud al modelo…"
+
+
+#. Video model
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.model"
+msgstr "Modelo de vídeo"
+
+#. Choose a video model
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.choose"
+msgstr "Elige un modelo de vídeo"
+
+#. Duration in seconds
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.duration"
+msgstr "Duración en segundos"
+
+#. Loading video models…
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.loadingModels"
+msgstr "Cargando modelos de vídeo…"
+
+#. Video model unavailable.
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.modelsUnavailable"
+msgstr "Modelo de vídeo no disponible."
+
+#. Review the live price when this step runs, before generating.
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.priceHint"
+msgstr "Consulta el precio actualizado al ejecutar este paso, antes de generar."
+
+#. Video generation
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.approval"
+msgstr "Generación de vídeo"
+
+#. Checking price…
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.checking"
+msgstr "Consultando el precio…"
+
+#. The video price is unavailable.
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.unavailable"
+msgstr "El precio del vídeo no está disponible."
+
+#. Maximum price: {price} Credits
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.price"
+msgstr "Precio máximo: {price} Créditos"
+
+#. Your Credit balance is unavailable.
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.balanceUnavailable"
+msgstr "Tu saldo de Créditos no está disponible."
+
+#. You do not have enough Credits for this video.
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.notEnough"
+msgstr "No tienes suficientes Créditos para este vídeo."
+
+#. Generate video
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.generate"
+msgstr "Generar vídeo"
+
+#. Refresh price
+#: src/pages/workflows/WorkflowVideo.tsx
+msgid "workflow.video.refresh"
+msgstr "Actualizar precio"
+
+#. Video
+#: src/pages/WorkflowWorkspace.tsx
+#: src/pages/workflows/WorkflowCanvas.tsx
+msgid "workflow.video.node"
+msgstr "Vídeo"
+
+#. Video prompt
+#: src/pages/workflows/WorkflowCanvas.tsx
+msgid "workflow.video.prompt"
+msgstr "Descripción del vídeo"
+
+#. Open generated video
+#: src/pages/workflows/WorkflowCanvas.tsx
+msgid "workflow.video.open"
+msgstr "Abrir vídeo generado"

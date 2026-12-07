@@ -9,7 +9,7 @@ import type {
   WorkflowRestartRequest,
   WorkflowStep,
 } from "@mycellios/contracts";
-import { validateWorkflowAnswer, WorkflowGraphSchema, workflowBindingsNeeded, workflowCondition, workflowLoop, workflowPlan, workflowRestartSteps, type WorkflowValues } from "@mycellios/contracts";
+import { validateWorkflowAnswer, WorkflowGraphSchema, WorkflowStepSchema, workflowBindingsNeeded, workflowCondition, workflowLoop, workflowPlan, workflowRestartSteps, type WorkflowValues, type WorkflowVideoApproval } from "@mycellios/contracts";
 import { workflowAnswerEffect } from "./workflow-answers.js";
 import { resolveWorkflowAttachments, workflowStepAttachmentIds } from "./workflow-attachments.js";
 import { enqueueSlackWorkflowOutput } from "./workflow-slack-reply.js";
@@ -18,6 +18,7 @@ import { messageBlockForArtifact, nextCronDate, promptTextForAttachments } from 
 import type { PrismaClient } from "@mycellios/db";
 import { Prisma, cancelWorkflowStepRunsInTransaction, createThreadMessageInTransaction } from "@mycellios/db";
 import { getLogger, redactSensitiveText } from "@mycellios/logging";
+import type { StoredWorkflowStep } from "./workflow-video.js";
 
 export type WorkflowRow = Omit<Workflow, "updatedAt" | "nextRunAt"> & {
   userId: string;
@@ -25,7 +26,8 @@ export type WorkflowRow = Omit<Workflow, "updatedAt" | "nextRunAt"> & {
   nextRunAt: Date | null;
   updatedAt: Date;
 };
-export type ExecutionRow = Omit<WorkflowExecution, "createdAt" | "updatedAt"> & {
+export type ExecutionRow = Omit<WorkflowExecution, "createdAt" | "updatedAt" | "steps"> & {
+  steps: Record<string, StoredWorkflowStep>;
   graph: WorkflowGraph;
   triggerId: string;
   clientNonce: string;
@@ -50,7 +52,7 @@ export const workflowExecutionDto = (row: ExecutionRow): WorkflowExecution => ({
   version: row.version,
   triggerId: isWorkflowStepTest(row) ? undefined : row.triggerId,
   status: row.status,
-  steps: row.steps,
+  steps: Object.fromEntries(Object.entries(row.steps).map(([id, step]) => [id, WorkflowStepSchema.parse(step)])),
   error: row.error,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
@@ -253,24 +255,29 @@ export async function restartWorkflowExecution(
 export async function decideWorkflowApproval(
   prisma: PrismaClient,
   actor: Pick<Actor, "userId" | "spaceId">,
-  input: { executionId: string; stepId: string; decision: "approved" | "rejected" },
+  input: { executionId: string; stepId: string; decision: "approved" | "rejected"; video?: WorkflowVideoApproval },
 ): Promise<WorkflowExecution | "not_found" | "conflict"> {
   return prisma.$transaction(async tx => {
     const [execution] = await tx.$queryRaw<ExecutionRow[]>`SELECT * FROM workflow_executions WHERE id=${input.executionId} AND "userId"=${actor.userId} AND "spaceId"=${actor.spaceId} FOR UPDATE`;
     if (!execution) return "not_found";
     const step = Object.hasOwn(execution.steps, input.stepId) ? execution.steps[input.stepId] : undefined;
+    if (step?.video ? step.video.approvalId !== input.video?.approvalId : input.video) return "conflict";
     if (step?.approval?.state === input.decision) return workflowExecutionDto(execution);
     if (execution.status !== "running" || step?.status !== "running" || step.approval?.state !== "waiting")
       return "conflict";
 
     const approved = input.decision === "approved";
+    if (approved && step.video && (!step.video.quote || step.video.quote.expiresAt <= Date.now() ||
+      step.video.quote.id !== input.video?.quoteId ||
+      step.video.quote.maximumMicrounits !== input.video?.maximumMicrounits)) return "conflict";
     if (!approved) await cancelWorkflowStepRunsInTransaction(tx, actor, execution.steps, "workflow_rejected");
-    const steps: Record<string, WorkflowStep> = {
+    const steps: Record<string, StoredWorkflowStep> = {
       ...execution.steps,
       [input.stepId]: {
         ...step,
-        status: approved ? "completed" : "cancelled",
+        status: approved ? (step.video ? "running" : "completed") : "cancelled",
         approval: { ...step.approval, state: input.decision },
+        ...(step.video && approved ? { video: { ...step.video, maximumMicrounits: input.video!.maximumMicrounits } } : {}),
       },
     };
     if (!approved) {
@@ -315,6 +322,10 @@ async function advanceWorkflow(prisma: PrismaClient, id: string, jobs: JobPublis
       for (const node of plan) {
         const step = steps[node.id];
         if (step?.status === "completed" || step?.status === "skipped") continue;
+        if (node.kind === "video" && (step?.video || step?.status === "failed")) {
+          if (step.status === "failed") throw new Error(step.error || "Video generation failed.");
+          continue;
+        }
         if (step?.status === "running" && step.runId) {
           const run = await tx.run.findFirst({
             where: { id: step.runId, userId: row.userId, spaceId: row.spaceId, botId: node.botId },
@@ -414,6 +425,19 @@ async function advanceWorkflow(prisma: PrismaClient, id: string, jobs: JobPublis
             output: input,
             ...(fields ? { fields } : {}),
             approval: { state: "waiting", message: node.text },
+          };
+          changed = true;
+          break;
+        }
+        if (node.kind === "video") {
+          const prompt = [node.text, input].filter(Boolean).join("\n\n").trim();
+          if (!prompt || prompt.length > 4_000)
+            throw new Error("A video step needs a prompt between 1 and 4,000 characters.");
+          steps[node.id] = {
+            status: "running",
+            ...(fields ? { fields } : {}),
+            approval: { state: "waiting", message: prompt },
+            video: { ...node.video!, prompt, approvalId: randomUUID() },
           };
           changed = true;
           break;

@@ -82,6 +82,7 @@ export function WorkflowWorkspace({
       trigger: t`Trigger`,
       prompt: t`Instruction`,
       agent: t`Mico`,
+      video: t({ id: "workflow.video.node", message: "Video" }),
       condition: t`Condition`,
       approval: t`Approval`,
       output: t`Result`,

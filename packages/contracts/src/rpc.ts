@@ -98,6 +98,8 @@ import { UsageDashboardInputSchema, UsageDashboardSchema } from "./usage-dashboa
 import { SporeRewardsSchema } from "./spore-rewards.js";
 import { ProjectId, ProjectName, ProjectSummary } from "./projects.js";
 import { WorkflowSchema, WorkflowGraphSchema, WorkflowExecutionSchema, WorkflowOutputDestinationOptionSchema, WorkflowRestartRequestSchema, WorkflowVersionSchema } from "./workflows.js";
+import { WorkflowVideoApprovalSchema, WorkflowVideoApprovalTargetSchema, WorkflowVideoQuoteSchema } from "./workflows.js";
+import { MediaApprovalModel } from "./media-approval.js";
 import { WorkflowFileSchema, WorkflowNameSchema } from "./workflow-transfer.js";
 import { ContributionEnrollmentSchema, ContributionNodeInput, ContributionPowerSchema, ContributionStateSchema } from "./contribution.js";
 import {
@@ -1527,7 +1529,12 @@ export const appContract = {
     restoreVersion: oc.input(z.object({
       id: Id, version: z.number().int().positive(), expectedVersion: z.number().int().positive(),
     })).output(WorkflowSchema),
-    decideApproval: oc.input(z.object({ executionId: Id, stepId: Id, decision: z.enum(["approved", "rejected"]) })).output(WorkflowExecutionSchema),
+    videoModels: oc.output(z.array(MediaApprovalModel)),
+    videoQuote: oc.input(WorkflowVideoApprovalTargetSchema).output(WorkflowVideoQuoteSchema),
+    decideApproval: oc.input(z.object({
+      executionId: Id, stepId: Id, decision: z.enum(["approved", "rejected"]),
+      video: WorkflowVideoApprovalSchema.optional(),
+    })).output(WorkflowExecutionSchema),
     stop: oc.input(z.object({ executionId: Id })).output(z.object({ ok: z.literal(true) })),
   },
   routines: {

@@ -401,6 +401,7 @@ async function main() {
   const reconciler = createJobReconciler({
     prisma,
     jobs,
+    workflowVideo: { artifacts, secretStore: secrets, maxUploadSizeBytes: uploadSizeFromEnv(process.env) },
     sandbox,
     events,
     notifications,

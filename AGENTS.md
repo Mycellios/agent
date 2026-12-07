@@ -1887,6 +1887,11 @@
   Keep original run IDs and authorization receipts in their source execution. Ask
   for upstream approval again, fence cleanup, and retry uncertain requests by nonce.
   Verify the synthetic workflow PostgreSQL and workspace browser fixtures.
+  Video steps use the opt-in managed media catalog and pause for an owner-approved
+  quote of the frozen prompt, model and duration. Keep the quote bound to the payer
+  and reserve execution to the existing wallet. Recovery reads only the recorded
+  purchase key. Pass the private MP4 to downstream Micos through workflow artifacts.
+  Verify the video approval UI, workflow contracts and isolated PostgreSQL workflow fixture.
   Workflow thread ownership queries project only userId/spaceId from a Run actor;
   preserve execution identity and verify scripts/verify-workflow-thread-db.ts.
   Portable workflow files follow specs/portable-workflows/spec.md. Import assigns

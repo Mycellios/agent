@@ -319,9 +319,10 @@ export function useWorkflows(client: RpcClient, scope: string, link?: { workflow
         if (mounted.current && current.current.id === source.id)
           setRuns((items) => [result, ...items.filter((item) => item.id !== result.id)]);
       }),
-    decideApproval: (executionId: string, stepId: string, decision: "approved" | "rejected") =>
+    decideApproval: (executionId: string, stepId: string, decision: "approved" | "rejected",
+      video?: import("@mycellios/contracts").WorkflowVideoApproval) =>
       action(async () => {
-        const result = await client.workflows.decideApproval({ executionId, stepId, decision });
+        const result = await client.workflows.decideApproval({ executionId, stepId, decision, ...(video ? { video } : {}) });
         if (mounted.current && current.current.id === result.workflowId) {
           setRuns(items => items.map(item => item.id === result.id ? result : item));
         }

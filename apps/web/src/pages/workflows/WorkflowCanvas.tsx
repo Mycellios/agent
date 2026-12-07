@@ -34,6 +34,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  Video,
   X,
   Zap,
 } from "lucide-react";
@@ -41,6 +42,8 @@ import type { PointerEvent } from "react";
 import { WorkflowAnswerFields } from "./WorkflowAnswerFields";
 import { WorkflowOutputDestination } from "./WorkflowOutputDestination";
 import { WorkflowAttachments } from "./WorkflowAttachments";
+import { WorkflowVideoOptions } from "./WorkflowVideo";
+import { Link } from "react-router-dom";
 import type { RpcClient } from "../../lib/rpc";
 import { useEffect, useRef, useState } from "react";
 
@@ -110,6 +113,7 @@ export function WorkflowCanvas({
     condition: t`Condition`,
     approval: t`Approval`,
     agent: t`Mico`,
+    video: t({ id: "workflow.video.node", message: "Video" }),
     output: t`Result`,
     note: t`Note`,
     text: t`Text`,
@@ -566,7 +570,7 @@ export function WorkflowCanvas({
                     ? BotIcon
                     : item.kind === "output"
                       ? CircleCheck
-                      : FileText;
+                      : item.kind === "video" ? Video : FileText;
             return (
               <article
                 key={item.id}
@@ -789,7 +793,7 @@ export function WorkflowCanvas({
               <span>{t`Add node`}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {(["trigger", "prompt", "agent", "condition", "approval", "output"] as const).map((kind) => (
+              {(["trigger", "prompt", "agent", "video", "condition", "approval", "output"] as const).map((kind) => (
                 <DropdownMenuItem key={kind} onClick={() => add(kind)}>
                   {labels[kind]}
                 </DropdownMenuItem>
@@ -929,13 +933,16 @@ export function WorkflowCanvas({
                   />
                 ) : null}
                 {node.kind === "agent" ? <WorkflowAnswerFields key={node.id} fields={node.answerFields ?? []} disabled={locked} onChange={answerFields => update(node, { answerFields })} /> : null}
+                {node.kind === "video" ? <WorkflowVideoOptions key={node.id} client={client} value={node.video}
+                  disabled={locked} onChange={video => update(node, { video })} /> : null}
                 {node.kind !== "drawing" ? (
                   <label className="grid gap-2">
-                    {node.kind === "agent" ? t`Instructions` : node.kind === "approval" ? t`What needs approval?` : t`Content`}
+                    {node.kind === "agent" ? t`Instructions` : node.kind === "approval" ? t`What needs approval?`
+                      : node.kind === "video" ? t({ id: "workflow.video.prompt", message: "Video prompt" }) : t`Content`}
                     <Textarea
                       className="rk-workflow-input min-h-32 resize-y"
                       disabled={locked}
-                      maxLength={16000}
+                      maxLength={node.kind === "video" ? 4_000 : 16_000}
                       value={node.text}
                       onChange={(event) => update(node, { text: event.target.value })}
                     />
@@ -1046,6 +1053,11 @@ export function WorkflowCanvas({
                       {execution.steps[node.id]!.output}
                     </pre>
                   </div>
+                ) : null}
+                {execution?.steps[node.id]?.artifactId ? (
+                  <Link className="text-sm underline" to={`/app/artifacts/${encodeURIComponent(execution.steps[node.id]!.artifactId!)}`}>
+                    {t({ id: "workflow.video.open", message: "Open generated video" })}
+                  </Link>
                 ) : null}
               </>
             ) : null}

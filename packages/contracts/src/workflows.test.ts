@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   WorkflowGraphSchema,
+  WorkflowStepSchema,
   validateWorkflowAnswer,
   workflowCondition,
   workflowPlan,
   workflowRestartSteps,
   type WorkflowGraph,
 } from "./workflows.js";
-const node = (id: string, kind: "trigger" | "agent" | "condition" | "approval" | "output") => ({
+const node = (id: string, kind: "trigger" | "agent" | "video" | "condition" | "approval" | "output") => ({
   id,
   kind,
   x: 0,
@@ -40,6 +41,27 @@ describe("workflow answer fields", () => {
 });
 
 describe("workflow execution plan", () => {
+  it("runs a trigger and a configured video without requiring a Mico", () => {
+    const graph: WorkflowGraph = {
+      nodes: [node("start", "trigger"), node("clip", "video"), node("result", "output")],
+      edges: [{ id: "a", from: "start", to: "clip" }, { id: "b", from: "clip", to: "result" }],
+    };
+    expect(() => workflowPlan(graph, "start")).toThrow("Choose a model and duration");
+    graph.nodes[1]!.video = { model: "managed/video", duration: 5 };
+    expect(workflowPlan(WorkflowGraphSchema.parse(graph), "start").map(step => step.kind))
+      .toEqual(["trigger", "video", "output"]);
+    expect(workflowRestartSteps(graph, {
+      status: "completed", triggerId: "start",
+      steps: { start: { status: "completed" }, clip: { status: "completed", artifactId: "mp4" }, result: { status: "completed" } },
+    }, "result", "downstream")?.clip?.artifactId).toBe("mp4");
+  });
+  it("exposes the video prompt without exposing the payer or purchase lease", () => {
+    const video = { model: "managed/video", duration: 5, prompt: "Waves at dusk",
+      approvalId: "dd300f27-3d9d-4a3d-8cb9-5bebdc6cbb75" };
+    expect(WorkflowStepSchema.parse({
+      status: "running", video: { ...video, quote: { payerFingerprint: "private" }, leaseUntil: 123 },
+    })).toEqual({ status: "running", video });
+  });
   it("rejects cycles and dependencies outside the selected trigger", () => {
     const graph: WorkflowGraph = {
       nodes: [node("start", "trigger"), node("other", "trigger"), node("agent", "agent")],
