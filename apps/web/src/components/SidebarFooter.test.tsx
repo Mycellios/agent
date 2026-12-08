@@ -105,7 +105,7 @@ function bridge(phase: DesktopUpdateState["phase"], percent: number | null = nul
 it("hides update controls without a desktop bridge", async () => {
   await render();
   expect(document.querySelector('[aria-label="Install update"]')).toBeNull();
-  expect(document.body.textContent).not.toContain("New update available");
+  expect(document.body.textContent).not.toContain("Update available");
 });
 it.each(["unsupported", "idle", "available", "downloading", "checking", "error"] as const)(
   "hides install controls in phase %s",
@@ -115,7 +115,7 @@ it.each(["unsupported", "idle", "available", "downloading", "checking", "error"]
     expect(document.querySelector('[aria-label="Install update"]')).toBeNull();
     if (["available", "downloading", "checking"].includes(phase)) {
       const notice = host.querySelector('.myc-update-notice [role="status"]');
-      expect(notice?.textContent).toBe(phase === "downloading" ? "Downloading update…" : "New update available");
+      expect(notice?.textContent).toBe(phase === "available" ? "Update available" : "Downloading update…");
     }
   },
 );
@@ -124,7 +124,7 @@ it("installs the ready update only through the footer button", async () => {
   await render("Ada Lovelace");
   const icon = document.querySelector<HTMLButtonElement>('[aria-label="Install update"]')!;
   expect(icon).not.toBeNull();
-  expect(document.body.textContent).not.toContain("New update available");
+  expect(document.body.textContent).not.toContain("Update available");
   await act(async () => icon.click());
   expect(install).toHaveBeenCalledTimes(1);
   expect(

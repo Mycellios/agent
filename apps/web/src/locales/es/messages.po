@@ -10897,6 +10897,14 @@ msgstr "Descarga Parakeet para transcribir en este ordenador."
 msgid "Another update is still running. Keep using Mycellios and finish that installation before retrying."
 msgstr "Ya hay una actualización en curso. Puedes seguir usando Mycellios; termina esa instalación antes de volver a intentarlo."
 
+#: src/components/DesktopUpdates.tsx
+msgid "Another update is running."
+msgstr "Hay otra actualización en curso."
+
+#: src/components/DesktopUpdates.tsx
+msgid "Not enough disk space to update."
+msgstr "No hay espacio suficiente para actualizar."
+
 msgid "Voice conversation output"
 msgstr "Voz de la conversación"
 

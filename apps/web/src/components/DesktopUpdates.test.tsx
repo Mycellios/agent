@@ -85,7 +85,7 @@ it("shows the Windows approval and its failure in the compact notice", async () 
     installerError: "windows_approval", relaunchError: true, message: "Could not complete the update. Try again." };
   await refresh();
   expect(host.textContent).toContain("Windows confirmation did not complete.");
-  expect(host.querySelector<HTMLButtonElement>('[aria-label="Try again"]')?.disabled).toBe(false);
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Retry"]')?.disabled).toBe(false);
 });
 it("keeps downloads and staged updates in the sidebar until the owner's explicit restart", async () => {
   fixture.state.phase = "downloading"; fixture.state.percent = 72;
@@ -120,22 +120,29 @@ it("leaves failures actionable without trapping the user on reopening", async ()
   fixture.state.phase = "error"; fixture.state.message = "Download failed";
   await render(); expect(gate()).toBeNull();
   expect(host.textContent).toContain("Download failed");
+  expect(host.querySelector("aside.myc-update-notice")?.getAttribute("aria-label")).toContain("Download failed");
   expect(host.querySelector("a")).toBeNull();
   expect(host.querySelectorAll("aside.myc-update-notice button")).toHaveLength(1);
-  await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === "Try again")!.click());
+  await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === "Retry")!.click());
   expect(bridge.check).toHaveBeenCalledOnce();
 });
 it("keeps the chat accessible if another helper or disk capacity blocks installation", async () => {
   fixture.state.message = "Another update is still running. Keep using Mycellios and finish that installation before retrying.";
-  await render(); expect(gate()).toBeNull(); expect(host.textContent).toContain("Another update is still running");
+  await render(); expect(gate()).toBeNull();
+  expect(host.textContent).toContain("Another update is running.");
+  expect(host.querySelector("aside.myc-update-notice")?.getAttribute("aria-label")).toContain("Another update is still running");
   fixture.state.message = "Free at least 6 GB of disk space before restarting to update.";
-  await refresh(); expect(gate()).toBeNull(); expect(host.textContent).toContain("6 GB");
+  await refresh(); expect(gate()).toBeNull();
+  expect(host.textContent).toContain("Not enough disk space to update.");
+  expect(host.querySelector("aside.myc-update-notice")?.getAttribute("aria-label")).toContain("6 GB");
   expect(bridge.install).not.toHaveBeenCalled();
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Retry"]')!.click());
+  expect(bridge.install).toHaveBeenCalledOnce();
 });
 it("retries a staged installer after a handoff failure instead of only checking its unchanged feed", async () => {
   fixture.state = { ...fixture.state, message: "Could not complete the update. Try again.", relaunchError: true };
   await render();
-  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Try again"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Retry"]')!.click());
   expect(bridge.install).toHaveBeenCalledOnce();
   expect(bridge.check).not.toHaveBeenCalled();
   expect(gate()).toBeNull();
@@ -193,7 +200,7 @@ it.each([
 it("hands a package-manager update to the system installer instead of announcing a restart", async () => {
   fixture.state.installAction = "system-installer"; fixture.state.supportsForceRestart = false;
   await render();
-  expect(host.textContent).toContain("Update ready to install");
+  expect(host.textContent).toContain("Update ready");
   const action = host.querySelector<HTMLButtonElement>('button[aria-label="Install update"]')!;
   expect(action.textContent).toBe("Open installer");
   await act(async () => action.click());
@@ -221,7 +228,8 @@ it("explains a renderer refusal and a failed native restart instead of staying s
   fixture.state = { ...fixture.state, relaunchPending: false, relaunchError: true };
   await refresh();
   expect(host.textContent).toContain("Could not complete the update. Try again.");
-  expect(host.querySelector('button[aria-label="Try again"]')?.hasAttribute("disabled")).toBe(false);
+  expect(host.querySelector("aside.myc-update-notice")?.getAttribute("aria-label")).toContain("Could not complete the update. Try again.");
+  expect(host.querySelector('button[aria-label="Retry"]')?.hasAttribute("disabled")).toBe(false);
 });
 
 

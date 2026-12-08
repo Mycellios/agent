@@ -3,17 +3,18 @@ import type { ReactNode, Ref } from "react";
 import "./update-notice.css";
 
 /** One compact notice; native and browser controllers retain ownership of updates. */
-export function UpdateNotice({ label, action, actionLabel, onAction, busy = false, disabled = false,
+export function UpdateNotice({ label, title, action, actionLabel, onAction, busy = false, disabled = false,
   progress, progressLabel, ready = false, failed = false, deferred = false, actionRef,
 }: {
-  label: string; action: ReactNode; actionLabel: string; onAction: () => void;
+  label: string; title?: string; action: ReactNode; actionLabel: string; onAction: () => void;
   busy?: boolean; disabled?: boolean; progress?: number | null; progressLabel?: string;
   ready?: boolean; failed?: boolean; deferred?: boolean;
   actionRef?: Ref<HTMLButtonElement>;
 }) {
-  return <aside className="myc-update-notice" aria-label={label} data-failed={failed || undefined}>
+  const description = title ?? label;
+  return <aside className="myc-update-notice" aria-label={description} data-failed={failed || undefined}>
     <div className="myc-update-notice__row">
-      <p role="status" aria-live="polite" className="myc-update-notice__label" title={label}>{label}</p>
+      <p role="status" aria-live="polite" className="myc-update-notice__label" title={description}>{label}</p>
       <button ref={actionRef} type="button" className="myc-update-notice__action" aria-label={actionLabel}
         aria-busy={busy || undefined} disabled={disabled} onClick={onAction}>
         {typeof progress === "number" && <span aria-hidden="true" className="myc-update-notice__fill" style={{ width: `${progress}%` }} />}

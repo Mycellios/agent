@@ -4415,6 +4415,10 @@ msgstr "Preparing the installer"
 msgid "Update ready to install"
 msgstr "Update ready to install"
 
+#: src/components/DesktopUpdates.tsx
+msgid "Update ready"
+msgstr "Update ready"
+
 #: src/components/InstructionSettings.tsx
 #: src/pages/shell/archived-chats.tsx
 msgid "Restore"
@@ -11848,6 +11852,14 @@ msgstr "Add to queue"
 
 msgid "Another update is still running. Keep using Mycellios and finish that installation before retrying."
 msgstr "Another update is still running. Keep using Mycellios and finish that installation before retrying."
+
+#: src/components/DesktopUpdates.tsx
+msgid "Another update is running."
+msgstr "Another update is running."
+
+#: src/components/DesktopUpdates.tsx
+msgid "Not enough disk space to update."
+msgstr "Not enough disk space to update."
 
 msgid "Ask a side question"
 msgstr "Ask a side question"
