@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-08
+
+### Changed
+
+- Network dictation prefers Nano when a qualified replica is online.
+
+### Fixed
+
+- Let Mico Scripts upload native attachments with a checksum and reference them in messages. Only the script credential that uploaded a file can attach it to a script message.
+- The chat groups Mico updates and their activity into fewer rows. Completed activity shows how many steps ran and opens in a bottom sheet on mobile. Routine failures remain visible in folded groups.
+- Scroll the agent sidebar to the chat opened from search, so the selected Mico is the one shown instead of leaving the list at the top.
+
 ## [0.81.2] - 2026-12-08
 
 ### Fixed
