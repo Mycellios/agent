@@ -1,3 +1,5 @@
+import type { MessageBlock } from "@mycellios/contracts";
+
 /**
  * Owner-facing lines a Mico's turn falls back to when the model writes nothing at a point where
  * the person must hear from it: after handing work to other Micos, and when that work comes
@@ -5,15 +7,68 @@
  * never a result the model did not report.
  */
 
-const SPANISH_MARKS = /[ñ¿¡áéíóú]/iu;
+const SPANISH_PUNCTUATION = /[¿¡]/u;
+const SPANISH_CUE = /\b(?:dime|dame|puedes|podr[ií]as|puedo|necesito|tengo|quiero|haz(?:lo)?|resuelve|encarga|comprueba|ay[uú]dame|env[ií]ame|cu[aá]ndo|cu[aá]l|quieres|borrador|fecha|el plan|espa[nñ]ol|pendientes?)\b/iu;
 const SPANISH_WORDS =
   /\b(?:el|la|los|las|que|de|del|por|para|con|una?|es|est[aá]|haz|hazlo|todo|todos|pendiente|pendientes|resuelve|puedes|mira|revisa|tengo|necesito|quiero|ahora|cuando|esto|eso)\b/giu;
 
 /** Whether the person's own request reads as Spanish; anything else gets English. */
 export function requestReadsSpanish(text: string): boolean {
   const sample = text.slice(0, 2_000);
-  if (SPANISH_MARKS.test(sample)) return true;
-  return (sample.match(SPANISH_WORDS)?.length ?? 0) >= 2;
+  if (SPANISH_PUNCTUATION.test(sample)) return true;
+  return SPANISH_CUE.test(sample) && new Set(sample.toLowerCase().match(SPANISH_WORDS)).size >= 2;
+}
+
+type RequestMessage = {
+  id: string;
+  role: string;
+  runId?: string | null;
+  replyToMessageId?: string | null;
+  blocks: readonly MessageBlock[];
+};
+
+export function personMessageText(message: RequestMessage | undefined): string {
+  if (message?.role !== "user" || message.blocks.some(block => block.kind === "bot_message_received")) return "";
+  return message.blocks.flatMap(block => block.kind === "text" ? [block.text] : []).join("\n");
+}
+
+/** Resolve a teammate reply to the person's request in the current, oldest-first scoped history. */
+export function peerReplyRequestText(messages: readonly RequestMessage[], sourceId: string | null): string {
+  const reply = messages.find(message => message.id === sourceId);
+  const requestIndex = messages.findIndex(message => message.id === reply?.replyToMessageId);
+  if (requestIndex < 0) return "";
+  const requestRunId = messages[requestIndex]?.runId;
+  const preceding = messages.slice(0, requestIndex);
+  const origin = requestRunId && preceding.findLast(message => message.runId === requestRunId && personMessageText(message));
+  return personMessageText(origin || preceding.findLast(message => personMessageText(message)));
+}
+
+const SPANISH_CLOSURE = "no queda(?:n)? (?:nada|pasos?|tareas?|partes?) pendiente(?:s)?";
+const ENGLISH_CLOSURE = "nothing (?:else )?(?:is |remains? )?(?:pending|left)(?: to do)?";
+const CLOSURE_ONLY = new RegExp(
+  `^(?:(?:[A-Z]+-\\d+|el encargo|la tarea) ya est[áa] complet[oa][.;] )?(?:${SPANISH_CLOSURE}|${ENGLISH_CLOSURE})[.!]?$`,
+  "iu",
+);
+const RECAP_ONLY = /^(?:La|El|Los|Las) [^.!?\n]{1,110} ya se (?:comunicaron|indicaron|incluyeron) en la respuesta(?: [^.!?\n]{1,35})?[.]$/iu;
+const TRAILING_CLOSURE = new RegExp(`^(.+[.!?]) (?:${SPANISH_CLOSURE}|${ENGLISH_CLOSURE})[.!]?$`, "isu");
+
+/** Remove stand-alone completion chatter only when the closing reply already has an answer. */
+export function compactDelegatedClosingReply(blocks: MessageBlock[]): MessageBlock[] {
+  const trimmed = blocks.flatMap(block => {
+    // A literal, preformatted deliverable may intentionally repeat its wording.
+    if (block.kind !== "text" || /(?:```|~~~|^ {4}\S)/m.test(block.text)) return [block];
+    const paragraphs = block.text.split(/(\n\s*\n)/u);
+    const remaining = paragraphs.flatMap((part, index) => {
+      if (index % 2 === 1) return [part];
+      const text = part.trim();
+      if (CLOSURE_ONLY.test(text)) return [];
+      const withoutClosure = text.match(TRAILING_CLOSURE)?.[1] ?? text;
+      if (RECAP_ONLY.test(withoutClosure)) return [];
+      return [withoutClosure === text ? part : withoutClosure];
+    }).join("").replace(/\n\s*\n(?:\s*\n)+/gu, "\n\n").trim();
+    return remaining ? [{ ...block, text: remaining }] : [];
+  });
+  return trimmed.some(block => block.kind === "text" && block.text.trim()) ? trimmed : blocks;
 }
 
 function listNames(names: readonly string[], spanish: boolean): string {

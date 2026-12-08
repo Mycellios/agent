@@ -462,6 +462,9 @@
   useful interim note. The closing fallback reports known execution states and
   leaves the original reports in their cards. Check executor-delegation-reports and
   conversation-style for the return flow and saved style refresh.
+  For chat and work returns, the person's request sets the response language.
+  The interface locale is a fallback. Preserve explicit output-language requests
+  and keep a delegated closing reply focused on the result or required action.
   In natural style the web transcript (`lib/natural-turn.ts`, MessageView) shows the
   notes written between steps as small action-free lines without filler or repeats,
   one merged steps summary, then the complete answer; a live answer is held until the

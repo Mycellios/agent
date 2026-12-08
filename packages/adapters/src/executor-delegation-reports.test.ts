@@ -287,6 +287,7 @@ describe("delegation reports", () => {
       reply,
     });
     expect(offered.instructions).toContain("open the document or read the delivered content");
+    expect(offered.prompt).toContain("Use Spanish for all user-facing text");
     expect(results[0]).toMatchObject([{ result: plan }]);
     expect(finalText).toBe(reply);
     expect(JSON.stringify([messages, savedEvents])).not.toContain(opening);
@@ -324,6 +325,17 @@ describe("delegation reports", () => {
     });
     expect(offered.instructions).toContain("Ask the person only for access or a decision they can provide");
     expect(finalText).toBe(reply);
+  });
+
+  it("closes a returned Spanish request with the facts and no repeated completion line", async () => {
+    const evidence = "El plan empieza el 8 de diciembre.";
+    const { offered, finalText } = await turn({
+      trigger: "task_return",
+      prompt: "The user selected English (en).\n\nRevisa el plan y dime la fecha.",
+      reply: `No queda nada pendiente.\n\n${evidence}\n\nNo queda nada pendiente.`,
+    });
+    expect(offered.prompt).toContain("The interface and teammate messages do not determine the reply language");
+    expect(finalText).toBe(evidence);
   });
 
   it("tells the next turn that the host ended the previous one, and to check before repeating", async () => {

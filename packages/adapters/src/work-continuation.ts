@@ -224,7 +224,10 @@ export class WorkContinuation {
     if(this.count>=8) throw new Error('WORK_INCOMPLETE: Automatic continuation budget reached. Preserve completed work and report what remains.');
     this.count++;
     this.persist();
-    return `Internal Mycellios continuation ${this.count}/8, not a user message or new permission. ${reason}\nRespect Stop, approvals, scope and cost limits. If blocked by missing user input, ask the necessary question. Otherwise finish the request. Do not redo finished work or repeat earlier answers; if the request is already complete, say so in one short line and stop.`;
+    const finish = this.closing.reportRequired
+      ? "If the work is already complete, give the person's requested facts once and stop. Skip generic completion statements."
+      : "If the request is already complete, say so in one short line and stop.";
+    return `Internal Mycellios continuation ${this.count}/8, not a user message or new permission. ${reason}\nRespect Stop, approvals, scope and cost limits. If blocked by missing user input, ask the necessary question. Otherwise finish the request. Do not redo finished work or repeat earlier answers. ${finish}`;
   }
 }
 

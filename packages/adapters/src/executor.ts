@@ -615,7 +615,7 @@ import {
   updateTicket,
 } from "./ticket-tools.js";
 import { advanceToolCallLoopGuard, loopGuardStopText } from "./tool-loop.js";
-import { delegatedWorkFallbackReport, delegationAcknowledgement, requestReadsSpanish } from "./delegation-report.js";
+import { compactDelegatedClosingReply, delegatedWorkFallbackReport, delegationAcknowledgement, peerReplyRequestText, personMessageText, requestReadsSpanish } from "./delegation-report.js";
 import { hostStopNote } from "./host-stop-note.js";
 import { textContentArg } from "./tool-text.js";
 import { argumentGiven, parseUpdateBotPatch } from "./update-bot-patch.js";
@@ -5503,6 +5503,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ((run.trigger === "task_return" && !task.parentTaskId) ||
             (run.trigger === "bot_message" && peerMessage?.repliesToRequest === true));
         const closesOwnerRequest = () => returningToOwner && !awaitingDelegatedWork && !awaitingEvent;
+        const ownerRequestText = personMessageText(currentTurnMessage) ||
+          (returningToOwner && run.trigger === "bot_message" ? peerReplyRequestText(historyMessages.toReversed(), run.sourceMessageId ?? null)
+            : returningToOwner && run.trigger === "task_return" ? ownWords(task.prompt) : "");
+        const ownerRequestSpanish = requestReadsSpanish(ownerRequestText);
         if (thread.taskBotId) disabledBuiltinTools.add("call_user");
         // Tasks belong to the Mico's own main chat and routine conversations only.
         const agentTasksAllowed = await agentTasksAllowedPromise;
@@ -5798,7 +5802,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ? TASK_CATALOG_GUIDANCE
           : undefined;
         const returnedDeliveryInstruction = returningToOwner
-          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, give one final reply in the person's language. Lead with any unresolved part that affects the request and the concrete next step. Keep replies from other Micos and routine recovery details in Activity.`
+          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, answer the original request once, in its language. Give each fact once. End after the requested facts or the necessary next action. Keep replies from other Micos and routine recovery details in Activity.`
           : undefined;
         const eventWaitInstruction = [
           tools.some(tool => tool.name === "await_event") ? EVENT_WAIT_GUIDANCE : "",
@@ -10275,6 +10279,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           lateRoutineNote,
           pcWaitNote,
           hostStopInstruction,
+          ownerRequestSpanish
+            ? "The person's request is in Spanish. Use Spanish for all user-facing text in this turn, including hand-offs, progress, questions and the final reply, unless the person explicitly requested a different output language. The interface and teammate messages do not determine the reply language."
+            : returningToOwner
+              ? "Use the language of the original human request, even if the interface or a teammate message is in a different language."
+              : undefined,
           ownRoutineNote,
           personalMemory && !disabledBuiltinTools.has("recall_memory")
             ? personalMemoryInstruction(
@@ -11499,8 +11508,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // What the host knows, when the model wrote nothing where the person must hear from it.
           const mustReplyFallback = mustReply && !completionNotificationBody(silentReply.assembled, completionBlocks).trim()
             ? announcedDelegation
-              ? delegationAcknowledgement(delegatedTo, requestReadsSpanish(ownWords(task.prompt)))
-              : await closingReportFallback(deps, run, task, peerMessage?.fromBotName)
+              ? delegationAcknowledgement(delegatedTo, ownerRequestSpanish || requestReadsSpanish(ownWords(task.prompt)))
+              : await closingReportFallback(deps, run, task, ownerRequestSpanish, peerMessage?.fromBotName)
             : undefined;
           if (!silentReply.assembled || isBackgroundRunTrigger(run.trigger)) {
             // Mid-turn progress already posted durable chat messages; skip the empty
@@ -11518,18 +11527,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               skipEmptyFallback: !mustReply && (publishedTerminalSubagent || publishedMidTurnUserMessage),
             });
           }
-          const finalBlocks = handedOff || parkWithoutReply()
+          const proposedFinalBlocks = handedOff || parkWithoutReply()
             ? []
             : finalBlocksAfterMidTurnProgress(
                 redactBlocks(completionBlocks, runSecrets),
                 publishedMidTurnUserMessage ||
                   (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun),
               );
+          const finalBlocks = closingReport ? compactDelegatedClosingReply(proposedFinalBlocks) : proposedFinalBlocks;
           // The turn's task list leads its final message; a silent turn stays silent.
           const blocks = reactionBlocks ?? (latestPlan && finalBlocks.length > 0 ? [latestPlan, ...finalBlocks] : finalBlocks);
           const text = handedOff || parkWithoutReply() || reactionBlocks
             ? ""
-            : redactSecrets(completionNotificationBody(silentReply.assembled, blocks), runSecrets);
+            : redactSecrets(completionNotificationBody(closingReport ? "" : silentReply.assembled, blocks), runSecrets);
           if (containsSecret(text, runSecrets)) {
             throw new Error("refusing to persist a secret in the thread");
           }
@@ -12314,9 +12324,9 @@ async function closingReportFallback(
   deps: ExecutorDeps,
   run: { spaceId: string; userId: string; taskId: string; trigger: string },
   task: { id: string; prompt: string },
+  spanish: boolean,
   peerName: string | undefined,
 ): Promise<string> {
-  const spanish = requestReadsSpanish(ownWords(task.prompt));
   if (run.trigger !== "task_return") {
     const name = displayName(peerName ?? "", "Mico");
     return spanish

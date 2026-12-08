@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { delegatedWorkFallbackReport, delegationAcknowledgement, requestReadsSpanish } from "./delegation-report.js";
+import type { MessageBlock } from "@mycellios/contracts";
+import { compactDelegatedClosingReply, delegatedWorkFallbackReport, delegationAcknowledgement, peerReplyRequestText, requestReadsSpanish } from "./delegation-report.js";
 
 describe("delegation fallbacks", () => {
   it("reads the person's language from their own request", () => {
     expect(requestReadsSpanish("Resuelve todo lo pendiente")).toBe(true);
     expect(requestReadsSpanish("¿Puedes revisar esto?")).toBe(true);
     expect(requestReadsSpanish("Fix the failing build and open a PR")).toBe(false);
+    expect(requestReadsSpanish("Review Café's plan")).toBe(false);
+    expect(requestReadsSpanish("Revisa el pla i digues-me la data.")).toBe(false);
   });
 
   it("names who got the work and promises the report that the return will bring", () => {
@@ -27,5 +30,41 @@ describe("delegation fallbacks", () => {
       "- Builder: sent back their part.",
     ]);
     expect(delegatedWorkFallbackReport([], true)).toBe("No pude recuperar los resultados del encargo.");
+  });
+
+  it("takes the language from the original person, even when the teammate and intervening text are English", () => {
+    const block = (text: string): MessageBlock => ({ kind: "text", text });
+    const original = "Revisa el plan y dime la fecha.";
+    const history = [
+      { id: "person", role: "user", runId: "original", blocks: [block(original)] },
+      { id: "intervening", role: "user", runId: "other", blocks: [block("Please check another task.")] },
+      { id: "outbound", role: "bot", runId: "original", blocks: [block("Please review the plan.")] },
+      { id: "peer", role: "user", replyToMessageId: "outbound", blocks: [block("The plan is dated 8 December.")] },
+    ];
+    expect(peerReplyRequestText(history, "peer")).toBe(original);
+    expect(peerReplyRequestText(history, "unlinked")).toBe("");
+  });
+});
+
+describe("delegated closing replies", () => {
+  it("keeps the result and removes the repeated completion chatter observed in production", () => {
+    const evidence = "Fecha: 8 de diciembre.\nTítulo: «Biblioteca de semillas».\nMeta: 250 variedades.";
+    const reply = [
+      "SEMILLA-843 ya está completa; no quedan pasos pendientes.",
+      "La fecha, el título y la meta numérica de SEMILLA-843 ya se comunicaron en la respuesta con los tres datos. No queda nada pendiente.",
+      evidence,
+      "No queda nada pendiente.",
+    ].join("\n\n");
+    expect(compactDelegatedClosingReply([{ kind: "text", text: reply }])).toEqual([{ kind: "text", text: evidence }]);
+  });
+
+  it("preserves a lone confirmation, an explicit blocker and literal text", () => {
+    for (const text of [
+      "No queda nada pendiente.",
+      "No pude abrir el plan. ¿Puedes compartirlo?",
+      "```text\nNo queda nada pendiente.\n```",
+    ]) {
+      expect(compactDelegatedClosingReply([{ kind: "text", text }])).toEqual([{ kind: "text", text }]);
+    }
   });
 });
