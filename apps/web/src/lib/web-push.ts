@@ -1,4 +1,5 @@
 import { rememberNotificationSettings, forgetNotificationSettings } from "./account-notifications";
+import { normalizedWebPushEndpoint } from "@mycellios/contracts";
 import { useEffect, useRef, useState } from "react";
 import { notificationPreferences, subscribeNotifications } from "./notification-preferences";
 import { rpc } from "./rpc";
@@ -79,6 +80,12 @@ function bindAccount(worker: ServiceWorker, accountId: string | null) {
     }
   });
 }
+class UnsupportedWebPushEndpointError extends Error {
+  constructor() {
+    super("This browser does not provide a supported service for background notifications.");
+  }
+}
+
 async function registerWebPush(publicKey: string, accountId: string) {
   if (!pushSupported())
     throw new Error(
@@ -108,15 +115,14 @@ async function registerWebPush(publicKey: string, accountId: string) {
     applicationServerKey: expected,
   });
   try {
+    const payload = subscription.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
+    if (!normalizedWebPushEndpoint(payload.endpoint)) throw new UnsupportedWebPushEndpointError();
     await bindAccount(worker.active!, accountId);
     if (!notificationPreferences(accountId).enabled) throw new Error("Notifications are disabled on this device.");
     await rpc.notifications.webRegister({
       expectedUserId: accountId,
       clientId,
-      subscription: subscription.toJSON() as {
-        endpoint: string;
-        keys: { p256dh: string; auth: string };
-      },
+      subscription: payload,
     });
     if (!notificationPreferences(accountId).enabled) {
       await disableWebPush();
@@ -223,6 +229,7 @@ export function useWebPushPresence(userId?: string) {
     let disposed = false;
     let revision = 0;
     let configured = false;
+    let rejectedPublicKey: string | undefined;
     const clientId = notificationClientId();
     const heartbeat = () => {
       if (!configured) return;
@@ -256,7 +263,14 @@ export function useWebPushPresence(userId?: string) {
         const action = pushEnrollmentAction({ publicKey: state.publicKey, enabled, permission: Notification.permission,
           registered: state.registered, bound });
         if (action === "remove") await disableWebPush();
-        if (action === "register" && state.publicKey) await enableWebPush(state.publicKey, userId);
+        if (action === "register" && state.publicKey && state.publicKey !== rejectedPublicKey) {
+          try {
+            await enableWebPush(state.publicKey, userId);
+          } catch (error) {
+            if (error instanceof UnsupportedWebPushEndpointError) rejectedPublicKey = state.publicKey;
+            throw error;
+          }
+        }
       } catch { if (!disposed && current === revision) serverDelivery = false; /* Retain local delivery after a failed reconciliation. */ }
     };
     void refresh();

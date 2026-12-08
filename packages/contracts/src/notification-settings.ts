@@ -19,6 +19,34 @@ export const WebPushSubscriptionSchema = z.object({
 });
 export type WebPushSubscription = z.infer<typeof WebPushSubscriptionSchema>;
 
+/** Web Push delivery only supports known browser-vendor HTTPS destinations. */
+export function normalizedWebPushEndpoint(value: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  const host = url.hostname;
+  const vendor =
+    host === "fcm.googleapis.com" ||
+    host === "updates.push.services.mozilla.com" ||
+    host.endsWith(".push.apple.com") ||
+    host.endsWith(".notify.windows.com");
+  if (
+    !vendor ||
+    url.protocol !== "https:" ||
+    (url.port && url.port !== "443") ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    value.length > 2048
+  ) {
+    return undefined;
+  }
+  return url.href;
+}
+
 /** An APNs Live Activity token as ActivityKit reports it: lowercase or uppercase hex. */
 const LiveActivityTokenValue = z.string().regex(/^[0-9a-fA-F]{16,200}$/);
 const LiveActivityId = z.string().min(1).max(160).regex(/^\S+$/);

@@ -27,6 +27,29 @@ it("rotates an unowned subscription and pins enrollment to its account", async (
   expect(register).toHaveBeenCalledOnce(); expect(register).toHaveBeenCalledWith(expect.objectContaining({ expectedUserId: "owner" }));
   expect(localStorage.getItem("mycellios:notification-owner")).toBe("owner");
 });
+it("rejects an unsupported browser subscription locally and permits an explicit retry", async () => {
+  const unsubscribe = vi.fn(async () => true);
+  let endpoint = "https://push.example.invalid/subscription";
+  let subscription: { unsubscribe: typeof unsubscribe; toJSON: () => unknown } | null = null;
+  const subscribe = vi.fn(async () => (subscription = {
+    unsubscribe, toJSON: () => ({ endpoint, keys: { p256dh: "fixture", auth: "fixture" } }),
+  }));
+  const worker = {
+    active: { postMessage: (_data: unknown, ports: Array<{ reply: () => void }> = []) => ports[0]?.reply() },
+    pushManager: { getSubscription: async () => subscription, subscribe },
+  };
+  unsubscribe.mockImplementation(async () => { subscription = null; return true; });
+  vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => worker } });
+
+  await expect(enableWebPush("AQID", "owner")).rejects.toThrow("supported service");
+  expect(register).not.toHaveBeenCalled();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(localStorage.getItem("mycellios:notification-owner")).toBeNull();
+
+  endpoint = "https://fcm.googleapis.com/fixture";
+  await expect(enableWebPush("AQID", "owner")).resolves.toBeUndefined();
+  expect(register).toHaveBeenCalledOnce();
+});
 it("keeps a stable in-memory client id when storage is blocked", () => {
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
   expect(notificationClientId()).toBe(notificationClientId());

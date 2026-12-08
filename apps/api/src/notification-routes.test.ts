@@ -81,6 +81,18 @@ describe("notification account RPC", () => {
     })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(f.webPush.register).not.toHaveBeenCalled();
   });
+  it("reports an unsupported browser endpoint as a bad request without registering it", async () => {
+    const f = fixture();
+    await expect(f.client.notifications.webRegister({
+      clientId: randomUUID(),
+      subscription: {
+        endpoint: "https://push.example.invalid/subscription",
+        keys: { p256dh: "A".repeat(87), auth: "A".repeat(22) },
+      },
+    })).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+    expect(f.webPush.register).not.toHaveBeenCalled();
+  });
+
   it("does not expose notification state without authentication", async () => {
     const f = fixture(null);
     await expect(

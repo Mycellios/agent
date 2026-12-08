@@ -9,7 +9,7 @@ import {
   LiveActivityUnavailableError,
   PushSessionEndedError,
 } from "@mycellios/adapters";
-import type { ActionApprovalRule, Actor, Me, SettingsScope } from "@mycellios/contracts";
+import { normalizedWebPushEndpoint, type ActionApprovalRule, type Actor, type Me, type SettingsScope } from "@mycellios/contracts";
 import { approvalModeFromPreference, approvalPreferenceFromMode } from "@mycellios/core";
 import {
   findAutoReviewPreference,
@@ -213,6 +213,9 @@ export function accountRoutes(ctx: RouterContext) {
         if (input.expectedUserId !== undefined && input.expectedUserId !== context.actor.userId) throw new ORPCError("FORBIDDEN");
         if (!deps.webPush?.config) throw new ORPCError("SERVICE_UNAVAILABLE");
         if (!context.sessionId) throw new ORPCError("UNAUTHORIZED");
+        if (!normalizedWebPushEndpoint(input.subscription.endpoint)) {
+          throw new ORPCError("BAD_REQUEST", { message: "Unsupported browser push endpoint" });
+        }
         await deps.webPush.register(context.actor.userId, context.sessionId, input.clientId, input.subscription);
         return { ok: true as const };
       }),

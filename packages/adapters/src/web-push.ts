@@ -13,6 +13,7 @@ import {
   notificationBaseKind,
   validNotificationPause,
   WebPushSubscriptionSchema,
+  normalizedWebPushEndpoint,
 } from "@mycellios/contracts";
 import type { NotificationKind, NotificationSettings, WebPushSubscription } from "@mycellios/contracts";
 import { micoAvatarShape, parseBotAvatarValue } from "@mycellios/contracts";
@@ -39,27 +40,10 @@ export function webPushConfig(env: NodeJS.ProcessEnv): VapidConfig | undefined {
   return { publicKey, privateKey, subject };
 }
 
-/** Only browser-vendor push services, never a user-chosen HTTP proxy or private host. */
 export function validatePushEndpoint(value: string): string {
-  const url = new URL(value);
-  const host = url.hostname.toLowerCase();
-  const vendor =
-    host === "fcm.googleapis.com" ||
-    host === "updates.push.services.mozilla.com" ||
-    host.endsWith(".push.apple.com") ||
-    host.endsWith(".notify.windows.com");
-  if (
-    !vendor ||
-    url.protocol !== "https:" ||
-    (url.port && url.port !== "443") ||
-    url.username ||
-    url.password ||
-    url.hash ||
-    value.length > 2048
-  ) {
-    throw new Error("Unsupported browser push endpoint");
-  }
-  return url.href;
+  const endpoint = normalizedWebPushEndpoint(value);
+  if (!endpoint) throw new Error("Unsupported browser push endpoint");
+  return endpoint;
 }
 
 /** Fixed copy for hidden previews: no Mico, group or conversation name and no message text. */
