@@ -137,6 +137,7 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
         const parsed = MediaApprovalModel.safeParse({
           id: entry.id,
           name: entry.name,
+          requiresFirstFrame: entry.requiresFirstFrame,
           durations: Array.isArray(entry.durations) ? entry.durations : [],
           maximumCreditsMicrounits: entry.maximumCreditsMicrounits,
         });
@@ -158,17 +159,19 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
     prompt: string;
     model: string;
     duration?: number;
+    firstFrame?: string;
   }) {
     return {
       model: request.model,
       kind: request.kind,
       prompt: request.prompt,
-      ...(request.kind === "video" ? { duration: request.duration } : {}),
+      ...(request.kind === "video" ? { duration: request.duration,
+        ...(request.firstFrame ? { firstFrame: request.firstFrame } : {}) } : {}),
     };
   }
 
   private async quoteWithToken(
-    request: { kind: "image" | "video"; prompt: string; model: string; duration?: number },
+    request: { kind: "image" | "video"; prompt: string; model: string; duration?: number; firstFrame?: string },
     context: AdapterContext,
   ) {
     try {
@@ -197,7 +200,8 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
     const approval = input.approval;
     if (!approval || (kind === "video") !== (approval.duration !== undefined))
       throw new MediaGenerationError("invalid_input");
-    const request = { kind, prompt: input.prompt, model: approval.model, duration: approval.duration };
+    const request = { kind, prompt: input.prompt, model: approval.model, duration: approval.duration,
+      ...(kind === "video" && input.firstFrame ? { firstFrame: input.firstFrame } : {}) };
     const quote = await this.quoteWithToken(request, context);
     if (quote.maximumMicrounits > approval.maximumMicrounits)
       throw new MediaGenerationError("price_changed");

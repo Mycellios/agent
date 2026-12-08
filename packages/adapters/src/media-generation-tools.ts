@@ -71,6 +71,7 @@ export async function generateMediaFromTool(options: {
   executionId: string;
   /** Recover only persisted state; never submit a new billed generation. */
   recoverOnly?: boolean;
+  firstFrame?: string;
   provider: MediaGenerationProvider;
   prisma: PrismaClient;
   context: AdapterContext;
@@ -303,7 +304,8 @@ export async function generateMediaFromTool(options: {
       output = video
         ? saved.jobId
           ? await provider.pollVideo(saved.jobId, context)
-          : await provider.generateVideo({ ...mediaPromptSchema.parse(args), ...paid }, context)
+          : await provider.generateVideo({ ...mediaPromptSchema.parse(args), ...paid,
+              ...(options.firstFrame ? { firstFrame: options.firstFrame } : {}) }, context)
         : {
             status: "completed" as const,
             output: await provider.generateImage({ ...mediaToolInputSchema.parse(args), ...paid }, context),

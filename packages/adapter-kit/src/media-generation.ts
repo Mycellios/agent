@@ -5,6 +5,7 @@ import type { AdapterContext } from "./types.js";
 export type MediaGenerationInput = {
   prompt: string;
   aspectRatio?: ImageAspectRatio;
+  firstFrame?: string;
   /**
    * A Credit-priced provider runs only what the person approved on the price card: that model
    * and duration, never above that ceiling, under one stable purchase key.
@@ -27,7 +28,7 @@ export type MediaPriceQuote = { maximumMicrounits: number };
 export interface MediaPricing {
   catalog(kind: "image" | "video", context: AdapterContext): Promise<MediaApprovalModel[]>;
   quote(
-    request: { kind: "image" | "video"; prompt: string; model: string; duration?: number },
+    request: { kind: "image" | "video"; prompt: string; model: string; duration?: number; firstFrame?: string },
     context: AdapterContext,
   ): Promise<MediaPriceQuote>;
   /** Available Credits, or null when the balance cannot be read (never a guessed zero). */

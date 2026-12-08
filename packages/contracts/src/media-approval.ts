@@ -13,6 +13,7 @@ export const MediaApprovalModel = z.object({
   name: z.string().min(1).max(200),
   /** Allowed video durations in seconds; empty for images. */
   durations: z.array(MediaDuration).max(16),
+  requiresFirstFrame: z.boolean().optional(),
   /** The catalog's listed price bound, including the service fee; a real quote may differ. */
   maximumCreditsMicrounits: Microunits,
 });

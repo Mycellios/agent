@@ -20,12 +20,14 @@ export async function buildMediaApprovalCard(
   kind: "image" | "video",
   args: Record<string, unknown>,
   context: AdapterContext,
+  firstFrame?: string,
 ): Promise<MediaApprovalCard | null> {
   const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
   if (!prompt || prompt.length > 4000) return null;
   let models: Awaited<ReturnType<MediaPricing["catalog"]>>;
   try {
-    models = await pricing.catalog(kind, context);
+    models = (await pricing.catalog(kind, context)).filter(model =>
+      kind !== "video" || Boolean(model.requiresFirstFrame) === Boolean(firstFrame));
   } catch {
     context.signal.throwIfAborted();
     return null;
@@ -36,7 +38,7 @@ export async function buildMediaApprovalCard(
   if (kind === "video" && duration === undefined) return null;
   const [quote, available] = await Promise.all([
     pricing
-      .quote({ kind, prompt, model: model.id, ...(duration !== undefined ? { duration } : {}) }, context)
+      .quote({ kind, prompt, model: model.id, ...(firstFrame ? { firstFrame } : {}), ...(duration !== undefined ? { duration } : {}) }, context)
       .catch(() => undefined),
     pricing.availableMicrounits(context).catch(() => null),
   ]);

@@ -7019,6 +7019,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const bypassApproval = gateDecision === "allow" && gated;
           let claimedEffect = false;
 
+          const attachedPng = name === "generate_video" && args.jobId === undefined
+            && currentTurnImages?.length === 1 && currentTurnImages[0]?.mimeType === "image/png"
+            ? currentTurnImages[0].data : undefined;
+          const firstFrame = attachedPng && attachedPng.byteLength <= 2_000_000
+            ? "data:image/png;base64," + Buffer.from(attachedPng).toString("base64") : undefined;
           const callMediaTool = async (recoverOnly = false) => {
             if (
               (name !== "generate_image" && name !== "generate_video") ||
@@ -7033,6 +7038,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               args,
               executionId: applied?.effect.id ?? executionId,
               recoverOnly,
+              firstFrame: mediaGeneration.pricing ? firstFrame : undefined,
               provider: mediaGeneration,
               prisma: deps.prisma,
               context,
@@ -7229,12 +7235,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // to offer, nothing is asked, submitted or charged.
           const askApproval = async () => {
             if (pricedMediaSubmission && !approvalRequest) {
+              if (name === "generate_video" && turnBlocks?.some(block => block.kind === "image") && !firstFrame) {
+                return { error: "Attach one PNG image up to 2 MB to use as the first frame. Nothing was submitted or charged." };
+              }
               mediaCard =
                 (await buildMediaApprovalCard(
                   mediaGeneration!.pricing!,
                   name === "generate_video" ? "video" : "image",
                   args,
                   context,
+                  firstFrame,
                 )) ?? undefined;
               if (!mediaCard)
                 return {
