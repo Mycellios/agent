@@ -3,7 +3,7 @@ import * as z from "zod";
 /** Credit microunits; 1 Credit = 1 USD = 1,000,000 microunits (credit-units.ts). */
 const Microunits = z.number().int().nonnegative().safe();
 const MediaModelId = z.string().min(1).max(300);
-const MediaDuration = z.number().int().min(1).max(15);
+const MediaDuration = z.number().int().min(1).max(30);
 
 export const MEDIA_APPROVAL_MAX_MODELS = 24;
 

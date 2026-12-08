@@ -42,7 +42,7 @@ export type WorkflowOutputDestinationOption = z.infer<typeof WorkflowOutputDesti
 
 const WorkflowVideoOptionsSchema = z.object({
   model: MediaApprovalChoice.shape.model,
-  duration: z.number().int().min(1).max(15),
+  duration: z.number().int().min(1).max(30),
 });
 export const WorkflowVideoApprovalSchema = MediaApprovalChoice.pick({ maximumMicrounits: true }).extend({
   approvalId: z.uuid(),
