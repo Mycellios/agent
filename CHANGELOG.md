@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.81.2] - 2026-12-08
+
+### Fixed
+
+- Keep web notifications working inside Mycellios when the browser's background push service is unsupported. The app stops retrying that subscription automatically and still lets you try again from settings.
+
 ## [0.81.1] - 2026-12-07
 
 ### Fixed
