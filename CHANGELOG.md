@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.84.2] - 2026-12-08
+
+### Fixed
+
+- Micos follow the language of your message across delegated work and avoid repeating generic completion lines in the final reply.
+- Self-hosted installs start the sandbox supervisor and the Mico worker with the published images and installer configuration.
+- Choose a 10-second HappyWan video when the balance cannot cover a 30-second clip.
+- Show Mycellios as the installed app name on the web, Windows and macOS.
+
 ## [0.84.1] - 2026-12-08
 
 ### Fixed
