@@ -424,7 +424,7 @@ import {
 } from "./mcp-server-tool.js";
 import { createMediaGenerationProvider } from "./media-generation-factory.js";
 import { generateMediaFromTool } from "./media-generation-tools.js";
-import { selectRunMediaGeneration } from "./native-image-generation.js";
+import { resolveRunMediaGeneration } from "./native-image-generation.js";
 import { buildMediaApprovalCard } from "./media-approval-card.js";
 import {
   MycelliosCreditMediaProvider,
@@ -5266,26 +5266,28 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             },
           );
         };
-        // Without an operator or local provider, a Mico can spend its user's own Credits on media
-        // through their saved Mycellios connection, always behind a price card.
-        const mediaGeneration =
-          selectRunMediaGeneration({
+        // Images can use the admitted PC while paid video uses the owner's saved Mycellios connection.
+        const media = await resolveRunMediaGeneration(
+          {
             configured: configuredMediaGeneration,
             computerAvailable,
             computerKind,
             sandbox: deps.sandbox,
             computer: () => getRunComputer("tool", "generate_image"),
-          }) ??
-          (mycelliosCreditMediaEnabled() && !isBackgroundRunTrigger(run.trigger)
-            ? await ownedMycelliosApiKey(deps, run.userId)
-                .then((apiKey) => (apiKey ? new MycelliosCreditMediaProvider({ apiKey }) : undefined))
-                .catch((error: unknown) => {
-                  getLogger().warn("credit media connection unavailable", {
-                    reason: error instanceof Error ? error.name : "unknown",
-                  });
-                  return undefined;
-                })
-            : undefined);
+          },
+          async () => {
+            if (!mycelliosCreditMediaEnabled() || isBackgroundRunTrigger(run.trigger)) return undefined;
+            try {
+              const apiKey = await ownedMycelliosApiKey(deps, run.userId);
+              return apiKey ? new MycelliosCreditMediaProvider({ apiKey }) : undefined;
+            } catch (error: unknown) {
+              getLogger().warn("credit media connection unavailable", {
+                reason: error instanceof Error ? error.name : "unknown",
+              });
+              return undefined;
+            }
+          },
+        );
         let currentTurnFiles: Awaited<ReturnType<typeof listCurrentTurnFiles>> = [];
         let recentThreadFiles: Awaited<ReturnType<typeof listRecentThreadFiles>> = [];
         try {
@@ -5600,8 +5602,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             semanticMemorySaves: semanticMemoryEnabled || Boolean(personalWriteTarget),
             semanticMemoryForgets:
               Boolean(semanticMemory?.forget) || Boolean(personalWriteTarget?.canForget),
-            mediaImagesEnabled: Boolean(deps.artifacts && mediaGeneration?.capabilities.images),
-            mediaVideoEnabled: Boolean(deps.artifacts && mediaGeneration?.capabilities.video),
+            mediaImagesEnabled: Boolean(deps.artifacts && media.image?.capabilities.images),
+            mediaVideoEnabled: Boolean(deps.artifacts && media.video?.capabilities.video),
             cloudAgentEnabled: cloudAgentsEnabled(cloudAgent, run.spaceId),
             messagingChannelRun,
             memberRun,
@@ -6606,10 +6608,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             (await routineNamesNewSite(String(args.prompt ?? "")));
           // Spending the person's Credits on media always shows its price card first, in every
           // approval mode. Only the answer to that card supplies the approved model and ceiling.
-          const pricedMediaSubmission =
-            (name === "generate_image" || name === "generate_video") &&
-            Boolean(mediaGeneration?.pricing) &&
-            args.jobId === undefined;
+          const mediaGeneration =
+            name === "generate_video" ? media.video : name === "generate_image" ? media.image : undefined;
+          const pricedMediaSubmission = Boolean(mediaGeneration?.pricing) && args.jobId === undefined;
           const privateApproval = requiresPrivateApproval(
             privateApprovalTarget,
             { userId: run.userId, spaceId: run.spaceId, botId: bot.id },

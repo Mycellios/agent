@@ -148,3 +148,16 @@ export function selectRunMediaGeneration(
     return undefined;
   return new NativeComputerImageProvider(options);
 }
+
+/** A desktop image provider must not hide the owner's managed video provider. */
+export async function resolveRunMediaGeneration(
+  options: Parameters<typeof selectRunMediaGeneration>[0],
+  loadCreditMedia: () => Promise<MediaGenerationProvider | undefined>,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const selected = selectRunMediaGeneration(options, env);
+  if (options.configured) return { image: selected, video: selected };
+
+  const credit = await loadCreditMedia();
+  return { image: selected ?? credit, video: credit };
+}

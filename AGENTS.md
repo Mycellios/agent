@@ -3229,6 +3229,8 @@
   computer and that host's ChatGPT-backed Codex session. Preserve explicit
   provider choices, bounded PNG transfer, nonce/thread/turn validation and
   cancellation; never transfer account credentials or retry uncertain generations.
+  Managed video uses the owner's approved Credit provider even when native
+  images run on a Desktop. Explicit operator providers retain precedence.
   Verify native-image-generation.test.ts and codex-image-worker.test.ts.
 
 - Desktop relay queues bound both waiting requests and buffered bytes separately

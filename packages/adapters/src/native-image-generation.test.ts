@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FakeMediaGenerationProvider } from "./media-generation-provider.js";
 import {
   NativeComputerImageProvider,
+  resolveRunMediaGeneration,
   selectRunMediaGeneration,
 } from "./native-image-generation.js";
 
@@ -133,6 +134,31 @@ describe("native computer image generation", () => {
     const configured = new FakeMediaGenerationProvider();
     expect(selectRunMediaGeneration({ ...options, configured }, {})).toBe(configured);
     expect(f.getComputer).not.toHaveBeenCalled();
+  });
+  it("keeps desktop images and managed video on their own providers", async () => {
+    const f = fixture();
+    const options = {
+      computerAvailable: true,
+      computerKind: "desktop",
+      sandbox: f.sandbox,
+      computer: f.getComputer,
+    };
+    const credit = new FakeMediaGenerationProvider();
+    const loadCredit = vi.fn().mockResolvedValue(credit);
+    const desktop = await resolveRunMediaGeneration(options, loadCredit, {});
+    expect(desktop.image).toBeInstanceOf(NativeComputerImageProvider);
+    expect(desktop.video).toBe(credit);
+    expect(f.getComputer).not.toHaveBeenCalled();
+    expect(loadCredit).toHaveBeenCalledTimes(1);
+
+    const configured = new FakeMediaGenerationProvider();
+    expect(await resolveRunMediaGeneration({ ...options, configured }, loadCredit, {}))
+      .toEqual({ image: configured, video: configured });
+    expect(loadCredit).toHaveBeenCalledTimes(1);
+
+    const withoutCredit = await resolveRunMediaGeneration(options, async () => undefined, {});
+    expect(withoutCredit.image).toBeInstanceOf(NativeComputerImageProvider);
+    expect(withoutCredit.video).toBeUndefined();
   });
   it("never advertises video generation through the image-only native route", async () => {
     const f = fixture();
