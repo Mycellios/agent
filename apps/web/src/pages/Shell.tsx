@@ -3170,8 +3170,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   // The thread keeps its last failure until its next turn; the composer already shows a fresh run error.
   const conversationFailure = useMemo(() => currentConversation?.outcome === "failed" && !displayedRunError &&
     currentConversation.state !== "running" && currentConversation.state !== "queued"
-    ? <ConversationFailureCard error={currentConversation.lastError} /> : null,
-  [currentConversation?.outcome, currentConversation?.state, currentConversation?.lastError, displayedRunError]);
+    ? <ConversationFailureCard error={currentConversation.lastError} onOpenComputerSettings={() => openSettings("computer")} /> : null,
+  [currentConversation?.outcome, currentConversation?.state, currentConversation?.lastError, displayedRunError, openSettings]);
   // Questions, approvals and takeovers of the Mico's conversations also show in its main chat.
   const mirrorBotId = active && !inGroup && !taskScope && !newConversation ? active.id : undefined;
   const mirrorEnabled = Boolean(mirrorBotId) && conversationsWaiting > 0;
