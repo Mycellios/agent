@@ -26,7 +26,7 @@ export async function prepareMacInstaller({desktopRoot,runtimePkg,runtimeSha256,
   const repository=path.resolve(agent,'../..');
   return {
     beforePack:path.join(desktopRoot,'scripts/verify-release.cjs'),
-    appId:'com.mycellios.agent.desktop',productName:'Mycellios Desktop',
+    appId:'com.mycellios.agent.desktop',productName:'Mycellios',
     artifactName:`Mycellios-Desktop-${version}-macos-${arch}-preview.\${ext}`,
     directories:{output:path.resolve(output),buildResources:path.join(desktopRoot,'assets')},
     files:['dist/**/*','!dist/**/*.map','package.json'],

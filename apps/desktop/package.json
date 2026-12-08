@@ -135,6 +135,8 @@
       "verifyUpdateCodeSignature": true
     },
     "nsis": {
+      "shortcutName": "Mycellios",
+      "uninstallDisplayName": "Mycellios",
       "deleteAppDataOnUninstall": false
     },
     "linux": {

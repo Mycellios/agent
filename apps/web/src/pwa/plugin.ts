@@ -51,7 +51,7 @@ export function webManifest(base = "/") {
   }));
   return {
     id: base,
-    name: productBrand.name,
+    name: productBrand.shortName,
     short_name: productBrand.shortName,
     description: "Think, create, and get things done with Mycellios Agent.",
     start_url: `${base}app`,

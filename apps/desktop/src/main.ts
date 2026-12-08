@@ -150,7 +150,7 @@ installDesktopEarlyErrorReporting();
 
 const PERFORMANCE_USER_DATA = process.env.RAKAZO_PERFORMANCE_USER_DATA;
 const ISOLATED_DEV = Boolean(PERFORMANCE_USER_DATA && process.env.MYCELLIOS_DEV_STACK);
-if(ISOLATED_DEV)app.setName("Mycellios Dev");
+app.setName(ISOLATED_DEV ? "Mycellios Dev" : "Mycellios");
 // An isolated development profile must be recognisable at a glance, so a dev
 // window can never be mistaken for the production app.
 if (PERFORMANCE_USER_DATA) {
@@ -338,7 +338,7 @@ const deferQuitIfBusy = createDesktopQuitGuard({
     const spanish = app.getLocale().toLowerCase().startsWith("es");
     const options: Electron.MessageBoxOptions = {
       type: "warning",
-      title: "Mycellios Desktop",
+      title: "Mycellios",
       message: spanish ? "Hay trabajo en curso en este equipo." : "This computer is still working.",
       detail: spanish
         ? "Si sales ahora, las ejecuciones activas se interrumpirán. Algunos cambios ya podrían haberse aplicado."
@@ -366,7 +366,7 @@ const deferQuitForRoutines = createDesktopQuitGuard({
     const count = routinesDueSoon(accountComputer?.upcomingRoutines() ?? [], Date.now());
     const prompt = quitRoutinesPrompt(count, desktopDeviceDescription().deviceName,
       app.getLocale().toLowerCase().startsWith("es"), offerBackground);
-    const options: Electron.MessageBoxOptions = { type: "question", title: "Mycellios Desktop", noLink: true, ...prompt };
+    const options: Electron.MessageBoxOptions = { type: "question", title: "Mycellios", noLink: true, ...prompt };
     const win = mainWindow;
     const { response } = win && !win.isDestroyed() && win.isVisible()
       ? await dialog.showMessageBox(win, options)

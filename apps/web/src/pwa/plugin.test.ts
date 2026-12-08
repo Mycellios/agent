@@ -107,7 +107,7 @@ describe("PWA build", () => {
       theme_color: webDarkTokens.background,
     });
     expect(manifest.icons.filter((icon) => icon.purpose === "maskable")).toHaveLength(1);
-    expect(manifest.name).toBe("Mycellios Agent");
+    expect(manifest.name).toBe("Mycellios");
     expect(manifest.icons[0]?.src).toBe("/mycellios/app-icon-v2-192.png?brand=3");
     expect(
       manifest.icons.filter((icon) => icon.purpose === "any").map((icon) => icon.sizes),

@@ -38,4 +38,4 @@ for(let attempt=1;;attempt++){
  }
 }
 console.timeEnd('Build and sign macOS installer');
-await verifyCompactServer(path.join(output,arch==='arm64'?'mac-arm64':'mac','Mycellios Desktop.app/Contents/Resources/local-server'));
+await verifyCompactServer(path.join(output,arch==='arm64'?'mac-arm64':'mac','Mycellios.app/Contents/Resources/local-server'));
