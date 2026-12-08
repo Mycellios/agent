@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-08
+
+### Added
+
+- Add a Spanish network voice pilot with Ximena and keep Kokoro available while the new voice is warming up.
+
 ## [0.84.2] - 2026-12-08
 
 ### Fixed
