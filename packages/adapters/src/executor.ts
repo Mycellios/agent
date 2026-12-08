@@ -5802,7 +5802,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ? TASK_CATALOG_GUIDANCE
           : undefined;
         const returnedDeliveryInstruction = returningToOwner
-          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, answer the original request once. Write headings, field labels and explanatory text in the language the person expects for your reply. A language requested for the teammate's work applies to that deliverable only. Preserve proper names and any text the person asked to quote verbatim. Give each fact once. End after the requested facts or the necessary next action. Keep replies from other Micos and routine recovery details in Activity.`
+          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, answer the original request once. Write the headings, field labels, dates, units and explanations in the language of the person's request, unless they ask for your own reply in another language. Apply this even when your entire reply is a list with no introduction. A language requested for the teammate's work applies to that deliverable only. Treat the teammate's field labels as source content and use your own localized labels. Preserve official titles and text the person asks to quote verbatim. Give each fact once. End after the requested facts or the necessary next action. Keep replies from other Micos and routine recovery details in Activity.`
           : undefined;
         const eventWaitInstruction = [
           tools.some(tool => tool.name === "await_event") ? EVENT_WAIT_GUIDANCE : "",
@@ -11547,7 +11547,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           let finalBlocks = proposedFinalBlocks;
           if (closingReport) {
             finalBlocks = compactDelegatedClosingReply(finalBlocks);
-            if (ownerRequestSpanish) finalBlocks = localizeSpanishReportLabels(finalBlocks);
+            if (ownerRequestSpanish) finalBlocks = localizeSpanishReportLabels(finalBlocks, ownerRequestText);
           }
           // The turn's task list leads its final message; a silent turn stays silent.
           const blocks = reactionBlocks ?? (latestPlan && finalBlocks.length > 0 ? [latestPlan, ...finalBlocks] : finalBlocks);

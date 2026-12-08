@@ -350,13 +350,22 @@ describe("delegation reports", () => {
   });
 
   it("leaves an explicitly English answer in English", async () => {
-    const reply = "Here are the requested details.\n\nTitle: «El plan de diciembre»\nDate: December 9\nTarget: 27 sign-ups";
+    const reply = "Title: «El plan de diciembre»\nDate: December 9\nTarget: 27 sign-ups";
     const { finalText } = await turn({
       trigger: "task_return",
       prompt: "Revisa el plan y dame la respuesta final en inglés.",
       reply,
     });
     expect(finalText).toBe(reply);
+  });
+
+  it("localizes a report consisting only of English rows after a Spanish handoff", async () => {
+    const { finalText } = await turn({
+      trigger: "task_return",
+      prompt: "Pide al otro Mico un informe en inglés con las líneas Title, Date y Target. Cuando te responda, dame el título, la fecha y el objetivo en tres líneas.",
+      reply: "Title: The ALISO-518 Plan\nDate: December 9\nTarget: 27 sign-ups",
+    });
+    expect(finalText).toBe("Título: The ALISO-518 Plan\nFecha: December 9\nObjetivo: 27 sign-ups");
   });
 
   it("tells the next turn that the host ended the previous one, and to check before repeating", async () => {

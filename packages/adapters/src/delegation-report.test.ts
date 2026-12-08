@@ -52,7 +52,7 @@ describe("delegated closing replies", () => {
     const quoted = "> Title: LIMON-417 Plan\n> Date: December 9\n> Target: 27 sign-ups";
     const literal = "```text\nTitle: LIMON-417 Plan\nDate: December 9\nTarget: 27 sign-ups\n```";
     const blocks: MessageBlock[] = [intro, quoted, literal].map(text => ({ kind: "text", text }));
-    expect(localizeSpanishReportLabels(blocks)).toEqual(blocks);
+    expect(localizeSpanishReportLabels(blocks, intro)).toEqual(blocks);
   });
 
   it("keeps the result and removes the repeated completion chatter observed in production", () => {

@@ -54,18 +54,22 @@ const TRAILING_CLOSURE = new RegExp(`^(.+[.!?]) (?:${SPANISH_CLOSURE}|${ENGLISH_
 
 const SPANISH_REPORT_LABELS = { Title: "Título", Date: "Fecha", Target: "Objetivo" } as const;
 const REPORT_LABEL = /^( {0,3}(?:[-*+] )?(?:\*\*)?)(Title|Date|Target)((?::|\*\*:)[^\r\n]*)/gm;
+const ENGLISH_REPLY_REQUEST = /\b(?:dame|dime|d[ií]melo|d[aá]melo|resp[oó]ndeme|cont[eé]stame|escr[ií]beme|cu[eé]ntame|entr[eé]game|devu[eé]lveme|pres[eé]ntame|respuesta final|resumen final)\b[^.!?;\n]{0,100}\ben ingl[eé]s\b|\b(?:answer|reply|respond) in english\b|(?:^|[.!?;\n]\s*)en ingl[eé]s(?:,? por favor)?[.!?\s]*$/iu;
 
 function isPreformattedReportText(text: string): boolean {
   return /(?:```|~~~|^ {4}\S)/m.test(text);
 }
 
-/** Fix generic field labels in replies the model has already chosen to write in Spanish. */
-export function localizeSpanishReportLabels(blocks: MessageBlock[]): MessageBlock[] {
-  const hasSpanishProse = blocks.some(block =>
-    block.kind === "text" && !isPreformattedReportText(block.text) &&
-      requestReadsSpanish(block.text.replace(REPORT_LABEL, "")),
-  );
-  if (!hasSpanishProse) return blocks;
+/** Localize headings in Spanish prose and in the bare report format teammates sometimes return. */
+export function localizeSpanishReportLabels(blocks: MessageBlock[], ownerRequest: string): MessageBlock[] {
+  if (ENGLISH_REPLY_REQUEST.test(ownerRequest)) return blocks;
+  const reply = blocks.flatMap(block =>
+    block.kind === "text" && !isPreformattedReportText(block.text) ? [block.text] : [],
+  ).join("\n");
+  const prose = reply.replace(REPORT_LABEL, "").trim();
+  const labels = new Set(Array.from(reply.matchAll(REPORT_LABEL), match => match[2]));
+  const rowsOnly = !prose && labels.size === Object.keys(SPANISH_REPORT_LABELS).length;
+  if (!rowsOnly && !requestReadsSpanish(prose)) return blocks;
   return blocks.map(block => {
     if (block.kind !== "text" || isPreformattedReportText(block.text)) return block;
     const text = block.text.replace(REPORT_LABEL, (

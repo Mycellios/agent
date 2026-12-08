@@ -467,6 +467,8 @@
   and keep a delegated closing reply focused on the result or required action.
   Localize the closing reply's headings and field labels in that reply's language.
   A language requested for a teammate's deliverable applies to the deliverable.
+  The Spanish field-label fallback covers the three-row title, date and target
+  report even when it has no introduction. Keep literal quotations intact.
   In natural style the web transcript (`lib/natural-turn.ts`, MessageView) shows the
   notes written between steps as small action-free lines without filler or repeats,
   one merged steps summary, then the complete answer; a live answer is held until the
