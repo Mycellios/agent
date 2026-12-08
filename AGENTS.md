@@ -599,6 +599,10 @@
   account charge and no automatic retry of an unsettled request. An explicit
   managed_model_unavailable quote refusal can use qualified native Kokoro with
   the same contribution-credit funding and configured speech identities.
+  MYCELLIOS_ZONOS_SPEECH_USER_ID enables the Ximena pilot for one account's
+  Spanish network replies. Select it only from the coordinator's qualified,
+  priced availability before submitting the clip. Keep Kokoro as the default
+  selection when ZONOS is unavailable and preserve an explicit AntSeed choice.
 
 - Conversation pending sends are local presentation scoped to account/Space/thread.
   Match durable echoes by client nonce or acknowledged message ID, never by

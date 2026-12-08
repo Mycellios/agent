@@ -9,13 +9,14 @@ import {
   MANAGED_KOKORO_MODEL,
   KOKORO_MAX_CREDIT_MICROUNITS,
   MAX_SPEECH_RESPONSE_BYTES,
+  ZONOS_MODEL,
   resolveSpeechOptions,
   verifiedSpeechEnvelope,
 } from "../../../../contracts/speech.js";
 
 export async function renderNetworkSpeech(
   token: string,
-  input: { text: string; language: "en" | "es"; signal?: AbortSignal; workerIdentityIds?: readonly string[]; managedKokoro?: boolean },
+  input: { text: string; language: "en" | "es"; signal?: AbortSignal; workerIdentityIds?: readonly string[]; managedKokoro?: boolean; preferZonos?: boolean },
   transport: typeof fetch = createOpenAiCompatibleFetch(),
 ) {
   const text = input.text.trim();
@@ -28,7 +29,20 @@ export async function renderNetworkSpeech(
   if (!input.managedKokoro && !identities.length) {
     throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Mycellios network voice is not ready. Choose local voice or try again later.", data: { voiceCode: "NETWORK_VOICE_UNAVAILABLE" } });
   }
-  const options = resolveSpeechOptions({ language: input.language });
+  let model: typeof KOKORO_MODEL | typeof ZONOS_MODEL = KOKORO_MODEL;
+  if (input.preferZonos && input.language === "es" && identities.length) {
+    const signal = AbortSignal.any([AbortSignal.timeout(2_000), ...(input.signal ? [input.signal] : [])]);
+    try {
+      const selection = await transport(new URL("/public/v1/spanish-speech-model", productBrand.apiBaseUrl), {
+        redirect: "error", cache: "no-store", signal,
+      });
+      if (selection.ok) {
+        const candidate = await readBoundedJsonResponse<{ model?: unknown }>(selection, 512, signal);
+        if (candidate.model === ZONOS_MODEL) model = ZONOS_MODEL;
+      } else await selection.body?.cancel();
+    } catch { /* No synthesis has been submitted. Use the configured Kokoro route. */ }
+  }
+  const options = resolveSpeechOptions({ model, language: input.language });
   const signal = AbortSignal.any([
     AbortSignal.timeout(60_000),
     ...(input.signal ? [input.signal] : []),
@@ -48,8 +62,8 @@ export async function renderNetworkSpeech(
         } : {}),
       },
       body: JSON.stringify({
-        model: managed ? MANAGED_KOKORO_MODEL : KOKORO_MODEL,
-        ...(managed ? { max_tokens: 1 } : {}),
+        model: managed ? MANAGED_KOKORO_MODEL : model,
+        ...(managed || model === ZONOS_MODEL ? { max_tokens: 1 } : {}),
         messages: [{ role: "user", content: text }],
         stream: false,
         // No placement pin: the coordinator keeps contribution-funded speech on
@@ -62,8 +76,9 @@ export async function renderNetworkSpeech(
     });
   let response: Response;
   try {
-    response = await requestSpeech(input.managedKokoro === true);
-    if (input.managedKokoro && identities.length && response.status === 400) {
+    const managed = model === KOKORO_MODEL && input.managedKokoro === true;
+    response = await requestSpeech(managed);
+    if (managed && identities.length && response.status === 400) {
       const refusal = await readBoundedJsonResponse<{ error?: { code?: string } }>(response, 4096, signal).catch(() => null);
       // This code is returned while quoting a missing offer, before any paid
       // request is submitted. Ambiguous errors and unsettled requests stay closed.

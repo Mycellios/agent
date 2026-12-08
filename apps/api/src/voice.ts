@@ -55,6 +55,7 @@ export interface VoiceDeps {
   env?: {
     mcpAllowPrivateEndpoint?: boolean;
     mycelliosNetworkSpeechIdentityIds?: string[];
+    mycelliosZonosSpeechUserId?: string;
     mycelliosAntseedSpeechUserId?: string;
     mycelliosNetworkTranscriptionIdentityIds?: string[];
     realtimeCalls?: RealtimeCallsConfig;
@@ -522,6 +523,7 @@ export async function synthesizeVoice(
     const antseedSelected = input.networkProvider === "antseed";
     return renderNetworkSpeech(token, { text: input.text, language: input.networkLanguage, signal: input.signal,
       workerIdentityIds: antseedSelected ? undefined : deps.env?.mycelliosNetworkSpeechIdentityIds,
+      preferZonos: !antseedSelected && deps.env?.mycelliosZonosSpeechUserId === actor.userId,
       managedKokoro: antseedSelected || deps.env?.mycelliosAntseedSpeechUserId === actor.userId });
   }
   const target = await resolveVoiceTarget(deps, actor, input);

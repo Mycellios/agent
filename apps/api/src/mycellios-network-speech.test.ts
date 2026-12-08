@@ -4,7 +4,7 @@ import { renderNetworkSpeech } from "./mycellios-network-speech.js";
 
 const text = "Hola, esta es una prueba.";
 
-function audio() {
+function audio(rate = 24_000) {
   const wav = Buffer.alloc(48);
   wav.write("RIFF", 0);
   wav.writeUInt32LE(40, 4);
@@ -12,8 +12,8 @@ function audio() {
   wav.writeUInt32LE(16, 16);
   wav.writeUInt16LE(1, 20);
   wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(24000, 24);
-  wav.writeUInt32LE(48000, 28);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
   wav.writeUInt16LE(2, 32);
   wav.writeUInt16LE(16, 34);
   wav.write("data", 36);
@@ -21,7 +21,8 @@ function audio() {
   return wav;
 }
 
-function speech(wav: Buffer, sha256 = createHash("sha256").update(wav).digest("hex")) {
+function speech(wav: Buffer, sha256 = createHash("sha256").update(wav).digest("hex"), voice = "ef_dora") {
+  const rate = wav.readUInt32LE(24);
   return {
     choices: [{
       finish_reason: "stop",
@@ -29,13 +30,49 @@ function speech(wav: Buffer, sha256 = createHash("sha256").update(wav).digest("h
         schema: "mycellios-speech/1",
         text,
         language: "es",
-        voice: "ef_dora",
+        voice,
         speed: 1,
-        audio: { format: "wav", sample_rate: 24000, duration_seconds: 4 / 48000, sha256, data: wav.toString("base64") },
+        audio: { format: "wav", sample_rate: rate, duration_seconds: 4 / (rate * 2), sha256, data: wav.toString("base64") },
       }) },
     }],
   };
 }
+
+it("uses Ximena for the opted-in account when the coordinator offers ZONOS", async () => {
+  const wav = audio(44_100);
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ model: "mycellios-zonos3-mini-es" }))
+    .mockResolvedValueOnce(Response.json(speech(wav, undefined, "ef_ximena")));
+  const input = { text, language: "es", workerIdentityIds: ["qualified-speech-device"], preferZonos: true } as const;
+  await expect(renderNetworkSpeech("test-key", input, fetcher)).resolves.toEqual({ bytes: wav, mimeType: "audio/wav" });
+  expect(String(fetcher.mock.calls[0]![0])).toBe("https://www.mycellios.com/public/v1/spanish-speech-model");
+  expect(fetcher.mock.calls[0]![1]?.headers).toBeUndefined();
+  expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).toMatchObject({
+    model: "mycellios-zonos3-mini-es", voice: "ef_ximena", language: "es", max_tokens: 1,
+  });
+});
+
+it("chooses Kokoro before submission if the ZONOS replica is unavailable", async () => {
+  const wav = audio();
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(speech(wav)));
+  await expect(renderNetworkSpeech("test-key", {
+    text, language: "es", workerIdentityIds: ["qualified-speech-device"], preferZonos: true,
+  }, fetcher)).resolves.toEqual({ bytes: wav, mimeType: "audio/wav" });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).toMatchObject({ model: "mycellios-kokoro-es", voice: "ef_dora" });
+});
+
+it("does not replay a ZONOS clip through Kokoro after its funded request", async () => {
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ model: "mycellios-zonos3-mini-es" }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(renderNetworkSpeech("test-key", {
+    text, language: "es", workerIdentityIds: ["qualified-speech-device"], preferZonos: true,
+  }, fetcher)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
 
 it("uses the canonical network endpoint, explicit credit funding and verified WAV audio", async () => {
   const wav = audio();

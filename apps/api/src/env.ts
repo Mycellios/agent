@@ -57,6 +57,7 @@ export interface AppEnv {
   /** Operator-approved speech replicas with current physical contribution evidence. */
   mycelliosNetworkSpeechIdentityIds?: string[];
   mycelliosAntseedSpeechUserId?: string;
+  mycelliosZonosSpeechUserId?: string;
   mycelliosNetworkTranscriptionIdentityIds?: string[];
   /** Realtime Mico calls on the person's own OpenAI voice key, or on Credits (specs/realtime-mico-calls); off by default. */
   realtimeCalls?: RealtimeCallsConfig;
@@ -384,6 +385,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     mcpStdio: mcpStdioOptionsFromEnv(source),
     mcpAllowPrivateEndpoint: source.MCP_ALLOW_PRIVATE_ENDPOINT === "true",
     mycelliosNetworkSpeechIdentityIds: networkSpeechIdentityIds(source.MYCELLIOS_NETWORK_SPEECH_IDENTITIES),
+    ...(source.MYCELLIOS_ZONOS_SPEECH_USER_ID?.trim() && {
+      mycelliosZonosSpeechUserId: source.MYCELLIOS_ZONOS_SPEECH_USER_ID.trim(),
+    }),
     ...(source.MYCELLIOS_ANTSEED_SPEECH_USER_ID?.trim() ? {
       mycelliosAntseedSpeechUserId: source.MYCELLIOS_ANTSEED_SPEECH_USER_ID.trim(),
     } : {}),
