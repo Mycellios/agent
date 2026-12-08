@@ -3204,6 +3204,9 @@
   records a migration the release lacks. Never pull this repository's tags from the upstream
   namespace, and keep rollback on the exact cached image under its old name. Verify the
   install-images, updater, local-stack tests and scripts/verify-migration-history-db.ts.
+  The published app image includes the supervisor runtime, and Compose passes the
+  generated screen proxy secret to API, worker and web. Keep the image boot check
+  and the Compose worker environment check in `infra/compose/check-image-boot.sh`.
 
 - Mico/Space transfer (`specs/mico-transfer/spec.md`) is owner-only `transfer.*`: a scrypt +
   AES-256-GCM envelope whose header is authenticated, bounded inflation, and an import that

@@ -476,6 +476,7 @@ services:
     environment:
       <<: *app-environment
       GRAPHILE_WORKER_CONCURRENCY:
+      SCREEN_PROXY_SECRET: ${SCREEN_PROXY_SECRET:?Set SCREEN_PROXY_SECRET in .env}
       RAKAZO_WORKER_HEALTH_FILE:
       MYCELLIOS_WORKER_HEALTH_FILE:
     volumes:

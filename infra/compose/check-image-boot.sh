@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Builds the Agent image of this checkout (infra/compose/Dockerfile, never pushed) and proves the
 # services start from it the way Nucleus and Compose run them: the migration CLI applies the
-# schema to a disposable PostgreSQL, the API answers /health, the worker reports healthy and vite
-# preview serves the web build. It also runs check-image.sh and prints the layer sizes, next to
+# schema to a disposable PostgreSQL, the API answers /health, the worker reports healthy, Vite
+# preview serves the web build and the supervisor starts. It also checks the published Compose
+# configuration, runs check-image.sh and prints the layer sizes next to
 # the published image of the base commit when the registry has one.
 #
 # CI runs it when the image's inputs change (scripts/ci-proportional.mjs). It needs Docker, git,
@@ -161,12 +162,34 @@ wait_for() {
 
 wait_for "${postgres}" 90 "PostgreSQL" pg_isready -U agent_owner -d agent
 
+screen_secret="$(secret)"
+supervisor_token="$(secret)"
+
+# The direct Docker startup below injects credentials. Check that Compose forwards its own.
+POSTGRES_PASSWORD="${owner_password}" POSTGRES_APP_PASSWORD="${runtime_password}" \
+SCREEN_PROXY_SECRET="${screen_secret}" SANDBOX_SUPERVISOR_TOKEN="${supervisor_token}" \
+  docker compose -f src/agent/infra/compose/docker-compose.images.yml config --format json |
+  SCREEN_PROXY_SECRET="${screen_secret}" python3 -c '
+import json, os, sys
+worker = json.load(sys.stdin)["services"]["worker"]["environment"]
+if worker.get("SCREEN_PROXY_SECRET") != os.environ["SCREEN_PROXY_SECRET"]:
+    sys.exit("Published Compose must pass SCREEN_PROXY_SECRET to the worker.")
+'
+
+supervisor="${suffix}-supervisor"
+containers+=("${supervisor}")
+docker run --detach --name "${supervisor}" --network "${network}" --init \
+  -e "SANDBOX_SUPERVISOR_TOKEN=${supervisor_token}" -e SANDBOX_SCREEN_NETWORK=internal \
+  "${image}" npm run start --workspace @mycellios/sandbox-supervisor >/dev/null
+wait_for "${supervisor}" 60 "Self-host supervisor" node -e \
+  "fetch('http://127.0.0.1:7091/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+
 # The hardening the production services run with, and settings they all read.
 app=(--network "${network}" --init --cap-drop ALL --security-opt no-new-privileges:true
   -e "DATABASE_URL=postgres://agent_runtime_login:${runtime_password}@${postgres}:5432/agent"
   -e "DATABASE_MIGRATION_URL=postgres://agent_owner:${owner_password}@${postgres}:5432/agent"
   -e "BETTER_AUTH_SECRET=$(secret)" -e "ENCRYPTION_KEY=$(secret)"
-  -e "SCREEN_PROXY_SECRET=$(secret)" -e "SANDBOX_SUPERVISOR_TOKEN=$(secret)"
+  -e "SCREEN_PROXY_SECRET=${screen_secret}" -e "SANDBOX_SUPERVISOR_TOKEN=${supervisor_token}"
   -e BETTER_AUTH_URL=http://localhost:5173/agent -e WEB_ORIGIN=http://localhost:5173)
 
 # Nucleus runs this with the candidate image before it recreates the services.
@@ -193,4 +216,4 @@ docker run --detach --name "${web}" "${app[@]}" --workdir /app/apps/web -e "API_
 wait_for "${web}" 120 "Web" node -e \
   "fetch('http://127.0.0.1:5173/agent/').then(async r=>{if(!r.ok||!(await r.text()).includes('<script'))process.exit(1)}).catch(()=>process.exit(1))"
 
-echo "The Agent image of ${revision} migrates a database and starts the API, worker and web."
+echo "The Agent image of ${revision} migrates a database and starts the API, worker, web and self-host supervisor."

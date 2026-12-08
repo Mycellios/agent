@@ -1,4 +1,4 @@
-# One image runs Agent web (vite preview), API and worker, and the API's migration CLI.
+# One image runs Agent web (vite preview), API, worker, migration CLI and the self-host supervisor.
 # Agent lives in the Mycellios monorepo and imports root modules by relative path
 # (src/contracts, src/core, scripts/, and the web config hashes the native source tree when
 # vite preview loads it). Keep the monorepo layout so those paths resolve exactly as in CI.
@@ -8,7 +8,7 @@
 #   manifests     the npm inputs of the repository and Agent workspace (image-manifests.mjs)
 #   build-deps    every dependency of both workspaces, for the builds
 #   build         API, worker and web builds of this commit
-#   runtime-deps  only what the API, worker and web workspaces install
+#   runtime-deps  only what the API, worker, web and supervisor workspaces install
 #   runtime       OS packages and dependencies first, then the source and the build outputs
 # build-deps and runtime-deps are cached until a lockfile or dependency list changes.
 FROM node:22-bookworm@sha256:0557ac14e0d45d02ed563067b82856ca5e7aa3437fa28d98d4350ea9c3d9494a AS base
@@ -42,7 +42,7 @@ RUN APP_BASE_PATH=$APP_BASE_PATH RAKAZO_ALLOW_DEV_SECRETS=1 npm run build --work
 FROM base AS runtime-deps
 COPY --from=manifests /manifests/src/agent/ /repo/src/agent/
 WORKDIR /repo/src/agent
-RUN --mount=type=cache,id=mycellios-agent-npm,target=/root/.npm npm ci --workspace @mycellios/api --workspace @mycellios/worker --workspace @mycellios/web --include-workspace-root --ignore-scripts --no-audit --no-fund \
+RUN --mount=type=cache,id=mycellios-agent-npm,target=/root/.npm npm ci --workspace @mycellios/api --workspace @mycellios/worker --workspace @mycellios/web --workspace @mycellios/sandbox-supervisor --include-workspace-root --ignore-scripts --no-audit --no-fund \
     && npm rebuild @prisma/engines \
     && mkdir -p /repo/src/contracts/node_modules \
     && ln -s /repo/src/agent/node_modules/* /repo/src/agent/node_modules/.bin /repo/src/contracts/node_modules/ \
