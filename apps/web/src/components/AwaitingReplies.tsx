@@ -57,7 +57,6 @@ export function AwaitingReplies({
   const progressId = useId();
   const [disclosure, setDisclosure] = useState<{
     botId: string;
-    finished: boolean;
     attention: string;
     open: boolean;
   }>();
@@ -163,11 +162,10 @@ export function AwaitingReplies({
   const work = data.work.map((item) => ({ item, state: delegatedWorkState(item) }));
   const workIn = (state: AwaitingWorkState) => work.find((entry) => entry.state === state)?.item;
   const stalled = work.filter((entry) => entry.item.notStarted && entry.state === "queued").map((entry) => entry.item);
-  const attention = stalled.map((item) => item.taskId).join(",");
-  const finished = allAnswered && data.work.length === 0 && !error;
-  const open = disclosure?.botId === botId && disclosure.finished === finished && disclosure.attention === attention
-    ? disclosure.open
-    : !finished;
+  const needsAttention = stalled.length > 0 || Boolean(workIn("needs_you")) || Boolean(workIn("stopped"))
+    || active?.state === "needs_you" || endedWithFailures || error;
+  const attention = JSON.stringify([needsAttention, stalled.map((item) => item.taskId)]);
+  const open = disclosure?.botId === botId && disclosure.attention === attention ? disclosure.open : needsAttention;
   type Lead = { from: "request" | "work"; mark: MarkState; text: string; when?: string | null };
   const leadOf = (): Lead | null => {
     if (settled) return null;
@@ -254,40 +252,50 @@ export function AwaitingReplies({
   const count = total === 0 || showingWork ? null
     : endedWithFailures ? t`${done}/${total} · ${failed} failed` : t`${done}/${total}`;
   const dismiss = () => void hide(requests.map((request) => request.requestId));
+  const requestRows = (finished: boolean) => requests
+    .filter((request) => request.recipients.every((recipient) => replyOrder[recipient.state] >= replyOrder.failed) === finished)
+    .map((request) => (
+      <RequestRows
+        key={request.requestId}
+        request={request}
+        bots={bots}
+        busy={busy}
+        onStop={(recipient) =>
+          void act(`${request.requestId}:${recipient.botId}`, () =>
+            rpc.tasks.stopAwaitingReply({ requestId: request.requestId, botId: recipient.botId }),
+          )
+        }
+      />
+    ));
+  const workRows = (urgent: boolean) => work
+    .filter(({ item, state }) => (
+      state === "needs_you" || state === "stopped" || (state === "queued" && Boolean(item.notStarted))
+    ) === urgent)
+    .map(({ item: work }) => (
+      <WorkRow
+        key={work.taskId}
+        work={work}
+        bots={bots}
+        busy={busy}
+        now={now}
+        onControl={(action, reassignTo) =>
+          void act(work.taskId, () =>
+            rpc.tasks.controlWork({
+              taskId: work.taskId,
+              expectedRevision: work.revision,
+              action,
+              ...(reassignTo ? { botId: reassignTo } : {}),
+            }),
+          )
+        }
+      />
+    ));
   const activity = hasActivity ? (
     <div className="flex min-w-0 flex-col gap-1">
-      {requests.map((request) => (
-        <RequestRows
-          key={request.requestId}
-          request={request}
-          bots={bots}
-          busy={busy}
-          onStop={(recipient) =>
-            void act(`${request.requestId}:${recipient.botId}`, () =>
-              rpc.tasks.stopAwaitingReply({ requestId: request.requestId, botId: recipient.botId }),
-            )
-          }
-        />
-      ))}
-      {data.work.map((work) => (
-        <WorkRow
-          key={work.taskId}
-          work={work}
-          bots={bots}
-          busy={busy}
-          now={now}
-          onControl={(action, reassignTo) =>
-            void act(work.taskId, () =>
-              rpc.tasks.controlWork({
-                taskId: work.taskId,
-                expectedRevision: work.revision,
-                action,
-                ...(reassignTo ? { botId: reassignTo } : {}),
-              }),
-            )
-          }
-        />
-      ))}
+      {workRows(true)}
+      {requestRows(false)}
+      {workRows(false)}
+      {requestRows(true)}
       {error ? (
         <p
           role="alert"
@@ -353,7 +361,7 @@ export function AwaitingReplies({
     >
       <Collapsible
         open={open}
-        onOpenChange={(next) => setDisclosure({ botId, finished, attention, open: next })}
+        onOpenChange={(next) => setDisclosure({ botId, attention, open: next })}
         className="rounded-xl border border-border bg-background"
       >
         <div className="flex min-w-0 items-center gap-1 pe-1">
@@ -372,7 +380,10 @@ export function AwaitingReplies({
               <span className="shrink-0 text-sm tabular-nums text-muted-foreground" aria-hidden="true">{count}</span>
             ) : null}
             {progress ? <span id={progressId} className="sr-only">{progress}</span> : null}
-            <ChevronDown className="text-muted-foreground group-aria-expanded:rotate-180" aria-hidden="true" />
+            <ChevronDown
+              className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform duration-200 group-aria-expanded:rotate-0 motion-reduce:transition-none rtl:rotate-90"
+              aria-hidden="true"
+            />
           </CollapsibleTrigger>
           {settled ? (
             <Button size="icon-sm" variant="ghost" aria-label={t`Hide this list`} onClick={dismiss}>
@@ -447,6 +458,15 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
   );
 }
 
+const replyOrder: Record<AwaitingReplyRecipient["state"], number> = {
+  needs_you: 0,
+  working: 1,
+  asked: 2,
+  failed: 3,
+  replied: 4,
+  stopped: 5,
+};
+
 function RequestRows({
   request,
   bots,
@@ -482,7 +502,7 @@ function RequestRows({
           {group ? <span className="ms-1 font-normal">· {t`in ${group}`}</span> : null}
         </p>
       ) : null}
-      {request.recipients.map((recipient) => {
+      {[...request.recipients].sort((a, b) => replyOrder[a.state] - replyOrder[b.state]).map((recipient) => {
         const name = recipient.name;
         const stoppable = recipient.state === "asked" || recipient.state === "working";
         return (

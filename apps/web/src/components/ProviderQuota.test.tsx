@@ -71,8 +71,8 @@ it("keeps an empty ring for a connected account until its quota is measured", as
   const trigger = container.querySelector('[data-testid="provider-quota-trigger"]')!;
   const rings = trigger.querySelectorAll('[data-testid="provider-quota-ring"]');
   expect(rings.length).toBe(3);
-  // Only the fresh native reading draws a remaining-quota arc; the other two are empty tracks.
-  expect([...rings].map(ring => ring.querySelectorAll("circle").length)).toEqual([1, 1, 2]);
+  // Only the fresh native reading fills its capsule; the other two stay empty.
+  expect([...rings].map(ring => ring.querySelectorAll("[data-quota-level]").length)).toEqual([0, 0, 1]);
 });
 it("drops unmeasured accounts first when the rail is full", () => {
   const rows = [90, 10, 50].map((used, i) => ({ ...account(), credentialId: `a${i}`, windows: [{ ...account().windows[0]!, usedPercent: used }] }));

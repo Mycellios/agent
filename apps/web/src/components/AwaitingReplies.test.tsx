@@ -148,10 +148,10 @@ describe("Waiting for replies", () => {
     expect(popup.textContent).toContain("1 of 4 replies in");
     const rows = [...popup.querySelectorAll("[data-recipient]")];
     expect(rows.map((row) => row.textContent)).toEqual([
-      "AnalystAnswered",
+      "LawyerNeeds you",
       "WriterWorking",
       "ScoutQueued",
-      "LawyerNeeds you",
+      "AnalystAnswered",
     ]);
     expect(rows.map((row) => Boolean(row.querySelector("button")))).toEqual([false, true, true, false]);
     expect(button(popup, "Hide this list")).toBeUndefined();
@@ -264,6 +264,7 @@ describe("Waiting for replies", () => {
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
     expect(list.getAttribute("aria-label")).toBe("Requests finished");
+    await act(async () => button(list, "Requests finished")!.click());
     expect(list.querySelector("[data-recipient=analyst]")?.textContent).toBe("AnalystAnswered");
     expect(list.querySelector("[data-recipient=writer]")?.textContent).toBe("WriterStopped");
     expect(list.textContent).not.toContain("Waiting for replies");
@@ -333,6 +334,9 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
+    const trigger = button(list, "Waiting for replies")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
     const popup = list;
     expect(popup.textContent).not.toContain("replies in");
     expect(popup.querySelector("[data-recipient=writer]")?.textContent).toBe("WriterWorking");
@@ -371,6 +375,7 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const popup = view.host;
+    await act(async () => button(popup, "Delegated work")!.click());
     expect(popup.textContent).toContain("Writer is working on a delegated task");
     await act(async () => button(popup, "Stop Writer")!.click());
     await flush();
@@ -459,6 +464,8 @@ describe("Waiting for replies", () => {
     expect(trigger.textContent).not.toContain("working");
     expect(trigger.textContent).not.toContain("2/2");
     expect(trigger.hasAttribute("aria-describedby")).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
     const row = list.querySelector("[data-awaiting-work=task-mac]")!;
     expect(row.getAttribute("data-state")).toBe("queued");
     expect(row.querySelector("[data-testid=awaiting-work-state]")?.textContent).toBe(
@@ -476,6 +483,7 @@ describe("Waiting for replies", () => {
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
     const trigger = button(list, "Delegated work")!;
     expect(trigger.textContent).toContain("Waiting for a shared resource");
+    await act(async () => trigger.click());
     const row = view.host.querySelector("[data-awaiting-work]")!;
     expect(row.textContent).toContain("Waiting for a shared resource");
     expect(row.hasAttribute("data-attention")).toBe(false);
@@ -487,7 +495,9 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
-    expect(button(list, "Delegated work")!.textContent).toContain("MAC is waiting for Studio");
+    const trigger = button(list, "Delegated work")!;
+    expect(trigger.textContent).toContain("MAC is waiting for Studio");
+    await act(async () => trigger.click());
     expect(list.querySelector("[data-testid=awaiting-work-state]")?.textContent).toBe("MAC · Waiting for Studio");
   });
 
@@ -511,6 +521,7 @@ describe("Waiting for replies", () => {
     const trigger = button(list, "Delegated work")!;
     expect(trigger.textContent).toContain("MAC is working on it · 2 min ago");
     expect(trigger.textContent).not.toContain("2/2");
+    await act(async () => trigger.click());
     const card = list.querySelector("[data-awaiting-work=task-mac]")!;
     expect(card.getAttribute("data-state")).toBe("working");
     expect(card.textContent).toContain("Elapsed 6 min");
@@ -535,7 +546,6 @@ describe("Waiting for replies", () => {
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
     const trigger = button(list, "Delegated work")!;
-    await act(async () => trigger.click());
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     await view.draw("run-1:waiting");
     await flush();

@@ -184,7 +184,7 @@ function QuotaContent({
               <QuotaRing key={row.credentialId} account={row} windows={ringWindows(row, now)} />
             ))}
             {rings.more ? (
-              <span data-testid="provider-quota-more" className="grid size-[34px] place-items-center rounded-full border-2 border-foreground/12 text-[11px] font-semibold tabular-nums text-muted-foreground">
+              <span data-testid="provider-quota-more" className="grid h-[24px] w-[30px] place-items-center rounded-full bg-foreground/[0.07] text-[11px] font-semibold tabular-nums text-muted-foreground">
                 +{rings.more}
               </span>
             ) : null}
@@ -320,40 +320,42 @@ export function railRings(accounts: AccountPlanLimit[], now: number) {
   return { shown: accounts.filter((row) => kept.has(row)), more: accounts.length - kept.size };
 }
 
+/**
+ * One account in the rail: its logo over two hairline meters, what is left of the shortest window
+ * (usually five hours) and, thinner, of the next one (usually the week). Calm neutral fills while
+ * there is room; amber and red only when it runs low. Flat fills; levels ease unless reduced motion.
+ */
 function QuotaRing({ account, windows }: { account: AccountPlanLimit | undefined; windows: PlanLimitWindow[] }) {
+  const [main, next] = [...windows].sort((a, b) => (a.durationMinutes ?? 0) - (b.durationMinutes ?? 0));
   return (
-    <span data-testid="provider-quota-ring" className="relative grid size-[34px] shrink-0 place-items-center">
-      <svg className="absolute inset-0" viewBox="0 0 34 34" aria-hidden="true">
-        {(windows.length ? windows : [null]).map((window, index) => {
-          const radius = 15.5 - index * 4;
-          const perimeter = 2 * Math.PI * radius;
-          return (
-            <g key={window?.id ?? "unknown"}>
-              <circle cx="17" cy="17" r={radius} fill="none" stroke="currentColor" strokeOpacity=".12" strokeWidth="2" />
-              {window ? (
-                <circle
-                  cx="17"
-                  cy="17"
-                  r={radius}
-                  fill="none"
-                  stroke={remainingQuota(window) >= 30 ? "#22c55e" : quotaColor(remainingQuota(window))}
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeDasharray={`${(perimeter * remainingQuota(window)) / 100} ${perimeter}`}
-                  transform="rotate(-90 17 17)"
-                />
-              ) : null}
-            </g>
-          );
-        })}
-      </svg>
+    <span data-testid="provider-quota-ring"
+      className="relative flex h-[38px] w-[34px] shrink-0 flex-col items-center justify-center gap-[6px]">
       {account ? (
-        <span className="grid size-3.5 place-items-center [&_img]:size-3.5 [&_span]:size-3.5 [&_svg]:size-3.5">
+        <span className="grid size-[18px] place-items-center [&_img]:size-[18px] [&_span]:size-[18px] [&_svg]:size-[18px]">
           <ProviderLogo name={providerName(account.provider)} providerId={account.provider} />
         </span>
       ) : (
-        <Gauge size={15} className="text-muted-foreground" />
+        <Gauge size={17} className="text-muted-foreground" />
       )}
+      <span aria-hidden="true" className="flex w-[22px] flex-col gap-[2px]">
+        <QuotaMeter window={main} height={3} />
+        {next ? <QuotaMeter window={next} height={2} faint /> : null}
+      </span>
+    </span>
+  );
+}
+
+function QuotaMeter({ window, height, faint }: { window: PlanLimitWindow | undefined; height: number; faint?: boolean }) {
+  const level = window ? remainingQuota(window) : 0;
+  const color = level < 30 ? quotaColor(level)
+    : faint ? "color-mix(in srgb, var(--foreground) 40%, transparent)" : "color-mix(in srgb, var(--foreground) 85%, transparent)";
+  return (
+    <span className="relative block w-full overflow-hidden rounded-full bg-foreground/12" style={{ height }}>
+      {window ? (
+        <span data-quota-level={Math.round(level)}
+          className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+          style={{ width: `${Math.max(level, 6)}%`, backgroundColor: color }} />
+      ) : null}
     </span>
   );
 }
