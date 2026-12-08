@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-08
+
+### Changed
+
+- The Spanish Ximena voice pilot can use an eligible Intel Iris Xe node with owner-approved shared memory.
+
 ## [0.86.0] - 2026-12-08
 
 ### Added
