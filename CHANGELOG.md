@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.83.1] - 2026-12-08
+
+### Fixed
+
+- Show the actual quoted Credit price in Workflows before generating a video.
+
 ## [0.83.0] - 2026-12-08
 
 ### Changed
