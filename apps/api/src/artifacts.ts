@@ -68,6 +68,7 @@ export async function storeInboundAttachment(
     attachment: MessagingInboundAttachment;
     clientNonce: string;
     downloadDeadline?: number;
+    beforeCreate?: (tx: Prisma.TransactionClient) => Promise<void>;
   },
 ) {
   const replayed = await findReplayedArtifact(deps.prisma, owner, input);
@@ -101,6 +102,7 @@ export async function storeInboundAttachment(
     mimeType,
     bytes,
     clientNonce: input.clientNonce,
+    beforeCreate: input.beforeCreate,
   });
 }
 
@@ -118,6 +120,7 @@ async function storeOwnedArtifact(
     bytes: Uint8Array;
     clientNonce?: string;
     memberUserId?: string;
+    beforeCreate?: (tx: Prisma.TransactionClient) => Promise<void>;
   },
 ) {
   const { mimeType, bytes } = input;
@@ -138,6 +141,7 @@ async function storeOwnedArtifact(
       // A retry of the same upload has the same name and target, so it waits on the same lock.
       const raced = await findReplayedArtifact(tx, actor, input);
       if (raced) return { row: raced, replay: true };
+      await input.beforeCreate?.(tx);
       const created = await tx.artifact.create({
         data: {
           spaceId: actor.spaceId,

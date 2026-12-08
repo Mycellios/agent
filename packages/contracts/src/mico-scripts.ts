@@ -28,6 +28,8 @@ export const MICO_SCRIPT_TOKEN_PREFIX = "mycs_";
 export const MICO_SCRIPT_TEXT_MAX_LENGTH = 32_000;
 /** A final answer returned to a script is cut at this length. */
 export const MICO_SCRIPT_ANSWER_MAX_LENGTH = 16_000;
+export const MICO_SCRIPT_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+export const MICO_SCRIPT_ATTACHMENT_MAX_COUNT = 4;
 
 /** The base path of a Mico's script routes. */
 export function micoScriptsPath(botId: string): string {
@@ -49,17 +51,12 @@ export const MicoScriptConversationSchema = z.union([
 ]);
 export type MicoScriptConversation = z.infer<typeof MicoScriptConversationSchema>;
 
-/** An immutable CapFlux image, including a contact sheet derived from a video. */
-export const MicoScriptCapFluxImageSchema = z.object({
-  path: z.string().regex(/^\/frame\/NOD\/capflux\/uploads\/\d{4}\/\d{2}\/\d{2}\/[a-f0-9]{32}\.(?:png|jpe?g|webp)$/),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/),
-}).strict();
-export type MicoScriptCapFluxImage = z.infer<typeof MicoScriptCapFluxImageSchema>;
-
 export const MicoScriptMessageInputSchema = z
   .object({
     text: z.string().trim().min(1).max(MICO_SCRIPT_TEXT_MAX_LENGTH),
-    capfluxImage: MicoScriptCapFluxImageSchema.optional(),
+    /** Native artifacts uploaded by this script credential. Order is preserved. */
+    attachmentIds: z.array(Id.max(128)).min(1).max(MICO_SCRIPT_ATTACHMENT_MAX_COUNT)
+      .refine((ids) => new Set(ids).size === ids.length).optional(),
     /** The script's retry key: the same key within 24 hours returns the same delivery. */
     clientMessageId: RetryKeySchema.optional(),
     conversation: MicoScriptConversationSchema.optional(),
@@ -151,6 +148,7 @@ export const MicoScriptInfoSchema = z.object({
   mico: z.object({ id: Id, name: z.string() }),
   routines: z.array(z.object({ id: Id, name: z.string(), active: z.boolean() })),
   requestsPerHour: z.number().int(),
+  attachmentUpload: z.object({ maxBytes: z.number().int().positive(), maxCount: z.number().int().positive() }).optional(),
 });
 export type MicoScriptInfo = z.infer<typeof MicoScriptInfoSchema>;
 

@@ -75,7 +75,7 @@ export async function lockMicoScriptCredential(
 }
 
 /** Cheap read before optional attachment IO. The write path checks again under the Mico lock. */
-export async function checkMicoScriptAdmission(
+async function checkMicoScriptAdmission(
   tx: Pick<Prisma.TransactionClient, "micoScriptDelivery">,
   credential: MicoScriptCredentialScope,
   input: MicoScriptRunInput,
@@ -88,7 +88,7 @@ export async function checkMicoScriptAdmission(
   const requestDigest = digest(JSON.stringify(input.kind === "message"
     ? [
         "message", input.text, input.conversation ?? "main",
-        ...(input.capfluxImage ? [input.capfluxImage.path, input.capfluxImage.sha256] : []),
+        ...(input.attachmentIds ? [input.attachmentIds] : []),
       ]
     : ["routine", input.routineId, input.payload ?? null]));
   const prior = keyDigest
