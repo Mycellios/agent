@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-08
+
+### Changed
+
+- Answer a Mico’s questions from the chat composer. When it asks several questions, the composer advances through them and resumes the Mico after the last answer.
+
+### Fixed
+
+- Micos check delegated documents before reporting a review, try to recover missing copies, and keep routine coordination out of chat.
+- Open-ended questions now show a direct answer field. Micos are guided to ask only for input that will let them continue.
+
 ## [0.82.0] - 2026-12-08
 
 ### Changed
