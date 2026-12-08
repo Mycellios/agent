@@ -148,6 +148,20 @@ export function isTurnNarration(block: MessageBlock): boolean {
   return block.kind === "text" || block.kind === "progress" || block.kind === "steps" || block.kind === "plan";
 }
 
+/** Recorded work that can share a disclosure with an exchange without hiding an answer or alert. */
+export function isStandaloneTurnActivity(message: ThreadMessage): boolean {
+  if (message.role !== "bot" || message.callId || message.id.startsWith("progress:") || !message.blocks.length) return false;
+  return message.blocks.every(block => {
+    if (block.kind === "steps") {
+      return !block.tools?.some(tool =>
+        tool.outcome !== "succeeded" || tool.error || (tool.exitCode != null && tool.exitCode !== 0));
+    }
+    if (block.kind === "plan") return true;
+    if (block.kind === "progress") return !block.waiting;
+    return block.kind === "text" && message.progress === true;
+  });
+}
+
 function isMicoUpdate(block: MessageBlock): block is MicoUpdate {
   return block.kind === "bot_message_received" &&
     (block.intent === "result" || block.intent === "status" || block.intent === "fyi");

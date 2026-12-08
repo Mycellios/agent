@@ -114,8 +114,8 @@ it.each(["unsupported", "idle", "available", "downloading", "checking", "error"]
     await render();
     expect(document.querySelector('[aria-label="Install update"]')).toBeNull();
     if (["available", "downloading", "checking"].includes(phase)) {
-      expect(host.querySelector(".myc-update-notice")).not.toBeNull();
-      expect(document.body.textContent).toContain("New update available");
+      const notice = host.querySelector('.myc-update-notice [role="status"]');
+      expect(notice?.textContent).toBe(phase === "downloading" ? "Downloading update…" : "New update available");
     }
   },
 );

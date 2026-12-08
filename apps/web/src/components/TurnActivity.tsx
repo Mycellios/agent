@@ -1,4 +1,4 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@mycellios/chat-ui/web";
 import type { MessageBlock } from "@mycellios/contracts";
 import {
@@ -6,12 +6,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@mycellios/ui-web/components/ui/collapsible";
+import { Sheet, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
 import { ChevronRight } from "lucide-react";
-import { type ComponentProps, type ReactNode, useSyncExternalStore } from "react";
+import { type ComponentProps, type ReactNode, useState, useSyncExternalStore } from "react";
 import { naturalTurnLayout, type NaturalTurnLayout, type TurnActivityHistory } from "../lib/natural-turn";
 import { getToolActivityExpanded, subscribeToolActivity } from "../lib/tool-activity-preference";
 import { formatToolActivityDuration } from "../lib/tool-activity-view";
 import { PlanSteps } from "./PlanDisclosure";
+import { TaskActivitySheetContent } from "./TaskActivitySheetContent";
 import { LIVE_TOOL_STEP_WINDOW, ToolSteps } from "./ToolActivityDisclosure";
 
 type MentionRenderer = ComponentProps<typeof ChatMarkdown>["renderMention"];
@@ -94,18 +96,35 @@ export function TurnActivityDetails({
 export function TurnActivity({
   label,
   live,
+  narrow,
   durationMs,
+  toolCount,
   children,
   revealed = false,
 }: {
   label?: string;
   live: boolean;
+  narrow?: boolean;
   durationMs?: number;
-  children: ReactNode;
+  toolCount: number;
+  children: (close?: () => void) => ReactNode;
   revealed?: boolean;
 }) {
   const expanded = useSyncExternalStore(subscribeToolActivity, getToolActivityExpanded, () => false) || revealed;
   const duration = formatToolActivityDuration(durationMs);
+  const triggerClass = "flex min-h-11 max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-start text-xs text-muted-foreground hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring md:min-h-7";
+  const summary = (
+    <>
+      <span className="min-w-0 truncate" dir="auto">{label ?? <Trans>Activity</Trans>}</span>
+      {!live && duration ? <span className="shrink-0 tabular-nums">· {duration}</span> : null}
+      {!live && toolCount > 0 ? (
+        <span className="shrink-0 tabular-nums">· <Plural value={toolCount} one="# step" other="# steps" /></span>
+      ) : null}
+    </>
+  );
+  if (narrow && !live && !expanded) {
+    return <CompletedActivitySheet triggerClass={triggerClass} summary={summary}>{children}</CompletedActivitySheet>;
+  }
   return (
     <Collapsible
       key={`${live}-${expanded}`}
@@ -113,14 +132,32 @@ export function TurnActivity({
       data-testid="turn-activity"
       className="max-w-prose"
     >
-      <CollapsibleTrigger className="group/turn-activity flex min-h-11 max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-start text-xs text-muted-foreground hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring md:min-h-7">
+      <CollapsibleTrigger className={`group/turn-activity ${triggerClass}`}>
         <ChevronRight aria-hidden size={14} className="shrink-0 transition-transform duration-150 group-aria-expanded/turn-activity:rotate-90 motion-reduce:transition-none rtl:-scale-x-100 rtl:group-aria-expanded/turn-activity:-rotate-90" />
-        <span className="min-w-0 truncate" dir="auto">{label ?? <Trans>Activity</Trans>}</span>
-        {!live && duration ? <span className="shrink-0 tabular-nums">· {duration}</span> : null}
+        {summary}
       </CollapsibleTrigger>
       <CollapsibleContent hiddenUntilFound>
-        <div className="ms-2 mb-2 space-y-2 border-s border-border ps-3">{children}</div>
+        <div className="ms-2 mb-2 space-y-2 border-s border-border ps-3">{children()}</div>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+function CompletedActivitySheet({ triggerClass, summary, children }: {
+  triggerClass: string;
+  summary: ReactNode;
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="max-w-prose" data-testid="turn-activity">
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetTrigger className={triggerClass}>
+          <ChevronRight aria-hidden size={14} className="shrink-0 rtl:rotate-180" />
+          {summary}
+        </SheetTrigger>
+        <TaskActivitySheetContent>{children(() => setOpen(false))}</TaskActivitySheetContent>
+      </Sheet>
+    </div>
   );
 }

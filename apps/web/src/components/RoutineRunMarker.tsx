@@ -1,6 +1,6 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { cn } from "@mycellios/ui-web";
-import { ChevronRight, Repeat } from "lucide-react";
+import { ChevronRight, CircleAlert, Repeat } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { useOpenConversation } from "../lib/conversation-opener";
@@ -98,6 +98,7 @@ export function RoutineRunMarker({
   }
   const count = runs.length;
   const routine = latest.block.routineName;
+  const failure = runs.findLast(run => run.block.status === "failed");
   return (
     <div data-testid="routine-run-group" className="flex flex-col items-start">
       <div className={cn(rowClass, "text-muted-foreground")}>
@@ -106,6 +107,7 @@ export function RoutineRunMarker({
           data-testid="routine-run-group-toggle"
           aria-expanded={open}
           aria-controls={listId}
+          aria-describedby={failure ? `${listId}-failure` : undefined}
           aria-label={open ? t`Hide the runs of ${routine}` : t`Show the runs of ${routine}`}
           onClick={() => setOpen((value) => !value)}
           className="flex min-w-0 cursor-pointer items-center gap-1 rounded-md outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -120,8 +122,14 @@ export function RoutineRunMarker({
             <Plural value={count} one={`# run of ${routine}`} other={`# runs of ${routine}`} />
           </span>
         </button>
+        {failure ? (
+          <span id={`${listId}-failure`} className="flex shrink-0 items-center gap-1 text-destructive">
+            <CircleAlert aria-hidden size={13} />
+            <Trans>Failed</Trans>
+          </span>
+        ) : null}
         <span aria-hidden>·</span>
-        <OpenLink block={latest.block} />
+        <OpenLink block={failure?.block ?? latest.block} />
       </div>
       {open ? (
         <ul id={listId} data-testid="routine-run-group-list" className="ms-5 flex flex-col">

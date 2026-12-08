@@ -2,7 +2,7 @@ import { PeerExchangeSummary } from "../../components/ai/PeerExchangeSummary";
 import { joinMessageBubbles } from "../../lib/message-bubble-group";
 import { endedWithoutReply } from "../../lib/ended-without-reply";
 import { peerExchanges } from "../../lib/peer-exchange-groups";
-import { earlierProgressNotes, isTurnNarration, naturalTurnLayout, projectTurnActivity } from "../../lib/natural-turn";
+import { earlierProgressNotes, isStandaloneTurnActivity, isTurnNarration, naturalTurnLayout, projectTurnActivity } from "../../lib/natural-turn";
 import { useResponseStyle } from "../../lib/response-style";
 import { hasTurnActivity, turnActivityContent, TurnActivityDetails } from "../../components/TurnActivity";
 import { composerAnswers } from "../../lib/composer-answers";
@@ -358,8 +358,12 @@ export const Transcript = memo(function Transcript({
     }
     return items;
   }, [visibleMessages, liveCall]);
-  // Runs of messages between Micos fold into one row until the reader opens them.
-  const exchangeOf = useMemo(() => peerExchanges(threadItems), [threadItems]);
+  const unreadDividerId = unreadDividerMessageId(shownMessages, unreadAfterSeq, olderCursor);
+  const exchangeOf = useMemo(() => peerExchanges(
+    threadItems,
+    natural ? message => isStandaloneTurnActivity(message) && messageHasVisibleBlocks(message.blocks, showToolActivity) : undefined,
+    unreadDividerId,
+  ), [natural, showToolActivity, threadItems, unreadDividerId]);
   // Routine runs that worked in their own conversation: one line per stretch of one routine.
   const routineGroupOf = useMemo(() => routineRunGroups(threadItems), [threadItems]);
   const [renderedItems, setRenderedItems] = useState(INITIAL_TRANSCRIPT_ITEMS);
@@ -424,7 +428,6 @@ export const Transcript = memo(function Transcript({
   );
   const taskCosts = useTaskCosts(shownMessages, running);
   const costMessageIds = useMemo(() => taskCostMessageId(shownMessages), [shownMessages]);
-  const unreadDividerId = unreadDividerMessageId(shownMessages, unreadAfterSeq, olderCursor);
   const newMessageCount = unreadDividerId && unreadAfterSeq !== null
     ? shownMessages.filter(message => message.role === "bot" && message.seq !== undefined && message.seq > unreadAfterSeq).length
     : 0;
@@ -882,8 +885,10 @@ export const Transcript = memo(function Transcript({
           const exchangeOpen = exchange ? openExchanges.has(exchange.key) : false;
           const exchangeSummary = exchange && exchange.key === message.id ? (
             <PeerExchangeSummary
-              count={exchange.memberIds.length}
+              count={exchange.receiptCount}
               peers={exchange.peers}
+              includesActivity={exchange.includesActivity}
+              peerBot={peerBot}
               locale={i18n.locale || "en"}
               open={exchangeOpen}
               onToggle={() => toggleExchange(exchange.key)}
@@ -1014,6 +1019,7 @@ export const Transcript = memo(function Transcript({
                       turnHistory={compactActivity?.history.get(message.id)}
                       activityInFooter={Boolean(liveActivityId && message.id.startsWith("progress:") &&
                         (message.id === liveActivityId || message.runId === liveRunId))}
+                      activityInSheet={touchLayout}
                       executionDetails={natural ? executionDetails : undefined}
                       hideHoverActions={compactMessages}
                       onReply={onReply}

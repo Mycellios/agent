@@ -16,9 +16,11 @@ for (const viewport of viewports) {
       await page.goto("/e2e/fixtures/natural-replies.html");
       const transcript = page.getByTestId("transcript");
       const activity = transcript.getByTestId("turn-activity");
-      const trigger = activity.getByRole("button", { name: "Activity · 10s" });
+      const trigger = activity.getByRole("button", { name: "Activity · 10s · 3 steps" });
+      const details = mobile ? page.getByRole("dialog", { name: "Task activity" }) : activity;
       await expect(activity).toHaveCount(1);
-      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      if (mobile) await expect(details).toBeHidden();
+      else await expect(trigger).toHaveAttribute("aria-expanded", "false");
       await expect(activity.getByText("Read the job log")).toBeHidden();
       await expect(activity.getByText("The registry is reachable.")).toBeHidden();
       await expect(transcript.getByTestId("message-bot-bubble").first()).toHaveText(
@@ -35,18 +37,25 @@ for (const viewport of viewports) {
       } else {
         await trigger.click();
       }
-      await expect(trigger.locator("svg")).toHaveCSS("rotate", "90deg");
-      await expect(activity.getByTestId("message-progress-note")).toHaveText([
+      if (mobile) await expect(details).toBeVisible();
+      else await expect(trigger.locator("svg")).toHaveCSS("rotate", "90deg");
+      await expect(details.getByTestId("message-progress-note")).toHaveText([
         "Checking the failing deploy job first.",
         "The image build fails, not the registry.",
       ]);
-      await expect(activity.getByText("Read the job log")).toBeVisible();
-      await expect(activity.getByText("Read the failing job")).toBeVisible();
-      await expect(activity.getByText("The registry is reachable.")).toBeVisible();
+      await expect(details.getByText("Read the job log")).toBeVisible();
+      await expect(details.getByText("Read the failing job")).toBeVisible();
+      await expect(details.getByText("The registry is reachable.")).toBeVisible();
       await expect(page.locator("body")).toHaveJSProperty("scrollWidth", viewport.width);
       await captureScreenshot(page, testInfo, `natural-replies-expanded-${viewport.name}`);
-      await trigger.press("Enter");
-      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      if (mobile) {
+        await details.getByRole("button", { name: "Close" }).tap();
+        await expect(details).toBeHidden();
+        await expect(trigger).toBeFocused();
+      } else {
+        await trigger.press("Enter");
+        await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      }
     });
 
     test("long plan approvals keep Start accessible and fold details on mobile", async ({ page }, testInfo) => {
@@ -95,5 +104,35 @@ test.describe("mobile running turn", () => {
     await captureScreenshot(page, testInfo, "natural-live-sheet-mobile");
     await sheet.getByRole("button", { name: "Close" }).tap();
     await expect(trigger).toBeFocused();
+  });
+});
+
+test.describe("mobile agent updates", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("folds mixed updates and activity, with routine failures and conversation text visible", async ({ page }, testInfo) => {
+    await page.goto("/e2e/fixtures/natural-replies.html?exchanges");
+    const summary = page.getByTestId("peer-exchange").getByRole("button", { name: /2 messages.*DevOps.*Analyst.*Activity/ });
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("turn-activity")).toHaveCount(0);
+    await expect(page.getByText("Ready for the next step.", { exact: true })).toBeVisible();
+    const routine = page.getByTestId("routine-run-group");
+    await expect(routine.getByText("Failed", { exact: true })).toBeVisible();
+    await expect(routine.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/app/chief?task=routine-thread");
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390);
+    await captureScreenshot(page, testInfo, "agent-updates-collapsed");
+    await summary.tap();
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    const steps = page.getByRole("button", { name: "Activity · 2s · 2 steps" });
+    await steps.tap();
+    const sheet = page.getByRole("dialog", { name: "Task activity" });
+    await expect(sheet.getByText("Checked replica health ×2", { exact: true })).toBeVisible();
+    await captureScreenshot(page, testInfo, "agent-updates-expanded");
+  });
+
+  test("opens a collapsed group when jumping to an update", async ({ page }) => {
+    await page.goto("/e2e/fixtures/natural-replies.html?exchanges&jump");
+    await expect(page.getByTestId("peer-exchange").getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator('[data-message-id="analyst"]')).toBeVisible();
   });
 });

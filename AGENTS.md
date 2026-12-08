@@ -464,8 +464,10 @@
   its latest note. Durable progress messages skip filler and repeats
   (isRedundantProgressNote) and carry `progress: true` (from the user-progress
   nonce) so natural style draws them as action-free notes. Classic keeps the earlier
-  transcript. Two or more consecutive Mico-to-Mico receipts fold into one
-  "N messages with …" row (peer-exchange-groups); jumps open the row first. Pi and
+  transcript. Consecutive Mico-to-Mico receipts fold into one "N messages with …"
+  row (peer-exchange-groups). Natural style can include interleaved historical
+  activity after the first receipt. Answers, alerts and unread boundaries end the
+  group, and jumps open the row first. Pi and
   native runtimes both repeat the turn-style reminder. update_work_plan becomes a
   `plan` block leading the final message (PlanDisclosure: folded "{done} of {total}
   tasks done"). showPlan is on unless saved off. With no saved planAutoStartSeconds
@@ -2041,7 +2043,8 @@
   `routine-run:<run>`; never for older main-chat/group targets). Reported, failed and paused
   markers mark it unread; a quiet run (NO_RESPONSE, nothing posted) never does, nor becomes
   the preview or moves the Mico. Markers never enter model history; the web folds consecutive
-  markers of one routine into one line. testRun runs carry `routine-test:` and a person's
+  markers of one routine into one line that surfaces a failure while folded.
+  testRun runs carry `routine-test:` and a person's
   Test/Run or chat mention is never quiet. `routine_report_failure` (≤500) is for routine runs
   only: the reply stays, the run fails with that reason, no retry. A scheduled run may use
   schedule_update only to pause its own routine (routines.pausedByRun*, never silent). Late
@@ -3066,7 +3069,10 @@
   RunActivityStatus.test.tsx and the mobile activity sheet case in
   tool-activity.spec.ts.
 - Natural chat replies keep notes, tool steps, plans and associated Mico updates
-  under one Activity control. Current activity goes in the running status; answers,
+  under one Activity control. Finished steps show their count beside the duration.
+  Narrow chats open finished activity in the shared bottom sheet. Search reveals
+  targeted activity inline, as does the saved expanded-activity preference.
+  Current activity goes in the running status; answers,
   files, approvals and actionable errors stay in the transcript. Keep orphaned
   progress accessible and preserve search jumps. Check natural-replies.spec.ts at
   phone widths.

@@ -85,6 +85,7 @@ export const MessageView = memo(function MessageView({
   earlierNotes,
   turnHistory,
   activityInFooter = false,
+  activityInSheet = false,
   executionDetails,
   hideHoverActions = false,
   onReply,
@@ -138,6 +139,7 @@ export const MessageView = memo(function MessageView({
   earlierNotes?: readonly string[];
   turnHistory?: TurnActivityHistory;
   activityInFooter?: boolean;
+  activityInSheet?: boolean;
   executionDetails?: ReactNode;
   hideHoverActions?: boolean;
   onReply: (message: ThreadMessage) => void;
@@ -263,12 +265,22 @@ export const MessageView = memo(function MessageView({
       activity = (
         <TurnActivity
           live={isLive}
+          narrow={activityInSheet}
           label={isLive ? content.steps?.steps.at(-1)?.label || t`Working…` : undefined}
           durationMs={content.steps?.durationMs}
+          toolCount={content.steps ? toolStepCount(content.steps.steps) : 0}
           revealed={showFullText && message.progress}
         >
-          <TurnActivityDetails content={content} live={isLive} renderMention={renderMention} onOpenPeerMessages={onOpenPeerMessages} />
-          {executionDetails}
+          {close => (
+            <>
+              <TurnActivityDetails content={content} live={isLive} renderMention={renderMention}
+                onOpenPeerMessages={onOpenPeerMessages && (peer => {
+                  close?.();
+                  onOpenPeerMessages(peer);
+                })} />
+              {executionDetails}
+            </>
+          )}
         </TurnActivity>
       );
     }

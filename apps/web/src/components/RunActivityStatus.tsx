@@ -4,13 +4,14 @@ import { lastRunOutput, runHealth } from "@mycellios/core/run-health";
 import { MODEL_RETRY_ACTIVITY, notificationLead, observedTools, type ToolObservation } from "@mycellios/core";
 import { Button } from "@mycellios/ui-web";
 import type { GroupAvatarMember } from "@mycellios/ui-web";
-import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
+import { Sheet, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
 import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getToolActivityExpanded, subscribeToolActivity } from "../lib/tool-activity-preference";
 import { liveThreadDisconnected, subscribeLiveThreadConnection } from "../lib/live-thread-connection";
-import { ChevronDown, ChevronRight, X } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { RunExecutionDetails } from "./RunExecutionDetails";
+import { TaskActivitySheetContent } from "./TaskActivitySheetContent";
 import { ActivityShine, ThinkingAvatar, useThinkingLabel } from "./ThinkingActivity";
 import { useCommandActivity } from "../lib/use-command-activity";
 import { describeRunActivity, runMessageRecipients, type RunActivity } from "../lib/run-activity-label";
@@ -413,14 +414,10 @@ export function RunActivityStatus({
           </span>
           <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-muted-foreground rtl:rotate-180" />
         </SheetTrigger>
-        <SheetContent side="bottom" showCloseButton={false} className="max-h-[80dvh] gap-2 overflow-y-auto overscroll-contain rounded-t-2xl px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] motion-reduce:transition-none">
-          <div className="flex min-h-12 items-center justify-between gap-2">
-            <SheetTitle>{t`Task activity`}</SheetTitle>
-            <SheetClose render={<Button variant="ghost" size="icon" className="size-12" aria-label={t`Close`} />}><X /></SheetClose>
-          </div>
+        <TaskActivitySheetContent>
           <div className="flex flex-wrap items-baseline gap-x-2 text-sm">{shownLabel}{elapsed}{lastActivityHint}</div>
           {details}
-        </SheetContent>
+        </TaskActivitySheetContent>
       </Sheet> : <div className="flex min-h-12 items-center gap-2 px-1 text-sm">
         <ThinkingAvatar members={bots} size={28} active={animated} />
         <span className="min-w-0 flex-1">{status}{lastActivityHint ? <> {lastActivityHint}</> : null}<MilestoneNote note={milestone} /></span>
