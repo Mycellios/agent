@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.81.1] - 2026-12-07
+
+### Fixed
+
+- The web Agent retries temporary model congestion automatically and shows the retry in the same chat turn.
+
 ## [0.81.0] - 2026-12-07
 
 ### Added
