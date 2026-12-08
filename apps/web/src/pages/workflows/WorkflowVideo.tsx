@@ -96,7 +96,7 @@ export function WorkflowVideoApprovalCard({ client, executionId, stepId, video, 
       <p className="mt-2 text-xs" role="status">
         {quote === undefined ? t({ id: "workflow.video.checking", message: "Checking price…" })
           : quote === null ? t({ id: "workflow.video.unavailable", message: "The video price is unavailable." })
-            : t({ id: "workflow.video.price", message: `Maximum price: ${price} Credits` })}
+            : i18n._({ id: "workflow.video.price", message: "Maximum price: {price} Credits", values: { price } })}
       </p>
       {quote && !canGenerate ? (
         <p className="mt-1 text-xs text-destructive" role="status">

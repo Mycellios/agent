@@ -19252,87 +19252,104 @@ msgid "Retrying the model request…"
 msgstr "Reintentando la solicitud al modelo…"
 
 
+#. js-lingui-explicit-id
 #. Video model
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.model"
 msgstr "Modelo de vídeo"
 
+#. js-lingui-explicit-id
 #. Choose a video model
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.choose"
 msgstr "Elige un modelo de vídeo"
 
+#. js-lingui-explicit-id
 #. Duration in seconds
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.duration"
 msgstr "Duración en segundos"
 
+#. js-lingui-explicit-id
 #. Loading video models…
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.loadingModels"
 msgstr "Cargando modelos de vídeo…"
 
+#. js-lingui-explicit-id
 #. Video model unavailable.
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.modelsUnavailable"
 msgstr "Modelo de vídeo no disponible."
 
+#. js-lingui-explicit-id
 #. Review the live price when this step runs, before generating.
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.priceHint"
 msgstr "Consulta el precio actualizado al ejecutar este paso, antes de generar."
 
+#. js-lingui-explicit-id
 #. Video generation
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.approval"
 msgstr "Generación de vídeo"
 
+#. js-lingui-explicit-id
 #. Checking price…
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.checking"
 msgstr "Consultando el precio…"
 
+#. js-lingui-explicit-id
 #. The video price is unavailable.
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.unavailable"
 msgstr "El precio del vídeo no está disponible."
 
+#. js-lingui-explicit-id
 #. Maximum price: {price} Credits
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.price"
 msgstr "Precio máximo: {price} Créditos"
 
+#. js-lingui-explicit-id
 #. Your Credit balance is unavailable.
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.balanceUnavailable"
 msgstr "Tu saldo de Créditos no está disponible."
 
+#. js-lingui-explicit-id
 #. You do not have enough Credits for this video.
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.notEnough"
 msgstr "No tienes suficientes Créditos para este vídeo."
 
+#. js-lingui-explicit-id
 #. Generate video
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.generate"
 msgstr "Generar vídeo"
 
+#. js-lingui-explicit-id
 #. Refresh price
 #: src/pages/workflows/WorkflowVideo.tsx
 msgid "workflow.video.refresh"
 msgstr "Actualizar precio"
 
+#. js-lingui-explicit-id
 #. Video
 #: src/pages/WorkflowWorkspace.tsx
 #: src/pages/workflows/WorkflowCanvas.tsx
 msgid "workflow.video.node"
 msgstr "Vídeo"
 
+#. js-lingui-explicit-id
 #. Video prompt
 #: src/pages/workflows/WorkflowCanvas.tsx
 msgid "workflow.video.prompt"
 msgstr "Descripción del vídeo"
 
+#. js-lingui-explicit-id
 #. Open generated video
 #: src/pages/workflows/WorkflowCanvas.tsx
 msgid "workflow.video.open"
