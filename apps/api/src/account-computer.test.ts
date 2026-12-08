@@ -51,9 +51,11 @@ it("serves never-opened agents in different Spaces from server jobs, without a r
   const base = `http://127.0.0.1:${address.port}`;
   const scope = computerConsentScope(base, { userId });
   await writeFile(path.join(root, "host-computer-account-consent"), scope);
+  const activationChanges: boolean[] = [];
   const host = {
     isEnabled: () => enabled,
     activate: (value: boolean) => {
+      activationChanges.push(value);
       enabled = value;
       server.setEnabled(value);
     },
@@ -91,9 +93,13 @@ it("serves never-opened agents in different Spaces from server jobs, without a r
     });
   };
   try {
+    // The foreground can restore consent before the background registration starts.
+    host.activate(true);
+    activationChanges.length = 0;
     connection.start();
     await connection.refresh();
     expect(connection.online()).toBe(true);
+    expect(activationChanges).not.toContain(false);
     for (const [space, bot] of [
       ["one", "remote-one"],
       ["two", "remote-two"],

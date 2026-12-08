@@ -285,12 +285,14 @@ export class AccountComputerConnection {
       }
       const signature = JSON.stringify([context.base, identity.userId, identity.connectionId]);
       this.defaultSpace = identity.spaceId;
-      if (this.signature !== signature) {
+      // The foreground can already have enabled the host for this verified account.
+      // Revoke only when replacing an established background connection.
+      if (this.signature !== undefined && this.signature !== signature) {
         for (const c of this.clients.values()) c.stop();
         this.clients.clear();
         this.options.host.activate(false);
-        this.signature = signature;
       }
+      this.signature = signature;
       if (!this.options.host.isEnabled()) await this.options.host.grant(scope);
       // Recheck the native grant after awaited identity/grant work, before publication.
       if (this.stopped || !this.options.host.hasRememberedAccess(scope)) return;

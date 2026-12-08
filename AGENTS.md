@@ -3160,6 +3160,9 @@
   publish presence again only after the listener is ready, and suppress recovery
   during intentional shutdown. Verify desktop-executor-recovery.integration.test.ts
   with real loopback sockets.
+  The first background registration preserves an already enabled host for the
+  same verified account. A changed or revoked account still disables access.
+  Check the account-computer integration test for startup and account changes.
   With remembered consent, closing Desktop hides its window and retains drafts;
   packaged Windows login startup restores the connection. On Windows, the
   Mycellios notification-area icon has Open and Quit and appears when background
