@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-08
+
+### Added
+
+- Animate an attached PNG as the first frame of a short HappyWan video when the managed image-to-video model is enabled.
+
+### Fixed
+
+- Mico now writes headings and labels in the language of the reply when summarizing delegated work.
+
 ## [0.85.0] - 2026-12-08
 
 ### Added
