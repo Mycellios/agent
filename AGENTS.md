@@ -465,6 +465,8 @@
   For chat and work returns, the person's request sets the response language.
   The interface locale is a fallback. Preserve explicit output-language requests
   and keep a delegated closing reply focused on the result or required action.
+  Localize the closing reply's headings and field labels in that reply's language.
+  A language requested for a teammate's deliverable applies to the deliverable.
   In natural style the web transcript (`lib/natural-turn.ts`, MessageView) shows the
   notes written between steps as small action-free lines without filler or repeats,
   one merged steps summary, then the complete answer; a live answer is held until the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MessageBlock } from "@mycellios/contracts";
-import { compactDelegatedClosingReply, delegatedWorkFallbackReport, delegationAcknowledgement, peerReplyRequestText, requestReadsSpanish } from "./delegation-report.js";
+import { compactDelegatedClosingReply, delegatedWorkFallbackReport, delegationAcknowledgement, localizeSpanishReportLabels, peerReplyRequestText, requestReadsSpanish } from "./delegation-report.js";
 
 describe("delegation fallbacks", () => {
   it("reads the person's language from their own request", () => {
@@ -47,6 +47,14 @@ describe("delegation fallbacks", () => {
 });
 
 describe("delegated closing replies", () => {
+  it("keeps field labels in quoted or preformatted teammate text", () => {
+    const intro = "¿Quieres la cita original? Aquí está el texto del plan.";
+    const quoted = "> Title: LIMON-417 Plan\n> Date: December 9\n> Target: 27 sign-ups";
+    const literal = "```text\nTitle: LIMON-417 Plan\nDate: December 9\nTarget: 27 sign-ups\n```";
+    const blocks: MessageBlock[] = [intro, quoted, literal].map(text => ({ kind: "text", text }));
+    expect(localizeSpanishReportLabels(blocks)).toEqual(blocks);
+  });
+
   it("keeps the result and removes the repeated completion chatter observed in production", () => {
     const evidence = "Fecha: 8 de diciembre.\nTítulo: «Biblioteca de semillas».\nMeta: 250 variedades.";
     const reply = [

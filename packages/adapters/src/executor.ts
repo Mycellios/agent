@@ -615,7 +615,7 @@ import {
   updateTicket,
 } from "./ticket-tools.js";
 import { advanceToolCallLoopGuard, loopGuardStopText } from "./tool-loop.js";
-import { compactDelegatedClosingReply, delegatedWorkFallbackReport, delegationAcknowledgement, peerReplyRequestText, personMessageText, requestReadsSpanish } from "./delegation-report.js";
+import { compactDelegatedClosingReply, delegatedWorkFallbackReport, delegationAcknowledgement, localizeSpanishReportLabels, peerReplyRequestText, personMessageText, requestReadsSpanish } from "./delegation-report.js";
 import { hostStopNote } from "./host-stop-note.js";
 import { textContentArg } from "./tool-text.js";
 import { argumentGiven, parseUpdateBotPatch } from "./update-bot-patch.js";
@@ -5802,7 +5802,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ? TASK_CATALOG_GUIDANCE
           : undefined;
         const returnedDeliveryInstruction = returningToOwner
-          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, answer the original request once, in its language. Give each fact once. End after the requested facts or the necessary next action. Keep replies from other Micos and routine recovery details in Activity.`
+          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, answer the original request once. Write headings, field labels and explanatory text in the language the person expects for your reply. A language requested for the teammate's work applies to that deliverable only. Preserve proper names and any text the person asked to quote verbatim. Give each fact once. End after the requested facts or the necessary next action. Keep replies from other Micos and routine recovery details in Activity.`
           : undefined;
         const eventWaitInstruction = [
           tools.some(tool => tool.name === "await_event") ? EVENT_WAIT_GUIDANCE : "",
@@ -11544,7 +11544,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 publishedMidTurnUserMessage ||
                   (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun),
               );
-          const finalBlocks = closingReport ? compactDelegatedClosingReply(proposedFinalBlocks) : proposedFinalBlocks;
+          let finalBlocks = proposedFinalBlocks;
+          if (closingReport) {
+            finalBlocks = compactDelegatedClosingReply(finalBlocks);
+            if (ownerRequestSpanish) finalBlocks = localizeSpanishReportLabels(finalBlocks);
+          }
           // The turn's task list leads its final message; a silent turn stays silent.
           const blocks = reactionBlocks ?? (latestPlan && finalBlocks.length > 0 ? [latestPlan, ...finalBlocks] : finalBlocks);
           const text = handedOff || parkWithoutReply() || reactionBlocks

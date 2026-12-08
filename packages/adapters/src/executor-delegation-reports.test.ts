@@ -338,6 +338,27 @@ describe("delegation reports", () => {
     expect(finalText).toBe(evidence);
   });
 
+  it("localizes leaked field labels without translating a proper title from the teammate", async () => {
+    const intro = "La prueba no pasó el criterio. Los datos son correctos y no hay pasos pendientes:";
+    const { offered, finalText } = await turn({
+      trigger: "task_return",
+      prompt: "Pide al otro Mico un informe en inglés y dame los tres datos cuando termine.",
+      reply: `${intro}\n\nTitle: «LIMON-417 Plan»\n- **Date:** 9 de diciembre\n- **Target**: 27 registros`,
+    });
+    expect(offered.instructions).toContain("A language requested for the teammate's work applies to that deliverable only");
+    expect(finalText).toBe(`${intro}\n\nTítulo: «LIMON-417 Plan»\n- **Fecha:** 9 de diciembre\n- **Objetivo**: 27 registros`);
+  });
+
+  it("leaves an explicitly English answer in English", async () => {
+    const reply = "Here are the requested details.\n\nTitle: «El plan de diciembre»\nDate: December 9\nTarget: 27 sign-ups";
+    const { finalText } = await turn({
+      trigger: "task_return",
+      prompt: "Revisa el plan y dame la respuesta final en inglés.",
+      reply,
+    });
+    expect(finalText).toBe(reply);
+  });
+
   it("tells the next turn that the host ended the previous one, and to check before repeating", async () => {
     const { offered } = await turn({
       previousRun: { status: "failed", error: "I got stuck calling Shell with the same input 6 times in a row without making progress, so I stopped early. Try rephrasing this, or ask me to try a different approach.", startedAt: new Date("2026-12-06T09:00:00Z") },
