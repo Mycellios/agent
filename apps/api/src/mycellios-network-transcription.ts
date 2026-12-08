@@ -4,7 +4,7 @@ import { createOpenAiCompatibleFetch } from "@mycellios/adapters";
 import { productBrand } from "@mycellios/contracts";
 import { readBoundedJsonResponse } from "@mycellios/core";
 import { configuredTranscriptionModel, MAX_TRANSCRIPTION_RESULT_BYTES, transcriptionInputSchema,
-  transcriptionAudio, verifiedTranscriptionEnvelope } from "../../../../contracts/transcription.js";
+  transcriptionAudio, transcriptionModelSchema, verifiedTranscriptionEnvelope } from "../../../../contracts/transcription.js";
 import { networkSpeechIdentityIds } from "./network-speech-placement.js";
 
 export async function renderNetworkTranscription(token: string, input: {
@@ -23,7 +23,21 @@ export async function renderNetworkTranscription(token: string, input: {
       language: input.language ?? "auto" });
     transcriptionAudio(envelope);
   } catch { throw new ORPCError("BAD_REQUEST", { message: "Use a recording of up to 30 seconds in Spanish or English." }); }
-  const model = configuredTranscriptionModel(process.env.MYCELLIOS_NETWORK_TRANSCRIPTION_MODEL);
+  const override = process.env.MYCELLIOS_NETWORK_TRANSCRIPTION_MODEL;
+  let model = configuredTranscriptionModel(override);
+  if (!override) {
+    try {
+      const discoverySignal = AbortSignal.any([AbortSignal.timeout(2_000), ...(input.signal ? [input.signal] : [])]);
+      const selection = await transport(new URL("/public/v1/transcription-model", productBrand.apiBaseUrl), {
+        redirect: "error", cache: "no-store",
+        signal: discoverySignal,
+      });
+      if (selection.ok) {
+        const choice = await readBoundedJsonResponse<{ model: unknown }>(selection, 512, discoverySignal);
+        model = transcriptionModelSchema.parse(choice.model);
+      } else await selection.body?.cancel();
+    } catch { /* Earlier coordinators and discovery failures use the existing model. */ }
+  }
   const signal = AbortSignal.any([AbortSignal.timeout(60_000), ...(input.signal ? [input.signal] : [])]);
   let response: Response;
   try {
