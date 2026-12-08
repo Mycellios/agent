@@ -29,6 +29,7 @@ import { Check, ChevronDown, ChevronRight, CircleAlert, Clock, Folder, FolderOpe
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ROSTER_HOVER_INTENT_MS, type RosterHistoryTarget, rosterHistoryPreloads } from "../../lib/roster-history-preload";
+import { revealActiveRosterRow } from "../../lib/roster-active-scroll";
 import { IconTooltip } from "../../components/IconTooltip";
 import { RosterReplyIndicator } from "../../components/RosterReplyIndicator";
 import { RosterMessagePreview } from "../../components/RosterMessagePreview";
@@ -153,6 +154,13 @@ export function SidebarRoster({
   useEffect(() => onPreloadChats?.(JSON.parse(preloadTargets) as RosterHistoryTarget[]), [onPreloadChats, preloadTargets]);
   const hoverIntent = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(hoverIntent.current), []);
+  // A search result opens its Mico with the roster remounted at the top; reveal the
+  // selected row so the chat that opened is the one highlighted in the sidebar.
+  const activeRowKey = inGroup ? `group:${activeGroup?.id ?? ""}` : `bot:${active?.id ?? ""}`;
+  useEffect(() => {
+    if (activeRowKey === "bot:" || activeRowKey === "group:") return;
+    revealActiveRosterRow(document.querySelector('[data-testid="bots-sidebar"]'));
+  }, [activeRowKey]);
   const warmRow = (item: (typeof orderedGroups)[number]["bots"][number], delay = 0) => {
     clearTimeout(hoverIntent.current);
     if (!onWarmChat || item.kind !== "bot") return;
@@ -442,6 +450,7 @@ export function SidebarRoster({
                     draggable={item.kind === "bot" && sidebarChatOrder === "manual"}
                     data-mico-avatar-hover=""
                     data-roster-bot-id={item.kind === "bot" ? item.chat.id : undefined}
+                    data-roster-active={selected ? "true" : undefined}
                     data-roster-unread={item.chat.unread ? "true" : undefined}
                     data-roster-error={rowError && (compact || mini) ? "true" : undefined}
                     aria-current={selected ? "page" : undefined}
