@@ -87,13 +87,7 @@ export async function runComputerReplay(
         expect(request) {
           const result = request.messages.findLast((message) => message.role === "tool");
           assert.equal(result?.tool_call_id, "observe");
-          assert.match(String(result?.content), /computer observed/);
-          // Shared OpenAI-compatible connections currently advertise text-only.
-          // Protect the explicit fallback; do not pretend this tests image understanding.
-          assert.match(
-            String(result?.content),
-            /tool image omitted: model does not support images/,
-          );
+          assert.match(toolResultText(result?.content), /computer observed/);
         },
         response: tool("read-csv", "read_file", { path: CONTACTS_PATH }),
       },
@@ -124,7 +118,7 @@ export async function runComputerReplay(
         history: [],
         tools: builtinAgentTools.filter((definition) => names.has(definition.name)),
         // Exercise a normal vision-model window with real screenshot budgeting.
-        model: { ...emulator.model, contextWindow: 128_000 },
+        model: { ...emulator.model, contextWindow: 128_000, acceptsImages: true },
         executeTool: async (name, args) => {
           usedTools.push(name);
           if (name === "browser_navigate")
@@ -182,6 +176,14 @@ function lastToolResult(
         ? content.map((part: { text?: string }) => part.text ?? "").join("")
         : "";
   return JSON.parse(text) as Record<string, unknown>;
+}
+
+function toolResultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => part && typeof part === "object" && "text" in part ? String(part.text) : "")
+    .join("");
 }
 
 export async function waitForReplayFile(

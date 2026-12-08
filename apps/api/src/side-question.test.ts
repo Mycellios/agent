@@ -137,7 +137,7 @@ it("predicts the next prompt once for a completed owned turn and meters it witho
   expect(f.writes).not.toHaveBeenCalled();
 });
 
-it("leaves the suggestion empty if the model that replied cannot be reused", async () => {
+it("falls back to the Mico's configured model when the reply route cannot be reused", async () => {
   const f = fixture();
   f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
   f.tx.message.findMany.mockResolvedValue([{
@@ -145,26 +145,84 @@ it("leaves the suggestion empty if the model that replied cannot be reused", asy
     blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
   }]);
   f.resolveCompletedPromptModel.mockResolvedValue(null);
-  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text: null });
-  expect(f.resolveModel).not.toHaveBeenCalled();
-  expect(f.run).not.toHaveBeenCalled();
-  expect(f.usage).not.toHaveBeenCalled();
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text: "The login page." });
+  expect(f.resolveModel).toHaveBeenCalledOnce();
+  expect(f.run).toHaveBeenCalledOnce();
+  expect(f.run.mock.calls[0]![0]).toMatchObject({ model: { provider: "fixture", id: "fixture" } });
 });
 
-it.each(["Run the mobile checks next.", null])("uses the native completion (%s) without a second model call", async text => {
+it("falls back to the configured model when the reply used a device model", async () => {
   const f = fixture();
   f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
   f.tx.message.findMany.mockResolvedValue([{
     id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
     blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
   }]);
-  f.terminal.mockResolvedValue({ payload: { nextPrompt: text } });
-  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text });
+  f.resolveCompletedPromptModel.mockResolvedValue({ provider: "device", id: "local-model", maxTokens: 4096 });
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text: "The login page." });
+  expect(f.resolveModel).toHaveBeenCalledOnce();
+  expect(f.run).toHaveBeenCalledOnce();
+  expect(f.run.mock.calls[0]![0]).toMatchObject({ model: { provider: "fixture", id: "fixture" } });
+});
+
+it("uses the native completion without a second model call", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
+  }]);
+  f.terminal.mockResolvedValue({ payload: { nextPrompt: "Run the mobile checks next." } });
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text: "Run the mobile checks next." });
   expect(f.run).not.toHaveBeenCalled();
   expect(f.usage).not.toHaveBeenCalled();
 });
 
-it("does not pay to predict when reopening an older chat", async () => {
+it("predicts from the configured model when the native completion has no suggestion", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
+  }]);
+  f.terminal.mockResolvedValue({ payload: { nextPrompt: null } });
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text: "The login page." });
+  expect(f.run).toHaveBeenCalledOnce();
+});
+
+it("uses a detached native suggestion event without a second model call", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
+  }]);
+  f.terminal
+    .mockResolvedValueOnce({ payload: { nextPromptPending: true } })
+    .mockResolvedValueOnce({ payload: { text: "Run the mobile checks next." } });
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" }))
+    .resolves.toEqual({ text: "Run the mobile checks next." });
+  expect(f.run).not.toHaveBeenCalled();
+  expect(f.usage).not.toHaveBeenCalled();
+});
+
+it("does not cache an empty prediction so a later visit can retry", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
+  }]);
+  f.resolveCompletedPromptModel.mockResolvedValue(null);
+  f.resolveModel.mockRejectedValue(new Error("no usable model"));
+  const input = { botId: "bot", runId: "finished" };
+  await expect(f.client().threads.suggestNextPrompt(input)).resolves.toEqual({ text: null });
+  await expect(f.client().threads.suggestNextPrompt(input)).resolves.toEqual({ text: null });
+  expect(f.resolveModel).toHaveBeenCalledTimes(2);
+  expect(f.run).not.toHaveBeenCalled();
+});
+
+it("does not pay to predict when reopening a long-idle chat", async () => {
   const f = fixture();
   f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
   f.tx.message.findMany.mockResolvedValue([{

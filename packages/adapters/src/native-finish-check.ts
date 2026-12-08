@@ -17,7 +17,7 @@ export const NATIVE_REVIEW_TIMEOUT_MS = 30_000;
 /** The reviewer has its own process and directory and never receives the conversation's MCP bridge. */
 export async function reviewNativeCompletion(options: {
   engine: Engine; command: NativeCommand; cwd: string; review: Review;
-  codexModel?: string; claudeArgs: string[]; signal: AbortSignal;
+  codexModel?: string; claudeArgs: string[]; signal: AbortSignal; raw?: boolean;
 }): Promise<string | undefined> {
   const { engine, command, cwd, review, codexModel, claudeArgs, signal } = options;
   signal.throwIfAborted();
@@ -63,7 +63,7 @@ export async function reviewNativeCompletion(options: {
         child.send({ type: "user", message: { role: "user", content: [{ type: "text", text: review.prompt }] } });
       }
     });
-    if (!signal.aborted) return finishCheckGap(answer);
+    if (!signal.aborted) return options.raw ? answer : finishCheckGap(answer);
   } finally {
     signal.removeEventListener("abort", stop);
     await child?.stop();

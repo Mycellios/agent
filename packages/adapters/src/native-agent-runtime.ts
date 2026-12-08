@@ -566,7 +566,9 @@ const CLAUDE_RETAINED_TURNS = 32;
 const CLAUDE_BRIDGE_NAME = "rakazo";
 const CLAUDE_MCP_RECOVERY_MS = 2000;
 const CLAUDE_MCP_RETRY_MS = 60_000;
-const CODEX_PROMPT_WAIT_MS = 12_000;
+// A long sample window holds the whole turn open after the reply; the generic
+// fallback now covers misses, so keep the native wait short.
+const CODEX_PROMPT_WAIT_MS = 4_000;
 const CLAUDE_PROMPT_WAIT_MS = 3_000;
 const NEXT_PROMPT_INSTRUCTIONS = "Suggest one follow-up the user might send in their own language, in at most 20 words. Output only the message. If there is no concrete next step, return empty. Do not run tools or reproduce secrets.";
 
@@ -638,6 +640,7 @@ function startCodexProcess(command: NativeCommand, cwd: string, args: string[], 
 
 export class NativeAgentRuntime implements AgentRuntime {
   private active = new Map<string, { controller: AbortController; stopped: Promise<void> }>();
+  private pendingSuggestions = new Set<Promise<void>>();
   private idleCodex?: IdleCodex;
   private idleClaude?: IdleClaude;
   private nativeEpoch = 0;
@@ -688,6 +691,7 @@ export class NativeAgentRuntime implements AgentRuntime {
     if (idle) await stopClaudeProcess(idle.child);
   }
   async releaseIdleNativeProcesses() {
+    await Promise.allSettled([...this.pendingSuggestions]);
     this.nativeEpoch += 1;
     await Promise.all([this.discardIdleCodex(), this.discardIdleClaude()]);
   }
@@ -842,6 +846,7 @@ export class NativeAgentRuntime implements AgentRuntime {
     let continueTurn: ((note: string) => Promise<void>) | undefined;
     let finishing = false;
     let sampling = false;
+    let backgroundSuggestion: Promise<string | null | undefined> | undefined;
     const pendingShells: Parameters<typeof deliverFinishedShells>[1] = [];
     const recordUsage = async () => {
       if (usageRecorded || !startedModelTurn) return;
@@ -1127,14 +1132,23 @@ export class NativeAgentRuntime implements AgentRuntime {
           if (collectSuggestion && request.suggestNextPrompt && answerText.trim() && !request.waitingForTasks &&
             !signal.aborted && !await request.steeringPending?.().catch(() => true) &&
             await Promise.resolve().then(authorized).catch(() => false)) {
-            sampling = true;
-            nextPrompt = await collectSuggestion().catch(() => null);
-            sampling = false;
+            if (request.onNextPrompt) {
+              // The turn closes now; the sample finishes on its own and reports through the sink.
+              backgroundSuggestion = collectSuggestion().catch(() => null);
+            } else {
+              sampling = true;
+              nextPrompt = await collectSuggestion().catch(() => null);
+              sampling = false;
+            }
           }
           if (signal.aborted) return;
           codexCompleted = engine === "codex";
           claudeCompleted = engine === "claude";
-          queue.push({ type: "done", ...(nextPrompt === undefined ? {} : { nextPrompt }) });
+          queue.push({
+            type: "done",
+            ...(nextPrompt === undefined ? {} : { nextPrompt }),
+            ...(backgroundSuggestion ? { nextPromptPending: true as const } : {}),
+          });
           queue.end();
         };
         const failure = (error: Error) => { if (!sampling) queue.fail(error); };
@@ -1654,49 +1668,73 @@ export class NativeAgentRuntime implements AgentRuntime {
       yield* queue;
       consumed = true;
     } finally {
-      const completed = consumed && !signal.aborted && !paused &&
-        ((codexCompleted && codex?.process.reusable) || (claudeCompleted && claude?.process.reusable));
-      if (completed) await stopped;
-      const stillAuthorized = completed && await Promise.resolve().then(authorized).catch(() => false);
-      const keepable = stillAuthorized && !signal.aborted && sessionId && epoch === this.nativeEpoch &&
-        !this.options.processSlots?.state.waiting;
-      const reusable = keepable &&
-        codex && codexKey && !this.idleCodex &&
-        codex.finishedTurns.size < CODEX_RETAINED_TURNS && codex.process.reusable &&
-        !this.options.engineUpdates?.held("codex");
-      const claudeReusable = keepable && claudeCompleted &&
-        claude && claudeKey && !this.idleClaude &&
-        claude.turns < CLAUDE_RETAINED_TURNS && claude.process.reusable &&
-        !this.options.engineUpdates?.held("claude");
-      signal.removeEventListener("abort", onAbort);
-      if (codex) {
-        codex.notify = undefined;
-        codex.fail = undefined;
-      }
+      const settleProcess = async () => {
+        const completed = consumed && !signal.aborted && !paused &&
+          ((codexCompleted && codex?.process.reusable) || (claudeCompleted && claude?.process.reusable));
+        if (completed) await stopped;
+        const stillAuthorized = completed && await Promise.resolve().then(authorized).catch(() => false);
+        const keepable = stillAuthorized && !signal.aborted && sessionId && epoch === this.nativeEpoch &&
+          !this.options.processSlots?.state.waiting;
+        const reusable = keepable &&
+          codex && codexKey && !this.idleCodex &&
+          codex.finishedTurns.size < CODEX_RETAINED_TURNS && codex.process.reusable &&
+          !this.options.engineUpdates?.held("codex");
+        const claudeReusable = keepable && claudeCompleted &&
+          claude && claudeKey && !this.idleClaude &&
+          claude.turns < CLAUDE_RETAINED_TURNS && claude.process.reusable &&
+          !this.options.engineUpdates?.held("claude");
+        signal.removeEventListener("abort", onAbort);
+        if (codex) {
+          codex.notify = undefined;
+          codex.fail = undefined;
+        }
+        if (claude) {
+          claude.notify = undefined;
+          claude.fail = undefined;
+          // Between turns the kept bridge answers no tool call.
+          claude.bridge.bind(undefined);
+        }
+        controller.abort();
+        if (reusable && codex && codexKey && sessionId) {
+          const timer = setTimeout(() => { void this.discardIdleCodex(); }, CODEX_IDLE_MS);
+          timer.unref();
+          this.idleCodex = { key: codexKey, sessionId, child: codex, timer };
+        } else if (claudeReusable && claude && claudeKey && sessionId) {
+          const timer = setTimeout(() => { void this.discardIdleClaude(); }, CODEX_IDLE_MS);
+          timer.unref();
+          this.idleClaude = { key: claudeKey, sessionId, child: claude, timer };
+        } else await process?.stop();
+        await stopped;
+        if (!reusable && !claudeReusable) releaseSlot?.();
+        if (!claudeReusable) {
+          await bridge?.close();
+          if (systemPromptFile) await rm(systemPromptFile, { force: true }).catch(() => undefined);
+        }
+      };
+      // A detached prediction keeps its session alive until it reports; the turn already closed.
+      const suggestion = backgroundSuggestion;
+      backgroundSuggestion = undefined;
+      if (codex) codex.fail = undefined;
       if (claude) {
-        claude.notify = undefined;
         claude.fail = undefined;
-        // Between turns the kept bridge answers no tool call.
+        // Tool calls stay closed while only a prediction is pending.
         claude.bridge.bind(undefined);
-      }
-      controller.abort();
-      if (reusable && codex && codexKey && sessionId) {
-        const timer = setTimeout(() => { void this.discardIdleCodex(); }, CODEX_IDLE_MS);
-        timer.unref();
-        this.idleCodex = { key: codexKey, sessionId, child: codex, timer };
-      } else if (claudeReusable && claude && claudeKey && sessionId) {
-        const timer = setTimeout(() => { void this.discardIdleClaude(); }, CODEX_IDLE_MS);
-        timer.unref();
-        this.idleClaude = { key: claudeKey, sessionId, child: claude, timer };
-      } else await process?.stop();
-      await stopped;
-      if (!reusable && !claudeReusable) releaseSlot?.();
-      if (!claudeReusable) {
-        await bridge?.close();
-        if (systemPromptFile) await rm(systemPromptFile, { force: true }).catch(() => undefined);
       }
       await recordUsage();
       this.active.delete(request.runId);
+      if (suggestion) {
+        const pending = (async () => {
+          const text = await suggestion.catch(() => null);
+          if (!signal.aborted && !paused) {
+            await Promise.resolve(request.onNextPrompt?.(text ?? null)).catch(() => undefined);
+          }
+          await settleProcess();
+        })();
+        this.pendingSuggestions.add(pending);
+        void pending.finally(() => this.pendingSuggestions.delete(pending));
+        return;
+      }
+      await settleProcess();
     }
   }
 }

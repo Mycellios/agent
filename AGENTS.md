@@ -3576,19 +3576,24 @@
   drafts or preventing the action. Composer drafts persist in a short batched write
   and flush on hide, send and conversation change. Verify focus-input, composer,
   MicoTaskTabs and mobile-navigation-motion browser cases.
-  Desktop and web follow-up suggestions start on and respect an account-scoped
-  opt-out on the current client. Eligible sends ask native Codex to sample the
-  exact completed session turn at low effort, allowing up to 12 seconds for the
-  sample. Eligible Claude sends enable the provider's session prompt
-  suggestions. OpenCode uses the completed turn's own model and provider in a
-  temporary ACP session without tools. Local models use the same loopback server
-  and model in light mode. Both use only bounded, visible text in the current
-  conversation. Keep these results in the protected completion payload, outside
-  chat history. Revalidate the latest completed user turn before reading the
-  result or using the metered, tool-free fallback with bounded current-generation
-  text and the completed turn's exact recorded model and payer. Leave the field
-  empty if that route can't be recovered. A native miss avoids another call. Cancel a fallback when the editor
-  stops offering it. Tab or the hint inserts an editable draft, and Escape
+  Desktop, web and mobile follow-up suggestions start on and respect an
+  account-scoped opt-out on the current client, in individual chats and groups
+  (a group uses the replying member's model). Eligible sends ask native Codex to
+  sample the exact completed session turn at low effort with a short bounded
+  window, and enable Claude's session prompt suggestions. OpenCode uses the
+  completed turn's own model and provider in a temporary ACP session without
+  tools. Local models use the same loopback server and model in light mode. Both
+  use only bounded, visible text in the current conversation. Keep native results
+  in the protected completion payload or the detached `run.next_prompt` event,
+  outside chat history; a server-side sample is detached so the turn closes
+  first, while a Desktop sample stays inline because its relay closes with the
+  run. Every other engine or provider, and any native sample that returns
+  nothing, uses the metered, tool-free fallback with bounded current-generation
+  text; revalidate the latest completed user turn and prefer its recorded route,
+  otherwise the Mico's own configured server model and payer. A miss is not
+  cached, so a later visit may retry inside the freshness window (a long-idle
+  conversation skips the paid fallback). Cancel a fallback when the editor stops
+  offering it. Tab or the hint inserts an editable draft, and Escape
   dismisses it. Verify native-agent-runtime, side-question, thread-event,
   settings and composer tests.
   Put secondary actions inside the full-height resizable side panel;

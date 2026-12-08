@@ -1529,7 +1529,7 @@ export const ThreadSnapshotSchema = z.object({
   members: z.array(GroupMemberSchema).optional(),
   run: RunSchema.nullable(),
   activeRuns: z.array(RunSchema).optional(),
-  /** Latest foreground turn of an individual chat, when completed from a user message. */
+  /** Latest foreground turn of this thread (individual chat or group), when completed from a user message. */
   lastCompletedUserRunId: Id.optional(),
   computer: ComputerStatusSchema.optional(),
   /**

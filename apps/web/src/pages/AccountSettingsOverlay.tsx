@@ -352,7 +352,7 @@ export function GeneralSettingsPanels({
       <SettingsGroup title={t`Conversations`}>
         {accountId ? <SettingsRow
           label={<Label htmlFor={nextPromptId}>{t`Suggest the next message`}</Label>}
-          description={t`Suggest a follow-up using the model that answered. Each suggestion uses tokens.`}
+          description={t`Suggest a follow-up using your Mico's model. Each suggestion uses tokens.`}
           control={<Switch id={nextPromptId} data-testid="next-prompt-toggle" checked={nextPromptEnabled}
             onCheckedChange={enabled => setNextPromptPreference(accountId, enabled)} />}
         /> : null}

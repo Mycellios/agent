@@ -83,7 +83,7 @@ describe("withStableSystemCache", () => {
     const options = withStableSystemCache({
       onPayload: async (body: unknown) => ({ ...(body as object), relabelled: true }),
     });
-    const next = (await options.onPayload({ system: [{ type: "text", text: instructions, cache_control: cc }] }, undefined as never)) as {
+    const next = (await options.onPayload({ system: [{ type: "text", text: instructions, cache_control: cc }] })) as {
       relabelled: boolean;
       system: unknown[];
     };

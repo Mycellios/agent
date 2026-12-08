@@ -177,6 +177,14 @@ function resultObject(content: unknown): Record<string, unknown> | undefined {
   }
 }
 
+function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => part && typeof part === "object" && "text" in part ? String(part.text) : "")
+    .join("");
+}
+
 /** Reproduce transient download failures before validating a captured journey offline. */
 export function createContactsReplayBrowser(
   sandbox: SandboxProvider,
@@ -200,7 +208,7 @@ export async function replayContactsRecording(
   const recorder = createContactsRecorder(sandbox, browser, computer, context);
   const emulator = await startModelEmulator({ steps: contactsReplaySteps(record) });
   try {
-    await executeContactsJourney(emulator.model, recorder, context);
+    await executeContactsJourney({ ...emulator.model, acceptsImages: true }, recorder, context);
     emulator.assertComplete();
     assert.deepEqual(recorder.recording(record.source), record);
   } finally {
@@ -217,7 +225,7 @@ export function contactsReplaySteps(record: ContactsRecording): ModelEmulatorSte
       const previous = record.steps[index - 1]!;
       const object = resultObject(result?.content);
       if (previous.op === "observe") {
-        assert.match(String(result?.content), /computer observed/);
+        assert.match(resultText(result?.content), /computer observed/);
       } else {
         assert.ok(object, "Expected a structured tool result");
         assert.equal(object.error || object.ok === false ? "error" : "ok", previous.outcome);

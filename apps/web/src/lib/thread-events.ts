@@ -491,7 +491,7 @@ export function reduceThreadSnapshot(
             ? (activeRuns?.[0] ?? null)
             : prev.run,
       activeRuns,
-      lastCompletedUserRunId: !prev.groupId && event.type === "run.completed" &&
+      lastCompletedUserRunId: event.type === "run.completed" &&
         endedRun?.trigger === "user" && (activeRuns?.length ?? 0) === 0
         ? endedRun.id
         : undefined,

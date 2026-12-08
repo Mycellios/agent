@@ -153,7 +153,7 @@ describe("Mycellios Free in shared channels", () => {
   const route = {
     provider: "openai-compatible",
     modelId: "mycellios/managed/free",
-    baseUrl: productBrand.apiBaseUrl,
+    baseUrl: productBrand.apiBaseUrl as string,
   };
   const requester = { userId: "guest", botId: "bot", runId: "run", channelThreadId: "channel" };
   const call = { ...route, callId: "call", inputTokensEstimate: 40, maxOutputTokens: 200 };

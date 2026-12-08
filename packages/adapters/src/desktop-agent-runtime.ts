@@ -275,6 +275,10 @@ export class DesktopAgentRuntime implements AgentRuntime {
       ...(input.onToolCompleted ? { onToolCompleted: rpc.notify(async (completion: Parameters<NonNullable<AgentRunRequest["onToolCompleted"]>>[0]) => {
         await Promise.resolve(input.onToolCompleted?.(completion)).catch(() => undefined);
       }) } : {}),
+      // A detached prediction outlives the turn; only its text crosses back.
+      ...(input.onNextPrompt ? { onNextPrompt: rpc.notify(async (text: string | null) => {
+        await Promise.resolve(input.onNextPrompt?.(text)).catch(() => undefined);
+      }) } : {}),
       // Given steeringPending, the engine hands every tool call an AbortSignal, which the
       // bridge cannot carry: each tool failed. The server watches for steering instead.
       steeringPending: undefined,

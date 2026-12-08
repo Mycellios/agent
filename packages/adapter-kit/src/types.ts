@@ -644,6 +644,8 @@ export interface AgentRunRequest {
   suggestNextPrompt?: true;
   /** Bounded visible chat text for engines without a safe same-session sampling API. */
   nextPromptContext?: { role: "user" | "assistant"; text: string }[];
+  /** Receives a detached prediction after the turn ends; the turn never waits for it. */
+  onNextPrompt?: (text: string | null) => void | Promise<void>;
   agentEngine?: AgentEngine;
   nativeConfig?: { modelId?: string | null; thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null; fastMode?: boolean; userSettings?: boolean } | null;
   /** Another engine ran this conversation since the saved native session. */
@@ -824,7 +826,7 @@ export type AgentRuntimeEvent =
       progress?: string;
       result?: string;
     }
-  | { type: "done"; text?: string; nextPrompt?: string | null };
+  | { type: "done"; text?: string; nextPrompt?: string | null; nextPromptPending?: true };
 
 export interface AgentRuntimeCapabilities {
   streaming: boolean;

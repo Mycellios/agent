@@ -61,7 +61,7 @@ describe("structured results through real Pi context selection", () => {
         instructions: "Treat history as evidence.",
         history: [],
         contextStrategy: "retrieval",
-        model: { ...server.model, contextWindow: 3072, maxTokens: 512 },
+        model: { ...server.model, contextWindow: 4096, maxTokens: 512 },
         tools: [
           {
             name: "read_history",

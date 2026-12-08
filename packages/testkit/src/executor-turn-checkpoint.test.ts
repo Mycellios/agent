@@ -51,8 +51,9 @@ function fixture(
     modelProvider: model.provider,
     modelId: model.id,
     thinkingLevel: null,
-    micoPreferences: { automaticBackup: false },
+    micoPreferences: {} as { automaticBackup?: boolean },
   };
+  const ownerDefaults: { automaticBackup?: boolean } = {};
   const credential = {
     id: "fixture-credential",
     provider: model.provider,
@@ -76,7 +77,7 @@ function fixture(
   };
   const prisma = new Proxy(
     {
-      user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }) },
+      user: { findUniqueOrThrow: async () => ({ micoDefaults: ownerDefaults }) },
       $contentEncryption: () =>
         encryptedCheckpoint
           ? {
@@ -330,6 +331,7 @@ function fixture(
   return {
     executor,
     botSettings,
+    ownerDefaults,
     run,
     task,
     effects,
@@ -379,6 +381,33 @@ it.each(["expiry", "preference", "connection revocation"] as const)("starts mult
       .toEqual(["fixture-credential", "fixture-credential", "fixture-credential"]);
   } finally {
     vi.useRealTimers();
+    await model.close();
+  }
+});
+
+it("switches to the backup automatically from the account default with no per-Mico override", async () => {
+  const model = await startModelEmulator({ steps: [] });
+  const runtime = new PiAgentRuntime();
+  const calls = vi.spyOn(runtime, "run")
+    .mockImplementationOnce(async function* (request) {
+      expect(request.agentEngine).toBe("claude");
+      throw nativeAgentProtocolError({ message: "You've hit your limit" });
+    })
+    .mockImplementationOnce(async function* (request) {
+      expect(request.agentEngine).toBe("pi");
+      yield { type: "done", text: "Answered with the account backup." };
+    });
+  try {
+    const state = fixture(model.model, false, "read_file", false, runtime, true);
+    state.botSettings.agentEngine = "claude";
+    state.ownerDefaults.automaticBackup = true;
+    state.run.trigger = "bot_message";
+    await state.executor.continueRun(state.run.id, "fixture-worker");
+    expect(state.run.status, JSON.stringify(state.finalizeRun.mock.calls)).toBe("completed");
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(state.pauseRunForInput).not.toHaveBeenCalled();
+    expect(state.run.modelExecution).toMatchObject({ agentEngine: "pi", nativeQuotaBackup: true });
+  } finally {
     await model.close();
   }
 });

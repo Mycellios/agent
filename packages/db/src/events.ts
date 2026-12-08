@@ -190,6 +190,8 @@ export type FinalizeRunInput = FinalizeRunBase &
         markUnread?: boolean;
         /** A provider-native suggested draft, separate from the transcript. Null is an explicit miss. */
         nextPrompt?: string | null;
+        /** A detached provider sample is still running; read run.next_prompt when it ends. */
+        nextPromptPending?: boolean;
         /** A routine run that finished with nothing new: nothing posted, nobody notified. */
         quiet?: boolean;
         /**
@@ -1998,7 +2000,10 @@ async function finalizeRunOnce(
       type: status === "completed" ? "run.completed" : "run.failed",
       runId: input.runId,
       payload: status === "completed" && input.outcome === "completed"
-        ? input.nextPrompt === undefined ? {} : { nextPrompt: input.nextPrompt }
+        ? {
+            ...(input.nextPrompt === undefined ? {} : { nextPrompt: input.nextPrompt }),
+            ...(input.nextPromptPending ? { nextPromptPending: true } : {}),
+          }
         : { error },
     });
     await tx.event.deleteMany({ where: { runId: input.runId, type: "thread.progress" } });

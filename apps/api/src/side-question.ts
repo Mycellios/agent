@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import type { Actor, ThreadMessage } from "@mycellios/contracts";
+import type { AgentRunModel } from "@mycellios/adapter-kit";
+import { isDeviceModelProvider, type Actor, type ThreadMessage } from "@mycellios/contracts";
 import { recordUsage } from "@mycellios/db";
 import type { RouterDeps } from "./router.js";
 import type { ThreadTarget } from "./thread-target.js";
@@ -10,6 +11,7 @@ import { withResponseLanguage } from "./response-language.js";
 // gets its own metered operation, without creating or changing a chat run.
 const pending = new Set<string>();
 type BotTarget = Extract<ThreadTarget, { kind: "bot" }>;
+type AuxiliaryTarget = { botId: string; threadId: string };
 type AuxiliaryDeps = Pick<RouterDeps, "prisma" | "sideQuestions">;
 
 export async function answerSideQuestion(
@@ -84,7 +86,7 @@ function referenceData(value: unknown): string {
 export async function predictNextPrompt(
   deps: AuxiliaryDeps,
   actor: Actor,
-  target: BotTarget,
+  target: AuxiliaryTarget,
   runId: string,
   messages: ThreadMessage[],
   requestSignal?: AbortSignal,
@@ -120,7 +122,7 @@ export async function predictNextPrompt(
 async function runAuxiliary(
   deps: AuxiliaryDeps,
   actor: Actor,
-  target: BotTarget,
+  target: AuxiliaryTarget,
   purpose: "aside" | "next-prompt",
   prepare: () => Promise<{ prompt: string; instructions: string; maxTokens: number; maxChars: number }>,
   requestSignal?: AbortSignal,
@@ -128,22 +130,37 @@ async function runAuxiliary(
 ): Promise<string> {
   if (!deps.sideQuestions) throw new ORPCError("SERVICE_UNAVAILABLE");
   const key = JSON.stringify([actor.spaceId, actor.userId, target.botId, purpose]);
-  if (pending.has(key) || pending.size >= 100) throw new ORPCError("TOO_MANY_REQUESTS");
-  pending.add(key);
+  // Asides stay single-flight per Mico; predictions for different completed turns may overlap.
+  if ((purpose === "aside" && pending.has(key)) || pending.size >= 100) throw new ORPCError("TOO_MANY_REQUESTS");
+  const operationId = `${purpose}:${randomUUID()}`;
+  const pendingKey = purpose === "aside" ? key : operationId;
+  pending.add(pendingKey);
   const signal = AbortSignal.any([AbortSignal.timeout(purpose === "aside" ? 60_000 : 30_000),
     ...(requestSignal ? [requestSignal] : [])]);
-  const operationId = `${purpose}:${randomUUID()}`;
   try {
     signal.throwIfAborted();
     const { prompt, instructions, maxTokens, maxChars } = await prepare();
     const scope = { userId: actor.userId, spaceId: actor.spaceId, botId: target.botId };
-    const model = purpose === "next-prompt"
-      ? completedRunId && await deps.sideQuestions.resolveCompletedPromptModel?.({
+    // Prefer the exact route that produced the reply; every other engine or provider
+    // (native CLIs, OpenCode, ACP, a retired connection) falls back to the Mico's own
+    // configured server model so predictions work for any chat model.
+    let exactModel: AgentRunModel | null = null;
+    if (purpose === "next-prompt" && completedRunId) {
+      try {
+        const exact = await deps.sideQuestions.resolveCompletedPromptModel?.({
           ...scope, threadId: target.threadId, runId: completedRunId,
-        })
-      : await deps.sideQuestions.resolveModel(scope);
+        }) ?? null;
+        // A completed route the server cannot sample must not skip the configured fallback.
+        if (exact && exact.provider !== "scripted" && !isDeviceModelProvider(exact.provider))
+          exactModel = exact;
+      } catch {
+        exactModel = null;
+      }
+    }
+    const model = exactModel ?? await deps.sideQuestions.resolveModel(scope);
     signal.throwIfAborted();
-    if (!model || (purpose === "next-prompt" && model.provider === "scripted")) return "";
+    if (!model || (purpose === "next-prompt" &&
+      (model.provider === "scripted" || isDeviceModelProvider(model.provider)))) return "";
     const account = async (event: Parameters<typeof recordUsage>[1]) => {
       await recordUsage(deps.prisma, event, {
         spaceId: actor.spaceId,
@@ -186,6 +203,6 @@ async function runAuxiliary(
     if (!completed) throw new ORPCError("SERVICE_UNAVAILABLE");
     return answer;
   } finally {
-    pending.delete(key);
+    pending.delete(pendingKey);
   }
 }

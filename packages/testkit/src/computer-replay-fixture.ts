@@ -46,9 +46,10 @@ export class ContactsBrowserFixture extends FakeBrowserProvider {
     const session = this.sessions.get(pageBrowserSessionKey(computer, context));
     let completed = 0;
     for (const action of request.actions) {
-      const target = this.observed
+      const actionRef = "ref" in action ? action.ref : undefined;
+      const target = actionRef === undefined ? undefined : this.observed
         .get(pageBrowserSessionKey(computer, context))
-        ?.elements.find((node) => node.ref === action.ref);
+        ?.elements.find((node) => node.ref === actionRef);
       const result = await super.act(computer, { actions: [action] }, context);
       if (result.elements && result.tree !== undefined) {
         this.observed.set(pageBrowserSessionKey(computer, context), {

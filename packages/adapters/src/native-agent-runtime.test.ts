@@ -143,6 +143,18 @@ describe("native agent protocol integration", () => {
     expect(off.filter(event => event.type === "done")).toEqual([{ type: "done" }]);
   });
 
+  it("closes the turn before a detached suggestion arrives", async () => {
+    const test = await setup("codex");
+    test.request.suggestNextPrompt = true;
+    let deliver: (text: string | null) => void = () => undefined;
+    const suggestion = new Promise<string | null>(resolve => { deliver = resolve; });
+    test.request.onNextPrompt = text => { deliver(text); };
+    const events: AgentRuntimeEvent[] = [];
+    for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
+    expect(events.filter(event => event.type === "done")).toEqual([{ type: "done", nextPromptPending: true }]);
+    await expect(suggestion).resolves.toBe("Check the mobile flow next.");
+  });
+
   it("reads a Codex suggestion that takes longer than three seconds", async () => {
     const test = await setup("codex", ["--fixture-sample-slow"]);
     const events: AgentRuntimeEvent[] = [];

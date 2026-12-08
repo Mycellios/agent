@@ -33,6 +33,8 @@ export const MicoDefaults = z.object({
   localScripts: z.boolean().default(false),
   agentNewChat: z.boolean().default(false),
   showPlan: z.boolean().default(true),
+  /** Account-wide default; each Mico may override it. */
+  automaticBackup: z.boolean().default(false),
   gitCoauthor: z.boolean().default(true),
   responseStyle: ResponseStyle.optional(),
   memoryReview: LocalMemoryReviewPolicy.optional(),
@@ -61,8 +63,8 @@ export const MicoSettingsState = z.object({
 });
 export type MicoSettingsState = z.infer<typeof MicoSettingsState>;
 export const MicoSettingsUpdate = z.object({ revision: z.number().int().nonnegative() }).and(z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ automaticBackup: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
+  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
   z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey.or(z.literal("automaticBackup")), value: z.boolean().nullable() }),
-  z.object({ kind: z.literal("all"), key: MicoBehaviorKey, value: z.boolean().nullable() }),
+  z.object({ kind: z.literal("all"), key: MicoBehaviorKey.or(z.literal("automaticBackup")), value: z.boolean().nullable() }),
 ]));
 export type MicoSettingsUpdate = z.infer<typeof MicoSettingsUpdate>;

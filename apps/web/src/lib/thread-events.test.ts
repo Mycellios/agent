@@ -33,16 +33,26 @@ describe("thread event reduction", () => {
     const reply = { ...message("reply", [{ kind: "text", text: "The tests are still pending." }], 1),
       role: "bot" as const, runId: run.id };
     const running = { ...snapshot([reply]), botId: "bot-1", run, activeRuns: [run] };
-    expect(nextPromptRequest(running, "viewer", "bot-1")).toBeNull();
+    expect(nextPromptRequest(running, "viewer", { botId: "bot-1" })).toBeNull();
     const completed = reduceThreadSnapshot(running, event({ type: "run.completed", seq: 2, runId: run.id }));
-    expect(nextPromptRequest(completed, "viewer", "bot-1")?.runId).toBe(run.id);
-    expect(nextPromptRequest(completed, "viewer", "bot-2")).toBeNull();
+    expect(nextPromptRequest(completed, "viewer", { botId: "bot-1" })?.runId).toBe(run.id);
+    expect(nextPromptRequest(completed, "viewer", { botId: "bot-2" })).toBeNull();
     const nextRun = reduceThreadSnapshot(completed, event({ type: "run.started", seq: 3, runId: "run-2" }));
-    expect(nextPromptRequest(nextRun, "viewer", "bot-1")).toBeNull();
+    expect(nextPromptRequest(nextRun, "viewer", { botId: "bot-1" })).toBeNull();
     const failed = reduceThreadSnapshot(running, event({ type: "run.failed", seq: 2, runId: run.id }));
-    expect(nextPromptRequest(failed, "viewer", "bot-1")).toBeNull();
+    expect(nextPromptRequest(failed, "viewer", { botId: "bot-1" })).toBeNull();
     const newMessage = { ...message("new-user", [{ kind: "text", text: "Thanks" }], 3), role: "user" as const };
-    expect(nextPromptRequest({ ...completed!, messages: [reply, newMessage] }, "viewer", "bot-1")).toBeNull();
+    expect(nextPromptRequest({ ...completed!, messages: [reply, newMessage] }, "viewer", { botId: "bot-1" })).toBeNull();
+  });
+
+  it("offers a group next message for the group's completed turn", () => {
+    const run = { ...threadRun("run-1"), trigger: "user" as const };
+    const reply = { ...message("reply", [{ kind: "text", text: "The tests are still pending." }], 1),
+      role: "bot" as const, runId: run.id, botId: "bot-1" };
+    const running = { ...snapshot([reply]), botId: undefined, groupId: "group-1", run, activeRuns: [run] };
+    const completed = reduceThreadSnapshot(running, event({ type: "run.completed", seq: 2, runId: run.id }));
+    expect(nextPromptRequest(completed, "viewer", { groupId: "group-1" })?.runId).toBe(run.id);
+    expect(nextPromptRequest(completed, "viewer", { groupId: "group-2" })).toBeNull();
   });
 
   it("shows a turn that paused for its away PC as waiting, until it starts again", () => {

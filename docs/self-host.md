@@ -2110,6 +2110,10 @@ servers can use the same connection fields; models must support the correspondin
 fal queue API and Flux/Wan input and output shapes. Credentials stay on the server. Set these in
 your deployment secret configuration; never commit actual credentials.
 
+This direct FAL connection is separate from the hosted Mycellios media route,
+which serves HappyWan (AntSeed) video through the coordinator and does not read
+these fields.
+
 Bots use `generate_image` to attach one PNG or `generate_video` to submit a
 four-second MP4. The video tool returns a job ID and queued/running status; call it
 again with `jobId` to check progress and attach the completed video. Saved jobs

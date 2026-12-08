@@ -20,7 +20,7 @@ vi.mock("../../components/SettingsRows", () => ({ SettingsGroup: ({ title, child
 import { MicoBehaviorSettings } from "./MicoBehaviorSettings";
 let root: Root, el: HTMLDivElement;
 const bots = [{ id: "one", name: "Mico One", color: "green" }, { id: "two", name: "Mico Two", color: "purple" }] as Bot[];
-const initial = (): MicoSettingsState => ({ ownerId: "owner", spaceId: "space", revision: 1, defaults: { localScripts: false, agentNewChat: false, showPlan: false, gitCoauthor: true }, bots: [{ id: "one", preferences: {} }, { id: "two", preferences: { showPlan: true } }] });
+const initial = (): MicoSettingsState => ({ ownerId: "owner", spaceId: "space", revision: 1, defaults: { localScripts: false, agentNewChat: false, showPlan: false, automaticBackup: false, gitCoauthor: true }, bots: [{ id: "one", preferences: {} }, { id: "two", preferences: { showPlan: true } }] });
 beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); el = document.createElement("div"); document.body.append(el); root = createRoot(el); delete window.mycelliosDesktop; });
 afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
 const busy = vi.fn();
@@ -40,24 +40,26 @@ it("saves defaults and inheritance with the loaded revision; bulk changes target
   await act(async () => { all.value = "inherit"; all.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(updateMicos).toHaveBeenLastCalledWith({ kind: "all", revision: 3, key: "showPlan", value: null });
 });
-it("authorizes automatic backup for just the selected Mico", async () => {
-  const state = initial();
-  const updateMicos = vi.fn(async () => ({
-    ...state,
-    revision: 2,
-    bots: [{ id: "one", preferences: { automaticBackup: true } }, state.bots[1]!],
-  }));
+it("enables automatic backup once for the account and lets each Mico inherit or override it", async () => {
+  let state = initial();
+  const updateMicos = vi.fn(async (input) => {
+    state = { ...state, revision: state.revision + 1 };
+    if (input.kind === "defaults") state = { ...state, defaults: { ...state.defaults, ...input.patch } };
+    else state = { ...state, bots: state.bots.map(bot => ({ ...bot, preferences: input.value === null ? {} : { ...bot.preferences, [input.key]: input.value } })) };
+    return state;
+  });
   mocked.client = { preferences: { micos: vi.fn(async () => state), updateMicos } } as unknown as RpcClient;
   await render();
   await open("Switch models automatically");
-  const first = el.querySelector<HTMLButtonElement>('[aria-label="Switch models automatically · Mico One"]')!;
-  expect(first.getAttribute("aria-checked")).toBe("false");
-  await act(async () => first.click());
-  expect(updateMicos).toHaveBeenCalledExactlyOnceWith({
-    kind: "bot", revision: 1, botId: "one", key: "automaticBackup", value: true,
-  });
-  expect(first.getAttribute("aria-checked")).toBe("true");
-  expect(el.querySelector('[aria-label="Switch models automatically · Mico Two"]')?.getAttribute("aria-checked")).toBe("false");
+  await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Switch models automatically"]')!.click());
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "defaults", revision: 1, patch: { automaticBackup: true } });
+  const first = el.querySelector<HTMLSelectElement>('[aria-label="Switch models automatically · Mico One"]')!;
+  expect(first.value).toBe("inherit");
+  await act(async () => { first.value = "off"; first.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "bot", revision: 2, botId: "one", key: "automaticBackup", value: false });
+  const all = el.querySelector<HTMLSelectElement>('[aria-label="Apply to all"]')!;
+  await act(async () => { all.value = "inherit"; all.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "all", revision: 3, key: "automaticBackup", value: null });
 });
 
 it("displays save conflicts and reloads actual values", async () => {

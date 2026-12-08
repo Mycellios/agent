@@ -647,6 +647,10 @@ export async function threadSnapshot(
     groupName: target.groupName,
     members: target.members,
     threadId: target.threadId,
+    ...(core.activeRuns.length === 0 && core.terminalRun?.status === "completed" &&
+      core.terminalRun.trigger === "user"
+      ? { lastCompletedUserRunId: core.terminalRun.id }
+      : {}),
     cursor: core.last?.seq ?? -1,
     messages: messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
     olderCursor: core.messagePage.olderCursor,

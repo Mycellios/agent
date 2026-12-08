@@ -38,6 +38,7 @@ export const ProductEventType = z.enum([
   "run.checkpointed",
   "run.waiting_input",
   "run.completed",
+  "run.next_prompt",
   "run.failed",
   "run.cancelled",
   "computer.status",

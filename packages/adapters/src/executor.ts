@@ -12,7 +12,7 @@ import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
 import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId } from "@mycellios/contracts";
-import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, readMicoOverrides, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
+import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
 import { uncachedSecretStore, withSecretLoadCache } from "./secret-load-cache.js";
@@ -10414,8 +10414,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const mayOfferClaudeQuotaBackup = agentEngine === "claude" && !restrictedRun &&
           !thread.groupId && !thread.externalConversationId &&
           (ownerStartedRun || run.trigger === "bot_message");
+        // Account/Space default inherited by every Mico, unless the Mico overrides it.
         const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
-          readMicoOverrides(bot.micoPreferences).automaticBackup === true;
+          effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).automaticBackup === true;
         const quotaBackupEligible = automaticBackup && !scripted && !run.modelPinned &&
           run.userId === bot.userId && run.spaceId === bot.spaceId &&
           capturesTurnModel(run.trigger) && ownerStartedRun;
@@ -10429,7 +10430,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             where: { id: bot.id, userId: run.userId, spaceId: run.spaceId, archivedAt: null, updatedAt: bot.updatedAt },
             select: { micoPreferences: true },
           });
-          if (!savedBot || readMicoOverrides(savedBot.micoPreferences).automaticBackup !== true) return false;
+          if (!savedBot) return false;
+          // Re-read the account default too: it can be revoked without touching the bot row.
+          let defaults: unknown = micoOwner.micoDefaults;
+          try {
+            const savedOwner = await deps.prisma.user.findUnique({ where: { id: run.userId }, select: { micoDefaults: true } });
+            if (savedOwner) defaults = savedOwner.micoDefaults;
+          } catch {
+            // Keep the defaults captured for this run when the client cannot re-read them.
+          }
+          if (effectiveMicoSettings(defaults, savedBot.micoPreferences).automaticBackup !== true) return false;
           const role = await effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment });
           return quotaBackupScope([], role.backups) === quotaBackupScope([], configuredBackups);
         };
@@ -10574,12 +10584,39 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             }),
           );
           let nativeNextPrompt: string | null | undefined;
+          let nativeNextPromptPending = false;
           const runtimeEvents = runWithProviderBackup(
             {
               botId: bot.id,
               agentEngine,
               nativeConfig,
-              ...(suggestNextPrompt ? { suggestNextPrompt: true, nextPromptContext } : {}),
+              ...(suggestNextPrompt ? {
+                suggestNextPrompt: true as const,
+                nextPromptContext,
+                // Detached only where the stream stays local: a late PC callback cannot cross
+                // the closed relay, so Desktop keeps the bounded inline sample.
+                ...(computerKind === "desktop" ? {} : {
+                  onNextPrompt: async (text: string | null) => {
+                    const raw = typeof text === "string" ? text.trim() : "";
+                    const value = raw && raw.length <= 240 && !/[\u0000-\u001f\u007f]/.test(raw) &&
+                      !/^none[.!]?$/i.test(raw) && !containsSecret(raw, runSecrets) ? raw : null;
+                    try {
+                      const event = await withTransactionRetry(() => deps.prisma.$transaction(tx =>
+                        appendEventInTransaction(tx, {
+                          spaceId: run.spaceId,
+                          threadId: thread.id,
+                          botId: bot.id,
+                          runId,
+                          type: "run.next_prompt",
+                          payload: { text: value },
+                        })));
+                      await deps.events.notify(thread.id, event.seq);
+                    } catch (error) {
+                      getLogger().error("run.next_prompt persist failed", error);
+                    }
+                  },
+                }),
+              } : {}),
               // A routine run that waited for a usage limit (limitResetAt) starts on the PC again
               // as this same second segment, which older PCs know: the first start's receipt stays.
               nativeSignInBackup: (turnModel?.nativeQuotaBackup || current.limitResetAt) && computerKind === "desktop"
@@ -11418,6 +11455,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 operationId: runId,
               });
             } else if (event.type === "done") {
+              nativeNextPromptPending = event.nextPromptPending === true;
               if (suggestNextPrompt && event.nextPrompt !== undefined) {
                 const value = typeof event.nextPrompt === "string" ? event.nextPrompt.trim() : "";
                 nativeNextPrompt = value && value.length <= 240 && !/[\u0000-\u001f\u007f]/.test(value) &&
@@ -11585,6 +11623,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             outcome: "completed",
             blocks,
             ...(text && nativeNextPrompt !== undefined ? { nextPrompt: nativeNextPrompt } : {}),
+            ...(text && nativeNextPromptPending && nativeNextPrompt === undefined
+              ? { nextPromptPending: true }
+              : {}),
             ...(reactionBlocks && reactionTarget ? { reactionToMessageId: reactionTarget } : {}),
             markUnread: completionMarksUnread(
               run.trigger,

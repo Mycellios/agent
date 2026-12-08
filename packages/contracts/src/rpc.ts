@@ -1132,7 +1132,7 @@ export const appContract = {
       extendedHistory: z.literal(true).optional(),
       responseLocale: z.string().max(16).optional(),
     })).output(z.object({ answer: z.string().max(32000) })),
-    suggestNextPrompt: oc.input(z.object({ botId: Id, taskThreadId: Id.optional(), runId: Id }))
+    suggestNextPrompt: oc.input(threadTarget.safeExtend({ runId: Id }))
       .output(z.object({ text: z.string().max(240).nullable() })),
 
     prepareProject: oc.input(z.object({

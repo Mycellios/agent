@@ -344,6 +344,8 @@ export interface MycelliosDesktop {
     isDevelopment?: boolean;
     identity?: {branch:string;hue:number};
     open?: (botId?: string) => Promise<{ opened: boolean; error?: string; stopped?: boolean }>;
+    /** Resize the main window into the phone view; `null` only reads the current state. */
+    mobilePreview?: (on: boolean | null) => Promise<boolean>;
     /** The Dev stack of this Desktop and its recent output; null outside the main window. */
     status?: () => Promise<
       | { state: "preparing"; phase: "preparing" | "installing" | "building" | "starting" | "opening"; startedAt: number; logs: string }

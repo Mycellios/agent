@@ -3,7 +3,7 @@ import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, MICO_ACCOUNT_IN
 import { DEFAULT_SKILL_LEARNING_MODE, LearnedSkillDraft, readSkillLearningMode } from "./learned-skills.js";
 
 it("defaults to denied automation and preserves explicit overrides", () => {
-  expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: true, gitCoauthor: true });
+  expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: true, automaticBackup: false, gitCoauthor: true });
   expect(effectiveMicoSettings({ showPlan: false }, {}).showPlan).toBe(false);
   expect(effectiveMicoSettings({ localScripts: true }, { localScripts: false }).localScripts).toBe(false);
   expect(effectiveMicoSettings({ showPlan: true }, {}).showPlan).toBe(true);
@@ -56,13 +56,16 @@ it("bounds a learned skill draft like untrusted input", () => {
   expect(LearnedSkillDraft.safeParse({ ...draft, extra: true }).success).toBe(false);
 });
 
-it("accepts automatic backup approval only as an explicit Mico override", () => {
+it("accepts automatic backup approval at account defaults, for all Micos and as a Mico override", () => {
   const perMico = { kind: "bot", botId: "mico", revision: 1, key: "automaticBackup", value: true };
   expect(MicoSettingsUpdate.parse(perMico)).toEqual(perMico);
+  expect(MicoSettingsUpdate.safeParse({ kind: "all", revision: 1, key: "automaticBackup", value: true }).success).toBe(true);
+  expect(MicoSettingsUpdate.safeParse({ kind: "defaults", revision: 1, patch: { automaticBackup: true } }).success).toBe(true);
   expect(readMicoOverrides({ automaticBackup: true, showPlan: true })).toEqual({ automaticBackup: true, showPlan: true });
   expect(readMicoOverrides({}).automaticBackup).toBeUndefined();
-  expect(MicoSettingsUpdate.safeParse({ kind: "all", revision: 1, key: "automaticBackup", value: true }).success).toBe(false);
-  expect(MicoSettingsUpdate.safeParse({ kind: "defaults", revision: 1, patch: { automaticBackup: true } }).success).toBe(false);
+  expect(readMicoDefaults({}).automaticBackup).toBe(false);
+  expect(effectiveMicoSettings({ automaticBackup: true }, {}).automaticBackup).toBe(true);
+  expect(effectiveMicoSettings({ automaticBackup: true }, { automaticBackup: false }).automaticBackup).toBe(false);
 });
 
 it("shows the plan by default without waiting, and keeps a saved wait", () => {

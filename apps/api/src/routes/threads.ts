@@ -87,8 +87,25 @@ const HANG_UP_PROMPT =
 export function threadsRoutes(ctx: RouterContext) {
   const { deps, authed, callsEnabled } = ctx;
   // Ephemeral per-server admission and results. Reopening a chat should not spend again.
-  const promptSuggestions = new Map<string, { expires: number; text: string | null }>();
-  const suggesting = new Set<string>();
+  const promptSuggestions = new Map<string, { expires: number; text: string }>();
+  const suggestingPrompt = new Map<string, Promise<string | null>>();
+  const PROMPT_SUGGESTION_TTL_MS = 30 * 60_000;
+  // Only a long-idle conversation skips the paid fallback; a background tab can finish later.
+  const PROMPT_SUGGESTION_FRESH_MS = 30 * 60_000;
+  // A detached native sample reports right after the turn; OpenCode's tool-free turn is bounded at 15 s.
+  const PROMPT_SUGGESTION_NATIVE_WAIT_MS = 18_000;
+  const nextPromptEvent = async (threadId: string, runId: string) => {
+    const event = await deps.prisma.event.findFirst({
+      where: { threadId, runId, type: "run.next_prompt" },
+      orderBy: { seq: "desc" },
+      select: { payload: true },
+    });
+    if (!event) return { found: false, text: null };
+    const payload = event.payload;
+    const text = payload && typeof payload === "object" && !Array.isArray(payload) &&
+      typeof payload.text === "string" ? payload.text.trim() : "";
+    return { found: true, text: text && text.length <= 240 ? text : null };
+  };
   /** Starting a queued message is a send: the same model and teaching checks apply. */
   const assertQueueSendAllowed = async (target: Awaited<ReturnType<typeof resolveThreadTarget>>, actor: Parameters<typeof threadNeedsModel>[1]) => {
     if ((target.kind !== "bot" || !target.bot.agentEngine || target.bot.agentEngine === "pi") &&
@@ -113,49 +130,81 @@ export function threadsRoutes(ctx: RouterContext) {
       suggestNextPrompt: authed.threads.suggestNextPrompt.handler(async ({ context, input }) => {
         const { actor, signal } = context;
         const target = await resolveThreadTarget(deps.prisma, actor, input);
-        if (target.kind !== "bot" || !deps.sideQuestions) return { text: null };
+        if (!deps.sideQuestions) return { text: null };
+        if (target.kind === "bot" && target.memberUserId) return { text: null };
         const snapshot = await threadSnapshot(deps, target, "recent");
         const reply = snapshot.messages.findLast(message => message.role === "user" || message.role === "bot");
         if (snapshot.lastCompletedUserRunId !== input.runId || reply?.role !== "bot" ||
           reply.runId !== input.runId || reply.progress || reply.callId ||
           !reply.blocks.some(block => block.kind === "text" && block.text.trim())) return { text: null };
+        // A group answer belongs to the member that replied; any member gives a usable model.
+        const botId = target.kind === "bot"
+          ? target.botId
+          : reply.botId && target.memberBotIds.includes(reply.botId)
+            ? reply.botId
+            : target.memberBotIds[0];
+        if (!botId) return { text: null };
+        const promptTarget = { botId, threadId: target.threadId };
 
         const payer = JSON.stringify([actor.userId, actor.spaceId]);
         const key = JSON.stringify([payer, target.threadId, input.runId]);
         const now = Date.now();
         const previous = promptSuggestions.get(key);
         if (previous && previous.expires > now) return { text: previous.text };
-        if (suggesting.has(payer) || signal?.aborted) return { text: null };
-        if (promptSuggestions.size >= 1024) promptSuggestions.delete(promptSuggestions.keys().next().value!);
-        const entry = { expires: now + 10 * 60_000, text: null as string | null };
-        promptSuggestions.set(key, entry);
-        suggesting.add(payer);
-        try {
+        if (previous) promptSuggestions.delete(key);
+        if (signal?.aborted) return { text: null };
+
+        // One prediction per completed run, shared by every caller asking for it.
+        const shared = suggestingPrompt.get(key);
+        if (shared) return { text: await shared.catch(() => null) };
+        const work = (async (): Promise<string | null> => {
           const completion = await deps.prisma.event.findFirst({
             where: { threadId: target.threadId, runId: input.runId, type: "run.completed" },
             orderBy: { seq: "desc" }, select: { payload: true },
           });
           const payload = completion?.payload;
+          let pendingNative = false;
           if (payload && typeof payload === "object" && !Array.isArray(payload) &&
             Object.hasOwn(payload, "nextPrompt")) {
-            entry.text = typeof payload.nextPrompt === "string" && payload.nextPrompt.length <= 240 ? payload.nextPrompt : null;
-            return { text: entry.text };
+            const native = typeof payload.nextPrompt === "string" ? payload.nextPrompt.trim() : "";
+            if (native && native.length <= 240) return native;
           }
-          // Browsing old chats should not start a new paid inference.
-          if (now - Date.parse(reply.createdAt) > 2 * 60_000) return { text: null };
+          if (payload && typeof payload === "object" && !Array.isArray(payload))
+            pendingNative = payload.nextPromptPending === true;
+          const early = await nextPromptEvent(target.threadId, input.runId);
+          if (early.text) return early.text;
+          if (pendingNative && !early.found) {
+            const deadline = Date.now() + PROMPT_SUGGESTION_NATIVE_WAIT_MS;
+            while (Date.now() < deadline) {
+              if (signal?.aborted) return null;
+              await new Promise(resolve => setTimeout(resolve, 250));
+              const later = await nextPromptEvent(target.threadId, input.runId);
+              if (later.text) return later.text;
+              if (later.found) break;
+            }
+          }
+          // Browsing a long-idle chat should not start a new paid inference.
+          if (now - Date.parse(reply.createdAt) > PROMPT_SUGGESTION_FRESH_MS) return null;
           const thread = await deps.prisma.thread.findFirst({
             where: { id: target.threadId, spaceId: actor.spaceId, userId: actor.userId },
             select: { contextStartSeq: true },
           });
-          if (!thread || reply.seq < thread.contextStartSeq) return { text: null };
+          if (!thread || reply.seq < thread.contextStartSeq) return null;
           const contextMessages = snapshot.messages.filter(message => message.seq >= thread.contextStartSeq);
-          entry.text = await predictNextPrompt(deps, actor, target, input.runId, contextMessages, signal);
-          return { text: entry.text };
+          return await predictNextPrompt(deps, actor, promptTarget, input.runId, contextMessages, signal);
+        })();
+        suggestingPrompt.set(key, work);
+        try {
+          const text = await work;
+          // A miss is not cached: reopening the chat within the window may retry.
+          if (text) promptSuggestions.set(key, { expires: Date.now() + PROMPT_SUGGESTION_TTL_MS, text });
+          return { text };
         } catch {
           // Missing models, insufficient Credits, timeout and disconnect are optional UI misses.
           return { text: null };
         } finally {
-          suggesting.delete(payer);
+          suggestingPrompt.delete(key);
+          while (promptSuggestions.size > 1024) promptSuggestions.delete(promptSuggestions.keys().next().value!);
         }
       }),
 

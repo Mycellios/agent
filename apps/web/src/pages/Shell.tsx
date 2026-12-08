@@ -2888,9 +2888,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }, [activeSnapshot?.messages, pendingMessages.length]);
   const composerRunning = currentRuns.some((run) => isActive(run.status));
   const suggestNext = useNextPromptPreference(userId);
-  const promptRequest = suggestNext && active && !guestMode && !inGroup && !newConversation &&
-    !isMobileSidebar && !composerRunning && !waitingForAnswer && !answerableAskIds.size && !pendingMessages.length
-    ? nextPromptRequest(activeSnapshot, pendingSendScope, active.id, taskScope?.taskThreadId)
+  const promptRequest = suggestNext && !guestMode && !newConversation &&
+    !composerRunning && !waitingForAnswer && !answerableAskIds.size && !pendingMessages.length
+    ? nextPromptRequest(activeSnapshot, pendingSendScope,
+        groupId ? { groupId } : active ? { botId: active.id } : null, taskScope?.taskThreadId)
     : null;
   const runError = threadRunError(activeSnapshot, dismissedRunErrorIds);
   const displayedRunError = !sendError ? runError : null;
@@ -3566,7 +3567,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           clientNonce,
           delivery,
           ...(pcAwayBackup ? { pcAway: "backup" as const } : {}),
-          ...(suggestNext && !groupTarget && !isMobileSidebar ? { suggestNextPrompt: true as const } : {}),
+          ...(suggestNext && !groupTarget ? { suggestNextPrompt: true as const } : {}),
           text: trimmed || undefined,
           mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
           artifactIds: artifactIds.length ? artifactIds : undefined,
@@ -3682,7 +3683,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           bind: threadId => createSpaceRpc(shellSpaceId, { botId: botTarget, taskThreadId: threadId }),
           message: {
             clientNonce,
-            ...(suggestNext && !isMobileSidebar ? { suggestNextPrompt: true as const } : {}),
+            ...(suggestNext ? { suggestNextPrompt: true as const } : {}),
             text: plan.trimmed || undefined,
             mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
             artifactIds: artifactIds.length ? artifactIds : undefined,

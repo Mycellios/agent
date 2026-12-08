@@ -18523,8 +18523,8 @@ msgid "Suggest the next message"
 msgstr "Sugerir el siguiente mensaje"
 
 #: src/pages/AccountSettingsOverlay.tsx
-msgid "Suggest a follow-up using the model that answered. Each suggestion uses tokens."
-msgstr "Sugiere cómo continuar con el modelo que respondió. Cada sugerencia consume tokens."
+msgid "Suggest a follow-up using your Mico's model. Each suggestion uses tokens."
+msgstr "Sugiere cómo continuar con el modelo de tu Mico. Cada sugerencia consume tokens."
 
 #: src/pages/shell/composer.tsx
 msgid "Press Tab to use the suggestion or Escape to dismiss it."
