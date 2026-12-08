@@ -26,6 +26,8 @@ async function turn(options: {
   trigger?: string;
   prompt?: string;
   calls?: Array<{ name: string; args: Record<string, unknown> }>;
+  opening?: string;
+  returned?: unknown[];
   /** The final reply the model writes after its tool calls; empty writes nothing. */
   reply?: string;
   /** Unreturned child tasks of this request (delegated work still on its way). */
@@ -33,6 +35,7 @@ async function turn(options: {
   /** The previous turn of the Mico in this conversation. */
   previousRun?: { status: string; error: string | null; startedAt: Date | null };
 }) {
+  workStatusParts.value = options.returned ?? [];
   const run = {
     id: "run-1",
     botId: "bot-1",
@@ -51,8 +54,12 @@ async function turn(options: {
   let offered: AgentRunRequest | undefined;
   const runtimeRun = vi.fn(async function* (request: AgentRunRequest): AsyncGenerator<AgentRuntimeEvent> {
     offered = request;
-    for (const [index, call] of (options.calls ?? []).entries())
-      results.push(await request.executeTool!(call.name, call.args, `call-${index}`).catch((error: unknown) => ({ thrown: String(error) })));
+    if (options.opening) yield { type: "text", text: options.opening };
+    for (const [index, call] of (options.calls ?? []).entries()) {
+      const executionId = `call-${index}`;
+      if (options.opening) yield { type: "tool", ...call, executionId };
+      results.push(await request.executeTool!(call.name, call.args, executionId).catch((error: unknown) => ({ thrown: String(error) })));
+    }
     if (options.reply) yield { type: "text", text: options.reply };
     yield { type: "done", text: options.reply ?? "" };
   });
@@ -205,7 +212,7 @@ async function turn(options: {
   const finalText = (finalized?.blocks ?? [])
     .flatMap((block) => (block.kind === "text" ? [block.text] : []))
     .join("");
-  return { offered: offered!, results, finalized, finalText, messages };
+  return { offered: offered!, results, finalized, finalText, messages, savedEvents };
 }
 
 describe("delegation reports", () => {
@@ -234,31 +241,89 @@ describe("delegation reports", () => {
     });
     expect(finalized?.blocks ?? []).toEqual([]);
     expect(offered.closingReport).toBeUndefined();
-    expect(offered.instructions).toContain("send a material partial result with one short message_user");
+    expect(offered.instructions).toContain("send one short message_user only for a verified finding");
   });
 
   it("lets a return share a partial result at once while other work is pending", async () => {
     const { results, messages } = await turn({
       trigger: "task_return",
       outstanding: [{ workPlan: null }],
-      calls: [{ name: "message_user", args: { message: "Investigadora ya terminó su parte: 3 PRs listos." } }],
+      calls: [
+        { name: "message_user", args: { message: "Investigadora ya terminó su parte: 3 PRs listos." } },
+        { name: "message_user", args: { message: "Sigo verificando la configuración de la herramienta." } },
+      ],
     });
     expect(results[0]).toEqual({ ok: true });
+    expect(results[1]).toMatchObject({ ok: true, note: expect.stringContaining("was not posted") });
     expect(messages.some((message) => JSON.stringify(message.blocks).includes("3 PRs listos"))).toBe(true);
+    expect(JSON.stringify(messages)).not.toContain("Sigo verificando");
   });
 
   it("never closes a returned request with an empty 'done.': it reports how each part ended, failures first", async () => {
-    workStatusParts.value = [
-      { id: "task-1", parentTaskId: null, botId: "bot-1", delegationState: "running", result: "" },
-      { id: "child-1", parentTaskId: "task-1", botId: "bot-3", delegationState: "completed", result: "Merged two fixes." },
-      { id: "child-2", parentTaskId: "task-1", botId: "bot-2", delegationState: "failed", executionError: "No access to the repo", result: "" },
-    ];
-    const { offered, finalText } = await turn({ trigger: "task_return", reply: "NO_RESPONSE" });
+    const { offered, finalText } = await turn({
+      trigger: "task_return",
+      reply: "NO_RESPONSE",
+      returned: [
+        { id: "child-1", parentTaskId: "task-1", botId: "bot-3", delegationState: "completed", result: "Merged two fixes." },
+        { id: "child-2", parentTaskId: "task-1", botId: "bot-2", delegationState: "failed", executionError: "No access to the repo", result: "" },
+      ],
+    });
     expect(offered.closingReport).toBe(true);
-    expect(finalText).not.toBe("done.");
-    expect(finalText).toContain("no todo salió bien");
-    expect(finalText.indexOf("Investigadora: falló — No access to the repo")).toBeLessThan(finalText.indexOf("Builder: terminó"));
-    workStatusParts.value = [];
+    expect(finalText).toContain("No pude revisar el resultado completo");
+    expect(finalText).not.toMatch(/No access to the repo|Merged two fixes/);
+    expect(finalText).toMatch(/Investigadora: no pudo completar su parte\.[\s\S]+Builder: entregó su parte\./);
+  });
+
+  it("returns a readable marketing plan as one update with no automatic review preamble", async () => {
+    const opening = "Voy a inspeccionar el Markdown interno.";
+    const plan = "Calendario de 30 días. Hay seis borradores y las métricas iniciales son clics y registros.";
+    const reply = "He revisado el plan de Marketing. Incluye el calendario de 30 días, seis borradores y las métricas de clics y registros.";
+    const { offered, finalText, results, messages, savedEvents } = await turn({
+      trigger: "task_return",
+      prompt: "Revisa el plan de Marketing.",
+      opening,
+      returned: [{ parentTaskId: "task-1", botId: "bot-2", delegationState: "completed", result: plan }],
+      calls: [{ name: "work_status", args: {} }],
+      reply,
+    });
+    expect(offered.instructions).toContain("open the document or read the delivered content");
+    expect(results[0]).toMatchObject([{ result: plan }]);
+    expect(finalText).toBe(reply);
+    expect(JSON.stringify([messages, savedEvents])).not.toContain(opening);
+  });
+
+  it("lets the returning Mico request an accessible copy without interrupting the owner", async () => {
+    const { results, finalText, messages, finalized } = await turn({
+      trigger: "task_return",
+      prompt: "Revisa el plan de Marketing.",
+      returned: [{ parentTaskId: "task-1", botId: "bot-2", delegationState: "completed", result: "El plan está en ./plan.md." }],
+      calls: [
+        { name: "work_status", args: {} },
+        { name: "delegate_task", args: {
+          bot_id: "bot-2",
+          instruction: "Devuelve aquí el calendario, los borradores y las métricas del plan.",
+          expected_result: "El contenido del plan en la respuesta o un documento legible.",
+        } },
+      ],
+      reply: "NO_RESPONSE",
+    });
+    expect(results[1]).toMatchObject({ waitingForTasks: true });
+    expect(finalText).toBe("");
+    expect(messages).toEqual([]);
+    expect(finalized?.blocks ?? []).toEqual([]);
+  });
+
+  it("preserves a specific request for owner access when recovery is exhausted", async () => {
+    const reply = "No he podido abrir el plan de Marketing. ¿Puedes darme permiso de lectura en la carpeta de la campaña?";
+    const { offered, finalText } = await turn({
+      trigger: "task_return",
+      prompt: "Revisa el plan de Marketing.",
+      returned: [{ parentTaskId: "task-1", botId: "bot-2", delegationState: "failed", result: "Solo el dueño puede dar acceso." }],
+      calls: [{ name: "work_status", args: {} }],
+      reply,
+    });
+    expect(offered.instructions).toContain("Ask the person only for access or a decision they can provide");
+    expect(finalText).toBe(reply);
   });
 
   it("tells the next turn that the host ended the previous one, and to check before repeating", async () => {

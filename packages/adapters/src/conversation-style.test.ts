@@ -18,8 +18,18 @@ it("keeps caller instructions verbatim and adds a stable default only once", () 
 });
 
 /** The third default, which saved chats still carry; the older question blocks were built from it. */
-function thirdDefault(style: string): string {
+function fourthDefault(style: string): string {
   return style
+    .replace("End with the result, any important verification limits and files the user needs.",
+      "Afterwards write again only when a finding changes the plan, something fails or you need the user, never just to say you are still busy. Finish with the conclusion and key facts, a short gloss for each technical term, anything you could not verify, and any files a read-only task left behind.")
+    .replace("Name the thing by its purpose, such as the campaign plan or the installer. Include formats, IDs, paths, commands and logs only when requested or needed to open, use or fix it.",
+      "Leave out IDs, hashes, file, branch and host names, commands and logs unless the user must act on one.")
+    .replace("During work, interrupt only for a useful verified result, a material change or an action the user must take. In the final reply, name anything still unresolved and what can happen next.",
+      "Mention a blocker only when the user has to act on it.");
+}
+
+function thirdDefault(style: string): string {
+  return fourthDefault(style)
     .replace(/^Put the shortest complete answer first\. When you use tools, open with one short line.*?recaps\./m,
       "Put the shortest complete answer first. Skip setup narration, filler openers, apologies and recaps.")
     .replace("Say once who does what when you hand work off; keep agent back-and-forth to yourself.",
@@ -27,6 +37,14 @@ function thirdDefault(style: string): string {
     .replace(/^Finish the whole request; put failures and delays first.*$/m,
       "Keep failures, required approvals, costs and unfinished work clear; keep reasoning private.");
 }
+
+it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes the saved style with plain names and actionable progress", (style) => {
+  const previous = fourthDefault(style);
+  expect(previous).not.toBe(style);
+  expect(withConversationStyle(`Owner instructions\n\n${previous}`)).toBe(`Owner instructions\n\n${style}`);
+  expect(style).toContain("Name the thing by its purpose");
+  expect(style).toContain("an action the user must take");
+});
 
 it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes the third default so delegation is announced and failures come first", (style) => {
   const previous = thirdDefault(style);
@@ -106,7 +124,7 @@ it("preserves the selected classic style without appending natural narration", (
 it("asks for a short chat message without technical identifiers by default", () => {
   for (const style of [CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE]) {
     expect(style).toContain("about 60 words");
-    expect(style).toContain("Leave out IDs, hashes");
+    expect(style).toContain("Include formats, IDs, paths, commands and logs only when requested or needed");
     expect(style).toContain("shortest complete answer");
   }
 });

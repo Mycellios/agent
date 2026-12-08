@@ -36,12 +36,7 @@ const SECOND_CONVERSATION_STYLE = PREVIOUS_CONVERSATION_STYLE.replace(
 const PREVIOUS_CLASSIC_STYLE = PREVIOUS_CONVERSATION_STYLE.replace(NATURAL_NARRATION, CLASSIC_NARRATION);
 const SECOND_CLASSIC_STYLE = SECOND_CONVERSATION_STYLE.replace(NATURAL_NARRATION, CLASSIC_NARRATION);
 
-/*
- * Current default. The behavior follows the reference app's response styles (a behavior reference only: its
- * license does not allow copying its text, so every sentence here is our own). Natural writes one
- * line before tool work and an update only on a change; classic does not narrate. Both keep chat
- * replies short. Explicit user/Mico requests still win.
- */
+/** Opening text from the third default. Preserve it to recognize saved instructions. */
 const STYLE_OPENING = {
   natural:
     "Reply in plain language and put the shortest complete answer first, without filler, apologies or recaps. When no tool is needed, simply answer. When you use tools, outside routine runs, start with one line in your own words saying what you understood and what you will look at first; describe the work, not tool names, and estimate the time of a long job. Afterwards write again only when a finding changes the plan, something fails or you need the user, never just to say you are still busy. Finish with the conclusion and key facts, a short gloss for each technical term, anything you could not verify, and any files a read-only task left behind. Follow the user's tone and length; explain internal workings only on request.",
@@ -82,15 +77,28 @@ const THIRD_CLOSING = "Keep failures, required approvals, costs and unfinished w
 const CLOSING =
   "Finish the whole request; put failures and delays first, unasked. Keep approvals, costs and open work clear; reasoning private.";
 
-/*
- * Current default: the third one with an opening line in classic too (only filler is skipped),
- * delegation announced once, and the whole request finished with failures and delays first.
- */
-function currentStyle(style: "natural" | "classic"): string {
+/** The fourth default added a classic opening, a single hand-off and a final outcome. */
+function fourthStyle(style: "natural" | "classic"): string {
   return thirdStyle(style)
     .replace(THIRD_CLASSIC_OPENING, CLASSIC_OPENING)
     .replace(THIRD_COORDINATION, COORDINATION)
     .replace(THIRD_CLOSING, CLOSING);
+}
+
+function currentStyle(style: "natural" | "classic"): string {
+  return fourthStyle(style)
+    .replace(
+      "Afterwards write again only when a finding changes the plan, something fails or you need the user, never just to say you are still busy. Finish with the conclusion and key facts, a short gloss for each technical term, anything you could not verify, and any files a read-only task left behind.",
+      "End with the result, any important verification limits and files the user needs.",
+    )
+    .replace(
+      "Leave out IDs, hashes, file, branch and host names, commands and logs unless the user must act on one.",
+      "Name the thing by its purpose, such as the campaign plan or the installer. Include formats, IDs, paths, commands and logs only when requested or needed to open, use or fix it.",
+    )
+    .replace(
+      "Mention a blocker only when the user has to act on it.",
+      "During work, interrupt only for a useful verified result, a material change or an action the user must take. In the final reply, name anything still unresolved and what can happen next.",
+    );
 }
 
 export const CONVERSATION_STYLE = currentStyle("natural");
@@ -101,6 +109,8 @@ const SECOND_NATURAL_QUESTIONS_STYLE = thirdStyle("natural", SECOND_QUESTION_GUI
 const SECOND_CLASSIC_QUESTIONS_STYLE = thirdStyle("classic", SECOND_QUESTION_GUIDANCE);
 const THIRD_NATURAL_STYLE = thirdStyle("natural");
 const THIRD_CLASSIC_STYLE = thirdStyle("classic");
+const FOURTH_NATURAL_STYLE = fourthStyle("natural");
+const FOURTH_CLASSIC_STYLE = fourthStyle("classic");
 
 /**
  * The natural style's first-line rule, repeated in front of each user turn: deep in a long thread
@@ -132,9 +142,11 @@ const KNOWN_STYLES = [LEGACY_CONVERSATION_STYLE, PREVIOUS_CONVERSATION_STYLE,
   PREVIOUS_NATURAL_QUESTIONS_STYLE, PREVIOUS_CLASSIC_QUESTIONS_STYLE,
   SECOND_NATURAL_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE,
   THIRD_NATURAL_STYLE, THIRD_CLASSIC_STYLE,
+  FOURTH_NATURAL_STYLE, FOURTH_CLASSIC_STYLE,
   CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE];
 const CLASSIC_STYLES = new Set([PREVIOUS_CLASSIC_STYLE, SECOND_CLASSIC_STYLE,
-  PREVIOUS_CLASSIC_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE, THIRD_CLASSIC_STYLE, CLASSIC_CONVERSATION_STYLE]);
+  PREVIOUS_CLASSIC_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE, THIRD_CLASSIC_STYLE, FOURTH_CLASSIC_STYLE,
+  CLASSIC_CONVERSATION_STYLE]);
 
 /** The style of the last known host block in these instructions; natural when none. */
 function selectedStyle(instructions: string): "natural" | "classic" {

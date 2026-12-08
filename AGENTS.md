@@ -456,7 +456,12 @@
   and line of code in our own words. Pi repeats the natural first-line rule as a
   `<mycellios_turn_style>` block before each user turn (not for scripts, silent runs
   or compaction). Delegated work answers with DELEGATED_RESULT_FORMAT (Status/Result/
-  Evidence/Unblock) and the requester retells only the outcome, naming the teammate.
+  Evidence/Unblock). A requester must read a document or its returned contents before
+  reporting a review. Recover a missing copy within the original authorization before
+  asking the owner. Automatic returns hold back tool-opening prose and allow one
+  useful interim note. The closing fallback reports known execution states and
+  leaves the original reports in their cards. Check executor-delegation-reports and
+  conversation-style for the return flow and saved style refresh.
   In natural style the web transcript (`lib/natural-turn.ts`, MessageView) shows the
   notes written between steps as small action-free lines without filler or repeats,
   one merged steps summary, then the complete answer; a live answer is held until the

@@ -1066,7 +1066,7 @@ export class NativeAgentRuntime implements AgentRuntime {
         if (steering.length)
           prompt += `\n\nUser follow-ups:\n${steering.map((item) => item.text).join("\n\n")}`;
         // The natural style's first-line rule travels with each turn, as in the Pi runtime.
-        const reminder = request.allowSilentEmpty || request.script
+        const reminder = request.allowSilentEmpty || request.script || request.finishCheck === "returned-work"
           ? null : turnStyleReminder(request.instructions ?? "", request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
         if (reminder) prompt = `${reminder}\n\n${prompt}`;
         if (signal.aborted) return;

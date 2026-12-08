@@ -15,15 +15,17 @@ describe("delegation fallbacks", () => {
 
   it("puts failures first, then stopped parts, then finished ones, without inventing results", () => {
     const report = delegatedWorkFallbackReport([
-      { name: "Builder", state: "completed", result: "Merged two fixes." },
+      { name: "Builder", state: "completed" },
       { name: "Docs", state: "paused" },
-      { name: "Research", state: "failed", error: "No access to the repository" },
+      { name: "Research", state: "failed" },
     ], false);
     const lines = report.split("\n");
-    expect(lines[0]).toBe("The delegated work is back, but not all of it went well:");
-    expect(lines[1]).toBe("- Research: failed — No access to the repository");
-    expect(lines[2]).toBe("- Docs: stopped before finishing");
-    expect(lines[3]).toBe("- Builder: finished — Merged two fixes.");
-    expect(delegatedWorkFallbackReport([{ name: "Builder", state: "completed" }], true)).toContain("El trabajo delegado ha terminado:");
+    expect(lines[0]).toContain("I couldn't review the full result");
+    expect(lines.slice(2)).toEqual([
+      "- Research: couldn't finish their part.",
+      "- Docs: stopped before finishing.",
+      "- Builder: sent back their part.",
+    ]);
+    expect(delegatedWorkFallbackReport([], true)).toBe("No pude recuperar los resultados del encargo.");
   });
 });

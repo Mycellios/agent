@@ -766,7 +766,7 @@ export class PiAgentRuntime implements AgentRuntime {
           ...(request.currentTurnImages ?? []),
           ...initialSteering.flatMap((item) => item.images ?? []),
         ]);
-        const reminder = this.light || request.allowSilentEmpty || request.script
+        const reminder = this.light || request.allowSilentEmpty || request.script || request.finishCheck === "returned-work"
           || request.usageOperationKind === "compaction" ? null
           : turnStyleReminder(systemPrompt, request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
         const firstPrompt = reminder ? `${reminder}\n\n${initialPrompt}` : initialPrompt;
@@ -1526,7 +1526,7 @@ export class PiAgentRuntime implements AgentRuntime {
             streamed = fallback;
           } else if (toolWorkPendingFinal && !request.allowSilentEmpty && !continuity.waitingForTasks) {
             throw new ModelOutputError(MISSING_TOOL_FINAL_RESPONSE_ERROR);
-          } else if (toolCalls === 0 && !request.allowSilentEmpty && !continuity.waitingForTasks) {
+          } else if (toolCalls === 0 && !request.closingReport && !request.allowSilentEmpty && !continuity.waitingForTasks) {
             streamed = request.emptyResponseText?.trim() || "No response. Try again.";
             queue.push({ type: "text", text: streamed });
           }

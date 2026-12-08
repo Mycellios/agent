@@ -100,6 +100,7 @@ import {
 import type { ActionApprovalRule, ToolCallStreak } from "@mycellios/core";
 import {
   appendTextSegment,
+  DELEGATED_DELIVERY_CHECK,
   BACKGROUND_RUN_TRIGGERS,
   appendToolCallSegment,
   applyJudgeDecision,
@@ -5495,12 +5496,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const announcesDelegation = () => privateWorkCoordination && ownerStartedRun && delegatedThisTurn && !awaitingSilentEvent;
         const parkWithoutReply = () => privateWorkCoordination &&
           (awaitingSilentEvent || (awaitingDelegatedWork && !announcesDelegation()));
-        // This turn closes a person's request: the work it delegated (or the replies other Micos
-        // owed it) came back and nothing else is pending. It must report, and it notifies.
-        const closingCandidate = privateWorkCoordination && !agentStartedThread && thread.startedBy !== "delegation" &&
+        // The work came back to a person who requested it. Only the last return closes and notifies.
+        const returningToOwner = privateWorkCoordination && !agentStartedThread && thread.startedBy !== "delegation" &&
           ((run.trigger === "task_return" && !task.parentTaskId) ||
             (run.trigger === "bot_message" && peerMessage?.repliesToRequest === true));
-        const closesOwnerRequest = () => closingCandidate && !awaitingDelegatedWork && !awaitingEvent;
+        const closesOwnerRequest = () => returningToOwner && !awaitingDelegatedWork && !awaitingEvent;
         if (thread.taskBotId) disabledBuiltinTools.add("call_user");
         // Tasks belong to the Mico's own main chat and routine conversations only.
         const agentTasksAllowed = await agentTasksAllowedPromise;
@@ -5795,11 +5795,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const taskCatalogInstruction = tools.some((tool) => tool.name === "task_catalog")
           ? TASK_CATALOG_GUIDANCE
           : undefined;
+        const returnedDeliveryInstruction = returningToOwner
+          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, give one final reply in the person's language. Lead with any unresolved part that affects the request and the concrete next step. Keep replies from other Micos and routine recovery details in Activity.`
+          : undefined;
         const eventWaitInstruction = [
           tools.some(tool => tool.name === "await_event") ? EVENT_WAIT_GUIDANCE : "",
           privateWorkCoordination && tools.some(tool => tool.name === "delegate_task") && tools.some(tool => tool.name === "list_agents")
-            ? "Own the original objective until it is verified or genuinely blocked. Use list_agents and delegate_task for parts that need another owned Mico. Assign independent parts in the same turn with separate briefs, expected evidence and appropriate resource reservations. After dispatch, finish independent evidence checks. Results and failures wake this chat without a new person message. On return, inspect work_status. Act on useful arrivals even while another Mico works. If one fails or its answer does not meet the requirement, try a different qualified Mico or an independent check in scope. Do not replay an action with an uncertain outcome. In a turn the person started, after dispatching, end with one short message in the person's language naming which Mico does what and that you will report back. On a return while other assignments are still pending, send a material partial result with one short message_user and otherwise end with NO_RESPONSE; never narrate the coordination itself. Once nothing is pending, give one final report: whether it is done, failures, skipped parts or delays first, why, and what comes next; or ask for the concrete decision you actually need."
+            ? "Own the original objective until it is verified or genuinely blocked. Use list_agents and delegate_task for parts that need another owned Mico. Assign independent parts with separate briefs, a usable deliverable or evidence, and appropriate resource reservations. Finish independent checks after dispatch. Results and failures wake this chat without a new person message. On return, inspect work_status for delegated tasks. If an assignment is incomplete, give its Mico a specific recovery brief through delegate_task, try a different qualified Mico or check another authorized source. Do not replay an action with an uncertain outcome. In a turn the person started, acknowledge the hand-off once in their language, naming who does what. If a return still has pending assignments, send one short message_user only for a verified finding the person can use now or a decision that cannot wait. Then end with NO_RESPONSE and let later results wake the request."
             : "",
+          returnedDeliveryInstruction,
           tools.some(tool => tool.name === "run_workflow")
             ? "When the owner asks to run a saved process by name, find it with list_workflows and use its saved version and trigger. If that step follows a check or delegation, verify the owner's condition on the return and run the named workflow only if it is met. Its result returns to this chat. Once run_workflow saves a wait, end with NO_RESPONSE. On the next return, read the existing execution with read_workflow_run and report the outcome with its link instead of launching it again."
             : "",
@@ -5921,7 +5925,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const canPublishDurableProgress = (immediate = false) =>
           midTurnProgressBudgetAllows(midTurnProgressCount, Date.now() - turnStartedAtMs, { immediate });
         const canPublishDurableNarration = () =>
-          runPromotesMidTurnNarration(run.trigger) && !parkWithoutReply() && canPublishDurableProgress();
+          !returningToOwner && runPromotesMidTurnNarration(run.trigger) &&
+          !parkWithoutReply() && canPublishDurableProgress();
         {
           const priorProgress = await deps.prisma.message.findMany({
             where: { runId: run.id, role: "bot" },
@@ -6010,6 +6015,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             scripted ||
             !pendingProgress ||
             holdingReactionSentinel() ||
+            returningToOwner ||
             run.trigger === "routine" ||
             isBackgroundRunTrigger(run.trigger)
           )
@@ -6035,10 +6041,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const narration = clampUserProgressMessage(redactSecrets(extracted.text, runSecrets));
           const canPublish =
             canPublishDurableNarration() ||
-            (beforeConnectCard && runPromotesMidTurnNarration(run.trigger));
+            (beforeConnectCard && !returningToOwner && runPromotesMidTurnNarration(run.trigger));
           if (
             narration &&
             !canPublish &&
+            !returningToOwner &&
             !allowSilentEmptyRun &&
             runPromotesMidTurnNarration(run.trigger)
           ) {
@@ -9625,7 +9632,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             await flushProgress();
             await publishMidTurnNarration();
             // A return that brings one result while other delegated work is pending may share it at once.
-            if (!canPublishDurableProgress(run.trigger === "task_return" && privateWorkCoordination && awaitingDelegatedWork)) {
+            const partialReturn = run.trigger === "task_return" && returningToOwner && awaitingDelegatedWork;
+            if ((returningToOwner && midTurnProgressCount > 0) || !canPublishDurableProgress(partialReturn)) {
               return finish({
                 ok: true,
                 note: "This update was not posted. The turn is still fresh, or the chat already has enough interim messages for this run. Do not send more progress updates — keep working and give a concise final result with any required next action or important blocker.",
@@ -10468,7 +10476,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               computerInstruction: lightRun ? LIGHT_COMPUTER_INSTRUCTION : computerInstruction,
               pageBrowserAllowed,
               taskCatalogInstruction: lightRun ? undefined : taskCatalogInstruction,
-              eventWaitInstruction: lightRun ? undefined : eventWaitInstruction,
+              eventWaitInstruction: lightRun ? returnedDeliveryInstruction : eventWaitInstruction,
               agentTaskInstruction: lightRun ? undefined : agentTaskInstruction,
               workspaceInstruction,
               agentEnvironmentInstruction: lightRun ? undefined : agentEnvironmentInstruction,
@@ -10485,7 +10493,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     // The owner watches this turn too: keep the opening line and the message_user rules.
                     runReplyGuidance(run.trigger),
                   ].join(" ")
-                : runReplyGuidance(run.trigger, { personRequestedRoutine: personRequestedRoutineRun }),
+                : returningToOwner ? ""
+                  : runReplyGuidance(run.trigger, { personRequestedRoutine: personRequestedRoutineRun }),
               disabledBuiltinTools,
               offeredFleetTools: offeredFleetTools(builtins),
             }),
@@ -10562,7 +10571,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               workState: task.workPlan,
               waitingForTasks: awaitingDelegatedWork || awaitingEvent,
               finishCheck,
-              ...(closingCandidate && !awaitingDelegatedWork && !awaitingEvent ? { closingReport: true as const } : {}),
+              ...(closesOwnerRequest() ? { closingReport: true as const } : {}),
               saveWorkState: (state) => saveWorkState(deps.prisma, { ...run, leaseOwner: workerId, leaseFence: fence },
                 JSON.parse(redactSecrets(JSON.stringify(state), runSecrets))),
               sourceMessageId: run.sourceMessageId,
@@ -11044,7 +11053,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               if (holdingReactionSentinel() || run.trigger === "routine" || isBackgroundRunTrigger(run.trigger)) continue;
               // Flush batched text deltas first so an activity line cannot land
               // ahead of text the model streamed before the tool call.
-              if (pendingProgress) {
+              if (pendingProgress && !returningToOwner) {
                 await deps.events.append({
                   spaceId: run.spaceId,
                   threadId: thread.id,
@@ -11459,6 +11468,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           recordExplicitNoResponse(lastDiscardedMidTurnNarration);
           if (
             !isBackgroundRunTrigger(run.trigger) &&
+            !returningToOwner &&
             !handedOff &&
             !explicitNoResponse &&
             !assembled.trim() &&
@@ -11489,7 +11499,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const mustReplyFallback = mustReply && !completionNotificationBody(silentReply.assembled, completionBlocks).trim()
             ? announcedDelegation
               ? delegationAcknowledgement(delegatedTo, requestReadsSpanish(ownWords(task.prompt)))
-              : await closingReportFallback(deps, run, task, emptyResponseText)
+              : await closingReportFallback(deps, run, task, peerMessage?.fromBotName)
             : undefined;
           if (!silentReply.assembled || isBackgroundRunTrigger(run.trigger)) {
             // Mid-turn progress already posted durable chat messages; skip the empty
@@ -11783,7 +11793,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // thread, above the error, instead of vanishing with the live row.
           recordExplicitNoResponse(assistantTurnText);
           const partialText =
-            scripted || handedOff || explicitNoResponse || !runPromotesMidTurnNarration(run.trigger)
+            scripted || handedOff || explicitNoResponse || returningToOwner || !runPromotesMidTurnNarration(run.trigger)
               ? ""
               : redactSecrets(
                   extractNarrationText(messageSegments, currentTextSegment).text,
@@ -12296,17 +12306,22 @@ function observeLiveActivity(deps: ExecutorDeps, input: LiveActivityObservation)
 }
 
 /**
- * The closing report of a person's request when the model wrote none: a teammate's reply keeps
- * its own words; returned delegated work lists how each part ended, failures first.
+ * A missing model summary still leaves a useful notice. Internal reports and diagnostics
+ * remain on their existing cards and never stand in for the requester's own review.
  */
 async function closingReportFallback(
   deps: ExecutorDeps,
   run: { spaceId: string; userId: string; taskId: string; trigger: string },
   task: { id: string; prompt: string },
-  peerUpdate: string | undefined,
-): Promise<string | undefined> {
-  if (run.trigger !== "task_return") return peerUpdate;
+  peerName: string | undefined,
+): Promise<string> {
   const spanish = requestReadsSpanish(ownWords(task.prompt));
+  if (run.trigger !== "task_return") {
+    const name = displayName(peerName ?? "", "Mico");
+    return spanish
+      ? `Recibí la respuesta de ${name}. No pude revisar el resultado. Puedes abrir su mensaje en Actividad.`
+      : `I received ${name}'s reply. I couldn't review the result. You can open the message in Activity.`;
+  }
   try {
     const parts = (await workStatus(deps.prisma, { spaceId: run.spaceId, userId: run.userId, taskId: task.id }))
       .filter((part) => part.parentTaskId === task.id);
@@ -12318,8 +12333,6 @@ async function closingReportFallback(
     return delegatedWorkFallbackReport(parts.map((part) => ({
       name: displayName(names.get(part.botId) ?? "", "Mico"),
       state: part.delegationState,
-      error: "executionError" in part ? part.executionError : undefined,
-      result: part.result,
     })), spanish);
   } catch (error) {
     getLogger().error("closing report fallback", error);

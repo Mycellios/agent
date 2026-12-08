@@ -35,17 +35,9 @@ export function delegationAcknowledgement(names: readonly string[], spanish: boo
 export type DelegatedPartOutcome = {
   name: string;
   state: string | null;
-  error?: string;
-  result?: string;
 };
 
 const REPORT_LINE_LIMIT = 8;
-const EXCERPT_LIMIT = 240;
-
-function excerpt(text: string | undefined): string {
-  const flat = (text ?? "").replace(/\s+/g, " ").trim();
-  return flat.length > EXCERPT_LIMIT ? `${flat.slice(0, EXCERPT_LIMIT - 1).trimEnd()}…` : flat;
-}
 
 function rank(part: DelegatedPartOutcome): number {
   if (part.state === "failed") return 0;
@@ -56,27 +48,27 @@ function rank(part: DelegatedPartOutcome): number {
 
 /**
  * The closing report of a request whose delegated work has all come back, when the model wrote
- * none: failures first, then stopped parts, then finished ones, each with what the host knows.
+ * none: failures first, then stopped parts, then finished ones. The cards hold the details.
  */
 export function delegatedWorkFallbackReport(parts: readonly DelegatedPartOutcome[], spanish: boolean): string {
   const ordered = [...parts].sort((left, right) => rank(left) - rank(right)).slice(0, REPORT_LINE_LIMIT);
+  if (!ordered.length) {
+    return spanish
+      ? "No pude recuperar los resultados del encargo."
+      : "I couldn't retrieve the results of the assignment.";
+  }
   const lines = ordered.map((part) => {
-    const detail = excerpt(part.state === "failed" ? part.error || part.result : part.result);
     const state = part.state === "failed"
-      ? spanish ? "falló" : "failed"
+      ? spanish ? "no pudo completar su parte" : "couldn't finish their part"
       : part.state === "cancelled" || part.state === "paused"
         ? spanish ? "se detuvo sin terminar" : "stopped before finishing"
         : part.state === "completed"
-          ? spanish ? "terminó" : "finished"
+          ? spanish ? "entregó su parte" : "sent back their part"
           : spanish ? "sigue sin resultado" : "has no result yet";
-    return `- ${part.name}: ${state}${detail ? ` — ${detail}` : ""}`;
+    return `- ${part.name}: ${state}.`;
   });
-  const failed = ordered.some((part) => part.state !== "completed");
   const heading = spanish
-    ? failed ? "El trabajo delegado ha vuelto, pero no todo salió bien:" : "El trabajo delegado ha terminado:"
-    : failed ? "The delegated work is back, but not all of it went well:" : "The delegated work is finished:";
-  const closing = spanish
-    ? "No pude redactar un informe completo; abre cada tarjeta para ver los detalles."
-    : "I could not write a full report; open each card for the details.";
-  return [heading, ...(lines.length ? lines : [spanish ? "- Sin resultados registrados." : "- No results were recorded."]), closing].join("\n");
+    ? "No pude revisar el resultado completo. Puedes ver las respuestas en las tarjetas de cada encargo."
+    : "I couldn't review the full result. You can see the replies in the cards for each assignment.";
+  return [heading, "", ...lines].join("\n");
 }

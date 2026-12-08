@@ -1706,7 +1706,7 @@ describe("Pi connector tool dispatch", () => {
     });
   });
 
-  it("surfaces a contextual peer fallback when that run produces nothing", async () => {
+  it.each([false, true])("handles an empty peer reply with closingReport=%s", async (closingReport) => {
     fakeAgentState.mode = "empty";
     const runtime = new PiAgentRuntime();
     const events: unknown[] = [];
@@ -1718,6 +1718,7 @@ describe("Pi connector tool dispatch", () => {
         runId: "peer-result-empty",
         prompt: "[bot] result",
         instructions: "Summarize the result.",
+        ...(closingReport ? { closingReport: true } : {}),
         history: [],
         tools: [],
         model: { provider: "test", id: "dispatch-test-model" },
@@ -1735,14 +1736,14 @@ describe("Pi connector tool dispatch", () => {
       events.push(event);
     }
 
-    expect(events).toContainEqual({
-      type: "text",
-      text: "Update from Researcher: The answer is 42.",
-    });
-    expect(events.at(-1)).toEqual({
-      type: "done",
-      text: "Update from Researcher: The answer is 42.",
-    });
+    if (closingReport) {
+      // The executor sends its verified-state fallback instead of exposing raw peer text.
+      expect(events).not.toContainEqual(expect.objectContaining({ type: "text" }));
+      expect(events.at(-1)).toEqual({ type: "done" });
+    } else {
+      expect(events).toContainEqual({ type: "text", text: "Update from Researcher: The answer is 42." });
+      expect(events.at(-1)).toEqual({ type: "done", text: "Update from Researcher: The answer is 42." });
+    }
   });
 
   it("normalizes a blank contextual fallback", async () => {
