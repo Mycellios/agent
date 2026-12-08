@@ -577,7 +577,8 @@ export const MessageView = memo(function MessageView({
                 <AppConnectCard
                   botId={botId}
                   threadId={message.threadId}
-                  messageId={message.id}
+                  messageId={message.blocks.find(entry => entry.kind === "ask" && entry.status !== "answered") === block
+                    ? message.id : undefined}
                   block={block}
                 />
               </div>
@@ -732,6 +733,7 @@ export const MessageView = memo(function MessageView({
                 className={cn("relative w-full min-w-0 max-w-xl", isPersonAnsweredAsk(block) && "self-end")}
               >
                 <AskCard
+                  messageId={message.id}
                   block={block}
                   canAnswer={canAnswer}
                   canDismiss={canDismiss}

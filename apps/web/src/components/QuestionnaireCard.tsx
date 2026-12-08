@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@mycellios/chat-ui/web";
-import { QUESTION_SKIPPED as SKIPPED, type AgentQuestion } from "@mycellios/contracts";
+import { encodeQuestionnaireAnswers, QUESTION_ANSWER_MAX_LENGTH, QUESTION_SKIPPED as SKIPPED, type AgentQuestion } from "@mycellios/contracts";
 import { Button, Input } from "@mycellios/ui-web";
 import { MessageCircleQuestion, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnsweredQuestion } from "./AnsweredQuestion";
 import type { AskBlock } from "./AskCard";
 import { QuestionOption } from "./QuestionOption";
@@ -11,10 +11,14 @@ import { errorText } from "../lib/user-error";
 
 type Draft = { selected: string[]; text: string };
 const EMPTY: Draft = { selected: [], text: "" };
+type ComposerQuestionAnswer = (text: string) => Promise<boolean>;
+export const ComposerQuestionContext = createContext<
+  ((messageId: string, answer: ComposerQuestionAnswer) => () => void) | null
+>(null);
 
 /** One question at a time; only the final submission resumes the existing paused run. */
-export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswer }: {
-  block: AskBlock; canAnswer: boolean; showAnswer?: boolean; onAnswer: (text: string) => Promise<void>;
+export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswer, messageId }: {
+  block: AskBlock; canAnswer: boolean; showAnswer?: boolean; onAnswer: (text: string) => Promise<void>; messageId?: string;
 }) {
   const { t } = useLingui();
   const questions: AgentQuestion[] = block.questions ?? [{ id: "question-1", question: block.text,
@@ -30,9 +34,11 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
   const heading = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const current = questions[Math.min(page, questions.length - 1)]!;
+  const hasOptions = current.options.length > 0;
   const draft = drafts[current.id] ?? EMPTY;
   const answered = block.status === "answered" || accepted !== undefined;
   const disabled = !canAnswer || pending || answered;
+  const registerComposerAnswer = useContext(ComposerQuestionContext);
   function clearAdvance() { clearTimeout(timer.current); }
   useEffect(() => () => clearAdvance(), []);
   // A stale card or a change of context must never send a scheduled choice.
@@ -45,21 +51,39 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
       : entry.text.trim() ? [entry.text.trim()] : picked.slice(0, 1);
   }
   async function submit(next = drafts) {
-    if (lock.current || disabled) return;
+    if (lock.current || disabled) return false;
     clearAdvance(); lock.current = true; setPending(true); setError(undefined);
     const first = next[questions[0]!.id] ?? EMPTY;
-    const answer = !block.questions && questions.length === 1
-      ? first.text.trim() || first.selected[0] || SKIPPED
-      : questions.map(question => `${question.question}\n${values(question, next[question.id] ?? EMPTY).join("; ") || SKIPPED}`).join("\n\n");
-    try { await onAnswer(answer); setAccepted(answer); }
-    catch (cause) { setError(errorText(cause, t`Could not submit this answer`)); }
+    const structured = block.questions && questions.map(question => ({
+      questionId: question.id, values: values(question, next[question.id] ?? EMPTY),
+    }));
+    const display = structured
+      ? questions.map((question, index) => `${question.question}\n${structured[index]!.values.join("; ") || SKIPPED}`).join("\n\n")
+      : first.text.trim() || first.selected[0] || SKIPPED;
+    try {
+      await onAnswer(structured ? encodeQuestionnaireAnswers(structured) : display);
+      setAccepted(display);
+      return true;
+    }
+    catch (cause) { setError(errorText(cause, t`Could not submit this answer`)); return false; }
     finally { lock.current = false; setPending(false); }
   }
-  function advance(next = drafts) {
+  async function advance(next = drafts) {
     clearAdvance();
-    if (page < questions.length - 1) setPage(page + 1);
-    else void submit(next);
+    if (page === questions.length - 1) return submit(next);
+    setPage(page + 1);
+    return true;
   }
+  useLayoutEffect(() => {
+    if (!messageId || !registerComposerAnswer || backupApproval || !canAnswer || answered) return;
+    return registerComposerAnswer(messageId, async text => {
+      const value = text.trim();
+      if (disabled || lock.current || !value || value.length > QUESTION_ANSWER_MAX_LENGTH) return false;
+      const next = { ...drafts, [current.id]: { selected: current.multiSelect ? draft.selected : [], text: value } };
+      setDrafts(next);
+      return advance(next);
+    });
+  });
   function select(id: string) {
     if (disabled) return;
     clearAdvance();
@@ -69,12 +93,14 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
     const next = { ...drafts, [current.id]: { selected, text: current.multiSelect ? draft.text : "" } };
     setDrafts(next);
     // Brief selection feedback, matching the source questionnaire's 180 ms hold.
-    if (!current.multiSelect) timer.current = setTimeout(() => advance(next), 180);
+    if (!current.multiSelect) timer.current = setTimeout(() => void advance(next), 180);
   }
   function skip(all = false) {
     if (disabled) return;
     const next = all ? {} : { ...drafts, [current.id]: EMPTY };
-    setDrafts(next); all ? void submit(next) : advance(next);
+    setDrafts(next);
+    if (all) void submit(next);
+    else void advance(next);
   }
 
   if (answered) {
@@ -85,7 +111,7 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
   }
   return <div className="w-full min-w-0 max-w-md">
     <form data-testid="question-ask-card" aria-busy={pending} className="relative rounded-2xl bg-card px-4 py-3"
-      onSubmit={event => { event.preventDefault(); if (values(current).length) advance(); }}
+      onSubmit={event => { event.preventDefault(); if (values(current).length) void advance(); }}
       onKeyDown={event => {
         if (event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey || event.altKey) return;
         const index = event.key.toUpperCase().charCodeAt(0) - 65;
@@ -109,8 +135,8 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
           {option.description ? <span className="block text-xs leading-4 text-muted-foreground">{option.description}</span> : null}
         </QuestionOption>)}
         {!backupApproval && <label className="flex min-h-11 items-center gap-3 rounded-lg px-1 py-2">
-          <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-border bg-background/50 text-xs font-medium text-muted-foreground">{String.fromCharCode(65 + current.options.length)}</span>
-          <Input ref={input} aria-label={t`Your answer`} placeholder={t`Something else`} maxLength={1600} disabled={disabled}
+          {hasOptions && <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-border bg-background/50 text-xs font-medium text-muted-foreground">{String.fromCharCode(65 + current.options.length)}</span>}
+          <Input ref={input} aria-label={t`Your answer`} placeholder={hasOptions ? t`Something else` : t`Your answer`} maxLength={QUESTION_ANSWER_MAX_LENGTH} disabled={disabled}
             className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-sm shadow-none max-md:h-11 max-md:text-base"
             value={draft.text} onChange={event => { clearAdvance(); setDrafts({ ...drafts, [current.id]: { selected: current.multiSelect ? draft.selected : [], text: event.target.value } }); }} />
         </label>}

@@ -1,5 +1,5 @@
 import type { RealtimeFanout } from "@mycellios/adapter-kit";
-import { BOT_SECRET_VALUE_MAX_LENGTH, encodeLoginSecret, QUESTION_SKIPPED } from "@mycellios/contracts";
+import { BOT_SECRET_VALUE_MAX_LENGTH, encodeLoginSecret, encodeQuestionnaireAnswers, QUESTION_SKIPPED } from "@mycellios/contracts";
 import {
   TAKEOVER_COMPUTER_DONE_STATE,
   TAKEOVER_COMPUTER_PENDING_STATE,
@@ -1400,6 +1400,60 @@ describe("pauseRunForTakeover", () => {
 });
 
 describe("answerRunInput", () => {
+  it("records answers against the original question IDs and resumes with structured values", async () => {
+    const question = { kind: "ask", text: "Trip details", status: "pending", questions: [
+      { id: "city", question: "Which city?", options: [] },
+      { id: "date", question: "Which date?", options: [] },
+    ] };
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
+      message: {
+        findFirst: vi.fn().mockResolvedValue({ id: "question-1", blocks: [question] }),
+        update: vi.fn().mockResolvedValue({ id: "question-1" }),
+      },
+      run: {
+        findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1", trigger: "user" }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUnique: vi.fn().mockResolvedValue({ status: "queued" }),
+      },
+      task: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      thread: { update: vi.fn().mockResolvedValue({ nextEventSeq: 4 }) },
+      event: {
+        create: vi.fn(async ({ data }: { data: { seq: number; type: string } }) => ({
+          ...event(data.seq), type: data.type,
+        })),
+      },
+    };
+    const db = { $transaction: async (work: (client: typeof tx) => unknown) => work(tx) } as unknown as PrismaClient;
+    const input = {
+      spaceId: "workspace-1", threadId: "thread-1", runId: "run-1",
+      messageId: "question-1", answeredByUserId: "user-1",
+    };
+    const questionnaireAnswers = [
+      { questionId: "city", values: ["Paris; France"] },
+      { questionId: "date", values: [] },
+    ];
+    await expect(answerRunInput(db, {
+      ...input, answer: encodeQuestionnaireAnswers([...questionnaireAnswers].reverse()),
+    })).resolves.toBe(false);
+    expect(tx.run.updateMany).not.toHaveBeenCalled();
+    await expect(answerRunInput(db, {
+      ...input, answer: encodeQuestionnaireAnswers(questionnaireAnswers),
+    })).resolves.toBe(true);
+    expect(tx.message.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { blocks: [expect.objectContaining({
+        questionnaireAnswers, answer: `Which city?\nParis; France\n\nWhich date?\n${QUESTION_SKIPPED}`,
+      })] },
+    }));
+    expect(tx.task.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: { prompt: JSON.stringify({
+        questionnaireAnswers: questionnaireAnswers.map((entry, index) => ({
+          ...entry, question: question.questions[index]!.question,
+        })),
+      }) },
+    }));
+  });
+
   it("answers only the selected pending prompt and publishes its update", async () => {
     const fanout = new TestFanout();
     const publish = vi.spyOn(fanout, "publish");

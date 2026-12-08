@@ -712,7 +712,7 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "ask_user",
     description:
-      "Ask using a short interactive form, then wait. Use this whenever you need the person's preferences, missing information or a decision; never leave a blocking question only in prose. Offer two to four real, concise options with optional descriptions, or omit options for a free-text answer. Group one to three related questions in questions so they can answer them together; use multiSelect only when several answers can apply. A custom answer and Skip are built in: do not add Other or Skip options. Do not ask again for known information or interrupt straightforward reversible work. Speak directly in their language. This form is not authorization for a protected action and must not collect credentials.",
+      "Pause for an essential answer or decision only the person can provide. Check available context and authorized routes, and complete independent work first. For an access failure, report what failed and the concrete action that can unblock it. Use this form only if the answer will let you resume. Do not ask the person to gather evidence you were tasked to find. Ask a short question in their language. Offer two to four distinct choices only if each can be acted on, or omit options for free text. Group up to three related blockers in questions and use multiSelect only when several choices can apply. A custom answer and Skip are built in. Use dedicated authorization or credential flows for protected actions.",
     inputSchema: {
       type: "object",
       properties: {

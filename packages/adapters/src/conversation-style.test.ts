@@ -20,6 +20,8 @@ it("keeps caller instructions verbatim and adds a stable default only once", () 
 /** The third default, which saved chats still carry; the older question blocks were built from it. */
 function fourthDefault(style: string): string {
   return style
+    .replace(/^Use context, make reversible choices.*$/m,
+      "Use context, make reversible choices and, after a recoverable failure, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.")
     .replace("End with the result, any important verification limits and files the user needs.",
       "Afterwards write again only when a finding changes the plan, something fails or you need the user, never just to say you are still busy. Finish with the conclusion and key facts, a short gloss for each technical term, anything you could not verify, and any files a read-only task left behind.")
     .replace("Name the thing by its purpose, such as the campaign plan or the installer. Include formats, IDs, paths, commands and logs only when requested or needed to open, use or fix it.",
@@ -70,6 +72,13 @@ it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes saved recov
   expect(previous).not.toBe(style);
   expect(withConversationStyle(`Owner instructions\n\n${previous}`)).toBe(`Owner instructions\n\n${style}`);
   expect(style).toContain("try another authorized route and finish independent work before reporting a blocker");
+});
+
+it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes the last saved policy to ask only for actionable input", (style) => {
+  const previous = style.replace(/^Use context, make reversible choices.*$/m,
+    "Use context, make reversible choices and, after a recoverable failure, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.");
+  expect(withConversationStyle(`Owner instructions\n\n${previous}`)).toBe(`Owner instructions\n\n${style}`);
+  expect(style).toContain("the person's answer will let you resume");
 });
 
 it("refreshes the exact legacy host policy while preserving owner and later tool guidance", () => {

@@ -3598,6 +3598,11 @@
 
 - Agent clarification uses ask_user and the inline questionnaire: up to three short
   questions, optional option descriptions and multiple selection, free text and Skip.
+  Ask only for input that will unblock progress after checking authorized routes.
+  Free-text questions have no option letter. Plain composer sends can answer the
+  current ordinary question and advance its questionnaire. The answer operation
+  validates ordered question IDs and stores each question's values together.
+  Keep existing plain-text answers and dedicated authorization flows compatible.
   API and native runtimes share the same bounded parser. Persist/redact the whole
   questionnaire and resume only via the existing scoped, fenced answer operation
   (a side conversation's card mirrored into the main chat answers through that same operation).

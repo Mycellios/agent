@@ -50,10 +50,11 @@ const STYLE_PLAN = {
 
 const PREVIOUS_QUESTION_GUIDANCE = "Use ask_user forms for missing decisions; group up to three questions. Skip is no consent.";
 const SECOND_QUESTION_GUIDANCE = "Use context, make reversible choices and try another route after a recoverable failure. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.";
-const QUESTION_GUIDANCE = "Use context, make reversible choices and, after a recoverable failure, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.";
+const THIRD_QUESTION_GUIDANCE = "Use context, make reversible choices and, after a recoverable failure, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.";
+const QUESTION_GUIDANCE = "Use context, make reversible choices, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress and the person's answer will let you resume. Honor approvals. Skip is no consent.";
 
 /** The third host default; kept only to refresh existing chats exactly. */
-function thirdStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
+function thirdStyle(style: "natural" | "classic", questions = THIRD_QUESTION_GUIDANCE): string {
   return [
     "Mycellios conversation style:",
     "User/Mico language, length and format take priority, including requests for detail, tutorials, code or complete reports.",
@@ -78,15 +79,15 @@ const CLOSING =
   "Finish the whole request; put failures and delays first, unasked. Keep approvals, costs and open work clear; reasoning private.";
 
 /** The fourth default added a classic opening, a single hand-off and a final outcome. */
-function fourthStyle(style: "natural" | "classic"): string {
-  return thirdStyle(style)
+function fourthStyle(style: "natural" | "classic", questions = THIRD_QUESTION_GUIDANCE): string {
+  return thirdStyle(style, questions)
     .replace(THIRD_CLASSIC_OPENING, CLASSIC_OPENING)
     .replace(THIRD_COORDINATION, COORDINATION)
     .replace(THIRD_CLOSING, CLOSING);
 }
 
-function currentStyle(style: "natural" | "classic"): string {
-  return fourthStyle(style)
+function currentStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
+  return fourthStyle(style, questions)
     .replace(
       "Afterwards write again only when a finding changes the plan, something fails or you need the user, never just to say you are still busy. Finish with the conclusion and key facts, a short gloss for each technical term, anything you could not verify, and any files a read-only task left behind.",
       "End with the result, any important verification limits and files the user needs.",
@@ -111,6 +112,8 @@ const THIRD_NATURAL_STYLE = thirdStyle("natural");
 const THIRD_CLASSIC_STYLE = thirdStyle("classic");
 const FOURTH_NATURAL_STYLE = fourthStyle("natural");
 const FOURTH_CLASSIC_STYLE = fourthStyle("classic");
+const FIFTH_NATURAL_STYLE = currentStyle("natural", THIRD_QUESTION_GUIDANCE);
+const FIFTH_CLASSIC_STYLE = currentStyle("classic", THIRD_QUESTION_GUIDANCE);
 
 /**
  * The natural style's first-line rule, repeated in front of each user turn: deep in a long thread
@@ -143,10 +146,11 @@ const KNOWN_STYLES = [LEGACY_CONVERSATION_STYLE, PREVIOUS_CONVERSATION_STYLE,
   SECOND_NATURAL_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE,
   THIRD_NATURAL_STYLE, THIRD_CLASSIC_STYLE,
   FOURTH_NATURAL_STYLE, FOURTH_CLASSIC_STYLE,
+  FIFTH_NATURAL_STYLE, FIFTH_CLASSIC_STYLE,
   CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE];
 const CLASSIC_STYLES = new Set([PREVIOUS_CLASSIC_STYLE, SECOND_CLASSIC_STYLE,
   PREVIOUS_CLASSIC_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE, THIRD_CLASSIC_STYLE, FOURTH_CLASSIC_STYLE,
-  CLASSIC_CONVERSATION_STYLE]);
+  FIFTH_CLASSIC_STYLE, CLASSIC_CONVERSATION_STYLE]);
 
 /** The style of the last known host block in these instructions; natural when none. */
 function selectedStyle(instructions: string): "natural" | "classic" {

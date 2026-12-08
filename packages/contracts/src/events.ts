@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { AgentImportSetupItemSchema } from "./agent-import-setup.js";
 import { botSecretDestinationSchema } from "./bot-secrets.js";
-import { AgentQuestions } from "./questionnaire.js";
+import { AgentQuestions, QuestionnaireAnswers } from "./questionnaire.js";
 import { LocationAskOutcome } from "./location-request.js";
 import { MediaApprovalCard } from "./media-approval.js";
 import { Id } from "./ids.js";
@@ -168,6 +168,7 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     media: MediaApprovalCard.optional(),
     status: z.enum(["pending", "answered"]).optional(),
     answer: z.string().optional(),
+    questionnaireAnswers: QuestionnaireAnswers.optional(),
     /** The persisted composer message that supplied this answer, when applicable. */
     answerMessageId: Id.optional(),
     /** A secret request the user dismissed instead of answering. */

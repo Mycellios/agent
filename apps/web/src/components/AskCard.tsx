@@ -80,6 +80,7 @@ export function AskCard({
   canDismiss,
   showAnswer = true,
   isRunUser = true,
+  messageId,
   onAnswer,
   onDismiss,
 }: {
@@ -89,6 +90,7 @@ export function AskCard({
   showAnswer?: boolean;
   /** False when another member of a shared chat views the card: a location comes only from the person asked. */
   isRunUser?: boolean;
+  messageId?: string;
   onAnswer: (text: string, username?: string) => Promise<void>;
   /** Turns down a secret request without a value. */
   onDismiss: () => Promise<void>;
@@ -177,7 +179,7 @@ export function AskCard({
     return <PlanCard block={block} canAnswer={canAnswer} onAnswer={text => onAnswer(text, undefined)} />;
   }
   if (!secretInput && !block.approvalEffectId && !approvalActions && !block.instructionUpdate && (block.questions?.length || askActions?.length)) {
-    return <QuestionnaireCard key={JSON.stringify([block.text, block.questions, block.actions])} block={block} canAnswer={canAnswer} showAnswer={showAnswer} onAnswer={text => onAnswer(text, undefined)} />;
+    return <QuestionnaireCard key={JSON.stringify([block.text, block.questions, block.actions])} block={block} canAnswer={canAnswer} showAnswer={showAnswer} messageId={messageId} onAnswer={text => onAnswer(text, undefined)} />;
   }
 
   if (answered && !secretInput && !approvalActions && !block.instructionUpdate) {

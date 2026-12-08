@@ -377,6 +377,7 @@ import { SidebarRoster } from "./shell/sidebar-roster";
 import { commitSpaceRename, countUnreadChats, sidebarGroupsForSpaces } from "./shell/space-sidebar";
 import { PendingConversation, Transcript } from "./shell/transcript";
 import { carryPendingSend, type SendOrigin } from "../lib/pending-thread-sends";
+import { ComposerQuestionContext } from "../components/QuestionnaireCard";
 import { useRoutineEditor } from "./shell/use-routine-editor";
 import { useSidebarExpansion } from "./shell/use-sidebar-expansion";
 import type { SettingsSection, ShellOverlay } from "./shell-overlay";
@@ -640,6 +641,14 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     return () => setComposerUnsavedWork(false);
   }, [sending, pendingAttachments.length]);
   const sendingRef = useRef(false);
+  const composerQuestionAnswers = useRef(new Map<string, (text: string) => Promise<boolean>>());
+  const registerComposerQuestion = useCallback((messageId: string, answer: (text: string) => Promise<boolean>) => {
+    const handlers = composerQuestionAnswers.current;
+    handlers.set(messageId, answer);
+    return () => {
+      if (handlers.get(messageId) === answer) handlers.delete(messageId);
+    };
+  }, []);
   // "Answer with the backup this time" for the Mico whose PC is away: this one message only
   // (specs/pc-away-work phase 5). Holds that Mico's id; the ref is what a send reads.
   const [pcAwayBackupBotId, setPcAwayBackupBotIdState] = useState<string | null>(null);
@@ -2845,6 +2854,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const currentRuns = activeThreadRuns(activeSnapshot);
   const waitingForAnswer = currentRuns.some(run => run.status === "waiting_input");
   const answerableAskIds = useMemo(() => answerableAskMessageIds(activeSnapshot), [activeSnapshot]);
+  const composerQuestionId = activeSnapshot?.messages.findLast(message => answerableAskIds.has(message.id))?.id;
   useEffect(() => {
     if (searchParams.get("respond") !== "1" || inGroup || !activeSnapshot) return;
     const question = activeSnapshot.messages.findLast(message => answerableAskIds.has(message.id));
@@ -3452,6 +3462,21 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         hasAttachments: attachments.length > 0,
       });
       if (plan.isNoOp) return false;
+      const respond = composerQuestionId && composerQuestionAnswers.current.get(composerQuestionId);
+      if (respond && !delivery && !activeReplyTarget && !mentions.length && !attachments.length && plan.trimmed &&
+        !(initialBotTarget && pcAwayBackupRef.current === initialBotTarget)) {
+        sendingRef.current = true;
+        setSending(true);
+        setSendError(null);
+        try {
+          const accepted = await respond(plan.trimmed);
+          if (!accepted) setSendError(t`Could not submit this answer`);
+          return accepted;
+        } finally {
+          sendingRef.current = false;
+          setSending(false);
+        }
+      }
       const reroutedToGroup = Boolean(
         plan.rerouteGroupId && plan.rerouteGroupId !== initialGroupTarget,
       );
@@ -3603,6 +3628,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       activeReplyTarget?.id,
       activeReplyQuote,
       activeSnapshot?.threadId,
+      composerQuestionId,
       pendingSendScope,
       beginPendingSend,
       acceptPendingSend,
@@ -5450,7 +5476,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               <LocalConversationText threadId={taskScope.taskThreadId} recent={localConversationText} />
             ) : <TranscriptLoading />
           ) : (
-            <ConversationOpenerContext.Provider value={openConversationLink}><ResponseStyleContext.Provider value={responseStyle}><MessagePinsContext.Provider value={messagePins.actions}><SendToGroupContext.Provider value={sendToGroup}><MemoryRecallGate enabled={!inGroup && Boolean(active)} botName={active?.name} onOpenNote={openMemoryNote}><Transcript
+            <ConversationOpenerContext.Provider value={openConversationLink}><ResponseStyleContext.Provider value={responseStyle}><MessagePinsContext.Provider value={messagePins.actions}><SendToGroupContext.Provider value={sendToGroup}><ComposerQuestionContext.Provider value={registerComposerQuestion}><MemoryRecallGate enabled={!inGroup && Boolean(active)} botName={active?.name} onOpenNote={openMemoryNote}><Transcript
               headerTabs={false}
               banner={guestMode ? <GuestTranscriptNotice /> : conversationBanner}
               footer={!guestMode ? transcriptFooter : !activeSnapshot?.messages.length ? <GuestStarters /> : (
@@ -5523,7 +5549,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               onOpenComputer={onOpenComputer}
               onOpenImport={openTranscriptImport}
               onOpenImportSetup={openTranscriptImportSetup}
-            /></MemoryRecallGate></SendToGroupContext.Provider></MessagePinsContext.Provider></ResponseStyleContext.Provider></ConversationOpenerContext.Provider>
+            /></MemoryRecallGate></ComposerQuestionContext.Provider></SendToGroupContext.Provider></MessagePinsContext.Provider></ResponseStyleContext.Provider></ConversationOpenerContext.Provider>
           )}
           <AlertDialog open={Boolean(deletingMessage)} onOpenChange={open => { if (!open) setMessageDelete(null); }}>
             <AlertDialogContent>

@@ -11,7 +11,9 @@ import {
   MessageBlock as MessageBlockSchema,
   type MediaApprovalChoice,
   parseLocationAnswer,
+  QUESTIONNAIRE_ANSWER_PREFIX,
   QUESTION_SKIPPED,
+  readQuestionnaireAnswers,
   resolveMediaApprovalAnswer,
 } from "@mycellios/contracts";
 import {
@@ -863,6 +865,16 @@ async function commitAnswerRunInput(
     return null;
   const approvalAsk = isApprovalAskBlock(pendingAsk);
   const secretAsk = isSecretAskBlock(pendingAsk);
+  const questions = !approvalAsk && !secretAsk && !pendingAsk.plan && !pendingAsk.media &&
+    !pendingAsk.instructionUpdate && !isLocationAskBlock(pendingAsk) ? pendingAsk.questions : undefined;
+  const questionnaireAnswers = questions && readQuestionnaireAnswers(input.answer, questions);
+  if (questions && input.answer.startsWith(QUESTIONNAIRE_ANSWER_PREFIX) && !questionnaireAnswers) return null;
+  const recordedQuestionnaire = questionnaireAnswers && questionnaireAnswers.map((entry, index) => ({
+    ...entry,
+    question: questions![index]!.question,
+  }));
+  const questionnaireText = recordedQuestionnaire && recordedQuestionnaire.map(entry =>
+    `${entry.question}\n${entry.values.join("; ") || QUESTION_SKIPPED}`).join("\n\n");
   const choiceAsk = !approvalAsk && !secretAsk && Boolean(pendingAsk.actions?.length);
   const selectedChoice = choiceAsk ? resolveAskChoice(input.answer, pendingAsk.actions) : undefined;
   const modelSwitch = /^(model_switch|native_claude_quota)_pending:([a-f0-9]{64})$/.exec(run.checkpoint ?? "");
@@ -1002,7 +1014,7 @@ async function commitAnswerRunInput(
   });
   if (queued.count !== 1) return null;
 
-  const recordedAnswer = secretAsk || locationAsk ? "" : (selectedChoice?.id ?? approvalAnswer);
+  const recordedAnswer = secretAsk || locationAsk ? "" : (questionnaireText || selectedChoice?.id || approvalAnswer);
   const callId = callIdFromClientNonce(input.clientNonce);
   const recordsCallUtterance = Boolean(callId && !secretAsk && !locationAsk);
 
@@ -1152,7 +1164,9 @@ async function commitAnswerRunInput(
               })
             : locationAnswer
               ? locationAnswerTaskPrompt(locationAnswer)
-              : selectedChoice ? `Selected choice ${selectedChoice.id}: ${resumeLabel}` : input.answer,
+              : selectedChoice ? `Selected choice ${selectedChoice.id}: ${resumeLabel}`
+              : recordedQuestionnaire ? JSON.stringify({ questionnaireAnswers: recordedQuestionnaire })
+              : input.answer,
         ),
       },
     });
@@ -1165,6 +1179,7 @@ async function commitAnswerRunInput(
           ...block,
           status: "answered" as const,
           answer: recordedAnswer,
+          ...(questionnaireAnswers ? { questionnaireAnswers } : {}),
           ...(input.answerMessageId ? { answerMessageId: input.answerMessageId } : {}),
           ...(dismissed ? { dismissed: true as const } : {}),
           ...(locationAnswer ? { location: { outcome: locationAskOutcome(locationAnswer) } } : {}),
