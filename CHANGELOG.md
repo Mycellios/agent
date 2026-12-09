@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-09
+
+### Added
+
+- Choose how approvals work in each conversation from the composer's + menu: keep the default, ask first, let Auto review, or never ask. "Always allow" can now cover a whole connected app, and a site rule also covers its subdomains.
+
 ## [0.88.0] - 2026-12-09
 
 ### Added
