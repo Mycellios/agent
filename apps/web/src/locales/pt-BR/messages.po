@@ -7841,3 +7841,11 @@ msgstr "Notificações neste dispositivo"
 #: src/pages/settings/NotificationsPanel.tsx
 msgid "Applies to every Mico unless you change one below."
 msgstr "Vale para todos os Micos, exceto os que você mudar abaixo."
+
+#: src/pages/shell/message-hover-actions.tsx
+msgid "Select text"
+msgstr "Selecionar texto"
+
+#: src/pages/shell/message-hover-actions.tsx
+msgid "Copy request ID"
+msgstr "Copiar ID da solicitação"

@@ -19362,3 +19362,11 @@ msgstr "Descripción del vídeo"
 #: src/pages/workflows/WorkflowCanvas.tsx
 msgid "workflow.video.open"
 msgstr "Abrir vídeo generado"
+
+#: src/pages/shell/message-hover-actions.tsx
+msgid "Select text"
+msgstr "Seleccionar texto"
+
+#: src/pages/shell/message-hover-actions.tsx
+msgid "Copy request ID"
+msgstr "Copiar ID de la solicitud"

@@ -19016,3 +19016,11 @@ msgstr "Video prompt"
 #: src/pages/workflows/WorkflowCanvas.tsx
 msgid "workflow.video.open"
 msgstr "Open generated video"
+
+#: src/pages/shell/message-hover-actions.tsx
+msgid "Select text"
+msgstr "Select text"
+
+#: src/pages/shell/message-hover-actions.tsx
+msgid "Copy request ID"
+msgstr "Copy request ID"

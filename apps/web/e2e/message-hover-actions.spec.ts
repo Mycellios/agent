@@ -294,7 +294,7 @@ test("message hover shows beside-bubble actions; reply links to parent", async (
 
   await parentRow.hover();
   await toolbar.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Copy" }).click();
+  await page.getByRole("menuitem", { name: "Copy", exact: true }).click();
   await expect
     .poll(async () => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(parentText);
@@ -500,11 +500,34 @@ test.describe("touch message actions", () => {
     await captureScreenshot(page, testInfo, "mobile-compact-transcript");
     const actions = await holdMessage(page, bot);
     await expect(actions.getByRole("button", { name: "Reply" })).toBeVisible();
-    await expect(actions.getByRole("button", { name: "Copy" })).toBeVisible();
+    await expect(actions.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     await expect(actions.getByRole("group", { name: "Reactions" })).toBeVisible();
     await captureScreenshot(page, testInfo, "mobile-message-actions");
     await actions.getByRole("button", { name: "Close" }).tap();
     await expect(actions).toHaveCount(0);
+  });
+
+  test("copy from the hold sheet works without the async clipboard API", async ({ page }) => {
+    await page.goto("/e2e/fixtures/tool-activity.html?phase=done");
+    const reply = page.getByText("Tuesday at 2 pm is free.", { exact: true });
+    await expect(reply).toBeVisible();
+    const actions = await holdMessage(page, reply);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+      Object.defineProperty(document, "execCommand", {
+        configurable: true,
+        value: (command: string) => {
+          (
+            window as unknown as { __copied?: string | null }
+          ).__copied = document.querySelector("textarea")?.value ?? null;
+          return command === "copy";
+        },
+      });
+    });
+    await actions.getByRole("button", { name: "Copy", exact: true }).tap();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __copied?: string }).__copied))
+      .toBe("Tuesday at 2 pm is free.");
   });
 
   test("touch actions can react and reply to a saved message", async ({ page }) => {

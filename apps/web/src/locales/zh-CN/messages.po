@@ -7841,3 +7841,11 @@ msgstr "此设备上的通知"
 #: src/pages/settings/NotificationsPanel.tsx
 msgid "Applies to every Mico unless you change one below."
 msgstr "适用于所有 Mico，除非你在下方单独更改。"
+
+#: src/pages/shell/message-hover-actions.tsx
+msgid "Select text"
+msgstr "选择文本"
+
+#: src/pages/shell/message-hover-actions.tsx
+msgid "Copy request ID"
+msgstr "复制请求 ID"

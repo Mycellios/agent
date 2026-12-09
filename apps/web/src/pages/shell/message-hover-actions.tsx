@@ -5,6 +5,10 @@ import { canReactToThreadMessage, MESSAGE_REACTIONS } from "@mycellios/contracts
 import { canMarkMessageUnread } from "@mycellios/core";
 import {
   Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -17,12 +21,13 @@ import {
   PopoverTrigger,
 } from "@mycellios/ui-web";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
-import { Brain, Repeat2, Copy, MessageSquareDot, MoreHorizontal, Pin, PinOff, Reply, Smile, Split, Trash2, Users, X } from "lucide-react";
+import { Brain, Repeat2, Copy, Hash, MessageSquareDot, MoreHorizontal, Pin, PinOff, Reply, Smile, Split, TextCursorInput, Trash2, Users, X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MessagePinsContext } from "../../components/PinnedMessages";
 import { useMemoryRecall } from "../../components/memory/MemoryRecall";
 import { SEND_TO_GROUP_MENU_LIMIT, SendToGroupContext } from "../../components/SendToGroup";
 import { MessageHoverMetadata } from "../../components/MessageHoverMetadata";
+import { writeClipboardText } from "../../lib/copy-text";
 import { copyableMessageText } from "../../lib/message-text";
 
 type MessageActions = {
@@ -37,7 +42,38 @@ type MessageActions = {
 
 function copyMessage(message: ThreadMessage) {
   const text = copyableMessageText(message);
-  if (text && navigator.clipboard) void navigator.clipboard.writeText(text).catch(() => undefined);
+  if (text) void writeClipboardText(text);
+}
+
+/** The run that answered a message, or the message itself when it has none. */
+function copyRequestId(message: ThreadMessage) {
+  const id = message.runId ?? message.id;
+  if (id) void writeClipboardText(id);
+}
+
+function SelectTextDialog({ text, onClose }: { text: string | null; onClose: () => void }) {
+  const { t } = useLingui();
+  return (
+    <Dialog
+      open={text !== null}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-xl">
+        <DialogTitle>{t`Select text`}</DialogTitle>
+        <textarea
+          readOnly
+          value={text ?? ""}
+          aria-label={t`Select text`}
+          className="max-h-[55dvh] min-h-[8rem] w-full resize-none overflow-auto rounded-lg border border-border bg-background p-3 text-sm text-foreground"
+        />
+        <div className="flex justify-end">
+          <DialogClose render={<Button variant="secondary" size="sm" />}>{t`Done`}</DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export function MessageTouchActions({
@@ -49,31 +85,53 @@ export function MessageTouchActions({
   const pinnable=Boolean(pins && !message.id.includes(":") && (message.role==="user"||message.role==="bot"));
   const pinned=pins?.ids.has(message.id)??false;
   const [open, setOpen] = useState(false);
+  const [selectText, setSelectText] = useState<string | null>(null);
+  const text = copyableMessageText(message);
+  // A pending touch hold blocks the browser's text selection so its own copy
+  // toolbar cannot replace the actions sheet. While the sheet is open, the
+  // message keeps that block: the browser's long press outlives the open.
+  const [holding, setHolding] = useState(false);
+  const pointer = useRef<"touch" | "mouse" | "pen" | null>(null);
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
   const cancelHold = () => {
     window.clearTimeout(press.current?.timer);
     press.current = null;
+    setHolding(false);
   };
   useEffect(() => () => window.clearTimeout(press.current?.timer), []);
-  const canHold = (target: EventTarget | null) =>
+  const holdableTarget = (target: EventTarget | null) =>
     target instanceof Element &&
-    !target.closest("a, button, input, textarea, select, summary, [role=button], [contenteditable=true]") &&
-    !window.getSelection()?.toString();
+    !target.closest("a, button, input, textarea, select, summary, [role=button], [contenteditable=true]");
+  const openActions = () => {
+    // Drop a selection the long press started, or the browser keeps its menu up.
+    window.getSelection()?.removeAllRanges();
+    setOpen(true);
+  };
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setHolding(false);
+      }}
+    >
       <div
         className="[&_[data-quote-message-id]]:[-webkit-touch-callout:none]"
+        style={holding || open ? { userSelect: "none", WebkitUserSelect: "none" } : undefined}
         onPointerDown={(event) => {
-          if (event.pointerType !== "touch" || !event.isPrimary || !canHold(event.target)) return;
+          pointer.current = event.pointerType as typeof pointer.current;
+          if (event.pointerType !== "touch" || !event.isPrimary || !holdableTarget(event.target)) return;
+          if (window.getSelection()?.toString()) return;
           cancelHold();
+          setHolding(true);
           press.current = {
             x: event.clientX,
             y: event.clientY,
             timer: window.setTimeout(() => {
-              cancelHold();
-              if (!window.getSelection()?.toString()) setOpen(true);
-            }, 500),
+              press.current = null;
+              openActions();
+            }, 450),
           };
         }}
         onPointerMove={(event) => {
@@ -84,10 +142,14 @@ export function MessageTouchActions({
         onPointerCancel={cancelHold}
         onPointerLeave={cancelHold}
         onContextMenu={(event) => {
-          if (!canHold(event.target)) return;
+          if (!holdableTarget(event.target)) return;
+          // A touch long press is the message hold; never let the browser's
+          // text-selection menu take it. A mouse right click keeps text
+          // selection when the reader already selected something.
+          if (pointer.current !== "touch" && window.getSelection()?.toString()) return;
           event.preventDefault();
           cancelHold();
-          setOpen(true);
+          openActions();
         }}
       >
         {children}
@@ -113,7 +175,9 @@ export function MessageTouchActions({
           {pinnable?<SheetClose render={<Button variant="ghost" disabled={pins!.busy} />} onClick={()=>pins!.set(message.id,!pinned)}>{pinned?<PinOff/>:<Pin/>}{pinned?t`Unpin message`:t`Pin message`}</SheetClose>:null}
           <SheetClose render={<Button variant="ghost" />} onClick={() => onReply(message)}><Reply />{t`Reply`}</SheetClose>
           {onAddRoutine && message.role === "user" && copyableMessageText(message) ? <SheetClose render={<Button variant="ghost" />} onClick={() => onAddRoutine(copyableMessageText(message).slice(0, 80), copyableMessageText(message))}><Repeat2 />{t`Repeat automatically`}</SheetClose> : null}
-          {copyableMessageText(message) ? <SheetClose render={<Button variant="ghost" />} onClick={() => copyMessage(message)}><Copy />{t`Copy`}</SheetClose> : null}
+          {text ? <SheetClose render={<Button variant="ghost" />} onClick={() => copyMessage(message)}><Copy />{t`Copy`}</SheetClose> : null}
+          {text ? <SheetClose render={<Button variant="ghost" />} onClick={() => setSelectText(text)}><TextCursorInput />{t`Select text`}</SheetClose> : null}
+          <SheetClose render={<Button variant="ghost" />} onClick={() => copyRequestId(message)}><Hash />{t`Copy request ID`}</SheetClose>
           {sendToGroup && copyableMessageText(message) ? sendToGroup.groups.slice(0, SEND_TO_GROUP_MENU_LIMIT).map((group) => {
             const groupName = group.name;
             return <SheetClose key={group.id} render={<Button variant="ghost" />} onClick={() => sendToGroup.send(group.id, copyableMessageText(message))}><Users />{t`Send to ${groupName}`}</SheetClose>;
@@ -126,6 +190,7 @@ export function MessageTouchActions({
           </SheetClose> : null}
         </div>
       </SheetContent>
+      <SelectTextDialog text={selectText} onClose={() => setSelectText(null)} />
     </Sheet>
   );
 }
@@ -159,6 +224,8 @@ export function MessageHoverActions({
   const reactable = canReactToThreadMessage(message);
   const [moreOpen, setMoreOpen] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
+  const [selectText, setSelectText] = useState<string | null>(null);
+  const text = copyableMessageText(message);
 
   // Streaming progress bubbles keep hover free for selection / stop clicks.
   if (message.id.startsWith("progress:")) return null;
@@ -263,6 +330,16 @@ export function MessageHoverActions({
               <Copy size={14} strokeWidth={1.7} />
               <Trans>Copy</Trans>
             </DropdownMenuItem>
+            {text ? (
+              <DropdownMenuItem onClick={() => { setMoreOpen(false); setSelectText(text); }}>
+                <TextCursorInput size={14} strokeWidth={1.7} />
+                <Trans>Select text</Trans>
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onClick={() => { setMoreOpen(false); copyRequestId(message); }}>
+              <Hash size={14} strokeWidth={1.7} />
+              <Trans>Copy request ID</Trans>
+            </DropdownMenuItem>
             {sendToGroup?.groups.length && copyableMessageText(message) ? (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger data-testid="send-to-group">
@@ -290,6 +367,7 @@ export function MessageHoverActions({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <SelectTextDialog text={selectText} onClose={() => setSelectText(null)} />
     </MessageHoverMetadata>
   );
 }
