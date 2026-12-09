@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-09
+
+### Added
+
+- Switch models automatically for all your Micos at once: when a provider runs out of usage, each Mico continues on the backups saved in Models. Turn it on once in the Mico settings; each Mico can still inherit it, turn it off, or keep its own choice.
+- Choose which PC new Micos use from a Mico's PC settings; with several PCs you are asked once.
+- Suggest the next message in group chats and on phones, with the Mico's own model when the chat model cannot be sampled.
+- Native Codex, Claude Code and OpenCode chats suggest a next message without a separate server model.
+- Hold a message in the web chat on a phone to open its actions, now including **Select
+  text**, **Copy request ID** and **Mark as unread**.
+- The message menu also offers **Select text** and **Copy request ID** on desktop.
+
+### Fixed
+
+- Mico localizes the labels of delegated reports even when the reply contains only the requested fields.
+- Explain a failed conversation in plain language, keep the technical diagnostic folded under Details, and offer the computer settings when the turn needs its PC.
+- Keep the Desktop update notice short, and retry the downloaded installer after a failed install or a full disk.
+- Run a new Mico on your default PC when several of your PCs are online, instead of failing because it has no PC chosen yet.
+- When a Mico's PC is off, your message waits and is sent once that PC is back on, instead of failing; in Desktop, "Connect this PC" fixes a PC that is not connected yet.
+- The first message from Desktop connects this PC even when the app opened on its start page.
+- A next-message suggestion no longer holds a server-side turn open until the sample finishes.
+- Open the guest chat at the top so the introductory notice is visible on phones.
+- Show Mycellios as the installed app name on the web, Windows and macOS.
+- Copying a message works when the browser does not expose the async clipboard API.
+- Holding a message on Android opens the message actions instead of the system
+  text-selection menu.
+
 ## [0.87.0] - 2026-12-08
 
 ### Changed
