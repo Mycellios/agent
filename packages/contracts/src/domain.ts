@@ -1523,6 +1523,8 @@ export const ThreadSnapshotSchema = z.object({
   cursor: z.number().int().min(-1),
   messages: z.array(ThreadMessageSchema),
   olderCursor: z.number().int().nonnegative().nullable(),
+  /** This conversation's approval override; null or absent follows the account or Space mode. */
+  approvalMode: ApprovalModeSchema.nullable().optional(),
   botId: Id.optional(),
   groupId: Id.optional(),
   groupName: z.string().optional(),

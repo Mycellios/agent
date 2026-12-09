@@ -51,6 +51,42 @@ describe("buildApprovalAskBlock", () => {
     expect(block.detail).toContain("to: person@example.test");
   });
 
+  it("offers allowing the whole app for one connector action", () => {
+    const block = buildApprovalAskBlock(
+      "effect-1",
+      "GMAIL_ARCHIVE_THREAD",
+      {},
+      [],
+      { connector: { kind: "gmail", label: "Gmail" } },
+    );
+
+    expect(block).toMatchObject({
+      kind: "ask",
+      connector: "gmail",
+      actions: [
+        { id: "allow", label: "Allow once" },
+        { id: "always", label: "Always allow this tool" },
+        { id: "always_connector", label: "Always allow Gmail" },
+        { id: "deny", label: "Deny" },
+      ],
+    });
+  });
+
+  it("keeps one-time approval for a security boundary, even from a connector", () => {
+    const block = buildApprovalAskBlock(
+      "effect-1",
+      "set_child_bot_model",
+      {},
+      [],
+      { connector: { kind: "gmail", label: "Gmail" } },
+    );
+
+    expect(block.kind).toBe("ask");
+    if (block.kind !== "ask") throw new Error("expected ask block");
+    expect(block.actions?.map((action) => action.id)).toEqual(["allow", "deny"]);
+    expect(block.connector).toBeUndefined();
+  });
+
   it("uses a one-time create or cancel choice for a new security boundary", () => {
     const block = buildApprovalAskBlock(
       "effect-1",

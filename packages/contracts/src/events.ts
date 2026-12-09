@@ -165,6 +165,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     credential: botSecretDestinationSchema({ allowPrivateHttpOrigin: true }).optional(),
     /** On a fetch approval, the site an "always" answer allows. */
     site: z.string().optional(),
+    /** On a connector approval: the app "always allow this app" covers (e.g. gmail). */
+    connector: z.string().optional(),
     /** On a Credit-funded generate_image/generate_video approval: model, real quote and options. */
     media: MediaApprovalCard.optional(),
     status: z.enum(["pending", "answered"]).optional(),

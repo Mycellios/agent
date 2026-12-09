@@ -264,6 +264,28 @@ export function threadsRoutes(ctx: RouterContext) {
         });
         return snapshot;
       }),
+      /** A conversation's own approval mode; the owner sets it, members keep the account's. */
+      setApprovalMode: authed.threads.setApprovalMode.handler(async ({ context, input }) => {
+        const target = await resolveThreadTarget(deps.prisma, context.actor, input, {
+          memberConversation: "read",
+        });
+        if (target.kind !== "bot" || target.memberUserId) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "Only your own conversation can change its approval mode.",
+          });
+        }
+        const updated = await deps.prisma.thread.updateMany({
+          where: {
+            id: target.threadId,
+            userId: context.actor.userId,
+            spaceId: context.actor.spaceId,
+            deleteAfter: null,
+          },
+          data: { approvalMode: input.mode },
+        });
+        if (updated.count !== 1) throw new IsolationError();
+        return { approvalMode: input.mode };
+      }),
       messages: authed.threads.messages.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input, {
           includeArchived: true,

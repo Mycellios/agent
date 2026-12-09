@@ -991,8 +991,9 @@ async function commitAnswerRunInput(
       )
         return null;
     }
-    if (input.answer === "always") {
+    if (input.answer === "always" || input.answer === "always_connector") {
       if (run.userId !== input.answeredByUserId) return null;
+      if (input.answer === "always_connector" && !pendingAsk.connector) return null;
       approvalUserId = input.answeredByUserId;
     }
   }
@@ -1082,7 +1083,7 @@ async function commitAnswerRunInput(
         },
       });
     }
-    const allowed = approvalAnswer === "allow" || approvalAnswer === "always";
+    const allowed = approvalAnswer === "allow" || approvalAnswer === "always" || approvalAnswer === "always_connector";
     await tx.externalEffect.update({
       where: { id: approvalEffect!.id },
       data: { status: allowed ? "approved" : "denied" },
@@ -1092,7 +1093,14 @@ async function commitAnswerRunInput(
     const site = alwaysAllowedSite(approvalEffect!);
     const batch = composioBatchActions(approvalEffect!.kind, approvalEffect!.request);
     const tools = batch ? (batch.complete ? batch.slugs : []) : [approvalEffect!.kind];
-    if (input.answer === "always" && (site || !isSiteFetchTool(approvalEffect!.kind))) {
+    if (input.answer === "always_connector" && pendingAsk.connector) {
+      // Covers every action of that app, not the whole connector batch tool.
+      await saveApprovalRule(
+        tx,
+        { userId: approvalUserId!, spaceId: input.spaceId },
+        { effect: "always_allow", matchKind: "connector", matchValue: pendingAsk.connector },
+      );
+    } else if (input.answer === "always" && (site || !isSiteFetchTool(approvalEffect!.kind))) {
       // Saved where the member's confirmations apply in this Space: the account or its override.
       for (const tool of site ? [site] : tools) {
         await saveApprovalRule(

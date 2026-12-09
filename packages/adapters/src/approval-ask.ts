@@ -41,6 +41,8 @@ export function buildApprovalAskBlock(
     requireOnce?: boolean;
     /** A Credit-funded generation: its price card, approved once and never always. */
     media?: MediaApprovalCard;
+    /** The app a connector action belongs to, so "always" can cover the whole app. */
+    connector?: { kind: string; label: string };
   },
 ): MessageBlock {
   if (options?.media) {
@@ -129,6 +131,10 @@ export function buildApprovalAskBlock(
   const summary = describeApprovalAction(toolName, args);
   const detail = formatApprovalDetail(toolName, args, options?.reviewReason);
   const safeDetail = detail ? redactSecrets(detail, secrets) : undefined;
+  const connector =
+    fetchSite || options?.requireOnce || toolRequiresExplicitApproval(toolName)
+      ? undefined
+      : options?.connector;
   return {
     kind: "ask",
     approvalEffectId: effectId,
@@ -141,6 +147,7 @@ export function buildApprovalAskBlock(
     ),
     detail: safeDetail ? truncate(safeDetail, MAX_APPROVAL_DETAIL_LENGTH) : undefined,
     ...(fetchSite ? { site: fetchSite } : {}),
+    ...(connector ? { connector: connector.kind } : {}),
     status: "pending",
     actions:
       toolName === "create_space"
@@ -159,6 +166,9 @@ export function buildApprovalAskBlock(
                 id: "always",
                 label: fetchSite ? `Always allow ${fetchSite}` : "Always allow this tool",
               },
+              ...(connector
+                ? [{ id: "always_connector", label: `Always allow ${connector.label}` }]
+                : []),
               { id: "deny", label: "Deny" },
             ],
   };

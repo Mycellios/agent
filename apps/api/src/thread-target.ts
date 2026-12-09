@@ -25,6 +25,7 @@ import {
   isConversationalRun,
   isInternalWorkThread,
   isMicoTaskThread,
+  approvalModeFromValue,
   messageReaction,
   projectMessages,
   QUEUE_HOLDING_RUN_STATUSES,
@@ -555,18 +556,26 @@ export async function threadSnapshot(
         readOptions,
       ),
     ]);
-    const [queuedBehind, pcNames] = await Promise.all([
+    const [queuedBehind, pcNames, approvalModeRow] = await Promise.all([
       core.run?.status === "queued" && !core.run.waitingForDevice
         ? queuedBehindConversation(deps.prisma, target, core.run.id)
         : null,
       waitingPcNames(deps.prisma, core.activeRuns),
+      deps.prisma.thread?.findUnique
+        ? deps.prisma.thread.findUnique({
+            where: { id: target.threadId },
+            select: { approvalMode: true },
+          })
+        : Promise.resolve(null),
     ]);
+    const approvalMode = approvalModeFromValue(approvalModeRow?.approvalMode);
     return {
       botId: target.botId,
       threadId: target.threadId,
       cursor: core.last?.seq ?? -1,
       messages: messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
       olderCursor: core.messagePage.olderCursor,
+      approvalMode,
       run: core.run ? mapRun(core.run, pcNames) : null,
       activeRuns: core.activeRuns.map((run) => mapRun(run, pcNames)),
       ...(core.lastCompletedUserRunId ? { lastCompletedUserRunId: core.lastCompletedUserRunId } : {}),

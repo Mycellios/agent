@@ -5652,6 +5652,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               onStop={stopRun}
               onOpenVoice={!newConversation ? chatTools.onVoice : undefined}
               onAskAside={!inGroup && active && !newConversation ? openAside : undefined}
+              approval={!inGroup && active && !newConversation && activeSnapshot?.botId === active.id ? {
+                botId: active.id,
+                ...(taskScope?.taskThreadId ? { taskThreadId: taskScope.taskThreadId } : {}),
+                mode: activeSnapshot.approvalMode ?? null,
+              } : undefined}
               voiceConversationActive={Boolean(voiceConversation) && !voiceClosing}
               onCloseVoice={() => setVoiceClosing(true)}
               voiceShortcutRequested={!inGroup && !newConversation && Boolean(active && activeSnapshot?.botId === active.id) && searchParams.get("dictate") === "1"}

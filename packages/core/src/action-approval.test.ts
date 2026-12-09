@@ -3,6 +3,7 @@ import type { ActionApprovalRule, ApprovalMode } from "./action-approval.js";
 import {
   applyJudgeDecision,
   approvalModeFromPreference,
+  approvalModeFromValue,
   approvalPreferenceFromMode,
   COMPOSIO_MULTI_EXECUTE_TOOL,
   composioBatchActions,
@@ -210,6 +211,18 @@ describe("isApprovalAskBlock", () => {
         ],
       }),
     ).toBe(true);
+    expect(
+      isApprovalAskBlock({
+        kind: "ask",
+        approvalEffectId: "effect-1",
+        actions: [
+          { id: "allow", label: "Allow once" },
+          { id: "always", label: "Always allow this tool" },
+          { id: "always_connector", label: "Always allow Gmail" },
+          { id: "deny", label: "Deny" },
+        ],
+      }),
+    ).toBe(true);
     expect(isApprovalAskBlock({ kind: "ask" })).toBe(false);
     expect(
       isApprovalAskBlock({
@@ -258,6 +271,14 @@ describe("resolveActionApproval", () => {
     { effect: "require_approval", matchKind: "tool", matchValue: "destination.write" },
   ];
 
+  it("a conversation override only accepts the three modes", () => {
+    expect(approvalModeFromValue("never")).toBe("never");
+    expect(approvalModeFromValue("auto")).toBe("auto");
+    expect(approvalModeFromValue("ask")).toBe("ask");
+    expect(approvalModeFromValue(null)).toBeNull();
+    expect(approvalModeFromValue("always")).toBeNull();
+  });
+
   it("skips approval when always-allow matches", () => {
     expect(
       resolveActionApproval({
@@ -265,6 +286,17 @@ describe("resolveActionApproval", () => {
         rules: alwaysAllowDestination,
       }),
     ).toBe("allow");
+  });
+
+  it("allows every action of an app from one connector rule, and only that app", () => {
+    const gmail: ActionApprovalRule[] = [
+      { effect: "always_allow", matchKind: "connector", matchValue: "gmail" },
+    ];
+    expect(resolveActionApproval({ toolName: "GMAIL_SEND_EMAIL", rules: gmail })).toBe("allow");
+    expect(resolveActionApproval({ toolName: "GMAIL_ARCHIVE_THREAD", rules: gmail })).toBe("allow");
+    expect(
+      resolveActionApprovalDetail({ toolName: "GOOGLEDRIVE_FIND_FILE", rules: gmail }).matchingRules,
+    ).toEqual([]);
   });
 
   it("requires approval for email even when always-allow would match another tool", () => {
@@ -647,6 +679,13 @@ describe("outboundSiteGate", () => {
       "allow",
     );
     expect(outboundSiteGate({ site: "other.com", trusted: false, rules: [siteRule] })).toBe("new");
+  });
+
+  it("covers the domain's subdomains without widening to lookalike names", () => {
+    expect(outboundSiteGate({ site: "api.example.com", trusted: false, rules: [siteRule] })).toBe("allow");
+    expect(outboundSiteGate({ site: "deep.api.example.com", trusted: false, rules: [siteRule] })).toBe("allow");
+    expect(outboundSiteGate({ site: "notexample.com", trusted: false, rules: [siteRule] })).toBe("new");
+    expect(outboundSiteGate({ site: "example.com.evil.test", trusted: false, rules: [siteRule] })).toBe("new");
   });
 
   it("matches site rules ahead of tool rules", () => {

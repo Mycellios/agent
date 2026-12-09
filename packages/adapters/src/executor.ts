@@ -105,6 +105,8 @@ import {
   appendToolCallSegment,
   applyJudgeDecision,
   approvalModeFromPreference,
+  approvalModeFromValue,
+  approvalPreferenceFromMode,
   assertTransition,
   blocksToAgentHistoryText,
   botMessageAllowsSilence,
@@ -5664,14 +5666,26 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             {},
           ));
         // Approval changes made while a run is active apply to its next tool.
-        const loadAutoReviewPreference = () =>
-          findAutoReviewPreference(deps.prisma, {
-            userId: run.userId,
-            spaceId: run.spaceId,
-          }).then((row) => ({
+        const loadAutoReviewPreference = async () => {
+          const [row, currentThread] = await Promise.all([
+            findAutoReviewPreference(deps.prisma, {
+              userId: run.userId,
+              spaceId: run.spaceId,
+            }),
+            deps.prisma.thread?.findUnique
+              ? deps.prisma.thread.findUnique({
+                  where: { id: run.threadId },
+                  select: { approvalMode: true },
+                })
+              : Promise.resolve(null),
+          ]);
+          const threadMode = approvalModeFromValue(currentThread?.approvalMode);
+          if (threadMode) return approvalPreferenceFromMode(threadMode);
+          return {
             enabled: row?.enabled ?? deploymentAutoReviewDefault(),
             skipApprovals: row?.skipApprovals ?? false,
-          }));
+          };
+        };
         // Outbound destinations this run may reach without asking. See outboundSiteGate and
         // connectorReadRequiresApproval; approvals from earlier attempts are read back from effects.
         const searchResultUrls = new Set<string>();
@@ -6559,6 +6573,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           const connectorProviders = connectedPlugins.map((plugin) => plugin.provider);
           const connectorKind = connectorKindFromToolName(name, connectorProviders);
+          const connectorLabel = connectedPlugins
+            .find((plugin) => plugin.provider.trim().toLowerCase() === connectorKind.toLowerCase())
+            ?.displayName?.trim() || connectorKind.replace(/[-_]+/g, " ");
+          // One action of a Composio batch stays scoped to its tool: allowing the whole
+          // Composio connector there would grant every app the account connected.
+          const connectorApproval =
+            viaConnector && connectorKind !== "composio" && !composioBatch
+              ? { kind: connectorKind, label: connectorLabel }
+              : undefined;
           const fetchUrl =
             isSiteFetchTool(name) ? normalizedHttpUrl(String(args.url ?? "")) : undefined;
           const fetchSite = fetchUrl ? urlSite(fetchUrl) : undefined;
@@ -7198,6 +7221,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         : fleetSummary,
                       requireOnce: privateApproval,
                       media: mediaCard,
+                      connector: connectorApproval,
                     },
                   ),
                 ),

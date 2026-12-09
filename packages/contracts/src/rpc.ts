@@ -1120,6 +1120,9 @@ export const appContract = {
   threads: {
     pinned: oc.input(threadTarget).output(z.object({threadId:Id,pins:z.array(MessagePinSchema)})),
     setPin: oc.input(threadTarget.safeExtend({messageId:Id,pinned:z.boolean()})).output(z.object({ok:z.literal(true)})),
+    /** This conversation's approval mode; null follows the account or Space choice. */
+    setApprovalMode: oc.input(threadTarget.safeExtend({mode: ApprovalModeSchema.nullable()}))
+      .output(z.object({approvalMode: ApprovalModeSchema.nullable()})),
     /** Messages in this conversation that match, newest first, for in-chat search. */
     searchMessages: oc.input(threadTarget.safeExtend({q:z.string().trim().min(1).max(200)})).output(ThreadSearchOutputSchema),
     sideQuestionAvailable: oc.input(threadTarget).output(z.object({

@@ -50,6 +50,7 @@ function formatAnsweredState(
   if (outcome === "cancelled") return t`Cancelled`;
   if (answer === "allow") return t`Allowed once`;
   if (answer === "always") return t`Always allowed`;
+  if (answer === "always_connector") return t`Always allowed`;
   if (answer === "deny") return t`Denied`;
   return t`Answered: ${answer}`;
 }

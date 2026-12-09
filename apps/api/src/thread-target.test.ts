@@ -614,6 +614,30 @@ describe("threadSnapshot", () => {
     expect(compatibility).toMatchObject({ cursor: 780, olderCursor: 3 });
     expect(compatibility.messages).toHaveLength(100);
   });
+  it("carries the conversation's own approval override", async () => {
+    const tx = {
+      message: { findMany: vi.fn().mockResolvedValue([]) },
+      event: { findFirst: vi.fn().mockResolvedValue(null) },
+      run: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
+      thread: { findUnique: vi.fn().mockResolvedValue({ approvalMode: "never" }) },
+    };
+    const prisma = {
+      ...tx,
+      $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)),
+    } as unknown as PrismaClient;
+    const target = {
+      kind: "bot",
+      botId: "bot-1",
+      threadId: "thread-1",
+      bot: { computer: null },
+    } as ThreadTarget;
+
+    await expect(threadSnapshot({ prisma }, target)).resolves.toMatchObject({ approvalMode: "never" });
+    expect(tx.thread.findUnique).toHaveBeenCalledWith({
+      where: { id: "thread-1" },
+      select: { approvalMode: true },
+    });
+  });
   it("returns all private pending runs alongside new work and its live progress", async () => {
     const runs = [
       { id: "paused-a", status: "waiting_input" },

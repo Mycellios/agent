@@ -312,12 +312,22 @@ export function newSiteOutcome(input: {
   return input.trigger === "webhook" ? "deny" : "ask";
 }
 
+/**
+ * A site rule covers the domain and its subdomains: allowing example.com keeps
+ * api.example.com from asking again, while notexample.com stays outside it.
+ */
+export function siteRuleMatches(ruleValue: string, site: string): boolean {
+  const value = ruleValue.trim().toLowerCase().replace(/\.$/, "");
+  const target = site.trim().toLowerCase().replace(/\.$/, "");
+  return Boolean(target) && (target === value || target.endsWith(`.${value}`));
+}
+
 export function siteAlwaysAllowed(rules: ActionApprovalRule[], site: string): boolean {
   return rules.some(
     (rule) =>
       rule.effect === "always_allow" &&
       rule.matchKind === "site" &&
-      rule.matchValue.toLowerCase() === site,
+      siteRuleMatches(rule.matchValue, site),
   );
 }
 
@@ -363,7 +373,7 @@ function ruleMatches(
   const value = rule.matchValue.toLowerCase();
   switch (rule.matchKind) {
     case "site":
-      return site === value;
+      return site !== undefined && siteRuleMatches(rule.matchValue, site);
     case "tool":
       return toolName.toLowerCase() === value;
     case "connector":
@@ -515,6 +525,11 @@ export function approvalPreferenceFromMode(mode: ApprovalMode): {
   return { enabled: mode === "auto", skipApprovals: mode === "never" };
 }
 
+/** A stored per-conversation override; anything else follows the account/Space choice. */
+export function approvalModeFromValue(value: string | null | undefined): ApprovalMode | null {
+  return value === "never" || value === "auto" || value === "ask" ? value : null;
+}
+
 export type AutoReviewJudgeDecision = "pass" | "ask" | "error";
 
 /**
@@ -588,6 +603,6 @@ export function isApprovalAskBlock(block: {
   return (
     actionIds.has("allow") &&
     actionIds.has("deny") &&
-    [...actionIds].every((id) => id === "allow" || id === "always" || id === "deny")
+    [...actionIds].every((id) => id === "allow" || id === "always" || id === "always_connector" || id === "deny")
   );
 }

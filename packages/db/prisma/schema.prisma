@@ -1347,6 +1347,8 @@ model Thread {
   nextMessageSeq              Int        @default(0)
   /// First message the agent may read; earlier messages remain visible to the user.
   contextStartSeq            Int        @default(0)
+  /// Per-conversation approval override; null follows the account or Space mode.
+  approvalMode               String?
   agentContextReset          Json?
   historyCompactedUpToSeq     Int?
   historyCompactionSummary    String?    @db.Text

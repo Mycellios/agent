@@ -5,7 +5,7 @@ import { ComposerSnow } from "../../components/composer/ComposerSnow";
 import { isAndroidHost } from "../../lib/android-host";
 import { useSpaceRpc, useBoundTaskThreadScope } from "../../lib/space-rpc";
 import { useLingui } from "@lingui/react/macro";
-import { ATTACHMENT_MAX_COUNT, isAttachmentAudioMimeType, type AgentSkillCatalogEntry, type ThreadMessage } from "@mycellios/contracts";
+import { ATTACHMENT_MAX_COUNT, isAttachmentAudioMimeType, type AgentSkillCatalogEntry, type ApprovalMode, type ThreadMessage } from "@mycellios/contracts";
 import type { AgentImportReader, ComposerMention, SlashActionId } from "@mycellios/core";
 import {
   clampMentionHighlightIndex,
@@ -61,6 +61,7 @@ import { useComposerLayout } from "./use-composer-layout";
 import { QueuePanel } from "./queue-panel";
 import { useVoiceShortcut } from "./use-voice-shortcut";
 import { ReviewedVoice, useReviewedVoice } from "./reviewed-voice";
+import { ComposerApprovals } from "./composer-approvals";
 
 const ATTACHMENT_ACCEPT = attachmentPickerAccept(navigator.userAgent);
 export const Composer = memo(function Composer({
@@ -112,6 +113,7 @@ export const Composer = memo(function Composer({
   onOpenVoice,
   onCloseVoice,
   onAskAside,
+  approval,
   voiceConversationActive = false,
   voiceShortcutRequested = false,
   onVoiceShortcutConsumed,
@@ -172,6 +174,8 @@ export const Composer = memo(function Composer({
   onOpenVoice?: () => void;
   onCloseVoice?: () => void;
   onAskAside?: (text: string) => void;
+  /** This conversation's approval scope, offered from the add menu. */
+  approval?: { botId: string; taskThreadId?: string; mode: ApprovalMode | null };
   voiceConversationActive?: boolean;
   voiceShortcutRequested?: boolean;
   onVoiceShortcutConsumed?: () => void;
@@ -936,6 +940,10 @@ export const Composer = memo(function Composer({
               <AudioLines aria-hidden="true" />{t`Voice`}
             </DropdownMenuItem>
           ) : null}
+          {approval ? <>
+            <DropdownMenuSeparator />
+            <ComposerApprovals {...approval} onDone={() => setAddMenuOpen(false)} />
+          </> : null}
           {busyMessages ? <>
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup aria-label={t`Send message to`} value={delivery}
