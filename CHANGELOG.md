@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.89.1] - 2026-12-09
+
+### Fixed
+
+- Android now shows the same version number as Desktop.
+
 ## [0.89.0] - 2026-12-09
 
 ### Added
