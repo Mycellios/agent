@@ -2,8 +2,8 @@ import { isAndroidHost } from "../lib/android-host";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@mycellios/ui-web";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@mycellios/ui-web/components/ui/collapsible";
-import { ArrowUp, ChevronDown, X } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { ArrowUp, ChevronDown, LoaderCircle, X } from "lucide-react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { clientUpdates } from "../lib/client-update";
 import { desktopBridge } from "../lib/desktop";
@@ -21,73 +21,80 @@ function BrowserWebUpdates() {
   const [error, setError] = useState<"work-pending" | "unavailable" | null>(null);
   const { t } = useLingui();
   const slot = useWebUpdateSlot();
+  const titleId = useId();
   if (!ready || ready === dismissed || desktopBridge()) return null;
+  const inChat = slot?.dataset.placement === "chat";
   const notice = (
     <aside
-      aria-label={t`New version available`}
-      aria-live="polite"
-      className={`min-w-0 rounded-xl border border-border bg-card p-2 text-card-foreground ${
+      aria-labelledby={titleId}
+      className={`min-w-0 rounded-xl border border-border bg-card text-card-foreground ${
         slot
-          ? "mx-2.5 mt-1.5"
+          ? inChat ? "mx-3 my-2" : "mx-2.5 mt-1.5"
           : "fixed end-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 w-[min(18rem,calc(100vw-1.5rem))]"
       }`}
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-          <ArrowUp className="size-3.5" aria-hidden="true" />
-        </span>
-        <p className="min-w-0 flex-1 text-[13px] leading-4 font-semibold">
-          <Trans>New version available</Trans>
-        </p>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          aria-label={t`Not now`}
-          title={t`Not now`}
-          disabled={busy}
-          onClick={() => setDismissed(ready)}
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </Button>
-      </div>
-      <Collapsible key={ready} className="mt-0.5">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 ps-8">
-          <CollapsibleTrigger render={<Button variant="text" size="sm" className="group/update-details text-xs" />}>
-            <Trans>Details</Trans>
-            <ChevronDown className="size-3 group-aria-expanded/update-details:rotate-180" aria-hidden="true" />
-          </CollapsibleTrigger>
-          <Button
-            size="sm"
-            className="ms-auto"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                const result = await updates.applyUpdate();
-                if (result === "reloading") return;
-                setError(result);
-              } catch {
-                setError("unavailable");
-              }
-              setBusy(false);
-            }}
-          >
-            {busy ? <Trans>Updating…</Trans> : <Trans>Update</Trans>}
-          </Button>
+      <Collapsible key={ready}>
+        <div className="flex min-h-12 min-w-0 items-center gap-2 py-1 ps-3 pe-1">
+          {busy ? (
+            <LoaderCircle className="size-4 shrink-0 text-muted-foreground motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <ArrowUp className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p id={titleId} role="status" className="text-[13px] leading-4 font-semibold">
+              {busy ? <Trans>Updating…</Trans> : <Trans>New version available</Trans>}
+            </p>
+            {!busy && (
+              <CollapsibleTrigger render={<Button variant="text" size="xs" className="group/update-details h-7 text-xs" />}>
+                <Trans>Details</Trans>
+                <ChevronDown className="size-3 group-aria-expanded/update-details:rotate-180" aria-hidden="true" />
+              </CollapsibleTrigger>
+            )}
+          </div>
+          {!busy && (
+            <>
+              <Button
+                size="sm"
+                className="max-md:h-11"
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  try {
+                    const result = await updates.applyUpdate();
+                    if (result === "reloading") return;
+                    setError(result);
+                  } catch {
+                    setError("unavailable");
+                  }
+                  setBusy(false);
+                }}
+              >
+                <Trans>Update</Trans>
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground max-md:size-11"
+                aria-label={t`Not now`}
+                title={t`Not now`}
+                onClick={() => setDismissed(ready)}
+              >
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+            </>
+          )}
         </div>
-        <CollapsibleContent>
-          <p className="px-1 pt-1.5 pb-0.5 text-xs leading-4 text-muted-foreground">
+        {!busy && <CollapsibleContent>
+          <p className="mx-3 border-t border-border pt-2 pb-2.5 text-xs leading-4 text-muted-foreground">
             <Trans>
               Your chats stay saved. Tasks running on the server will continue while Mycellios
               refreshes.
             </Trans>
           </p>
-        </CollapsibleContent>
+        </CollapsibleContent>}
       </Collapsible>
       {error && (
-        <p role="status" className="mt-1.5 rounded-md bg-destructive/10 px-2 py-1.5 text-xs leading-4 text-destructive">
+        <p role="status" className="mx-3 border-t border-border pt-2 pb-2.5 text-xs leading-4 text-destructive">
           {error === "work-pending" ? (
             <Trans>Finish any call or recording, send or remove pending attachments, and save and close open forms before updating.</Trans>
           ) : (

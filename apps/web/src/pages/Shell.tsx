@@ -5447,6 +5447,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               {renderHeaderActions()}
             </div>
           </div>
+          {isMobileSidebar && <WebUpdateSlot placement="chat" />}
           {firstMicoSetup ? (
             <CreateBotDialog
               inline

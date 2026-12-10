@@ -2487,8 +2487,9 @@
   Version the icon URLs when refreshing branding so installed browsers detect it.
 
 - Web and installed PWA updates share the server-verified client update tracker.
-  Render that single prompt in the sidebar slot when expanded, with a floating
-  fallback where no slot is mounted. Keep the same guarded update action and
+  Render the single prompt in the expanded sidebar, or beneath the chat header
+  in the mobile layout so it leaves the composer free. Use the floating
+  fallback where neither slot is mounted. Keep the same guarded update action and
   dismissal state; never manufacture a download percentage for web refreshes.
   Native download percentages come only from the Desktop bridge's observations.
   Manual reloads may restore already-persisted composer text. Keep guards for unsaved work

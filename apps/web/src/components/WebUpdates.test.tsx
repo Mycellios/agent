@@ -42,9 +42,10 @@ it("shows a persistent PWA prompt and updates only when clicked", async () => {
     expect(mock.apply).not.toHaveBeenCalled();
     await act(async () => update().click());
     expect(mock.apply).toHaveBeenCalledOnce();
-    expect(document.querySelector('[role="status"]')).toBeNull();
-    const pending = [...document.querySelectorAll("button")].find(b => b.textContent === "Updating…");
-    expect(pending?.disabled).toBe(true);
+    expect(document.querySelector('[role="status"]')?.textContent).toBe("Updating…");
+    expect(document.body.textContent).not.toContain("New version available");
+    expect(update()).toBeUndefined();
+    expect(document.querySelector('[aria-label="Not now"]')).toBeNull();
   });
 });
 it("dismisses only the current version without applying it", async () => {
@@ -80,7 +81,7 @@ it.each([
   else mock.apply.mockResolvedValue(outcome);
   await mounted(async () => {
     await act(async () => update().click());
-    expect(document.querySelector('[role="status"]')?.textContent).toContain(message);
+    expect([...document.querySelectorAll('[role="status"]')].map(status => status.textContent)).toContainEqual(expect.stringContaining(message));
     expect(update().disabled).toBe(false);
     mock.apply.mockResolvedValue("reloading");
     await act(async () => update().click());
@@ -88,14 +89,19 @@ it.each([
   });
 });
 
-it("moves the single notice into the sidebar and falls back when the sidebar closes", async () => {
+it("moves the single notice from the sidebar into the mobile chat, with a floating fallback elsewhere", async () => {
   const host = document.createElement("div"); const root = createRoot(host);
   document.body.append(host);
   try {
-    await act(async () => root.render(<><WebUpdateSlot /><WebUpdates /></>));
+    await act(async () => root.render(<><WebUpdateSlot /><WebUpdateSlot placement="chat" /><WebUpdates /></>));
     expect(document.querySelectorAll("aside")).toHaveLength(1);
     expect(document.querySelector('[data-testid="sidebar-web-update"] aside')).not.toBeNull();
     expect(mock.apply).not.toHaveBeenCalled();
+    await act(async () => root.render(<><WebUpdateSlot placement="chat" /><WebUpdates /></>));
+    expect(document.querySelectorAll("aside")).toHaveLength(1);
+    const chatNotice = document.querySelector('[data-testid="chat-web-update"] aside');
+    expect(chatNotice).not.toBeNull();
+    expect(chatNotice?.classList.contains("fixed")).toBe(false);
     await act(async () => root.render(<WebUpdates />));
     expect(document.querySelectorAll("aside")).toHaveLength(1);
     expect(document.querySelector("aside")?.className).toContain("fixed");
