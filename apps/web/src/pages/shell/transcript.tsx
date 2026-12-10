@@ -602,7 +602,17 @@ export const Transcript = memo(function Transcript({
     jumpScrollTimer.current = window.setTimeout(endJumpScroll, 2_000);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Streaming layout updates can interrupt a smooth jump before it reaches the row.
-    row.scrollIntoView({ behavior: "auto", block: "center" });
+    // Scroll only the transcript: scrollIntoView also moves clipped ancestors when the
+    // row cannot be centered (a row near the end), pushing the header off screen and
+    // leaving an empty band below the composer.
+    const rowBox = row.getBoundingClientRect();
+    const viewportBox = element.getBoundingClientRect();
+    const centered =
+      element.scrollTop + rowBox.top - viewportBox.top - (element.clientHeight - rowBox.height) / 2;
+    element.scrollTo({
+      top: Math.max(0, Math.min(centered, element.scrollHeight - element.clientHeight)),
+      behavior: "auto",
+    });
     row.animate(
       reducedMotion
         ? [{ backgroundColor: "var(--muted)" }, { backgroundColor: "var(--muted)" }]

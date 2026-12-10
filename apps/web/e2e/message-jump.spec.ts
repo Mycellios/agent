@@ -90,3 +90,40 @@ test("a ?m= deep link jumps while the thread is streaming", async ({ page }, tes
     await rpc(page, "threads/stop", { botId }).catch(() => {});
   }
 });
+
+test("jumping to the last message keeps the header and composer in place", async ({
+  page,
+}, testInfo) => {
+  const stamp = Date.now();
+  await signup(page, `jump-end-${stamp}@mycellios.test`, "password12", "Jump End Tester");
+  await completeOnboarding(page);
+
+  const botId = activeBotId(page);
+  const composer = page.getByRole("combobox", { name: /Message/ });
+  const targetText = `jump-end-${stamp}`;
+  await composer.fill(targetText);
+  await composer.press("Enter");
+  const targetRow = page
+    .getByTestId("transcript")
+    .locator("[data-message-id]")
+    .filter({ hasText: targetText })
+    .last();
+  await expect(targetRow).toBeVisible({ timeout: 20_000 });
+  const messageId = await targetRow.getAttribute("data-message-id");
+  if (!messageId) throw new Error("missing data-message-id");
+  await rpc(page, "threads/stop", { botId }).catch(() => {});
+
+  // A row near the end cannot be centered inside the transcript; the jump must
+  // not move the app container instead (header off screen, empty band below).
+  await page.evaluate((id) => {
+    history.pushState({}, "", `?m=${id}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, messageId);
+  await expect(page).not.toHaveURL(/[?&]m=/, { timeout: 20_000 });
+  await expect(page.getByTestId("conversation-header")).toBeInViewport();
+  expect(await page.getByTestId("shell-root").evaluate((root) => root.scrollTop)).toBe(0);
+  const composerBottom = await composer.evaluate((field) => field.getBoundingClientRect().bottom);
+  const viewportHeight = page.viewportSize()?.height ?? 0;
+  expect(viewportHeight - composerBottom).toBeLessThan(120);
+  await captureScreenshot(page, testInfo, "message-jump-last-message");
+});

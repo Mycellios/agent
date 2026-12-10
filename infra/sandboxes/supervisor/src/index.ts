@@ -21,6 +21,7 @@ import Docker from "dockerode";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { createComputerImageEnsurer, isMissingImageError } from "./computer-image.js";
 import type { ComputerEgressMode } from "./computer-spec.js";
 import {
   assertVolumeSubpathSupport,
@@ -113,7 +114,46 @@ const computerContext =
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../computer");
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const dataDir = path.resolve(repositoryRoot, process.env.DATA_DIR ?? "./data");
-let imageReady: Promise<void> | undefined;
+const ensureComputerImage = createComputerImageEnsurer({
+  inspect: () => docker.getImage(COMPUTER_IMAGE).inspect(),
+  rebuild: async () => {
+    const dockerfile = path.join(computerContext, "Dockerfile");
+    if (!existsSync(dockerfile)) {
+      throw new Error(
+        `Missing ${COMPUTER_IMAGE}. Build it with: docker build -t ${COMPUTER_IMAGE} infra/sandboxes/computer`,
+      );
+    }
+    const stream = await docker.buildImage(
+      {
+        context: computerContext,
+        src: [
+          "Dockerfile",
+          "start.sh",
+          "user-env.sh",
+          "control.py",
+          "xcapture.c",
+          "rakazo-browser",
+          "rakazo-page-browser",
+          "rakazo-browser.desktop",
+          "embed.html",
+          "clipboard-bridge.js",
+          "mobile-keyboard.js",
+          "fluxbox.init",
+          "fluxbox.apps",
+          "fluxbox.menu",
+        ],
+      },
+      { t: COMPUTER_IMAGE },
+    );
+    await new Promise<void>((resolve, reject) => {
+      docker.modem.followProgress(stream, (err) => (err ? reject(err) : resolve()));
+    });
+  },
+});
+
+// Recheck on a timer so an image removed while the supervisor runs is rebuilt before
+// the next user needs a computer, not during their request.
+const COMPUTER_IMAGE_RECHECK_MS = 10 * 60_000;
 let supervisorInfo: Docker.ContainerInspectInfo | undefined;
 let dockerApiVersion: string | undefined;
 const supervisorToken = resolveSupervisorToken(process.env);
@@ -340,20 +380,27 @@ app.post("/computers", async (c) => {
               clearComputerScreenRegistry(computerScreens, computerScreenBoots, existing.id);
             });
           }
-          container = await docker.createContainer(
-            containerCreateOptions({
-              name,
-              image: COMPUTER_IMAGE,
-              botId: body.botId,
-              spaceId: body.spaceId,
-              ...storage,
-              user: computerUser,
-              networkMode,
-              controlToken: randomUUID(),
-              publishControlPort: controlViaLoopback,
-              dns: computerDns,
-            }),
-          );
+          const createOptions = containerCreateOptions({
+            name,
+            image: COMPUTER_IMAGE,
+            botId: body.botId,
+            spaceId: body.spaceId,
+            ...storage,
+            user: computerUser,
+            networkMode,
+            controlToken: randomUUID(),
+            publishControlPort: controlViaLoopback,
+            dns: computerDns,
+          });
+          try {
+            container = await docker.createContainer(createOptions);
+          } catch (error) {
+            // The image can be removed between the check above and this call (a deploy
+            // pruning images). Restore it once and retry instead of failing the provision.
+            if (!isMissingImageError(error)) throw error;
+            await ensureComputerImage();
+            container = await docker.createContainer(createOptions);
+          }
           await container.start();
         } catch (error) {
           // Never force removal: a lost start response may hide a running computer.
@@ -1235,6 +1282,22 @@ function startSupervisor() {
   void reclaimIdleComputerNetworks().catch((error) => {
     logger.error("computer network reclaim failed", error);
   });
+  // Only restore an image this host already had: a machine that never ran computers
+  // must not start a background build on its own.
+  let computerImageSeen = false;
+  const checkComputerImage = async () => {
+    try {
+      await docker.getImage(COMPUTER_IMAGE).inspect();
+      computerImageSeen = true;
+    } catch {
+      if (!computerImageSeen) return;
+      await ensureComputerImage().catch((error) =>
+        logger.error("computer image unavailable", error),
+      );
+    }
+  };
+  void checkComputerImage();
+  setInterval(() => void checkComputerImage(), COMPUTER_IMAGE_RECHECK_MS).unref();
   const port = Number(process.env.SUPERVISOR_PORT ?? 7091);
   const hostname = process.env.SUPERVISOR_HOST ?? "127.0.0.1";
   const server = serve({ fetch: app.fetch, hostname, port }, () => {
@@ -1265,52 +1328,6 @@ function closeListeningServer(server: {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   startSupervisor();
-}
-
-async function ensureComputerImage() {
-  if (!imageReady) {
-    imageReady = (async () => {
-      try {
-        await docker.getImage(COMPUTER_IMAGE).inspect();
-        return;
-      } catch {
-        // build below
-      }
-      const dockerfile = path.join(computerContext, "Dockerfile");
-      if (!existsSync(dockerfile)) {
-        throw new Error(
-          `Missing ${COMPUTER_IMAGE}. Build it with: docker build -t ${COMPUTER_IMAGE} infra/sandboxes/computer`,
-        );
-      }
-      const stream = await docker.buildImage(
-        {
-          context: computerContext,
-          src: [
-            "Dockerfile",
-            "start.sh",
-            "user-env.sh",
-            "control.py",
-            "xcapture.c",
-            "rakazo-browser",
-            "rakazo-page-browser",
-            "rakazo-browser.desktop",
-            "embed.html",
-            "clipboard-bridge.js",
-            "mobile-keyboard.js",
-            "fluxbox.init",
-            "fluxbox.apps",
-            "fluxbox.menu",
-          ],
-        },
-        { t: COMPUTER_IMAGE },
-      );
-      await new Promise<void>((resolve, reject) => {
-        docker.modem.followProgress(stream, (err) => (err ? reject(err) : resolve()));
-      });
-      await docker.getImage(COMPUTER_IMAGE).inspect();
-    })();
-  }
-  await imageReady;
 }
 
 // Enforcement is host-side (DOCKER-USER/INPUT on rakazo-c* bridges); the flag only
