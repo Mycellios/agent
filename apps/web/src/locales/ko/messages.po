@@ -2148,7 +2148,7 @@ msgstr "기본값"
 #. placeholder {0}: thinkingLevelLabel("medium")
 #: src/pages/model-settings/catalog-model-fields.tsx
 msgid "Default ({0})"
-msgstr ""
+msgstr "기본값({0})"
 
 #: src/pages/shell/agent-import.tsx
 msgid "Default from Hermes"

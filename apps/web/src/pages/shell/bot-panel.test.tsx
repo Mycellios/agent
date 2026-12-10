@@ -31,8 +31,8 @@ vi.mock("../../lib/rpc", () => {
   };
 });
 vi.mock("@lingui/react/macro", () => {
-  const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
-    parts.reduce((text, part, index) => `${text}${index > 0 ? values[index - 1] : ""}${part}`, "");
+  const t = (parts: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+    "message" in parts ? parts.message : parts.reduce((text, part, index) => `${text}${index > 0 ? values[index - 1] : ""}${part}`, "");
   return { useLingui: () => ({ t }), Trans: ({ children }: { children: ReactNode }) => children };
 });
 vi.mock("@mycellios/ui-web", async (importOriginal) => ({
@@ -418,6 +418,7 @@ describe("BotSettings thinking options", () => {
     expect(model?.textContent).toContain("beta");
     if (!(thinking instanceof HTMLSelectElement)) throw new Error("Missing thinking select");
     expect([...thinking.options].map((option) => option.value)).toEqual(["", "low", "high"]);
+    expect(thinking.options[0]?.textContent).toBe("Default (Medium)");
   });
 });
 

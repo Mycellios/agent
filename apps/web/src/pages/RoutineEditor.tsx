@@ -673,7 +673,7 @@ export function RoutineEditor({
                     onChange={(event) => onChange({ ...draft, thinkingLevel: event.target.value })}
                   >
                     <NativeSelectOption value="">
-                      {t`Default (${thinkingLevelLabel(defaultThinkingLevel)})`}
+                      {t({ id: "Default ({0})", message: `Default (${thinkingLevelLabel(defaultThinkingLevel)})` })}
                     </NativeSelectOption>
                     {thinkingOptions.map((level) => (
                       <NativeSelectOption key={level} value={level}>

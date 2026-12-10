@@ -2149,7 +2149,7 @@ msgstr "Par défaut"
 #. placeholder {0}: thinkingLevelLabel("medium")
 #: src/pages/model-settings/catalog-model-fields.tsx
 msgid "Default ({0})"
-msgstr ""
+msgstr "Par défaut ({0})"
 
 #: src/pages/shell/agent-import.tsx
 msgid "Default from Hermes"

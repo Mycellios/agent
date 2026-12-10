@@ -46,9 +46,25 @@ export function NewChatControl({ botId, name, color, disabled, canCompact, onSta
         className="size-10 shrink-0 rounded-full text-muted-foreground hover:bg-accent hover:text-foreground md:size-7" />}>
         <MoreHorizontal size={16} aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {canCompact ? <DropdownMenuItem onClick={() => setAction("compact")}><Minimize2 size={14} aria-hidden /><span><Trans>Compact now…</Trans></span></DropdownMenuItem> : null}
-        {!taskScope ? <DropdownMenuItem onClick={() => setAction("reset")}><RotateCcw size={14} aria-hidden /><span><Trans>Reset context…</Trans></span></DropdownMenuItem> : null}
+      <DropdownMenuContent
+        side="top"
+        align="end"
+        sideOffset={8}
+        className="w-max min-w-0 max-w-[min(var(--available-width),calc(100dvw-1rem))] p-1.5 motion-reduce:animate-none"
+        aria-label={t`Conversation options`}
+      >
+        {canCompact ? (
+          <DropdownMenuItem className="min-h-9 gap-2.5 px-2.5" onClick={() => setAction("compact")}>
+            <Minimize2 aria-hidden />
+            <span className="min-w-0 wrap-anywhere"><Trans>Compact now…</Trans></span>
+          </DropdownMenuItem>
+        ) : null}
+        {!taskScope ? (
+          <DropdownMenuItem className="min-h-9 gap-2.5 px-2.5" onClick={() => setAction("reset")}>
+            <RotateCcw aria-hidden />
+            <span className="min-w-0 wrap-anywhere"><Trans>Reset context…</Trans></span>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
     <Dialog open={action !== null} onOpenChange={(value) => { if (!value && !busy) { setAction(null); setError(null); } }}>

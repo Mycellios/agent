@@ -2,6 +2,7 @@ import { readFileSync as readCatalogFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { i18n, setupI18n, type Messages } from "@lingui/core";
 import { messages as englishMessages } from "../locales/en/messages.po";
+import { messages as spanishMessages } from "../locales/es/messages.po";
 import { RUN_ERROR_LIMIT_MESSAGES } from "@mycellios/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { UI_LOCALES } from "./ui-locale";
@@ -18,6 +19,11 @@ describe("lingui catalogs", () => {
   ])("formats compiled English values without a development message fallback: %s", (id, values, expected) => {
     const production = setupI18n({ locale: "en", messages: { en: englishMessages as Messages } });
     expect(production._(id as string, values as Record<string, string>)).toBe(expected);
+  });
+  it("formats the default thinking level in the compiled Spanish catalog", () => {
+    const spanish = setupI18n({ locale: "es", messages: { es: spanishMessages as Messages } });
+    const thinkingLevel = spanish._("Medium");
+    expect(spanish._("Default ({0})", { 0: thinkingLevel })).toBe("Predeterminado (Medio)");
   });
   it("includes the contribution and verification labels instead of exposing message IDs", () => {
     const messages = [

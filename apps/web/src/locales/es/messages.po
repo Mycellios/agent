@@ -2212,7 +2212,7 @@ msgstr "Predeterminado"
 #. placeholder {0}: thinkingLevelLabel("medium")
 #: src/pages/model-settings/catalog-model-fields.tsx
 msgid "Default ({0})"
-msgstr ""
+msgstr "Predeterminado ({0})"
 
 #: src/pages/shell/agent-import.tsx
 msgid "Default from Hermes"
