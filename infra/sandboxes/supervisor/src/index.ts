@@ -154,6 +154,7 @@ const ensureComputerImage = createComputerImageEnsurer({
 // Recheck on a timer so an image removed while the supervisor runs is rebuilt before
 // the next user needs a computer, not during their request.
 const COMPUTER_IMAGE_RECHECK_MS = 10 * 60_000;
+const COMPUTER_NETWORK_RECLAIM_MS = 10 * 60_000;
 let supervisorInfo: Docker.ContainerInspectInfo | undefined;
 let dockerApiVersion: string | undefined;
 const supervisorToken = resolveSupervisorToken(process.env);
@@ -1202,8 +1203,10 @@ app.delete("/computers/:id/screen", async (c) => {
 app.post("/computers/:id/stop", async (c) => {
   const id = c.req.param("id");
   const botId = requestHeader(c, "bot-id");
+  let stopped: Docker.Container | undefined;
   try {
     const { container } = await managedContainer(id, botId, requestHeader(c, "space-id"));
+    stopped = container;
     await withComputerScreenLock(id, async () => {
       const info = await container.inspect();
       if (info.State.Running) {
@@ -1224,11 +1227,6 @@ app.post("/computers/:id/stop", async (c) => {
       }
       clearComputerScreenRegistry(computerScreens, computerScreenBoots, id);
     });
-    if (botId && screenNetworkMode !== "internal") {
-      await reclaimComputerNetwork(container, botId).catch((error) => {
-        getLogger().error("computer network reclaim failed", error);
-      });
-    }
     return c.json({ ok: true });
   } catch (error) {
     if (error instanceof ComputerIdentityError)
@@ -1236,6 +1234,14 @@ app.post("/computers/:id/stop", async (c) => {
     if (error && typeof error === "object" && "statusCode" in error && error.statusCode === 404)
       return c.json({ error: "computer not found" }, 404);
     return c.json({ error: "computer failed to stop" }, 500);
+  } finally {
+    // A failed browser checkpoint still stops the computer, which must give its
+    // network back too; reclaim leaves the network of a running computer alone.
+    if (stopped && botId && screenNetworkMode !== "internal") {
+      await reclaimComputerNetwork(stopped, botId).catch((error) => {
+        getLogger().error("computer network reclaim failed", error);
+      });
+    }
   }
 });
 
@@ -1279,9 +1285,12 @@ function startSupervisor() {
       .then(() => logger.info("restricted computer egress verified"))
       .catch((error) => logger.error("restricted computer egress unavailable", error));
   }
-  void reclaimIdleComputerNetworks().catch((error) => {
-    logger.error("computer network reclaim failed", error);
-  });
+  const reclaimNetworks = () =>
+    void reclaimIdleComputerNetworks().catch((error) => {
+      logger.error("computer network reclaim failed", error);
+    });
+  reclaimNetworks();
+  setInterval(reclaimNetworks, COMPUTER_NETWORK_RECLAIM_MS).unref();
   // Only restore an image this host already had: a machine that never ran computers
   // must not start a background build on its own.
   let computerImageSeen = false;
@@ -1407,7 +1416,7 @@ async function isManagedSpaceContainer(
     const listedSpaceId = labels["rakazo.spaceId"] ?? labels["rakazo.workspaceId"];
     // Labeled for another space (or no space identity) cannot count toward this cap.
     if (listedSpaceId !== spaceId) return false;
-    if (labels["rakazo.managed"] === "true" || item.Image === COMPUTER_IMAGE) return true;
+    if (isManagedListedContainer(item)) return true;
     // Space matches but Image may be an ID after the tag moved — confirm via inspect.
   }
   // Missing list Labels: inspect with the same managed rule as isManagedComputerContainer.
@@ -1868,7 +1877,9 @@ async function reconnectBotComputer(
 }
 
 /**
- * Startup cleanup for networks whose computer is gone, e.g. removed by hand.
+ * Periodic cleanup for networks whose computer is stopped or gone, e.g. stopped
+ * outside POST /stop or removed by hand. A missed reclaim otherwise keeps the
+ * subnet until the host runs out of address pools and provisioning fails.
  * Other installs can share this Docker host and name their networks the same
  * way, so only networks carrying this install's owner label are considered;
  * unlabeled networks from older supervisors are left alone.
@@ -1896,24 +1907,64 @@ async function screenPeerIds() {
   return runtime ? await composeScreenPeerIds(runtime) : new Set<string>();
 }
 
-// Removes a computer network used by nothing but screen peers and, when given,
-// its stopped computer. Network inspect lists only running containers, so the
-// users are listed by network: a stopped container left referencing a removed
-// network cannot start again. Each user is disconnected first, and a failed
-// disconnect keeps the network for the same reason.
+// Docker reports a container that never ran or has exited as holding no endpoint.
+const IDLE_CONTAINER_STATES = new Set(["created", "exited", "dead"]);
+
+// Legacy computers carry only the image, without the managed label.
+function isManagedListedContainer(item: Docker.ContainerInfo) {
+  return item.Labels?.["rakazo.managed"] === "true" || item.Image === COMPUTER_IMAGE;
+}
+
+function isGoneError(error: unknown, message: RegExp) {
+  return (error as { statusCode?: number })?.statusCode === 404 || message.test(String(error));
+}
+
+// Removes a computer network used by nothing but screen peers and stopped
+// containers, such as its stopped computer or a retired supervisor. Network
+// inspect lists only running containers, so the users are listed by network: a
+// stopped container left referencing a removed network cannot start again. Each
+// user is disconnected first, and a failed disconnect keeps the network for the
+// same reason.
 async function removeUnusedComputerNetwork(name: string, computerId?: string) {
   const users = await docker.listContainers({ all: true, filters: { network: [name] } });
   const peerIds = await screenPeerIds();
-  if (users.some((user) => user.Id !== computerId && !peerIds.has(user.Id))) return;
+  const holders = users.filter(
+    (user) =>
+      user.Id !== computerId && !peerIds.has(user.Id) && !IDLE_CONTAINER_STATES.has(user.State),
+  );
+  if (holders.length > 0) {
+    // A running computer keeps its network; anything else holding it is a leak to report.
+    const others = holders.filter(
+      (user) => !isManagedListedContainer(user),
+    );
+    if (others.length > 0) {
+      getLogger().warn("computer network kept by another container", {
+        "docker.network": name,
+        "docker.containers": others.map((user) => user.Names?.[0] ?? user.Id).join(","),
+      });
+    }
+    return;
+  }
   const network = docker.getNetwork(name);
-  // The computer goes first: it must be able to rejoin when it resumes.
-  users.sort((a, b) => Number(b.Id === computerId) - Number(a.Id === computerId));
+  // Stopped containers, the computer first, go before screen peers: the computer
+  // must be able to rejoin when it resumes.
+  users.sort(
+    (a, b) =>
+      Number(b.Id === computerId) - Number(a.Id === computerId) ||
+      Number(peerIds.has(a.Id)) - Number(peerIds.has(b.Id)),
+  );
   for (const user of users) {
-    await network.disconnect({ Container: user.Id });
+    await network.disconnect({ Container: user.Id }).catch((error) => {
+      // Already detached is fine; any other failure keeps the network.
+      if (!isGoneError(error, /not connected|not found|no such/i)) throw error;
+    });
   }
   // Docker refuses while an endpoint is active, e.g. a peer that rejoined meanwhile.
+  // The periodic reclaim retries it. An overlapping reclaim may have removed it already.
   await network.remove().catch((error) => {
+    if (isGoneError(error, /no such network|not found/i)) return;
     if (!/active endpoints/i.test(String(error))) throw error;
+    getLogger().warn("computer network still in use", { "docker.network": name });
   });
 }
 
