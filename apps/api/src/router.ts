@@ -77,6 +77,8 @@ export interface RouterDeps {
   pairedAntseedRequest?: ReturnType<typeof import("./desktop-relay.js").mountDesktopRelay>["pairedAntseedRequest"];
   /** A Mico's home PC and the owner's PCs (specs/desktop-mico-ownership/spec.md). */
   desktopHomes?: ReturnType<typeof import("./desktop-relay.js").mountDesktopRelay>["homes"];
+  /** One-time enrollment claims for headless Linux servers (specs/headless-linux-server/spec.md). */
+  desktopServerEnrollment?: Pick<import("./desktop-server-enrollment.js").DesktopServerEnrollmentService, "createClaim">;
   /** The runtime and deployment key behind hosted apps' `model` capability (phase 6). */
   hostedWebModel?: { runtime: AgentRuntime; apiKey?: string };
   sideQuestions?: {

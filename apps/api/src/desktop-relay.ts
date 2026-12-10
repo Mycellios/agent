@@ -53,7 +53,19 @@ export function mountDesktopRelay(
   deps: {
     enabled: boolean;
     secret: string;
-    authenticate(request: Request): Promise<{ actor: Actor; sessionId: string } | null>;
+    authenticate(request: Request): Promise<{
+      actor: Actor;
+      sessionId: string;
+      /** Set when authenticated via a headless device credential bound to this exact deviceKey. */
+      deviceKey?: string;
+      credentialId?: string;
+    } | null>;
+    /** Revocable headless server device credentials (specs/headless-linux-server/spec.md). */
+    deviceCredentials?: {
+      activeKeys(userId: string): Promise<ReadonlySet<string>>;
+      revokeDevice(userId: string, deviceKey: string): Promise<boolean>;
+      revokeCredential(credentialId: string): Promise<boolean>;
+    };
     ownsBot(actor: Pick<Actor,"userId"|"spaceId">, botId: string): Promise<boolean>;
     /**
      * The same check for every Mico bound to a PC, in one database round trip. Each
@@ -405,7 +417,8 @@ export function mountDesktopRelay(
     if (c.req.header("origin") || c.req.header("x-mycellios-desktop") !== "1")
       return c.json({ error: "Native client required" }, 403);
     const session = await deps.authenticate(c.req.raw);
-    if (!session) return c.json({ error: "Sign in again" }, 401);
+    // Headless device credentials are scoped strictly to the relay protocol, never private-model.
+    if (!session || session.deviceKey) return c.json({ error: "Sign in again" }, 401);
     const body = await readBoundedBody(c.req.raw, PRIVATE_MODEL_MAX_BODY_BYTES);
     if (body === null) return c.json({ error: "This conversation is too large for one model call.", code: "too_large" }, 413);
     try {
@@ -445,12 +458,17 @@ export function mountDesktopRelay(
     if (body === null) return c.json({ error: "Too large" }, 413);
     const action = c.req.param("action");
     let resultId: string | undefined;
+    const assertDeviceMatch = (deviceId: string) => {
+      if (session.deviceKey && desktopDeviceKey(deviceId) !== session.deviceKey) {
+        throw new Error("Desktop device credential mismatch");
+      }
+    };
     try {
       const input = JSON.parse(body);
       const poll = (value: {deviceId:string;wait?:boolean;active?:string[]}) =>
         broker.waitPoll(owner, value.deviceId, c.req.raw.signal, value.wait, value.active, value.wait ? async () => {
           const current = await deps.authenticate(c.req.raw);
-          if (!current || current.sessionId !== owner.sessionId || current.actor.userId !== owner.userId || current.actor.spaceId !== owner.spaceId) {
+          if (!current || current.sessionId !== owner.sessionId || current.actor.userId !== owner.userId || current.actor.spaceId !== owner.spaceId || current.deviceKey !== session.deviceKey) {
             broker.revoke(owner,value.deviceId); throw Error("Desktop session changed while waiting");
           }
           return recheckBindings(current.actor, owner, value.deviceId);
@@ -462,6 +480,7 @@ export function mountDesktopRelay(
           return c.json({spaces:deps.spaces ? await deps.spaces(session.actor) : [owner.spaceId]});
         case "account": {
           const value=parseDesktopAccount(input);
+          assertDeviceMatch(value.deviceId);
           if(value.identity.userId!==identity.userId||value.identity.spaceId!==identity.spaceId||value.identity.connectionId!==identity.connectionId)
             return c.json({error:"The account session changed"},403);
           if (value.agentExecution === 1 && broker.needsExecutionPreference(owner, value)) await deps.desktopExecution?.(session.actor, true);
@@ -490,6 +509,7 @@ export function mountDesktopRelay(
         }
         case "bind": {
           const { move, ...value } = parseDesktopBindRequest(input);
+          assertDeviceMatch(value.deviceId);
           if (!(await deps.ownsBot(session.actor, value.botId)))
             return c.json({ error: "Unavailable agent" }, 404);
           const here = desktopDeviceKey(value.deviceId);
@@ -524,19 +544,21 @@ export function mountDesktopRelay(
         }
         case "poll": {
           const value = parseDesktopPoll(input);
+          assertDeviceMatch(value.deviceId);
           await recheckBindings(session.actor, owner, value.deviceId);
           // Membership/session was freshly checked above on every heartbeat.
           return c.json({ ...await poll(value), identity, agentChannel: 1, agentResume: 1, boot: broker.boot });
         }
         case "channel": {
           const value = parseDesktopPoll(input);
+          assertDeviceMatch(value.deviceId);
           await recheckBindings(session.actor, owner, value.deviceId);
           const closed = new AbortController();
           const stream = broker.attachChannel(owner, value.deviceId, AbortSignal.any([c.req.raw.signal, closed.signal]));
           // Checked when it opens and every minute while it stays open, instead of twice per message.
           const recheck = setInterval(() => void (async () => {
             const current = await deps.authenticate(c.req.raw);
-            if (!current || current.sessionId !== owner.sessionId || current.actor.userId !== owner.userId || current.actor.spaceId !== owner.spaceId) {
+            if (!current || current.sessionId !== owner.sessionId || current.actor.userId !== owner.userId || current.actor.spaceId !== owner.spaceId || current.deviceKey !== session.deviceKey) {
               broker.revoke(owner, value.deviceId);
               return;
             }
@@ -551,6 +573,7 @@ export function mountDesktopRelay(
         }
         case "result": {
           const value = parseDesktopResult(input);
+          assertDeviceMatch(value.deviceId);
           resultId = value.id;
           await broker.result(owner, value.deviceId, value.id, value.seq, value.data, value.done, c.req.header("x-mycellios-desktop-resume") === "1");
           return c.json({ ok: true });
@@ -559,12 +582,14 @@ export function mountDesktopRelay(
           if (!input || typeof input.id !== "string" || !/^[a-f0-9-]{36}$/.test(input.id))
             return c.json({ error: "Invalid AntSeed result" }, 400);
           const { deviceId } = parseDesktopPoll({ deviceId: input.deviceId });
+          assertDeviceMatch(deviceId);
           if (!broker.pairedAntseedResult(owner, deviceId, input.id, input.reply))
             return c.json({ error: "AntSeed request expired" }, 409);
           return c.json({ ok: true });
         }
         case "release": {
           const value = parseDesktopRelease(input);
+          assertDeviceMatch(value.deviceId);
           const deviceKey = desktopDeviceKey(value.deviceId);
           const wasOnline = deviceOnline(owner, deviceKey);
           // A PC going to sleep keeps its lease: one that wakes within it carries on with its runs,
@@ -585,6 +610,7 @@ export function mountDesktopRelay(
           // times leave the server; the session's own Space and its Micos homed on that PC.
           if (!deps.upcomingRoutines) return c.json({ error: "Unavailable" }, 404);
           const { deviceId } = parseDesktopPoll(input);
+          assertDeviceMatch(deviceId);
           const lists = await deps.upcomingRoutines(session.actor, desktopDeviceKey(deviceId), new Date());
           const answer: DesktopUpcomingRoutines = { routines: [] };
           let total = 0;
@@ -598,9 +624,17 @@ export function mountDesktopRelay(
         }
         case "revoke": {
           const { deviceId } = parseDesktopPoll(input);
+          assertDeviceMatch(deviceId);
           const deviceKey = desktopDeviceKey(deviceId);
           const wasOnline = deviceOnline(owner, deviceKey);
           broker.revoke(owner, deviceId);
+          if (session.credentialId && deps.deviceCredentials) {
+            await deps.deviceCredentials.revokeCredential(session.credentialId);
+            const scopes = broker.revokeDevice(owner.userId, deviceKey);
+            for (const disconnected of scopes) {
+              if (!deviceOnline(disconnected, deviceKey)) recordPresence(disconnected, deviceKey, "offline");
+            }
+          }
           if (wasOnline && !deviceOnline(owner, deviceKey)) recordPresence(owner, deviceKey, "offline");
           if (!broker.hasAgentDevice(owner)) await deps.desktopExecution?.(session.actor, false);
           return c.json({ ok: true });
@@ -618,6 +652,9 @@ export function mountDesktopRelay(
         return c.json({ error: error.message, code: error.code }, 503);
       }
       const message = error instanceof Error ? error.message : "";
+      if (message === "Desktop device credential mismatch") {
+        return c.json({ error: "Device credential does not match this device." }, 403);
+      }
       const reason = message === "Desktop poll is already pending" ? "poll_already_pending"
         : message === "Desktop device is not connected" ? "device_not_connected"
         : message === "Desktop session changed while waiting" ? "session_changed"
@@ -750,10 +787,11 @@ export function mountDesktopRelay(
        * so it reads `away` since it was last seen.
        */
       devices: async (scope: Pick<Actor, "userId" | "spaceId">) => {
-        const [homes, saved, waiting] = await Promise.all([
+        const [homes, saved, waiting, revocableKeys] = await Promise.all([
           deps.chosenDevice?.list?.(scope) ?? Promise.resolve([] as { botId: string; deviceKey: string }[]),
           deps.devices?.list(scope) ?? Promise.resolve([] as DesktopDeviceRecord[]),
           deps.waitingWork?.waiting?.(scope) ?? Promise.resolve([] as { botId: string; deviceKey: string; count: number }[]),
+          deps.deviceCredentials?.activeKeys(scope.userId) ?? Promise.resolve(new Set<string>()),
         ]);
         const online = new Map(broker.onlineDevices(scope).map(device => [device.deviceKey, device]));
         const records = new Map(saved.map(record => [record.deviceKey, record]));
@@ -787,12 +825,26 @@ export function mountDesktopRelay(
             micos: homes.filter(home => home.deviceKey === deviceKey)
               .map(home => ({ botId: home.botId, waiting: waits.get(`${home.botId}:${deviceKey}`) ?? 0 })),
             waiting: waiting.reduce((sum, entry) => sum + (entry.deviceKey === deviceKey ? entry.count : 0), 0),
+            ...(revocableKeys.has(deviceKey) ? { revocable: true } : {}),
           };
         });
         // Online first, then the most recently seen; PCs nobody has seen go last.
         devices.sort((a, b) => Number(b.state === "online") - Number(a.state === "online") ||
           (b.lastSeenAt ?? "").localeCompare(a.lastSeenAt ?? ""));
         return { devices: devices.slice(0, 32) };
+      },
+      /**
+       * Revokes a headless server's device credential and immediately ends every live relay
+       * session for `(scope.userId, deviceKey)` across all owned Spaces.
+       */
+      revokeDevice: async (scope: Pick<Actor, "userId" | "spaceId">, deviceKey: string) => {
+        const revokedCred = (await deps.deviceCredentials?.revokeDevice(scope.userId, deviceKey)) ?? false;
+        const disconnected = broker.revokeDevice(scope.userId, deviceKey);
+        for (const affected of disconnected) {
+          if (!deviceOnline(affected, deviceKey)) recordPresence(affected, deviceKey, "offline");
+          if (!broker.hasAgentDevice(affected)) await deps.desktopExecution?.(affected, false);
+        }
+        return { ok: true as const, revoked: revokedCred || disconnected.length > 0 };
       },
     },
   });

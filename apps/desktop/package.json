@@ -12,6 +12,8 @@
     "pack:windows:unified": "npm run build --workspace @mycellios/web -- --desktop && npm run build && node scripts/prepare-local-server.mjs && node scripts/package-windows.mjs",
     "dev": "npm run build && electron .",
     "build": "npm run check && node scripts/build.mjs",
+    "build:headless-server": "node scripts/build-headless-server.mjs",
+    "pack:headless-server": "node scripts/package-headless-server.mjs",
     "build:local-server": "node scripts/prepare-local-server.mjs",
     "pack": "npm run build --workspace @mycellios/web -- --desktop && npm run build && node scripts/prepare-local-server.mjs && electron-builder --mac --win --linux",
     "pack:dir": "npm run build --workspace @mycellios/web -- --desktop && npm run build && node scripts/prepare-local-server.mjs && electron-builder --dir",

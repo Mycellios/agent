@@ -19370,3 +19370,47 @@ msgstr "Seleccionar texto"
 #: src/pages/shell/message-hover-actions.tsx
 msgid "Copy request ID"
 msgstr "Copiar ID de la solicitud"
+
+#: src/components/PcDevices.tsx
+msgid "Add Linux server"
+msgstr "Añadir servidor Linux"
+
+#: src/components/PcDevices.tsx
+msgid "Run Micos on a headless Debian 13 or Ubuntu 24.04+ server (x86_64, systemd) over the outbound relay without opening public ports."
+msgstr "Ejecuta Micos en un servidor Debian 13 o Ubuntu 24.04+ sin pantalla (x86_64, systemd) a través del relay saliente sin abrir puertos públicos."
+
+#: src/components/PcDevices.tsx
+msgid "Generating…"
+msgstr "Generando…"
+
+#: src/components/PcDevices.tsx
+msgid "New command"
+msgstr "Nuevo comando"
+
+#: src/components/PcDevices.tsx
+msgid "Run this command once on your Linux server. The enrollment token works once, expires in 15 minutes, and is passed on stdin so sudo logs and ps do not record it."
+msgstr "Ejecuta este comando una vez en tu servidor Linux. El token de registro sirve una sola vez, caduca en 15 minutos y se pasa por stdin para que los registros de sudo y ps no lo guarden."
+
+#: src/components/PcDevices.tsx
+msgid "Copy command"
+msgstr "Copiar comando"
+
+#: src/components/PcDevices.tsx
+msgid "Could not create a Linux server setup command. Try again."
+msgstr "No se pudo crear el comando de instalación del servidor Linux. Inténtalo de nuevo."
+
+#: src/components/PcDevices.tsx
+msgid "Could not copy to the clipboard. Select and copy the command manually."
+msgstr "No se pudo copiar al portapapeles. Selecciona y copia el comando manualmente."
+
+#: src/components/PcDevices.tsx
+msgid "Could not revoke this server. Try again."
+msgstr "No se pudo revocar este servidor. Inténtalo de nuevo."
+
+#: src/components/PcDevices.tsx
+msgid "Confirm revoke"
+msgstr "Confirmar revocación"
+
+#: src/components/PcDevices.tsx
+msgid "Revoking…"
+msgstr "Revocando…"

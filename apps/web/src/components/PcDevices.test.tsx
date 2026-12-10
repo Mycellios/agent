@@ -4,18 +4,33 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
-const { tag, devices, bots } = vi.hoisted(() => ({
+const { tag, devices, bots, createServerClaim, revokeDevice } = vi.hoisted(() => ({
   tag: (strings: TemplateStringsArray, ...values: unknown[]) =>
     strings.reduce((text, part, index) => text + part + (index < values.length ? String(values[index]) : ""), ""),
   devices: vi.fn(),
   bots: vi.fn(),
+  createServerClaim: vi.fn(),
+  revokeDevice: vi.fn(),
 }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: tag, i18n: { locale: "en" } }) }));
 vi.mock("../lib/relative-time", () => ({ formatRelativeTime: (iso: string) => `at ${iso.slice(0, 10)}` }));
 vi.mock("../lib/query", () => ({
   useSpaceQueries: () => ({
-    computer: { devices: { queryOptions: () => ({ queryKey: ["devices"], queryFn: () => devices() }) } },
+    computer: {
+      devices: {
+        queryOptions: () => ({ queryKey: ["devices"], queryFn: () => devices() }),
+        queryKey: () => ["devices"],
+      },
+    },
     bots: { list: { queryOptions: () => ({ queryKey: ["bots"], queryFn: () => bots() }) } },
+  }),
+}));
+vi.mock("../lib/space-rpc", () => ({
+  useSpaceRpc: () => ({
+    computer: {
+      createServerClaim: () => createServerClaim(),
+      revokeDevice: (input: { deviceKey: string }) => revokeDevice(input),
+    },
   }),
 }));
 import { PcDevices } from "./PcDevices";
@@ -64,12 +79,52 @@ it("shows each PC's state, why it left, its Micos and what waits for it", async 
   } finally { await act(async () => root.unmount()); }
 });
 
-it("shows nothing without PCs", async () => {
+it("offers Add Linux server even with no PCs and displays a one-time stdin command", async () => {
   devices.mockResolvedValue({ devices: [] });
   bots.mockResolvedValue([]);
+  const claimCommand =
+    "{ echo MYCELLIOS_CLAIM=mcs_claim_test123; curl -fsSL https://www.mycellios.com/agent/api/desktop-relay/install-server.sh; } | sudo bash -s";
+  createServerClaim.mockResolvedValue({
+    claim: "mcs_claim_test123",
+    expiresAt: "2026-12-10T10:15:00.000Z",
+    serverUrl: "https://www.mycellios.com/agent",
+    installUrl: "https://www.mycellios.com/agent/api/desktop-relay/install-server.sh",
+    command: claimCommand,
+  });
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
   const { el, root } = await render();
   try {
-    await act(async () => { await Promise.resolve(); });
-    expect(el.querySelector("[data-testid=pc-devices]")).toBeNull();
+    const addButton = el.querySelector("[data-testid=add-linux-server-button]") as HTMLButtonElement | null;
+    expect(addButton).not.toBeNull();
+    await act(async () => { addButton!.click(); });
+    await vi.waitFor(() => expect(el.querySelector("[data-testid=linux-server-command]")?.textContent).toBe(claimCommand));
+
+    const copyButton = el.querySelector("[data-testid=copy-linux-server-command]") as HTMLButtonElement | null;
+    expect(copyButton).not.toBeNull();
+    await act(async () => { copyButton!.click(); });
+    expect(writeText).toHaveBeenCalledWith(claimCommand);
+  } finally { await act(async () => root.unmount()); }
+});
+
+it("revokes a headless Linux server after confirmation", async () => {
+  const key = "e".repeat(64);
+  devices.mockResolvedValue({
+    devices: [device({ deviceKey: key, name: "vps-prod", platform: "linux", revocable: true })],
+  });
+  bots.mockResolvedValue([]);
+  revokeDevice.mockResolvedValue({ ok: true, revoked: true });
+
+  const { el, root } = await render();
+  try {
+    await vi.waitFor(() => expect(el.querySelector("[data-testid=revoke-device-button]")).not.toBeNull());
+    await act(async () => {
+      (el.querySelector("[data-testid=revoke-device-button]") as HTMLButtonElement).click();
+    });
+    const confirm = el.querySelector("[data-testid=confirm-revoke-device]") as HTMLButtonElement | null;
+    expect(confirm).not.toBeNull();
+    await act(async () => { confirm!.click(); });
+    expect(revokeDevice).toHaveBeenCalledWith({ deviceKey: key });
   } finally { await act(async () => root.unmount()); }
 });

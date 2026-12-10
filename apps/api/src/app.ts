@@ -167,6 +167,12 @@ import {
 } from "./client-ip.js";
 import { cspReportRoutes } from "./csp-report.js";
 import { mountDesktopRelay } from "./desktop-relay.js";
+import {
+  createDesktopServerEnrollmentService,
+  createPrismaServerEnrollmentStore,
+  extractDeviceBearer,
+  mountDesktopServerEnrollment,
+} from "./desktop-server-enrollment.js";
 import { createPrivateModelService } from "./desktop-private-model.js";
 import { hostedModelCreditObserver } from "@mycellios/adapters";
 import { mountBrowserTabsRelay } from "./browser-tabs-relay.js";
@@ -757,6 +763,12 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   let pairedAntseedDevices: ReturnType<typeof mountDesktopRelay>["pairedAntseedDevices"] | undefined;
   let pairedAntseedRequest: ReturnType<typeof mountDesktopRelay>["pairedAntseedRequest"] | undefined;
   let desktopHomes: ReturnType<typeof mountDesktopRelay>["homes"] | undefined;
+  const desktopRelayEnabled = process.env.MYCELLIOS_DESKTOP_RELAY_ENABLED === "true";
+  const serverEnrollment = createDesktopServerEnrollmentService({
+    enabled: desktopRelayEnabled,
+    webOrigin: env.webOrigin,
+    store: createPrismaServerEnrollmentStore(prisma),
+  });
 
   const router = createRouter({
     sideQuestions: {
@@ -788,7 +800,9 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       },
       alerts: (...args) => desktopHomes ? desktopHomes.alerts(...args) : Promise.resolve({ blocked: [], online: [] }),
       devices: (...args) => desktopHomes ? desktopHomes.devices(...args) : Promise.resolve({ devices: [] }),
+      revokeDevice: (...args) => desktopHomes ? desktopHomes.revokeDevice(...args) : Promise.resolve({ ok: true as const, revoked: false }),
     },
+    desktopServerEnrollment: serverEnrollment,
     events,
     ticketChanges,
     boardEvents,
@@ -1009,6 +1023,34 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         }),
       ),
     );
+  mountDesktopServerEnrollment(app, {
+    enabled: desktopRelayEnabled,
+    service: serverEnrollment,
+    clientIp: requestClientIp,
+  });
+  const relayAuthenticate = async (request: Request) => {
+    // A device credential is never mixed with cookie auth: an invalid, revoked or wrong-Space
+    // credential fails closed instead of falling back to a browser session on the same request.
+    if (extractDeviceBearer(request)) {
+      const device = await serverEnrollment.authenticateDeviceRequest(request);
+      if (!device) return null;
+      const membership = await actorFromMembership(
+        requireMembershipWithRole(
+          prisma,
+          device.userId,
+          readHeader((name) => request.headers.get(name), "space-id") ?? null,
+        ),
+      );
+      if (!membership || membership.spaceRole !== "owner") return null;
+      return {
+        actor: membership.actor,
+        sessionId: `device-cred:${device.credentialId}`,
+        deviceKey: device.deviceKey,
+        credentialId: device.credentialId,
+      };
+    }
+    return requestSession(request);
+  };
   const stopDesktopRelay = mountDesktopRelay(app, {    desktopExecution: (actor, enabled) => runAsTenant(actor, async () => {
       const where = { spaceId_userId: { spaceId: actor.spaceId, userId: actor.userId } };
       if (enabled !== undefined) {
@@ -1141,12 +1183,17 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     // Only Spaces the account owns: a PC never runs anything in a Space someone else shared.
     spaces: actor => runAsSystem("native account computer memberships",async()=>
       (await prisma.spaceMember.findMany({where:{userId:actor.userId,NOT:{role:{in:["admin","member"]}}},select:{spaceId:true},take:128})).map(m=>m.spaceId)),
-    enabled: process.env.MYCELLIOS_DESKTOP_RELAY_ENABLED === "true",
+    enabled: desktopRelayEnabled,
     secret: env.screenProxySecret,
     revision: env.gitSha,
     // specs/desktop-relay-resume/spec.md: 0 turns resume off; unset keeps the 120 s default.
     ...(process.env.MYCELLIOS_DESKTOP_RESUME_GRACE_MS ? { resumeGraceMs: Number(process.env.MYCELLIOS_DESKTOP_RESUME_GRACE_MS) } : {}),
-    authenticate: requestSession,
+    authenticate: relayAuthenticate,
+    deviceCredentials: {
+      activeKeys: (userId) => serverEnrollment.activeDeviceKeys(userId),
+      revokeDevice: (userId, deviceKey) => serverEnrollment.revokeDevice(userId, deviceKey),
+      revokeCredential: (credentialId) => serverEnrollment.revokeCredential(credentialId),
+    },
     // Private Micos' Credit calls (specs/private-mico/spec.md): the hosted Credits path of a
     // cloud turn, with no conversation, thread or run row on this server.
     privateModel: createPrivateModelService({

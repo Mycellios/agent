@@ -480,10 +480,43 @@ export class DesktopRelayBroker {
     const account=this.accounts.get(accountKey);
     if(account && sameOwner(account,owner))this.accounts.delete(accountKey);
     this.closeChannel(owner, deviceId);
+    this.wake(owner, deviceId);
     for (const [id, binding] of this.bindings) if (sameOwner(owner, binding) && binding.deviceId === deviceId) {
       this.bindings.delete(id);
       for (const op of this.operations.values()) if (op.binding === binding) this.fail(op, "Local computer access was revoked.");
     }
+  }
+  /**
+   * Revokes every active relay session and binding for `(userId, deviceKey)` across all Spaces,
+   * immediately ending open polls, channels and in-flight operations. Returns the distinct
+   * `{ userId, spaceId }` scopes that had an online session for that device.
+   */
+  revokeDevice(userId: string, deviceKey: string): Array<{ userId: string; spaceId: string }> {
+    const targets: Array<{ owner: DesktopExecutorOwner; deviceId: string }> = [];
+    const seen = new Set<string>();
+    const scopes = new Map<string, { userId: string; spaceId: string }>();
+    for (const account of this.accounts.values()) {
+      if (account.userId !== userId || desktopDeviceKey(account.deviceId) !== deviceKey) continue;
+      const owner: DesktopExecutorOwner = { userId: account.userId, spaceId: account.spaceId, sessionId: account.sessionId };
+      const id = this.accountKey(owner, account.deviceId);
+      if (!seen.has(id)) {
+        seen.add(id);
+        targets.push({ owner, deviceId: account.deviceId });
+      }
+      scopes.set(account.spaceId, { userId: account.userId, spaceId: account.spaceId });
+    }
+    for (const binding of this.bindings.values()) {
+      if (binding.userId !== userId || desktopDeviceKey(binding.deviceId) !== deviceKey) continue;
+      const owner: DesktopExecutorOwner = { userId: binding.userId, spaceId: binding.spaceId, sessionId: binding.sessionId };
+      const id = this.accountKey(owner, binding.deviceId);
+      if (!seen.has(id)) {
+        seen.add(id);
+        targets.push({ owner, deviceId: binding.deviceId });
+      }
+      scopes.set(binding.spaceId, { userId: binding.userId, spaceId: binding.spaceId });
+    }
+    for (const target of targets) this.revoke(target.owner, target.deviceId);
+    return [...scopes.values()];
   }
   /**
    * The PC is quitting or restarting: end its presence now instead of after the

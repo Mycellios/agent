@@ -174,6 +174,8 @@ export class DesktopRelayClient {
       workspaces?: () => string[];
       /** The wake timer set for routines (ms since the epoch), null for none; absent where none can be set. */
       wakeAt?: () => number | null;
+      /** Optional display name override (e.g. headless Linux server `mycellios-server name`). */
+      deviceName?: () => string | undefined;
     },
   ) { if(options.deviceId)this.deviceId=options.deviceId; }
   private async post(action: string, input: unknown, signal?: AbortSignal, headers?: Record<string, string>) {
@@ -430,7 +432,7 @@ export class DesktopRelayClient {
       ? hostname().replace(/[\x00-\x1f\x7f]/g, "").slice(0, 128) || "Desktop"
       : undefined;
     // The PC's name and system, so the owner can tell the home PCs of their Micos apart.
-    const device = this.accountGeneration && this.homesOffered ? desktopDeviceDescription() : undefined;
+    const device = this.accountGeneration && this.homesOffered ? desktopDeviceDescription(this.options.deviceName?.() || hostname()) : undefined;
     const wake = this.accountGeneration && this.wakeOffered ? this.nextWake() : undefined;
     let advertised = this.lastContact > 0;
     try {

@@ -19024,3 +19024,47 @@ msgstr "Select text"
 #: src/pages/shell/message-hover-actions.tsx
 msgid "Copy request ID"
 msgstr "Copy request ID"
+
+#: src/components/PcDevices.tsx
+msgid "Add Linux server"
+msgstr "Add Linux server"
+
+#: src/components/PcDevices.tsx
+msgid "Run Micos on a headless Debian 13 or Ubuntu 24.04+ server (x86_64, systemd) over the outbound relay without opening public ports."
+msgstr "Run Micos on a headless Debian 13 or Ubuntu 24.04+ server (x86_64, systemd) over the outbound relay without opening public ports."
+
+#: src/components/PcDevices.tsx
+msgid "Generating…"
+msgstr "Generating…"
+
+#: src/components/PcDevices.tsx
+msgid "New command"
+msgstr "New command"
+
+#: src/components/PcDevices.tsx
+msgid "Run this command once on your Linux server. The enrollment token works once, expires in 15 minutes, and is passed on stdin so sudo logs and ps do not record it."
+msgstr "Run this command once on your Linux server. The enrollment token works once, expires in 15 minutes, and is passed on stdin so sudo logs and ps do not record it."
+
+#: src/components/PcDevices.tsx
+msgid "Copy command"
+msgstr "Copy command"
+
+#: src/components/PcDevices.tsx
+msgid "Could not create a Linux server setup command. Try again."
+msgstr "Could not create a Linux server setup command. Try again."
+
+#: src/components/PcDevices.tsx
+msgid "Could not copy to the clipboard. Select and copy the command manually."
+msgstr "Could not copy to the clipboard. Select and copy the command manually."
+
+#: src/components/PcDevices.tsx
+msgid "Could not revoke this server. Try again."
+msgstr "Could not revoke this server. Try again."
+
+#: src/components/PcDevices.tsx
+msgid "Confirm revoke"
+msgstr "Confirm revoke"
+
+#: src/components/PcDevices.tsx
+msgid "Revoking…"
+msgstr "Revoking…"

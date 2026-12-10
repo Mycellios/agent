@@ -349,6 +349,8 @@ model User {
   pcAwayNotices PcAwayNotice[]
   liveActivityTokens LiveActivityToken[]
   liveActivityDeliveries LiveActivityDelivery[]
+  desktopEnrollmentClaims DesktopEnrollmentClaim[]
+  desktopDeviceCredentials DesktopDeviceCredential[]
 }
 
 /// A row with no answers means the user skipped the survey.
@@ -672,6 +674,7 @@ model SpaceMember {
   desktopBotDevices DesktopBotDevice[]
   desktopDeviceRecords DesktopDevice[]
   desktopDevicePresence DesktopDevicePresence[]
+  desktopEnrollmentClaims DesktopEnrollmentClaim[]
   pairedAntseedConnections PairedAntseedConnection[]
   micoShares       MicoShareMember[]
   hostedWebShares  HostedWebMember[]
@@ -761,6 +764,44 @@ model DesktopDevicePresence {
 
   @@index([spaceId, userId, deviceKey, at])
   @@map("desktop_device_presence")
+}
+
+/// One-time enrollment claim for a headless Linux server (specs/headless-linux-server/spec.md).
+/// Stores only a SHA-256 hash of the claim, never the plaintext token.
+model DesktopEnrollmentClaim {
+  id         String      @id @default(cuid())
+  spaceId    String
+  userId     String
+  claimHash  String      @unique
+  expiresAt  DateTime
+  redeemedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime    @default(now())
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("desktop_enrollment_claims")
+}
+
+/// Long-lived, revocable credential bound to one account and one headless Linux server's
+/// deviceKey (specs/headless-linux-server/spec.md). Accepted only by the Desktop relay.
+model DesktopDeviceCredential {
+  id         String    @id @default(cuid())
+  userId     String
+  deviceKey  String
+  tokenHash  String    @unique
+  name       String?
+  platform   String    @default("linux")
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deviceKey])
+  @@index([userId, revokedAt])
+  @@map("desktop_device_credentials")
 }
 
 model PairedAntseedConnection {

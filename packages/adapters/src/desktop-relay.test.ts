@@ -66,6 +66,22 @@ describe("outbound Desktop relay", () => {
     broker.result(owner, "device", id, 0, Buffer.from('{"value":1}\n{"done":true}\n').toString("base64"), true);
     expect(await response.text()).toContain('"value":1');
   });
+  it("revokes one headless device credential across every owned Space and nobody else's", () => {
+    broker = new DesktopRelayBroker();
+    const otherSpace = { userId: "user", spaceId: "other", sessionId: "other-session" };
+    const foreign = { userId: "other-user", spaceId: "space", sessionId: "foreign-session" };
+    broker.bind(owner, binding);
+    broker.bind(otherSpace, binding);
+    broker.bind(foreign, binding);
+    expect(broker.available(owner, "bot")).toBe(true);
+    expect(broker.available(otherSpace, "bot")).toBe(true);
+
+    const scopes = broker.revokeDevice("user", desktopDeviceKey("device"));
+    expect(new Set(scopes.map((scope) => scope.spaceId))).toEqual(new Set(["space", "other"]));
+    expect(broker.available(owner, "bot")).toBe(false);
+    expect(broker.available(otherSpace, "bot")).toBe(false);
+    expect(broker.available(foreign, "bot")).toBe(true);
+  });
   it("never reclaims commands after a lost poll, and deduplicates result acknowledgement", async () => {
     broker = new DesktopRelayBroker(); broker.bind(owner, binding);
     const response = broker.dispatch({ method: "execute", botId: "bot", command: { argv: ["test"] } }, context());

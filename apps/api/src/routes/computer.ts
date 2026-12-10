@@ -52,6 +52,7 @@ import {
   resolveBusyBotName,
   toComputerStatus,
 } from "../computer-status.js";
+import { ServerEnrollmentError } from "../desktop-server-enrollment.js";
 import type { RouterDeps } from "../router.js";
 import { addScreenProxyCapability } from "../screen-proxy.js";
 import type { RouterContext } from "./context.js";
@@ -107,6 +108,26 @@ export function computerRoutes(ctx: RouterContext) {
       devices: authed.computer.devices.handler(async ({ context }) =>
         deps.desktopHomes ? deps.desktopHomes.devices(context.actor) : { devices: [] },
       ),
+      createServerClaim: authed.computer.createServerClaim.handler(async ({ context }) => {
+        if (!deps.desktopServerEnrollment) {
+          throw new ORPCError("NOT_FOUND", { message: "Headless server enrollment is unavailable on this server." });
+        }
+        try {
+          return await deps.desktopServerEnrollment.createClaim(context.actor);
+        } catch (error) {
+          if (error instanceof ServerEnrollmentError) {
+            const code = error.status === 429 ? "TOO_MANY_REQUESTS" : error.status === 404 ? "NOT_FOUND" : "BAD_REQUEST";
+            throw new ORPCError(code, { message: error.message });
+          }
+          throw error;
+        }
+      }),
+      revokeDevice: authed.computer.revokeDevice.handler(async ({ context, input }) => {
+        if (!deps.desktopHomes?.revokeDevice) {
+          throw new ORPCError("NOT_FOUND", { message: "Desktop PCs are not available on this server." });
+        }
+        return deps.desktopHomes.revokeDevice(context.actor, input.deviceKey);
+      }),
       boot: authed.computer.boot.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
         if (!bot.computer) throw new IsolationError();

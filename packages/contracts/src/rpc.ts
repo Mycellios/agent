@@ -71,7 +71,14 @@ import { eventIterator, oc } from "@orpc/contract";
 import { WhatsAppLinkSchema, WhatsAppSenderAddInput, WhatsAppSenderSchema } from "./whatsapp-link.js";
 import * as z from "zod";
 import { NativeScreenRequestSchema, NativeScreenResultSchema } from "./native-screen.js";
-import { DesktopDeviceKey, DesktopDevicesSchema, DesktopHomeAlertsSchema, DesktopHomesSchema } from "./desktop-homes.js";
+import {
+  DesktopDeviceKey,
+  DesktopDevicesSchema,
+  DesktopHomeAlertsSchema,
+  DesktopHomesSchema,
+  RevokeDesktopDeviceResultSchema,
+  ServerEnrollmentClaimSchema,
+} from "./desktop-homes.js";
 import { AccountPlanLimitSchema, AccountPlanLimitsSchema } from "./plan-limits.js";
 import { InboxTaskSchema, TaskInboxSendSchema } from "./task-inbox.js";
 import {
@@ -1343,6 +1350,12 @@ export const appContract = {
     homeAlerts: oc.output(DesktopHomeAlertsSchema),
     /** The owner's PCs in this Space with their state, Micos and waiting work (Devices panel). */
     devices: oc.output(DesktopDevicesSchema),
+    /** Creates a single-use 15-minute claim and copyable install command for a headless Linux server. */
+    createServerClaim: oc.output(ServerEnrollmentClaimSchema),
+    /** Revokes a headless Linux server's device credential and disconnects it immediately. */
+    revokeDevice: oc
+      .input(z.object({ deviceKey: DesktopDeviceKey }))
+      .output(RevokeDesktopDeviceResultSchema),
     boot: oc.input(botId).output(ComputerStatusSchema),
     stop: oc.input(botId).output(ComputerStatusSchema),
     recover: oc.input(botId).output(ComputerUpdateSchema),

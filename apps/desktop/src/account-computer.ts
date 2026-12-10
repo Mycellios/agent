@@ -109,6 +109,10 @@ export class AccountComputerConnection {
       awake?: () => () => void;
       /** The wake timer set for routines, null for none; absent where none can be set. */
       wakeAt?: () => number | null;
+      /** Optional display name override (headless server `name` command). */
+      deviceName?: () => string | undefined;
+      /** Skip Better Auth cookie renewal when authenticating with a non-cookie device credential. */
+      skipSessionRenew?: boolean;
       host: Host;
       localUrl: string;
       localToken: string;
@@ -260,14 +264,16 @@ export class AccountComputerConnection {
         return context.fetch(url, { ...init, headers });
       };
       // Keep the native cookie renewed while the paired PC is online, without a renderer.
-      await context
-        .fetch(`${context.base}/api/auth/get-session`, {
-          credentials: "include",
-          redirect: "error",
-          signal: AbortSignal.timeout(10_000),
-        })
-        .then((response) => response.body?.cancel())
-        .catch(() => undefined);
+      if (!this.options.skipSessionRenew) {
+        await context
+          .fetch(`${context.base}/api/auth/get-session`, {
+            credentials: "include",
+            redirect: "error",
+            signal: AbortSignal.timeout(10_000),
+          })
+          .then((response) => response.body?.cancel())
+          .catch(() => undefined);
+      }
       const root = new DesktopRelayClient({
         base: context.base,
         fetch: transport(),
@@ -319,6 +325,7 @@ export class AccountComputerConnection {
             pairedAntseed: this.options.pairedAntseed,
             awake: this.options.awake,
             wakeAt: this.options.wakeAt,
+            deviceName: this.options.deviceName,
             workspaces: this.options.host.workspaceKeys ? () => this.options.host.workspaceKeys!() : undefined,
             restoreUpdate: this.options.nativeVersion ? identity => restoreUpdateBinding(this.options.profile, this.options.nativeVersion!, context.base, identity) : undefined,
             revoked: () => {

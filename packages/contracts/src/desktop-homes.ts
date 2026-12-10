@@ -79,7 +79,29 @@ export const DesktopDeviceStateSchema = z.object({
   micos: z.array(z.object({ botId: z.string(), waiting: z.number().int().nonnegative() })).max(500),
   /** Every run waiting for this PC, including those of Micos homed elsewhere now. */
   waiting: z.number().int().nonnegative(),
+  /** True when this PC is authenticated with a revocable headless device credential. */
+  revocable: z.boolean().optional(),
 });
 export type DesktopDeviceState = z.infer<typeof DesktopDeviceStateSchema>;
 export const DesktopDevicesSchema = z.object({ devices: z.array(DesktopDeviceStateSchema).max(32) });
 export type DesktopDevices = z.infer<typeof DesktopDevicesSchema>;
+
+/**
+ * One-time enrollment claim issued for a headless Linux server
+ * (specs/headless-linux-server/spec.md).
+ */
+export const ServerEnrollmentClaimSchema = z.object({
+  claim: z.string().min(16).max(256),
+  expiresAt: z.string(),
+  serverUrl: z.string().url().max(2048),
+  installUrl: z.string().url().max(2048),
+  /** Copyable shell command passing the claim on stdin so sudo logs and ps never see it. */
+  command: z.string().min(1).max(4096),
+});
+export type ServerEnrollmentClaim = z.infer<typeof ServerEnrollmentClaimSchema>;
+
+export const RevokeDesktopDeviceResultSchema = z.object({
+  ok: z.literal(true),
+  revoked: z.boolean(),
+});
+export type RevokeDesktopDeviceResult = z.infer<typeof RevokeDesktopDeviceResultSchema>;
