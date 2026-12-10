@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-10
+
+### Added
+
+- Add headless Linux server mode so you can run Micos and their local tools on a Debian 13 or
+  Ubuntu 24.04+ VPS without a screen or Electron. Generate a one-time install command from
+  **Settings > Computer use > Your PCs**, manage the server with `mycellios-server`, and revoke
+  its access from Settings at any time.
+
+### Fixed
+
+- Publish Android installers that share the Desktop version (`0.89.1`) instead of rejecting
+  them, so the download page receives new releases again.
+- Keep the web update notice above the conversation on mobile so it leaves the message field accessible, and show a clear status while the app refreshes.
+- Keep the thinking label and the Credits line aligned in the conversation header and model picker.
+- Rebuild the computer image automatically when a deploy or disk cleanup removes it, so a running supervisor can provision computers again without a restart.
+- Keep the conversation header and composer in place when jumping to the last message.
+
 ## [0.89.1] - 2026-12-09
 
 ### Fixed
