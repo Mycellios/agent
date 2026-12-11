@@ -3682,6 +3682,19 @@
   Verify MycelliosCreate and mycellios-media tests. Local synthetic UI results
   do not qualify live supplier inference, actual Credits or real payments.
 
+- The Mico tool `make_demo_video` records a public https site through the coordinator's
+  `/managed/demo-video/*` routes with the run user's own Mycellios key. It is offered only when
+  Credit media is enabled and `MYCELLIOS_DEMO_VIDEO_ENABLED=true`, never to background triggers or
+  member runs, and always asks on a `demo_video` price card with a quote for exactly that
+  recording. It reuses the `generateMediaFromTool` job state machine (one reservation, purchase key
+  `mico-media-<effect id>`, jobId polling, recovery that only reads status). Keep `storage` and
+  third-party loading out of the mapped screenplay, one format per call, MP4 signature checks and
+  `ATTACHMENT_MAX_BYTES`. The purchase key is saved as the effect's `jobId` before the submission, so
+  a crash is recovered by status, never resubmitted. A pure `{ jobId }` poll of `make_demo_video` or
+  `generate_video` needs no approval (`isMediaJobPoll`; explicit blocks still apply). The site must be
+  public https on the default port. Verify demo-video-tool, media-generation-tools, media-approval,
+  action-approval and MediaApprovalCard tests.
+
 - Desktop sidebar updates use one compact status/action row: download, progress,
   restart, retry, or postpone an accepted restart. Keep recovery text and manual
   download links in update settings, not stacked beneath the sidebar action.

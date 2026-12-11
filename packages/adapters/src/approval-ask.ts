@@ -51,7 +51,11 @@ export function buildApprovalAskBlock(
       kind: "ask",
       approvalEffectId: effectId,
       text:
-        media.kind === "video" ? "Generate a video with your Credits?" : "Generate an image with your Credits?",
+        media.kind === "demo_video"
+          ? "Record a demo video with your Credits?"
+          : media.kind === "video"
+            ? "Generate a video with your Credits?"
+            : "Generate an image with your Credits?",
       detail: truncate(mediaApprovalDetail(media), MAX_APPROVAL_DETAIL_LENGTH),
       detailFormat: "text",
       media,

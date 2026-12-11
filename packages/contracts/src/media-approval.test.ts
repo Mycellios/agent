@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MessageBlock } from "./events.js";
-import { type MediaApprovalCard, resolveMediaApprovalAnswer } from "./media-approval.js";
+import { DEMO_VIDEO_MODEL_ID, type MediaApprovalCard, resolveMediaApprovalAnswer } from "./media-approval.js";
 
 const video: MediaApprovalCard = {
   kind: "video",
@@ -74,5 +74,45 @@ describe("media approval answers", () => {
       ],
     });
     expect(parsed.success).toBe(true);
+  });
+
+  describe("demo video price card", () => {
+    const demo: MediaApprovalCard = {
+      kind: "demo_video",
+      prompt: "Record a demo of https://app.example.com/",
+      models: [{ id: DEMO_VIDEO_MODEL_ID, name: "Demo video", durations: [], maximumCreditsMicrounits: 52_000 }],
+      model: DEMO_VIDEO_MODEL_ID,
+      quote: { maximumMicrounits: 52_000 },
+    };
+
+    it("approves exactly the quoted recording, with no duration", () => {
+      expect(resolveMediaApprovalAnswer(demo, "allow")).toEqual({
+        model: DEMO_VIDEO_MODEL_ID,
+        maximumMicrounits: 52_000,
+      });
+      expect(resolveMediaApprovalAnswer({ ...demo, quote: undefined }, "allow")).toBeNull();
+    });
+
+    it.each([
+      ["a duration", { model: DEMO_VIDEO_MODEL_ID, duration: 5, maximumMicrounits: 1 }],
+      ["another model", { model: "mycellios/media/a", maximumMicrounits: 1 }],
+    ])("rejects %s", (_label, media) => {
+      expect(resolveMediaApprovalAnswer(demo, answer(media))).toBeNull();
+    });
+
+    it("is carried on an approval ask block", () => {
+      const parsed = MessageBlock.safeParse({
+        kind: "ask",
+        text: "Record a demo video with your Credits?",
+        approvalEffectId: "effect",
+        media: demo,
+        status: "pending",
+        actions: [
+          { id: "allow", label: "Allow once" },
+          { id: "deny", label: "Deny" },
+        ],
+      });
+      expect(parsed.success).toBe(true);
+    });
   });
 });

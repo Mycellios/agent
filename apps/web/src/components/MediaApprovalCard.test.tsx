@@ -158,3 +158,43 @@ it("shows what was approved once answered", async () => {
   );
   expect(container.querySelector("button")).toBeNull();
 });
+
+const demoCard = (overrides: Partial<NonNullable<AskBlock["media"]>> = {}) =>
+  card(
+    {
+      kind: "demo_video",
+      prompt: "Record a demo of https://app.example.com/\n2 scenes · 16x9 · no voiceover",
+      models: [{ id: "mycellios/demo-video", name: "Demo video", durations: [], maximumCreditsMicrounits: 52_000 }],
+      model: "mycellios/demo-video",
+      duration: undefined,
+      quote: { maximumMicrounits: 52_000 },
+      ...overrides,
+    },
+    { text: "Record a demo video with your Credits?" },
+  );
+
+it("shows a demo-video recording and its quote without a model or duration choice, and approves exactly that", async () => {
+  const onAnswer = await render(demoCard());
+  expect(container.textContent).toContain("Record a demo video with your Credits?");
+  expect(container.textContent).toContain("Record a demo of https://app.example.com/");
+  expect(container.querySelector("select")).toBeNull();
+  expect(container.querySelector("[data-testid=media-approval-price]")?.textContent).toBe("Up to 0.052 Credits");
+  await act(async () => button("Allow once").click());
+  expect(onAnswer).toHaveBeenCalledWith(
+    JSON.stringify({ media: { model: "mycellios/demo-video", maximumMicrounits: 52_000 } }),
+    undefined,
+  );
+  expect(media).not.toHaveBeenCalled();
+});
+
+it("never re-quotes a demo-video recording through the media proxy when Credits run short", async () => {
+  account.mockResolvedValue({ balanceMicrounits: 90_000, availableMicrounits: 90_000 });
+  const onAnswer = await render(demoCard({ availableMicrounits: 10_000 }));
+  expect(container.querySelector("[data-testid=media-approval-short]")).not.toBeNull();
+  await act(async () => button("Check again").click());
+  expect(media.mock.calls.some(([input]) => input.action === "quote")).toBe(false);
+  expect(container.querySelector("[data-testid=media-approval-short]")).toBeNull();
+  expect(container.querySelector("[data-testid=media-approval-price]")?.textContent).toBe("Up to 0.052 Credits");
+  await act(async () => button("Allow once").click());
+  expect(onAnswer).toHaveBeenCalledTimes(1);
+});

@@ -63,6 +63,7 @@ const APPROVAL_REQUIRED_BUILTIN_TOOLS = new Set([
   "chrome_act",
   "generate_image",
   "generate_video",
+  "make_demo_video",
   "delete_bot",
   "archive_bot",
   "secret_request",
@@ -175,6 +176,16 @@ export function watchToolRefusal(input: {
     return `${toolName} needs approval under this space's rules, and a change check cannot ask.`;
   }
   return null;
+}
+
+/**
+ * Reading back a video job already submitted (and already approved at its price card) spends nothing:
+ * `{ jobId }` and nothing else. Submissions never qualify. Explicit rules still apply to it.
+ */
+export function isMediaJobPoll(toolName: string, args: Record<string, unknown>): boolean {
+  if (toolName !== "generate_video" && toolName !== "make_demo_video") return false;
+  const keys = Object.keys(args);
+  return typeof args.jobId === "string" && keys.length === 1;
 }
 
 export function toolRequiresApproval(

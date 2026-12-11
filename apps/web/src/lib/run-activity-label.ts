@@ -127,6 +127,7 @@ const SIMPLE_TOOLS = new Map<string, SimpleKind>(Object.entries({
   render_plot: "chart",
   generate_image: "image",
   generate_video: "video_create",
+  make_demo_video: "video_create",
   ask_user: "question",
   ask_location: "question",
   request_secret: "question",

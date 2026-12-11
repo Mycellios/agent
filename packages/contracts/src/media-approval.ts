@@ -7,6 +7,9 @@ const MediaDuration = z.number().int().min(1).max(30);
 
 export const MEDIA_APPROVAL_MAX_MODELS = 24;
 
+/** The one model of the first-party demo-video service; it has no selectable duration or model. */
+export const DEMO_VIDEO_MODEL_ID = "mycellios/demo-video";
+
 /** One Credit-funded media model as the authenticated catalog lists it. */
 export const MediaApprovalModel = z.object({
   id: MediaModelId,
@@ -30,12 +33,14 @@ export const MediaApprovalChoice = z
 export type MediaApprovalChoice = z.infer<typeof MediaApprovalChoice>;
 
 /**
- * The price card of a Credit-funded generate_image/generate_video approval. The server writes it
- * from the live catalog and a real quote; the person can change the model or duration, which the
- * client re-quotes before the approval is sent.
+ * The price card of a Credit-funded generate_image/generate_video/make_demo_video approval. The
+ * server writes it from the live catalog and a real quote; the person can change the model or
+ * duration of an image or video, which the client re-quotes before the approval is sent. A
+ * demo_video card has the one demo-video model and a quote for exactly the recording it describes;
+ * its `prompt` is that description.
  */
 export const MediaApprovalCard = z.object({
-  kind: z.enum(["image", "video"]),
+  kind: z.enum(["image", "video", "demo_video"]),
   prompt: z.string().max(4000),
   models: z.array(MediaApprovalModel).min(1).max(MEDIA_APPROVAL_MAX_MODELS),
   model: MediaModelId,

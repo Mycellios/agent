@@ -51,7 +51,10 @@ type ToolCall = {
   executionId: string;
 };
 
-function fixture(runId = "run-1") {
+function fixture(
+  runId = "run-1",
+  rules: Array<{ effect: string; matchKind: string; matchValue: string }> = [],
+) {
   const effects: Effect[] = [];
   const results: unknown[] = [];
   const media = new FakeMediaGenerationProvider();
@@ -90,10 +93,11 @@ function fixture(runId = "run-1") {
       async ({
         where,
       }: {
-        where: { runId?: string; kind?: string; request?: { equals: string } };
+        where: { id?: string; runId?: string; kind?: string; request?: { equals: string } };
       }) =>
         effects.find(
           (effect) =>
+            (!where.id || effect.id === where.id) &&
             (!where.runId || effect.runId === where.runId) &&
             (!where.kind || effect.kind === where.kind) &&
             (!where.request ||
@@ -244,7 +248,7 @@ function fixture(runId = "run-1") {
       ),
     },
     spaceSettingOverride: { findUnique: async () => null },
-    userActionApprovalRule: { findMany: vi.fn(async () => []) },
+    userActionApprovalRule: { findMany: vi.fn(async () => rules) },
     userActionAutoReviewPreference: { findUnique: vi.fn(async () => ({ enabled: false })) },
     externalEffect,
   };
@@ -377,6 +381,39 @@ describe("mutating tool effect idempotency keys", () => {
       expect(f.artifactPut).not.toHaveBeenCalled();
       if (name === "generate_image") expect(f.messageCreate).toHaveBeenCalledTimes(1);
       else expect(f.messageCreate).not.toHaveBeenCalled();
+    },
+  );
+  it.each(["generate_video"] as const)(
+    "polls an already approved %s job by id without asking again, but still honours a block",
+    async (name) => {
+      const savedJob = (runId: string): Effect => ({
+        id: "saved-media",
+        spaceId: "space-1",
+        runId,
+        kind: "media_generation_job",
+        idempotencyKey: `media:${runId}:0`,
+        status: "media_pending",
+        request: { tool: name, prompt: "create a landscape", executionId: "wrapper" },
+        result: { provider: "fake", jobId: "remote-video" },
+      });
+      const open = fixture("run-poll-open");
+      open.effects.push(savedJob("run-poll-open"));
+      const poll = vi.spyOn(open.media, "pollVideo");
+      open.setCalls([{ name, args: { jobId: "saved-media" }, executionId: "poll-1" }]);
+      await open.run();
+      expect(poll).toHaveBeenCalledTimes(1);
+      expect(open.results[0]).not.toHaveProperty("approvalRequired");
+      expect(open.results[0]).not.toMatchObject({ uncertain: true });
+
+      const blocked = fixture("run-poll-blocked", [
+        { effect: "deny", matchKind: "tool", matchValue: name },
+      ]);
+      blocked.effects.push(savedJob("run-poll-blocked"));
+      const blockedPoll = vi.spyOn(blocked.media, "pollVideo");
+      blocked.setCalls([{ name, args: { jobId: "saved-media" }, executionId: "poll-2" }]);
+      await blocked.run();
+      expect(blockedPoll).not.toHaveBeenCalled();
+      expect(blocked.results[0]).toMatchObject({ error: expect.stringContaining("blocked") });
     },
   );
   it("keys a new video job by the stable approved effect instead of the model call ID", async () => {

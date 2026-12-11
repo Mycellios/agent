@@ -976,7 +976,12 @@ async function commitAnswerRunInput(
     if (pendingAsk.media) {
       // Generation spends the run user's own Credits, so only they can approve it.
       if (
-        approvalEffect.kind !== (pendingAsk.media.kind === "video" ? "generate_video" : "generate_image") ||
+        approvalEffect.kind !==
+          (pendingAsk.media.kind === "demo_video"
+            ? "make_demo_video"
+            : pendingAsk.media.kind === "video"
+              ? "generate_video"
+              : "generate_image") ||
         (approvalAnswer !== "allow" && approvalAnswer !== "deny") ||
         (mediaApproval && run.userId !== input.answeredByUserId)
       )

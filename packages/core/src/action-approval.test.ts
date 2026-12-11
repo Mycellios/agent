@@ -11,6 +11,7 @@ import {
   connectorReadRequiresApproval,
   connectorToolRequiresApproval,
   isApprovalAskBlock,
+  isMediaJobPoll,
   isOwnerStartedRun,
   isSecretAskBlock,
   newSiteOutcome,
@@ -759,3 +760,23 @@ it("requires human confirmation to approve an agent connection", () => {
 });
 
 it("local memory reads stay within the existing owned-state policy",()=>{for(const name of ["search_local_memory","read_local_memory"]){expect(toolRequiresApproval(name,false,true)).toBe(false);expect(unattendedTriggerToolRequiresApproval("webhook",name,false,true)).toBe(false);expect(toolResultTaintsRun(name)).toBe(false);}});
+
+it("reading back a submitted media job needs no approval, but a submission and any extra argument still do", () => {
+  for (const name of ["generate_video", "make_demo_video"]) {
+    expect(isMediaJobPoll(name, { jobId: "job" })).toBe(true);
+    expect(isMediaJobPoll(name, { jobId: 7 })).toBe(false);
+    expect(isMediaJobPoll(name, { jobId: "job", prompt: "x" })).toBe(false);
+    expect(isMediaJobPoll(name, { jobId: "job", url: "https://a.example/" })).toBe(false);
+    expect(isMediaJobPoll(name, { prompt: "x" })).toBe(false);
+    // Submissions keep their price card; an explicit block still wins over a poll.
+    expect(toolRequiresApproval(name, false)).toBe(true);
+    const blocked = resolveActionApprovalForTools({
+      tools: [{ name }],
+      rules: [{ effect: "deny", matchKind: "tool", matchValue: name } as ActionApprovalRule],
+    });
+    expect(planActionGate({ resolved: blocked, mode: "ask", consequential: false, checkerConfigured: false })).toBe("deny");
+    const open = resolveActionApprovalForTools({ tools: [{ name }], rules: [] });
+    expect(planActionGate({ resolved: open, mode: "ask", consequential: false, checkerConfigured: false })).toBe("allow");
+  }
+  expect(isMediaJobPoll("generate_image", { jobId: "job" })).toBe(false);
+});

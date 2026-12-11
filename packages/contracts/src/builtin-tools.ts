@@ -61,6 +61,7 @@ export const BUILTIN_TOOL_NAMES = [
   "render_plot",
   "generate_image",
   "generate_video",
+  "make_demo_video",
   "add_mcp_server",
   "remember",
   "save_shared_memory",

@@ -1,6 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type {
   AdapterContext,
+  DemoVideoProvider,
+  DemoVideoRequest,
   GeneratedMedia,
   MediaGenerationInput,
   MediaGenerationProvider,
@@ -11,6 +13,7 @@ import type {
 import { MediaGenerationError } from "@mycellios/adapter-kit";
 import {
   ATTACHMENT_MAX_BYTES,
+  DEMO_VIDEO_MODEL_ID,
   isMycelliosBaseUrl,
   MEDIA_APPROVAL_MAX_MODELS,
   MediaApprovalModel,
@@ -30,6 +33,8 @@ type ImageType = (typeof IMAGE_TYPES)[number];
 type Reply = {
   status?: unknown;
   code?: unknown;
+  /** The recorder's own words on a refused recording. */
+  message?: unknown;
   response?: Record<string, unknown>;
   maximumMicrounits?: unknown;
   token?: unknown;
@@ -53,10 +58,20 @@ function signatureMatches(bytes: Uint8Array, type: ImageType | "video/mp4"): boo
  * generation the person approved on the price card, never above the approved ceiling, and it
  * never resubmits: recovery reads the same purchase key's status.
  */
+function tooLongRecording(): MediaGenerationError {
+  const error = new MediaGenerationError("invalid_input");
+  error.message =
+    "The recording would run longer than the 180 second limit. Nothing was submitted or charged. Shorten the scenes, actions or voiceover.";
+  error.notSubmitted = true;
+  return error;
+}
+
 export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
   readonly id = "mycellios-credits";
   readonly capabilities = { images: true, video: true, offline: false };
   readonly pricing: MediaPricing;
+  /** Present only when the first-party demo-video recording is enabled for this connection. */
+  readonly demoVideo?: DemoVideoProvider;
   private readonly baseUrl: string;
   private readonly pollIntervalMs: number;
   constructor(
@@ -66,6 +81,8 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
       /** Tests only; production always uses the canonical service. */
       baseUrl?: string;
       pollIntervalMs?: number;
+      /** Offer make_demo_video through the same Credit wallet (MYCELLIOS_DEMO_VIDEO_ENABLED). */
+      demoVideo?: boolean;
     },
   ) {
     this.baseUrl = (options.baseUrl ?? productBrand.apiBaseUrl).replace(/\/$/, "");
@@ -90,6 +107,28 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
         }
       },
     };
+    if (options.demoVideo) {
+      this.demoVideo = {
+        quote: async (request, context) => {
+          const quote = await this.quoteDemo(request, context);
+          return { maximumMicrounits: quote.maximumMicrounits };
+        },
+        availableMicrounits: (context) => this.pricing.availableMicrounits(context),
+        submit: (request, approval, context) => this.submitDemo(request, approval, context),
+        poll: (id, context) => this.pollDemo(id, context),
+        done: async (id, context) => {
+          try {
+            const response = await this.call("demo-video/done", context, {
+              body: { idempotencyKey: id },
+              timeoutMs: 15_000,
+            });
+            await response.body?.cancel().catch(() => undefined);
+          } catch {
+            // The recorder frees the copy on its own after its retention window.
+          }
+        },
+      };
+    }
   }
 
   private async call(
@@ -98,7 +137,7 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
     init: { body?: unknown; idempotencyKey?: string; timeoutMs: number },
   ): Promise<Response> {
     context.signal.throwIfAborted();
-    return (this.options.fetch ?? fetch)(`${this.baseUrl}/managed/media/${path}`, {
+    return (this.options.fetch ?? fetch)(`${this.baseUrl}/managed/${path}`, {
       method: init.body === undefined ? "GET" : "POST",
       redirect: "error",
       cache: "no-store",
@@ -127,7 +166,7 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
 
   async catalog(kind: "image" | "video", context: AdapterContext) {
     try {
-      const reply = await this.json(await this.call("models", context, { timeoutMs: 15_000 }), context);
+      const reply = await this.json(await this.call("media/models", context, { timeoutMs: 15_000 }), context);
       const rows = Array.isArray(reply.data) ? reply.data : [];
       const models: MediaApprovalModel[] = [];
       for (const row of rows) {
@@ -176,7 +215,7 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
   ) {
     try {
       const reply = await this.json(
-        await this.call("quote", context, { body: this.requestBody(request), timeoutMs: 30_000 }),
+        await this.call("media/quote", context, { body: this.requestBody(request), timeoutMs: 30_000 }),
         context,
       );
       if (
@@ -208,7 +247,7 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
     let reply: Reply;
     try {
       reply = await this.json(
-        await this.call("execute", context, {
+        await this.call("media/execute", context, {
           body: { request: this.requestBody(request), quoteToken: quote.token },
           idempotencyKey: approval.idempotencyKey,
           timeoutMs: 150_000,
@@ -228,8 +267,12 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
     return reply;
   }
 
-  private async status(key: string, context: AdapterContext): Promise<Reply> {
-    const response = await this.call("status", context, {
+  private async status(
+    key: string,
+    context: AdapterContext,
+    route: "media" | "demo-video" = "media",
+  ): Promise<Reply> {
+    const response = await this.call(`${route}/status`, context, {
       body: { idempotencyKey: key },
       timeoutMs: 30_000,
     });
@@ -254,8 +297,12 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
     return { bytes, mimeType: type };
   }
 
-  private async video(key: string, context: AdapterContext): Promise<GeneratedMedia> {
-    const response = await this.call("content", context, {
+  private async video(
+    key: string,
+    context: AdapterContext,
+    route: "media" | "demo-video" = "media",
+  ): Promise<GeneratedMedia> {
+    const response = await this.call(`${route}/content`, context, {
       body: { idempotencyKey: key },
       timeoutMs: 120_000,
     });
@@ -276,6 +323,131 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
     }
     if (!signatureMatches(bytes, "video/mp4")) throw new MediaGenerationError("provider_failure");
     return { bytes, mimeType: "video/mp4" };
+  }
+
+  private demoBody(request: DemoVideoRequest) {
+    return {
+      model: DEMO_VIDEO_MODEL_ID,
+      url: request.url,
+      screenplay: request.screenplay,
+      formats: request.formats,
+      voice: request.voice,
+      maxBytes: request.maxBytes,
+    };
+  }
+
+  private async quoteDemo(request: DemoVideoRequest, context: AdapterContext) {
+    try {
+      const response = await this.call("demo-video/quote", context, {
+        body: this.demoBody(request),
+        timeoutMs: 30_000,
+      });
+      if (response.status === 422) {
+        const refusal = await readBoundedJsonResponse<{ error?: { code?: unknown } }>(
+          response,
+          20_000,
+          context.signal,
+        ).catch(() => undefined);
+        if (refusal?.error?.code === "demo_video_too_long") throw tooLongRecording();
+      }
+      const reply = await this.json(response, context);
+      if (
+        !Number.isSafeInteger(reply.maximumMicrounits) ||
+        (reply.maximumMicrounits as number) < 0 ||
+        typeof reply.token !== "string" ||
+        !reply.token ||
+        reply.token.length > 2048
+      )
+        throw new MediaGenerationError("price_unavailable");
+      return { maximumMicrounits: reply.maximumMicrounits as number, token: reply.token };
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (error instanceof MediaGenerationError && (error.code === "authentication" || error.notSubmitted))
+        throw error;
+      throw new MediaGenerationError("price_unavailable");
+    }
+  }
+
+  /**
+   * Quote again, refuse anything above the approval, then submit once under the purchase key. The
+   * coordinator sends that same key to the recorder, so a lost answer is read back, never repeated.
+   */
+  private async submitDemo(
+    request: DemoVideoRequest,
+    approval: { maximumMicrounits: number; idempotencyKey: string },
+    context: AdapterContext,
+  ): Promise<MediaVideoJob> {
+    const key = approval.idempotencyKey;
+    const quote = await this.quoteDemo(request, context);
+    if (quote.maximumMicrounits > approval.maximumMicrounits)
+      throw new MediaGenerationError("price_changed");
+    let reply: Reply;
+    try {
+      reply = await this.json(
+        await this.call("demo-video/execute", context, {
+          body: { request: this.demoBody(request), quoteToken: quote.token },
+          idempotencyKey: key,
+          timeoutMs: 150_000,
+        }),
+        context,
+        MAX_RESULT_JSON_BYTES,
+      );
+    } catch {
+      context.signal.throwIfAborted();
+      // The service may have accepted it: only its status under the same key can say.
+      return { id: key, status: "queued" };
+    }
+    if (reply.status === "not_submitted") {
+      const refused = (code: MediaGenerationError["code"], message?: string) => {
+        const error = new MediaGenerationError(code);
+        if (message) error.message = message;
+        error.notSubmitted = true;
+        return error;
+      };
+      if (reply.code === "demo_video_rejected") {
+        const detail = typeof reply.message === "string" ? reply.message.slice(0, 300) : "";
+        throw refused(
+          "invalid_input",
+          `The recorder refused this recording${detail ? `: ${detail}` : ""}. Nothing was submitted or charged. Fix the request or tell the person; do not retry automatically.`,
+        );
+      }
+      if (reply.code === "demo_video_busy")
+        throw refused(
+          "rate_limit",
+          "The recorder is busy right now. Nothing was submitted or charged. Tell the person to try again later; do not retry automatically.",
+        );
+      if (reply.code === "demo_video_unavailable")
+        throw refused(
+          "provider_failure",
+          "The recorder is unavailable right now. Nothing was submitted or charged. Tell the person to try again later; do not retry automatically.",
+        );
+      if (reply.code === "demo_video_too_long")
+        throw tooLongRecording();
+      throw new MediaGenerationError(
+        reply.code === "insufficient_contribution_credits" ? "insufficient_credits" : "price_changed",
+      );
+    }
+    return this.demoJob(key, reply, context);
+  }
+
+  private async pollDemo(id: string, context: AdapterContext): Promise<MediaVideoJob> {
+    if (id.length < 8 || id.length > 200) throw new MediaGenerationError("invalid_input");
+    let reply: Reply;
+    try {
+      reply = await this.status(id, context, "demo-video");
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (error instanceof MediaGenerationError && error.code === "authentication") throw error;
+      return { id, status: "running" };
+    }
+    return reply.status === "not_submitted" ? { id, status: "failed" } : this.demoJob(id, reply, context);
+  }
+
+  private async demoJob(key: string, reply: Reply, context: AdapterContext): Promise<MediaVideoJob> {
+    if (reply.status === "failed" || reply.status === "released") return { id: key, status: "failed" };
+    if (reply.status !== "completed") return { id: key, status: reply.status === "running" ? "running" : "queued" };
+    if (!reply.response || reply.response.error || !reply.response.video) return { id: key, status: "failed" };
+    return { id: key, status: "completed", output: await this.video(key, context, "demo-video") };
   }
 
   async generateImage(input: MediaGenerationInput, context: AdapterContext): Promise<GeneratedMedia> {
@@ -323,6 +495,11 @@ export class MycelliosCreditMediaProvider implements MediaGenerationProvider {
     if (!reply.response || reply.response.error || !reply.response.video) return { id: key, status: "failed" };
     return { id: key, status: "completed", output: await this.video(key, context) };
   }
+}
+
+/** Mico demo videos are a second opt-in on top of Credit media: the recorder is a separate service. */
+export function mycelliosDemoVideoEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.MYCELLIOS_DEMO_VIDEO_ENABLED === "true";
 }
 
 /** Credit-funded Mico media is opt-in with the same switch as the authenticated media proxy. */

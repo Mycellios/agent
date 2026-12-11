@@ -12,10 +12,11 @@ const quoteOf = (card: MediaCard): Quote =>
   card.quote ? { state: "ready", maximumMicrounits: card.quote.maximumMicrounits } : { state: "unavailable" };
 
 /**
- * The price card of a Credit-funded image or video. It shows the model, the real quote and the
- * prompt; a new model or duration is quoted again before it can be approved. Approving sends
- * exactly that selection and ceiling. Without enough Credits it waits, offering a top-up, and
- * never submits the generation itself.
+ * The price card of a Credit-funded image, video or demo-video recording. It shows the model, the
+ * real quote and the prompt; a new model or duration is quoted again before it can be approved.
+ * A demo-video card has one fixed recording and quote, so only the balance is read again.
+ * Approving sends exactly that selection and ceiling. Without enough Credits it waits, offering
+ * a top-up, and never submits the generation itself.
  */
 export function MediaApprovalCard({
   block,
@@ -72,30 +73,33 @@ export function MediaApprovalCard({
   /** Quotes the selection and rereads the balance; it never submits anything. */
   async function refresh(nextModel = model, nextDuration = duration) {
     const id = ++request.current;
-    setQuote({ state: "checking" });
-    setError(null);
-    try {
-      const expectedUserId = await currentViewer();
-      const reply = (await rpc.models.mycelliosMedia({
-        action: "quote",
-        expectedUserId,
-        payload: JSON.stringify({
-          model: nextModel,
-          kind: media.kind,
-          prompt: media.prompt,
-          ...(media.kind === "video" ? { duration: nextDuration } : {}),
-        }),
-      })) as { maximumMicrounits?: unknown };
-      if (!alive.current || id !== request.current) return;
-      const maximum = reply.maximumMicrounits;
-      setQuote(
-        typeof maximum === "number" && Number.isSafeInteger(maximum) && maximum >= 0
-          ? { state: "ready", maximumMicrounits: maximum }
-          : { state: "unavailable" },
-      );
-    } catch {
-      if (alive.current && id === request.current) setQuote({ state: "unavailable" });
-    }
+    // A demo-video card has one fixed recording and the quote it was shown: only the balance is read.
+    if (media.kind !== "demo_video") {
+      setQuote({ state: "checking" });
+      setError(null);
+      try {
+        const expectedUserId = await currentViewer();
+        const reply = (await rpc.models.mycelliosMedia({
+          action: "quote",
+          expectedUserId,
+          payload: JSON.stringify({
+            model: nextModel,
+            kind: media.kind,
+            prompt: media.prompt,
+            ...(media.kind === "video" ? { duration: nextDuration } : {}),
+          }),
+        })) as { maximumMicrounits?: unknown };
+        if (!alive.current || id !== request.current) return;
+        const maximum = reply.maximumMicrounits;
+        setQuote(
+          typeof maximum === "number" && Number.isSafeInteger(maximum) && maximum >= 0
+            ? { state: "ready", maximumMicrounits: maximum }
+            : { state: "unavailable" },
+        );
+      } catch {
+        if (alive.current && id === request.current) setQuote({ state: "unavailable" });
+      }
+    } else setError(null);
     try {
       const account = await rpc.models.mycelliosAccount({ refresh: true });
       if (!alive.current || id !== request.current) return;
@@ -186,7 +190,9 @@ export function MediaApprovalCard({
       className="w-full min-w-0 max-w-xl rounded-2xl bg-card px-4 py-3"
     >
       <p className="text-sm font-medium text-foreground">
-        {media.kind === "video" ? (
+        {media.kind === "demo_video" ? (
+          <Trans>Record a demo video with your Credits?</Trans>
+        ) : media.kind === "video" ? (
           <Trans>Generate a video with your Credits?</Trans>
         ) : (
           <Trans>Generate an image with your Credits?</Trans>
@@ -201,6 +207,7 @@ export function MediaApprovalCard({
         </p>
       ) : (
         <>
+          {media.kind === "demo_video" ? null : (
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <label className="block text-xs text-muted-foreground">
               <Trans>Model</Trans>
@@ -238,6 +245,7 @@ export function MediaApprovalCard({
               </label>
             ) : null}
           </div>
+          )}
           <p data-testid="media-approval-price" className="mt-3 text-sm text-foreground">
             {quote.state === "checking" ? (
               <Trans>Checking the price…</Trans>

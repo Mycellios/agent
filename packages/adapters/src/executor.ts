@@ -68,6 +68,7 @@ import type {
 import {
   DEFAULT_CONTEXT_STRATEGY,
   historyCompactJob,
+  MediaGenerationError,
   MEMORY_REVISION_CONFLICT_ERROR,
   ModelAccountError,
   ModelOutputError,
@@ -151,6 +152,7 @@ import {
   resolveActionApprovalForTools,
   siteAlwaysAllowed,
   TAKEOVER_COMPUTER_PENDING_STATE,
+  isMediaJobPoll,
   toolRequiresApproval,
   toolRequiresExplicitApproval,
   toolResultTaintsRun,
@@ -427,10 +429,12 @@ import {
 import { createMediaGenerationProvider } from "./media-generation-factory.js";
 import { generateMediaFromTool } from "./media-generation-tools.js";
 import { resolveRunMediaGeneration } from "./native-image-generation.js";
-import { buildMediaApprovalCard } from "./media-approval-card.js";
+import { buildDemoVideoApprovalCard, buildMediaApprovalCard } from "./media-approval-card.js";
+import { demoVideoRequestFromInput, demoVideoToolInputSchema } from "./demo-video-tool.js";
 import {
   MycelliosCreditMediaProvider,
   mycelliosCreditMediaEnabled,
+  mycelliosDemoVideoEnabled,
   ownedMycelliosApiKey,
 } from "./mycellios-media-provider.js";
 import { loadAgentMemoryContext, memoryRecallShadowFields, recordRunMemoryRecall, resolveLocalMemoryScope } from "./memory-context.js";
@@ -5281,7 +5285,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (!mycelliosCreditMediaEnabled() || isBackgroundRunTrigger(run.trigger)) return undefined;
             try {
               const apiKey = await ownedMycelliosApiKey(deps, run.userId);
-              return apiKey ? new MycelliosCreditMediaProvider({ apiKey }) : undefined;
+              // Demo videos need their own flag on top of Credit media.
+              return apiKey
+                ? new MycelliosCreditMediaProvider({ apiKey, demoVideo: mycelliosDemoVideoEnabled() })
+                : undefined;
             } catch (error: unknown) {
               getLogger().warn("credit media connection unavailable", {
                 reason: error instanceof Error ? error.name : "unknown",
@@ -5610,6 +5617,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               Boolean(semanticMemory?.forget) || Boolean(personalWriteTarget?.canForget),
             mediaImagesEnabled: Boolean(deps.artifacts && media.image?.capabilities.images),
             mediaVideoEnabled: Boolean(deps.artifacts && media.video?.capabilities.video),
+            mediaDemoVideoEnabled: Boolean(deps.artifacts && media.video?.demoVideo),
             cloudAgentEnabled: cloudAgentsEnabled(cloudAgent, run.spaceId),
             messagingChannelRun,
             memberRun,
@@ -6203,7 +6211,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           context.signal.throwIfAborted();
           // An approved media model and Credit ceiling come only from the person's answer to the
           // price card (restored with the approved request below), never from the model.
-          if ((name === "generate_image" || name === "generate_video") && "mediaApproval" in args) {
+          if (
+            (name === "generate_image" || name === "generate_video" || name === "make_demo_video") &&
+            "mediaApproval" in args
+          ) {
             const { mediaApproval: _modelSupplied, ...modelArgs } = args;
             args = modelArgs;
           }
@@ -6636,8 +6647,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // Spending the person's Credits on media always shows its price card first, in every
           // approval mode. Only the answer to that card supplies the approved model and ceiling.
           const mediaGeneration =
-            name === "generate_video" ? media.video : name === "generate_image" ? media.image : undefined;
-          const pricedMediaSubmission = Boolean(mediaGeneration?.pricing) && args.jobId === undefined;
+            name === "generate_video" || name === "make_demo_video"
+              ? media.video
+              : name === "generate_image"
+                ? media.image
+                : undefined;
+          // Recording a demo video always spends Credits, so it always asks, in every approval mode.
+          const pricedMediaSubmission =
+            (name === "make_demo_video"
+              ? Boolean(mediaGeneration?.demoVideo)
+              : Boolean(mediaGeneration?.pricing)) && args.jobId === undefined;
           const privateApproval = requiresPrivateApproval(
             privateApprovalTarget,
             { userId: run.userId, spaceId: run.spaceId, botId: bot.id },
@@ -6650,8 +6669,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             requiresUnattendedApproval ||
             siteGate === "new" ||
             unidentifiedAction ||
-            approvalToolNames.some((toolName) =>
-              toolRequiresApproval(toolName, viaConnector, declaredReadOnlyFor(toolName)),
+            approvalToolNames.some(
+              (toolName) =>
+                // Polling a recording or video the person already approved spends nothing.
+                !(toolName === name && isMediaJobPoll(name, args)) &&
+                toolRequiresApproval(toolName, viaConnector, declaredReadOnlyFor(toolName)),
             );
           // A gated read still fails closed when its review errors, and keeps its approval key.
           const gated = requiresApprovalByDefault || connectorReadGated;
@@ -7049,7 +7071,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ? "data:image/png;base64," + Buffer.from(attachedPng).toString("base64") : undefined;
           const callMediaTool = async (recoverOnly = false) => {
             if (
-              (name !== "generate_image" && name !== "generate_video") ||
+              (name !== "generate_image" && name !== "generate_video" && name !== "make_demo_video") ||
               isBackgroundRunTrigger(run.trigger) ||
               !mediaGeneration ||
               !deps.artifacts
@@ -7158,7 +7180,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             });
           };
           const settleToolUncertainty = async (effectId: string, toolName: string) => {
-            if (name === "generate_image" || name === "generate_video") {
+            if (name === "generate_image" || name === "generate_video" || name === "make_demo_video") {
               const recovered = await callMediaTool(true);
               if (
                 recovered !== undefined &&
@@ -7258,7 +7280,34 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // A Credit-funded generation asks with its live catalog and a real quote. With no model
           // to offer, nothing is asked, submitted or charged.
           const askApproval = async () => {
-            if (pricedMediaSubmission && !approvalRequest) {
+            if (pricedMediaSubmission && !approvalRequest && name === "make_demo_video") {
+              // The card describes exactly the recording that will run, with a quote for it.
+              const input = demoVideoToolInputSchema.safeParse(args);
+              if (!input.success)
+                return {
+                  error: `The recording request is not valid (${input.error.issues
+                    .slice(0, 3)
+                    .map(issue => `${issue.path.join(".") || "input"}: ${issue.message}`)
+                    .join("; ")}). Nothing was submitted or charged.`,
+                };
+              try {
+                mediaCard =
+                  (await buildDemoVideoApprovalCard(
+                    mediaGeneration!.demoVideo!,
+                    demoVideoRequestFromInput(input.data),
+                    context,
+                  )) ?? undefined;
+              } catch (error) {
+                if (error instanceof MediaGenerationError && error.notSubmitted)
+                  return { error: error.message };
+                throw error;
+              }
+              if (!mediaCard)
+                return {
+                  error:
+                    "Recording a demo video has no price available right now. Nothing was submitted or charged. Tell the person; do not retry automatically.",
+                };
+            } else if (pricedMediaSubmission && !approvalRequest) {
               if (name === "generate_video" && turnBlocks?.some(block => block.kind === "image") && !firstFrame) {
                 return { error: "Attach one PNG image up to 2 MB to use as the first frame. Nothing was submitted or charged." };
               }
@@ -7748,7 +7797,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             await recordComputerAction("edit_file", filePath, { bytes: encoded.byteLength });
             return finish({ ok: true, path: filePath, replacements: result.replacements });
           }
-          if (name === "generate_image" || name === "generate_video") {
+          if (name === "generate_image" || name === "generate_video" || name === "make_demo_video") {
             return finish(await callMediaTool());
           }
           if (name === "render_plot") {
@@ -12641,6 +12690,8 @@ export function selectBuiltinToolsForRun(options: {
   cloudAgentEnabled?: boolean;
   mediaImagesEnabled?: boolean;
   mediaVideoEnabled?: boolean;
+  /** Credit media is on and MYCELLIOS_DEMO_VIDEO_ENABLED=true for this run's own connection. */
+  mediaDemoVideoEnabled?: boolean;
   messagingChannelRun: boolean;
   /** A Space member's turn on a shared Mico: only MEMBER_RUN_TOOL_NAMES. */
   memberRun?: boolean;
@@ -12684,6 +12735,7 @@ export function selectBuiltinToolsForRun(options: {
         (Boolean(options.fleetManagement) && fleetToolsAllowed)) &&
       (options.mediaImagesEnabled || tool.name !== "generate_image") &&
       (options.mediaVideoEnabled || tool.name !== "generate_video") &&
+      (options.mediaDemoVideoEnabled || tool.name !== "make_demo_video") &&
       (options.ticketBoardEnabled ||
         (tool.name !== "board_tickets" && !tool.name.startsWith("ticket_"))) &&
       (!isBackgroundRunTrigger(options.trigger) ||
@@ -12696,6 +12748,7 @@ export function selectBuiltinToolsForRun(options: {
           "message_agent",
           "generate_image",
           "generate_video",
+          "make_demo_video",
         ].includes(tool.name)) &&
       (options.voiceCall || tool.name !== "end_call") &&
       // A location card needs the person in this chat: never routines, webhooks, background

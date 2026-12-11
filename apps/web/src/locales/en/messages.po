@@ -17175,6 +17175,10 @@ msgid "Generate an image with your Credits?"
 msgstr "Generate an image with your Credits?"
 
 #: src/components/MediaApprovalCard.tsx
+msgid "Record a demo video with your Credits?"
+msgstr "Record a demo video with your Credits?"
+
+#: src/components/MediaApprovalCard.tsx
 msgid "Checking the price…"
 msgstr "Checking the price…"
 
