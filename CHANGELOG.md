@@ -6,6 +6,95 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-11
+
+### Added
+
+- Connect your own Composio account in Integrations, with Composio's sign-in or a personal `ck_` key, so
+  its apps and credits are yours instead of shared.
+- Add Postiz, Typefully, Buffer, Blotato, TryPost, BulkPublish, Metricool and Restream to Integrations, each with
+  its own sign-in, to publish on social networks from your account.
+- Reply to a post on x.com from the Mycellios Chrome extension: mention `@mycellios` in your reply and the post
+  goes to your X Mico, with its own conversation. The extension only reads the page, never posts for you, and
+  does not use the X API.
+- Add an X Mico template and an X page in Integrations with a two-step setup (allow x.com in the extension, then
+  add the Mico).
+- Replies you send while Mycellios is unreachable wait in the extension and are retried, with a notification if
+  one arrives late or cannot be delivered.
+- Each person now has their own X Mico: the extension reports "not ready" until that Mico has a model, and the Mico
+  no longer opens with a welcome question.
+- Connecting Composio is now one click: "Sign in with Composio" is the main action and the key is tucked under
+  "Use an API key instead". The dialog explains in plain words how Composio works, where to find a `ck_` key and
+  what Composio receives, and offers example requests that open a new chat with the text ready to send.
+- Integrations can now show a short guide with how it works, common questions and official sources, and the social
+  posting apps include one.
+- Every built-in app in Integrations now has its own page, whether or not it is connected: what it does, example
+  requests, how it is connected with Sign in again / Change key, a guide with common questions and sources, and a
+  confirmed Disconnect. Connecting an app never gives a Mico access to it; the page links to where you choose.
+- Connect several accounts of the same app (up to 5), name them, sign in again or disconnect each one, and choose
+  which Micos may use each account right on the app's page.
+- App pages now show the website, privacy policy and terms of Composio and the posting apps, and apps that are not
+  connected yet can also be opened to read about them before connecting.
+- Each of these apps has a public guide at mycellios.com/integrations with its server address, steps, common questions
+  and an Open in Mycellios button that takes you to its page.
+- The new Composio, X and posting-app texts are translated into every language of Agent.
+- Micos can record a product demo video of a public website with `make_demo_video`, paid in
+  Credits. The price card shows the most it can cost before anything is recorded, and you are
+  only charged for the seconds actually rendered. Failed or refused recordings are free.
+- Demo Studio, a new app in Hifa Store, turns a public website into a demo video. Write the scenes
+  and captions, see the most it can cost in Credits, then record and download the MP4. You are only
+  charged for the seconds actually recorded, and failed recordings are free.
+- Demo Studio and the demo-video approval card are now translated into every supported language.
+- Calls and voice conversations can show your words as you speak and answer sooner. This
+  needs the server's live transcription and a Google Gemini key connected in Settings →
+  Voice.
+- Hifa Store apps can now record narrated demo videos of a public website with the new `video` permission. Mycellios shows the price for every recording and asks you to confirm, and it is paid from your own Credits. An app can no longer start a paid recording by itself.
+- Demo Studio is now a regular Hifa Store app published by its owner instead of a built-in page, so it appears in the Hifa Store like any other app. Where it was visible before, the owner publishes it once and shares it with the Space (see the setup notes).
+- Your Micos can list, read, message and start your T3 Code threads on a headless Linux server.
+  An administrator turns it on for one system user with `mycellios-server t3 on --user <name>`
+  after enabling the `mycellios-t3-bridge@<name>.socket` unit. Only Micos of the account signed in
+  to that server can use it; shared Spaces and messaging channels never get these tools.
+- Settings now lists Chat apps next to Micos, so WhatsApp, Telegram, Slack and Discord are
+  one click away instead of inside Profile. Searching settings for "whatsapp" finds it too.
+- Turn on "T3 Code on this PC" in Settings → Computer to let your own Micos list and read your T3 Code threads,
+  send them messages and start new ones. It appears when T3 Code is installed, asks for confirmation, and only
+  the account signed in when you turned it on can use it.
+- Search works like a command palette: the sidebar search field (or Cmd/Ctrl+K) opens one window that finds Micos, groups, messages, files, routines, actions and settings, grouped by kind with counts. Tab switches between kinds, Cmd/Ctrl+1–9 opens a result, files and routines list without typing, and long lists of messages or files load more as you scroll. Messages show who wrote them and when.
+- When a Mico sends a message to one of your T3 Code threads or starts one, it tells you in the same chat once
+  that thread finishes or needs an answer, and announces it during a call. It checks for up to two hours.
+- Integrations now has its own icon at the bottom of the left rail.
+
+### Changed
+
+- The shared Composio account is no longer available. X and every other app that used it now ask you to connect your
+  own Composio account in Integrations (Reconnect with your own Composio), and X can also be used through the Chrome
+  extension. Your existing connections are kept and nothing is deleted, but their tools stay off until you reconnect.
+- The built-in Demo Studio card and page are removed; the `VITE_MYCELLIOS_DEMO_STUDIO` setting no longer does anything. Operators turn on recording for apps with `MYCELLIOS_HOSTED_WEB_VIDEO_ENABLED=true`, in addition to the existing demo-video and Credit media settings.
+- The Credits area in the sidebar is cleaner: a light, borderless card with a coin badge with your balance that opens with a smooth animation and shows two more decimals when open (hover the balance for
+  the exact amount). Invite friends now has its own gift button in the left icon bar.
+- The sidebar search field uses the same warm tone as the rest of the sidebar in light mode.
+- Text fields have the same clean background as dropdowns instead of a grey fill.
+- Space headers in the sidebar no longer show a padlock that suggested every folder was private.
+- Compact now and Reset context moved from the message box to the chat tools menu (top right), so the box stays clean; the context ring still appears when a conversation fills up.
+- The model picker is wider and taller, so full model names fit.
+- Conversations sit in a narrower centered column, so your messages and the Mico's replies stay closer together on wide screens.
+- Spaces are out of the way: the space switcher and New private space are gone from the sidebar (it only appears for spaces other people share with you), and MCP servers have their own entry in Settings.
+- The actions and arrow on sidebar space headers only appear when you hover the header.
+- Times in the Mico list are smaller and use the 24-hour clock.
+- The sidebar has no collapse button: drag its edge to resize it, drag it all the way in to collapse it, or click the edge to collapse or expand it.
+- Search and Create sit at the top of the sidebar as two round buttons, next to back and forward, leaving more room for your Micos.
+- Integrations is cleaner: X shows one compact card with its status and only the next step, and Tailscale is hidden when the server does not offer it.
+- The Marketplace top bar is clearer: a visible "Back to chat" on the left, the title beside it and a small icon to hide the side menu.
+- The network page is now the single Stats page: a live globe that marks each connected machine in its approximate country (yellow when connected, green while running inference), plus models in service and every node.
+
+### Fixed
+
+- Demo Studio turns on together with the other Credit media apps, without also enabling the
+  wallet video editor.
+- New computers start from the image published with the running release, so updating Mycellios also updates the computers it starts.
+- The model picker shows full model names again: the small-context warning is now a small icon
+  (hover it for the explanation) instead of a label that covered the name.
+
 ## [0.91.0] - 2026-12-11
 
 ### Added
