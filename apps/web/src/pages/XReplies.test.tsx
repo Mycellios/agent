@@ -51,9 +51,10 @@ it("picks the oldest active X Mico when there are several", () => {
   expect(findXMico([mico("b", "2026-02-01T00:00:00.000Z"), mico("a", "2026-01-01T00:00:00.000Z"), mico("c", "2026-03-01T00:00:00.000Z")] as never)?.id).toBe("a");
 });
 
-it("offers the two setup steps and creates the X Mico from the template", async () => {
+it("offers adding the X Mico first and creates it from the template", async () => {
   await mount();
-  expect(host.querySelector('[data-step="extension"]')).not.toBeNull();
+  expect(host.querySelector('[data-step="mico"]')).not.toBeNull();
+  expect(host.querySelector('[data-step="extension"]')).toBeNull();
   expect(host.querySelector('[data-testid="x-replies-status"]')!.textContent).toBe("Not set up");
   const add = [...host.querySelectorAll("button")].find((button) => button.textContent === "Add X Mico")!;
   await act(async () => add.click());
@@ -65,11 +66,11 @@ it("offers the two setup steps and creates the X Mico from the template", async 
   expect(input.computerMode).toBe("isolated");
 });
 
-it("shows the added Mico and does not create a second one", async () => {
+it("moves on to the extension once the Mico exists and never offers a second one", async () => {
   bots = [{ id: "bot-x", name: "X", spawnKey: "template:x-replies:abc", archivedAt: null }];
   await mount();
-  const added = [...host.querySelectorAll("button")].find((button) => button.textContent === "Added")!;
-  expect(added.disabled).toBe(true);
+  expect(host.querySelector('[data-step="mico"]')).toBeNull();
+  expect(host.querySelector('[data-step="extension"]')?.textContent).toBe("Allow x.com in the extension");
   expect(host.querySelector('[data-testid="x-replies-status"]')!.textContent).toBe("Open in the extension");
   expect(create).not.toHaveBeenCalled();
 });
@@ -82,8 +83,7 @@ it("points people to their own Composio account now that the shared X connection
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => root!.render(<QueryClientProvider client={client}><XReplies onUseOwnComposio={own} /></QueryClientProvider>));
-  expect(host.textContent).toContain("no longer offered through the shared Composio account");
-  const button = [...host.querySelectorAll("button")].find((item) => item.textContent === "Connect your own Composio")!;
+  const button = [...host.querySelectorAll("button")].find((item) => item.textContent === "Other apps: connect your own Composio")!;
   await act(async () => button.click());
   expect(own).toHaveBeenCalledTimes(1);
 });

@@ -19629,3 +19629,15 @@ msgstr "Your own Micos on this PC can list and read your T3 Code threads, send t
 #: src/pages/Shell.tsx
 msgid "Compact now…"
 msgstr "Compact now…"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "Other apps: connect your own Composio"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "Allow x.com in the extension"

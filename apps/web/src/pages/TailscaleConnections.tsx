@@ -50,6 +50,8 @@ function ScopedTailscaleConnections({ onOpenMcp }: { onOpenMcp?: () => void }) {
       {bots.data?.length === 0 ? <p className="text-sm text-muted-foreground"><Trans>Create a Mico before granting network access.</Trans></p> : null}
     </div></div>;
   }
+  // Nothing to set up on a server without Tailscale: leave the page clean.
+  if (networks.data && !networks.data.available && networks.data.connections.length === 0) return null;
   return <section className="mb-6 space-y-3" aria-label="Tailscale" data-testid="tailscale-connections">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 className="text-sm font-medium">Tailscale</h2>

@@ -68,46 +68,34 @@ function ScopedXReplies({ onUseOwnComposio }: { onUseOwnComposio?: () => void })
     if (extension.kind === "needs-access") return { ready: false, label: t`Allow x.com` };
     return { ready: false, label: mico ? t`Open in the extension` : t`Not set up` };
   })();
+  // One next step at a time: add the Mico, then allow x.com in the extension.
+  const next = !mico ? "mico" : chip.ready ? null : "extension";
   return (
-    <section className="mb-6 space-y-3" aria-label="X" data-testid="x-replies">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+    <section className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border p-4" aria-label="X" data-testid="x-replies">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
           <h2 className="text-sm font-medium">X</h2>
-          <p className="text-sm text-muted-foreground">
-            <Trans>Send a post from x.com to your X Mico by mentioning @mycellios in your reply. It only reads the page; it never posts, likes or follows for you, and it does not use the X API.</Trans>
-          </p>
+          <Badge variant={chip.ready ? "default" : "secondary"} data-testid="x-replies-status">{chip.label}</Badge>
         </div>
-        <Badge variant={chip.ready ? "default" : "secondary"} data-testid="x-replies-status">{chip.label}</Badge>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          <Trans>Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you.</Trans>
+        </p>
+        {error ? <p role="alert" className="mt-1 text-sm text-destructive">{error}</p> : null}
+        {onUseOwnComposio ? (
+          <button type="button" className="mt-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={onUseOwnComposio}>
+            <Trans>Other apps: connect your own Composio</Trans>
+          </button>
+        ) : null}
       </div>
-      <ol className="space-y-3 text-sm">
-        <li className="flex flex-wrap items-center justify-between gap-2" data-step="extension">
-          <span>
-            <strong><Trans>1. Allow x.com in the extension</Trans></strong>
-            <span className="block text-muted-foreground">
-              <Trans>Install or open the Mycellios Chrome extension, then press “Allow x.com” in its side panel. Chrome asks you before anything is read.</Trans>
-            </span>
-          </span>
-          <Button variant="secondary" size="sm" onClick={() => window.open(CHROME_EXTENSION_URL, "_blank", "noopener,noreferrer")}>
-            <Trans>Open the extension</Trans>
-          </Button>
-        </li>
-        <li className="flex flex-wrap items-center justify-between gap-2" data-step="mico">
-          <span>
-            <strong><Trans>2. Add the X Mico</Trans></strong>
-            <span className="block text-muted-foreground">
-              {mico ? <Trans>Added: {mico.name}. Each post you send opens its own conversation.</Trans> : <Trans>Created from the X template. Each post you send opens its own conversation.</Trans>}
-            </span>
-          </span>
-          <Button size="sm" variant={mico ? "secondary" : "default"} disabled={busy || Boolean(mico) || bots.isPending} onClick={() => void addMico()}>
-            {mico ? t`Added` : busy ? t`Adding…` : t`Add X Mico`}
-          </Button>
-        </li>
-      </ol>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      <p className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-        <span><Trans>X is no longer offered through the shared Composio account. Use the extension above, or connect your own Composio account for other apps.</Trans></span>
-        {onUseOwnComposio ? <Button variant="secondary" size="sm" onClick={onUseOwnComposio}><Trans>Connect your own Composio</Trans></Button> : null}
-      </p>
+      {next === "mico" ? (
+        <Button size="sm" data-step="mico" disabled={busy || bots.isPending} onClick={() => void addMico()}>
+          {busy ? t`Adding…` : t`Add X Mico`}
+        </Button>
+      ) : next === "extension" ? (
+        <Button size="sm" data-step="extension" onClick={() => window.open(CHROME_EXTENSION_URL, "_blank", "noopener,noreferrer")}>
+          <Trans>Allow x.com in the extension</Trans>
+        </Button>
+      ) : null}
     </section>
   );
 }
