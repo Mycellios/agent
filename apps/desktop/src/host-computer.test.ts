@@ -47,6 +47,31 @@ describe("desktop local computer consent", () => {
     await computer.revoke();expect(computer.executionScope()).toBeUndefined();
   });
 
+  it("keeps T3 Code for the account that turned it on, never for another account on this PC", async () => {
+    const owner = computerConsentScope("https://example.test/agent", { userId: "owner" });
+    const other = computerConsentScope("https://example.test/agent", { userId: "other" });
+    const t3 = { handle: async () => ({ ok: true as const, threads: [] }) };
+    const open = () => prepareHostComputer(root, undefined, {}, undefined, undefined, undefined, undefined, t3);
+    await computer.close();
+    computer = await open();
+    expect(computer.t3Code()).toEqual({ available: true, enabled: false });
+    await expect(computer.setT3Code(true)).rejects.toThrow();
+    await computer.grant(owner);
+    await computer.setT3Code(true);
+    expect(computer.t3Code().enabled).toBe(true);
+    await computer.close();
+    computer = await open();
+    await computer.grant(owner);
+    expect(computer.t3Code().enabled).toBe(true);
+    await computer.grant(other);
+    expect(computer.t3Code().enabled).toBe(false);
+    await computer.grant(owner);
+    expect(computer.t3Code().enabled).toBe(true);
+    await computer.revoke();
+    await computer.grant(owner);
+    expect(computer.t3Code().enabled).toBe(false);
+  });
+
   it("clears folder grants when another account takes over this PC, and keeps group folder ids stable", async () => {
     const owner = computerConsentScope("https://example.test/agent", { userId: "owner" });
     const other = computerConsentScope("https://example.test/agent", { userId: "other" });

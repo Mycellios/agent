@@ -67,6 +67,7 @@ import { appControlBinary } from "@mycellios/adapters/host-computer-server";
 import { approvePasswordUse } from "./password-approval.js";
 import { createBitwardenUnlockPrompt } from "./password-unlock-window.js";
 import { ONEPASSWORD_APP_URL } from "@mycellios/adapters/password-manager-host";
+import { findT3Cli, localT3CliRunner, T3CodeService } from "@mycellios/adapters/t3-code";
 import { startDesktopExecutor } from "./executor-startup.js";
 import { ContributionRuntime, developmentContributionOrigin, developmentContributionResources, mayManageContribution } from "./contribution-runtime.js";
 import { DesktopRelayClient, desktopDeviceDescription } from "./desktop-relay.js";
@@ -2042,7 +2043,7 @@ app.whenReady().then(async () => {
           nativeScreen?.stop();
           return (bitwardenUnlock ??= createBitwardenUnlockPrompt(() => mainWindow)).ask(request);
         },
-      }, nativeScreen), {
+      }, nativeScreen, t3CodeHandler()), {
       // A development launcher may have exited and closed stderr. Report through
       // the desktop reporter so a diagnostic cannot itself throw EPIPE.
       report: code => reportDesktopError(new Error(`Desktop executor startup failed (${code})`), "desktop.startup"),
@@ -2708,6 +2709,26 @@ app.whenReady().then(async () => {
       throw new Error("Unavailable");
     return hostComputer.setCommandSandbox(value);
   });
+  // The owner's T3 Code threads (specs/agent-t3-code-threads/spec.md). Turning it on grants new
+  // access, so only a native confirmation does it; it stays bound to the account signed in now.
+  ipcMain.handle("desktop.computer.t3Code", (event) => {
+    if (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)) throw new Error("Unavailable");
+    return hostComputer?.t3Code() ?? { available: false, enabled: false };
+  });
+  ipcMain.handle("desktop.computer.setT3Code", async (event, value: unknown) => {
+    if (typeof value !== "boolean" || !hostComputer || (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)))
+      throw new Error("Unavailable");
+    if (value) {
+      const result = await dialog.showMessageBox(mainWindow!, {
+        type: "warning", title: "Let your Micos use T3 Code?", message: "Let your Micos use T3 Code on this PC?",
+        detail: "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones, with the same access T3 Code has here. Only the account signed in now can use it: shared Spaces, other people and messaging channels never get these tools. You can turn this off at any time.",
+        buttons: ["Cancel", "Allow"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      if (result.response !== 1) return hostComputer.t3Code();
+    }
+    await hostComputer.setT3Code(value);
+    return hostComputer.t3Code();
+  });
   // Password manager tools (specs/agent-command-sandbox/spec.md): behind the same flag. Turning
   // them on grants new access, so only a native confirmation does it; every use asks again.
   ipcMain.handle("desktop.computer.passwordManager", (event) => {
@@ -3329,6 +3350,16 @@ app.on("will-quit", event => {
     desktopDiagnostics && Promise.race([desktopDiagnostics.close(), new Promise<void>(resolve => setTimeout(resolve, 1_000))]),
   ]).then(() => { finalShutdownComplete = true; app.quit(); });
 });
+
+/**
+ * The owner's T3 Code, when its CLI is installed for this OS user (specs/agent-t3-code-threads/
+ * spec.md). Projects are the T3 Code projects among the folders in the home `projects` and `Github` folders.
+ */
+function t3CodeHandler() {
+  const binary = findT3Cli();
+  if (!binary) return undefined;
+  return new T3CodeService({ run: localT3CliRunner(binary), projectRoots: ["projects", "Github"].map(folder => path.join(app.getPath("home"), folder)) });
+}
 
 /** The pinned accessibility component shipped with this build, if any. */
 function appControlComponent() {

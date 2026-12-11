@@ -19582,3 +19582,15 @@ msgstr "Let {title} record demo videos with your Credits?"
 #: src/pages/marketplace/hosted-app-consent.tsx
 msgid "Each recording is shown to you with its price first and is paid from your own Credits. The app never sees your account, balance or payment details."
 msgstr "Each recording is shown to you with its price first and is paid from your own Credits. The app never sees your account, balance or payment details."
+
+#: src/pages/settings/ComputerUseSettings.tsx
+msgid "T3 Code on this PC"
+msgstr "T3 Code on this PC"
+
+#: src/pages/settings/ComputerUseSettings.tsx
+msgid "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared Spaces and messaging channels never can."
+msgstr "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared Spaces and messaging channels never can."
+
+#: src/pages/Shell.tsx
+msgid "Compact now…"
+msgstr "Compact now…"

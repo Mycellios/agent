@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
@@ -18,7 +18,9 @@ import { z } from "zod";
 export const T3_CODE_TOOL_NAMES = ["t3_threads", "t3_read", "t3_send", "t3_start"] as const;
 export const T3_CODE_READ_TOOL_NAMES = ["t3_threads", "t3_read"] as const;
 
-const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// T3 Code thread ids: a UUID, or an id such as `mcp:launch:<hash>` for threads started by tools.
+// Never starting with "-", so an id can never be read as a CLI flag.
+const THREAD_ID = /^[A-Za-z0-9][A-Za-z0-9:_%.-]{0,255}$/;
 /** Provider, model, branch and option values: never a flag, never a path separator trick. */
 const CLI_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
 const CLI_OPTION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}=[A-Za-z0-9._:/@+-]{1,128}$/;
@@ -200,11 +202,21 @@ export function findT3Cli(
     platform?: NodeJS.Platform;
     env?: NodeJS.ProcessEnv;
     exists?: (file: string) => boolean;
+    list?: (dir: string) => string[];
   } = {},
 ): string | undefined {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const exists = options.exists ?? existsSync;
+  const list =
+    options.list ??
+    ((dir: string) => {
+      try {
+        return readdirSync(dir);
+      } catch {
+        return [];
+      }
+    });
   const ops = platform === "win32" ? path.win32 : path.posix;
   const names = platform === "win32" ? ["t3.exe"] : ["t3"];
   const pathValue = Object.entries(env).find(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "";
@@ -218,6 +230,21 @@ export function findT3Cli(
       const candidate = ops.join(dir, name);
       if (exists(candidate)) return candidate;
     }
+  }
+  // On Windows the `t3` on PATH is a .cmd launcher, which cannot be started without a shell.
+  // T3 Code keeps the CLI itself in its runtime folder: use the newest version there.
+  if (!home) return undefined;
+  const versions = ops.join(home, ".t3", "runtime", "versions");
+  const newest = list(versions)
+    .filter((name) => /^\d+\.\d+\.\d+$/.test(name))
+    .sort((a, b) => {
+      const x = a.split(".").map(Number);
+      const y = b.split(".").map(Number);
+      return (y[0] ?? 0) - (x[0] ?? 0) || (y[1] ?? 0) - (x[1] ?? 0) || (y[2] ?? 0) - (x[2] ?? 0);
+    });
+  for (const version of newest) {
+    const candidate = ops.join(versions, version, names[0]!);
+    if (exists(candidate)) return candidate;
   }
   return undefined;
 }

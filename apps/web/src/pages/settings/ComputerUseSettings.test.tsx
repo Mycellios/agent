@@ -142,3 +142,18 @@ it("guides the owner to unlock Bitwarden or open 1Password and shows the state D
   await act(async () => button("Open 1Password")!.click());
   expect(passwordManagerAction).toHaveBeenLastCalledWith("1password");
 });
+it("offers T3 Code only when Desktop finds it, and shows what Desktop confirms", async () => {
+  const setT3Code = vi.fn(async () => ({ available: true, enabled: false }));
+  mocks.bridge = { computer: { t3Code: vi.fn(async () => ({ available: true, enabled: false })), setT3Code } };
+  await render("desktop");
+  const toggle = () => host.querySelector('[aria-label="T3 Code on this PC"]') as HTMLElement;
+  await act(async () => toggle().click());
+  expect(setT3Code).toHaveBeenCalledWith(true);
+  // The owner cancelled the native confirmation: the switch stays off.
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  mocks.bridge = { computer: { t3Code: vi.fn(async () => ({ available: false, enabled: false })) } };
+  await render("desktop");
+  expect(host.textContent).not.toContain("T3 Code on this PC");
+});

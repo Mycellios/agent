@@ -33,11 +33,12 @@ export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange
   const appControl = useAppControl();
   const commandSandbox = useCommandSandbox();
   const passwords = usePasswordManager();
-  const busy = appControl.busy || commandSandbox.busy || passwords.busy;
+  const t3Code = useT3Code();
+  const busy = appControl.busy || commandSandbox.busy || passwords.busy || t3Code.busy;
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   const sandboxState = commandSandbox.state;
-  const saveError = commandSandbox.failed || passwords.failed;
+  const saveError = commandSandbox.failed || passwords.failed || t3Code.failed;
   async function check(manual = false) {
     if (locked.current) return;
     locked.current = true; const id = ++request.current; setPhase("checking"); setProvider(null);
@@ -78,7 +79,7 @@ export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange
       <SettingsRow label={t`Check connection`} description={t`Refresh the status without restarting tasks or changing permissions.`} control={<Button variant="outline" size="sm" disabled={phase === "checking"} onClick={() => void check(true)}>{phase === "checking" ? t`Checking…` : t`Check again`}</Button>} />
     </SettingsGroup>
     <KeepAwakeGroup />
-    {(sandboxState?.available || passwords.state?.available) && <SettingsGroup title={t`Commands on this PC`}>
+    {(sandboxState?.available || passwords.state?.available || t3Code.state?.available) && <SettingsGroup title={t`Commands on this PC`}>
       {sandboxState?.available && <SettingsRow label={t`Restrict commands`}
         description={sandboxState.networkControl
           ? t`Commands that Micos run on this PC can only change their own folder, the projects and folders you shared, and private temporary files. They can still read your files. Applies to the next command.`
@@ -92,6 +93,10 @@ export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange
             : t`This PC cannot block the network for commands, so no command runs while this is on. Turn it off to run commands again.`}
           control={<Switch aria-label={t`Block network for commands`} checked={sandboxState.network === "deny"} disabled={busy}
             onCheckedChange={deny => void commandSandbox.set({ enabled: true, network: deny ? "deny" : "allow" })} />} />}
+      {t3Code.state?.available && <SettingsRow label={t`T3 Code on this PC`}
+        description={t`Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared Spaces and messaging channels never can.`}
+        control={<Switch aria-label={t`T3 Code on this PC`} checked={t3Code.state.enabled} disabled={busy}
+          onCheckedChange={value => void t3Code.set(value)} />} />}
       {passwords.state?.available && <SettingsRow label={t`Passwords from your password manager`}
         description={t`Micos you talk to on this PC can ask to use an item from 1Password or Bitwarden in their commands. Each use asks for your approval in Desktop, and the Mico never sees the value.`}
         control={<Switch aria-label={t`Passwords from your password manager`} checked={passwords.state.enabled} disabled={busy}
@@ -160,6 +165,11 @@ function useNativeSetting<State, Value>(read: (() => Promise<State>) | undefined
 function useCommandSandbox() {
   const computer = desktopBridge()?.computer;
   return useNativeSetting<CommandSandboxState, { enabled: boolean; network: "allow" | "deny" }>(computer?.commandSandbox, computer?.setCommandSandbox);
+}
+
+function useT3Code() {
+  const computer = desktopBridge()?.computer;
+  return useNativeSetting<{ available: boolean; enabled: boolean }, boolean>(computer?.t3Code, computer?.setT3Code);
 }
 
 function usePasswordManager() {

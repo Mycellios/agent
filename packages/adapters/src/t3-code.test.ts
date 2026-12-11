@@ -72,6 +72,11 @@ describe("tool arguments", () => {
       threadId: THREAD,
     });
     expect(t3CodeToolRequest("t3_read", { thread_id: "../etc" })).toBeUndefined();
+    expect(t3CodeToolRequest("t3_read", { thread_id: "--help" })).toBeUndefined();
+    expect(t3CodeToolRequest("t3_read", { thread_id: "mcp:launch:b5278bf8d5bc" })).toEqual({
+      op: "read",
+      threadId: "mcp:launch:b5278bf8d5bc",
+    });
     expect(t3CodeToolRequest("t3_send", { thread_id: THREAD, message: "" })).toBeUndefined();
     expect(
       t3CodeToolRequest("t3_start", {
@@ -337,6 +342,16 @@ describe("CLI discovery and environment", () => {
     expect(
       findT3Cli({ platform: "linux", env: { PATH: "/usr/bin" }, exists: () => false }),
     ).toBeUndefined();
+    // Windows: only a .cmd launcher on PATH, so the newest runtime version's t3.exe is used.
+    const versions = "C:\\Users\\o\\.t3\\runtime\\versions";
+    expect(
+      findT3Cli({
+        platform: "win32",
+        env: { Path: "C:\\Users\\o\\.t3\\bin", USERPROFILE: "C:\\Users\\o" },
+        exists: (file) => file.startsWith(versions) && !file.includes("0.1.16"),
+        list: (dir) => (dir === versions ? ["0.1.9", "0.1.15", "0.1.16", "notes"] : []),
+      }),
+    ).toBe(`${versions}\\0.1.15\\t3.exe`);
     const env = t3CliEnvironment({
       HOME: "/home/o",
       PATH: "/usr/bin",

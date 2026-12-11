@@ -412,6 +412,13 @@ export interface MycelliosDesktop {
     commandSandbox?: () => Promise<DesktopCommandSandboxState>;
     /** Applies to the next command; the result is the state afterwards. */
     setCommandSandbox?: (value: { enabled: boolean; network: "allow" | "deny" }) => Promise<DesktopCommandSandboxState>;
+    /**
+     * The owner's T3 Code threads (specs/agent-t3-code-threads/spec.md): available when the
+     * T3 Code CLI is installed; enabled only for the account that turned it on.
+     */
+    t3Code?: () => Promise<{ available: boolean; enabled: boolean }>;
+    /** Turning it on shows a native confirmation; the result is the state afterwards. */
+    setT3Code?: (enabled: boolean) => Promise<{ available: boolean; enabled: boolean }>;
     /** Password manager tools: installed CLIs and the owner's opt-in (behind the same flag). */
     passwordManager?: () => Promise<DesktopPasswordManagerState>;
     /** Turning it on shows a native confirmation; the result is the state afterwards. */
