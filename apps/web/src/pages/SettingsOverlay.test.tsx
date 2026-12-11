@@ -377,6 +377,27 @@ it("reports a section picked in the nav so the shell can keep it in the URL", as
   }
 });
 
+it("lists chat apps in the settings nav and opens the messaging panel from it", async () => {
+  const onOpenMessaging = vi.fn();
+  const onSectionChange = vi.fn();
+  const hidden = await render({ onOpenMessaging });
+  try {
+    expect(hidden.container.querySelector('[data-testid="settings-nav-chat-apps"]')).toBeNull();
+  } finally {
+    await hidden.cleanup();
+  }
+  const { container, cleanup } = await render({ messagingEnabled: true, onOpenMessaging, onSectionChange });
+  try {
+    const chatApps = container.querySelector<HTMLButtonElement>('[data-testid="settings-nav-chat-apps"]');
+    if (!chatApps) throw new Error("Missing Chat apps nav item");
+    await act(async () => chatApps.click());
+    expect(onOpenMessaging).toHaveBeenCalledTimes(1);
+    expect(onSectionChange).not.toHaveBeenCalled();
+  } finally {
+    await cleanup();
+  }
+});
+
 it("opens phones on the section list, then shows one section with a way back", async () => {
   const view = () => document.querySelector('[data-testid="user-settings"] [data-mobile-view]');
   const front = await render({});

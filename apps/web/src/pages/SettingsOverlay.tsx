@@ -50,6 +50,7 @@ import {
   UserRound,
   Users,
   Hash,
+  MessagesSquare,
   Volume2,
   XIcon,
 } from "lucide-react";
@@ -100,12 +101,14 @@ const accountSectionsWithSpaceData: ReadonlySet<SettingsSection> = new Set([
 ]);
 
 type NavItem = {
-  id: SettingsSection;
+  id: SettingsSection | "chat-apps";
   label: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   keywords?: string;
   /** Account and this computer sections sit under their own heading, as in the reference app. */
   group?: "account" | "computer";
+  /** Opens another panel instead of a settings section. */
+  action?: () => void;
 };
 
 export function SettingsOverlay({
@@ -356,6 +359,9 @@ export function SettingsOverlay({
   ] : [
     { id: "general", label: t`General`, icon: Settings },
     { id: "agents", label: t`Micos`, icon: BotIcon },
+    ...(messagingEnabled && onOpenMessaging
+      ? [{ id: "chat-apps" as const, label: t`Chat apps`, icon: MessagesSquare, action: onOpenMessaging }]
+      : []),
     { id: "models", label: t`Models`, icon: Cpu },
     { id: "notifications", label: t`Notifications`, icon: Bell },
     { id: "voice", label: t`Voice`, icon: Volume2 },
@@ -379,7 +385,7 @@ export function SettingsOverlay({
     { id: "account" as const, label: t`Account` },
     { id: "computer" as const, label: t`This computer` },
   ];
-  const extraSections = new Set<SettingsSection>(serverSettings ? [] : ["models", "confirmations", "logs"]);
+  const extraSections = new Set<NavItem["id"]>(serverSettings ? [] : ["models", "confirmations", "logs"]);
   const visibleItems = navItems.filter((item) =>
     settingsMatch({ ...item, keywords: settingsKeywords[item.id] }, search),
   );
@@ -413,7 +419,10 @@ export function SettingsOverlay({
         data-testid={`settings-nav-${item.id}`}
         aria-current={active ? "page" : undefined}
         disabled={panelBusy}
-        onClick={() => leaveSettings(() => changeSection(item.id))}
+        onClick={() => {
+          const { id, action } = item;
+          leaveSettings(() => (action ? action() : id !== "chat-apps" && changeSection(id)));
+        }}
         className={`rk-settings-nav-item flex shrink-0 items-center gap-3 rounded-[10px] px-3 py-2.5 text-start text-[15px] transition-colors md:gap-2 md:rounded-md md:px-2 md:py-[5px] md:text-[13px] md:leading-tight disabled:pointer-events-none disabled:opacity-50 ${
           active
             ? "md:bg-accent md:text-accent-foreground"
@@ -518,7 +527,8 @@ export function SettingsOverlay({
                     }
                     if (event.key === "Enter" && visibleItems.length === 1) {
                       event.preventDefault();
-                      leaveSettings(() => changeSection(visibleItems[0]!.id));
+                      const { id, action } = visibleItems[0]!;
+                      leaveSettings(() => (action ? action() : id !== "chat-apps" && changeSection(id)));
                     }
                   }}
                   className="h-11 rounded-[10px] bg-muted/70 ps-9 pe-12 text-base md:h-8 md:rounded-lg md:bg-muted/50 md:ps-8 md:pe-8 md:text-xs"
