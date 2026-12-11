@@ -1090,7 +1090,8 @@ msgstr "Чаты"
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/HostComputerPrompt.tsx
 msgid "Check again"
-msgstr ""
+msgstr "Проверить ещё раз"
+
 
 #: src/pages/RoutineEditor.tsx
 msgid "Check every"
@@ -5337,7 +5338,7 @@ msgstr ""
 #: src/pages/ActivityList.tsx
 #: src/pages/Onboarding.tsx
 msgid "Try again"
-msgstr ""
+msgstr "Повторить"
 
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
@@ -8222,3 +8223,464 @@ msgstr "У вас пока нет ни одного Mico."
 #: src/pages/marketplace/integration-guide.ts
 msgid "{name} website"
 msgstr "Сайт {name}"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Record a demo video with your Credits?"
+msgstr "Записать демо-видео за ваши кредиты?"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Something went wrong. If a recording is already in progress, do not send it again; check its status instead."
+msgstr "Что-то пошло не так. Если запись уже идёт, не отправляйте её повторно, а проверьте её статус."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This recording would run longer than the {maxSeconds} second limit. Shorten the scenes, actions or voiceover."
+msgstr "Эта запись превысит лимит в {maxSeconds} с. Сократите сцены, действия или закадровый голос."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder could not use this site or screenplay: {detail}"
+msgstr "Рекордеру не удалось использовать этот сайт или сценарий: {detail}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder could not use this site or screenplay."
+msgstr "Рекордеру не удалось использовать этот сайт или сценарий."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder is busy right now. Try again in a few minutes."
+msgstr "Рекордер сейчас занят. Повторите попытку через несколько минут."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder is unavailable right now. Try again later."
+msgstr "Рекордер сейчас недоступен. Повторите попытку позже."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "You do not have enough Credits. Add Credits and see the price again."
+msgstr "У вас недостаточно кредитов. Пополните кредиты и посмотрите цену ещё раз."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price changed or expired. See the price again to continue."
+msgstr "Цена изменилась или истекла. Посмотрите цену ещё раз, чтобы продолжить."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The video could not be loaded. Try again."
+msgstr "Не удалось загрузить видео. Повторите попытку."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Enter the address of the site to record."
+msgstr "Введите адрес сайта для записи."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The site must be a public https address on the default port, without a login or a # part."
+msgstr "Сайт должен быть публичным https-адресом на порту по умолчанию, без логина и части после #."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Use a public website. Local, internal and private addresses cannot be recorded."
+msgstr "Используйте публичный сайт. Локальные, внутренние и частные адреса записать нельзя."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The brand name can have up to 120 characters."
+msgstr "Название бренда может содержать до 120 символов."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add at least one scene."
+msgstr "Добавьте хотя бы одну сцену."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Use at most {MAX_SCENES} scenes."
+msgstr "Используйте не более {MAX_SCENES} сцен."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the page must be a path on the same site, starting with a single /."
+msgstr "Сцена {n}: страница должна быть путём на том же сайте и начинаться с одного символа /."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the caption can have up to 300 characters."
+msgstr "Сцена {n}: подпись может содержать до 300 символов."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the voiceover can have up to 600 characters."
+msgstr "Сцена {n}: закадровый голос может содержать до 600 символов."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: selectors can have up to 500 characters."
+msgstr "Сцена {n}: селекторы могут содержать до 500 символов."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: add a page, caption, voiceover or action."
+msgstr "Сцена {n}: добавьте страницу, подпись, закадровый голос или действие."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This is not valid JSON."
+msgstr "Это недопустимый JSON."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Only url, title, format, voice and scenes are allowed at the top level."
+msgstr "На верхнем уровне разрешены только url, title, format, voice и scenes."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The format must be 16x9, 9x16 or 1x1."
+msgstr "Формат должен быть 16x9, 9x16 или 1x1."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The screenplay needs a scenes list, and every scene must be an object with text fields."
+msgstr "В сценарии нужен список сцен, а каждая сцена должна быть объектом с текстовыми полями."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price is unavailable right now. Nothing was charged."
+msgstr "Цена сейчас недоступна. Ничего не списано."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording was not started. Nothing was sent and no Credits were charged. See the price again to continue."
+msgstr "Запись не началась. Ничего не отправлено, кредиты не списаны. Посмотрите цену ещё раз, чтобы продолжить."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo is being recorded. This can take a few minutes."
+msgstr "Ваше демо записывается. Это может занять несколько минут."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Sending your demo to the recorder…"
+msgstr "Отправляем ваше демо рекордеру…"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Checking the result and its cost. There is no need to send it again."
+msgstr "Проверяем результат и его стоимость. Отправлять повторно не нужно."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio"
+msgstr "Demo Studio"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Turn a public website into a narrated demo video."
+msgstr "Превратите публичный сайт в демо-видео с закадровым голосом."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Leave Demo Studio?"
+msgstr "Выйти из Demo Studio?"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your recording is still being made. You can come back to this page in this tab and it will pick up where it left off."
+msgstr "Ваша запись ещё создаётся. Вы можете вернуться на эту страницу в этой вкладке, и она продолжится с того же места."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "You have not downloaded your video yet. If you leave, you can fetch it again from this tab for 24 hours."
+msgstr "Вы ещё не скачали видео. Если выйдете, в течение 24 часов его можно будет снова получить из этой вкладки."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your screenplay has not been used yet. If you leave, it is lost."
+msgstr "Ваш сценарий ещё не использован. Если выйдете, он будет потерян."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Stay"
+msgstr "Остаться"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio is not active yet"
+msgstr "Demo Studio ещё не активна"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Connect your Mycellios account"
+msgstr "Подключите аккаунт Mycellios"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio is unavailable right now"
+msgstr "Demo Studio сейчас недоступна"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Recording demo videos is not enabled in this environment."
+msgstr "Запись демо-видео в этой среде не включена."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Check your Mycellios connection in Connections and try again."
+msgstr "Проверьте подключение Mycellios в разделе «Подключения» и повторите попытку."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service is temporarily unavailable. You can try again without sending anything."
+msgstr "Сервис временно недоступен. Можно повторить попытку, ничего не отправляя."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Back to the form"
+msgstr "Назад к форме"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Advanced: edit JSON"
+msgstr "Дополнительно: изменить JSON"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Landscape 16:9"
+msgstr "Альбомная 16:9"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Vertical 9:16"
+msgstr "Вертикальная 9:16"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Square 1:1"
+msgstr "Квадрат 1:1"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scenes"
+msgstr "Сцены"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}"
+msgstr "Сцена {n}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Move scene {n} up"
+msgstr "Переместить сцену {n} вверх"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Move scene {n} down"
+msgstr "Переместить сцену {n} вниз"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Remove scene {n}"
+msgstr "Удалить сцену {n}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add a scene"
+msgstr "Добавить сцену"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "See price"
+msgstr "Посмотреть цену"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Includes the {feePercent}% Mycellios service fee. Processed by an external recorder. You pay for the seconds actually recorded, never more than this price."
+msgstr "Включает сервисный сбор Mycellios {feePercent}%. Обрабатывается внешним рекордером. Вы платите за фактически записанные секунды, но не больше этой цены."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Create and use Credits"
+msgstr "Создать и использовать кредиты"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Check status"
+msgstr "Проверить статус"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo video was saved"
+msgstr "Ваше демо-видео сохранено"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo video is ready"
+msgstr "Ваше демо-видео готово"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Download video"
+msgstr "Скачать видео"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Finish"
+msgstr ""
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service's copy was removed. Keep this page open to use the video, or create another demo."
+msgstr "Копия на сервисе удалена. Оставьте эту страницу открытой, чтобы использовать видео, или создайте другое демо."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service keeps your video for 24 hours until you download it or press Finish."
+msgstr "Сервис хранит ваше видео 24 часа, пока вы не скачаете его или не нажмёте «Завершить»."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Load video"
+msgstr "Загрузить видео"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "{creditsUsed} Credits used"
+msgstr "Использовано кредитов: {creditsUsed}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "{seconds} s recorded"
+msgstr "Записано секунд: {seconds}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Create another demo"
+msgstr "Создать ещё одно демо"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits have been spent."
+msgstr "Кредиты не потрачены."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Screenplay (JSON)"
+msgstr "Сценарий (JSON)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Site to record"
+msgstr "Сайт для записи"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Brand name (optional)"
+msgstr "Название бренда (необязательно)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Format"
+msgstr "Формат"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add a voiceover"
+msgstr "Добавить закадровый голос"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "(English only)"
+msgstr "(только английский)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Page on the site (optional)"
+msgstr "Страница сайта (необязательно)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Caption"
+msgstr "Подпись"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Voiceover (optional)"
+msgstr "Закадровый голос (необязательно)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Highlight an element (CSS selector, optional)"
+msgstr "Выделить элемент (CSS-селектор, необязательно)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Click an element (CSS selector, optional)"
+msgstr "Нажать на элемент (CSS-селектор, необязательно)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This scene has advanced actions. Edit them in the JSON view."
+msgstr "В этой сцене есть расширенные действия. Измените их в режиме JSON."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits were charged."
+msgstr "Кредиты не списаны."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits were charged. Your screenplay is still here."
+msgstr "Кредиты не списаны. Ваш сценарий сохранён."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The video is no longer available. It was either saved already or expired."
+msgstr "Видео больше недоступно. Оно уже сохранено или истёк срок хранения."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Loading your video…"
+msgstr "Загружаем ваше видео…"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Need more Credits?"
+msgstr "Нужно больше кредитов?"
+
+#: src/pages/marketplace/FirstPartyApps.tsx
+msgid "In this browser"
+msgstr "В этом браузере"
+
+#: src/pages/marketplace/FirstPartyApps.tsx
+msgid "Open Demo Studio"
+msgstr "Открыть Demo Studio"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene fields can only be url, caption, voiceover, focus, actions, motion (true or false) and zoom (1 to 4)."
+msgstr "Поля сцены могут быть только url, caption, voiceover, focus, actions, motion (true или false) и zoom (от 1 до 4)."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your account changed. Reopen Demo Studio to continue. No Credits were charged."
+msgstr "Ваш аккаунт изменился. Откройте Demo Studio заново, чтобы продолжить. Кредиты не списаны."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price could not be checked right now. Try again. No Credits were charged."
+msgstr "Сейчас не удалось проверить цену. Повторите попытку. Кредиты не списаны."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Voice must be true or false."
+msgstr "Значение voice должно быть true или false."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service's copy could not be released yet. Press Finish to try again."
+msgstr "Копию на сервисе пока не удалось освободить. Нажмите «Завершить», чтобы повторить попытку."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Each action must be a click, hover, move, scroll, type, press or wait with the fields the recorder expects, up to 24 per scene."
+msgstr "Каждое действие должно быть click, hover, move, scroll, type, press или wait с полями, которые ожидает рекордер, не более 24 на сцену."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording was not started."
+msgstr "Запись не началась."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording failed: {detail}"
+msgstr "Запись не удалась: {detail}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording could not be completed."
+msgstr "Не удалось завершить запись."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder cannot use this screenplay as written. Check the site and scenes. No Credits were charged."
+msgstr "Рекордер не может использовать этот сценарий в таком виде. Проверьте сайт и сцены. Кредиты не списаны."
+
+#: pages/model-settings/open-code-provider.tsx
+msgid "Check availability"
+msgstr "Проверить доступность"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Add 5 Credits · 5 USD"
+msgstr "Добавить 5 кредитов · 5 USD"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Continue to payment"
+msgstr "Перейти к оплате"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Up to {price} Credits"
+msgstr "До {price} кредитов"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Could not open the payment page. Nothing was charged."
+msgstr "Не удалось открыть страницу оплаты. Ничего не списано."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, free"
+msgstr "Разрешено: {approvedName}, бесплатно"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, up to {approvedPrice} Credits"
+msgstr "Разрешено: {approvedName}, до {approvedPrice} кредитов"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "{seconds} seconds"
+msgstr "{seconds} с"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate a video with your Credits?"
+msgstr "Создать видео за ваши кредиты?"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate an image with your Credits?"
+msgstr "Создать изображение за ваши кредиты?"
+
+
+msgid "Duration"
+msgstr "Длительность"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Checking the price…"
+msgstr "Проверяем цену…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Price unavailable right now. Nothing will be charged until you approve a price."
+msgstr "Цена сейчас недоступна. Ничего не будет списано, пока вы не подтвердите цену."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Not enough Credits: {balance} available. The Mico waits here until you add Credits."
+msgstr "Недостаточно кредитов: доступно {balance}. Mico ждёт здесь, пока вы не пополните кредиты."
+
+#: src/pages/Onboarding.tsx
+msgid "Opening…"
+msgstr "Открываем…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Only the person who started this chat can approve spending their Credits."
+msgstr "Только тот, кто начал этот чат, может разрешить трату своих кредитов."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgctxt "demo studio action"
+msgid "Finish"
+msgstr "Завершить"

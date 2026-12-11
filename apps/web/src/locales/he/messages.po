@@ -8221,3 +8221,464 @@ msgstr "עדיין אין לכם Mico."
 #: src/pages/marketplace/integration-guide.ts
 msgid "{name} website"
 msgstr "האתר של {name}"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Record a demo video with your Credits?"
+msgstr "להקליט סרטון הדגמה עם הקרדיטים שלך?"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Something went wrong. If a recording is already in progress, do not send it again; check its status instead."
+msgstr "משהו השתבש. אם הקלטה כבר מתבצעת, אל תשלח אותה שוב; בדוק במקום זאת את הסטטוס שלה."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This recording would run longer than the {maxSeconds} second limit. Shorten the scenes, actions or voiceover."
+msgstr "ההקלטה הזו תארך יותר ממגבלת {maxSeconds} השניות. קצר את הסצנות, הפעולות או קריינות הקול."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder could not use this site or screenplay: {detail}"
+msgstr "המקליט לא הצליח להשתמש באתר או בתסריט הזה: {detail}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder could not use this site or screenplay."
+msgstr "המקליט לא הצליח להשתמש באתר או בתסריט הזה."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder is busy right now. Try again in a few minutes."
+msgstr "המקליט עסוק כרגע. נסה שוב בעוד כמה דקות."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder is unavailable right now. Try again later."
+msgstr "המקליט לא זמין כרגע. נסה שוב מאוחר יותר."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "You do not have enough Credits. Add Credits and see the price again."
+msgstr "אין לך מספיק קרדיטים. הוסף קרדיטים והצג את המחיר שוב."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price changed or expired. See the price again to continue."
+msgstr "המחיר השתנה או שתוקפו פג. הצג את המחיר שוב כדי להמשיך."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The video could not be loaded. Try again."
+msgstr "לא ניתן היה לטעון את הסרטון. נסה שוב."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Enter the address of the site to record."
+msgstr "הזן את כתובת האתר להקלטה."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The site must be a public https address on the default port, without a login or a # part."
+msgstr "האתר חייב להיות כתובת https ציבורית בפורט ברירת המחדל, ללא פרטי התחברות וללא חלק #."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Use a public website. Local, internal and private addresses cannot be recorded."
+msgstr "השתמש באתר ציבורי. אי אפשר להקליט כתובות מקומיות, פנימיות או פרטיות."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The brand name can have up to 120 characters."
+msgstr "שם המותג יכול להכיל עד 120 תווים."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add at least one scene."
+msgstr "הוסף לפחות סצנה אחת."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Use at most {MAX_SCENES} scenes."
+msgstr "השתמש ב-{MAX_SCENES} סצנות לכל היותר."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the page must be a path on the same site, starting with a single /."
+msgstr "סצנה {n}: הדף חייב להיות נתיב באותו אתר, שמתחיל ב-/ אחד בלבד."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the caption can have up to 300 characters."
+msgstr "סצנה {n}: הכיתוב יכול להכיל עד 300 תווים."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the voiceover can have up to 600 characters."
+msgstr "סצנה {n}: קריינות הקול יכולה להכיל עד 600 תווים."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: selectors can have up to 500 characters."
+msgstr "סצנה {n}: סלקטורים יכולים להכיל עד 500 תווים."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: add a page, caption, voiceover or action."
+msgstr "סצנה {n}: הוסף דף, כיתוב, קריינות קול או פעולה."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This is not valid JSON."
+msgstr "זה אינו JSON תקין."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Only url, title, format, voice and scenes are allowed at the top level."
+msgstr "ברמה העליונה מותרים רק url, title, format, voice ו-scenes."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The format must be 16x9, 9x16 or 1x1."
+msgstr "הפורמט חייב להיות 16x9, 9x16 או 1x1."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The screenplay needs a scenes list, and every scene must be an object with text fields."
+msgstr "התסריט צריך רשימת סצנות, וכל סצנה חייבת להיות אובייקט עם שדות טקסט."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price is unavailable right now. Nothing was charged."
+msgstr "המחיר אינו זמין כרגע. לא בוצע חיוב."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording was not started. Nothing was sent and no Credits were charged. See the price again to continue."
+msgstr "ההקלטה לא התחילה. דבר לא נשלח ולא בוצע חיוב בקרדיטים. הצג את המחיר שוב כדי להמשיך."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo is being recorded. This can take a few minutes."
+msgstr "ההדגמה שלך מוקלטת. זה עשוי לקחת כמה דקות."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Sending your demo to the recorder…"
+msgstr "שולח את ההדגמה שלך למקליט…"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Checking the result and its cost. There is no need to send it again."
+msgstr "בודק את התוצאה ואת עלותה. אין צורך לשלוח שוב."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio"
+msgstr "Demo Studio"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Turn a public website into a narrated demo video."
+msgstr "הפוך אתר ציבורי לסרטון הדגמה מוקרן."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Leave Demo Studio?"
+msgstr "לצאת מ-Demo Studio?"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your recording is still being made. You can come back to this page in this tab and it will pick up where it left off."
+msgstr "ההקלטה שלך עדיין נוצרת. אפשר לחזור לדף הזה בלשונית הזו והוא ימשיך מהמקום שבו הפסיק."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "You have not downloaded your video yet. If you leave, you can fetch it again from this tab for 24 hours."
+msgstr "עדיין לא הורדת את הסרטון. אם תצא, תוכל להביא אותו שוב מהלשונית הזו במשך 24 שעות."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your screenplay has not been used yet. If you leave, it is lost."
+msgstr "התסריט שלך עדיין לא נוצל. אם תצא, הוא יאבד."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Stay"
+msgstr "להישאר"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio is not active yet"
+msgstr "Demo Studio עדיין לא פעיל"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Connect your Mycellios account"
+msgstr "חבר את חשבון Mycellios שלך"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio is unavailable right now"
+msgstr "Demo Studio אינו זמין כרגע"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Recording demo videos is not enabled in this environment."
+msgstr "הקלטת סרטוני הדגמה אינה מופעלת בסביבה הזו."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Check your Mycellios connection in Connections and try again."
+msgstr "בדוק את חיבור Mycellios שלך בחיבורים ונסה שוב."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service is temporarily unavailable. You can try again without sending anything."
+msgstr "השירות אינו זמין זמנית. אפשר לנסות שוב בלי לשלוח דבר."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Back to the form"
+msgstr "חזרה לטופס"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Advanced: edit JSON"
+msgstr "מתקדם: עריכת JSON"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Landscape 16:9"
+msgstr "לרוחב 16:9"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Vertical 9:16"
+msgstr "לאורך 9:16"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Square 1:1"
+msgstr "ריבוע 1:1"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scenes"
+msgstr "סצנות"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}"
+msgstr "סצנה {n}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Move scene {n} up"
+msgstr "העבר את סצנה {n} למעלה"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Move scene {n} down"
+msgstr "העבר את סצנה {n} למטה"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Remove scene {n}"
+msgstr "הסר את סצנה {n}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add a scene"
+msgstr "הוסף סצנה"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "See price"
+msgstr "הצג מחיר"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Includes the {feePercent}% Mycellios service fee. Processed by an external recorder. You pay for the seconds actually recorded, never more than this price."
+msgstr "כולל עמלת שירות של Mycellios בשיעור {feePercent}%. מעובד על ידי מקליט חיצוני. אתה משלם על השניות שהוקלטו בפועל, אף פעם לא יותר מהמחיר הזה."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Create and use Credits"
+msgstr "יצירת קרדיטים ושימוש בהם"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Check status"
+msgstr "בדוק סטטוס"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo video was saved"
+msgstr "סרטון ההדגמה שלך נשמר"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo video is ready"
+msgstr "סרטון ההדגמה שלך מוכן"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Download video"
+msgstr "הורד סרטון"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Finish"
+msgstr ""
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service's copy was removed. Keep this page open to use the video, or create another demo."
+msgstr "העותק של השירות הוסר. השאר את הדף הזה פתוח כדי להשתמש בסרטון, או צור הדגמה נוספת."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service keeps your video for 24 hours until you download it or press Finish."
+msgstr "השירות שומר את הסרטון שלך 24 שעות, עד שתוריד אותו או תלחץ על סיום."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Load video"
+msgstr "טען סרטון"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "{creditsUsed} Credits used"
+msgstr "נעשה שימוש ב-{creditsUsed} קרדיטים"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "{seconds} s recorded"
+msgstr "הוקלטו {seconds} שניות"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Create another demo"
+msgstr "צור הדגמה נוספת"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits have been spent."
+msgstr "לא נעשה שימוש בקרדיטים."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Screenplay (JSON)"
+msgstr "תסריט (JSON)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Site to record"
+msgstr "אתר להקלטה"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Brand name (optional)"
+msgstr "שם המותג (אופציונלי)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Format"
+msgstr "פורמט"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add a voiceover"
+msgstr "הוסף קריינות קול"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "(English only)"
+msgstr "(באנגלית בלבד)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Page on the site (optional)"
+msgstr "דף באתר (אופציונלי)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Caption"
+msgstr "כיתוב"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Voiceover (optional)"
+msgstr "קריינות קול (אופציונלי)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Highlight an element (CSS selector, optional)"
+msgstr "הדגש רכיב (סלקטור CSS, אופציונלי)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Click an element (CSS selector, optional)"
+msgstr "לחץ על רכיב (סלקטור CSS, אופציונלי)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This scene has advanced actions. Edit them in the JSON view."
+msgstr "לסצנה הזו יש פעולות מתקדמות. ערוך אותן בתצוגת JSON."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits were charged."
+msgstr "לא בוצע חיוב בקרדיטים."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits were charged. Your screenplay is still here."
+msgstr "לא בוצע חיוב בקרדיטים. התסריט שלך עדיין כאן."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The video is no longer available. It was either saved already or expired."
+msgstr "הסרטון כבר אינו זמין. הוא כבר נשמר או שתוקפו פג."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Loading your video…"
+msgstr "טוען את הסרטון שלך…"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Need more Credits?"
+msgstr "צריך עוד קרדיטים?"
+
+#: src/pages/marketplace/FirstPartyApps.tsx
+msgid "In this browser"
+msgstr "בדפדפן הזה"
+
+#: src/pages/marketplace/FirstPartyApps.tsx
+msgid "Open Demo Studio"
+msgstr "פתח את Demo Studio"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene fields can only be url, caption, voiceover, focus, actions, motion (true or false) and zoom (1 to 4)."
+msgstr "שדות סצנה יכולים להיות רק url, caption, voiceover, focus, actions, motion (true או false) ו-zoom (1 עד 4)."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your account changed. Reopen Demo Studio to continue. No Credits were charged."
+msgstr "החשבון שלך השתנה. פתח את Demo Studio מחדש כדי להמשיך. לא בוצע חיוב בקרדיטים."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price could not be checked right now. Try again. No Credits were charged."
+msgstr "לא ניתן היה לבדוק את המחיר כרגע. נסה שוב. לא בוצע חיוב בקרדיטים."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Voice must be true or false."
+msgstr "voice חייב להיות true או false."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service's copy could not be released yet. Press Finish to try again."
+msgstr "עדיין לא ניתן היה לשחרר את העותק של השירות. לחץ על סיום כדי לנסות שוב."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Each action must be a click, hover, move, scroll, type, press or wait with the fields the recorder expects, up to 24 per scene."
+msgstr "כל פעולה חייבת להיות click, hover, move, scroll, type, press או wait עם השדות שהמקליט מצפה להם, עד 24 לכל סצנה."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording was not started."
+msgstr "ההקלטה לא התחילה."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording failed: {detail}"
+msgstr "ההקלטה נכשלה: {detail}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording could not be completed."
+msgstr "לא ניתן היה להשלים את ההקלטה."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder cannot use this screenplay as written. Check the site and scenes. No Credits were charged."
+msgstr "המקליט לא יכול להשתמש בתסריט הזה כפי שהוא. בדוק את האתר ואת הסצנות. לא בוצע חיוב בקרדיטים."
+
+#: pages/model-settings/open-code-provider.tsx
+msgid "Check availability"
+msgstr "בדוק זמינות"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Add 5 Credits · 5 USD"
+msgstr "הוסף 5 קרדיטים · 5 USD"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Continue to payment"
+msgstr "המשך לתשלום"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Up to {price} Credits"
+msgstr "עד {price} קרדיטים"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Could not open the payment page. Nothing was charged."
+msgstr "לא ניתן היה לפתוח את דף התשלום. לא בוצע חיוב."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, free"
+msgstr "מותר: {approvedName}, בחינם"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, up to {approvedPrice} Credits"
+msgstr "מותר: {approvedName}, עד {approvedPrice} קרדיטים"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "{seconds} seconds"
+msgstr "{seconds} שניות"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate a video with your Credits?"
+msgstr "ליצור סרטון עם הקרדיטים שלך?"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate an image with your Credits?"
+msgstr "ליצור תמונה עם הקרדיטים שלך?"
+
+
+msgid "Duration"
+msgstr "משך"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Checking the price…"
+msgstr "בודק את המחיר…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Price unavailable right now. Nothing will be charged until you approve a price."
+msgstr "המחיר אינו זמין כרגע. לא יבוצע חיוב עד שתאשר מחיר."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Not enough Credits: {balance} available. The Mico waits here until you add Credits."
+msgstr "אין מספיק קרדיטים: {balance} זמינים. ה-Mico ימתין כאן עד שתוסיף קרדיטים."
+
+#: src/pages/Onboarding.tsx
+msgid "Opening…"
+msgstr "פותח…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Only the person who started this chat can approve spending their Credits."
+msgstr "רק מי שהתחיל את הצ'אט הזה יכול לאשר הוצאת הקרדיטים שלו."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgctxt "demo studio action"
+msgid "Finish"
+msgstr "סיום"

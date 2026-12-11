@@ -1089,7 +1089,8 @@ msgstr "채팅"
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/HostComputerPrompt.tsx
 msgid "Check again"
-msgstr ""
+msgstr "다시 확인"
+
 
 #: src/pages/RoutineEditor.tsx
 msgid "Check every"
@@ -8221,3 +8222,464 @@ msgstr "아직 Mico가 없습니다."
 #: src/pages/marketplace/integration-guide.ts
 msgid "{name} website"
 msgstr "{name} 웹사이트"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Record a demo video with your Credits?"
+msgstr "크레딧으로 데모 영상을 녹화할까요?"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Something went wrong. If a recording is already in progress, do not send it again; check its status instead."
+msgstr "문제가 발생했습니다. 이미 녹화가 진행 중이라면 다시 보내지 말고 대신 상태를 확인하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This recording would run longer than the {maxSeconds} second limit. Shorten the scenes, actions or voiceover."
+msgstr "이 녹화는 {maxSeconds}초 제한을 넘습니다. 장면, 동작 또는 내레이션을 줄이세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder could not use this site or screenplay: {detail}"
+msgstr "녹화기가 이 사이트 또는 시나리오를 사용할 수 없습니다: {detail}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder could not use this site or screenplay."
+msgstr "녹화기가 이 사이트 또는 시나리오를 사용할 수 없습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder is busy right now. Try again in a few minutes."
+msgstr "녹화기가 지금 사용 중입니다. 몇 분 후에 다시 시도하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder is unavailable right now. Try again later."
+msgstr "녹화기를 지금 사용할 수 없습니다. 나중에 다시 시도하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "You do not have enough Credits. Add Credits and see the price again."
+msgstr "크레딧이 부족합니다. 크레딧을 추가한 다음 가격을 다시 확인하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price changed or expired. See the price again to continue."
+msgstr "가격이 변경되었거나 만료되었습니다. 계속하려면 가격을 다시 확인하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The video could not be loaded. Try again."
+msgstr "영상을 불러오지 못했습니다. 다시 시도하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Enter the address of the site to record."
+msgstr "녹화할 사이트의 주소를 입력하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The site must be a public https address on the default port, without a login or a # part."
+msgstr "사이트는 기본 포트를 사용하는 공개 https 주소여야 하며, 로그인 정보나 # 부분이 없어야 합니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Use a public website. Local, internal and private addresses cannot be recorded."
+msgstr "공개 웹사이트를 사용하세요. 로컬, 내부, 비공개 주소는 녹화할 수 없습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The brand name can have up to 120 characters."
+msgstr "브랜드 이름은 최대 120자까지 입력할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add at least one scene."
+msgstr "장면을 하나 이상 추가하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Use at most {MAX_SCENES} scenes."
+msgstr "장면은 최대 {MAX_SCENES}개까지 사용할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the page must be a path on the same site, starting with a single /."
+msgstr "장면 {n}: 페이지는 같은 사이트의 경로여야 하며 / 하나로 시작해야 합니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the caption can have up to 300 characters."
+msgstr "장면 {n}: 캡션은 최대 300자까지 입력할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the voiceover can have up to 600 characters."
+msgstr "장면 {n}: 내레이션은 최대 600자까지 입력할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: selectors can have up to 500 characters."
+msgstr "장면 {n}: 선택자는 최대 500자까지 입력할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: add a page, caption, voiceover or action."
+msgstr "장면 {n}: 페이지, 캡션, 내레이션 또는 동작을 추가하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This is not valid JSON."
+msgstr "올바른 JSON이 아닙니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Only url, title, format, voice and scenes are allowed at the top level."
+msgstr "최상위에는 url, title, format, voice, scenes만 사용할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The format must be 16x9, 9x16 or 1x1."
+msgstr "형식은 16x9, 9x16 또는 1x1이어야 합니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The screenplay needs a scenes list, and every scene must be an object with text fields."
+msgstr "시나리오에는 장면 목록이 필요하며, 각 장면은 텍스트 필드가 있는 객체여야 합니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price is unavailable right now. Nothing was charged."
+msgstr "지금은 가격을 확인할 수 없습니다. 요금이 청구되지 않았습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording was not started. Nothing was sent and no Credits were charged. See the price again to continue."
+msgstr "녹화가 시작되지 않았습니다. 아무것도 전송되지 않았고 크레딧도 청구되지 않았습니다. 계속하려면 가격을 다시 확인하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo is being recorded. This can take a few minutes."
+msgstr "데모를 녹화하는 중입니다. 몇 분 걸릴 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Sending your demo to the recorder…"
+msgstr "데모를 녹화기로 보내는 중…"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Checking the result and its cost. There is no need to send it again."
+msgstr "결과와 비용을 확인하는 중입니다. 다시 보낼 필요는 없습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio"
+msgstr "Demo Studio"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Turn a public website into a narrated demo video."
+msgstr "공개 웹사이트를 내레이션이 있는 데모 영상으로 만드세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Leave Demo Studio?"
+msgstr "Demo Studio에서 나갈까요?"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your recording is still being made. You can come back to this page in this tab and it will pick up where it left off."
+msgstr "녹화를 아직 만드는 중입니다. 이 탭에서 이 페이지로 돌아오면 중단된 곳부터 이어집니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "You have not downloaded your video yet. If you leave, you can fetch it again from this tab for 24 hours."
+msgstr "아직 영상을 다운로드하지 않았습니다. 나가더라도 24시간 동안 이 탭에서 다시 가져올 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your screenplay has not been used yet. If you leave, it is lost."
+msgstr "시나리오가 아직 사용되지 않았습니다. 나가면 사라집니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Stay"
+msgstr "머무르기"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio is not active yet"
+msgstr "Demo Studio가 아직 활성화되지 않았습니다"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Connect your Mycellios account"
+msgstr "Mycellios 계정을 연결하세요"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio is unavailable right now"
+msgstr "Demo Studio를 지금 사용할 수 없습니다"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Recording demo videos is not enabled in this environment."
+msgstr "이 환경에서는 데모 영상 녹화가 켜져 있지 않습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Check your Mycellios connection in Connections and try again."
+msgstr "연결에서 Mycellios 연결을 확인한 다음 다시 시도하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service is temporarily unavailable. You can try again without sending anything."
+msgstr "서비스를 일시적으로 사용할 수 없습니다. 아무것도 보내지 않고 다시 시도할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Back to the form"
+msgstr "양식으로 돌아가기"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Advanced: edit JSON"
+msgstr "고급: JSON 편집"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Landscape 16:9"
+msgstr "가로 16:9"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Vertical 9:16"
+msgstr "세로 9:16"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Square 1:1"
+msgstr "정사각형 1:1"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scenes"
+msgstr "장면"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}"
+msgstr "장면 {n}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Move scene {n} up"
+msgstr "장면 {n} 위로 이동"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Move scene {n} down"
+msgstr "장면 {n} 아래로 이동"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Remove scene {n}"
+msgstr "장면 {n} 제거"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add a scene"
+msgstr "장면 추가"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "See price"
+msgstr "가격 보기"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Includes the {feePercent}% Mycellios service fee. Processed by an external recorder. You pay for the seconds actually recorded, never more than this price."
+msgstr "Mycellios 서비스 수수료 {feePercent}%가 포함되어 있습니다. 외부 녹화기에서 처리합니다. 실제로 녹화된 초에 대해서만 결제하며, 이 가격을 넘지 않습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Create and use Credits"
+msgstr "크레딧 만들고 사용하기"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Check status"
+msgstr "상태 확인"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo video was saved"
+msgstr "데모 영상이 저장되었습니다"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo video is ready"
+msgstr "데모 영상이 준비되었습니다"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Download video"
+msgstr "영상 다운로드"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Finish"
+msgstr ""
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service's copy was removed. Keep this page open to use the video, or create another demo."
+msgstr "서비스에 있던 사본이 삭제되었습니다. 영상을 사용하려면 이 페이지를 열어 두거나 다른 데모를 만드세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service keeps your video for 24 hours until you download it or press Finish."
+msgstr "서비스는 영상을 다운로드하거나 마치기를 누를 때까지 24시간 동안 보관합니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Load video"
+msgstr "영상 불러오기"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "{creditsUsed} Credits used"
+msgstr "{creditsUsed} 크레딧 사용"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "{seconds} s recorded"
+msgstr "{seconds}초 녹화됨"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Create another demo"
+msgstr "다른 데모 만들기"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits have been spent."
+msgstr "사용한 크레딧이 없습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Screenplay (JSON)"
+msgstr "시나리오(JSON)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Site to record"
+msgstr "녹화할 사이트"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Brand name (optional)"
+msgstr "브랜드 이름(선택)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Format"
+msgstr "형식"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add a voiceover"
+msgstr "내레이션 추가"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "(English only)"
+msgstr "(영어만 지원)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Page on the site (optional)"
+msgstr "사이트의 페이지(선택)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Caption"
+msgstr "캡션"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Voiceover (optional)"
+msgstr "내레이션(선택)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Highlight an element (CSS selector, optional)"
+msgstr "요소 강조(CSS 선택자, 선택)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Click an element (CSS selector, optional)"
+msgstr "요소 클릭(CSS 선택자, 선택)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This scene has advanced actions. Edit them in the JSON view."
+msgstr "이 장면에는 고급 동작이 있습니다. JSON 보기에서 편집하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits were charged."
+msgstr "크레딧이 청구되지 않았습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits were charged. Your screenplay is still here."
+msgstr "크레딧이 청구되지 않았습니다. 시나리오는 그대로 남아 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The video is no longer available. It was either saved already or expired."
+msgstr "영상을 더 이상 사용할 수 없습니다. 이미 저장되었거나 만료되었습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Loading your video…"
+msgstr "영상을 불러오는 중…"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Need more Credits?"
+msgstr "크레딧이 더 필요하세요?"
+
+#: src/pages/marketplace/FirstPartyApps.tsx
+msgid "In this browser"
+msgstr "이 브라우저에서"
+
+#: src/pages/marketplace/FirstPartyApps.tsx
+msgid "Open Demo Studio"
+msgstr "Demo Studio 열기"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene fields can only be url, caption, voiceover, focus, actions, motion (true or false) and zoom (1 to 4)."
+msgstr "장면 필드는 url, caption, voiceover, focus, actions, motion(true 또는 false), zoom(1~4)만 사용할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your account changed. Reopen Demo Studio to continue. No Credits were charged."
+msgstr "계정이 변경되었습니다. 계속하려면 Demo Studio를 다시 여세요. 크레딧이 청구되지 않았습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price could not be checked right now. Try again. No Credits were charged."
+msgstr "지금은 가격을 확인할 수 없습니다. 다시 시도하세요. 크레딧이 청구되지 않았습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Voice must be true or false."
+msgstr "voice는 true 또는 false여야 합니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service's copy could not be released yet. Press Finish to try again."
+msgstr "서비스에 있던 사본을 아직 해제하지 못했습니다. 마치기를 눌러 다시 시도하세요."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Each action must be a click, hover, move, scroll, type, press or wait with the fields the recorder expects, up to 24 per scene."
+msgstr "각 동작은 click, hover, move, scroll, type, press, wait 중 하나여야 하며 녹화기가 요구하는 필드를 포함해야 합니다. 장면당 최대 24개입니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording was not started."
+msgstr "녹화가 시작되지 않았습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording failed: {detail}"
+msgstr "녹화 실패: {detail}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording could not be completed."
+msgstr "녹화를 완료하지 못했습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder cannot use this screenplay as written. Check the site and scenes. No Credits were charged."
+msgstr "녹화기가 이 시나리오를 현재 상태로는 사용할 수 없습니다. 사이트와 장면을 확인하세요. 크레딧이 청구되지 않았습니다."
+
+#: pages/model-settings/open-code-provider.tsx
+msgid "Check availability"
+msgstr "사용 가능 여부 확인"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Add 5 Credits · 5 USD"
+msgstr "5 크레딧 추가 · 5 USD"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Continue to payment"
+msgstr "결제로 계속"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Up to {price} Credits"
+msgstr "최대 {price} 크레딧"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Could not open the payment page. Nothing was charged."
+msgstr "결제 페이지를 열 수 없습니다. 요금이 청구되지 않았습니다."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, free"
+msgstr "허용됨: {approvedName}, 무료"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, up to {approvedPrice} Credits"
+msgstr "허용됨: {approvedName}, 최대 {approvedPrice} 크레딧"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "{seconds} seconds"
+msgstr "{seconds}초"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate a video with your Credits?"
+msgstr "크레딧으로 영상을 생성할까요?"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate an image with your Credits?"
+msgstr "크레딧으로 이미지를 생성할까요?"
+
+
+msgid "Duration"
+msgstr "길이"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Checking the price…"
+msgstr "가격 확인 중…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Price unavailable right now. Nothing will be charged until you approve a price."
+msgstr "지금은 가격을 확인할 수 없습니다. 가격을 승인하기 전에는 요금이 청구되지 않습니다."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Not enough Credits: {balance} available. The Mico waits here until you add Credits."
+msgstr "크레딧이 부족합니다: {balance} 사용 가능. 크레딧을 추가할 때까지 Mico가 여기서 기다립니다."
+
+#: src/pages/Onboarding.tsx
+msgid "Opening…"
+msgstr "여는 중…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Only the person who started this chat can approve spending their Credits."
+msgstr "이 채팅을 시작한 사람만 크레딧 사용을 승인할 수 있습니다."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgctxt "demo studio action"
+msgid "Finish"
+msgstr "마치기"

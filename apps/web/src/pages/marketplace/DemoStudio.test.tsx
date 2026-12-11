@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("@lingui/react/macro", () => ({
   Trans: ({ children }: { children: ReactNode }) => children,
   useLingui: () => ({
-    t: (parts: TemplateStringsArray, ...values: unknown[]) => String.raw(parts, ...values),
+    t: (parts: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+      "raw" in parts ? String.raw(parts, ...values) : parts.message,
     i18n: { locale: "en" },
   }),
 }));

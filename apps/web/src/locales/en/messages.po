@@ -19528,6 +19528,7 @@ msgstr "Leave phone view"
 #: src/components/DevMobilePreview.tsx
 msgid "Phone view"
 msgstr "Phone view"
+
 #: src/pages/marketplace/DemoStudio.tsx
 msgid "Something went wrong. If a recording is already in progress, do not send it again; check its status instead."
 msgstr "Something went wrong. If a recording is already in progress, do not send it again; check its status instead."
@@ -19770,7 +19771,7 @@ msgstr "Your demo video is ready"
 msgid "Download video"
 msgstr "Download video"
 
-#: src/pages/marketplace/DemoStudio.tsx
+#: src/pages/shell/avatar-studio-popover.tsx
 msgid "Finish"
 msgstr "Finish"
 
@@ -19917,3 +19918,8 @@ msgstr "The recording could not be completed."
 #: src/pages/marketplace/DemoStudio.tsx
 msgid "The recorder cannot use this screenplay as written. Check the site and scenes. No Credits were charged."
 msgstr "The recorder cannot use this screenplay as written. Check the site and scenes. No Credits were charged."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgctxt "demo studio action"
+msgid "Finish"
+msgstr "Finish"

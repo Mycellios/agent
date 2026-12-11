@@ -1089,7 +1089,8 @@ msgstr "Sohbetler"
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/HostComputerPrompt.tsx
 msgid "Check again"
-msgstr ""
+msgstr "Tekrar kontrol et"
+
 
 #: src/pages/RoutineEditor.tsx
 msgid "Check every"
@@ -1140,7 +1141,7 @@ msgstr "Bağlantı kontrol ediliyor…"
 #: src/components/DesktopUpdates.tsx
 #: src/pages/HostComputerPrompt.tsx
 msgid "Checking…"
-msgstr ""
+msgstr "Kontrol ediliyor…"
 
 #: src/pages/shell/agent-import.tsx
 msgid "Choose a bot"
@@ -2654,7 +2655,7 @@ msgstr "Parolanızı mı unuttunuz?"
 #: src/components/ModelCredits.tsx
 #: src/pages/model-settings/model-picker.tsx
 msgid "Free"
-msgstr ""
+msgstr "Ücretsiz"
 
 #: src/pages/ActivityList.tsx
 msgid "From"
@@ -3033,7 +3034,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Leave"
-msgstr ""
+msgstr "Ayrıl"
 
 #: src/pages/MemorySettingsOverlay.tsx
 msgid "Lets bots save and recall facts by meaning, alongside MEMORY.md."
@@ -8221,3 +8222,464 @@ msgstr "Henüz hiç Mico'nuz yok."
 #: src/pages/marketplace/integration-guide.ts
 msgid "{name} website"
 msgstr "{name} web sitesi"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Record a demo video with your Credits?"
+msgstr "Kredilerinizle bir demo videosu kaydedilsin mi?"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Something went wrong. If a recording is already in progress, do not send it again; check its status instead."
+msgstr "Bir şeyler ters gitti. Bir kayıt zaten devam ediyorsa tekrar göndermeyin; bunun yerine durumunu kontrol edin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This recording would run longer than the {maxSeconds} second limit. Shorten the scenes, actions or voiceover."
+msgstr "Bu kayıt {maxSeconds} saniyelik sınırı aşacak. Sahneleri, eylemleri veya seslendirmeyi kısaltın."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder could not use this site or screenplay: {detail}"
+msgstr "Kaydedici bu siteyi veya senaryoyu kullanamadı: {detail}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder could not use this site or screenplay."
+msgstr "Kaydedici bu siteyi veya senaryoyu kullanamadı."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder is busy right now. Try again in a few minutes."
+msgstr "Kaydedici şu anda meşgul. Birkaç dakika sonra tekrar deneyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder is unavailable right now. Try again later."
+msgstr "Kaydedici şu anda kullanılamıyor. Daha sonra tekrar deneyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "You do not have enough Credits. Add Credits and see the price again."
+msgstr "Yeterli krediniz yok. Kredi ekleyin ve fiyatı yeniden görüntüleyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price changed or expired. See the price again to continue."
+msgstr "Fiyat değişti veya süresi doldu. Devam etmek için fiyatı yeniden görüntüleyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The video could not be loaded. Try again."
+msgstr "Video yüklenemedi. Tekrar deneyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Enter the address of the site to record."
+msgstr "Kaydedilecek sitenin adresini girin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The site must be a public https address on the default port, without a login or a # part."
+msgstr "Site, varsayılan bağlantı noktasında herkese açık bir https adresi olmalı; oturum bilgisi veya # kısmı içermemelidir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Use a public website. Local, internal and private addresses cannot be recorded."
+msgstr "Herkese açık bir web sitesi kullanın. Yerel, dahili ve özel adresler kaydedilemez."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The brand name can have up to 120 characters."
+msgstr "Marka adı en fazla 120 karakter olabilir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add at least one scene."
+msgstr "En az bir sahne ekleyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Use at most {MAX_SCENES} scenes."
+msgstr "En fazla {MAX_SCENES} sahne kullanın."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the page must be a path on the same site, starting with a single /."
+msgstr "Sahne {n}: sayfa, aynı sitede tek bir / ile başlayan bir yol olmalıdır."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the caption can have up to 300 characters."
+msgstr "Sahne {n}: altyazı en fazla 300 karakter olabilir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: the voiceover can have up to 600 characters."
+msgstr "Sahne {n}: seslendirme en fazla 600 karakter olabilir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: selectors can have up to 500 characters."
+msgstr "Sahne {n}: seçiciler en fazla 500 karakter olabilir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}: add a page, caption, voiceover or action."
+msgstr "Sahne {n}: bir sayfa, altyazı, seslendirme veya eylem ekleyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This is not valid JSON."
+msgstr "Bu geçerli bir JSON değil."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Only url, title, format, voice and scenes are allowed at the top level."
+msgstr "Üst düzeyde yalnızca url, title, format, voice ve scenes kullanılabilir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The format must be 16x9, 9x16 or 1x1."
+msgstr "Biçim 16x9, 9x16 veya 1x1 olmalıdır."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The screenplay needs a scenes list, and every scene must be an object with text fields."
+msgstr "Senaryonun bir sahne listesi olmalı ve her sahne metin alanları içeren bir nesne olmalıdır."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price is unavailable right now. Nothing was charged."
+msgstr "Fiyat şu anda kullanılamıyor. Hiçbir ücret alınmadı."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording was not started. Nothing was sent and no Credits were charged. See the price again to continue."
+msgstr "Kayıt başlatılmadı. Hiçbir şey gönderilmedi ve kredi tahsil edilmedi. Devam etmek için fiyatı yeniden görüntüleyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo is being recorded. This can take a few minutes."
+msgstr "Demonuz kaydediliyor. Bu birkaç dakika sürebilir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Sending your demo to the recorder…"
+msgstr "Demonuz kaydediciye gönderiliyor…"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Checking the result and its cost. There is no need to send it again."
+msgstr "Sonuç ve maliyeti kontrol ediliyor. Yeniden göndermenize gerek yok."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio"
+msgstr "Demo Studio"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Turn a public website into a narrated demo video."
+msgstr "Herkese açık bir web sitesini seslendirmeli bir demo videosuna dönüştürün."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Leave Demo Studio?"
+msgstr "Demo Studio'dan çıkılsın mı?"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your recording is still being made. You can come back to this page in this tab and it will pick up where it left off."
+msgstr "Kaydınız hâlâ hazırlanıyor. Bu sekmede bu sayfaya geri dönebilirsiniz; kaldığı yerden devam eder."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "You have not downloaded your video yet. If you leave, you can fetch it again from this tab for 24 hours."
+msgstr "Videonuzu henüz indirmediniz. Çıkarsanız, 24 saat boyunca bu sekmeden yeniden alabilirsiniz."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your screenplay has not been used yet. If you leave, it is lost."
+msgstr "Senaryonuz henüz kullanılmadı. Çıkarsanız kaybolur."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Stay"
+msgstr "Kal"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio is not active yet"
+msgstr "Demo Studio henüz etkin değil"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Connect your Mycellios account"
+msgstr "Mycellios hesabınızı bağlayın"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Demo Studio is unavailable right now"
+msgstr "Demo Studio şu anda kullanılamıyor"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Recording demo videos is not enabled in this environment."
+msgstr "Bu ortamda demo videosu kaydı etkin değil."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Check your Mycellios connection in Connections and try again."
+msgstr "Bağlantılar bölümünde Mycellios bağlantınızı kontrol edin ve tekrar deneyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service is temporarily unavailable. You can try again without sending anything."
+msgstr "Hizmet geçici olarak kullanılamıyor. Hiçbir şey göndermeden tekrar deneyebilirsiniz."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Back to the form"
+msgstr "Forma dön"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Advanced: edit JSON"
+msgstr "Gelişmiş: JSON'u düzenle"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Landscape 16:9"
+msgstr "Yatay 16:9"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Vertical 9:16"
+msgstr "Dikey 9:16"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Square 1:1"
+msgstr "Kare 1:1"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scenes"
+msgstr "Sahneler"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene {n}"
+msgstr "Sahne {n}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Move scene {n} up"
+msgstr "Sahne {n} yukarı taşı"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Move scene {n} down"
+msgstr "Sahne {n} aşağı taşı"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Remove scene {n}"
+msgstr "Sahne {n} kaldır"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add a scene"
+msgstr "Sahne ekle"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "See price"
+msgstr "Fiyatı gör"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Includes the {feePercent}% Mycellios service fee. Processed by an external recorder. You pay for the seconds actually recorded, never more than this price."
+msgstr "%{feePercent} Mycellios hizmet ücretini içerir. Harici bir kaydedici tarafından işlenir. Yalnızca gerçekten kaydedilen saniyeler için ödersiniz, bu fiyattan fazla asla ödemezsiniz."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Create and use Credits"
+msgstr "Kredi oluştur ve kullan"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Check status"
+msgstr "Durumu kontrol et"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo video was saved"
+msgstr "Demo videonuz kaydedildi"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your demo video is ready"
+msgstr "Demo videonuz hazır"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Download video"
+msgstr "Videoyu indir"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Finish"
+msgstr ""
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service's copy was removed. Keep this page open to use the video, or create another demo."
+msgstr "Hizmetteki kopya kaldırıldı. Videoyu kullanmak için bu sayfayı açık tutun veya başka bir demo oluşturun."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service keeps your video for 24 hours until you download it or press Finish."
+msgstr "Hizmet, siz indirene veya Bitir'e basana kadar videonuzu 24 saat saklar."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Load video"
+msgstr "Videoyu yükle"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "{creditsUsed} Credits used"
+msgstr "{creditsUsed} kredi kullanıldı"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "{seconds} s recorded"
+msgstr "{seconds} sn kaydedildi"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Create another demo"
+msgstr "Başka bir demo oluştur"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits have been spent."
+msgstr "Hiç kredi harcanmadı."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Screenplay (JSON)"
+msgstr "Senaryo (JSON)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Site to record"
+msgstr "Kaydedilecek site"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Brand name (optional)"
+msgstr "Marka adı (isteğe bağlı)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Format"
+msgstr "Biçim"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Add a voiceover"
+msgstr "Seslendirme ekle"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "(English only)"
+msgstr "(yalnızca İngilizce)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Page on the site (optional)"
+msgstr "Sitedeki sayfa (isteğe bağlı)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Caption"
+msgstr "Altyazı"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Voiceover (optional)"
+msgstr "Seslendirme (isteğe bağlı)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Highlight an element (CSS selector, optional)"
+msgstr "Bir öğeyi vurgula (CSS seçici, isteğe bağlı)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Click an element (CSS selector, optional)"
+msgstr "Bir öğeye tıkla (CSS seçici, isteğe bağlı)"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "This scene has advanced actions. Edit them in the JSON view."
+msgstr "Bu sahnede gelişmiş eylemler var. Bunları JSON görünümünde düzenleyin."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits were charged."
+msgstr "Kredi tahsil edilmedi."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "No Credits were charged. Your screenplay is still here."
+msgstr "Kredi tahsil edilmedi. Senaryonuz hâlâ burada."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The video is no longer available. It was either saved already or expired."
+msgstr "Video artık kullanılamıyor. Ya zaten kaydedildi ya da süresi doldu."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Loading your video…"
+msgstr "Videonuz yükleniyor…"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Need more Credits?"
+msgstr "Daha fazla krediye mi ihtiyacınız var?"
+
+#: src/pages/marketplace/FirstPartyApps.tsx
+msgid "In this browser"
+msgstr "Bu tarayıcıda"
+
+#: src/pages/marketplace/FirstPartyApps.tsx
+msgid "Open Demo Studio"
+msgstr "Demo Studio'yu aç"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Scene fields can only be url, caption, voiceover, focus, actions, motion (true or false) and zoom (1 to 4)."
+msgstr "Sahne alanları yalnızca url, caption, voiceover, focus, actions, motion (true veya false) ve zoom (1 ile 4 arası) olabilir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Your account changed. Reopen Demo Studio to continue. No Credits were charged."
+msgstr "Hesabınız değişti. Devam etmek için Demo Studio'yu yeniden açın. Kredi tahsil edilmedi."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The price could not be checked right now. Try again. No Credits were charged."
+msgstr "Fiyat şu anda kontrol edilemedi. Tekrar deneyin. Kredi tahsil edilmedi."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Voice must be true or false."
+msgstr "Voice değeri true veya false olmalıdır."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The service's copy could not be released yet. Press Finish to try again."
+msgstr "Hizmetteki kopya henüz serbest bırakılamadı. Tekrar denemek için Bitir'e basın."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "Each action must be a click, hover, move, scroll, type, press or wait with the fields the recorder expects, up to 24 per scene."
+msgstr "Her eylem, kaydedicinin beklediği alanlarla birlikte click, hover, move, scroll, type, press veya wait olmalıdır; sahne başına en fazla 24."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording was not started."
+msgstr "Kayıt başlatılmadı."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording failed: {detail}"
+msgstr "Kayıt başarısız oldu: {detail}"
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recording could not be completed."
+msgstr "Kayıt tamamlanamadı."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgid "The recorder cannot use this screenplay as written. Check the site and scenes. No Credits were charged."
+msgstr "Kaydedici bu senaryoyu olduğu gibi kullanamıyor. Siteyi ve sahneleri kontrol edin. Kredi tahsil edilmedi."
+
+#: pages/model-settings/open-code-provider.tsx
+msgid "Check availability"
+msgstr "Uygunluğu kontrol et"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Add 5 Credits · 5 USD"
+msgstr "5 kredi ekle · 5 USD"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Continue to payment"
+msgstr "Ödemeye devam et"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Up to {price} Credits"
+msgstr "En fazla {price} kredi"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Could not open the payment page. Nothing was charged."
+msgstr "Ödeme sayfası açılamadı. Hiçbir ücret alınmadı."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, free"
+msgstr "İzin verildi: {approvedName}, ücretsiz"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Allowed: {approvedName}, up to {approvedPrice} Credits"
+msgstr "İzin verildi: {approvedName}, en fazla {approvedPrice} kredi"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "{seconds} seconds"
+msgstr "{seconds} saniye"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate a video with your Credits?"
+msgstr "Kredilerinizle bir video oluşturulsun mu?"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Generate an image with your Credits?"
+msgstr "Kredilerinizle bir görsel oluşturulsun mu?"
+
+
+msgid "Duration"
+msgstr "Süre"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Checking the price…"
+msgstr "Fiyat kontrol ediliyor…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Price unavailable right now. Nothing will be charged until you approve a price."
+msgstr "Fiyat şu anda kullanılamıyor. Bir fiyatı onaylayana kadar hiçbir ücret alınmaz."
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Not enough Credits: {balance} available. The Mico waits here until you add Credits."
+msgstr "Yeterli kredi yok: {balance} kullanılabilir. Mico, siz kredi ekleyene kadar burada bekler."
+
+#: src/pages/Onboarding.tsx
+msgid "Opening…"
+msgstr "Açılıyor…"
+
+#: src/components/MediaApprovalCard.tsx
+msgid "Only the person who started this chat can approve spending their Credits."
+msgstr "Kredilerinin harcanmasını yalnızca bu sohbeti başlatan kişi onaylayabilir."
+
+#: src/pages/marketplace/DemoStudio.tsx
+msgctxt "demo studio action"
+msgid "Finish"
+msgstr "Bitir"

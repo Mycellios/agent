@@ -433,7 +433,7 @@ export function DemoStudio({ onBack }: { onBack: () => void }) {
           <div className="demo-studio-row">
             <a className="text-sm underline" href={videoUrl} download={`demo-${result.formats?.[0] ?? form.format}.mp4`}
               onClick={() => void finish()}>{t`Download video`}</a>
-            {!finished ? <Button variant="secondary" disabled={finishing} onClick={() => void finish()}>{t`Finish`}</Button> : null}
+            {!finished ? <Button variant="secondary" disabled={finishing} onClick={() => void finish()}>{t({ message: "Finish", context: "demo studio action" })}</Button> : null}
           </div>
           <p className="text-xs text-muted-foreground">{finished ? t`The service's copy was removed. Keep this page open to use the video, or create another demo.`
             : t`The service keeps your video for 24 hours until you download it or press Finish.`}</p>
