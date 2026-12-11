@@ -6,9 +6,9 @@ import {
   Blocks,
   BookOpen,
   Bot as BotIcon,
-  MessageSquare,
-  ChevronLeft,
-  ChevronRight,
+  ArrowLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   LayoutGrid,
 } from "lucide-react";
 import type { connectedAppMarks } from "../../lib/connected-apps";
@@ -72,10 +72,21 @@ export function MarketplaceWorkspace(props: {
         className={`rk-market-topbar rk-window-buttons-clear ${desktopDragClass()}`}
         data-testid="conversation-header"
       >
-        <span>Marketplace</span>
         <Button
           variant="ghost"
           size="sm"
+          className="app-no-drag rk-market-back"
+          aria-label={t`Back to chat`}
+          title={t`Back to chat`}
+          onClick={props.onExit}
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span className="max-[380px]:hidden">{t`Back to chat`}</span>
+        </Button>
+        <span className="rk-market-title">Marketplace</span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
           className="app-no-drag rk-market-menu-toggle"
           aria-label={menuLabel}
           title={menuLabel}
@@ -83,19 +94,7 @@ export function MarketplaceWorkspace(props: {
           aria-controls={navigationId}
           onClick={toggleMenu}
         >
-          {menuCollapsed ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronLeft size={14} aria-hidden="true" />}
-          <span className="max-[380px]:hidden">{menuCollapsed ? t`Show menu` : t`Hide menu`}</span>
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="app-no-drag rk-market-back"
-          aria-label={t`Back to chat`}
-          title={t`Back to chat`}
-          onClick={props.onExit}
-        >
-          <MessageSquare size={14} aria-hidden="true" />
-          {t`Back to chat`}
+          {menuCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
         </Button>
       </header>
       <div className="rk-market-layout">

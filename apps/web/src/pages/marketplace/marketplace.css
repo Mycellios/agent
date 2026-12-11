@@ -17,17 +17,21 @@
   font-size: 13px;
 }
 .rk-market-back {
-  margin-inline-start: auto;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 400;
+  margin-inline-start: -6px;
+  padding-inline: 6px 10px;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
 }
+.rk-market-title {
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--border);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
 .rk-market-menu-toggle {
-  gap: 4px;
-  padding-inline: 6px;
-  font-size: 12px;
-  font-weight: 400;
+  margin-inline-start: auto;
   color: var(--muted-foreground);
 }
 .rk-market-nav[hidden] {
