@@ -8,7 +8,9 @@ import type Docker from "dockerode";
 /**
  * The computer image. RAKAZO_COMPUTER_IMAGE_TAG is appended the way Compose does, so a
  * supervisor started outside Compose pulls the same published tag instead of an untagged
- * (`:latest`) name. An image that already carries a tag or digest is used as is.
+ * (`:latest`) name. An image that already carries a tag or digest is used as is. A full
+ * commit SHA names the image that commit published (`sha-<commit>`), so a deployment can
+ * set the tag to its own revision and the supervisor starts the computer built beside it.
  */
 export function resolveComputerImage(
   image = readEnv("COMPUTER_IMAGE"),
@@ -16,7 +18,8 @@ export function resolveComputerImage(
 ): string {
   const name = image?.trim();
   if (!name) return "rakazo/computer:local";
-  const wantedTag = tag?.trim();
+  const trimmed = tag?.trim();
+  const wantedTag = trimmed && /^[0-9a-f]{40}$/.test(trimmed) ? `sha-${trimmed}` : trimmed;
   const lastSegment = name.slice(name.lastIndexOf("/") + 1);
   if (!wantedTag || name.includes("@") || lastSegment.includes(":")) return name;
   return `${name}:${wantedTag}`;

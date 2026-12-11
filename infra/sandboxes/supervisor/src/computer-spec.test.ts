@@ -76,6 +76,10 @@ describe("graphical computer spec", () => {
     expect(resolveComputerImage("ghcr.io/elie222/rakazo/computer", "edge")).toBe(
       "ghcr.io/elie222/rakazo/computer:edge",
     );
+    const commit = "2c3a8e0becac3cda3a8c7b44416949b68f3260ee";
+    expect(resolveComputerImage("ghcr.io/mycellios/mycellios/computer", commit)).toBe(
+      `ghcr.io/mycellios/mycellios/computer:sha-${commit}`,
+    );
     expect(resolveComputerImage("ghcr.io/elie222/rakazo/computer", "")).toBe(
       "ghcr.io/elie222/rakazo/computer",
     );
