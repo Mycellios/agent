@@ -12,6 +12,7 @@ import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
 import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId } from "@mycellios/contracts";
+import { automaticBackupChain, loadBackupConnections } from "./automatic-backups.js";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
@@ -4973,6 +4974,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           !deps.runtime.describe().capabilities.scripted && !memberRun
             ? effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment }).then((role) => role.backups)
             : Promise.resolve([] as ModelRoleChoice[]));
+        // The person's other connections, which automatic backups add after the saved list.
+        const backupConnectionsPromise = startedEarly(() =>
+          !deps.runtime.describe().capabilities.scripted && !memberRun
+            ? loadBackupConnections(deps.prisma, run.userId)
+            : Promise.resolve({ credentials: [], preferences: [] }));
         const priorExecutedTurnPromise = startedEarly(() =>
           nativeEngine && capturesTurnModel(run.trigger)
             ? deps.prisma.run.findFirst({
@@ -10475,6 +10481,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return;
         }
 
+        // Account/Space default inherited by every Mico, unless the Mico overrides it.
+        const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
+          effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).automaticBackup === true;
         let fallbackModels: ModelRoleChoice[] = [];
         let backupListKnown = false;
         // Backups may be the owner's own keys or sign-ins, which never serve a member's turn.
@@ -10487,6 +10496,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
         }
         const configuredBackups = fallbackModels;
+        if (automaticBackup && backupListKnown) {
+          try {
+            fallbackModels = automaticBackupChain({
+              saved: configuredBackups,
+              primary: { provider: runModelProvider, modelId: runModelId, credentialId: credential?.id },
+              ...(await backupConnectionsPromise),
+            });
+          } catch (error) {
+            getLogger().warn("Automatic backup connections could not be loaded", { runId, error });
+          }
+        }
         // The running model is not its own backup, unless another account serves it.
         fallbackModels = fallbackModels.filter(
           (candidate) =>
@@ -10517,9 +10537,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const mayOfferClaudeQuotaBackup = agentEngine === "claude" && !restrictedRun &&
           !thread.groupId && !thread.externalConversationId &&
           (ownerStartedRun || run.trigger === "bot_message");
-        // Account/Space default inherited by every Mico, unless the Mico overrides it.
-        const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
-          effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).automaticBackup === true;
         const quotaBackupEligible = automaticBackup && !scripted && !run.modelPinned &&
           run.userId === bot.userId && run.spaceId === bot.spaceId &&
           capturesTurnModel(run.trigger) && ownerStartedRun;

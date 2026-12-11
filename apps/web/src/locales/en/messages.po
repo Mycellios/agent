@@ -10965,8 +10965,8 @@ msgid "Switch models automatically"
 msgstr "Switch models automatically"
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
-msgid "Let each Mico use the backups saved in Models when its provider is unavailable."
-msgstr "Let each Mico use the backups saved in Models when its provider is unavailable."
+msgid "When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another."
+msgstr "When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another."
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only your Micos in this space."

@@ -265,6 +265,12 @@ describe("provider availability classification", () => {
     ["HTTP server status", new Error("HTTP 500"), true],
     ["context overflow", new Error("context_length_exceeded; retry after 60s"), false],
     ["transient server failure", { status: 503, message: "service unavailable" }, true],
+    [
+      "bracketed out-of-credits status from a compatible provider",
+      new Error("[openai-compatible-chat-1/deepseek/deepseek-v4.1-flash-1017] [402]: This API key's workspace (Default) is out of Antseed credits for this request. A workspace admin can add funds in the gateway console under Wallet & Funding, then retry."),
+      true,
+    ],
+    ["bracketed invalid request", new Error("[openai-compatible-chat-1/model] [400]: Invalid tool schema"), false],
   ])("classifies %s", (_label, error, expected) => {
     expect(isRetryableProviderUnavailable(error)).toBe(expected);
   });

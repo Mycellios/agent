@@ -33,8 +33,11 @@ export const MicoDefaults = z.object({
   localScripts: z.boolean().default(false),
   agentNewChat: z.boolean().default(false),
   showPlan: z.boolean().default(true),
-  /** Account-wide default; each Mico may override it. */
-  automaticBackup: z.boolean().default(false),
+  /**
+   * Account-wide default; each Mico may override it. On unless turned off: most people do not
+   * know models, so an unavailable provider moves on to the next backup without asking.
+   */
+  automaticBackup: z.boolean().default(true),
   gitCoauthor: z.boolean().default(true),
   responseStyle: ResponseStyle.optional(),
   memoryReview: LocalMemoryReviewPolicy.optional(),

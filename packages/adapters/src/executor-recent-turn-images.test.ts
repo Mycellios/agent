@@ -162,7 +162,7 @@ async function runWithModel(
         computerId: "computer-1",
         computerSwitching: false,
         memoryScope: null,
-        micoPreferences: hooks?.automaticBackup ? { automaticBackup: true } : {},
+        micoPreferences: { automaticBackup: hooks?.automaticBackup === true },
         computer: { id: "computer-1", scope: "dedicated" },
       })),
       findMany: vi.fn(async () => []),

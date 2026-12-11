@@ -894,6 +894,28 @@ describe("Pi runtime ordered model fallback", () => {
     expect(providerState.delay).not.toHaveBeenCalled();
   });
 
+  it("skips a backup on the same exhausted account and moves straight to another provider", async () => {
+    const codex = { ...primary, provider: "openai-codex", api: "openai-codex-responses" as const };
+    const sibling = { ...codex, id: "sibling" };
+    providerState.models.set(`${codex.provider}/${codex.id}`, codex);
+    providerState.models.set(`${sibling.provider}/${sibling.id}`, sibling);
+    providerState.stream.mockImplementation((target: Model<"openai-completions">) =>
+      target.provider === codex.provider
+        ? stream(target, message(target, [], "error",
+          "You have hit your ChatGPT usage limit (pro plan). Try again in ~5561 min."))
+        : stream(target, message(target, [{ type: "text", text: "backup answer" }], "stop")),
+    );
+    const input = request([
+      { provider: sibling.provider, id: sibling.id, apiKey: "same-account" },
+      { provider: backupA.provider, id: backupA.id, apiKey: "backup-key" },
+    ]);
+    input.model.provider = codex.provider;
+    const events = await run(input);
+    expect(events.at(-1)).toEqual({ type: "done", text: "backup answer" });
+    expect(providerState.stream.mock.calls.map(([target]) => `${target.provider}/${target.id}`))
+      .toEqual([`${codex.provider}/${codex.id}`, `${backupA.provider}/${backupA.id}`]);
+  });
+
   it("captures a timed quota refusal after a completed effect and resumes without replaying it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {

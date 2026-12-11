@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, MicoSettingsUpdate, readMicoDefaults, readMicoOverrides } from "./mico-settings.js";
 import { DEFAULT_SKILL_LEARNING_MODE, LearnedSkillDraft, readSkillLearningMode } from "./learned-skills.js";
 
-it("defaults to denied automation and preserves explicit overrides", () => {
-  expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: true, automaticBackup: false, gitCoauthor: true });
+it("defaults to denied automation, automatic backups, and preserves explicit overrides", () => {
+  expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: true, automaticBackup: true, gitCoauthor: true });
   expect(effectiveMicoSettings({ showPlan: false }, {}).showPlan).toBe(false);
   expect(effectiveMicoSettings({ localScripts: true }, { localScripts: false }).localScripts).toBe(false);
   expect(effectiveMicoSettings({ showPlan: true }, {}).showPlan).toBe(true);
@@ -63,7 +63,8 @@ it("accepts automatic backup approval at account defaults, for all Micos and as 
   expect(MicoSettingsUpdate.safeParse({ kind: "defaults", revision: 1, patch: { automaticBackup: true } }).success).toBe(true);
   expect(readMicoOverrides({ automaticBackup: true, showPlan: true })).toEqual({ automaticBackup: true, showPlan: true });
   expect(readMicoOverrides({}).automaticBackup).toBeUndefined();
-  expect(readMicoDefaults({}).automaticBackup).toBe(false);
+  expect(readMicoDefaults({}).automaticBackup).toBe(true);
+  expect(effectiveMicoSettings({ automaticBackup: false }, {}).automaticBackup).toBe(false);
   expect(effectiveMicoSettings({ automaticBackup: true }, {}).automaticBackup).toBe(true);
   expect(effectiveMicoSettings({ automaticBackup: true }, { automaticBackup: false }).automaticBackup).toBe(false);
 });

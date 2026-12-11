@@ -65,7 +65,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
     {!state ? !error && <LoadingSkeleton layout="settings" /> : view === "automaticBackup" ? <>
       <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
       <SettingsGroup title={t`Default`}><SettingsRow label={t`Switch models automatically`}
-        description={t`Let each Mico use the backups saved in Models when its provider is unavailable.`}
+        description={t`When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another.`}
         control={<Switch aria-label={t`Switch models automatically`} checked={state.defaults.automaticBackup} disabled={saving}
           onCheckedChange={enabled => void save({ kind: "defaults", patch: { automaticBackup: enabled } })} />} /></SettingsGroup>
       <p className="text-sm text-muted-foreground">{t`New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only your Micos in this space.`}</p>
@@ -121,7 +121,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
         }} />
       <SettingsGroup>
         <SettingsRow label={t`Switch models automatically`}
-          description={t`Let each Mico use the backups saved in Models when its provider is unavailable.`}
+          description={t`When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another.`}
           control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("automaticBackup")}>
             {t`Enabled for ${automaticCount} of ${total}`}
             <span aria-hidden="true" className="ml-2">›</span>

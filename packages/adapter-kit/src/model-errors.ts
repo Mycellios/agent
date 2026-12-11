@@ -59,6 +59,8 @@ function errorFacts(value: unknown) {
     )) {
       statuses.add(Number(match[1]));
     }
+    // Pi's OpenAI-compatible provider writes the status in brackets: "[model] [402]: …".
+    for (const match of detail.matchAll(/\[([45]\d{2})\]:/g)) statuses.add(Number(match[1]));
   }
   // Some gateways wrap a concurrency refusal in their authentication error.
   // Ignore only that wrapper; genuine credential failures still take precedence.

@@ -3773,7 +3773,14 @@ function fallbackAwareModelStream(
   };
   const resolveNext = async (
     current: RuntimeModelTarget,
+    accountExhausted = false,
   ): Promise<RuntimeModelTarget | undefined> => {
+    // A usage limit belongs to the account, not the model: another model on the same
+    // provider account would be refused the same way, so go straight to another account.
+    const sharesExhaustedAccount = (config: { provider: string; connectionId?: string }) =>
+      accountExhausted && config.provider === current.config.provider &&
+      (config.connectionId === undefined || current.config.connectionId === undefined ||
+        config.connectionId === current.config.connectionId);
     const choices = state.request.fallbackModels ?? [];
     const preferVision = modelCanUseImages(current) &&
       state.request.tools.some((tool) => IMAGE_RETURNING_COMPUTER_TOOLS.has(tool.name));
@@ -3805,6 +3812,10 @@ function fallbackAwareModelStream(
         if (signalAborted()) return undefined;
         if (config.provider !== choice.provider || config.id !== choice.id) {
           skip(choice, "The saved backup connection no longer matches this model.");
+          continue;
+        }
+        if (sharesExhaustedAccount({ provider: config.provider, connectionId: config.connectionId ?? choice.connectionId })) {
+          skip(choice, "The backup uses the same account, which has reached its usage limit.");
           continue;
         }
         // Never borrow the primary or process-wide key for a backup. Production resolves
@@ -4022,11 +4033,10 @@ function fallbackAwareModelStream(
                 target.config.provider,
                 event.error.errorMessage ?? "Model request failed.",
               );
-              const quotaReset = sameModelTarget(target.config, state.request.model)
-                ? providerQuotaReset(target.config.provider, event.error.errorMessage ?? "", Date.now())
-                : undefined;
+              const targetQuotaReset = providerQuotaReset(target.config.provider, event.error.errorMessage ?? "", Date.now());
+              const quotaReset = sameModelTarget(target.config, state.request.model) ? targetQuotaReset : undefined;
               state.primaryQuotaResetAt ??= quotaReset;
-              const next = await resolveNext(target);
+              const next = await resolveNext(target, targetQuotaReset !== undefined);
               if (failIfAborted(target)) return;
               if (next) {
                 state.messagesBeforeSwitch = context.messages.length;
