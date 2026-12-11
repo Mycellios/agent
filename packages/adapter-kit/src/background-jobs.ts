@@ -16,6 +16,11 @@ const payloadSchemas = {
   "routine.retry": z.object({ runId: z.string().min(1) }),
   "computer.update": z.object({ updateId: z.string().min(1) }),
   "computer.sleep": z.object({ computerId: z.string().min(1) }),
+  "computer.checkpoint": z.object({
+    computerId: z.string().min(1),
+    botId: z.string().min(1),
+    runId: z.string().min(1).optional(),
+  }),
   "computer.control-expire": z.object({
     computerId: z.string().min(1),
     leaseId: z.string().min(1),
@@ -83,6 +88,10 @@ export function computerSleepJobKey(computerId: string): string {
   return `computer.sleep:${computerId}`;
 }
 
+export function computerCheckpointJobKey(computerId: string): string {
+  return `computer.checkpoint:${computerId}`;
+}
+
 export function computerControlExpireJobKey(computerId: string, leaseId?: string): string {
   return leaseId
     ? `computer.control-expire:${computerId}:${leaseId}`
@@ -126,6 +135,28 @@ export function computerSleepJob(computerId: string, availableAt: Date): Backgro
     payload: { computerId },
     availableAt,
     replaceKey: computerSleepJobKey(computerId),
+  };
+}
+
+/**
+ * One copy per computer. `runId` is the turn that changed the PC: the Desktop only serves
+ * unscoped file operations of a Mico running an isolated task for its primary run. A turn
+ * queues it with `keepExisting` so a copy already running is never detached by a newer one
+ * (the copy checks for newer runs when it ends); the copy itself replaces its own job to ask again.
+ */
+export function computerCheckpointJob(
+  computerId: string,
+  botId: string,
+  availableAt: Date,
+  options: { runId?: string; keepExisting?: boolean; replaceLockedBefore?: Date } = {},
+): BackgroundJob {
+  return {
+    name: "computer.checkpoint",
+    payload: { computerId, botId, ...(options.runId ? { runId: options.runId } : {}) },
+    availableAt,
+    replaceKey: computerCheckpointJobKey(computerId),
+    ...(options.keepExisting ? { keepExisting: true } : {}),
+    ...(options.replaceLockedBefore ? { replaceLockedBefore: options.replaceLockedBefore } : {}),
   };
 }
 

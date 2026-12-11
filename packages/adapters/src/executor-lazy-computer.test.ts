@@ -46,6 +46,8 @@ async function runRoutine(
     parallel?: boolean;
     priorSetupFailures?: number;
     exportError?: Error;
+    /** Queuing the PC's background workspace copy fails. */
+    checkpointEnqueueError?: Error;
     setupError?: Error;
     onRunStarted?: () => void;
     missingComputer?: boolean;
@@ -61,6 +63,7 @@ async function runRoutine(
     pcLeaves?: boolean;
   } = {},
 ) {
+  if (options.native) provisionComputer.mockResolvedValue({ ...COMPUTER, kind: "desktop" });
   const unanswered = () => new DesktopUnreachableError({
     cause: new DOMException("The operation was aborted due to timeout", "TimeoutError"),
   });
@@ -253,6 +256,8 @@ async function runRoutine(
       ),
     },
   };
+  /** How many replies were already published each time the workspace was copied. */
+  const finalizedWhenExporting: number[] = [];
   const sandbox = {
     describe: () => ({ id: "e2b", capabilities: { graphical: false } }),
     ...(options.pcAway ? { hostPresence: vi.fn(async () => "offline" as const) } : {}),
@@ -278,6 +283,8 @@ async function runRoutine(
     writeFile: vi.fn(async () => undefined),
     releaseScreen: vi.fn(async () => undefined),
     exportWorkspace: vi.fn(async function* () {
+      // finalizeRun is declared below; it is only read once the run reaches its closing copy.
+      finalizedWhenExporting.push(finalizeRun.mock.calls.length);
       if (options.exportError) throw options.exportError;
       yield* [];
     }),
@@ -285,7 +292,10 @@ async function runRoutine(
   if (options.copyFailureOnce)
     sandbox.writeFile.mockRejectedValueOnce(new Error("temporary copy failure"));
   const finalizeRun = vi.fn(async () => ({ continuationRunId: null }));
-  const enqueue = vi.fn(async (_job: unknown) => undefined);
+  const enqueue = vi.fn(async (job: unknown) => {
+    if (options.checkpointEnqueueError && (job as { name?: string }).name === "computer.checkpoint")
+      throw options.checkpointEnqueueError;
+  });
   const append = vi.fn(async (_input: { type: string; runId?: string; payload: Record<string, unknown> }) => undefined);
   const transactionalPrisma = Object.assign(prisma, {
     $transaction: vi.fn(async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma)),
@@ -295,7 +305,10 @@ async function runRoutine(
     deploymentModelKey: "fake-deployment-key",
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
     sandbox,
-    home: { commit: vi.fn(async () => "fixture-revision") },
+    home: {
+      commit: vi.fn(async () => "fixture-revision"),
+      exportHome: vi.fn(async function* () {}),
+    },
     memory: { read: async () => ({ documents: [] }) },
     memoryProviders: {
       resolve: async () => {
@@ -332,6 +345,7 @@ async function runRoutine(
     .filter((job) => job.name === "computer.sleep");
   return {
     finalizeRun,
+    finalizedWhenExporting,
     sandbox,
     sleepJobs,
     toolResults,
@@ -640,6 +654,54 @@ describe("run computer provisioning", () => {
     expect(sink.events).toContainEqual(
       expect.objectContaining({ level: "warn", message: "computer.checkpoint_deferred" }),
     );
+  });
+
+  it("hands a PC turn's workspace copy to a background job instead of delaying the reply", async () => {
+    const { finalizeRun, finalizedWhenExporting, enqueue, sandbox } = await runRoutine(
+      [{ name: "list_files", args: { path: "" } }],
+      { native: true, attachments: "file" },
+    );
+
+    expect(finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed" }));
+    expect(sandbox.exportWorkspace).not.toHaveBeenCalled();
+    expect(finalizedWhenExporting).toEqual([]);
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "computer.checkpoint",
+        payload: { computerId: expect.any(String), botId: expect.any(String), runId: expect.any(String) },
+        // A copy already running is never detached by a newer turn's request.
+        keepExisting: true,
+        replaceLockedBefore: expect.any(Date),
+      }),
+    );
+  });
+
+  it("queues no copy for a PC turn that changed nothing", async () => {
+    const { enqueue, sandbox } = await runRoutine([{ name: "list_files", args: { path: "" } }], {
+      native: true,
+    });
+
+    expect(sandbox.exportWorkspace).not.toHaveBeenCalled();
+    expect(enqueue).not.toHaveBeenCalledWith(expect.objectContaining({ name: "computer.checkpoint" }));
+  });
+
+  it("copies a PC's workspace itself, after the reply, when the copy job cannot be queued", async () => {
+    const { finalizeRun, finalizedWhenExporting, sandbox } = await runRoutine(
+      [{ name: "list_files", args: { path: "" } }],
+      { native: true, attachments: "file", checkpointEnqueueError: new Error("queue unavailable") },
+    );
+
+    expect(finalizeRun).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ outcome: "completed" }));
+    expect(sandbox.exportWorkspace).toHaveBeenCalledOnce();
+    expect(finalizedWhenExporting).toEqual([1]);
+  });
+
+  it("still copies a server computer's workspace before publishing the reply", async () => {
+    const { finalizedWhenExporting } = await runRoutine([{ name: "list_files", args: { path: "" } }], {
+      attachments: "file",
+    });
+
+    expect(finalizedWhenExporting).toEqual([0]);
   });
 
   it("starts the computer before handing its screen to the user", async () => {

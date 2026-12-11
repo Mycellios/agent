@@ -1340,6 +1340,16 @@
   The bridge carries plain data, bytes and callbacks only (no AbortSignal or class
   instance). The server owns the steering watch for Desktop tools: never send
   steeringPending across it. Verify with the Pi tool-call test in desktop-agent-runtime.
+  A This PC turn never waits for the copy of the PC's workspace to the server: after finalizeRun
+  the executor hands it to the `computer.checkpoint` job (one per computer, `computerCheckpointJob`;
+  `checkpointDesktopComputerIfIdle`), which copies only while no run is executing on that PC,
+  asks again 2 minutes later otherwise, and again when a run touched the PC during the copy.
+  Turns queue it with `keepExisting` (a running copy is never detached) and their `runId`, which
+  the Desktop requires for unscoped file work while the Mico has an isolated task. A failed copy only logs `computer.checkpoint_deferred`; if
+  the job cannot be queued the executor copies itself, still after the reply. An error before the
+  reply copies inline first, and server computers keep copying before the reply. The idle sleep
+  never copies PCs, so keep this job as their only copy. Check executor-lazy-computer and the
+  checkpointDesktopComputerIfIdle tests in computer-idle.
   Every bridge message costs a relay round trip, so keep them few and full: a model
   read merges consecutive deltas of one block and answers with everything buffered
   (desktop-model-batch.ts, bounded by bytes, never by a small event count); open()

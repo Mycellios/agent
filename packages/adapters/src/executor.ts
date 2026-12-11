@@ -67,6 +67,7 @@ import type {
   WebProvider,
 } from "@mycellios/adapter-kit";
 import {
+  computerCheckpointJob,
   DEFAULT_CONTEXT_STRATEGY,
   historyCompactJob,
   MediaGenerationError,
@@ -807,6 +808,16 @@ export function createRunWorkspaceCheckpoint(
     },
     markFiles(files: readonly unknown[]) {
       if (files.length > 0) dirty = true;
+    },
+    /**
+     * Hands the pending copy to another owner (a background job). The work stays pending when
+     * `handOff` throws, so the caller can still copy it itself.
+     */
+    async handOff(handOff: () => Promise<unknown>) {
+      if (!dirty) return false;
+      await handOff();
+      dirty = false;
+      return true;
     },
     async flush() {
       if (!dirty) return false;
@@ -11637,8 +11648,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             }
           }
 
-          await workspaceCheckpoint.flush();
-          terminalCheckpointComplete = true;
+          // A PC's workspace copy goes through the relay and can take minutes. It never changes the
+          // turn, so a background job copies it after the reply; everything else copies here.
+          const copyAfterReply = runComputer.ready?.kind === "desktop" && !context.projectSessionId;
+          if (!copyAfterReply) {
+            await workspaceCheckpoint.flush();
+            terminalCheckpointComplete = true;
+          }
 
           // Preserve the last held-back preview as a normal final reply when the
           // model supplies none, unless it chose silence or already delivered that text.
@@ -11764,6 +11780,25 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           });
           if (!completed) return;
           stopHeartbeatAfterCompletion();
+          if (copyAfterReply) {
+            // The reply is published. A failed hand-off copies here, as before the job existed.
+            await workspaceCheckpoint
+              .handOff(() =>
+                deps.jobs.enqueue(
+                  computerCheckpointJob(storedComputer.id, bot.id, new Date(), {
+                    runId,
+                    keepExisting: true,
+                    // A copy is bounded to minutes; an older lock belongs to a worker that died.
+                    replaceLockedBefore: new Date(Date.now() - 30 * 60 * 1000),
+                  }),
+                ),
+              )
+              .catch(async (error) => {
+                getLogger().warn("computer.checkpoint_enqueue_failed", { error });
+                await workspaceCheckpoint.flush().catch(() => undefined);
+              });
+            terminalCheckpointComplete = true;
+          }
           if (memoryShadow.candidate) {
             getLogger().info(
               "memory.recall_shadow",

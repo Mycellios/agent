@@ -890,6 +890,8 @@ export interface BackgroundJobPayloads {
   /** Run a failed routine run once more; the payload names the failed run. */
   "routine.retry": { runId: string };
   "computer.sleep": { computerId: string };
+  /** Copy a PC's workspace to the server after its turn, once no run is using it. */
+  "computer.checkpoint": { computerId: string; botId: string; runId?: string };
   "computer.update": { updateId: string };
   "computer.control-expire": { computerId: string; leaseId: string };
   "skill.teaching-expire": { skillId: string };

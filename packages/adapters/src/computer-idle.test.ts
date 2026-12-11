@@ -12,6 +12,7 @@ import {
   BACKGROUND_WORK_PROBE,
   CANCEL_COMPUTER_RUN_WORK,
   CANCEL_PRIMARY_BROWSER_WORK,
+  checkpointDesktopComputerIfIdle,
   computerIdleSleepEnabled,
   computerMaxActiveMs,
   DEFAULT_COMPUTER_MAX_ACTIVE_MS,
@@ -1170,6 +1171,7 @@ function idleHarness(
   };
   const home = {
     commit: vi.fn().mockResolvedValue("rev-checkpoint"),
+    exportHome: vi.fn(async function* () {}),
   };
   const jobs = {
     enqueue: vi.fn().mockResolvedValue(undefined),
@@ -1216,5 +1218,110 @@ describe("space computer slot", () => {
       where: expect.objectContaining({ spaceId: "space", id: { not: "mine" }, state: "running", kind: { not: "desktop" } }),
       orderBy: { updatedAt: "asc" },
     }));
+  });
+});
+
+describe("checkpointDesktopComputerIfIdle", () => {
+  const payload = { computerId: "computer-id", botId: "bot", runId: "run-1" };
+
+  it("copies an idle PC's workspace and records the saved revision", async () => {
+    const h = idleHarness();
+    h.computer.kind = "desktop";
+
+    await checkpointDesktopComputerIfIdle(h.deps, payload);
+
+    expect(h.sandbox.exportWorkspace).toHaveBeenCalledOnce();
+    expect(h.sandbox.exportWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "desktop" }),
+      expect.objectContaining({
+        operationId: "computer.checkpoint",
+        botId: "bot",
+        userId: "user",
+        // The Desktop admits unscoped file work of a Mico with an isolated task only for its run.
+        runId: "run-1",
+      }),
+    );
+    expect(h.home.commit).toHaveBeenCalledOnce();
+    expect(h.computer.homeRevision).toBe("rev-checkpoint");
+    expect(h.jobs.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("asks again later instead of copying while a run is executing on the PC", async () => {
+    const h = idleHarness();
+    h.computer.kind = "desktop";
+    h.prisma.run.findFirst.mockResolvedValue({ id: "running-run" });
+    const before = Date.now();
+
+    await checkpointDesktopComputerIfIdle(h.deps, payload);
+
+    expect(h.sandbox.exportWorkspace).not.toHaveBeenCalled();
+    expect(h.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "computer.checkpoint",
+        payload,
+        replaceKey: "computer.checkpoint:computer-id",
+        availableAt: expect.any(Date),
+      }),
+    );
+    const queued = h.jobs.enqueue.mock.calls[0]?.[0] as { availableAt: Date };
+    expect(queued.availableAt.getTime()).toBeGreaterThan(before);
+  });
+
+  it("never copies a server computer or an isolated one", async () => {
+    const server = idleHarness();
+    await checkpointDesktopComputerIfIdle(server.deps, payload);
+    expect(server.sandbox.exportWorkspace).not.toHaveBeenCalled();
+
+    const isolated = idleHarness();
+    isolated.computer.kind = "desktop";
+    Object.assign(isolated.computer, { scope: "isolated" });
+    await checkpointDesktopComputerIfIdle(isolated.deps, payload);
+    expect(isolated.sandbox.exportWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("logs a failed copy without failing the job or changing the saved revision", async () => {
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "test", sinks: [sink] }));
+    const h = idleHarness({ exportError: new Error("The paired PC is disconnected.") });
+    h.computer.kind = "desktop";
+
+    await expect(checkpointDesktopComputerIfIdle(h.deps, payload)).resolves.toBeUndefined();
+
+    expect(h.home.commit).not.toHaveBeenCalled();
+    expect(h.computer.homeRevision).toBe("rev-before");
+    expect(h.jobs.enqueue).not.toHaveBeenCalled();
+    expect(sink.events).toContainEqual(
+      expect.objectContaining({ level: "warn", message: "computer.checkpoint_deferred" }),
+    );
+  });
+
+  it("asks again when a run touched the PC while the copy streamed", async () => {
+    const h = idleHarness();
+    h.computer.kind = "desktop";
+    // Nothing executing at the start; a newer run exists once the copy ends.
+    h.prisma.run.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "newer-run" });
+
+    await checkpointDesktopComputerIfIdle(h.deps, payload);
+
+    expect(h.home.commit).toHaveBeenCalledOnce();
+    expect(h.jobs.enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: "computer.checkpoint", payload, availableAt: expect.any(Date) }),
+    );
+    // The job replaces itself: only a turn's own request keeps an existing job.
+    expect(h.jobs.enqueue.mock.calls[0]?.[0]).not.toHaveProperty("keepExisting");
+  });
+
+  it("asks again when another run holds a shared PC's copy claim", async () => {
+    const h = idleHarness();
+    h.computer.kind = "desktop";
+    Object.assign(h.computer, { scope: "team" });
+    h.prisma.computer.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await checkpointDesktopComputerIfIdle(h.deps, payload);
+
+    expect(h.sandbox.exportWorkspace).not.toHaveBeenCalled();
+    expect(h.jobs.enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: "computer.checkpoint", payload }),
+    );
   });
 });

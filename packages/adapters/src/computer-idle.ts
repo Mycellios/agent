@@ -6,6 +6,7 @@ import type {
   SandboxProvider,
 } from "@mycellios/adapter-kit";
 import {
+  computerCheckpointJob,
   computerSleepJob,
   SandboxUnavailableError,
   SandboxUnresponsiveError,
@@ -16,7 +17,11 @@ import { recordComputerRunEnd } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { expireComputerControl, hasActiveComputerControl } from "./computer-control.js";
 import { toComputerRef } from "./computer-support.js";
-import { checkpointComputerWorkspace, deletedTeamBotFolders } from "./computer-workspace.js";
+import {
+  checkpointComputerWorkspace,
+  checkpointRunComputerWorkspace,
+  deletedTeamBotFolders,
+} from "./computer-workspace.js";
 import { isSandboxGoneError } from "./sandbox-errors.js";
 
 export const DEFAULT_SANDBOX_IDLE_MS = 10 * 60 * 1000;
@@ -353,6 +358,64 @@ export async function freeSpaceComputerSlot(
   return false;
 }
 
+/** How long a copy waits before asking again while a run is using the PC. */
+const CHECKPOINT_RETRY_MS = 2 * 60 * 1000;
+/** The relay's own export deadline (10 minutes) ends a copy first; this only bounds a stuck one. */
+const CHECKPOINT_MAX_MS = 15 * 60 * 1000;
+
+/**
+ * Copies a PC's workspace to the server after the turn that changed it, so the answer never waits
+ * for the relay. The copy waits while any run is executing on the PC (that run copies when it
+ * ends), and asks again when a run touched the PC while it copied, so the saved revision is never
+ * older than the last turn. A failed copy only logs: the files stay on the PC, and the next turn
+ * that changes them copies again. Servers' computers are never copied here.
+ */
+export async function checkpointDesktopComputerIfIdle(
+  deps: { prisma: PrismaClient; sandbox: SandboxProvider; home: AgentHomeStore; jobs: JobPublisher },
+  payload: { computerId: string; botId: string; runId?: string },
+): Promise<void> {
+  const computer = await loadComputer(deps.prisma, payload.computerId);
+  if (!computer?.providerRef || computer.kind !== "desktop" || computer.scope === "isolated") return;
+  // Replaces this running job, which the queue keeps until the handler returns.
+  const later = () =>
+    deps.jobs.enqueue(
+      computerCheckpointJob(computer.id, payload.botId, new Date(Date.now() + CHECKPOINT_RETRY_MS), {
+        runId: payload.runId,
+      }),
+    );
+  if (await findActiveRun(deps.prisma, computer.id, EXECUTING_RUN_STATUSES)) {
+    await later();
+    return;
+  }
+  const startedAt = new Date();
+  try {
+    const revision = await checkpointRunComputerWorkspace(
+      deps,
+      computer,
+      toComputerRef(computer),
+      {
+        operationId: "computer.checkpoint",
+        traceId: "computer.checkpoint",
+        spaceId: computer.spaceId,
+        userId: computer.userId,
+        botId: payload.botId,
+        ...(payload.runId ? { runId: payload.runId } : {}),
+        signal: AbortSignal.timeout(CHECKPOINT_MAX_MS),
+      },
+    );
+    // A shared PC another run was holding, or a run that touched the PC while this copy
+    // streamed (its own request was folded into this job): ask again.
+    if (revision === undefined || (await findRunSince(deps.prisma, computer.id, startedAt))) await later();
+    if (revision !== undefined)
+      getLogger().info("computer.checkpoint_after_reply", {
+        "computer.id": computer.id,
+        "checkpoint.ms": Date.now() - startedAt.getTime(),
+      });
+  } catch (error) {
+    getLogger().warn("computer.checkpoint_deferred", { "computer.id": computer.id, error });
+  }
+}
+
 export async function sleepComputerIfIdle(
   deps: {
     prisma: PrismaClient;
@@ -608,6 +671,17 @@ function loadComputer(prisma: PrismaClient, computerId: string) {
       runningSince: true,
       updatedAt: true,
     },
+  });
+}
+
+/** Any run of this computer that changed since `since`, whatever its status. */
+function findRunSince(prisma: PrismaClient, computerId: string, since: Date) {
+  return prisma.run.findFirst({
+    where: {
+      OR: [{ cloudComputerId: computerId }, { cloudComputerId: null, bot: { computerId } }],
+      updatedAt: { gt: since },
+    },
+    select: { id: true },
   });
 }
 
