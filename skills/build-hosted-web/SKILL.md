@@ -125,6 +125,41 @@ reject with an `Error` when they fail; show its message next to a retry action.
   within a daily limit per app, so call it only from a person's action (a button
   or a submitted form), never on load or on a timer, and show a busy state.
   `onText` receives the whole answer once. Usually unavailable.
+- `video`: narrated demo videos of a public website, recorded by Mycellios and
+  paid from the viewer's own Credits. Needs the `interact` role and a signed-in
+  viewer; `null` for public visitors, in the editor preview (it cannot show the
+  price card) and when the operator leaves it off. The
+  screenplay is an object: `{ url: "https://example.com", title?, format?
+  ("16x9", "9x16" or "1x1"), voice? (true adds an English voiceover), scenes: [{
+  url? (a path such as "/pricing"), caption?, voiceover?, focus? (CSS selector to
+  highlight), actions? ([{ click: "#buy" }], hover, move, scroll, type, press,
+  wait), motion?, zoom? }] }` with at most 16 scenes, a public https site only
+  (no local, private or login URLs). Every step is a person's action, never on
+  load or on a timer:
+  - `quote(screenplay)` resolves `{ maximumCredits, seconds }`: the most it can
+    cost (fee included) and the recorder's length limit. Free; show it before
+    offering Record.
+  - `record(screenplay)` resolves `{ id }`. The host asks the viewer once for the
+    app and then shows its OWN price card for every recording; you cannot draw,
+    skip or pre-answer it, and you never see or choose a purchase key. Rejects
+    with `code: "refused"` when they decline (nothing was sent or charged).
+    If it rejects with `timeout` or `failed`, do not call it again: call `list()`
+    and follow the recording found there.
+  - `status(id)` resolves `{ status, reason?, seconds?, credits? }` with `status`
+    `"recording"` (keep polling every few seconds, slower over time and not while
+    the page is hidden), `"ready"`, `"failed"` or `"not_started"` (`reason` names
+    a recorder refusal such as `demo_video_too_long`; no Credits were charged).
+  - `file(id)` resolves a `Blob` (MP4, at most 10 MiB) for a `<video>` through
+    `URL.createObjectURL`, or for `downloads.save`.
+  - `list()` resolves this viewer's unreleased recordings for this app
+    (`[{ id, startedAt, format }]`, at most 3). Call it on load so a reloaded
+    page, or another device, picks the recording up instead of starting another.
+  - `release(id)` tells the service the file is held (it keeps it 24 h
+    otherwise). Call it only after the person has the file, for example after a
+    download or a Finish button, never right after `file`.
+  Extra arguments are ignored. Errors carry `error.code` (see below), plus
+  `insufficient_credits` when they need more Credits. Declare `downloads` to let
+  them save the MP4 and `storage` to keep their draft.
 - `self`: the page as the record. `save(files)` replaces the whole page with
   `[{ path, content }]` (UTF-8 text) or `[{ path, base64 }]` (assets), and
   resolves to `{ revision }`. It is `null` for viewers who can only read, so
@@ -140,12 +175,12 @@ reject with an `Error` when they fail; show its message next to a retry action.
   operator leaves it off. Show only the number of people present, never a list,
   and remember that messages expire after an hour.
 
-Connectors, the model and self-save are `null` for visitors of a public app and
+Connectors, the model, video and self-save are `null` for visitors of a public app and
 when the server does not offer them. Their errors carry `error.code`:
 `not_connected` (ask the viewer to connect that service in Mycellios), `refused`
 (they said "Not now"), `not_allowed`, `rate_limited`, `too_large`, `timeout`,
 `failed`, `conflict`, and for the model `allowance_exhausted` or
-`insufficient_credits`. Show a short message for each and keep the rest of the
+`insufficient_credits`, for video `refused`, `invalid` and `not_found`. Show a short message for each and keep the rest of the
 page working. Results and answers are data: put them on screen as text, never as
 HTML or code.
 

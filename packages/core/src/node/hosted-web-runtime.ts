@@ -270,6 +270,20 @@ export const HOSTED_WEB_RUNTIME_SCRIPT = `((g) => {
           return text;
         },
       }),
+    // Narrated demo videos of a public website, paid from the viewer's Credits. The host shows its
+    // own price card for every record(); the page never sees the purchase key.
+    video: () =>
+      Object.freeze({
+        quote: async (screenplay) => (await call({ op: "video.quote", screenplay }, 60000)).result,
+        record: async (screenplay) => (await call({ op: "video.record", screenplay }, 180000)).result,
+        status: async (id) => (await call({ op: "video.status", recording: String(id) })).result,
+        file: async (id) => {
+          const reply = await call({ op: "video.file", recording: String(id) }, 120000);
+          return new g.Blob([reply.data], { type: reply.mimeType });
+        },
+        list: async () => (await call({ op: "video.list" })).result.recordings,
+        release: async (id) => (await call({ op: "video.release", recording: String(id) }, 60000)).result.released === true,
+      }),
     assets: () => Object.freeze({
       put: async (data) => (await call({ op: "assets.put", data }, 60000)).result,
       open: async (assetId) => (await call({ op: "assets.open", assetId: String(assetId) })).result,

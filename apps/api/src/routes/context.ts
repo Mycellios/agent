@@ -104,6 +104,8 @@ const SHARED_SPACE_WEB_PROCEDURES: ReadonlySet<string> = new Set([
   "files",
   "connectors",
   "model",
+  // The recorder bills the viewer's own Mycellios account, never the Space owner's.
+  "video",
   "draft",
   "save",
   "revision",

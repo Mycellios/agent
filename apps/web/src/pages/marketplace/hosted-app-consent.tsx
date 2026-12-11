@@ -1,4 +1,4 @@
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,13 +11,13 @@ import {
 } from "@mycellios/ui-web";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HostedWebConnectorDescription } from "@mycellios/contracts";
-import type { CapabilityConsent, ConsentKey } from "./app-storage-bridge";
+import type { CapabilityConsent, ConsentKey, RecordingCard } from "./app-storage-bridge";
 
 const KEY = "mycellios.hosted-app-consent.v1";
 const storageKey = (userId: string, siteId: string) => `${KEY}:${userId}:${siteId}`;
 
-/** `storage`, `files`, `model` or one connector server (`connector:mcp:<slug>`). */
-const CONSENT_KEY = /^(?:storage|files|model|connector:(?:mcp|composio):[a-z0-9][a-z0-9_-]{0,63})$/;
+/** `storage`, `files`, `model`, `video` or one connector server (`connector:mcp:<slug>`). */
+const CONSENT_KEY = /^(?:storage|files|model|video|connector:(?:mcp|composio):[a-z0-9][a-z0-9_-]{0,63})$/;
 /** Capabilities this person accepted for this app on this device; unreadable storage is none. */
 export function rememberedConsent(userId: string, siteId: string): ConsentKey[] {
   try {
@@ -41,6 +41,8 @@ export function rememberConsent(userId: string, siteId: string, name: ConsentKey
 type Pending = {
   name: ConsentKey;
   connector?: HostedWebConnectorDescription;
+  /** A per-recording price card (`video`): never remembered, asked for every recording. */
+  card?: RecordingCard;
   resolve: (accepted: boolean) => void;
 };
 
@@ -49,13 +51,15 @@ type Pending = {
  * the first `mycellios.use("storage" | "files")` asks in the host, an acceptance is remembered
  * per (app, user) on this device and a refusal lasts for the page load. Phase 6 asks the same way
  * before the first model question (it spends the viewer's Credits) and before the first call to
- * each connector server, listing its allowed tools and which may change data.
+ * each connector server, listing its allowed tools and which may change data. `video` asks once
+ * per app, and then shows the host's own price card for every recording (never remembered).
  */
 export function useHostedAppConsent(
   siteId: string,
   userId: string | null,
   title: string,
 ): { consent: CapabilityConsent; dialog: ReactNode } {
+  const { t, i18n } = useLingui();
   const [queue, setQueue] = useState<Pending[]>([]);
   const queued = useRef<Pending[]>([]);
   const update = (next: Pending[]) => {
@@ -78,6 +82,22 @@ export function useHostedAppConsent(
         new Promise<boolean>((resolve) => {
           update([...queued.current, { name, connector, resolve }]);
         }),
+      confirmRecording: (card, signal) =>
+        new Promise<boolean>((resolve) => {
+          if (signal?.aborted) return resolve(false);
+          const pending: Pending = { name: "video", card, resolve };
+          // The app stopped listening (reload, unmount, deadline): the card goes and nothing is charged.
+          signal?.addEventListener(
+            "abort",
+            () => {
+              if (!queued.current.includes(pending)) return;
+              update(queued.current.filter((item) => item !== pending));
+              resolve(false);
+            },
+            { once: true },
+          );
+          update([...queued.current, pending]);
+        }),
     }),
     [siteId, userId],
   );
@@ -86,10 +106,14 @@ export function useHostedAppConsent(
   const decide = (accepted: boolean) => {
     // Cancel and the dialog's own close both report; only the first answer counts.
     if (!current || !queued.current.includes(current)) return;
-    if (accepted && userId) rememberConsent(userId, siteId, current.name);
+    if (accepted && userId && !current.card) rememberConsent(userId, siteId, current.name);
     update(queued.current.filter((item) => item !== current));
     current.resolve(accepted);
   };
+  const credits = (microunits: number) =>
+    new Intl.NumberFormat(i18n.locale || "en", { maximumFractionDigits: 6 }).format(microunits / 1_000_000);
+  const price = current?.card ? credits(current.card.maximumMicrounits) : "";
+  const feePercent = (current?.card?.serviceFeeBasisPoints ?? 0) / 100;
   const dialog = (
     <AlertDialog
       open={current !== undefined}
@@ -100,7 +124,11 @@ export function useHostedAppConsent(
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {current?.name === "model" ? (
+            {current?.card ? (
+              <Trans>Record this demo with {title}?</Trans>
+            ) : current?.name === "video" ? (
+              <Trans>Let {title} record demo videos with your Credits?</Trans>
+            ) : current?.name === "model" ? (
               <Trans>Let {title} use your Credits for AI answers?</Trans>
             ) : current?.connector ? (
               <Trans>Let {title} use your {connectorName} connection?</Trans>
@@ -111,7 +139,19 @@ export function useHostedAppConsent(
             )}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {current?.name === "model" ? (
+            {current?.card ? (
+              <>
+                <strong>
+                  <Trans>Up to {price} Credits</Trans>
+                </strong>{" "}
+                {t`Includes the ${feePercent}% Mycellios service fee. Processed by an external recorder. You pay for the seconds actually recorded, never more than this price.`}
+              </>
+            ) : current?.name === "video" ? (
+              <Trans>
+                Each recording is shown to you with its price first and is paid from your own
+                Credits. The app never sees your account, balance or payment details.
+              </Trans>
+            ) : current?.name === "model" ? (
               <Trans>
                 Each question you ask in this app goes to the Mycellios model and is paid from your
                 own Credits, up to the app's daily limit. The app never sees your account or balance.
@@ -131,8 +171,13 @@ export function useHostedAppConsent(
                 The app keeps its own data for your account. It never sees your account, your
                 Space or other apps.
               </Trans>
-            )}{" "}
-            <Trans>This device remembers your answer.</Trans>
+            )}
+            {current?.card ? null : (
+              <>
+                {" "}
+                <Trans>This device remembers your answer.</Trans>
+              </>
+            )}
           </AlertDialogDescription>
           {current?.connector ? (
             <ul className="hosted-app-consent-tools">
@@ -158,7 +203,7 @@ export function useHostedAppConsent(
             <Trans>Not now</Trans>
           </AlertDialogCancel>
           <AlertDialogAction onClick={() => decide(true)}>
-            <Trans>Allow</Trans>
+            {current?.card ? <Trans>Create and use Credits</Trans> : <Trans>Allow</Trans>}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

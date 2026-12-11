@@ -591,16 +591,29 @@
   site:<file> delegation resources serialise teammates on the same file. Reuse thread streaming and TaskComposer; preview follows saved draft
   versions without overwriting dirty manual edits.
   Local qualification is not public production publication.
-- Demo Studio (`?app=demo-studio`, `VITE_MYCELLIOS_DEMO_STUDIO=false` hides its card) is a trusted
-  first-party catalog app, not a sandboxed bundle, over `models.mycelliosDemoVideo`, which is on
-  only when Credit media is on (`MYCELLIOS_MANAGED_APPS_ENABLED` or `MYCELLIOS_MEDIA_STUDIO_ENABLED`)
-  and `MYCELLIOS_DEMO_VIDEO_ENABLED` is `true`. It
-  validates with the Agent's `make_demo_video` schema, quotes the fee-inclusive ceiling, executes once
-  under a `crypto.randomUUID()` key saved in sessionStorage with its exact request and quote token; a
-  missing status re-sends that same execute once while the quote is valid, then keeps reading status for 3 min
-  before treating it as not submitted. It never creates a second key or purchase, and
-  calls `done` only after a download or Finish, never on fetch (the service keeps the job 24 h).
-  Verify DemoStudio and mycellios-demo-video tests.
+- Demo Studio is an ordinary hosted-web bundle (declares `video`, `downloads`, `storage`), kept as data in
+  the database and published by its owner through `webs.save`/`webs.publish`; its source lives outside this
+  repository (`hifa-apps/demo-studio`, with its README and `publish.mjs`) and there is no trusted first-party
+  React app, catalog card, `?app=demo-studio` route or `VITE_MYCELLIOS_DEMO_STUDIO` any more. It records through
+  the `video` capability (`apps/api/src/hosted-webs/video.ts`, `webs.video.*`), which is on only when
+  `MYCELLIOS_HOSTED_WEB_VIDEO_ENABLED` and `MYCELLIOS_DEMO_VIDEO_ENABLED` are `true` and Credit media is on
+  (`MYCELLIOS_MANAGED_APPS_ENABLED` or `MYCELLIOS_MEDIA_STUDIO_ENABLED`); otherwise `use("video")` is `null`.
+  Rules for `video`: viewer role `interact` or more and a known viewer (never public-only visitors; the editor's
+  preview never offers it: `use("video")` is `null` without the host's price-card handler); every request is validated with the Mico
+  `make_demo_video` schema (`demo-video-gateway.ts`, the one door to `/managed/demo-video/*`, called with the
+  viewer's own Mycellios key) before a credential is read; a price card whose app stopped listening (reload, unmount, deadline) is dismissed and never charges later; status reads are rate-limited; the page can quote, record, read status, fetch the
+  MP4 (at most 11 MiB), list and release, never choose or see a purchase key or quote token. The host asks
+  once per app (consent key `video`) and then shows its OWN price card for EVERY recording, never remembered
+  and never drawn by the app (`confirmRecording`); a quote that expired while the viewer decided is renewed and
+  the viewer is asked again only if the ceiling rose. The server mints `crypto.randomUUID()` per recording and
+  saves it, the exact request and the quote token BEFORE execute, in the viewer's per-app data rows under the
+  reserved `_mycellios/` prefix (no migration; the page's own `storage` cannot touch it), so another device or
+  a reload recovers through `video.list()`. The execute is not tied to the browser connection. A missing status
+  re-sends that same execute once while the quote is valid (never while one is in flight in this process), then
+  keeps reading status for a 3 min grace window before it counts as never submitted; it never creates a second
+  key or purchase, and `done` (release) is sent only when the page asks, never on fetch (the service keeps the job
+  24 h). Limits: 3 unreleased recordings and 4 starts a minute per person and app, 100 000 screenplay characters.
+  Verify hosted-webs `video`, demo-video-gateway and demo-studio-bundle tests, the bridge, consent and runtime tests.
 
 - Contribution-funded network speech uses deployment-owned
   MYCELLIOS_NETWORK_SPEECH_IDENTITIES and the scheduler's authenticated pinned-edge

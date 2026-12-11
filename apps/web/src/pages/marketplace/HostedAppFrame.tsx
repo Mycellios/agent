@@ -10,7 +10,7 @@ import { hostedFrameAttributes, publishedWebPath } from "./hosted-web-files";
 
 type WebsClient = Pick<
   ReturnType<typeof createSpaceRpc>["webs"],
-  "data" | "files" | "viewer" | "profiles" | "open" | "db" | "connectors" | "model" | "self" | "room" | "assets"
+  "data" | "files" | "viewer" | "profiles" | "open" | "db" | "connectors" | "model" | "self" | "room" | "assets" | "video"
 >;
 
 /** Posted by the document route when a viewer address expired (see apps/api hosted-webs/http.ts). */
@@ -164,6 +164,7 @@ export function HostedAppFrame({
       revision: site.revision,
       room: capabilities.includes("room"),
       assets: capabilities.includes("assets"),
+      video: capabilities.includes("video"),
     },
     client,
     consent,

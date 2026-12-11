@@ -50,6 +50,8 @@ const MESSAGES: Record<HostedWebCallError, string> = {
   failed: "The service could not complete the call.",
   allowance_exhausted: "",
   insufficient_credits: "",
+  invalid: "The request is not valid.",
+  not_found: "Not found.",
 };
 
 /** Bounded JSON size; anything that cannot be serialized counts as too large. */

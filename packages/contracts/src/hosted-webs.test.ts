@@ -21,7 +21,7 @@ describe("hosted web contracts", () => {
     expect(HOSTED_WEB_CAPABILITIES.slice(0, 5)).toEqual(["downloads", "storage", "files", "user", "db"]);
     expect(HOSTED_WEB_CAPABILITIES.indexOf("connectors")).toBeGreaterThan(4);
     expect(HOSTED_WEB_CAPABILITIES.indexOf("model")).toBeGreaterThan(4);
-    expect(HOSTED_WEB_CAPABILITIES.slice(-3)).toEqual(["self", "room", "assets"]);
+    expect(HOSTED_WEB_CAPABILITIES.slice(-4)).toEqual(["self", "room", "assets", "video"]);
     expect(HostedWebBundle.safeParse({ capabilities: ["self"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["user"], files }).success).toBe(true);
     expect(HostedWebBundle.safeParse({ capabilities: ["db"], files }).success).toBe(true);

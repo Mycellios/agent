@@ -313,6 +313,7 @@ export function WebEditor({
       db: granted.includes("db"),
       connectors: granted.includes("connectors"),
       model: granted.includes("model"),
+      video: granted.includes("video"),
     },
     client.webs,
   );

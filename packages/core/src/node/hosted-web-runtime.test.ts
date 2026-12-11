@@ -330,3 +330,53 @@ it("polls and posts in a room", async () => {
   });
   expect(await posting).toMatchObject({ text: "hello" });
 });
+it("wraps video as data: quote, record, status, file, list and release, with no key argument anywhere", async () => {
+  const { runtime, sent, reply, settle } = page();
+  const using = runtime.use("video");
+  await settle();
+  reply({ type: HOSTED_WEB_USE_MESSAGE, id: sent[0]!.id, ok: true, available: true });
+  const video = (await using) as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  expect(Object.isFrozen(video)).toBe(true);
+  expect(Object.keys(video).sort()).toEqual(["file", "list", "quote", "record", "release", "status"]);
+  const screenplay = { url: "https://example.com/", scenes: [{ caption: "Hi" }] };
+  const id = "11111111-2222-4333-8444-555555555555";
+  const answer = async (call: Promise<unknown>, index: number, body: Record<string, unknown>) => {
+    await settle();
+    expect(sent[index]).toEqual({ type: "mycellios.storage", id: expect.any(String), ...body });
+    return { call, id: sent[index]!.id };
+  };
+  const quote = await answer(video.quote!(screenplay), 1, { op: "video.quote", screenplay });
+  reply({ type: "mycellios.storage", id: quote.id, ok: true, result: { maximumCredits: 0.52, seconds: 180 } });
+  expect(await quote.call).toEqual({ maximumCredits: 0.52, seconds: 180 });
+  // record() sends the screenplay only; extra arguments (a key, a price) are never forwarded.
+  const record = await answer(video.record!(screenplay, "my-key", 0), 2, { op: "video.record", screenplay });
+  reply({ type: "mycellios.storage", id: record.id, state: "asking" });
+  reply({ type: "mycellios.storage", id: record.id, ok: true, result: { id } });
+  expect(await record.call).toEqual({ id });
+  const status = await answer(video.status!(id), 3, { op: "video.status", recording: id });
+  reply({ type: "mycellios.storage", id: status.id, ok: true, result: { status: "ready", seconds: 20, credits: 0.1 } });
+  expect(await status.call).toEqual({ status: "ready", seconds: 20, credits: 0.1 });
+  const file = await answer(video.file!(id), 4, { op: "video.file", recording: id });
+  reply({ type: "mycellios.storage", id: file.id, ok: true, mimeType: "video/mp4", data: new Uint8Array([1, 2]).buffer });
+  const blob = (await file.call) as Blob;
+  expect(blob.type).toBe("video/mp4");
+  expect(blob.size).toBe(2);
+  const list = await answer(video.list!(), 5, { op: "video.list" });
+  reply({ type: "mycellios.storage", id: list.id, ok: true, result: { recordings: [{ id }] } });
+  expect(await list.call).toEqual([{ id }]);
+  const release = await answer(video.release!(id), 6, { op: "video.release", recording: id });
+  reply({ type: "mycellios.storage", id: release.id, ok: true, result: { released: true } });
+  expect(await release.call).toBe(true);
+  const refused = video.record!(screenplay);
+  await settle();
+  reply({ type: "mycellios.storage", id: sent[7]!.id, ok: false, error: "No.", code: "refused" });
+  await expect(refused).rejects.toMatchObject({ code: "refused" });
+});
+
+it("resolves null for video when the host says unavailable", async () => {
+  const { runtime, sent, reply, settle } = page();
+  const video = runtime.use("video");
+  await settle();
+  reply({ type: HOSTED_WEB_USE_MESSAGE, id: sent[0]!.id, ok: true, available: false });
+  expect(await video).toBeNull();
+});

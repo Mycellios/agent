@@ -10,7 +10,10 @@ import { hostedWebFilesConfig, hostedWebFilesService, sweepHostedWebFiles } from
 import { hostedWebService } from "../hosted-webs/service.js";
 import { hostedWebConnectorsEnabled, hostedWebConnectorsService } from "../hosted-webs/connectors.js";
 import { hostedWebModelEnabled, hostedWebModelService } from "../hosted-webs/model.js";
-import type { HostedWebPresence } from "@mycellios/contracts";
+import { demoVideoGateway } from "../demo-video-gateway.js";
+import { ownedMycelliosConnection } from "../mycellios-owned-connection.js";
+import { hostedWebVideoEnabled, hostedWebVideoService } from "../hosted-webs/video.js";
+import type { Actor, HostedWebPresence } from "@mycellios/contracts";
 import type { RouterContext } from "./context.js";
 import { HEARTBEAT_MS, SESSION_RECHECK_MS } from "./shared.js";
 
@@ -55,6 +58,21 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
     apiKey: deps.hostedWebModel?.apiKey,
     provider: deps.env?.defaultProvider ?? "",
     modelId: deps.env?.defaultModel ?? "",
+  });
+  // The viewer's own Mycellios key (or SSO token): the recorder bills their Credits, never the owner's.
+  const video = hostedWebVideoService(deps.prisma, {
+    available: hostedWebVideoEnabled(process.env),
+    call: demoVideoGateway({
+      fetch: deps.modelConnectionFetch,
+      token: async (userId, headers) =>
+        (await ownedMycelliosConnection(deps, userId))?.saved.apiKey ??
+        (deps.env.mycelliosSso && headers ? await deps.auth.oidcAccessToken(headers, userId) : null),
+    }),
+  });
+  const viewing = (context: { actor: Actor; requestHeaders?: Headers; signal?: AbortSignal }) => ({
+    actor: context.actor,
+    headers: context.requestHeaders,
+    signal: context.signal,
   });
 
   return {
@@ -208,6 +226,15 @@ export function hostedWebRoutes({ deps, authed }: RouterContext) {
         ask: authed.webs.model.ask.handler(({ context, input }) =>
           model.ask(context.actor, input, context.signal),
         ),
+      },
+      video: {
+        status: authed.webs.video.status.handler(({ context, input }) => video.status(viewing(context), input)),
+        quote: authed.webs.video.quote.handler(({ context, input }) => video.quote(viewing(context), input)),
+        start: authed.webs.video.start.handler(({ context, input }) => video.start(viewing(context), input)),
+        list: authed.webs.video.list.handler(({ context, input }) => video.list(viewing(context), input)),
+        poll: authed.webs.video.poll.handler(({ context, input }) => video.poll(viewing(context), input)),
+        file: authed.webs.video.file.handler(({ context, input }) => video.file(viewing(context), input)),
+        release: authed.webs.video.release.handler(({ context, input }) => video.release(viewing(context), input)),
       },
       data: {
         get: authed.webs.data.get.handler(({ context, input }) => data.get(context.actor, input)),

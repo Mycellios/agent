@@ -25,6 +25,7 @@ export const CAPABILITY_LABELS = {
   self: "Guardar una nueva versión de la propia página (solo quien puede interactuar)",
   room: "Presencia y mensajes entre las personas que tienen la app abierta",
   assets: "Imágenes compartidas de la versión publicada",
+  video: "Grabar vídeos de demostración de un sitio público (lo paga quien la usa, tras ver el precio)",
 } as const;
 /** One line per server: `mcp:<slug>` or `composio:<toolkit>`, then its tool names. */
 export function connectorAllowlistText(

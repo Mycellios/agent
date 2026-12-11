@@ -18,6 +18,7 @@ import {
   type HostedWebConnectorDescription,
   HostedWebModelInput,
   HostedWebSelfFile,
+  HOSTED_WEB_VIDEO_LIMITS,
   HOSTED_WEB_ROOM_LIMITS,
 } from "@mycellios/contracts";
 import { type RefObject, useEffect, useRef } from "react";
@@ -47,6 +48,11 @@ import type { createSpaceRpc } from "../../lib/rpc";
  * - `mycellios.storage` `model` op: model.ask (`input` text or messages; replies `result.text`).
  *   The first ask asks the viewer, because it spends their Credits.
  *   Refusals of those two reply `{ ok: false, error, code }` with a stable `code`.
+ * - `mycellios.storage` `video` ops (the `video` capability, specs/hosted-web-platform): video.quote
+ *   (`screenplay`; replies `result` { maximumCredits, seconds }), video.record (asks the viewer once
+ *   per app, then shows the host's own price card for EVERY recording; replies `result.id` only after
+ *   they confirm), video.status / video.file / video.release (`recording`) and video.list. The server
+ *   mints and keeps the purchase key; the page only ever holds a recording id.
  * Raw storage/file messages keep working for existing apps without the runtime, unless the
  * viewer refused that capability during this page load.
  */
@@ -64,6 +70,10 @@ const base = {
   type: z.literal(APP_STORAGE_MESSAGE),
   id,
 };
+/** The screenplay is the Mico tool's own JSON; the server validates every field again. */
+const VideoScreenplay = z
+  .record(z.string(), z.json())
+  .refine((value) => JSON.stringify(value).length <= HOSTED_WEB_VIDEO_LIMITS.screenplayChars);
 const Request = z.discriminatedUnion("op", [
   z.object({ ...base, op: z.literal("assets.open"), assetId: z.string().uuid() }).strict(),
   z.object({
@@ -97,6 +107,12 @@ const Request = z.discriminatedUnion("op", [
     })
     .strict(),
   z.object({ ...base, op: z.literal("model.ask"), input: HostedWebModelInput }).strict(),
+  z.object({ ...base, op: z.literal("video.quote"), screenplay: VideoScreenplay }).strict(),
+  z.object({ ...base, op: z.literal("video.record"), screenplay: VideoScreenplay }).strict(),
+  z.object({ ...base, op: z.literal("video.status"), recording: z.string().uuid() }).strict(),
+  z.object({ ...base, op: z.literal("video.file"), recording: z.string().uuid() }).strict(),
+  z.object({ ...base, op: z.literal("video.release"), recording: z.string().uuid() }).strict(),
+  z.object({ ...base, op: z.literal("video.list") }).strict(),
   z
     .object({
       ...base,
@@ -133,6 +149,7 @@ const Request = z.discriminatedUnion("op", [
 ]);
 type Request = z.infer<typeof Request>;
 type CallRequest = Extract<Request, { op: "connectors.call" | "model.ask" }>;
+type VideoRequest = Extract<Request, { op: `video.${string}` }>;
 const UseRequest = z
   .object({ type: z.literal(APP_USE_MESSAGE), id, name: z.string().max(40) })
   .strict();
@@ -142,7 +159,7 @@ const MAX_PENDING_FILES = 2;
 
 type WebsClient = Pick<
   ReturnType<typeof createSpaceRpc>["webs"],
-  "data" | "files" | "viewer" | "profiles" | "db" | "connectors" | "model" | "self" | "room" | "assets"
+  "data" | "files" | "viewer" | "profiles" | "db" | "connectors" | "model" | "self" | "room" | "assets" | "video"
 >;
 export type StorageTarget = {
   id: string;
@@ -164,12 +181,14 @@ export type StorageTarget = {
   /** Declared `room`: presence and short-lived text among the people viewing the app. */
   room?: boolean;
   assets?: boolean;
+  /** Declared `video`: narrated demo recordings, each one confirmed on the host's own price card. */
+  video?: boolean;
   /** The live revision the frame rendered; `self.save` is refused once it changes. */
   revision?: number;
 };
 export type ConsentCapability = (typeof HOSTED_WEB_CONSENT_CAPABILITIES)[number];
 /** Consent asked on first use rather than at `use()`: the model, or one connector server. */
-export type CallConsent = "model" | `connector:${string}`;
+export type CallConsent = "model" | "video" | `connector:${string}`;
 export type ConsentKey = ConsentCapability | CallConsent;
 /**
  * The viewer's decision for one app. `remembered` answers without asking; `ask` shows the
@@ -179,7 +198,15 @@ export type ConsentKey = ConsentCapability | CallConsent;
 export type CapabilityConsent = {
   remembered: (name: ConsentKey) => boolean;
   ask: (name: ConsentKey, connector?: HostedWebConnectorDescription) => Promise<boolean>;
+  /**
+   * The per-recording price card of `video`: shown by the host for every recording, never
+   * remembered, never drawn by the app. Resolves true only when the viewer confirms this price;
+   * aborting the signal (the app stopped listening) dismisses the card and resolves false.
+   */
+  confirmRecording?: (card: RecordingCard, signal?: AbortSignal) => Promise<boolean>;
 };
+/** What the viewer is asked to pay for one recording: the fee-inclusive ceiling. */
+export type RecordingCard = { maximumMicrounits: number; seconds: number; serviceFeeBasisPoints: number };
 const needsConsent = (name: HostedWebCapability): name is ConsentCapability =>
   (HOSTED_WEB_CONSENT_CAPABILITIES as readonly string[]).includes(name);
 
@@ -225,6 +252,7 @@ export function useAppStorageBridge(
   const selfGranted = target?.self ?? false;
   const roomGranted = target?.room ?? false;
   const assetsGranted = !preview && (target?.assets ?? false);
+  const videoGranted = target?.video ?? false;
   // Stable for this page load; the host, not the page, chooses it (never an identity).
   const roomSession = useRef<string | null>(null);
   if (!roomSession.current && typeof crypto !== "undefined") roomSession.current = crypto.randomUUID().replace(/-/g, "");
@@ -248,6 +276,7 @@ export function useAppStorageBridge(
       self: selfGranted,
       room: roomGranted,
       assets: assetsGranted,
+      video: videoGranted,
     };
     let pending = 0;
     let pendingFiles = 0;
@@ -261,8 +290,13 @@ export function useAppStorageBridge(
     };
     const fresh = (): Load => ({ refused: new Set(), accepted: new Set(), asking: new Map() });
     let load = fresh();
+    // Price cards still open for a recording; a reload, an unmount or the runtime's own deadline dismisses them.
+    const cards = new Set<AbortController>();
+    let videoOffered: Promise<boolean> | null = null;
     const onLoad = () => {
       load = fresh();
+      videoOffered = null;
+      for (const card of cards) card.abort();
     };
     const element = frame.current;
     element?.addEventListener("load", onLoad);
@@ -279,6 +313,19 @@ export function useAppStorageBridge(
           .status({ id: siteId!, preview: preview! })
           .then((status) => status.available)
           .catch(() => false);
+      if (name === "video") {
+        // Recording always needs the host's price card, so without a consent handler (editor
+        // previews) there is nothing to offer.
+        if (!asksConsent || !latestConsent.current?.confirmRecording) return Promise.resolve(false);
+        videoOffered ??= latest.current.video
+          .status({ id: siteId!, preview: preview! })
+          .then((status) => status.available)
+          .catch(() => {
+            videoOffered = null;
+            return false;
+          });
+        return videoOffered;
+      }
       if (name === "assets")
         return latest.current.assets.status().then(({ available }) => available).catch(() => false);
       if (name !== "files") return Promise.resolve(true);
@@ -479,6 +526,9 @@ export function useAppStorageBridge(
           ];
         case "model.ask":
           return [await latest.current.model.ask({ ...where, input: request.input }), []];
+        default:
+          // `video.*` is answered by onVideo and never reaches here.
+          throw new Error("Unsupported request.");
       }
     }
     /** Connector and model calls: declared, consented, then answered by the server as data. */
@@ -514,6 +564,145 @@ export function useAppStorageBridge(
           pending--;
         });
     }
+    /**
+     * `video` ops. Quote, status, file, list and release spend nothing and need no consent (so a
+     * reloaded app, or another device, recovers its recording). `record` always asks: once per app
+     * for the capability, then the host's price card for this recording. The server mints the key.
+     */
+    async function runVideo(request: VideoRequest, reply: (body: Record<string, unknown>, transfer?: Transferable[]) => void): Promise<void> {
+      const where = { id: siteId!, preview: preview! };
+      const video = latest.current.video;
+      const fail = (answer: { error?: string; message?: string }) =>
+        reply({ ok: false, error: answer.message ?? "The request failed.", code: answer.error ?? "failed" });
+      const quoteOnce = async (screenplay: Record<string, unknown>) => {
+        const answer = await video.quote({ ...where, screenplay: JSON.stringify(screenplay) });
+        if (!answer.ok) return { refusal: answer };
+        const result = answer.result as { maximumMicrounits?: unknown; seconds?: unknown; expiresAt?: unknown; ttlMs?: unknown; token?: unknown; serviceFeeBasisPoints?: unknown };
+        if (!Number.isSafeInteger(result.maximumMicrounits) || typeof result.token !== "string")
+          return { refusal: { error: "failed", message: "The price is unavailable right now. Nothing was charged." } };
+        return {
+          quote: {
+            maximumMicrounits: result.maximumMicrounits as number,
+            seconds: Number(result.seconds) || 0,
+            expiresAt: Number(result.expiresAt) || 0,
+            // The server's clock decides how long a quote lives; the deadline is measured on this one.
+            deadline: Date.now() + (Number(result.ttlMs) || 0),
+            token: result.token,
+            serviceFeeBasisPoints: Number(result.serviceFeeBasisPoints) || 0,
+          },
+        };
+      };
+      switch (request.op) {
+        case "video.quote": {
+          const quoted = await quoteOnce(request.screenplay);
+          if (quoted.refusal) return fail(quoted.refusal);
+          return reply({
+            ok: true,
+            result: { maximumCredits: quoted.quote!.maximumMicrounits / 1_000_000, seconds: quoted.quote!.seconds },
+          });
+        }
+        case "video.record": {
+          const decide = latestConsent.current;
+          if (!asksConsent || !decide?.confirmRecording)
+            return reply({ ok: false, error: "Recording needs the viewer's confirmation.", code: "refused" });
+          const asked = () => reply({ state: "asking" });
+          if (!(await decideOnce(decide, "video", asked)))
+            return reply({ ok: false, error: "The viewer declined this permission.", code: "refused" });
+          // Everything below is for this page load only: a reload or unmount must not leave a card that charges later.
+          const mine = load;
+          const card = new AbortController();
+          cards.add(card);
+          // The runtime gives up after 10 minutes of asking; the card goes first.
+          const deadline = setTimeout(() => card.abort(), 570_000);
+          const stale = () => !alive || load !== mine || card.signal.aborted;
+          const gone = () => reply({ ok: false, error: "The viewer declined this recording.", code: "refused" });
+          try {
+            let quoted = await quoteOnce(request.screenplay);
+            if (quoted.refusal) return fail(quoted.refusal);
+            let quote = quoted.quote!;
+            let accepted = -1;
+            // The price card is shown for this exact quote; a quote that expires while the viewer decides
+            // is renewed, and the viewer is asked again only when the new ceiling is higher.
+            for (let round = 0; ; round++) {
+              if (stale()) return gone();
+              if (quote.maximumMicrounits > accepted) {
+                asked();
+                const confirmed = await decide
+                  .confirmRecording({
+                    maximumMicrounits: quote.maximumMicrounits,
+                    seconds: quote.seconds,
+                    serviceFeeBasisPoints: quote.serviceFeeBasisPoints,
+                  }, card.signal)
+                  .catch(() => false);
+                if (!confirmed || stale()) return gone();
+                accepted = quote.maximumMicrounits;
+              }
+              if (Date.now() < quote.deadline - 5000) break;
+              if (round >= 3) return fail({ error: "failed", message: "The price expired. See the price again to continue." });
+              quoted = await quoteOnce(request.screenplay);
+              if (quoted.refusal) return fail(quoted.refusal);
+              quote = quoted.quote!;
+            }
+            if (stale()) return gone();
+            // Start can take a while; tell the runtime we are still working.
+            asked();
+            const started = await video.start({
+              ...where,
+              screenplay: JSON.stringify(request.screenplay),
+              quoteToken: quote.token,
+              expiresAt: quote.expiresAt,
+            });
+            if (!started.ok) return fail(started);
+            const { id } = started.result as { id: string };
+            return reply({ ok: true, result: { id } });
+          } finally {
+            clearTimeout(deadline);
+            cards.delete(card);
+          }
+        }
+        case "video.status": {
+          const answer = await video.poll({ ...where, recording: request.recording });
+          if (!answer.ok) return fail(answer);
+          const result = answer.result as { status: string; reason?: string; seconds?: number; creditsMicrounits?: number };
+          return reply({
+            ok: true,
+            result: {
+              status: result.status,
+              ...(result.reason ? { reason: result.reason } : {}),
+              ...(result.status === "ready"
+                ? { seconds: result.seconds ?? 0, credits: (result.creditsMicrounits ?? 0) / 1_000_000 }
+                : {}),
+            },
+          });
+        }
+        case "video.file": {
+          const answer = await video.file({ ...where, recording: request.recording });
+          if (!answer.ok) return fail(answer);
+          const bytes = fromBase64((answer.result as { data: string }).data);
+          return reply({ ok: true, mimeType: "video/mp4", data: bytes.buffer }, [bytes.buffer]);
+        }
+        case "video.list": {
+          const answer = await video.list(where);
+          return answer.ok ? reply({ ok: true, result: answer.result }) : fail(answer);
+        }
+        case "video.release": {
+          const answer = await video.release({ ...where, recording: request.recording });
+          return answer.ok ? reply({ ok: true, result: answer.result }) : fail(answer);
+        }
+      }
+    }
+    function onVideo(request: VideoRequest, reply: (body: Record<string, unknown>, transfer?: Transferable[]) => void) {
+      if (!videoGranted)
+        return reply({ ok: false, error: "Esta app no tiene ese permiso.", code: "not_allowed" });
+      if (pending >= MAX_PENDING)
+        return reply({ ok: false, error: "Demasiadas peticiones a la vez.", code: "rate_limited" });
+      pending++;
+      runVideo(request, reply)
+        .catch(() => reply({ ok: false, error: "The request failed.", code: "failed" }))
+        .finally(() => {
+          pending--;
+        });
+    }
     function onUse(source: Window, request: z.infer<typeof UseRequest>) {
       const reply = (body: Record<string, unknown>) => {
         if (alive) source.postMessage({ type: APP_USE_MESSAGE, id: request.id, ...body }, "*");
@@ -532,7 +721,7 @@ export function useAppStorageBridge(
       if (!source || event.source !== source) return;
       const use = UseRequest.safeParse(event.data);
       if (use.success) return onUse(source, use.data);
-      if (!storage && !files && !user && !dbGranted && !connectors && !model && !selfGranted && !roomGranted && !assetsGranted) return;
+      if (!storage && !files && !user && !dbGranted && !connectors && !model && !selfGranted && !roomGranted && !assetsGranted && !videoGranted) return;
       const parsed = Request.safeParse(event.data);
       if (!parsed.success) return;
       const request = parsed.data;
@@ -544,6 +733,7 @@ export function useAppStorageBridge(
       };
       if (request.op === "connectors.call" || request.op === "model.ask")
         return onCall(request, reply);
+      if (request.op.startsWith("video.")) return onVideo(request as VideoRequest, reply);
       const isFile = request.op.startsWith("file.");
       const isAsset = request.op.startsWith("assets.");
       const isUpload = isFile || request.op === "assets.put";
@@ -577,7 +767,8 @@ export function useAppStorageBridge(
     return () => {
       alive = false;
       element?.removeEventListener("load", onLoad);
+      for (const card of cards) card.abort();
       window.removeEventListener("message", onMessage);
     };
-  }, [frame, siteId, preview, revision, storage, files, downloads, user, dbGranted, connectors, model, selfGranted, roomGranted, assetsGranted, asksConsent]);
+  }, [frame, siteId, preview, revision, storage, files, downloads, user, dbGranted, connectors, model, selfGranted, roomGranted, assetsGranted, videoGranted, asksConsent]);
 }

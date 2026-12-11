@@ -82,6 +82,7 @@ describe("people in a Space someone else owns (specs/space-members)", () => {
       ["webs", "viewer"],
       ["webs", "data", "set"],
       ["webs", "files", "get"],
+      ["webs", "video", "quote"],
       ["webs", "draft"],
       ["webs", "save"],
       ["webs", "publish"],

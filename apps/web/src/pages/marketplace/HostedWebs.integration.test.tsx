@@ -16,7 +16,6 @@ vi.mock("./HostedWebEditor", () => ({ WebEditor: () => null }));
 vi.mock("./AppCover", () => ({ AppCover: ({ fallback }: { fallback?: ReactNode }) => <>{fallback}</> }));
 vi.mock("../cadencia/Cadencia", () => ({ default: ({ onBack }: { onBack: () => void }) => <button onClick={onBack}>Volver de Cadencia</button> }));
 vi.mock("./VideoEditor", () => ({ VideoEditor: ({ onBack }: { onBack: () => void }) => <button onClick={onBack}>Volver del editor</button> }));
-vi.mock("./DemoStudio", () => ({ DemoStudio: ({ onBack }: { onBack: () => void }) => <button onClick={onBack}>Volver de Demo Studio</button> }));
 vi.mock("./MycelliosCreate", () => ({ MycelliosCreate: () => <p>Creación multimedia</p> }));
 vi.mock("@mycellios/ui-web", () => ({
   Button: ({ variant: _v, size: _s, ...props }: ComponentProps<"button"> & { variant?: string; size?: string }) => <button {...props} />,
@@ -86,21 +85,4 @@ it("keeps first-party tools usable when the community directory fails", async ()
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   expect(host.querySelector('[role="alert"]')).not.toBeNull();
   expect(button("Abrir Cadencia")).toBeDefined(); expect(button("Ver Editar vídeo")).toBeDefined();
-});
-
-it("opens Demo Studio from its catalog card and hides the card when it is switched off", async () => {
-  api.list.mockResolvedValue([]);
-  await mount();
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  await act(async () => button("Open Demo Studio").click());
-  expect(host.querySelector("output")?.textContent).toContain("app=demo-studio");
-  await act(async () => button("Volver de Demo Studio").click());
-  expect(host.querySelector("output")?.textContent).not.toContain("app=");
-  await act(async () => root!.unmount()); host.remove(); root = undefined;
-  vi.stubEnv("VITE_MYCELLIOS_DEMO_STUDIO", "false");
-  await mount();
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  expect(button("Open Demo Studio")).toBeUndefined();
-  expect(button("Abrir Estudio IA")).toBeDefined();
-  vi.unstubAllEnvs();
 });

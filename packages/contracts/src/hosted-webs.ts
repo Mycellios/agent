@@ -39,7 +39,10 @@ export const HOSTED_WEB_CAPABILITIES = [
   "self",
   "room",
   "assets",
+  "video",
 ] as const;
+// `video` records a narrated demo of a public website through the Credit-billed recorder: the host
+// asks the viewer for a price card per recording and the server keeps the purchase key.
 export const HostedWebCapability = z.enum(HOSTED_WEB_CAPABILITIES);
 export type HostedWebCapability = z.infer<typeof HostedWebCapability>;
 /**
@@ -360,6 +363,8 @@ export const HOSTED_WEB_CALL_ERRORS = [
   "failed",
   "allowance_exhausted",
   "insufficient_credits",
+  "invalid",
+  "not_found",
 ] as const;
 export type HostedWebCallError = (typeof HOSTED_WEB_CALL_ERRORS)[number];
 export const HostedWebCallResult = z.discriminatedUnion("ok", [
@@ -423,6 +428,47 @@ export const HostedWebModelStatus = z.object({
   /** What the viewer may still spend on this app today, in Credit microunits. */
   allowanceLeftMicros: z.number().int().nonnegative(),
 });
+/**
+ * `video`: a narrated demo of a public website, recorded by the Mycellios recorder and paid from
+ * the viewer's own Credits. The page asks for a price and for a recording; the host shows the
+ * price card and the server keeps the purchase key, so the page never chooses or sees it.
+ */
+export const HOSTED_WEB_VIDEO_LIMITS = {
+  /** The screenplay as the page sends it (the Mico tool's own JSON shape). */
+  screenplayChars: 100_000,
+  /** Recordings a person keeps unreleased per app. */
+  recordings: 3,
+  quotesPerMinute: 12,
+  startsPerMinute: 4,
+  readsPerMinute: 120,
+  filesPerMinute: 6,
+  /** The recorder's own ceiling, until the service says otherwise. */
+  maxSeconds: 180,
+  /** A purchase whose answer is missing keeps being read this long before it counts as not sent. */
+  graceMs: 3 * 60_000,
+  /** The service keeps a finished job 24 h; the saved record goes shortly after. */
+  retentionMs: 25 * 60 * 60_000,
+} as const;
+export const HostedWebVideoQuote = z
+  .object({ ...capabilityTarget, screenplay: z.string().min(2).max(HOSTED_WEB_VIDEO_LIMITS.screenplayChars) })
+  .strict();
+export const HostedWebVideoStart = z
+  .object({
+    ...capabilityTarget,
+    screenplay: z.string().min(2).max(HOSTED_WEB_VIDEO_LIMITS.screenplayChars),
+    quoteToken: z.string().min(1).max(2048),
+    /** From the quote the viewer saw; the server clamps it to what it can still be. */
+    expiresAt: z.number().int().nonnegative(),
+  })
+  .strict();
+export const HostedWebVideoRef = z.object({ ...capabilityTarget, recording: z.string().uuid() }).strict();
+export const HostedWebVideoStatus = z.object({
+  available: z.boolean(),
+  maxSeconds: z.number().int().positive(),
+  serviceFeeBasisPoints: z.number().int().nonnegative(),
+});
+export type HostedWebVideoStatus = z.infer<typeof HostedWebVideoStatus>;
+export const HOSTED_WEB_VIDEO_STATUSES = ["recording", "ready", "failed", "not_started"] as const;
 /** `self`: a viewer with `interact` or more replaces the page's files as a new live revision. */
 export const HOSTED_WEB_SELF_LIMITS = {
   files: 100,

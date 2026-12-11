@@ -19,6 +19,10 @@ import {
   HostedWebConnectorDescription,
   HostedWebModelAsk,
   HostedWebModelStatus,
+  HostedWebVideoQuote,
+  HostedWebVideoRef,
+  HostedWebVideoStart,
+  HostedWebVideoStatus,
   HostedWebFilesUsage,
   HostedWebSave,
   HostedWebSelfSave,
@@ -520,6 +524,16 @@ export const appContract = {
       status: oc.input(HostedWebCapabilityTarget).output(HostedWebModelStatus),
       ask: oc.input(HostedWebModelAsk).output(HostedWebCallResult),
     },
+    /** The `video` capability: quote, record, read back and release one demo recording. */
+    video: {
+      status: oc.input(HostedWebCapabilityTarget).output(HostedWebVideoStatus),
+      quote: oc.input(HostedWebVideoQuote).output(HostedWebCallResult),
+      start: oc.input(HostedWebVideoStart).output(HostedWebCallResult),
+      list: oc.input(HostedWebCapabilityTarget).output(HostedWebCallResult),
+      poll: oc.input(HostedWebVideoRef).output(HostedWebCallResult),
+      file: oc.input(HostedWebVideoRef).output(HostedWebCallResult),
+      release: oc.input(HostedWebVideoRef).output(HostedWebCallResult),
+    },
     data: {
       get: oc.input(HostedWebDataGet).output(z.object({ found: z.boolean(), value: z.json().nullable() })),
       set: oc.input(HostedWebDataSet).output(HostedWebDataUsage),
@@ -914,8 +928,6 @@ export const appContract = {
     mycelliosVideoEdit:oc.input(z.object({action:z.enum(["info","quote","execute","status","content"]),payload:z.string().max(34_000_000)})).output(z.unknown()),
     mycelliosMedia: oc.input(z.object({ action:z.enum(["models","quote","execute","status","content","checkout"]),expectedUserId:z.string().min(1).max(128).optional(),
       payload:z.string().max(12_000_000).optional(),key:z.string().min(8).max(200).optional() })).output(z.unknown()),
-    mycelliosDemoVideo: oc.input(z.object({ action:z.enum(["info","quote","execute","status","content","done"]),expectedUserId:z.string().min(1).max(128).optional(),
-      payload:z.string().max(400_000).optional(),key:z.string().min(8).max(200).optional() })).output(z.unknown()),
 
     forRole: oc
       .input(z.object({ role: ModelRoleSchema, expectedUserId: Id.optional() }))
