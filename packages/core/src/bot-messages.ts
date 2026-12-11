@@ -249,6 +249,13 @@ function escapeDirectoryField(value: string): string {
 export const DELEGATED_RESULT_FORMAT =
   "Answer in three lines: Status: done, partial or blocked; Result: the concrete outcome; Evidence: a source the requester can use, or none. For a document, include the requested findings in the reply or provide a document the requester can open. A path on your own computer or a message saying it was sent is not a usable delivery. If blocked, add Unblock: the single action that would clear it.";
 
+/**
+ * What a returned result asks of a Mico that sent several requests: report once, when the last
+ * answer is in, and never call work done on a teammate's word alone.
+ */
+export const PARTIAL_RETURN_RULE =
+  "If you still wait for other teammates on the same request, tell the user nothing yet unless this result is useful on its own; when the last one arrives, give one combined outcome. Until a teammate's result or a tool result shows it, do not say that work is done, checked or confirmed; say what you are waiting for.";
+
 /** The Mico receiving a result is responsible for finishing the person's request. */
 export const DELEGATED_DELIVERY_CHECK =
   "Check the returned evidence against what the person asked for. When the task requires a document review, open the document or read the delivered content before saying you reviewed it. If you only have a confirmation, an inaccessible link or a path on the other Mico's computer, ask the teammate for the relevant contents or an accessible copy, or try another authorized source. Continue independent work. Ask the person only for access or a decision they can provide, and say what you could not open or finish. Refer to the document by what it is for; name its format only when requested or needed to act.";
@@ -276,7 +283,7 @@ export function buildBotMessageWakePrompt(args: {
   const intent = args.intent ?? "request";
   const action =
     intent === "result" || intent === "status"
-      ? `This is a ${intent} for work you delegated. ${DELEGATED_DELIVERY_CHECK} While you can still recover the result, keep routine coordination out of the chat. Give the user the outcome in your own words and credit ${safeName} when it helps. Write back to ${safeName} only when you need a specific action or have information that unblocks the task. Do not repeat failed calls unchanged or send acknowledgements.`
+      ? `This is a ${intent} for work you delegated. ${DELEGATED_DELIVERY_CHECK} While you can still recover the result, keep routine coordination out of the chat. Give the user the outcome in your own words and credit ${safeName} when it helps. Write back to ${safeName} only when you need a specific action or have information that unblocks the task. Do not repeat failed calls unchanged or send acknowledgements. ${PARTIAL_RETURN_RULE}`
       : intent === "question"
         ? `This is a question about delegated work. Answer it if you can, then continue the coordination. Tell the user only what they must know or decide.`
         : intent === "fyi"

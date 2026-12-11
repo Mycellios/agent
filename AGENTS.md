@@ -1222,6 +1222,9 @@
   call; a member's history hides other members' replies to the same message; "continue"
   resumes the stopped work of the newest request; send_to_group returns answers to the
   sender's main chat; history tools stay available and the 24-task limit is unchanged.
+  A returned answer while the sender's other requests still wait (stillWorkingBotRequestRecipients, 24 h, only teammates actually working)
+  is a partial return: it does not close the person's request or write a report, and the wake
+  prompt (PARTIAL_RETURN_RULE) forbids calling work done before a teammate confirms it.
   Verify adapters/core bot-messages, group-mentions, message-visibility, thread-target,
   AwaitingReplies, CollaborationMarker, GroupPanel and SendToGroup tests and
   `node --import tsx scripts/verify-mico-requests-db.ts`.

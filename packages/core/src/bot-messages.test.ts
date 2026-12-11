@@ -10,6 +10,7 @@ import {
   botMessageHopExhausted,
   botMessageMaxHops,
   buildBotMessageWakePrompt,
+  PARTIAL_RETURN_RULE,
   clampBotMessage,
   DEFAULT_BOT_MESSAGE_MAX_HOPS,
   formatBotRosterLines,
@@ -476,5 +477,24 @@ describe("group lead and purpose", () => {
     expect(context).toContain("Analyst leads this group");
     expect(context).not.toContain("You lead this group");
     expect(context).toContain("stay hidden from you until you have posted yours");
+  });
+});
+
+describe("returned results while other teammates still owe answers", () => {
+  const from = { id: "b_2", name: "Ventas" };
+
+  it("tells a result or status to wait for the last answer and not claim unconfirmed work", () => {
+    for (const intent of ["result", "status"] as const) {
+      const prompt = buildBotMessageWakePrompt({ from, text: "Listo.", intent });
+      expect(prompt).toContain(PARTIAL_RETURN_RULE);
+      expect(prompt).toContain("one combined outcome");
+      expect(prompt).toContain("do not say that work is done, checked or confirmed");
+    }
+  });
+
+  it("leaves requests, questions and updates without that rule", () => {
+    for (const intent of ["request", "question", "fyi"] as const) {
+      expect(buildBotMessageWakePrompt({ from, text: "Hola", intent })).not.toContain(PARTIAL_RETURN_RULE);
+    }
   });
 });

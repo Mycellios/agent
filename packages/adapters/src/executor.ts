@@ -33,7 +33,7 @@ import {
   pcStepWaitInstruction,
   pcWaitInstruction,
 } from "./pc-away.js";
-import { claimMicoRun, ComputerLimitError, isOwnedWorkflowThread, isSignedWorkflowThread, micoRunsLanes } from "@mycellios/db";
+import { claimMicoRun, stillWorkingBotRequestRecipients, ComputerLimitError, isOwnedWorkflowThread, isSignedWorkflowThread, micoRunsLanes } from "@mycellios/db";
 import { createHash, randomUUID } from "node:crypto";
 import type {
   AdapterContext,
@@ -5529,18 +5529,26 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // A workflow started from this chat reports back by itself; the turn ends without a reply.
         let awaitingSilentEvent = outstandingWork.some(child => eventWaitState(child.workPlan)?.workflowExecutionId);
         let awaitingDelegatedWork = outstandingWork.some(child => !eventWaitState(child.workPlan));
+        // An answer from one teammate while others still owe theirs is a partial return: it does not
+        // close the person's request and, unless useful alone, stays quiet until the last one arrives.
+        const peersStillWorking = privateWorkCoordination && !agentStartedThread &&
+          run.trigger === "bot_message" && peerMessage?.repliesToRequest === true
+          ? await stillWorkingBotRequestRecipients(deps.prisma, {
+            spaceId: run.spaceId, userId: run.userId, botId: bot.id, threadId: thread.id,
+          }) : [];
+        const awaitingPeerReplies = peersStillWorking.length > 0;
         // A turn the person started that hands work to other Micos ends with one short line saying
         // who does what (never a silent park); returns with work still pending park quietly.
         let delegatedThisTurn = false;
         const delegatedTo: string[] = [];
         const announcesDelegation = () => privateWorkCoordination && ownerStartedRun && delegatedThisTurn && !awaitingSilentEvent;
         const parkWithoutReply = () => privateWorkCoordination &&
-          (awaitingSilentEvent || (awaitingDelegatedWork && !announcesDelegation()));
+          (awaitingSilentEvent || ((awaitingDelegatedWork || awaitingPeerReplies) && !announcesDelegation()));
         // The work came back to a person who requested it. Only the last return closes and notifies.
         const returningToOwner = privateWorkCoordination && !agentStartedThread && thread.startedBy !== "delegation" &&
           ((run.trigger === "task_return" && !task.parentTaskId) ||
             (run.trigger === "bot_message" && peerMessage?.repliesToRequest === true));
-        const closesOwnerRequest = () => returningToOwner && !awaitingDelegatedWork && !awaitingEvent;
+        const closesOwnerRequest = () => returningToOwner && !awaitingDelegatedWork && !awaitingEvent && !awaitingPeerReplies;
         const ownerRequestText = personMessageText(currentTurnMessage) ||
           (returningToOwner && run.trigger === "bot_message" ? peerReplyRequestText(historyMessages.toReversed(), run.sourceMessageId ?? null)
             : returningToOwner && run.trigger === "task_return" ? ownWords(task.prompt) : "");
@@ -5853,7 +5861,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ? TASK_CATALOG_GUIDANCE
           : undefined;
         const returnedDeliveryInstruction = returningToOwner
-          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, answer the original request once. Write the headings, field labels, dates, units and explanations in the language of the person's request, unless they ask for your own reply in another language. Apply this even when your entire reply is a list with no introduction. A language requested for the teammate's work applies to that deliverable only. Treat the teammate's field labels as source content and use your own localized labels. Preserve official titles and text the person asks to quote verbatim. Give each fact once. End after the requested facts or the necessary next action. Keep replies from other Micos and routine recovery details in Activity.`
+          ? `This is an automatic return to a request the person made earlier. Start by checking the result without a chat preamble. ${DELEGATED_DELIVERY_CHECK} When the work has settled, answer the original request once. Write the headings, field labels, dates, units and explanations in the language of the person's request, unless they ask for your own reply in another language. Apply this even when your entire reply is a list with no introduction. A language requested for the teammate's work applies to that deliverable only. Treat the teammate's field labels as source content and use your own localized labels. Preserve official titles and text the person asks to quote verbatim. Give each fact once. End after the requested facts or the necessary next action. Keep replies from other Micos and routine recovery details in Activity.${awaitingPeerReplies ? ` Still open: ${peersStillWorking.join(", ")} ${peersStillWorking.length > 1 ? "have" : "has"} not answered yet and will wake you when done. Do not wait for or ask them again.` : ""}`
           : undefined;
         const eventWaitInstruction = [
           tools.some(tool => tool.name === "await_event") ? EVENT_WAIT_GUIDANCE : "",
@@ -9767,7 +9775,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             await flushProgress();
             await publishMidTurnNarration();
             // A return that brings one result while other delegated work is pending may share it at once.
-            const partialReturn = run.trigger === "task_return" && returningToOwner && awaitingDelegatedWork;
+            const partialReturn = returningToOwner && (awaitingDelegatedWork || awaitingPeerReplies) &&
+              (run.trigger === "task_return" || run.trigger === "bot_message");
             if ((returningToOwner && midTurnProgressCount > 0) || !canPublishDurableProgress(partialReturn)) {
               return finish({
                 ok: true,
@@ -10757,7 +10766,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               runId,
               routineId: run.routineId,
               workState: task.workPlan,
-              waitingForTasks: awaitingDelegatedWork || awaitingEvent,
+              waitingForTasks: awaitingDelegatedWork || awaitingEvent || awaitingPeerReplies,
               finishCheck,
               ...(closesOwnerRequest() ? { closingReport: true as const } : {}),
               saveWorkState: (state) => saveWorkState(deps.prisma, { ...run, leaseOwner: workerId, leaseFence: fence },
