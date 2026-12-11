@@ -139,6 +139,7 @@ export function spacesRoutes(ctx: RouterContext) {
                 messagingInstallations: messagingInstallationRemoval(
                   deps.messagingInstallations,
                   deps.discordInstallations,
+                  deps.whatsappAgentInstallations,
                 ),
               },
               context.actor,

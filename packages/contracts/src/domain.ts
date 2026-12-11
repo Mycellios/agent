@@ -1446,6 +1446,26 @@ export const DiscordBotsStatusSchema = z.object({
 });
 export type DiscordBotsStatus = z.infer<typeof DiscordBotsStatusSchema>;
 
+/**
+ * A person's own WhatsApp agent (Agent Platform). The API key never leaves the server.
+ * `state` is how the server's polling of it stands, not a promise that messages arrive.
+ */
+export const WhatsAppAgentSchema = z.object({
+  id: Id,
+  botId: Id,
+  /** The owner's WhatsApp number is linked to the Mico (their first message arrived). */
+  linked: z.boolean(),
+  state: z.enum(["connecting", "connected", "limited", "refused"]),
+});
+export type WhatsAppAgent = z.infer<typeof WhatsAppAgentSchema>;
+export const WhatsAppAgentsStatusSchema = z.object({
+  available: z.boolean(),
+  /** Agents one account may connect across its Spaces. */
+  limit: z.number().int().nonnegative(),
+  agents: z.array(WhatsAppAgentSchema),
+});
+export type WhatsAppAgentsStatus = z.infer<typeof WhatsAppAgentsStatusSchema>;
+
 export const MessagingStatusSchema = z.object({
   enabled: z.boolean(),
   /** Messaging platforms mounted on this deployment (sendblue, slack, …). */

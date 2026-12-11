@@ -11,6 +11,8 @@ export interface MessagingInstallation {
   userId: string;
   botId: string;
   credential: string;
+  /** Digest of the sealed (stored) credential, to tell a rotated key from the same one. */
+  sealedDigest?: string;
 }
 
 export interface MessagingInstallationStore {
@@ -24,6 +26,11 @@ export interface MessagingInstallGrant {
   workspaceId: string;
   workspaceName: string;
   credential: string;
+  /**
+   * Where a polled provider starts reading (the vendor's head offset at connect time), so
+   * messages sent before the connection are never answered.
+   */
+  cursor?: string;
 }
 
 /** Vendor OAuth and credential translation stay in adapters. */
@@ -43,7 +50,11 @@ export interface MessagingInstallProvider {
    * verified by that installation's own key, so parseWebhook is not used and
    * an unknown installation is refused like a bad signature.
    */
-  installationWebhooks?: { reject(): Response };
+  installationWebhooks?: {
+    reject(): Response;
+    /** The provider never receives webhooks (it polls): every one is refused unread. */
+    none?: boolean;
+  };
   /** Each installation answers as exactly its own Mico: links to another Mico are refused. */
   dedicatedBot?: boolean;
   parseWebhook(

@@ -8,6 +8,11 @@ import { DiscordInstallProvider } from "./discord/install-provider.js";
 import { InstalledMessagingSurface } from "./installed-messaging-surface.js";
 import { MessagingInstallations } from "./messaging-installations.js";
 import { SlackInstallProvider } from "./slack-install-provider.js";
+import { WhatsAppAgentInstallProvider } from "./whatsapp-agent/install-provider.js";
+import {
+  WhatsAppAgentPollers,
+  type WhatsAppAgentPollTimings,
+} from "./whatsapp-agent/poll-runtime.js";
 
 export function installedMessaging(
   prisma: PrismaClient,
@@ -21,6 +26,8 @@ export function installedMessaging(
     discordInstallsEnabled?: boolean;
     /** The deployment's own Discord bot, which owners may not connect again. */
     discordBotToken?: string;
+    /** Operator opt-in for people's own WhatsApp agents (WHATSAPP_AGENT_INSTALLS_ENABLED=true). */
+    whatsappAgentInstallsEnabled?: boolean;
   },
   fallback?: MessagingSurface,
   cleanupJobs?: Pick<JobPublisher, "enqueue">,
@@ -33,11 +40,21 @@ export function installedMessaging(
     discordGateway?: boolean;
     /** Test seam: the gateway through the emulator. */
     discordConnect?: DiscordGatewayConnect;
+    whatsappAgentFetch?: typeof fetch;
+    /**
+     * Polls every connected WhatsApp agent. Only the process that registers the inbound sink
+     * (the API) may: a second poller for one key would replace the first and deliver twice.
+     */
+    whatsappAgentPolling?: boolean;
+    /** Test seam: shorter waits for the poll loop. */
+    whatsappAgentTimings?: Partial<WhatsAppAgentPollTimings>;
   } = {},
 ): {
   messaging: MessagingSurface | undefined;
   installations: MessagingInstallations | undefined;
   discordInstallations: MessagingInstallations | undefined;
+  whatsappAgentInstallations: MessagingInstallations | undefined;
+  whatsappAgentPollers: WhatsAppAgentPollers | undefined;
 } {
   if (
     (config.slackClientId || config.slackClientSecret) &&
@@ -84,7 +101,28 @@ export function installedMessaging(
         reservedTokens: [config.discordBotToken],
       });
   }
-  return { messaging, installations, discordInstallations };
+  let whatsappAgentInstallations: MessagingInstallations | undefined;
+  let whatsappAgentPollers: WhatsAppAgentPollers | undefined;
+  // Agents are polled from WhatsApp, so unlike Discord no public URL is needed.
+  if (config.whatsappAgentInstallsEnabled) {
+    const provider = new WhatsAppAgentInstallProvider(options.whatsappAgentFetch);
+    whatsappAgentInstallations = new MessagingInstallations(prisma, secrets, provider, cleanupJobs);
+    messaging = new InstalledMessagingSurface(whatsappAgentInstallations, provider, messaging);
+    if (options.whatsappAgentPolling) {
+      whatsappAgentPollers = new WhatsAppAgentPollers(whatsappAgentInstallations, messaging, {
+        ...(options.whatsappAgentFetch ? { fetch: options.whatsappAgentFetch } : {}),
+        ...(options.whatsappAgentTimings ? { timings: options.whatsappAgentTimings } : {}),
+      });
+      messaging = whatsappAgentPollers;
+    }
+  }
+  return {
+    messaging,
+    installations,
+    discordInstallations,
+    whatsappAgentInstallations,
+    whatsappAgentPollers,
+  };
 }
 
 /** One remover for every installation store, so deleting a Mico disconnects all its apps. */

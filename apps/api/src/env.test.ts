@@ -15,6 +15,18 @@ describe("loadEnv", () => {
       expect(() => loadEnv({ ...base, MYCELLIOS_NETWORK_SPEECH_IDENTITIES: value })).toThrow("worker identity IDs");
     }
   });
+  it("keeps people's own WhatsApp agents off unless the operator enables them", () => {
+    const enabled = (value: string, extra: Record<string, string> = {}) =>
+      loadEnv({ ...base, WHATSAPP_AGENT_INSTALLS_ENABLED: value, ...extra })
+        .whatsappAgentInstallsEnabled;
+    expect(loadEnv(base).whatsappAgentInstallsEnabled).toBe(false);
+    for (const value of ["", "1", "yes", "TRUE", "false"]) expect(enabled(value)).toBe(false);
+    expect(enabled(" true ")).toBe(true);
+    // Independent of Discord's switch.
+    expect(
+      loadEnv({ ...base, DISCORD_INSTALLS_ENABLED: "true" }).whatsappAgentInstallsEnabled,
+    ).toBe(false);
+  });
   it("enables Mycellios connection only with a configured issuer and bounded model defaults", () => {
     expect(loadEnv(base).mycelliosSso).toBe(false);
     expect(() => loadEnv({ ...base, MYCELLIOS_SSO_ENABLED: "true" })).toThrow("requires OIDC");

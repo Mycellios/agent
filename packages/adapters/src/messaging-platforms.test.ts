@@ -415,6 +415,17 @@ describe("splitOutboundBody", () => {
     expect(parts.every((part) => part.length <= 4096 && !/[\uD800-\uDFFF]/u.test(part))).toBe(true);
   });
 
+  it("splits a WhatsApp agent reply at its own 4096-unit limit and rewrites its Markdown", () => {
+    const paragraph = "a".repeat(3000);
+    expect(splitOutboundBody("whatsapp-agent", `${paragraph}\n\n${paragraph}`)).toEqual([
+      paragraph,
+      paragraph,
+    ]);
+    expect(splitOutboundBody("whatsapp-agent", "**done** [docs](https://a.test)")).toEqual([
+      "*done* docs (https://a.test)",
+    ]);
+  });
+
   it("keeps the existing WhatsApp splitting and leaves other providers unchanged", () => {
     const long = `${"a".repeat(3000)}\n\n${"b".repeat(3000)}`;
     expect(splitOutboundBody("whatsapp", long)).toEqual(["a".repeat(3000), "b".repeat(3000)]);

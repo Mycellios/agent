@@ -13,6 +13,26 @@ import { runAsSystem } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { credentialDigest } from "./credential-digest.js";
 
+/** What a connect may ask of the store beyond the credential itself. */
+export interface MessagingConnectOptions {
+  /** An installation of the same Mico to drop once the new one is stored. */
+  replaceId?: string;
+  /** Once stored, the Mico may own at most this many installations of the provider. */
+  maxPerBot?: number;
+  /** Once stored, the person may own at most this many installations of the provider. */
+  maxPerUser?: number;
+  /** Pending link codes for the Mico are deleted, so none can move it to another chat app. */
+  clearLinkCodes?: boolean;
+}
+
+/** A connect that would pass a limit, or whose replaced installation changed under it. */
+export class MessagingConnectRefused extends Error {
+  constructor(readonly reason: "bot" | "user" | "replaced") {
+    super(`Messaging connection refused: ${reason}`);
+    this.name = "MessagingConnectRefused";
+  }
+}
+
 /** OAuth state is short-lived, single-use and tied to a user, space and bot. */
 export class MessagingInstallations implements MessagingInstallationStore {
   private readonly listeners = new Set<(installationId: string) => void>();
@@ -57,6 +77,7 @@ export class MessagingInstallations implements MessagingInstallationStore {
     actor: Actor,
     botId: string,
     input: { workspaceId: string; token: string },
+    options: MessagingConnectOptions = {},
   ): Promise<MessagingInstallationSummary & { workspaceId: string }> {
     const verifyCredential = this.provider.verifyCredential;
     if (!verifyCredential) throw new Error("This messaging app connects through its own sign-in");
@@ -69,7 +90,7 @@ export class MessagingInstallations implements MessagingInstallationStore {
     const external = await verifyCredential.call(this.provider, input);
     if (external.workspaceId !== input.workspaceId) throw new Error("Credential does not match");
     const id = await runAsSystem("connect messaging app credential", () =>
-      this.persist(owner, external),
+      this.finishConnect(owner, external, options),
     );
     this.changed(id);
     return {
@@ -118,11 +139,75 @@ export class MessagingInstallations implements MessagingInstallationStore {
     });
   }
 
+  /**
+   * Stores the grant, then applies what must hold with the row in place (the replaced
+   * installation is gone, the limits still hold, no link code can move the Mico). A refusal
+   * removes a row this call created; listeners hear about it only after all of that.
+   */
+  private async finishConnect(
+    owner: { spaceId: string; userId: string; botId: string },
+    external: MessagingInstallGrant,
+    options: MessagingConnectOptions,
+  ): Promise<string> {
+    const { id, created } = await this.persist(owner, external);
+    const rollback = async () => {
+      if (!created) return;
+      const row = await this.prisma.messagingInstallation.findUnique({ where: { id } });
+      if (row) await this.removeOwned(row);
+    };
+    try {
+      if (options.replaceId && options.replaceId !== id) {
+        const old = await this.prisma.messagingInstallation.findFirst({
+          where: {
+            id: options.replaceId,
+            provider: this.provider.provider,
+            spaceId: owner.spaceId,
+            userId: owner.userId,
+            botId: owner.botId,
+          },
+        });
+        if (!old) throw new MessagingConnectRefused("replaced");
+        await this.removeOwned(old);
+      }
+      if (created) {
+        // Earlier rows win a race: a row past the limit in creation order is the one refused.
+        const surviving = async (where: object, max: number) => {
+          const rows = await this.prisma.messagingInstallation.findMany({
+            where: { provider: this.provider.provider, ...where },
+            select: { id: true },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          });
+          return rows.slice(0, max).some((row) => row.id === id);
+        };
+        if (
+          options.maxPerBot !== undefined &&
+          !(await surviving({ botId: owner.botId }, options.maxPerBot))
+        )
+          throw new MessagingConnectRefused("bot");
+        if (
+          options.maxPerUser !== undefined &&
+          !(await surviving({ userId: owner.userId }, options.maxPerUser))
+        )
+          throw new MessagingConnectRefused("user");
+      }
+      if (options.clearLinkCodes)
+        await this.prisma.messagingLinkCode.deleteMany({ where: { botId: owner.botId } });
+    } catch (error) {
+      try {
+        await rollback();
+      } catch {
+        getLogger().warn("messaging connection rollback failed");
+      }
+      throw error;
+    }
+    return id;
+  }
+
   /** Seal and store a verified grant for its owner; the caller runs as system. */
   private async persist(
     session: { spaceId: string; userId: string; botId: string },
     external: MessagingInstallGrant,
-  ): Promise<string> {
+  ): Promise<{ id: string; created: boolean }> {
     const where = {
       provider_workspaceId: { provider: this.provider.provider, workspaceId: external.workspaceId },
     };
@@ -159,7 +244,14 @@ export class MessagingInstallations implements MessagingInstallationStore {
             botId: session.botId,
             ciphertext: previousCiphertext,
           },
-          data: { ciphertext: sealed.ciphertext, workspaceName: external.workspaceName },
+          data: {
+            ciphertext: sealed.ciphertext,
+            workspaceName: external.workspaceName,
+            // A reconnect keeps its place; only a connection that never had one takes the grant's.
+            ...(external.cursor !== undefined && existing.pollCursor === null
+              ? { pollCursor: external.cursor }
+              : {}),
+          },
         });
         if (updated.count !== 1) throw new Error("Workspace connection changed; try again");
       } else {
@@ -174,6 +266,7 @@ export class MessagingInstallations implements MessagingInstallationStore {
             userId: session.userId,
             botId: session.botId,
             ciphertext: sealed.ciphertext,
+            ...(external.cursor === undefined ? {} : { pollCursor: external.cursor }),
           },
         });
       }
@@ -193,7 +286,7 @@ export class MessagingInstallations implements MessagingInstallationStore {
     }
     if (previousCiphertext && previousCiphertext !== sealed.ciphertext)
       await this.cleanupCredential(previousCiphertext, id);
-    return id;
+    return { id, created: !existing };
   }
 
   async list(actor: Actor): Promise<Array<MessagingInstallationSummary & { workspaceId: string }>> {
@@ -223,7 +316,7 @@ export class MessagingInstallations implements MessagingInstallationStore {
 
   async remove(actor: Actor, id: string): Promise<void> {
     const installation = await this.prisma.messagingInstallation.findFirst({
-      where: { id, spaceId: actor.spaceId, userId: actor.userId },
+      where: { id, provider: this.provider.provider, spaceId: actor.spaceId, userId: actor.userId },
     });
     if (installation) await this.removeOwned(installation);
   }
@@ -231,7 +324,12 @@ export class MessagingInstallations implements MessagingInstallationStore {
   async removeForBot(bot: { id: string; spaceId: string; userId: string }): Promise<void> {
     await runAsSystem("disconnect deleted bot messaging installations", async () => {
       const installations = await this.prisma.messagingInstallation.findMany({
-        where: { botId: bot.id, spaceId: bot.spaceId, userId: bot.userId },
+        where: {
+          botId: bot.id,
+          provider: this.provider.provider,
+          spaceId: bot.spaceId,
+          userId: bot.userId,
+        },
       });
       for (const installation of installations) await this.removeOwned(installation);
     });
@@ -255,6 +353,31 @@ export class MessagingInstallations implements MessagingInstallationStore {
       }),
     );
     return rows.map((row) => ({ id: row.id, sealedDigest: credentialDigest(row.ciphertext) }));
+  }
+
+  /** Where a polled provider continues reading this installation; null before it has a place. */
+  async pollCursor(id: string): Promise<string | null> {
+    const row = await runAsSystem("read messaging poll cursor", () =>
+      this.prisma.messagingInstallation.findUnique({
+        where: { id },
+        select: { pollCursor: true },
+      }),
+    );
+    return row?.pollCursor ?? null;
+  }
+
+  /**
+   * Moves the poll cursor from `previous` to `next` only while the stored value is still
+   * `previous` (compare-and-swap); false when it changed or the installation is gone.
+   */
+  async savePollCursor(id: string, previous: string | null, next: string): Promise<boolean> {
+    const result = await runAsSystem("save messaging poll cursor", () =>
+      this.prisma.messagingInstallation.updateMany({
+        where: { id, pollCursor: previous },
+        data: { pollCursor: next },
+      }),
+    );
+    return result.count === 1;
   }
 
   private changed(id: string) {
@@ -336,7 +459,11 @@ export class MessagingInstallations implements MessagingInstallationStore {
       const row = await this.activeRow(where);
       if (!row) return null;
       const { ciphertext, ...installation } = row;
-      return { ...installation, credential: await this.secrets.load(ciphertext, row.id) };
+      return {
+        ...installation,
+        credential: await this.secrets.load(ciphertext, row.id),
+        sealedDigest: credentialDigest(ciphertext),
+      };
     });
   }
   private async cleanupCredential(ref: string, installationId: string): Promise<void> {

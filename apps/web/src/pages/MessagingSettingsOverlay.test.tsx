@@ -37,6 +37,7 @@ vi.mock("../lib/rpc", () => ({
 }));
 vi.mock("./ExternalConversationSettings", () => ({ ExternalConversationSettings: () => null }));
 vi.mock("./settings/WhatsAppLinkSettings", () => ({ WhatsAppLinkSettings: () => null }));
+vi.mock("./settings/WhatsAppAgentSettings", () => ({ WhatsAppAgentSettings: () => null }));
 vi.mock("./settings/DiscordBotSettings", () => ({ DiscordBotSettings: () => null }));
 vi.mock("@lingui/react/macro", () => {
   const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
@@ -499,4 +500,43 @@ it("keeps other apps usable and withholds Slack when its setup method cannot loa
   expect(buttons.some((button) => button.textContent === "Slack")).toBe(false);
   await act(async () => telegramItem()!.click());
   expect(messaging.link.start).toHaveBeenCalledWith({ botId: "bot-1" });
+});
+
+it("leaves WhatsApp agents to their own section, never listing them as chat links", async () => {
+  messaging.status.mockResolvedValue(
+    statusWith([
+      identity,
+      {
+        ...identity,
+        id: "mi-wa",
+        provider: "whatsapp-agent",
+        address: "hidden-agent-address",
+        botName: "Agent Mico",
+      },
+    ]),
+  );
+  messaging.installations.list.mockResolvedValue({
+    available: true,
+    installations: [
+      {
+        id: "inst-wa",
+        provider: "whatsapp-agent",
+        workspaceId: "wa-hidden",
+        workspaceName: "Hidden WhatsApp agent",
+        botId: "bot-1",
+      },
+      {
+        id: "inst-slack",
+        provider: "slack",
+        workspaceId: "T1",
+        workspaceName: "Acme workspace",
+        botId: "bot-1",
+      },
+    ],
+  } as never);
+  await renderOverlay();
+  expect(container.textContent).toContain("424242");
+  expect(container.textContent).toContain("Acme workspace");
+  expect(container.textContent).not.toContain("hidden-agent-address");
+  expect(container.textContent).not.toContain("Hidden WhatsApp agent");
 });

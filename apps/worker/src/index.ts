@@ -277,6 +277,8 @@ async function main() {
       discordInstallsEnabled: process.env.DISCORD_INSTALLS_ENABLED?.trim() === "true",
       // Owners' Discord bots only send from here; the API holds their gateways.
       discordBotToken: process.env.DISCORD_BOT_TOKEN?.trim() || undefined,
+      // Owners' WhatsApp agents only send from here; the API polls them.
+      whatsappAgentInstallsEnabled: process.env.WHATSAPP_AGENT_INSTALLS_ENABLED?.trim() === "true",
     },
     legacyMessaging,
     jobs,

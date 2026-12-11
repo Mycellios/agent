@@ -24,6 +24,8 @@ import { DISCORD_PROVIDER } from "./discord/surface.js";
 import { LazyLarkAdapter } from "./lark/lazy-adapter.js";
 import { Domain } from "./lark/thread-id.js";
 import { isVitestRuntime } from "./test-runtime.js";
+import { whatsappAgentOutboundParts } from "./whatsapp-agent/format.js";
+import { WHATSAPP_AGENT_PROVIDER } from "./whatsapp-agent/surface.js";
 
 /**
  * Parsed platform credentials, filled from process.env at the composition
@@ -386,6 +388,7 @@ const WHATSAPP_REENGAGEMENT_REQUIRED = 131047;
 export function splitOutboundBody(provider: string, body: string): string[] {
   if (provider === "whatsapp") return splitMessage(body);
   if (provider === DISCORD_PROVIDER) return discordOutboundParts(body);
+  if (provider === WHATSAPP_AGENT_PROVIDER) return whatsappAgentOutboundParts(body);
   if (provider !== "telegram" && !provider.startsWith("telegram-")) return [body];
 
   return splitTelegramPart(body);

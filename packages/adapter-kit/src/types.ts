@@ -1106,6 +1106,11 @@ export interface MessagingInboundMessage {
   /** The installation answers only as installationBotId (a person's own Discord bot). */
   installationBotOnly?: boolean;
   /**
+   * Only the installation's owner can write to it (a WhatsApp agent): the first sender
+   * is that owner and links without a code.
+   */
+  installationOwnerOnly?: boolean;
+  /**
    * A command from the platform's own command menu (Discord /link, /new, /stop) in a direct
    * conversation; `content` holds the /link code and is otherwise empty.
    */

@@ -1,4 +1,5 @@
 import type { MessagingSurface } from "@mycellios/adapter-kit";
+import { InstalledMessagingSurface, WhatsAppAgentInstallProvider } from "@mycellios/adapters";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import { MESSAGING_WEBHOOK_BASE_PATH, mountMessagingWebhookRoutes } from "./messaging-webhook.js";
@@ -44,6 +45,25 @@ describe("installation-addressed messaging webhooks", () => {
     expect(handleWebhook).toHaveBeenCalledWith("discord~abc", expect.any(Request));
     const unknown = await app.request(`${MESSAGING_WEBHOOK_BASE_PATH}/other/abc`, post("{}"));
     expect(unknown.status).toBe(404);
+  });
+});
+
+describe("WhatsApp agent installations have no webhooks", () => {
+  it("answers 404 for the provider path and for any installation path", async () => {
+    const store = {
+      get: vi.fn(async () => null),
+      removeWorkspace: vi.fn(async () => undefined),
+      getById: vi.fn(async () => null),
+    };
+    const messaging = new InstalledMessagingSurface(store, new WhatsAppAgentInstallProvider());
+    const app = new Hono();
+    mountMessagingWebhookRoutes(app, { messaging });
+    for (const path of ["whatsapp-agent", `whatsapp-agent/${"a".repeat(32)}`, "whatsapp-agent/x"]) {
+      const res = await app.request(`${MESSAGING_WEBHOOK_BASE_PATH}/${path}`, post("{}"));
+      expect(res.status).toBe(404);
+    }
+    // Nothing is looked up for a provider that has no webhooks.
+    expect(store.getById).not.toHaveBeenCalled();
   });
 });
 

@@ -29,6 +29,7 @@ import type {
   RemoteConnectorDependencies,
   TicketChangeNotifier,
   verifyModelServesAgents,
+  WhatsAppAgentPollers,
 } from "@mycellios/adapters";
 import type { Auth } from "@mycellios/auth";
 import type { BoardEvents, PrismaClient, ThreadEvents, WebPresence } from "@mycellios/db";
@@ -150,6 +151,10 @@ export interface RouterDeps {
   messagingInstallations?: MessagingInstallations;
   /** People's own Discord bots; present when DISCORD_INSTALLS_ENABLED is on. */
   discordInstallations?: MessagingInstallations;
+  /** People's own WhatsApp agents; present when WHATSAPP_AGENT_INSTALLS_ENABLED is on. */
+  whatsappAgentInstallations?: MessagingInstallations;
+  /** Their polling in this process, which reports each agent's state. */
+  whatsappAgentPollers?: Pick<WhatsAppAgentPollers, "state" | "refresh">;
   messaging?: {
     enabled: boolean;
     providers: string[];

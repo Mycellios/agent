@@ -146,6 +146,8 @@ export interface AppEnv {
   slackClientSecret?: string;
   /** People connect their own Discord bots (specs/agent-discord-channel/spec.md). */
   discordInstallsEnabled?: boolean;
+  /** People connect their own WhatsApp agents (specs/whatsapp-agent-platform/spec.md). */
+  whatsappAgentInstallsEnabled?: boolean;
   slackBotToken: string | undefined;
   slackSigningSecret: string | undefined;
   whatsappAccessToken: string | undefined;
@@ -355,6 +357,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     slackClientId: optional(source.SLACK_CLIENT_ID),
     slackClientSecret: optional(source.SLACK_CLIENT_SECRET),
     discordInstallsEnabled: source.DISCORD_INSTALLS_ENABLED?.trim() === "true",
+    whatsappAgentInstallsEnabled: source.WHATSAPP_AGENT_INSTALLS_ENABLED?.trim() === "true",
     slackBotToken: optional(source.SLACK_BOT_TOKEN),
     slackSigningSecret: optional(source.SLACK_SIGNING_SECRET),
     whatsappAccessToken: optional(source.WHATSAPP_ACCESS_TOKEN),

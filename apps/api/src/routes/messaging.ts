@@ -1,6 +1,11 @@
 import { ORPCError } from "@orpc/server";
 import { messagingDeliverJob } from "@mycellios/adapter-kit";
-import { DiscordCredentialError, discordInteractionsUrl, discordInviteUrl } from "@mycellios/adapters";
+import {
+  DiscordCredentialError,
+  discordInteractionsUrl,
+  discordInviteUrl,
+  WHATSAPP_AGENT_PROVIDER,
+} from "@mycellios/adapters";
 import { displayName } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import {
@@ -10,11 +15,13 @@ import {
   runAsSystem,
 } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { whatsappAgentConnections } from "../whatsapp-agent-connections.js";
 import type { RouterContext } from "./context.js";
 import { isUniqueViolation } from "./shared.js";
 
 export function messagingRoutes(ctx: RouterContext) {
   const { deps, authed } = ctx;
+  const whatsappAgents = whatsappAgentConnections(deps);
   return {
     messaging: {
       installations: {
@@ -29,6 +36,9 @@ export function messagingRoutes(ctx: RouterContext) {
         }),
         start: authed.messaging.installations.start.handler(async ({ context, input }) => {
           if (!deps.messagingInstallations) throw new ORPCError("BAD_REQUEST");
+          if (await ownsWhatsAppAgent(deps.prisma, context.actor, input.botId)) {
+            throw new ORPCError("BAD_REQUEST", { message: WHATSAPP_AGENT_BOT_MESSAGE });
+          }
           return { url: await deps.messagingInstallations.start(context.actor, input.botId) };
         }),
         remove: authed.messaging.installations.remove.handler(async ({ context, input }) => {
@@ -52,6 +62,9 @@ export function messagingRoutes(ctx: RouterContext) {
           const store = deps.discordInstallations;
           const apiUrl = deps.env.apiUrl;
           if (!store || !apiUrl) throw new ORPCError("BAD_REQUEST");
+          if (await ownsWhatsAppAgent(deps.prisma, context.actor, input.botId)) {
+            throw new ORPCError("BAD_REQUEST", { message: WHATSAPP_AGENT_BOT_MESSAGE });
+          }
           try {
             const installation = await store.connect(context.actor, input.botId, {
               workspaceId: input.applicationId,
@@ -74,6 +87,18 @@ export function messagingRoutes(ctx: RouterContext) {
         remove: authed.messaging.discord.remove.handler(async ({ context, input }) => {
           if (!deps.discordInstallations) throw new ORPCError("BAD_REQUEST");
           await deps.discordInstallations.remove(context.actor, input.id);
+          return { ok: true as const };
+        }),
+      },
+      whatsappAgent: {
+        list: authed.messaging.whatsappAgent.list.handler(({ context }) =>
+          whatsappAgents.list(context.actor),
+        ),
+        connect: authed.messaging.whatsappAgent.connect.handler(({ context, input }) =>
+          whatsappAgents.connect(context.actor, input),
+        ),
+        remove: authed.messaging.whatsappAgent.remove.handler(async ({ context, input }) => {
+          await whatsappAgents.remove(context.actor, input.id);
           return { ok: true as const };
         }),
       },
@@ -117,6 +142,12 @@ export function messagingRoutes(ctx: RouterContext) {
               message: "That bot is already linked to a chat app; unlink it first.",
             });
           }
+          // A Mico with a WhatsApp agent answers there; a code could move it to another chat app.
+          if (await hasWhatsAppAgent(deps.prisma, bot.id)) {
+            throw new ORPCError("BAD_REQUEST", {
+              message: "That bot has a WhatsApp agent; remove it before linking a chat app.",
+            });
+          }
           const issued = await issueMessagingLinkCode(deps.prisma, {
             userId: context.actor.userId,
             spaceId: context.actor.spaceId,
@@ -142,6 +173,12 @@ export function messagingRoutes(ctx: RouterContext) {
               message: "Disconnect this Discord bot and connect it again to change which Mico answers.",
             });
           }
+          if (identity.installationId && identity.provider === WHATSAPP_AGENT_PROVIDER) {
+            throw new ORPCError("BAD_REQUEST", {
+              message:
+                "Disconnect this WhatsApp agent and connect it again to change which Mico answers.",
+            });
+          }
           // A workspace install delivers DMs only into its own space, so moving
           // the link elsewhere would silently drop them.
           if (identity.installationId && identity.spaceId !== context.actor.spaceId) {
@@ -159,6 +196,11 @@ export function messagingRoutes(ctx: RouterContext) {
             select: { id: true },
           });
           if (!bot) throw new ORPCError("NOT_FOUND");
+          if (await hasWhatsAppAgent(deps.prisma, bot.id)) {
+            throw new ORPCError("BAD_REQUEST", {
+              message: "That bot has a WhatsApp agent; remove it before linking a chat app.",
+            });
+          }
           try {
             const updated = await acrossChatIdentities(() =>
               deps.prisma.messagingIdentity.update({
@@ -428,6 +470,42 @@ function acrossChatIdentities<T>(fn: () => Promise<T>): Promise<T> {
   return runAsSystem("the account's chat identities and agent connections across Spaces", fn);
 }
 
+const WHATSAPP_AGENT_BOT_MESSAGE =
+  "That bot has a WhatsApp agent; remove it before linking a chat app.";
+
+/** The caller's own Mico answers through a WhatsApp agent: no other chat app may take it. */
+function ownsWhatsAppAgent(
+  prisma: PrismaClient,
+  actor: { userId: string; spaceId: string },
+  botId: string,
+): Promise<boolean> {
+  return acrossChatIdentities(async () =>
+    Boolean(
+      await prisma.messagingInstallation.findFirst({
+        where: {
+          botId,
+          provider: WHATSAPP_AGENT_PROVIDER,
+          userId: actor.userId,
+          spaceId: actor.spaceId,
+        },
+        select: { id: true },
+      }),
+    ),
+  );
+}
+
+/** True when the Mico answers through a person's own WhatsApp agent. */
+function hasWhatsAppAgent(prisma: PrismaClient, botId: string): Promise<boolean> {
+  return acrossChatIdentities(async () =>
+    Boolean(
+      await prisma.messagingInstallation.findFirst({
+        where: { botId, provider: WHATSAPP_AGENT_PROVIDER },
+        select: { id: true },
+      }),
+    ),
+  );
+}
+
 async function messagingIdentityDto(
   prisma: PrismaClient,
   identity: { id: string; provider: string; address: string; botId: string },
@@ -441,7 +519,8 @@ async function messagingIdentityDto(
   return {
     id: identity.id,
     provider: identity.provider,
-    address: identity.address,
+    // The agent's address is an internal id and the owner's number; neither is shown.
+    address: identity.provider === WHATSAPP_AGENT_PROVIDER ? "WhatsApp agent" : identity.address,
     botId: identity.botId,
     botName: bot?.name ?? "",
   };

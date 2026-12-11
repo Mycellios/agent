@@ -21,6 +21,10 @@ function createDeps(
     sendResult?: { messageId: string; runId: string | null; seq: number };
     routines?: Array<{ id: string; name: string; prompt: string }>;
     storeAttachment?: MessagingInboundDeps["storeAttachment"];
+    /** The installation row an owner-only event names; null when it is gone. */
+    installation?: Record<string, unknown> | null;
+    /** The Mico named by a link code answers through its own WhatsApp agent. */
+    whatsappAgentOnBot?: boolean;
   } = {},
 ) {
   const identity =
@@ -109,12 +113,25 @@ function createDeps(
             botId?: string;
           };
         }) => {
-          if (!identity) return null;
+          if (!identity) {
+            // Identities created during the test (an owner's first message) are found again.
+            return (
+              createdIdentities.find((row) => row.address === where.provider_address?.address) ??
+              null
+            );
+          }
           if (where.provider_address && where.provider_address.address !== identity.address) {
             return null;
           }
           return identity;
         },
+      ),
+      findFirst: vi.fn(
+        async ({ where }: { where: { installationId?: string } }) =>
+          [identity, ...createdIdentities].find(
+            (row) =>
+              row && (row as Record<string, unknown>).installationId === where.installationId,
+          ) ?? null,
       ),
       update: vi.fn(async () => identity),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -124,7 +141,17 @@ function createDeps(
       }),
     },
     messagingLinkCode,
-    bot: { findUnique: vi.fn(async () => ({ name: "Chief" })) },
+    bot: {
+      findUnique: vi.fn(async () => ({ name: "Chief" })),
+      findFirst: vi.fn(async () => ({ id: "bot-1" })),
+    },
+    spaceMember: { findFirst: vi.fn(async () => ({ id: "member-1" })) },
+    messagingInstallation: {
+      findUnique: vi.fn(async () => overrides.installation ?? null),
+      findFirst: vi.fn(async () =>
+        overrides.whatsappAgentOnBot ? { id: "inst-whatsapp-agent" } : null,
+      ),
+    },
     run: {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => runs.get(where.id) ?? null),
     },
@@ -271,6 +298,9 @@ function createDeps(
         messagingOutbound: prisma.messagingOutbound,
         messagingIdentity: prisma.messagingIdentity,
         messagingLinkCode,
+        bot: prisma.bot,
+        spaceMember: prisma.spaceMember,
+        messagingInstallation: prisma.messagingInstallation,
       }),
     ),
   };
@@ -1756,6 +1786,18 @@ describe("createMessagingInboundHandler linking", () => {
     expect(deps.sendUserMessage).not.toHaveBeenCalled();
   });
 
+  it("refuses a link code for a Mico that answers through its own WhatsApp agent", async () => {
+    const deps = createDeps({
+      identity: null,
+      linkCode: { ...liveCode },
+      whatsappAgentOnBot: true,
+    });
+    (deps as unknown as { openSignup: boolean }).openSignup = false;
+    await createMessagingInboundHandler(deps)({ ...dmEvent, content: "abcd-2345" });
+    expect(deps.createdIdentities).toHaveLength(0);
+    expect(deps.outboundRows).toHaveLength(0);
+  });
+
   it("still auto-provisions unknown senders when open signup is on", async () => {
     const deps = createDeps({ identity: null });
     const handle = createMessagingInboundHandler(deps);
@@ -1992,5 +2034,122 @@ describe("teamChatSenderCanWakeMessageRoutines", () => {
         senderIsBot: true,
       }),
     ).resolves.toBe(false);
+  });
+});
+
+describe("createMessagingInboundHandler owner-only installations", () => {
+  const installation = {
+    provider: "whatsapp-agent",
+    userId: "user-owner",
+    spaceId: "space-owner",
+    botId: "bot-owner",
+  };
+  const ownerMessage = {
+    ...dmEvent,
+    provider: "whatsapp-agent",
+    handle: "wa-1:wamid.1",
+    threadId: "whatsapp-agent~inst-1:user:15550001111",
+    from: "wa-1:user:15550001111",
+    fromLabel: "Ana",
+    content: "hello agent",
+    installationId: "inst-1",
+    installationSpaceId: "space-owner",
+    installationBotId: "bot-owner",
+    installationBotOnly: true,
+    installationOwnerOnly: true,
+  };
+  const deps = (overrides: Parameters<typeof createDeps>[0] = {}) => {
+    const created = createDeps({ identity: null, installation, ...overrides });
+    (created as unknown as { openSignup: boolean }).openSignup = false;
+    return created;
+  };
+
+  it("links the owner's first message without a code and answers it as their Mico", async () => {
+    const d = deps();
+    await createMessagingInboundHandler(d)(ownerMessage);
+    expect(d.createdIdentities).toEqual([
+      expect.objectContaining({
+        provider: "whatsapp-agent",
+        address: "wa-1:user:15550001111",
+        installationId: "inst-1",
+        dmThreadId: "whatsapp-agent~inst-1:user:15550001111",
+        // Ids come from the installation row, not from the event.
+        userId: "user-owner",
+        spaceId: "space-owner",
+        botId: "bot-owner",
+      }),
+    ]);
+    expect(d.sendUserMessage).toHaveBeenCalledTimes(1);
+    expect(d.sendUserMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        spaceId: "space-owner",
+        userId: "user-owner",
+        botId: "bot-owner",
+        trigger: "messaging",
+        clientNonce: "messaging:whatsapp-agent:wa-1:wamid.1",
+      }),
+    );
+    expect(d.provision).not.toHaveBeenCalled();
+    expect(d.outboundRows).toHaveLength(0);
+  });
+
+  it("answers the owner's later messages without linking again", async () => {
+    const d = deps();
+    const handle = createMessagingInboundHandler(d);
+    await handle(ownerMessage);
+    await handle({ ...ownerMessage, handle: "wa-1:wamid.2", content: "and again" });
+    expect(d.createdIdentities).toHaveLength(1);
+    expect(d.sendUserMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a second sender once the owner is linked", async () => {
+    const d = deps();
+    const handle = createMessagingInboundHandler(d);
+    await handle(ownerMessage);
+    d.sendUserMessage.mockClear();
+    await handle({
+      ...ownerMessage,
+      handle: "wa-1:wamid.9",
+      from: "wa-1:user:19998887777",
+      threadId: "whatsapp-agent~inst-1:user:19998887777",
+      content: "let me in",
+    });
+    expect(d.createdIdentities).toHaveLength(1);
+    expect(d.sendUserMessage).not.toHaveBeenCalled();
+    expect(d.outboundRows).toHaveLength(0);
+  });
+
+  it("does not link when the installation or its Mico is gone", async () => {
+    const d = deps({ installation: null });
+    await createMessagingInboundHandler(d)(ownerMessage);
+    expect(d.createdIdentities).toHaveLength(0);
+    expect(d.sendUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not link a sender of an ordinary installed bot without a code", async () => {
+    const d = deps();
+    await createMessagingInboundHandler(d)({
+      ...ownerMessage,
+      provider: "discord",
+      installationOwnerOnly: undefined,
+    });
+    expect(d.createdIdentities).toHaveLength(0);
+    expect(d.sendUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("keeps a linked sender on the Mico they were connected to", async () => {
+    const d = deps({
+      identity: {
+        id: "mi-1",
+        provider: "whatsapp-agent",
+        address: ownerMessage.from,
+        dmThreadId: null,
+        userId: "user-owner",
+        spaceId: "space-owner",
+        botId: "bot-moved",
+      },
+    });
+    await createMessagingInboundHandler(d)(ownerMessage);
+    expect(d.sendUserMessage).not.toHaveBeenCalled();
   });
 });

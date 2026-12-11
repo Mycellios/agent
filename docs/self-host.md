@@ -1064,6 +1064,8 @@ Do not commit `.env`. Never put `COMPOSIO_API_KEY`, OpenRouter keys, or provider
 
 Optional messaging platforms (iMessage, Slack, WhatsApp, Telegram, Feishu/Lark, Discord) mount when their env credentials are set — see `.env.example`. Discord needs only `DISCORD_BOT_TOKEN`: the API process holds its gateway connection (no webhook route), and the bot answers DMs and @-mentions. The Lark adapter and official SDK load only when configured. Point a Feishu/Lark bot event subscription at `/api/v1/messaging/webhook/lark` (webhook/HTTP inbound only; do not enable long connection). Personal group linking stays iMessage-only; Slack channels use workspace installations below. Telegram can run several bots side by side (`TELEGRAM_BOT_TOKEN_<NAME>` plus `TELEGRAM_WEBHOOK_SECRET_TOKEN_<NAME>`), for example one per space, so the same person can chat with a different Mycellios bot through each.
 
+People's own WhatsApp agents (Agent Platform) connect in Messaging settings once the server sets `WHATSAPP_AGENT_INSTALLS_ENABLED=true` on the API and worker. They are polled from the API process and need no public URL; apply the additive `pollCursor` migration first.
+
 For Slack workspace installations, set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, and
 `SLACK_SIGNING_SECRET` on the API and worker. Register the OAuth redirect URL
 `https://app.example.com/api/v1/messaging/install/slack/callback` using your public

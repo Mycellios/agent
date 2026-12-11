@@ -235,6 +235,8 @@ import {
   VoiceCredentialSchema,
   VoiceInfoSchema,
   VoiceStatusSchema,
+  WhatsAppAgentSchema,
+  WhatsAppAgentsStatusSchema,
   NativeEngineModelSchema,
   NativeAccountEngineSchema,
   NativeCodingEngineSchema,
@@ -1947,6 +1949,21 @@ export const appContract = {
           }),
         )
         .output(DiscordBotConnectionSchema),
+      remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+    },
+    /** People's own WhatsApp agents (specs/whatsapp-agent-platform/spec.md). */
+    whatsappAgent: {
+      list: oc.output(WhatsAppAgentsStatusSchema),
+      connect: oc
+        .input(
+          z.object({
+            botId: Id,
+            apiKey: z.string().min(16).max(2048),
+            /** An agent of this account to remove once the new one is verified. */
+            replaceId: Id.optional(),
+          }),
+        )
+        .output(WhatsAppAgentSchema),
       remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
     },
     status: oc.output(MessagingStatusSchema),

@@ -89,6 +89,19 @@ export {
   discordInviteUrl,
 } from "./discord/install-provider.js";
 export * from "./integration-provider-settings.js";
+export {
+  isWhatsAppAgentApiKey,
+  WHATSAPP_AGENT_LIMIT,
+  WhatsAppAgentCredentialError,
+  WhatsAppAgentInstallProvider,
+  whatsappAgentWorkspaceId,
+} from "./whatsapp-agent/install-provider.js";
+export {
+  WhatsAppAgentPollers,
+  type WhatsAppAgentPollState,
+} from "./whatsapp-agent/poll-runtime.js";
+export { WHATSAPP_AGENT_PROVIDER } from "./whatsapp-agent/surface.js";
+export * from "./whatsapp-agent-emulator.js";
 export * from "./jev-auto-review.js";
 export * from "./job-reconciler.js";
 export * from "./keenable-web.js";

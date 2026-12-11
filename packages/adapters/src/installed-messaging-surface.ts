@@ -81,6 +81,12 @@ export class InstalledMessagingSurface implements MessagingSurface {
 
   handleWebhook(provider: string, request: Request): Promise<Response> | null {
     const addressed = this.provider.installationWebhooks;
+    // A polled provider has nothing to verify: refuse before any installation is looked up.
+    if (
+      addressed?.none &&
+      (provider === this.provider.provider || provider.startsWith(`${this.provider.provider}~`))
+    )
+      return Promise.resolve(addressed.reject());
     if (addressed && provider.startsWith(`${this.provider.provider}~`))
       return this.addressedWebhook(provider.slice(this.provider.provider.length + 1), request);
     if (provider !== this.provider.provider)

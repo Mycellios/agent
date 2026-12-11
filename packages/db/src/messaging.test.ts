@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "./client.js";
-import { provisionMessagingIdentity, redeemMessagingLinkCode } from "./messaging.js";
+import {
+  linkMessagingInstallationOwner,
+  provisionMessagingIdentity,
+  redeemMessagingLinkCode,
+} from "./messaging.js";
 
 describe("provisionMessagingIdentity", () => {
   it("returns the existing identity without creating anything when already provisioned", async () => {
@@ -291,4 +295,141 @@ it("cannot redeem another space's personal link code through a workspace install
     }),
   ).toBeNull();
   expect(transaction).not.toHaveBeenCalled();
+});
+
+it("refuses a link code for a Mico that has its own WhatsApp agent, keeping the code", async () => {
+  const deleteMany = vi.fn(async () => ({ count: 1 }));
+  const findFirst = vi.fn(async () => ({ id: "inst-1" }));
+  const tx = {
+    messagingInstallation: { findFirst },
+    messagingLinkCode: { deleteMany },
+    messagingIdentity: { findUnique: vi.fn(), create: vi.fn() },
+  };
+  const prisma = {
+    messagingLinkCode: {
+      findUnique: vi.fn(async () => ({
+        id: "code-a",
+        userId: "user-a",
+        spaceId: "space-a",
+        botId: "bot-a",
+        expiresAt: new Date(Date.now() + 60_000),
+      })),
+    },
+    $transaction: vi.fn(async (fn: (client: unknown) => unknown) => fn(tx)),
+  } as unknown as PrismaClient;
+  expect(
+    await redeemMessagingLinkCode(prisma, {
+      code: "ABCD2345",
+      provider: "discord",
+      address: "app:U1",
+      dmThreadId: null,
+    }),
+  ).toBeNull();
+  expect(findFirst).toHaveBeenCalledWith({
+    where: { botId: "bot-a", provider: "whatsapp-agent" },
+    select: { id: true },
+  });
+  expect(deleteMany).not.toHaveBeenCalled();
+  expect(tx.messagingIdentity.create).not.toHaveBeenCalled();
+});
+
+describe("linkMessagingInstallationOwner", () => {
+  const request = {
+    installationId: "inst-1",
+    provider: "whatsapp-agent",
+    address: "wa-abc:user:15550001111",
+    dmThreadId: "whatsapp-agent~inst-1:user:15550001111",
+  };
+  const installation = {
+    provider: "whatsapp-agent",
+    userId: "user-1",
+    spaceId: "space-1",
+    botId: "bot-1",
+  };
+
+  function fake(
+    overrides: {
+      installation?: unknown;
+      bot?: unknown;
+      member?: unknown;
+      linked?: unknown;
+      createError?: unknown;
+    } = {},
+  ) {
+    const pick = <T>(key: keyof typeof overrides, fallback: T) =>
+      key in overrides ? overrides[key] : fallback;
+    const create = vi.fn(async () => {
+      if (overrides.createError) throw overrides.createError;
+      return { id: "mi-new" };
+    });
+    const tx = {
+      messagingInstallation: { findUnique: vi.fn(async () => pick("installation", installation)) },
+      bot: { findFirst: vi.fn(async () => pick("bot", { id: "bot-1" })) },
+      spaceMember: { findFirst: vi.fn(async () => pick("member", { id: "member-1" })) },
+      messagingIdentity: { findFirst: vi.fn(async () => pick("linked", null)), create },
+    };
+    const prisma = { $transaction: vi.fn(async (run: (client: typeof tx) => unknown) => run(tx)) };
+    return { prisma: prisma as unknown as PrismaClient, tx, create };
+  }
+
+  it("links the first sender to the installation's own user, Space and Mico", async () => {
+    const { prisma, tx, create } = fake();
+    expect(await linkMessagingInstallationOwner(prisma, request)).toEqual({
+      identityId: "mi-new",
+      userId: "user-1",
+      spaceId: "space-1",
+      botId: "bot-1",
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        provider: "whatsapp-agent",
+        address: request.address,
+        dmThreadId: request.dmThreadId,
+        installationId: "inst-1",
+        userId: "user-1",
+        spaceId: "space-1",
+        botId: "bot-1",
+      },
+      select: { id: true },
+    });
+    // The Mico must be active and still the owner's.
+    expect(tx.bot.findFirst).toHaveBeenCalledWith({
+      where: { id: "bot-1", spaceId: "space-1", userId: "user-1", archivedAt: null },
+      select: { id: true },
+    });
+  });
+
+  it.each([
+    ["installation is gone", { installation: null }],
+    [
+      "installation belongs to another provider",
+      { installation: { ...installation, provider: "discord" } },
+    ],
+    ["Mico is archived or gone", { bot: null }],
+    ["owner left the Space", { member: null }],
+    ["installation already has an identity", { linked: { id: "mi-old" } }],
+  ])("refuses when the %s", async (_name, overrides) => {
+    const { prisma, create } = fake(overrides);
+    expect(await linkMessagingInstallationOwner(prisma, request)).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuses a malformed address without opening a transaction", async () => {
+    const { prisma } = fake();
+    for (const address of ["", "has space", "x".repeat(201)])
+      expect(await linkMessagingInstallationOwner(prisma, { ...request, address })).toBeNull();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("answers null when a concurrent first message or another chat app won the Mico", async () => {
+    const { prisma } = fake({ createError: Object.assign(new Error("unique"), { code: "P2002" }) });
+    expect(await linkMessagingInstallationOwner(prisma, request)).toBeNull();
+  });
+
+  it("does not hide other failures", async () => {
+    const { prisma } = fake({ createError: new Error("connection lost") });
+    await expect(linkMessagingInstallationOwner(prisma, request)).rejects.toThrow(
+      "connection lost",
+    );
+  });
 });

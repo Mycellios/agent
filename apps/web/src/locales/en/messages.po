@@ -19068,3 +19068,83 @@ msgstr "Confirm revoke"
 #: src/components/PcDevices.tsx
 msgid "Revoking…"
 msgstr "Revoking…"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Paste the API key shown for your WhatsApp agent."
+msgstr "Paste the API key shown for your WhatsApp agent."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "WhatsApp did not accept this API key."
+msgstr "WhatsApp did not accept this API key."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Another app is already reading this agent's messages. Stop it and try again."
+msgstr "Another app is already reading this agent's messages. Stop it and try again."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "WhatsApp is limiting requests. Wait a minute."
+msgstr "WhatsApp is limiting requests. Wait a minute."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "WhatsApp could not check this key. Try again."
+msgstr "WhatsApp could not check this key. Try again."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "This Mico already has a WhatsApp agent. Remove it first."
+msgstr "This Mico already has a WhatsApp agent. Remove it first."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "This WhatsApp agent is already connected to another Mico."
+msgstr "This WhatsApp agent is already connected to another Mico."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "You have reached the limit of WhatsApp agents."
+msgstr "You have reached the limit of WhatsApp agents."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Couldn't update WhatsApp agents"
+msgstr "Couldn't update WhatsApp agents"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "WhatsApp is limiting requests; retrying"
+msgstr "WhatsApp is limiting requests; retrying"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "WhatsApp no longer accepts this key."
+msgstr "WhatsApp no longer accepts this key."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Couldn't load WhatsApp agents"
+msgstr "Couldn't load WhatsApp agents"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "WhatsApp (your own agent)"
+msgstr "WhatsApp (your own agent)"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Connect again"
+msgstr "Connect again"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Write to the agent in WhatsApp to start."
+msgstr "Write to the agent in WhatsApp to start."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Mico that answers on WhatsApp"
+msgstr "Mico that answers on WhatsApp"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "WhatsApp agent API key"
+msgstr "WhatsApp agent API key"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Connect WhatsApp agent"
+msgstr "Connect WhatsApp agent"
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "In WhatsApp, open Settings → Agents → Add an agent, then paste its API key here."
+msgstr "In WhatsApp, open Settings → Agents → Add an agent, then paste its API key here."
+
+#: src/pages/settings/WhatsAppAgentSettings.tsx
+msgid "Only you can write to this agent in WhatsApp. Its messages are not end-to-end encrypted: Meta can read them, and Mycellios keeps them in your Mico's conversation."
+msgstr "Only you can write to this agent in WhatsApp. Its messages are not end-to-end encrypted: Meta can read them, and Mycellios keeps them in your Mico's conversation."

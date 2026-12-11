@@ -478,13 +478,26 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     messaging,
     installations: messagingInstallations,
     discordInstallations,
+    whatsappAgentInstallations,
+    whatsappAgentPollers,
   } = messagingOverride
-    ? { messaging: messagingOverride, installations: undefined, discordInstallations: undefined }
-    : // This process holds the inbound sink, so it holds owners' Discord gateways too.
-      installedMessaging(prisma, secrets, env, legacyMessaging, jobs, { discordGateway: true });
+    ? {
+        messaging: messagingOverride,
+        installations: undefined,
+        discordInstallations: undefined,
+        whatsappAgentInstallations: undefined,
+        whatsappAgentPollers: undefined,
+      }
+    : // This process holds the inbound sink, so it holds owners' Discord gateways and
+      // WhatsApp agent polling too.
+      installedMessaging(prisma, secrets, env, legacyMessaging, jobs, {
+        discordGateway: true,
+        whatsappAgentPolling: true,
+      });
   const installationRemoval = messagingInstallationRemoval(
     messagingInstallations,
     discordInstallations,
+    whatsappAgentInstallations,
   );
   const configuredEmail = emailOverride ?? configuredEmailProvider(env);
   const localEmailEmulator =
@@ -832,6 +845,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     email,
     messagingInstallations,
     discordInstallations,
+    whatsappAgentInstallations,
+    whatsappAgentPollers,
     messaging: {
       enabled: Boolean(messaging),
       // People's own bots have no deployment line to link to; their section links them instead.

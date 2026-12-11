@@ -24,6 +24,7 @@ import type {
 import {
   createThreadMessage,
   crossSpaceCommunicationAllowed,
+  linkMessagingInstallationOwner,
   normalizeMessagingLinkCode,
   redeemMessagingLinkCode,
 } from "@mycellios/db";
@@ -153,10 +154,36 @@ async function handleDirectEvent(
   const text = [event.content, event.mediaUrl].filter(Boolean).join("\n");
 
   const where = { provider_address: { provider: event.provider, address: event.from } } as const;
-  const existing = await deps.prisma.messagingIdentity.findUnique({ where });
+  let existing: IdentityRow | null = await deps.prisma.messagingIdentity.findUnique({ where });
   if (event.command) {
     await handleChatCommand(deps, event, existing);
     return;
+  }
+  // Only the owner can write to their own WhatsApp agent, so their first message links their
+  // number to the Mico it was connected to and is answered without a code. Anyone else, or a
+  // second number, is not linked and gets no reply.
+  if (!existing && event.installationOwnerOnly && event.installationId) {
+    const owner = await linkMessagingInstallationOwner(deps.prisma, {
+      installationId: event.installationId,
+      provider: event.provider,
+      address: event.from,
+      dmThreadId: event.threadId,
+    });
+    if (!owner) {
+      getLogger().warn("messaging owner-only installation did not link a sender", {
+        "messaging.provider": event.provider,
+        "messaging.installation": event.installationId,
+      });
+      return;
+    }
+    existing = {
+      id: owner.identityId,
+      provider: event.provider,
+      address: event.from,
+      userId: owner.userId,
+      spaceId: owner.spaceId,
+      botId: owner.botId,
+    };
   }
   if (existing && event.installationSpaceId && existing.spaceId !== event.installationSpaceId)
     return;

@@ -247,6 +247,12 @@ export async function redeemMessagingLinkCode(
     return null;
   try {
     return await prisma.$transaction(async (tx) => {
+      // A Mico with its own WhatsApp agent answers only there; a code must not move it.
+      const ownAgent = await tx.messagingInstallation.findFirst({
+        where: { botId: row.botId, provider: "whatsapp-agent" },
+        select: { id: true },
+      });
+      if (ownAgent) return null;
       // Single-use: the delete is the claim; a concurrent redemption loses.
       const { count } = await tx.messagingLinkCode.deleteMany({ where: { id: row.id } });
       if (count === 0) return null;
@@ -304,4 +310,83 @@ export async function redeemMessagingLinkCode(
 
 function isUniqueViolationError(error: unknown): boolean {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === "P2002");
+}
+
+export interface LinkedInstallationOwner {
+  identityId: string;
+  userId: string;
+  spaceId: string;
+  botId: string;
+}
+
+/**
+ * The first sender of an owner-only installation (a person's WhatsApp agent) is its owner, who
+ * connected it, so their address is linked without a code. Ids come from the installation row,
+ * never from the event: the identity belongs to the installation's user, Space and Mico. Refused
+ * (null) when the installation is gone or of another provider, its Mico is archived, its owner
+ * left the Space, it already has an identity, or the Mico is linked to another chat app.
+ */
+export async function linkMessagingInstallationOwner(
+  prisma: PrismaClient,
+  request: {
+    installationId: string;
+    provider: string;
+    address: string;
+    dmThreadId: string | null;
+  },
+): Promise<LinkedInstallationOwner | null> {
+  // Scoped addresses (`<workspace>:<sender>`) are longer than a bare provider address.
+  if (!/^[^\s]{1,200}$/.test(request.address)) return null;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const installation = await tx.messagingInstallation.findUnique({
+        where: { id: request.installationId },
+        select: { provider: true, userId: true, spaceId: true, botId: true },
+      });
+      if (!installation || installation.provider !== request.provider) return null;
+      const [bot, member, linked] = await Promise.all([
+        tx.bot.findFirst({
+          where: {
+            id: installation.botId,
+            spaceId: installation.spaceId,
+            userId: installation.userId,
+            archivedAt: null,
+          },
+          select: { id: true },
+        }),
+        tx.spaceMember.findFirst({
+          where: { spaceId: installation.spaceId, userId: installation.userId },
+          select: { id: true },
+        }),
+        tx.messagingIdentity.findFirst({
+          where: { installationId: request.installationId },
+          select: { id: true },
+        }),
+      ]);
+      if (!bot || !member || linked) return null;
+      const identity = await tx.messagingIdentity.create({
+        data: {
+          provider: request.provider,
+          address: request.address,
+          dmThreadId: request.dmThreadId,
+          installationId: request.installationId,
+          userId: installation.userId,
+          spaceId: installation.spaceId,
+          botId: installation.botId,
+        },
+        select: { id: true },
+      });
+      return {
+        identityId: identity.id,
+        userId: installation.userId,
+        spaceId: installation.spaceId,
+        botId: installation.botId,
+      };
+    });
+  } catch (error) {
+    // botId is unique (one chat app per Mico) and (provider, address) can race another
+    // first message; either way this sender is not linked.
+    if (isUniqueViolationError(error)) return null;
+    throw error;
+  }
 }

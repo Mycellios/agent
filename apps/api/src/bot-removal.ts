@@ -21,6 +21,7 @@ export function createBotRemoval(deps: RouterDeps, repos: ReturnType<typeof crea
         messagingInstallations: messagingInstallationRemoval(
           deps.messagingInstallations,
           deps.discordInstallations,
+          deps.whatsappAgentInstallations,
         ),
       },
       bot,

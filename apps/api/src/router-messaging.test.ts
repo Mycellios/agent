@@ -27,6 +27,8 @@ function messagingDeps(
     memberships?: Array<Record<string, unknown>>;
     connection?: Record<string, unknown> | null;
     connections?: Array<Record<string, unknown>>;
+    /** Micos that answer through a person's own WhatsApp agent. */
+    whatsappAgentBotIds?: string[];
   } = {},
 ) {
   const resolvedIdentity = overrides.identity === undefined ? identity : overrides.identity;
@@ -197,6 +199,13 @@ function messagingDeps(
       })),
       findFirst: vi.fn(async ({ where }: { where: { id: string } }) =>
         where.id.startsWith("bot-") ? { id: where.id } : null,
+      ),
+    },
+    messagingInstallation: {
+      findFirst: vi.fn(async ({ where }: { where: { botId?: string } }) =>
+        where.botId && overrides.whatsappAgentBotIds?.includes(where.botId)
+          ? { id: "inst-wa" }
+          : null,
       ),
     },
     messagingLinkCode: {
@@ -411,6 +420,174 @@ describe("messaging.identities", () => {
       identityId: "mi-other",
     });
     expect(missing.status).toBe(404);
+  });
+});
+
+describe("messaging with a WhatsApp agent", () => {
+  it("shows the agent identity by its label, never the internal address", async () => {
+    const { handler, actor } = messagingDeps({
+      identity: {
+        ...identity,
+        provider: "whatsapp-agent",
+        address: "wa-0123456789abcdef01234567:user:15551111111",
+        installationId: "inst-1",
+      },
+    });
+    const response = await call(handler, actor, "messaging/status");
+    const body = (await response.json()) as { json: { identities: Array<{ address: string }> } };
+    expect(body.json.identities[0]?.address).toBe("WhatsApp agent");
+    expect(JSON.stringify(body)).not.toContain("15551111111");
+  });
+
+  it("does not issue a link code for a Mico that has a WhatsApp agent", async () => {
+    const { handler, actor, prisma } = messagingDeps({
+      identity: null,
+      whatsappAgentBotIds: ["bot-2"],
+    });
+    (prisma.messagingIdentity.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    const response = await call(handler, actor, "messaging/link/start", { botId: "bot-2" });
+    expect(response.status).toBe(400);
+    expect(prisma.messagingLinkCode.create).not.toHaveBeenCalled();
+  });
+
+  it("does not move a chat link onto a Mico that has a WhatsApp agent", async () => {
+    const { handler, actor, prisma } = messagingDeps({ whatsappAgentBotIds: ["bot-2"] });
+    const response = await call(handler, actor, "messaging/identities/setBot", {
+      identityId: "mi-1",
+      botId: "bot-2",
+    });
+    expect(response.status).toBe(400);
+    expect(prisma.messagingIdentity.update).not.toHaveBeenCalled();
+  });
+
+  it("keeps an agent's own link on the Mico it was connected to", async () => {
+    const { handler, actor, prisma } = messagingDeps({
+      identity: { ...identity, provider: "whatsapp-agent", installationId: "inst-1" },
+    });
+    const response = await call(handler, actor, "messaging/identities/setBot", {
+      identityId: "mi-1",
+      botId: "bot-2",
+    });
+    expect(response.status).toBe(400);
+    expect(prisma.messagingIdentity.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("a Mico with a WhatsApp agent", () => {
+  function withInstallStores() {
+    const f = messagingDeps({ whatsappAgentBotIds: ["bot-2"] });
+    const discordConnect = vi.fn(async () => ({
+      id: "inst-d",
+      provider: "discord",
+      workspaceId: "1".repeat(18),
+      workspaceName: "Bot",
+      botId: "bot-2",
+    }));
+    const slackStart = vi.fn(async () => "https://slack.test/install");
+    (f.deps as unknown as Record<string, unknown>).discordInstallations = {
+      list: vi.fn(async () => []),
+      connect: discordConnect,
+    };
+    (f.deps as unknown as Record<string, unknown>).messagingInstallations = {
+      start: slackStart,
+      list: vi.fn(async () => []),
+      canLinkPersonalMessages: vi.fn(async () => false),
+    };
+    (f.deps.env as unknown as Record<string, unknown>).apiUrl = "https://api.mycellios.test";
+    return { ...f, handler: new RPCHandler(createRouter(f.deps)), discordConnect, slackStart };
+  }
+
+  it("is not taken by a Discord bot connection", async () => {
+    const { handler, actor, discordConnect } = withInstallStores();
+    const response = await call(handler, actor, "messaging/discord/connect", {
+      botId: "bot-2",
+      applicationId: "1".repeat(18),
+      botToken: "fake-bot-token",
+    });
+    expect(response.status).toBe(400);
+    expect(discordConnect).not.toHaveBeenCalled();
+    const free = await call(handler, actor, "messaging/discord/connect", {
+      botId: "bot-1",
+      applicationId: "1".repeat(18),
+      botToken: "fake-bot-token",
+    });
+    expect(free.status).toBe(200);
+  });
+
+  it("is not taken by a workspace app install", async () => {
+    const { handler, actor, slackStart } = withInstallStores();
+    const response = await call(handler, actor, "messaging/installations/start", {
+      botId: "bot-2",
+    });
+    expect(response.status).toBe(400);
+    expect(slackStart).not.toHaveBeenCalled();
+    const free = await call(handler, actor, "messaging/installations/start", { botId: "bot-1" });
+    expect(free.status).toBe(200);
+  });
+});
+
+describe("messaging.whatsappAgent", () => {
+  it("reports unavailable when the operator has not enabled it", async () => {
+    const { handler, actor } = messagingDeps();
+    const response = await call(handler, actor, "messaging/whatsappAgent/list");
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      json: { available: false, limit: 5, agents: [] },
+    });
+    const connect = await call(handler, actor, "messaging/whatsappAgent/connect", {
+      botId: "bot-1",
+      apiKey: "agent-api-key-0000000001",
+    });
+    expect(connect.status).toBe(400);
+  });
+
+  it("lists, connects and removes through the installation store without echoing the key", async () => {
+    const { deps, actor, prisma } = messagingDeps({ identity: null });
+    (prisma as unknown as Record<string, unknown>).messagingIdentity = {
+      findUnique: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+    };
+    (prisma.messagingInstallation as unknown as Record<string, unknown>).findMany = vi.fn(
+      async () => [],
+    );
+    const key = "agent-api-key-0000000001";
+    const store = {
+      list: vi.fn(async () => [{ id: "inst-1", botId: "bot-1" }]),
+      connect: vi.fn(async (_actor: Actor, botId: string) => ({ id: "inst-2", botId })),
+      remove: vi.fn(async () => undefined),
+    };
+    (deps as unknown as Record<string, unknown>).whatsappAgentInstallations = store;
+    (deps as unknown as Record<string, unknown>).whatsappAgentPollers = {
+      state: () => "connected",
+      refresh: vi.fn(),
+    };
+    const handler = new RPCHandler(createRouter(deps));
+    const list = await call(handler, actor, "messaging/whatsappAgent/list");
+    await expect(list.json()).resolves.toEqual({
+      json: {
+        available: true,
+        limit: 5,
+        agents: [{ id: "inst-1", botId: "bot-1", linked: false, state: "connected" }],
+      },
+    });
+    const connect = await call(handler, actor, "messaging/whatsappAgent/connect", {
+      botId: "bot-1",
+      apiKey: key,
+    });
+    expect(connect.status).toBe(200);
+    const text = await connect.text();
+    expect(text).not.toContain(key);
+    expect(JSON.parse(text)).toEqual({
+      json: { id: "inst-2", botId: "bot-1", linked: false, state: "connected" },
+    });
+    const short = await call(handler, actor, "messaging/whatsappAgent/connect", {
+      botId: "bot-1",
+      apiKey: "tiny",
+    });
+    expect(short.status).toBe(400);
+    const removed = await call(handler, actor, "messaging/whatsappAgent/remove", { id: "inst-2" });
+    expect(removed.status).toBe(200);
+    expect(store.remove).toHaveBeenCalledWith(actor, "inst-2");
   });
 });
 

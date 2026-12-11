@@ -24,8 +24,10 @@ import { fetchFresh, useSpaceQueries, writeSaved } from "../lib/query";
 import { rpc } from "../lib/rpc";
 import { ExternalConversationSettings } from "./ExternalConversationSettings";
 import { DiscordBotSettings } from "./settings/DiscordBotSettings";
+import { WhatsAppAgentSettings } from "./settings/WhatsAppAgentSettings";
 import { WhatsAppLinkSettings } from "./settings/WhatsAppLinkSettings";
 
+const WHATSAPP_AGENT_PROVIDER = "whatsapp-agent";
 const LINK_POLL_MS = 3_000;
 const NO_INSTALLATIONS: MessagingInstallationsStatus = { available: false, installations: [] };
 
@@ -198,7 +200,14 @@ export function MessagingSettingsOverlay({ onClose }: { onClose: () => void }) {
     (connection) =>
       connection.status === "approved" || (connection.status === "pending" && !connection.incoming),
   );
-  const linkedCount = (status?.identities.length ?? 0) + installationStatus.installations.length;
+  // WhatsApp agents have their own section below.
+  const linkedIdentities = (status?.identities ?? []).filter(
+    (identity) => identity.provider !== WHATSAPP_AGENT_PROVIDER,
+  );
+  const listedInstallations = installationStatus.installations.filter(
+    (installation) => installation.provider !== WHATSAPP_AGENT_PROVIDER,
+  );
+  const linkedCount = linkedIdentities.length + listedInstallations.length;
   const hasRequests = invitedChannels.length > 0 || incomingConnections.length > 0;
   const hasConversations =
     joinedChannels.length > 0 || otherConnections.length > 0 || externalConversations.length > 0;
@@ -302,7 +311,7 @@ export function MessagingSettingsOverlay({ onClose }: { onClose: () => void }) {
         <section className="mt-6">
           {linkedCount > 0 ? (
             <ul className="mb-4 space-y-3">
-              {status?.identities.map((identity) => (
+              {linkedIdentities.map((identity) => (
                 <Row
                   key={identity.id}
                   actions={
@@ -323,7 +332,7 @@ export function MessagingSettingsOverlay({ onClose }: { onClose: () => void }) {
                   </Meta>
                 </Row>
               ))}
-              {installationStatus.installations.map((installation) => (
+              {listedInstallations.map((installation) => (
                 <Row
                   key={installation.id}
                   actions={
@@ -436,6 +445,8 @@ export function MessagingSettingsOverlay({ onClose }: { onClose: () => void }) {
             </p>
           ) : null}
         </section>
+
+        <WhatsAppAgentSettings bots={bots} />
 
         <WhatsAppLinkSettings bots={bots} />
 
