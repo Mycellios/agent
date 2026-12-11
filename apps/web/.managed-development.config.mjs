@@ -34,7 +34,7 @@ var APP_DIRECTIVES = {
   "media-src": ["'self'", "blob:"],
   "connect-src": ["'self'"],
   // The /novnc screen proxy, the HTML viewer shell and PDF object URLs.
-  "frame-src": ["'self'", "blob:"],
+  "frame-src": ["'self'", "blob:", "https://www.mycellios.com"],
   "object-src": ["'none'"],
   "base-uri": ["'self'"],
   "form-action": ["'self'"],

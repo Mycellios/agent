@@ -37,7 +37,7 @@ describe("app content security policy", () => {
 
   it("talks only to its own origin, which hosts the API, RPC, monitoring tunnel and screen proxy", () => {
     expect(policy.get("connect-src")).toEqual(["'self'"]);
-    expect(policy.get("frame-src")).toEqual(["'self'", "blob:"]);
+    expect(policy.get("frame-src")).toEqual(["'self'", "blob:", "https://www.mycellios.com"]);
   });
 
   it("reports violations to the same-origin API endpoint with both mechanisms", () => {
@@ -56,12 +56,12 @@ describe("app content security policy", () => {
 
   it("permits only loopback project frames in managed Desktop without broadening scripts or connections", () => {
     const local = directives(appContentSecurityPolicy({ localProjectPreview: true }));
-    expect(local.get("frame-src")).toEqual(["'self'", "blob:", "http://127.0.0.1:*", "http://localhost:*"]);
+    expect(local.get("frame-src")).toEqual(["'self'", "blob:", "https://www.mycellios.com", "http://127.0.0.1:*", "http://localhost:*"]);
     for (const [name, sources] of policy) {
       if (name !== "frame-src") expect(local.get(name)).toEqual(sources);
     }
     expect(directives(appContentSecurityPolicy({ localProjectPreview: false })).get("frame-src"))
-      .toEqual(["'self'", "blob:"]);
+      .toEqual(["'self'", "blob:", "https://www.mycellios.com"]);
   });
 
   it("lets only the unpacked and Store versions frame the hosted app when enabled", () => {

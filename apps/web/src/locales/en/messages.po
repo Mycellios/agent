@@ -19641,3 +19641,7 @@ msgstr "Other apps: connect your own Composio"
 #: src/pages/XReplies.tsx
 msgid "Allow x.com in the extension"
 msgstr "Allow x.com in the extension"
+
+#: src/pages/NetworkStatsPage.tsx
+msgid "Network stats"
+msgstr "Network stats"

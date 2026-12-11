@@ -134,7 +134,7 @@ describe("bundled desktop renderer", () => {
   it("adds project frames only for the managed local renderer", () => {
     const file = path.join(root, "index.html");
     expect(bundledRendererHeaders(file, `${origin}/app`, true).get("content-security-policy"))
-      .toContain("frame-src 'self' blob: http://127.0.0.1:* http://localhost:*");
+      .toContain("frame-src 'self' blob: https://www.mycellios.com http://127.0.0.1:* http://localhost:*");
     expect(bundledRendererHeaders(file, `${origin}/app`, false).get("content-security-policy"))
       .toBe(APP_CONTENT_SECURITY_POLICY);
   });
