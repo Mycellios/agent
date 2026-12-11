@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.93.1] - 2026-12-11
+
+### Fixed
+
+- Publish the 0.93.0 changes on the web, including automatic model backups. A deployment
+  safeguard stopped 0.92.0 and 0.93.0 before they reached the web.
+- A Mico on your PC now shows its answer as soon as it has finished, instead of after
+  copying that PC's workspace to the server. Before, a turn that used the terminal on a PC with
+  a large folder could keep showing "working" for several minutes after the model was done, and
+  replies sent to WhatsApp or Telegram waited just as long. The copy now runs in the background.
+- When a Mico asked several teammates for help one by one, it wrote a full report each time one answered. Now it stays quiet until the last answer arrives, unless the partial result is useful by itself, and it no longer says work is done before a teammate confirms it.
+
 ## [0.93.0] - 2026-12-11
 
 ### Added
