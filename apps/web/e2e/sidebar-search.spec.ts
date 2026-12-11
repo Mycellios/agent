@@ -25,7 +25,7 @@ test("desktop sidebar search stays visible and is accessible when collapsed", as
   await search.fill("no roster matches");
   await search.press("Escape");
   await expect(search).toHaveValue("");
-  await page.getByTestId("minimize-bots-sidebar").click();
+  await page.getByTestId("bots-sidebar-edge").click();
   await expect(search).toHaveCount(0);
   await trigger.click();
   await expect(search).toBeFocused();

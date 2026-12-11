@@ -148,11 +148,11 @@ test("workspace rail footer follows the reference app and reaches integrations f
   await page.getByRole("button", { name: "Back to chat", exact: true }).click();
   await expect(page.getByTestId("marketplace-workspace")).toHaveCount(0);
 
-  await page.getByTestId("minimize-bots-sidebar").click();
+  await page.getByTestId("bots-sidebar-edge").click();
   await expect(chatSidebar).toHaveCSS("width", "72px");
   await expect(settings).toBeInViewport();
   await expect(page.getByTestId("user-menu-trigger")).toHaveCount(0);
-  await page.getByTestId("restore-bots-sidebar").click();
+  await page.getByTestId("bots-sidebar-edge").click();
   await expect(settings).toBeInViewport();
 });
 

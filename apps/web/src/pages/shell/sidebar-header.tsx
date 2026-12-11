@@ -2,7 +2,7 @@ import { ServerConnections } from "../../components/ServerConnections";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, SharedSpace, Space } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
-import { ArrowLeft, ArrowRight, Check, Search, FolderPlus, Bell, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Plus, Hash, Settings, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Search, FolderPlus, Bell, ChevronsUpDown, PanelLeftOpen, Plus, Hash, Settings, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconTooltip } from "../../components/IconTooltip";
 import { desktopHidesTitleBar } from "../../lib/desktop";
@@ -93,7 +93,6 @@ export function SidebarHeader({
   const { t } = useLingui();
   const hiddenTitleBar = desktopHidesTitleBar();
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
-  const toggleLabel = mini ? t`Show bots` : t`Minimize bots`;
   const mobile = mobileMenu != null;
   const currentSpace = spaces.find(space => space.id === spaceId);
   const spaceName = currentSpace ? spaceLabel(currentSpace.name) : null;
@@ -223,23 +222,6 @@ export function SidebarHeader({
             />
           </Button>
         </IconTooltip> : null}
-        <IconTooltip label={toggleLabel}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="app-no-drag hidden h-7 w-7 items-center justify-center rounded-full text-muted-foreground/70 hover:text-foreground/75 md:inline-flex"
-            aria-label={toggleLabel}
-            data-guest-allowed
-            data-testid={mini ? "restore-bots-sidebar" : "minimize-bots-sidebar"}
-            onClick={() => setBotsSidebarCollapsedPref(!mini)}
-          >
-            {mini ? (
-              <PanelLeftOpen size={15} strokeWidth={1.8} aria-hidden="true" />
-            ) : (
-              <PanelLeftClose size={15} strokeWidth={1.8} aria-hidden="true" />
-            )}
-          </Button>
-        </IconTooltip>
         {mini || mobile || !search ? createMenu : null}
         {mobileMenu}
         {mobile && onOpenNavigation ? <Button variant="floating" size="icon-lg" className="size-11 rounded-full" data-guest-allowed aria-label={t`Close navigation`} onClick={() => setMobileSidebarOpen(false)}><X aria-hidden /></Button> : null}
