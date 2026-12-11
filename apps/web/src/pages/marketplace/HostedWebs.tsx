@@ -17,6 +17,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { matches } from "./catalog";
 import { appPath } from "../../lib/app-path";
+import { demoStudioEnabled } from "../../lib/hifa-store";
 import {
   clearWebEditor,
   readWebEditor,
@@ -44,6 +45,7 @@ import {
 type Filter = "discover" | "trending" | "pinned" | "mine";
 const VideoEditor = lazy(() => import("./VideoEditor").then(module => ({default: module.VideoEditor})));
 const MycelliosCreate = lazy(() => import("./MycelliosCreate").then(module => ({default: module.MycelliosCreate})));
+const DemoStudio = lazy(() => import("./DemoStudio").then(module => ({default: module.DemoStudio})));
 const Cadencia = lazy(() => import("../cadencia/Cadencia"));
 const starter = `<!doctype html>\n<html lang="es">\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Mi web</title>\n<style>body{font:18px system-ui;background:#f7f5ef;color:#243e2c;max-width:760px;margin:80px auto;padding:24px}h1{font-size:48px;letter-spacing:-.03em}</style>\n<h1>Una idea con su propio espacio.</h1>\n<p>Edita esta web o sube los archivos que has creado con tu Mico.</p>\n</html>`;
 export function HostedWebs({
@@ -185,6 +187,7 @@ export function HostedWebs({
     });
   if (params.get("app") === "video-edit") return <Suspense fallback={<LoadingSkeleton label="Abriendo editor…" layout="detail" className="mx-auto w-full max-w-3xl p-6" />}><VideoEditor onBack={() => openTool()} /></Suspense>;
   if (["create", "ai-studio"].includes(params.get("app") ?? "")) return <Suspense fallback={<LoadingSkeleton label="Abriendo creación…" layout="detail" className="mx-auto w-full max-w-3xl p-6" />}><MycelliosCreate onBack={() => openTool()} /></Suspense>;
+  if (params.get("app") === "demo-studio" && demoStudioEnabled()) return <Suspense fallback={<LoadingSkeleton label="Demo Studio" layout="detail" className="mx-auto w-full max-w-3xl p-6" />}><DemoStudio onBack={() => openTool()} /></Suspense>;
   if (params.get("app") === "cadencia")
     return (
       <Suspense
@@ -364,7 +367,7 @@ export function HostedWebs({
                           alt="Ondas de voz de terciopelo y tijeras de edición" width={1536} height={1024} />} />
                     )}
                     {filter === "discover" && <FirstPartyApps query={query} bots={bots} scope={scope}
-                      activeBotId={activeBotId} onOpenEdit={() => openTool("video-edit")} onOpenStudio={onOpenStudio} onOpenCreate={() => openTool("ai-studio")} />}
+                      activeBotId={activeBotId} onOpenEdit={() => openTool("video-edit")} onOpenStudio={onOpenStudio} onOpenCreate={() => openTool("ai-studio")} onOpenDemo={() => openTool("demo-studio")} />}
 
                     {!error && rows.map((row) => (
                       <StoreAppCard key={row.id} title={row.title}

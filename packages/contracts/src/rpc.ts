@@ -914,6 +914,8 @@ export const appContract = {
     mycelliosVideoEdit:oc.input(z.object({action:z.enum(["info","quote","execute","status","content"]),payload:z.string().max(34_000_000)})).output(z.unknown()),
     mycelliosMedia: oc.input(z.object({ action:z.enum(["models","quote","execute","status","content","checkout"]),expectedUserId:z.string().min(1).max(128).optional(),
       payload:z.string().max(12_000_000).optional(),key:z.string().min(8).max(200).optional() })).output(z.unknown()),
+    mycelliosDemoVideo: oc.input(z.object({ action:z.enum(["info","quote","execute","status","content","done"]),expectedUserId:z.string().min(1).max(128).optional(),
+      payload:z.string().max(400_000).optional(),key:z.string().min(8).max(200).optional() })).output(z.unknown()),
 
     forRole: oc
       .input(z.object({ role: ModelRoleSchema, expectedUserId: Id.optional() }))

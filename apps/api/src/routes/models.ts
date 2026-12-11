@@ -3,7 +3,9 @@ import { createModelPlanLimits } from "../model-plan-limits.js";
 import { discoverLocalModels } from "../local-model-discovery.js";
 import { nativeHostAccess, refreshExpiredModelCredential } from "@mycellios/adapters";
 import type { AntseedModelCapabilities } from "@mycellios/adapters";
+import { demoVideoRequestFromInput, demoVideoToolInputSchema } from "@mycellios/adapters/demo-video-tool";
 import { ORPCError } from "@orpc/server";
+import { z } from "zod";
 import { connectPairedAntseed, listPairedAntseedConnections, listPairedAntseedModels, removePairedAntseed } from "../paired-antseed.js";
 import { contributionAccount } from "../contribution-account.js";
 import { SecretStoreUnavailableError } from "@mycellios/adapter-kit";
@@ -25,6 +27,7 @@ import {
   storedOpenAiCompatibleProbeKey,
   UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE,
 } from "@mycellios/adapters";
+import { DEMO_VIDEO_MODEL_ID } from "@mycellios/contracts";
 import type { Actor, ModelCatalogEntry, ThinkingLevel } from "@mycellios/contracts";
 import {
   ANTSEED_PROVIDER_ID,
@@ -201,6 +204,61 @@ export function modelsRoutes(ctx: RouterContext) {
         }
         const value=await readBoundedJsonResponse<Record<string,unknown>>(response,24_000_000,signal);
         return input.action==="models"?{...value,viewer:context.actor.userId}:value;
+      }),
+      mycelliosDemoVideo: authed.models.mycelliosDemoVideo.handler(async ({ context, input }) => {
+        // Opt-in twice: the managed Credit apps and the recorder. Nothing is read or sent when either is off.
+        if (process.env.MYCELLIOS_MANAGED_APPS_ENABLED !== "true" || process.env.MYCELLIOS_DEMO_VIDEO_ENABLED !== "true")
+          throw new ORPCError("PRECONDITION_FAILED", { message: "Demo Studio is not enabled yet. No Credits were spent." });
+        if (input.action !== "info" && input.expectedUserId !== context.actor.userId)
+          throw new ORPCError("FORBIDDEN", { message: "The account changed. Reopen the app before continuing." });
+        // Everything the person sends is validated here, by the same schema as the Mico tool, before any
+        // credential lookup or network call: the browser never picks the upstream URL, price or file size.
+        const invalid = (cause: unknown) => new ORPCError("BAD_REQUEST", { cause, message: "This demo is not valid. Nothing was sent or charged." });
+        const payload = (() => { try { return JSON.parse(input.payload ?? "{}") as unknown; } catch (cause) { throw invalid(cause); } })();
+        const recording = (value: unknown) => {
+          const parsed = demoVideoToolInputSchema.safeParse(value);
+          if (!parsed.success) throw invalid(parsed.error);
+          return { model: DEMO_VIDEO_MODEL_ID, ...demoVideoRequestFromInput(parsed.data) };
+        };
+        const serviceKey = z.string().regex(/^[A-Za-z0-9_.:-]{8,128}$/);
+        let body: unknown;
+        if (input.action === "quote") body = recording(payload);
+        else if (input.action === "execute") {
+          const parsed = z.object({ input: z.unknown(), quoteToken: z.string().min(1).max(2048) }).strict().safeParse(payload);
+          if (!parsed.success || !serviceKey.safeParse(input.key).success) throw invalid(parsed.success ? undefined : parsed.error);
+          body = { request: recording(parsed.data.input), quoteToken: parsed.data.quoteToken };
+        } else if (input.action !== "info") {
+          const parsed = z.object({ idempotencyKey: serviceKey, ...(input.action === "content" ? { format: z.enum(["16x9", "9x16", "1x1"]).optional() } : {}) }).strict().safeParse(payload);
+          if (!parsed.success) throw invalid(parsed.error);
+          body = parsed.data;
+        }
+        const owned = await ownedMycellios(context.actor);
+        const token = owned?.saved.apiKey ?? (deps.env.mycelliosSso && context.requestHeaders ? await deps.auth.oidcAccessToken(context.requestHeaders, context.actor.userId) : null);
+        if (!token) throw new ORPCError("UNAUTHORIZED");
+        const signal = AbortSignal.any([AbortSignal.timeout(150000), ...(context.signal ? [context.signal] : [])]);
+        const response = await (deps.modelConnectionFetch ?? fetch)(productBrand.apiBaseUrl + "/managed/demo-video/" + input.action, {
+          method: input.action === "info" ? "GET" : "POST", redirect: "error", signal,
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(input.action === "execute" ? { "idempotency-key": input.key! } : {}) },
+          ...(input.action === "info" ? {} : { body: JSON.stringify(body) }),
+        });
+        // The service never created a purchase under an unknown key, so nothing was submitted or charged.
+        if (input.action === "status" && response.status === 404) { await response.body?.cancel(); return { status: "not_submitted" }; }
+        // A recording the service refuses to price (for example over its length limit) is an answer, not an outage.
+        if (input.action === "quote" && response.status === 422) {
+          const refusal = await readBoundedJsonResponse<{ error?: { code?: unknown } }>(response, 20_000, signal).catch(() => undefined);
+          const code = refusal?.error?.code;
+          return { status: "refused", code: typeof code === "string" && /^[a-z_]{1,64}$/.test(code) ? code : "demo_video_rejected" };
+        }
+        if ((input.action === "content" || input.action === "done") && response.status === 404) { await response.body?.cancel(); throw new ORPCError("NOT_FOUND", { message: "The video is no longer available." }); }
+        if (!response.ok) { await response.body?.cancel(); throw new ORPCError("SERVICE_UNAVAILABLE", { message: "The operation could not be completed. Check its status before sending it again." }); }
+        if (input.action === "content") {
+          if (!response.headers.get("content-type")?.startsWith("video/mp4")) { await response.body?.cancel(); throw new ORPCError("SERVICE_UNAVAILABLE"); }
+          // The recorder encodes to at most 10 MiB; one MiB of headroom for container overhead.
+          const bytes = await readBoundedResponseBytes(response, { maxBytes: 11 * 1024 * 1024, tooLargeMessage: "The video is larger than the allowed download.", read: operation => operation() });
+          return { data: Buffer.from(bytes).toString("base64"), mediaType: "video/mp4" };
+        }
+        const value = await readBoundedJsonResponse<Record<string, unknown>>(response, 2_000_000, signal);
+        return input.action === "info" ? { ...value, viewer: context.actor.userId } : value;
       }),
       mycelliosModels: authed.models.mycelliosModels.handler(async ({ context }) => {
         const owned = await ownedMycellios(context.actor);

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./demo-video-tool": "./src/demo-video-tool.ts",
     "./host-computer-server": "./src/host-computer-server.ts",
     "./command-sandbox": "./src/command-sandbox.ts",
     "./password-manager-host": "./src/password-manager-host.ts",
