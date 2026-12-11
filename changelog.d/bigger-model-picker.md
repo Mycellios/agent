@@ -1,1 +1,3 @@
-- El selector de modelo es más ancho y alto, para ver los nombres completos.
+### Changed
+
+- The model picker is wider and taller, so full model names fit.
