@@ -305,7 +305,7 @@ import {
 import { RoutineWatchSchema } from "./routine-watch.js";
 import { RunLogsInputSchema, RunLogsOutputSchema } from "./run-logs.js";
 import { RoutineHistorySchema, RoutineRunCursorSchema, RunsListOutputSchema } from "./runs.js";
-import { SearchFilterSchema, SearchQueryOutputSchema, ThreadSearchOutputSchema } from "./search.js";
+import { SEARCH_MAX_OFFSET, SearchFilterSchema, SearchQueryOutputSchema, ThreadSearchOutputSchema } from "./search.js";
 import { MessagePinSchema, MICO_PINS_LIST_LIMIT, MicoMessagePinSchema } from "./message-pins.js";
 import { SecurityEventListInputSchema, SecurityEventSchema } from "./security-events.js";
 import { SettingsScopeSchema, SpaceSettingSchema, settingsScopeInput } from "./settings-scope.js";
@@ -2150,7 +2150,10 @@ export const appContract = {
   },
   search: {
     /** `filter` narrows the results to one kind; older servers ignore it and return all. */
-    query: oc.input(z.object({ q: z.string().max(200), filter: SearchFilterSchema.optional() })).output(SearchQueryOutputSchema),
+    /** `offset` pages one kind (not "all") past the results already shown; older servers ignore it. */
+    query: oc
+      .input(z.object({ q: z.string().max(200), filter: SearchFilterSchema.optional(), offset: z.number().int().min(0).max(SEARCH_MAX_OFFSET).optional() }))
+      .output(SearchQueryOutputSchema),
   },
   /** Pins across one Mico's main chat and side conversations; not bound to an open conversation. */
   pins: {

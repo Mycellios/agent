@@ -58,19 +58,19 @@ export function searchHitSection(hit: SearchHit): SectionKey {
   return "routines";
 }
 
-function ownerName(hit: SearchHit): string {
+export function ownerName(hit: SearchHit): string {
   return hit.groupName ?? hit.botName ?? "";
 }
 
 /** The grey text after the title: what the result is about, never a repeat of its title. */
-function searchHitDetail(hit: SearchHit): string {
+export function searchHitDetail(hit: SearchHit): string {
   if (hit.kind === "file") return ownerName(hit);
   const detail = hit.snippet.trim();
   return detail === hit.title.trim() ? "" : detail;
 }
 
 /** Marks the first place the query appears, ignoring case. */
-function Highlighted({ text, query }: { text: string; query: string }) {
+export function Highlighted({ text, query }: { text: string; query: string }) {
   const needle = query.trim().toLocaleLowerCase();
   const at = needle ? text.toLocaleLowerCase().indexOf(needle) : -1;
   if (at < 0) return <>{text}</>;
@@ -83,7 +83,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
   );
 }
 
-function ResultIcon({ hit, colorFor }: { hit: SearchHit; colorFor?: (botId: string) => string | undefined }) {
+export function ResultIcon({ hit, colorFor }: { hit: SearchHit; colorFor?: (botId: string) => string | undefined }) {
   const iconClass = "flex size-5 shrink-0 items-center justify-center text-muted-foreground";
   if (hit.kind === "file") return <span className={iconClass} aria-hidden><FileText size={15} /></span>;
   if (hit.kind === "link") return <span className={iconClass} aria-hidden><Link2 size={15} /></span>;

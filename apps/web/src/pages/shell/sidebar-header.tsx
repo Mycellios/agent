@@ -132,17 +132,18 @@ export function SidebarHeader({
                   setMobileSidebarOpen(false);
                   setPanel("create-group");
                 }}
-                onCreateSpace={() => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  setNewSpaceOpen(true);
-                }}
               />
               {onCreateProject ? <Button variant="ghost" className="w-full justify-start rounded-none" onClick={() => { setCreateMenuOpen(false); onCreateProject(); }}><FolderPlus size={16} />{t`New project`}</Button> : null}
             </PopoverContent>
           ) : null}
         </Popover>
   );
+  // Spaces stay a data boundary but are hidden in the interface; the switcher only remains
+  // for Spaces shared with the account (and on mobile for several own Spaces). Space settings live in Settings.
+  // Spaces shared by other people are only reachable here.
+  const sharedVisible = Boolean(onSharedSpace) && sharedSpaces.length > 0;
+  const multipleSpaces = spaces.length + (onSharedSpace ? sharedSpaces.length : 0) > 1;
+  const showSwitcher = mobile ? multipleSpaces : sharedVisible;
   return (
     <>
     <div
@@ -154,7 +155,7 @@ export function SidebarHeader({
         : `${hiddenTitleBar ? "app-drag" : ""} rk-sidebar-topbar shrink-0 items-center gap-1 ${mini ? "flex flex-col px-1 py-2" : "grid grid-cols-[minmax(0,1fr)_auto] px-2"}`}
     >
       {mobile ? <Button variant="floating" size="icon-lg" className="size-11 shrink-0 rounded-full" aria-label={onOpenNavigation ? t`Workspace navigation` : t`Close navigation`} onClick={onOpenNavigation ?? (() => setMobileSidebarOpen(false))}><PanelLeftOpen size={22} /></Button> : null}
-      {!mini ? <div className={mobile ? "order-last mt-3 min-w-0 basis-full" : "flex min-w-0 items-center"}>
+      {!mini && showSwitcher ? <div className={mobile ? "order-last mt-3 min-w-0 basis-full" : "flex min-w-0 items-center"}>
         <Popover open={workspaceOpen} onOpenChange={setWorkspaceOpen}>
         <PopoverTrigger
           className={`app-no-drag flex min-w-0 max-w-full items-center gap-2 rounded-md text-sm font-normal outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "-ms-1 min-h-11 max-w-full px-1 text-start text-[28px] font-semibold leading-9 text-foreground" : "h-8 w-fit justify-start px-1.5"}`}
@@ -167,21 +168,22 @@ export function SidebarHeader({
             setWorkspaceOpen(true);
           }}
         >
-          <span className="truncate">{spaceName ?? t`Workspaces`}</span><ChevronsUpDown size={mobile ? 20 : 12} className="shrink-0 text-muted-foreground" />
+          <span className="truncate">{spaceName ?? t`Spaces`}</span><ChevronsUpDown size={mobile ? 20 : 12} className="shrink-0 text-muted-foreground" />
         </PopoverTrigger>
         {workspaceOpen ? <PopoverContent align="start" className={`app-no-drag max-h-[var(--available-height)] w-64 gap-1 overflow-y-auto p-1 [&_button]:font-normal ${mobile ? "[&_button]:min-h-11" : ""}`}>
-          <p className="px-3 py-2 text-xs text-muted-foreground">{t`Workspaces`}</p>
+          {multipleSpaces ? <>
           {spaces.map(space => <Button key={space.id} variant="ghost" className="justify-start" aria-current={space.id === spaceId ? "true" : undefined} onClick={() => { setWorkspaceOpen(false); const first = space.bots[0]; const group = space.groups[0]; onSpace(space.id, first ? `/app/${first.id}` : group ? `/app/g/${group.id}` : "/onboarding"); }}><span className="min-w-0 flex-1 truncate text-start">{spaceLabel(space.name)}</span>{space.id === spaceId ? <Check size={15} aria-hidden="true" className="shrink-0" /> : null}</Button>)}
           {onSharedSpace ? sharedSpaces.map(space => <Button key={space.id} variant="ghost" className="justify-start gap-2" data-testid="shared-space" onClick={() => { setWorkspaceOpen(false); onSharedSpace(space.id); }}><span className="min-w-0 truncate">{spaceLabel(space.name)}</span>{space.ownerName ? <span className="ms-auto min-w-0 shrink truncate text-xs text-muted-foreground">{space.ownerName}</span> : null}</Button>) : null}
           <div className="my-1 border-t border-border" />
+          </> : null}
           {onChannels ? <Button variant="ghost" className="justify-start" onClick={() => { setWorkspaceOpen(false); onChannels(); }}><Hash size={15} />{t`Channels`}</Button> : null}
           {spaceId ? <Button variant="ghost" className="justify-start" onClick={() => { setWorkspaceOpen(false); onSpaceSettings(); }}><Settings size={15} />{t`Space settings`}</Button> : null}
           <Button variant="ghost" className="justify-start" onClick={() => { setWorkspaceOpen(false); setNewSpaceOpen(true); }}><Plus size={15} />{t`New space`}</Button>
           {mobile ? <div className="mt-1 border-t border-border pt-1"><ServerConnections /></div> : null}
         </PopoverContent> : null}
       </Popover></div> : null}
-      <div className={`relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : "ms-auto"}`}>
-        {!mini ? <div className="hidden items-center md:flex" data-guest-allowed>
+      <div className={`relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : showSwitcher ? "ms-auto" : "col-span-2 w-full"}`}>
+        {!mini ? <div className={`hidden items-center md:flex ${showSwitcher ? "" : "me-auto"}`} data-guest-allowed>
           <IconTooltip label={t`Back`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Back`} disabled={!history.canBack} onClick={history.back}><ArrowLeft size={15} /></Button></IconTooltip>
           <IconTooltip label={t`Forward`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Forward`} disabled={!history.canForward} onClick={history.forward}><ArrowRight size={15} /></Button></IconTooltip>
         </div> : null}

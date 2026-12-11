@@ -26,6 +26,9 @@ import {
   GroupAvatar,
 } from "@mycellios/ui-web";
 import { Check, ChevronDown, ChevronRight, CircleAlert, Clock, Folder, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+
+// Space header controls stay quiet until the header is hovered or a control has focus.
+const hoverReveal = "opacity-0 transition-opacity group-hover/space-header:opacity-100 group-focus-within/space-header:opacity-100";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ROSTER_HOVER_INTENT_MS, type RosterHistoryTarget, rosterHistoryPreloads } from "../../lib/roster-history-preload";
@@ -228,7 +231,7 @@ export function SidebarRoster({
                   group.title && hasSpaceActions
                     ? "grid"
                     : `flex items-center${group.title ? "" : " justify-end"}`
-                } sticky top-0 z-10 pb-0.5 ${section ? folderDepth > 0 ? "pt-0" : "pt-2" : "pt-3"} ${mobile ? "" : "rounded-lg"} ${rosterDropKey === headerDropKey ? "bg-sidebar-accent" : mobile ? "bg-background" : "bg-sidebar"}`}
+                } group/space-header sticky top-0 z-10 pb-0.5 ${section ? folderDepth > 0 ? "pt-0" : "pt-2" : "pt-3"} ${mobile ? "" : "rounded-lg"} ${rosterDropKey === headerDropKey ? "bg-sidebar-accent" : mobile ? "bg-background" : "bg-sidebar"}`}
                 onDragOver={(event) => {
                   if (!headerDropTarget || !rosterDropAction(headerDropTarget, false)) return;
                   event.preventDefault();
@@ -297,9 +300,7 @@ export function SidebarRoster({
                         <ChevronDown
                           size={14}
                           strokeWidth={1.8}
-                          className={
-                            collapsed ? "-rotate-90 transition-transform" : "transition-transform"
-                          }
+                          className={`${collapsed ? "-rotate-90" : ""} transition-[transform,opacity] ${mobile ? "" : hoverReveal}`}
                           aria-hidden="true"
                         />
                       )}
@@ -348,7 +349,7 @@ export function SidebarRoster({
                     size="icon-sm"
                     className={
                       group.title
-                        ? `col-start-1 row-start-1 justify-self-end self-center ${mobile ? "size-11" : group.emptySpaceId ? "" : "me-6"}`
+                        ? `col-start-1 row-start-1 justify-self-end self-center ${mobile ? "size-11" : `${hoverReveal} ${group.emptySpaceId ? "" : "me-6"}`}`
                         : undefined
                     }
                     aria-label={t`Actions for ${group.spaceName}`}
@@ -607,7 +608,7 @@ export function SidebarRoster({
                             {item.kind === "bot" && item.chat.status === "waiting_input" ? <RosterReplyIndicator status={item.chat.status} /> : !compact ? (
                               <span
                                 data-roster-time
-                                className={`tabular-nums ${mobile ? "text-xs text-muted-foreground" : "text-label text-faint-foreground"}`}
+                                className={`tabular-nums ${mobile ? "text-xs text-muted-foreground" : "text-[10.5px] text-faint-foreground/80"}`}
                               >
                                 {formatRosterTime(item.chat.updatedAt)}
                               </span>
@@ -802,7 +803,7 @@ function formatRosterTime(isoDate?: string | null): string {
 }
 
 const ROSTER_TIME_OPTIONS = {
-  time: { hour: "numeric", minute: "2-digit" },
+  time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
   weekday: { weekday: "short" },
   date: { month: "short", day: "numeric" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;

@@ -99,7 +99,7 @@ function PendingSendRow({ message }: { message: PendingSendContent }) {
  */
 export function PendingConversation({ messages }: { messages: readonly PendingSendContent[] }) {
   return <div data-testid="pending-conversation" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-    <div className="flex min-h-full min-w-0 rk-transcript-stack flex-col gap-0 px-3 pt-3 pb-8 md:px-[max(1.75rem,calc((100%_-_60rem)/2))] md:pt-5 md:pb-13">
+    <div className="flex min-h-full min-w-0 rk-transcript-stack flex-col gap-0 px-3 pt-3 pb-8 md:px-[max(1.75rem,calc((100%_-_48rem)/2))] md:pt-5 md:pb-13">
       {messages.map(message => <PendingSendRow key={message.nonce} message={message} />)}
     </div>
   </div>;
@@ -807,7 +807,7 @@ export const Transcript = memo(function Transcript({
             : undefined
         }
       >
-        <div ref={contentRef} className="flex min-h-full min-w-0 rk-transcript-stack flex-col gap-0 px-3 pt-3 pb-8 md:px-[max(1.75rem,calc((100%_-_60rem)/2))] md:pt-5 md:pb-13">
+        <div ref={contentRef} className="flex min-h-full min-w-0 rk-transcript-stack flex-col gap-0 px-3 pt-3 pb-8 md:px-[max(1.75rem,calc((100%_-_48rem)/2))] md:pt-5 md:pb-13">
         {olderCursor != null ? (
           <Button
             variant="ghost"

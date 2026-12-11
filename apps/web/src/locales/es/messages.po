@@ -19923,6 +19923,41 @@ msgstr "¿Permitir que {title} grabe vídeos de demostración con tus Créditos?
 msgid "Each recording is shown to you with its price first and is paid from your own Credits. The app never sees your account, balance or payment details."
 msgstr "Cada grabación se te muestra primero con su precio y se paga con tus propios Créditos. La app nunca ve tu cuenta, tu saldo ni tus datos de pago."
 
+#: src/pages/shell/command-palette.tsx
+msgid "Search failed"
+msgstr "La búsqueda falló"
+
+#: src/pages/shell/command-palette.tsx
+msgid "Search Micos, messages, files, routines and settings"
+msgstr "Busca Micos, mensajes, archivos, rutinas y ajustes"
+
+#: src/pages/shell/command-palette.tsx
+msgid "Actions"
+msgstr "Acciones"
+
+#: src/pages/shell/command-palette.tsx
+msgid "Results"
+msgstr "Resultados"
+
+#: src/pages/shell/command-palette.tsx
+msgid "Type to search messages"
+msgstr "Escribe para buscar mensajes"
+
+#: src/pages/shell/command-palette.tsx
+msgid "Navigate"
+msgstr "Navegar"
+
+#: src/pages/shell/command-palette.tsx
+msgid "Filter"
+msgstr "Filtrar"
+
+#: src/pages/shell/command-palette.tsx
+msgid "Open marketplace"
+msgstr "Abrir la tienda"
+
+#: src/pages/shell/command-palette.tsx
+msgid "Open schedule"
+msgstr "Abrir el calendario"
 #: src/pages/settings/ComputerUseSettings.tsx
 msgid "T3 Code on this PC"
 msgstr "T3 Code en este PC"

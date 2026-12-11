@@ -60,7 +60,7 @@ export function LocalConversationText({ threadId, recent }: {
 }) {
   return (
     <div data-local-conversation-text={threadId} aria-busy="true"
-      className="flex min-h-0 flex-1 flex-col justify-end gap-2 overflow-hidden px-3 pb-8 md:px-[max(1.75rem,calc((100%_-_60rem)/2))] md:pb-13">
+      className="flex min-h-0 flex-1 flex-col justify-end gap-2 overflow-hidden px-3 pb-8 md:px-[max(1.75rem,calc((100%_-_48rem)/2))] md:pb-13">
       {recent.map(message => (
         <div key={message.id} dir="auto" className={"max-h-56 shrink-0 overflow-hidden whitespace-pre-wrap wrap-anywhere rounded-[20px] px-3.5 py-2.5 text-body1 " +
           (message.role === "user"

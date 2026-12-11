@@ -106,7 +106,7 @@ async function show(props: Partial<ComponentProps<typeof SidebarHeader>>) {
     ),
   );
   await act(async () =>
-    container.querySelector<HTMLButtonElement>('[aria-label="Switch workspace"]')!.click(),
+    container.querySelector<HTMLButtonElement>('[aria-label="Switch workspace"]')?.click(),
   );
 }
 
@@ -128,5 +128,6 @@ it("lists Spaces shared with the account by name and owner, opening their people
 it("shows no shared Spaces while the deployment keeps Space members off", async () => {
   await show({ onSharedSpace: vi.fn() });
   expect(container.querySelector('[data-testid="shared-space"]')).toBeNull();
-  expect(container.textContent).toContain("Personal");
+  // A single Space needs no switcher on desktop.
+  expect(container.querySelector('[aria-label="Switch workspace"]')).toBeNull();
 });

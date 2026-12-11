@@ -25,6 +25,10 @@ export const SearchHitSchema = z
     /** A message in one of the Mico's side conversations; opens it with ?task=. */
     taskThreadId: Id.optional(),
     conversationTitle: z.string().optional(),
+    /** When the message was sent or the file shared (ISO 8601). */
+    at: z.string().optional(),
+    /** The message was written by the person, not a Mico. */
+    fromUser: z.boolean().optional(),
   })
   .superRefine((input, ctx) => {
     const hasBot = Boolean(input.botId);
@@ -39,8 +43,13 @@ export const SearchHitSchema = z
   });
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 
+/** How far one kind of result can be paged. */
+export const SEARCH_MAX_OFFSET = 200;
+
 export const SearchQueryOutputSchema = z.object({
   hits: z.array(SearchHitSchema).max(25),
+  /** More results of the requested kind follow; ask again with `offset`. Absent on older servers. */
+  more: z.boolean().optional(),
 });
 export type SearchQueryOutput = z.infer<typeof SearchQueryOutputSchema>;
 

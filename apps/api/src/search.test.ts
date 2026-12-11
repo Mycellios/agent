@@ -3,7 +3,7 @@ import { GROUP_MEMBER_MIN } from "@mycellios/contracts";
 import type { PrismaClient } from "@mycellios/db";
 import { Prisma } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
-import { querySpaceSearch, searchThreadMessages } from "./search.js";
+import { querySpaceSearch, querySpaceSearchPage, searchThreadMessages } from "./search.js";
 
 const actor: Actor = { spaceId: "space-test", userId: "user-test" };
 
@@ -257,7 +257,8 @@ describe("side conversations and filters", () => {
   it("fills a single-kind page past the mixed-page name limit", async () => {
     const { prisma } = fixture(0);
     await querySpaceSearch(prisma as never, actor, "report", "micos");
-    expect(prisma.bot.findMany.mock.calls[0]?.[0]).toMatchObject({ take: 25 });
+    // One more than a page, to tell whether more results follow.
+    expect(prisma.bot.findMany.mock.calls[0]?.[0]).toMatchObject({ take: 26 });
   });
 });
 
@@ -285,5 +286,43 @@ describe("in-chat search", () => {
     const prisma = { $queryRaw: vi.fn() };
     expect(await searchThreadMessages(prisma as never, actor, "thread-1", "  ")).toEqual({ matches: [], more: false });
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("search pages", () => {
+  it("needs text for messages and the mixed list", async () => {
+    const { prisma } = fixture(0);
+    expect(await querySpaceSearchPage(prisma as never, actor, "  ", "all")).toEqual({ hits: [], more: false });
+    expect(await querySpaceSearchPage(prisma as never, actor, "", "messages")).toEqual({ hits: [], more: false });
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("lists one kind without text, newest first", async () => {
+    const { prisma } = fixture(0);
+    prisma.routine.findMany.mockResolvedValue([
+      { id: "routine-1", botId: "bot-1", bot: { name: "Bot" }, name: "Daily", prompt: "Summarize" },
+    ]);
+    const page = await querySpaceSearchPage(prisma as never, actor, "", "routines");
+    expect(page.hits.map((hit) => hit.routineId)).toEqual(["routine-1"]);
+    expect(page.more).toBe(false);
+    expect(prisma.$queryRaw.mock.calls.some(([strings]) => Array.isArray(strings) && strings.join("").includes("FROM messages m"))).toBe(false);
+  });
+
+  it("pages one kind past the shown results and reports more", async () => {
+    const { prisma } = fixture(0);
+    prisma.routine.findMany.mockResolvedValue(
+      Array.from({ length: 51 }, (_, index) => ({
+        id: `routine-${index}`,
+        botId: "bot-1",
+        bot: { name: "Bot" },
+        name: `Daily ${index}`,
+        prompt: "Daily summary",
+      })),
+    );
+    const page = await querySpaceSearchPage(prisma as never, actor, "daily", "routines", 25);
+    expect(prisma.routine.findMany.mock.calls[0]?.[0]).toMatchObject({ take: 51 });
+    expect(page.hits).toHaveLength(25);
+    expect(page.hits[0]?.routineId).toBe("routine-25");
+    expect(page.more).toBe(true);
   });
 });

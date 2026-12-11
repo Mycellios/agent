@@ -27,7 +27,7 @@ import { ShareToMicoDialog } from "./shell/share-to-mico";
 import { useSharedContent } from "./shell/use-shared-content";
 import { sharedDraftText } from "../lib/shared-content";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Archive, LayoutGrid, Pin, Minimize2, RotateCcw } from "lucide-react";
+import { Archive, CalendarClock, LayoutGrid, Pin, Minimize2, RotateCcw, Store, Users } from "lucide-react";
 import { ArtifactsPage } from "./Artifacts";
 import { MemoryWorkspace } from "./MemoryWorkspace";
 import { MemoryRecallGate } from "../components/memory/MemoryRecall";
@@ -350,6 +350,7 @@ import { HostComputerPrompt } from "./HostComputerPrompt";
 import { ResizableSidePanel } from "./ResizableSidePanel";
 import { RoutineEditor } from "./RoutineEditor";
 import { SpaceSearchResults } from "./SpaceSearch";
+import { settingsKeywords } from "./settings/navigation";
 import { AgentImportForm } from "./shell/agent-import";
 import { ArchivedChats } from "./shell/archived-chats";
 import { BotSettings } from "./shell/bot-panel";
@@ -2620,6 +2621,39 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       window.clearTimeout(timer);
     };
   }, [showSpaceSearch, spaceQuery, searchFilter]);
+
+  const searchSpace = useCallback(
+    (q: string, filter: SearchFilter, offset?: number) =>
+      rpc.search.query({ q, ...(filter === "all" ? {} : { filter }), ...(offset ? { offset } : {}) }),
+    [],
+  );
+  const globalSearchSettings = useMemo(
+    () =>
+      ([
+        ["general", t`General`],
+        ["agents", t`Micos`],
+        ["models", t`Models`],
+        ["notifications", t`Notifications`],
+        ["voice", t`Voice`],
+        ["confirmations", t`Approvals`],
+        ["space-mcp", "MCP"],
+        ["memory", t`Memory`],
+        ["profile", t`Profile`],
+        ["billing", t`Billing`],
+        ["usage", t`Usage`],
+        ["api-keys", t`API keys`],
+        ["api-plan", t`API subscription`],
+        ["api-usage", t`API usage`],
+        ["transfer", t`Transfer`],
+        ["mobile", t`Mobile connection`],
+        ["app-behavior", t`Application behavior`],
+        ["dynamic-island", t`Mycellios Island`],
+        ["agent-dock", t`Mico dock`],
+        ["computer", t`Computer use`],
+        ["updates", t`Updates`],
+      ] as const).map(([id, label]) => ({ id, label, keywords: settingsKeywords[id] })),
+    [t],
+  );
 
   async function jumpToSearchHit(hit: SearchHit) {
     setQuery("");
@@ -4933,7 +4967,20 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         }} /> : null}
     </>
   );
-  const sidebarSearch = miniSidebar ? null : (
+  const sidebarSearch = miniSidebar ? null : !activityMode ? (
+    <button
+      type="button"
+      data-testid="sidebar-search"
+      aria-haspopup="dialog"
+      onClick={() => setCommandPaletteOpen(true)}
+      className={isMobileSidebar
+        ? "rk-sidebar-search mx-4 mb-[max(1rem,env(safe-area-inset-bottom))] mt-2 flex min-h-12 w-auto shrink-0 items-center gap-2 rounded-full border border-border px-3 text-start text-muted-foreground"
+        : "rk-sidebar-search flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-full px-3 text-start text-sm text-muted-foreground"}
+    >
+      <Search size={16} strokeWidth={1.8} aria-hidden="true" />
+      <span className="truncate">{t`Search`}</span>
+    </button>
+  ) : (
     <InputGroup
       data-testid="sidebar-search"
       className={isMobileSidebar
@@ -5232,14 +5279,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           onSearch={
             isMobileSidebar || !miniSidebar
               ? undefined
-              : () => {
-                  setBotsSidebarCollapsedPref(false);
-                  requestAnimationFrame(() =>
-                    document
-                      .querySelector<HTMLInputElement>('input[name="sidebar-search"]')
-                      ?.focus(),
-                  );
-                }
+              : () => setCommandPaletteOpen(true)
           }
           setBotsSidebarCollapsedPref={setBotsSidebarCollapsedPref}
           bots={bots}
@@ -6140,6 +6180,24 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             setMobileSidebarOpen(false);
             navigate(`/app/${id}`);
           }}
+          search={searchSpace}
+          onSelectHit={(hit) => {
+            setMobileSidebarOpen(false);
+            void jumpToSearchHit(hit);
+          }}
+          settings={globalSearchSettings}
+          onSelectSetting={(id) => openSettings(id as SettingsSection)}
+          groups={groups.filter((group) => !currentSpaceId || group.spaceId === currentSpaceId)}
+          onSelectGroup={(id) => {
+            setMobileSidebarOpen(false);
+            navigate(`/app/g/${id}`);
+          }}
+          actions={[
+            { id: "new-mico", label: t`New Mico`, icon: Plus, keywords: "create bot agent crear nuevo", run: () => setCreateBotOpen(true) },
+            { id: "new-group", label: t`New group chat`, icon: Users, keywords: "create new group crear nuevo grupo", run: () => setPanel("create-group") },
+            { id: "marketplace", label: t`Open marketplace`, icon: Store, keywords: "apps plugins integrations store tienda abrir", run: () => showMarketplace() },
+            { id: "schedule", label: t`Open schedule`, icon: CalendarClock, keywords: "calendar routines calendario rutinas abrir", run: showSchedule },
+          ]}
         />
 
         {sharedContent.content ? (

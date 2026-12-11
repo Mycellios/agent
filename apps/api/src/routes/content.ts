@@ -24,7 +24,7 @@ import {
 import { getArtifactShare, shareArtifact, unshareArtifact } from "../artifact-shares.js";
 import { listSpaceRuns } from "../runs.js";
 import { listRunLogs } from "../run-logs.js";
-import { querySpaceSearch } from "../search.js";
+import { querySpaceSearchPage } from "../search.js";
 import { loadAllMessages } from "../thread-message-pages.js";
 import type { RouterContext } from "./context.js";
 
@@ -283,9 +283,9 @@ export function contentRoutes(ctx: RouterContext) {
       }),
     },
     search: {
-      query: authed.search.query.handler(async ({ context, input }) => ({
-        hits: await querySpaceSearch(deps.prisma, context.actor, input.q, input.filter),
-      })),
+      query: authed.search.query.handler(async ({ context, input }) =>
+        querySpaceSearchPage(deps.prisma, context.actor, input.q, input.filter, input.offset),
+      ),
     },
     links: {
       favicon: authed.links.favicon.handler(async ({ input }) => favicons.favicon(input.origin)),

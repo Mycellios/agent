@@ -25,7 +25,7 @@ export function BotCreatePicker({
   onCreateBot: () => void;
   onShowBot: (botId: string) => void;
   onCreateGroup: () => void;
-  onCreateSpace: () => void;
+  onCreateSpace?: () => void;
   onCreateFolder?: () => void;
 }) {
   const { t } = useLingui();
@@ -93,7 +93,7 @@ export function BotCreatePicker({
               </span>
               <Trans>New group chat</Trans>
             </CommandItem>
-            <CommandItem
+            {onCreateSpace ? <CommandItem
               value="create-space"
               data-testid="create-new-space"
               onSelect={() => onCreateSpace()}
@@ -109,7 +109,7 @@ export function BotCreatePicker({
                 testId="picker-info-space"
                 label={t`Private workspace with its own bots and groups.`}
               />
-            </CommandItem>
+            </CommandItem> : null}
           </CommandGroup>
           <CommandSeparator className="shrink-0" />
           <CommandGroup className="min-h-0 max-h-60 overflow-y-auto">

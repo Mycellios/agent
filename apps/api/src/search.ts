@@ -1,5 +1,5 @@
 import type { Actor, MessageBlock, SearchFilter, SearchHit } from "@mycellios/contracts";
-import { GROUP_MEMBER_MIN } from "@mycellios/contracts";
+import { GROUP_MEMBER_MIN, SEARCH_MAX_OFFSET } from "@mycellios/contracts";
 import {
   displayName,
   escapeJsonSearchWildcards,
@@ -52,6 +52,13 @@ async function messageMatch(prisma: PrismaClient, spaceId: string, query: string
     // keep fetching until results fill or candidates run out, within a bound.
     pages: 5,
   };
+}
+
+/** `{ at }` for a valid date, nothing otherwise. */
+function isoAt(value: Date | string | null | undefined): { at?: string } {
+  if (!value) return {};
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? {} : { at: date.toISOString() };
 }
 
 async function openMessages<T extends { id: string }>(prisma: PrismaClient, rows: T[]) {
@@ -118,11 +125,26 @@ export async function querySpaceSearch(
   q: string,
   filter: SearchFilter = "all",
 ): Promise<SearchHit[]> {
+  return (await querySpaceSearchPage(prisma, actor, q, filter)).hits;
+}
+
+/** One page of results; a single kind pages with `offset` and reports whether more follow. */
+export async function querySpaceSearchPage(
+  prisma: PrismaClient,
+  actor: Actor,
+  q: string,
+  filter: SearchFilter = "all",
+  offset = 0,
+): Promise<{ hits: SearchHit[]; more: boolean }> {
   const query = q.trim();
-  if (!query) return [];
+  // Without text only a single kind can be listed (recent files, every routine…); messages need text.
+  if (!query && (filter === "all" || filter === "messages")) return { hits: [], more: false };
+  // One kind pages past what is already shown; "all" is always a single preview page.
+  const start = filter === "all" ? 0 : Math.min(offset, SEARCH_MAX_OFFSET);
+  const budget = filter === "all" ? SEARCH_LIMIT : start + SEARCH_LIMIT + 1;
   const wants = (kind: Exclude<SearchFilter, "all">) => filter === "all" || filter === kind;
   // One kind at a time fills the whole page with that kind.
-  const nameLimit = filter === "all" ? CONVERSATION_HIT_LIMIT : SEARCH_LIMIT;
+  const nameLimit = filter === "all" ? CONVERSATION_HIT_LIMIT : budget;
   // The database side has to match the text the user typed, the way
   // `matchesSearchQuery` does in memory: a `%` or `_` would otherwise widen
   // the match, and a `\` would swallow the character after it.
@@ -170,7 +192,7 @@ export async function querySpaceSearch(
         title: bot.name,
         snippet: displayName(bot.title, "") || bot.description || displayName(bot.name, ""),
       },
-      filter === "all" ? CONVERSATION_HIT_LIMIT * 2 : SEARCH_LIMIT,
+      filter === "all" ? CONVERSATION_HIT_LIMIT * 2 : budget,
     );
   }
 
@@ -210,11 +232,11 @@ export async function querySpaceSearch(
         title: group.name,
         snippet: displayName(group.name, ""),
       },
-      filter === "all" ? CONVERSATION_HIT_LIMIT * 2 : SEARCH_LIMIT,
+      filter === "all" ? CONVERSATION_HIT_LIMIT * 2 : budget,
     );
   }
 
-  const contentBudget = Math.max(0, SEARCH_LIMIT - conversationHits.length);
+  const contentBudget = Math.max(0, budget - conversationHits.length);
 
   const artifacts = !wants("files") ? [] : await prisma.artifact.findMany({
     where: {
@@ -226,7 +248,8 @@ export async function querySpaceSearch(
       bot: { archivedAt: null },
     },
     include: { bot: { select: { name: true } } },
-    take: SEARCH_LIMIT,
+    orderBy: { createdAt: "desc" },
+    take: budget,
   });
   const botArtifactMessages = await findArtifactMessages(
     prisma,
@@ -251,6 +274,7 @@ export async function querySpaceSearch(
         artifactId: artifact.id,
         messageId: message.id,
         seq: message.seq,
+        ...isoAt(artifact.createdAt),
         ...(message.taskThreadId
           ? { taskThreadId: message.taskThreadId, conversationTitle: message.conversationTitle }
           : {}),
@@ -267,7 +291,8 @@ export async function querySpaceSearch(
       name: { contains: likeQuery, mode: "insensitive" },
     },
     include: { group: { select: { name: true } } },
-    take: SEARCH_LIMIT,
+    orderBy: { createdAt: "desc" },
+    take: budget,
   });
   const groupArtifactMessages = await findArtifactMessages(
     prisma,
@@ -292,6 +317,7 @@ export async function querySpaceSearch(
         artifactId: artifact.id,
         messageId: message.id,
         seq: message.seq,
+        ...isoAt(artifact.createdAt),
       },
       contentBudget,
     );
@@ -308,7 +334,7 @@ export async function querySpaceSearch(
       bot: { archivedAt: null },
     },
     include: { bot: { select: { name: true } } },
-    take: SEARCH_LIMIT,
+    take: budget,
   });
   for (const routine of routines) {
     pushInto(
@@ -325,7 +351,11 @@ export async function querySpaceSearch(
     );
   }
 
-  if (!wants("messages")) return [...conversationHits, ...contentHits].slice(0, SEARCH_LIMIT);
+  const result = () => {
+    const all = [...conversationHits, ...contentHits];
+    return { hits: all.slice(start, start + SEARCH_LIMIT), more: filter !== "all" && all.length > start + SEARCH_LIMIT };
+  };
+  if (!wants("messages") || !query) return result();
   const match = await messageMatch(prisma, actor.spaceId, query);
   const full = () => contentHits.length >= contentBudget;
   // A Mico's main chat and its side conversations; side-conversation hits name their conversation.
@@ -338,13 +368,15 @@ export async function querySpaceSearch(
           threadId: string;
           seq: number;
           blocks: Prisma.JsonValue;
+          createdAt: Date;
+          role: string;
           botId: string;
           botName: string;
           taskThreadId: string | null;
           threadTitle: string | null;
         }>
       >`
-      SELECT m.id, m."threadId", m.seq, m.blocks, b.id AS "botId", b.name AS "botName",
+      SELECT m.id, m."threadId", m.seq, m.blocks, m."createdAt", m.role, b.id AS "botId", b.name AS "botName",
         CASE WHEN t."botId" IS NULL THEN t.id END AS "taskThreadId", t.title AS "threadTitle"
       FROM messages m
       INNER JOIN threads t ON t.id = m."threadId"
@@ -366,6 +398,8 @@ export async function querySpaceSearch(
         ...conversationOf(row),
         messageId: row.id,
         seq: row.seq,
+        ...isoAt(row.createdAt),
+        fromUser: row.role === "user",
         query,
         push: (hit) => pushInto(contentHits, hit, contentBudget),
       });
@@ -382,11 +416,13 @@ export async function querySpaceSearch(
           threadId: string;
           seq: number;
           blocks: Prisma.JsonValue;
+          createdAt: Date;
+          role: string;
           groupId: string;
           groupName: string;
         }>
       >`
-      SELECT m.id, m."threadId", m.seq, m.blocks, g.id AS "groupId", g.name AS "groupName"
+      SELECT m.id, m."threadId", m.seq, m.blocks, m."createdAt", m.role, g.id AS "groupId", g.name AS "groupName"
       FROM messages m
       INNER JOIN threads t ON t.id = m."threadId"
       INNER JOIN chat_groups g ON g.id = t."groupId"
@@ -405,6 +441,8 @@ export async function querySpaceSearch(
         groupName: row.groupName,
         messageId: row.id,
         seq: row.seq,
+        ...isoAt(row.createdAt),
+        fromUser: row.role === "user",
         query,
         push: (hit) => pushInto(contentHits, hit, contentBudget),
       });
@@ -412,7 +450,7 @@ export async function querySpaceSearch(
     if (groupMessageRows.length < match.limit) break;
   }
 
-  return [...conversationHits, ...contentHits].slice(0, SEARCH_LIMIT);
+  return result();
 }
 
 function pushMessageHits(
@@ -426,10 +464,13 @@ function pushMessageHits(
     groupName?: string;
     messageId: string;
     seq: number;
+    at?: string;
+    fromUser?: boolean;
     query: string;
     push: (hit: SearchHit) => void;
   },
 ) {
+  const when = { ...(ctx.at ? { at: ctx.at } : {}), ...(ctx.fromUser ? { fromUser: true } : {}) };
   // Discriminate on groupId (not name): empty group names must still target the group.
   const destination = ctx.groupId
     ? { groupId: ctx.groupId, groupName: ctx.groupName ?? "" }
@@ -453,6 +494,7 @@ function pushMessageHits(
         snippet: snippetAroundMatch(text, ctx.query),
         messageId: ctx.messageId,
         seq: ctx.seq,
+        ...when,
       });
       messageHit = true;
     }
@@ -478,6 +520,7 @@ function pushMessageHits(
       snippet: ctx.query,
       messageId: ctx.messageId,
       seq: ctx.seq,
+      ...when,
     });
   }
 }

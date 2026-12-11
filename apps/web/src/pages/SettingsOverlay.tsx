@@ -366,6 +366,7 @@ export function SettingsOverlay({
     { id: "notifications", label: t`Notifications`, icon: Bell },
     { id: "voice", label: t`Voice`, icon: Volume2 },
     { id: "confirmations", label: t`Approvals`, icon: ShieldCheck },
+    { id: "space-mcp" as const, label: "MCP", icon: Cpu },
     ...(developerMode ? [{ id: "logs" as const, label: t`Logs`, icon: ListChecks }] : []),
     { id: "profile", label: t`Profile`, icon: UserRound, group: "account" as const },
     { id: "billing" as const, label: t`Billing`, icon: CreditCard, group: "account" as const },
