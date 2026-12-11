@@ -15,6 +15,9 @@ import { isCreateMenuHotkey } from "./command-palette-hotkey";
  * Whether the create menu is open, opened by Cmd/Ctrl-N. The shell holds it from its first render,
  * so the shortcut is not lost while the sidebar is still waiting for its first data.
  */
+/** Search and Create sit side by side in the top bar as quiet round buttons. */
+const TOP_ACTION = "size-9 bg-sidebar-accent/70 text-foreground/80 hover:bg-sidebar-accent hover:text-foreground";
+
 export function useCreateMenu() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -100,11 +103,11 @@ export function SidebarHeader({
         <Popover open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
           <IconTooltip label={t`Create`}>
             <PopoverTrigger
-              className={`app-no-drag flex items-center justify-center rounded-full outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "size-11 bg-muted/90 text-foreground/75 backdrop-blur hover:bg-accent" : "rk-create-button"}`}
+              className={`app-no-drag flex items-center justify-center rounded-full outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "size-11 bg-muted/90 text-foreground/75 backdrop-blur hover:bg-accent" : mini ? "rk-create-button" : TOP_ACTION}`}
               aria-label={t`Create`}
               data-testid="create-menu-trigger"
             >
-              <Plus size={mobile ? 22 : 17} strokeWidth={mobile ? 1.8 : 2.2} aria-hidden="true" />
+              <Plus size={mobile ? 22 : mini ? 17 : 19} strokeWidth={mobile ? 1.8 : mini ? 2.2 : 1.9} aria-hidden="true" />
             </PopoverTrigger>
           </IconTooltip>
           {/* Unmount with the state change so the panel it opens never coexists with the menu. */}
@@ -194,9 +197,9 @@ export function SidebarHeader({
               aria-label={t`Search`}
               data-testid="sidebar-search-trigger"
               onClick={onSearch}
-              className="app-no-drag flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground/70 hover:text-foreground/75"
+              className={`app-no-drag flex items-center justify-center rounded-full ${mini ? "h-7 w-7 text-muted-foreground/70 hover:text-foreground/75" : TOP_ACTION}`}
             >
-              <Search size={15} strokeWidth={1.8} aria-hidden="true" />
+              <Search size={mini ? 15 : 18} strokeWidth={1.8} aria-hidden="true" />
             </Button>
           </IconTooltip>
         ) : null}

@@ -210,11 +210,12 @@ test("folds a peer run's reply under its marker and keeps its ask inline", async
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible({ timeout: 60_000 });
   await collapse.click();
   await expect(reply).toHaveCount(0);
-  const search = page.getByTestId("sidebar-search").getByRole("textbox");
+  await page.getByTestId("sidebar-search-trigger").click();
+  const search = page.getByTestId("command-palette-search");
   await search.fill(foldedReplyText);
   // Researcher's "Messaged Chief" receipt also matches; jump to the folded reply itself.
   await page
-    .getByRole("button")
+    .locator("[data-search-row]")
     .filter({ hasText: new RegExp(`Researcher\\s*${foldedReplyText} and come back with a result`) })
     .first()
     .click();

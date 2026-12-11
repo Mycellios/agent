@@ -257,14 +257,9 @@ test("changes and recovers an email password", async ({ page }, testInfo) => {
   await completeOnboarding(page);
   await page.waitForURL(/\/app\/[^/]+$/);
 
-  await expect(page.getByTestId("sidebar-search").locator("input")).toHaveAttribute(
-    "autocomplete",
-    "off",
-  );
-  await expect(page.getByTestId("sidebar-search").locator("input")).toHaveAttribute(
-    "name",
-    "sidebar-search",
-  );
+  // Search opens in its own window, so the page has no search field for a password manager to fill.
+  await expect(page.getByTestId("sidebar-search-trigger")).toBeVisible();
+  await expect(page.locator('input[name="sidebar-search"]')).toHaveCount(0);
 
   await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByTestId("user-settings");

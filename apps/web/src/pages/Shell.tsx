@@ -5267,7 +5267,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           mini={miniSidebar}
           mobileMenu={isMobileSidebar ? mobileRosterMenu : undefined}
           onOpenNavigation={isMobileSidebar && !floatingChat ? () => mobileNavigation.open(null) : undefined}
-          search={!isMobileSidebar ? sidebarSearch : undefined}
+          search={!isMobileSidebar && activityMode ? sidebarSearch : undefined}
           onCreateFolder={() => { const spaceId = currentSpaceId ?? bootstrapMe?.spaceId; if (spaceId) setNewSectionTarget({ kind: "folder", parentId: null, spaceId }); }}
           createMenuOpen={createMenuOpen}
           setCreateMenuOpen={setCreateMenuOpen}
@@ -5277,7 +5277,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             toggleActivityMode();
           }}
           onSearch={
-            isMobileSidebar || !miniSidebar
+            isMobileSidebar
               ? undefined
               : () => setCommandPaletteOpen(true)
           }
