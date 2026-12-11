@@ -103,6 +103,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "DesktopExecutionPreference",
   "DesktopBotDevice",
   "DesktopDevicePresence",
+  "T3CodeWatch",
   "BillingAuditEvent",
   "PushToken",
   "MobilePushDevice",

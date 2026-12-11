@@ -647,7 +647,8 @@ import { chromeMico } from "./chrome-mico.js";
 import { browserTabsRefusedAddress, parseBrowserTabsRequest } from "../../../../contracts/browser-tabs-bridge.js";
 import { APP_CONTROL_TOOL_NAMES, appControlRequest } from "./app-control.js";
 import { PASSWORD_MANAGER_TOOL_NAMES, passwordManagerRequest } from "./password-manager-host.js";
-import { T3_CODE_TOOL_ERRORS, T3_CODE_TOOL_NAMES, t3CodeToolRequest } from "./t3-code.js";
+import { runIdOf, T3_CODE_TOOL_ERRORS, T3_CODE_TOOL_NAMES, t3CodeToolRequest } from "./t3-code.js";
+import { watchT3CodeThread } from "./t3-code-watch.js";
 import { readVideoFromTool, sharedVideoReader } from "./video-reader.js";
 import type { VideoReader } from "./video-reader.js";
 import { videoTranscriberFor } from "./video-transcriber.js";
@@ -7559,7 +7560,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (!t3Code) return { error: "T3 Code is only available on a connected PC." };
             const request = t3CodeToolRequest(name, args);
             if (!request) return { error: T3_CODE_TOOL_ERRORS[name as keyof typeof T3_CODE_TOOL_ERRORS] };
-            return finish(await t3Code(await getRunComputer("tool", name), request, context));
+            const answer = await t3Code(await getRunComputer("tool", name), request, context);
+            // A message the thread accepted is watched, so the Mico can tell the owner when it ends.
+            const accepted = answer as { ok?: boolean; threadId?: unknown; runId?: unknown; t3?: unknown } | undefined;
+            const t3ThreadId = request.op === "send" ? request.threadId : accepted?.threadId;
+            if ((request.op === "send" || request.op === "start") && accepted?.ok === true && typeof t3ThreadId === "string") {
+              const t3RunId = typeof accepted.runId === "string" ? accepted.runId : runIdOf(accepted.t3);
+              await watchT3CodeThread(deps, {
+                spaceId: run.spaceId, userId: run.userId, botId: bot.id, threadId: thread.id, t3ThreadId,
+                ...(t3RunId ? { t3RunId } : {}),
+              }).catch((error) => getLogger().warn("t3 code watch not started", error));
+            }
+            return finish(answer);
           }
           if ((APP_CONTROL_TOOL_NAMES as readonly string[]).includes(name)) {
             if (heldForTakeover) {

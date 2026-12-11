@@ -267,6 +267,7 @@ function fixture({
   };
   const prisma = {
     botSkillPin: { findMany: vi.fn(async () => []) },
+    t3CodeWatch: { upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => ({ id: "watch-1", ...create })) },
 
     user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
     run: {
@@ -2839,8 +2840,9 @@ describe("T3 Code on the owner's PC", () => {
 
   it("refuses invalid arguments without reaching the PC, and asks no approval for a send", async () => {
     const f = fixture({ name: "t3_send", builtin: true, readOnly: false, pcAppControl: false, pcT3: true });
+    f.t3Code.mockImplementation((async () => ({ ok: true, sent: true, threadId: "2c299fd5-aa34-4c74-b108-930c393d4963", runId: "run:2" })) as never);
     f.setCalls([
-      { name: "t3_send", args: { thread_id: "not-a-thread", message: "hi" }, executionId: "call-1" },
+      { name: "t3_send", args: { thread_id: "--help", message: "hi" }, executionId: "call-1" },
       { name: "t3_send", args: { thread_id: "2c299fd5-aa34-4c74-b108-930c393d4963", message: "Run the tests" }, executionId: "call-2" },
     ]);
     await f.run();
@@ -2851,6 +2853,10 @@ describe("T3 Code on the owner's PC", () => {
       expect.anything(),
     );
     expect(f.results.some(isApprovalPausedResult)).toBe(false);
+    // The accepted message is watched, so the Mico can say when the thread ends.
+    expect(f.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "t3_code.poll", payload: { watchId: "watch-1" } }),
+    );
   });
 });
 

@@ -320,9 +320,17 @@ const listedThread = z
     branch: z.string().nullable().optional(),
     pendingRequestCount: z.number().optional(),
     openPullRequestCount: z.number().optional(),
+    latestRunId: z.string().nullable().optional(),
   })
   .passthrough();
 type ListedThread = z.infer<typeof listedThread>;
+
+/** The T3 Code run a send or start created, when the CLI reported it. */
+export function runIdOf(answer: unknown): string | undefined {
+  const value =
+    answer && typeof answer === "object" ? (answer as Record<string, unknown>).runId : undefined;
+  return typeof value === "string" && value.length > 0 && value.length <= 512 ? value : undefined;
+}
 
 function shapeThread(thread: ListedThread, project: string | undefined) {
   return {
@@ -331,6 +339,7 @@ function shapeThread(thread: ListedThread, project: string | undefined) {
     title: thread.title ?? "",
     ...(thread.status ? { status: thread.status } : {}),
     ...(thread.settled !== undefined ? { settled: thread.settled } : {}),
+    ...(thread.latestRunId ? { runId: thread.latestRunId } : {}),
     ...(thread.pendingRequestCount ? { waitingForOwner: thread.pendingRequestCount } : {}),
     ...(thread.updatedAt ? { updatedAt: thread.updatedAt } : {}),
     ...(thread.model ? { model: thread.model } : {}),
@@ -605,6 +614,7 @@ export class T3CodeService implements T3CodeHandler {
       ok: true,
       sent: true,
       threadId: request.threadId,
+      ...(runIdOf(answer) ? { runId: runIdOf(answer) } : {}),
       ...(answer && typeof answer === "object" ? { t3: answer } : {}),
     };
   }
@@ -643,6 +653,7 @@ export class T3CodeService implements T3CodeHandler {
       started: true,
       project: project.name,
       ...(typeof id === "string" && THREAD_ID.test(id) ? { threadId: id } : {}),
+      ...(runIdOf(answer) ? { runId: runIdOf(answer) } : {}),
       ...(answer && typeof answer === "object" ? { t3: answer } : {}),
     };
   }

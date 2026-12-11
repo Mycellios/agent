@@ -1700,6 +1700,34 @@ model Attempt {
 
 // Deliberately independent of chat/user cascades: the worker must still be able
 // to cancel remote work after its originating chat or account is deleted.
+/**
+ * A T3 Code thread on the owner's PC that a Mico messaged or started
+ * (specs/agent-t3-code-threads/spec.md). The server checks it until that run settles, then wakes
+ * the Mico once in the same conversation.
+ */
+model T3CodeWatch {
+  id             String    @id @default(uuid())
+  spaceId        String
+  userId         String
+  botId          String
+  threadId       String
+  t3ThreadId     String
+  t3RunId        String?
+  status         String    @default("watching")
+  seenRunning    Boolean   @default(false)
+  startedAt      DateTime  @default(now())
+  deadlineAt     DateTime
+  nextPollAt     DateTime? @default(now())
+  leaseToken     String?
+  leaseExpiresAt DateTime?
+  errorCount     Int       @default(0)
+  version        Int       @default(0)
+
+  @@unique([threadId, t3ThreadId])
+  @@index([spaceId, userId, id])
+  @@map("t3_code_watches")
+}
+
 model CloudAgent {
   id                  String   @id @default(uuid())
   operationKey        String   @unique

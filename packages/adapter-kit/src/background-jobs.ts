@@ -40,6 +40,7 @@ const payloadSchemas = {
     ref: z.string().min(1),
   }),
   "cloud_agent.poll": z.object({ agentId: z.string().min(1) }),
+  "t3_code.poll": z.object({ watchId: z.string().min(1) }),
   "webpush.deliver": z.object({ id: z.string().uuid() }),
   "push.receipt": z.object({
     userId: z.string().min(1),
@@ -233,6 +234,17 @@ export function pushReceiptJob(
 
 export function cloudAgentPollJobKey(agentId: string): string {
   return `cloud_agent.poll:${agentId}`;
+}
+
+/** One pending check per watched T3 Code thread; a new send replaces its time. */
+export function t3CodePollJob(watchId: string, availableAt?: Date): BackgroundJob {
+  return {
+    name: "t3_code.poll",
+    payload: { watchId },
+    replaceKey: `t3_code.poll:${watchId}`,
+    maxAttempts: 1,
+    ...(availableAt ? { availableAt } : {}),
+  };
 }
 
 export function cloudAgentPollJob(

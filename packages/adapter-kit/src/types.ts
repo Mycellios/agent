@@ -912,6 +912,8 @@ export interface BackgroundJobPayloads {
   "messaging.credential-cleanup": { installationId: string; ref: string };
   /** Reconcile durable remote-agent intent; scope is loaded from the database. */
   "cloud_agent.poll": { agentId: string };
+  /** Check a watched T3 Code thread on the owner's PC; scope is loaded from the database. */
+  "t3_code.poll": { watchId: string };
   /** Read an Expo push receipt; the token is identified by its digest, never stored. */
   "webpush.deliver": { id: string };
   "push.receipt": { userId: string; ticketId: string; tokenDigest: string };

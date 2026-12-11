@@ -18,6 +18,8 @@ export const RUN_TRIGGERS = [
   "webhook",
   "messaging",
   "cloud_agent",
+  /** The owner's T3 Code thread that a Mico messaged or started has finished or needs an answer. */
+  "t3_code",
   "created",
   "tickets",
   "project_prepare",

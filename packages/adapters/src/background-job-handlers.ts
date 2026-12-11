@@ -17,6 +17,7 @@ import type { PrismaClient, ThreadEvents } from "@mycellios/db";
 import { runAsSystem, runAsTenant } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { settleCallRequest } from "./call-request.js";
+import { pollT3CodeWatch } from "./t3-code-watch.js";
 import { autoStartPlan } from "./plan-autostart.js";
 import type { CloudAgentConnection } from "./cloud-agent-factory.js";
 import { pollCloudAgent } from "./cloud-agent-poll.js";
@@ -115,6 +116,8 @@ export function createBackgroundJobHandlers(deps: {
     deps.prisma.taughtSkill.findUnique({ where: { id: skillId }, select: OWNER });
   const cloudAgent = ({ agentId }: { agentId: string }) =>
     deps.prisma.cloudAgent.findUnique({ where: { id: agentId }, select: OWNER });
+  const t3CodeWatch = ({ watchId }: { watchId: string }) =>
+    deps.prisma.t3CodeWatch.findUnique({ where: { id: watchId }, select: OWNER });
   const updatedComputer = async ({ updateId }: { updateId: string }) =>
     (
       await deps.prisma.computerUpdate.findUnique({
@@ -203,6 +206,9 @@ export function createBackgroundJobHandlers(deps: {
         { prisma: deps.prisma, jobs: deps.jobs, events: deps.events, cloudAgent: deps.cloudAgent },
         payload,
       );
+    }),
+    "t3_code.poll": asOwner(t3CodeWatch, async (payload) => {
+      await pollT3CodeWatch({ prisma: deps.prisma, jobs: deps.jobs, sandbox: deps.sandbox }, payload);
     }),
     // A receipt belongs to a device's push token, not to a Space.
     "webpush.deliver": async ({ id }) => { await deps.webPush?.deliver(id); },
