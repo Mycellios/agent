@@ -205,7 +205,7 @@ export function ChatModelPicker({
         placeholder={t`Search models`}
         aria-label={t`Search models`}
       />
-      <CommandList className="min-h-0 max-h-80 flex-1 overflow-y-auto">
+      <CommandList className="min-h-0 max-h-[26rem] flex-1 overflow-y-auto">
         {!keepNetworkSection ? <CommandEmpty>
           <Trans>No matching models</Trans>
         </CommandEmpty> : null}

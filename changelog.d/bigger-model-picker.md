@@ -1,0 +1,1 @@
+- El selector de modelo es más ancho y alto, para ver los nombres completos.
