@@ -7,6 +7,7 @@ import { serve } from "@hono/node-server";
 import { SERVICE_NAMES } from "@mycellios/logging";
 import { createRootLogger } from "@mycellios/logging/axiom";
 import { startEventLoopDelayReport } from "@mycellios/logging/event-loop";
+import { createNoServerWebSocketServer } from "@mycellios/adapters";
 import { createApp } from "./app.js";
 import { loadEnv } from "./env.js";
 import { createHttpTracing } from "./http-tracing.js";
@@ -21,9 +22,18 @@ try {
     logger,
     startRequestSpan: tracing?.startSpan,
   });
-  const server = serve({ fetch: app.fetch, port: env.port, hostname: env.apiHost }, () => {
-    logger.info("api listening", { "http.host": env.apiHost, "http.port": env.port });
-  });
+  const server = serve(
+    {
+      fetch: app.fetch,
+      port: env.port,
+      hostname: env.apiHost,
+      // Live transcription upgrades; the app refuses every other upgrade request itself.
+      websocket: { server: createNoServerWebSocketServer() },
+    },
+    () => {
+      logger.info("api listening", { "http.host": env.apiHost, "http.port": env.port });
+    },
+  );
   const stopEventLoopReport = startEventLoopDelayReport(logger);
 
   // Long-lived connections (threads.subscribe SSE streams) never end on their

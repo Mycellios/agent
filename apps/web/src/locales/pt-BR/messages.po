@@ -8683,3 +8683,31 @@ msgstr "Somente quem iniciou este chat pode aprovar o gasto dos próprios crédi
 msgctxt "demo studio action"
 msgid "Finish"
 msgstr "Concluir"
+
+#: src/pages/settings/LiveTranscriptionSettings.tsx
+msgid "Live transcription"
+msgstr ""
+
+#: src/pages/settings/LiveTranscriptionSettings.tsx
+msgid "Calls and voice conversations show your words as you speak. Google charges your key about $0.0064 per minute of listening. On Google's free tier, Google may use the audio and text to improve its products."
+msgstr ""
+
+#: src/pages/settings/LiveTranscriptionSettings.tsx
+msgid "Google Gemini API key"
+msgstr ""
+
+#: src/pages/settings/LiveTranscriptionSettings.tsx
+msgid "A secret key from Google AI Studio. It is stored on the server and used only to transcribe your voice. Never share it in a conversation."
+msgstr ""
+
+#: src/pages/settings/LiveTranscriptionSettings.tsx
+msgid "Connected Google Gemini."
+msgstr ""
+
+#: src/pages/settings/LiveTranscriptionSettings.tsx
+msgid "Could not connect Google Gemini"
+msgstr ""
+
+#: src/pages/settings/LiveTranscriptionSettings.tsx
+msgid "Could not disconnect Google Gemini"
+msgstr ""

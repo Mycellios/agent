@@ -62,6 +62,8 @@ describe("createVoiceProvider", () => {
     expect(isVoiceProviderId("elevenlabs")).toBe(true);
     expect(isVoiceProviderId("scripted")).toBe(false);
     expect(isVoiceProviderId("piper")).toBe(false);
+    // Gemini transcribes live but never speaks: it is not a voice provider.
+    expect(isVoiceProviderId("gemini")).toBe(false);
     expect(() => createVoiceProvider("piper")).toThrow(/unknown voice provider/i);
     expect(() => createVoiceProvider("scripted")).toThrow(/unknown voice provider/i);
   });

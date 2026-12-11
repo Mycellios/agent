@@ -16,6 +16,9 @@ import {
   runAsSystem,
 } from "@mycellios/db";
 
+/** Credentials in the voice table that never speak, so they cannot take a call. */
+const TRANSCRIBE_ONLY_VOICE_PROVIDERS = ["gemini"] as const;
+
 const REASON_MAX = 120;
 const OPENING_MAX = 240;
 
@@ -28,7 +31,8 @@ export async function callRequestRefusal(
 ): Promise<string | null> {
   if (input.groupChat) return "Calls work in a one-to-one chat only. Send a message instead.";
   const voice = await prisma.userVoiceCredential.findFirst({
-    where: { userId: input.userId },
+    // A transcription-only connection (Gemini) cannot take a call.
+    where: { userId: input.userId, provider: { notIn: [...TRANSCRIBE_ONLY_VOICE_PROVIDERS] } },
     select: { id: true },
   });
   if (!voice) {

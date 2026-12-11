@@ -1,5 +1,5 @@
 import { renderNetworkTranscription } from "./mycellios-network-transcription.js";
-import type { RealtimeCallsConfig } from "./env.js";
+import type { LiveTranscriptionConfig, RealtimeCallsConfig } from "./env.js";
 import { ORPCError } from "@orpc/server";
 import type { AdapterContext, SecretStore } from "@mycellios/adapter-kit";
 import { VoiceAccountError } from "@mycellios/adapter-kit";
@@ -59,6 +59,7 @@ export interface VoiceDeps {
     mycelliosAntseedSpeechUserId?: string;
     mycelliosNetworkTranscriptionIdentityIds?: string[];
     realtimeCalls?: RealtimeCallsConfig;
+    liveTranscription?: LiveTranscriptionConfig;
   };
 }
 
@@ -623,7 +624,7 @@ export async function transcribeVoice(
  * Names the person is likely to say: the Mico being dictated to first, then their other Micos
  * in this Space and the product name. Only the caller's own Micos; a failed read hints nothing.
  */
-async function transcriptionHints(deps: VoiceDeps, actor: Actor, botId?: string): Promise<string[]> {
+export async function transcriptionHints(deps: VoiceDeps, actor: Actor, botId?: string): Promise<string[]> {
   try {
     const bots = await deps.prisma.bot.findMany({
       where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null },

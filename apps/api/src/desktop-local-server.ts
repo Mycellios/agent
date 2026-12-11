@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { InMemoryRealtimeFanout, migrateJobQueue } from "@mycellios/adapters";
+import { createNoServerWebSocketServer, InMemoryRealtimeFanout, migrateJobQueue } from "@mycellios/adapters";
 import { provisionRuntimeRole } from "@mycellios/db";
 import EmbeddedPostgres from "embedded-postgres";
 import { createApp } from "./app.js";
@@ -151,11 +151,18 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
     postgresFlags,
   });
   let stopApp: (() => Promise<void>) | undefined;
+  let closeRelays: (() => void) | undefined;
   let closeHttp: (() => Promise<void>) | undefined;
   let stopped = false;
   const close = async () => {
     if (stopped) return;
     stopped = true;
+    // Relays first: the HTTP server destroys their sockets after a short grace period.
+    try {
+      closeRelays?.();
+    } catch {
+      // Closing the relays never blocks the rest of the shutdown.
+    }
     await closeHttp?.().catch(() => undefined);
     await stopApp?.().catch(() => undefined);
     // Keep the profile lock if its Windows cluster cannot be stopped.
@@ -250,10 +257,11 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
         : {}),
     });
     diagnostic("application-create");
-    const { app, stop, prisma } = await createApp(
+    const { app, stop, prisma, closeRelays: endRelays } = await createApp(
       config.projectPreview ? {} : { realtime: new InMemoryRealtimeFanout() },
     );
     stopApp = stop;
+    closeRelays = endRelays;
     app.get("*", async (c, next) => {
       if (c.req.path.startsWith("/api/") || c.req.path.startsWith("/rpc")) return c.notFound();
       return serveStatic({ root: config.webRoot })(c, next);
@@ -275,6 +283,7 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
           : new Response(null, { status: 421 }),
       hostname: config.light?.hostname ?? "127.0.0.1",
       port: config.port,
+      websocket: { server: createNoServerWebSocketServer() },
     });
     server.on("connection", (socket) => {
       sockets.add(socket);

@@ -94,3 +94,4 @@ export * from "./mico-settings.js";
 export * from "./mico-transfer.js";
 export * from "./learned-skills.js";
 export * from "./desktop-diagnostics.js";
+export * from "./live-transcription.js";

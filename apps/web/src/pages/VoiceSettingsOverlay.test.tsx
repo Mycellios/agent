@@ -18,12 +18,16 @@ const voice = vi.hoisted(() => ({
 }));
 
 const { speak } = vi.hoisted(() => ({ speak: vi.fn(async () => undefined) }));
+const dialog = vi.hoisted(() => ({
+  onOpenChange: undefined as ((open: boolean, details: { cancel: () => void }) => void) | undefined,
+}));
 vi.mock("../lib/tts.js", () => ({ speaker: { speak, state: {} } }));
 vi.mock("../lib/rpc", () => ({
   rpc: { voice },
   rpcForSpace: () => ({ voice }),
   createSpaceRpc: () => ({ voice }),
   selectedSpaceId: () => null,
+  withSpaceHeaders: (headers: Record<string, string>) => headers,
 }));
 vi.mock("@lingui/react/macro", () => {
   const t = (parts: TemplateStringsArray) => parts.join("");
@@ -38,8 +42,21 @@ vi.mock("@mycellios/ui-web", () => {
       size: _size,
       ...props
     }: ComponentProps<"button"> & { variant?: string; size?: string }) => <button {...props} />,
-    Dialog: Container,
-    DialogClose: Container,
+    Dialog: ({
+      children,
+      onOpenChange,
+    }: {
+      children?: ReactNode;
+      onOpenChange?: (open: boolean, details: { cancel: () => void }) => void;
+    }) => {
+      dialog.onOpenChange = onOpenChange;
+      return <div>{children}</div>;
+    },
+    DialogClose: ({ children, disabled }: { children?: ReactNode; disabled?: boolean }) => (
+      <button type="button" data-testid="dialog-close" disabled={disabled}>
+        {children}
+      </button>
+    ),
     DialogContent: Container,
     DialogTitle: Container,
     Field: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
@@ -692,6 +709,151 @@ it("picks a Space's own voice from the account's connections without managing th
       voiceId: "voice-2",
       provider: "fish-audio",
     });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+function liveStatusFetch(status: { enabled: boolean; provider: "gemini" | null; connected: boolean } | { notFound: true }) {
+  return vi.fn(async (_url: string, _init?: RequestInit) =>
+    "notFound" in status ? new Response("", { status: 404 }) : Response.json(status),
+  );
+}
+
+async function renderOverlay(container: HTMLElement, props: Partial<ComponentProps<typeof VoiceSettingsOverlay>> = {}) {
+  voice.catalog.mockResolvedValue([{ id: "elevenlabs", name: "ElevenLabs", description: "", transcribe: true }]);
+  voice.credentials.mockResolvedValue([]);
+  voice.status.mockResolvedValue({ configured: false, ready: false, transcribe: false, provider: null, voiceId: "" });
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(withQueries(<VoiceSettingsOverlay embedded scope="account" onClose={() => undefined} {...props} />));
+  });
+  // The status read is its own request; let it settle.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  return root;
+}
+
+it("hides live transcription settings while the server has it off or is older", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  for (const status of [{ enabled: false, provider: null, connected: false }, { notFound: true as const }]) {
+    vi.stubGlobal("fetch", liveStatusFetch(status));
+    const { forgetLiveTranscriptionStatus } = await import("../lib/live-transcription");
+    forgetLiveTranscriptionStatus();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = await renderOverlay(container);
+    try {
+      expect(container.querySelector('[data-testid="live-transcription-settings"]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  }
+  vi.unstubAllGlobals();
+});
+
+it("connects a Gemini key for live transcription and shows the disclosure", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fetchMock = liveStatusFetch({ enabled: true, provider: "gemini", connected: false });
+  vi.stubGlobal("fetch", fetchMock);
+  const { forgetLiveTranscriptionStatus } = await import("../lib/live-transcription");
+  forgetLiveTranscriptionStatus();
+  voice.connect.mockReset().mockResolvedValue({ id: "g1", provider: "gemini" });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = await renderOverlay(container);
+  try {
+    const section = container.querySelector('[data-testid="live-transcription-settings"]') as HTMLElement;
+    expect(section).not.toBeNull();
+    expect(section.textContent).toContain("$0.0064 per minute");
+    expect(section.textContent).toContain("Google may use the audio and text to improve its products");
+    const input = section.querySelector("input") as HTMLInputElement;
+    const connect = [...section.querySelectorAll("button")].find((b) => b.textContent === "Connect") as HTMLButtonElement;
+    expect(connect.disabled).toBe(true);
+    fetchMock.mockImplementation(async () => Response.json({ enabled: true, provider: "gemini", connected: true }));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "AIza-live-key-123");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => connect.click());
+    expect(voice.connect).toHaveBeenCalledWith({ provider: "gemini", apiKey: "AIza-live-key-123" });
+    expect(section.textContent).toContain("Connected");
+    expect(section.querySelector("input")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("disconnects the Gemini live transcription key", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fetchMock = liveStatusFetch({ enabled: true, provider: "gemini", connected: true });
+  vi.stubGlobal("fetch", fetchMock);
+  const { forgetLiveTranscriptionStatus } = await import("../lib/live-transcription");
+  forgetLiveTranscriptionStatus();
+  voice.disconnect.mockReset().mockResolvedValue(undefined);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = await renderOverlay(container);
+  try {
+    const section = container.querySelector('[data-testid="live-transcription-settings"]') as HTMLElement;
+    fetchMock.mockImplementation(async () => Response.json({ enabled: true, provider: "gemini", connected: false }));
+    const disconnect = [...section.querySelectorAll("button")].find((b) => b.textContent === "Disconnect") as HTMLButtonElement;
+    await act(async () => disconnect.click());
+    expect(voice.disconnect).toHaveBeenCalledWith({ provider: "gemini" });
+    expect(section.querySelector("input")).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not close the voice settings while a Gemini connect is in flight", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fetchMock = liveStatusFetch({ enabled: true, provider: "gemini", connected: false });
+  vi.stubGlobal("fetch", fetchMock);
+  const { forgetLiveTranscriptionStatus } = await import("../lib/live-transcription");
+  forgetLiveTranscriptionStatus();
+  let finishConnect!: (value: unknown) => void;
+  voice.connect.mockReset().mockReturnValue(new Promise((resolve) => (finishConnect = resolve)));
+  const onClose = vi.fn();
+  const onFormStateChange = vi.fn();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = await renderOverlay(container, { embedded: false, onClose, onFormStateChange });
+  try {
+    const section = container.querySelector('[data-testid="live-transcription-settings"]') as HTMLElement;
+    const input = section.querySelector("input") as HTMLInputElement;
+    const connect = [...section.querySelectorAll("button")].find((b) => b.textContent === "Connect") as HTMLButtonElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "AIza-live-key-123");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => connect.click());
+    expect(voice.connect).toHaveBeenCalled();
+
+    const cancel = vi.fn();
+    dialog.onOpenChange?.(false, { cancel });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect((container.querySelector('[data-testid="dialog-close"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(onFormStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ busy: true }));
+
+    fetchMock.mockImplementation(async () => Response.json({ enabled: true, provider: "gemini", connected: true }));
+    await act(async () => finishConnect({ id: "g1", provider: "gemini" }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const settled = vi.fn();
+    dialog.onOpenChange?.(false, { cancel: settled });
+    expect(settled).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
   } finally {
     await act(async () => root.unmount());
     container.remove();

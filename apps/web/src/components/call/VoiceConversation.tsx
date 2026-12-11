@@ -21,6 +21,7 @@ import { endCall } from "../../lib/call-session";
 import { isAndroidHost } from "../../lib/android-host";
 import { translateRunError } from "../../lib/run-error";
 import { errorText } from "../../lib/user-error";
+import { LIVE_TRANSCRIPTION_STOPPED, primeLiveTranscription } from "../../lib/live-transcription";
 import { finishedGroupReplies, groupRepliesBySpeaker, groupVoiceMember, workingRunIds } from "../../lib/group-voice";
 import { followVoiceOpening, firstVoiceSentence, VOICE_REPLY_INSTRUCTIONS } from "../../lib/voice-opening";
 
@@ -128,12 +129,14 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     alive.current = true;
     if (abort.current.signal.aborted) abort.current = new AbortController();
     let mounted = true;
+    // Ask once whether live transcription is on, before the first utterance needs it.
+    primeLiveTranscription(spaceId);
     if (wantsLive.current) void startLive();
     else void startTurnBased();
     const stop = dictation.subscribe(s => { if (!alive.current) return; setLevel(s.level ?? 0); if (s.status === "listening" && (s.level ?? 0) > HEARD_LEVEL) heardSound(); if (s.transcript) setCaption(s.transcript); if (s.error && enabled.current) {
       // A recording that could not become text is not worth ending the conversation over:
       // say so and keep listening.
-      if (s.error === TRANSCRIPTION_FAILED || isTechnicalTranscriptionError(s.error)) { setHint(t`Could not catch that. Say it again.`); setTimeout(() => { if (alive.current && enabled.current) void listen(); }, 0); }
+      if (s.error === TRANSCRIPTION_FAILED || s.error === LIVE_TRANSCRIPTION_STOPPED || isTechnicalTranscriptionError(s.error)) { setHint(t`Could not catch that. Say it again.`); setTimeout(() => { if (alive.current && enabled.current) void listen(); }, 0); }
       else stopWithError(errorText(s.error, t`Could not use the microphone. Check its permission and try again.`));
     } });
     const stopSpeaker = speaker.subscribe(s => {
@@ -240,7 +243,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     setError(null);
     // Say "listening" only once the microphone records, so the first words are not lost.
     // A shorter pause ends a spoken turn than a dictated draft: replies should come soon.
-    try { await dictation.listen({ spaceId, botId: bot.id, mode: "endpoint", endpointMs: VOICE_TURN_SILENCE_MS, transcribe, preferServer: transcribe,
+    try { await dictation.listen({ spaceId, botId: bot.id, mode: "endpoint", endpointMs: VOICE_TURN_SILENCE_MS, transcribe, preferServer: transcribe, liveTranscription: true,
       onReady: () => { if (!background && alive.current) setPhase("listening"); },
       onSpeechStart: () => { if (!background) return; generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setPhase("listening"); },
       onFinal: text => { setHint(null); if (background) { generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; } void send(text); } }); }

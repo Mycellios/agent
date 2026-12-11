@@ -14,6 +14,11 @@ const dictationWatchers = vi.hoisted(() => new Set<(state: { status: string; lev
 vi.mock("../../lib/dictation", () => ({ webSpeechAvailable: () => true, dictation: { listen: audio.listen, stop: audio.stop, subscribe: (fn: any) => { dictationWatchers.add(fn); return () => dictationWatchers.delete(fn); } } }));
 vi.mock("../../lib/tts", () => ({ browserSpeechAvailable: () => true, speaker: { speak: audio.speak, stop: audio.silence, subscribe: () => () => {} } }));
 vi.mock("../../lib/call-session", () => ({ endCall: vi.fn() }));
+const live = vi.hoisted(() => ({ prime: vi.fn() }));
+vi.mock("../../lib/live-transcription", () => ({
+  LIVE_TRANSCRIPTION_STOPPED: "Live transcription stopped. Say that again.",
+  primeLiveTranscription: live.prime,
+}));
 const realtime = vi.hoisted(() => ({ connect: vi.fn() }));
 vi.mock("../../lib/realtime-call", () => ({ connectRealtimeCall: realtime.connect }));
 import { VoiceConversation } from "./VoiceConversation";
@@ -392,4 +397,27 @@ it("continues with the standard voice when the live call cannot start", async ()
   }
   await act(async () => { await vi.waitFor(() => expect(audio.listen).toHaveBeenCalledOnce()); });
   expect(host.textContent).toContain("Live voice is not available on this server. Continuing with standard voice.");
+});
+
+it("asks for live transcription on every turn and primes its status once on open", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = { threads: { get: vi.fn().mockResolvedValue({ cursor: 1, messages: [] }) } } as unknown as RpcClient;
+  const host = document.createElement("div");
+  root = createRoot(host);
+  await act(async () => root!.render(<VoiceConversation rpc={client} spaceId="owned-space" bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} transcribe />));
+  expect(live.prime).toHaveBeenCalledWith("owned-space");
+  expect(audio.listen).toHaveBeenCalledOnce();
+  expect(audio.listen.mock.calls[0]![0]).toMatchObject({ mode: "endpoint", botId: "mico", liveTranscription: true });
+});
+
+it("listens again, without ending the conversation, when live transcription stops", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = { threads: { get: vi.fn().mockResolvedValue({ cursor: 1, messages: [] }) } } as unknown as RpcClient;
+  const host = document.createElement("div");
+  root = createRoot(host);
+  await act(async () => root!.render(<VoiceConversation rpc={client} spaceId="owned-space" bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} />));
+  expect(audio.listen).toHaveBeenCalledOnce();
+  await act(async () => { for (const watch of dictationWatchers) watch({ status: "idle", error: "Live transcription stopped. Say that again." } as never); });
+  await act(async () => { await vi.waitFor(() => expect(audio.listen).toHaveBeenCalledTimes(2)); });
+  expect(host.textContent).toContain("Could not catch that. Say it again.");
 });

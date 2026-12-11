@@ -1,4 +1,5 @@
 import type { LiveActivityService, WebPushService } from "@mycellios/adapters";
+import type { LiveTranscriptionConfig } from "./env.js";
 import type {
   AgentHomeStore,
   AgentRuntime,
@@ -202,6 +203,8 @@ export interface RouterDeps {
     /** Whether MCP stdio servers can run, and the commands they may launch. */
     mcpStdioEnabled?: boolean;
     mcpStdioAllowedCommands?: string[];
+    /** Live transcription of calls (`MYCELLIOS_LIVE_TRANSCRIPTION`); absent while off. */
+    liveTranscription?: LiveTranscriptionConfig;
   };
 }
 

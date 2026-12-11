@@ -20,6 +20,16 @@ import { readUiLocalePreference } from "./ui-locale";
 import { selectedSpaceId, withSpaceHeaders } from "./rpc.js";
 import { errorText, voiceAccountErrorText } from "./user-error.js";
 import { MICROPHONE_SILENT, microphoneDeliversSignal, transcriptionProblem } from "./dictation-readiness";
+import {
+  blockLiveTranscription,
+  LIVE_TRANSCRIPTION_STOPPED,
+  LiveTranscriptionStream,
+  liveTranscriptionReady,
+  liveTranscriptionSocketUrl,
+} from "./live-transcription";
+
+/** The AudioWorklet that turns the microphone into 16 kHz PCM16 for live transcription. */
+const PCM16_WORKLET_PATH = "/audio/pcm16-capture-v1.js";
 
 export type DictationMode = "hold" | "endpoint";
 
@@ -233,6 +243,13 @@ export class Dictation {
   private serverTranscription = false;
   private localOptions?: LocalDictationOptions;
   private networkTarget: { accountId: string; botId: string } | null = null;
+  /** Set while this listen() streams to live transcription; the recording stays the fallback. */
+  private liveTarget: { spaceId: string | null; botId: string } | null = null;
+  /** Whether the recorded clip may go to the provider's transcription when live fails. */
+  private liveFallback = false;
+  private liveStream: LiveTranscriptionStream | null = null;
+  private liveNode: AudioWorkletNode | null = null;
+  private liveSource: MediaStreamAudioSourceNode | null = null;
   private waitForSpeechEnd = false;
   private finishingSpeech = false;
   private reportBufferedTranscript = false;
@@ -314,6 +331,9 @@ export class Dictation {
     this.useLocalTranscription = false;
     this.serverTranscription = false;
     this.networkTarget = null;
+    this.closeLive();
+    this.liveTarget = null;
+    this.liveFallback = false;
     this.localOptions = undefined;
     this.waitForSpeechEnd = false;
     this.finishingSpeech = false;
@@ -335,6 +355,11 @@ export class Dictation {
     onRecording?: (audio: Blob) => void;
     waitForSpeechEnd?: boolean;
     liveTranscript?: boolean;
+    /**
+     * Stream the microphone to live transcription when the person connected a key for it.
+     * Words appear as they speak; the recording keeps running as the fallback.
+     */
+    liveTranscription?: boolean;
   }): Promise<void> {
     this.stop("replace");
     if (opts.mode === "hold") speaker.stop();
@@ -366,6 +391,19 @@ export class Dictation {
       return;
     }
     const { dictationEngine: engine, dictationLanguage } = getGeneralPreferences();
+    if (
+      opts.liveTranscription &&
+      opts.mode === "endpoint" &&
+      opts.botId &&
+      !isAndroidHost() &&
+      (engine === "auto" || engine === "provider") &&
+      liveTranscriptionReady(spaceId)
+    ) {
+      this.liveTarget = { spaceId, botId: opts.botId };
+      this.liveFallback = transcribe;
+      await this.listenRecorder(mine, "endpoint", opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
+      return;
+    }
     if (engine === "provider") {
       if (!transcribe) { this.failListening(mine, "Configure a transcription provider in Voice settings."); return; }
       await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
@@ -612,6 +650,16 @@ export class Dictation {
     endpointMs: number,
     spaceId: string | null,
   ) {
+    // Live transcription can become unavailable between utterances (a rejected key, a closed
+    // socket). Never record the next one for a stream that will not open.
+    if (this.liveTarget && !liveTranscriptionReady(this.liveTarget.spaceId)) {
+      if (this.liveFallback) {
+        this.liveTarget = null;
+      } else {
+        this.failListening(mine, LIVE_TRANSCRIPTION_STOPPED);
+        return;
+      }
+    }
     if (mode === "hold" && this.reportBufferedTranscript && !this.skipRecordingTranscription) {
       this.set({ ...this.snapshot, transcriptAfterStop: true });
     }
@@ -658,23 +706,33 @@ export class Dictation {
           // Nothing but room noise reached the limit: drop it and keep listening.
           this.discardRecording = false;
           this.chunks = [];
+          this.closeLive();
           void this.listenRecorder(mine, mode, endpointMs, spaceId);
           return;
         }
-        void this.transcribeChunks(
-          mine,
-          spaceId,
-          mode === "endpoint" ? () => void this.listenRecorder(mine, mode, endpointMs, spaceId) : undefined,
-        );
+        const relisten =
+          mode === "endpoint" ? () => void this.listenRecorder(mine, mode, endpointMs, spaceId) : undefined;
+        if (this.liveTarget) {
+          void this.finishLive(mine, spaceId, relisten);
+          return;
+        }
+        void this.transcribeChunks(mine, spaceId, relisten);
       };
       media.onerror = () => {
         for (const track of stream.getTracks()) track.stop();
         if (this.token !== mine) return;
+        if (this.liveTarget) {
+          // A live transcript is only a partial caption: never deliver it as the person's words.
+          this.stop("cancel");
+          this.set({ ...IDLE, error: "Could not record audio." });
+          return;
+        }
         const prefix = this.snapshot.transcript;
         this.finish(prefix, mine, "Could not record audio.");
       };
       media.start(mode === "endpoint" ? 250 : undefined);
       this.ready(mine);
+      if (this.liveTarget && mode === "endpoint") this.startLive(stream, mine);
       if (mode === "hold" && (this.onRecording || this.onSpeechStart)) this.armSilence(stream, mine, null);
       if (!this.skipRecordingTranscription) this.checkReadiness(stream, mine, spaceId);
       const limitMs = this.networkTarget ? 29_000 : 60_000;
@@ -721,6 +779,9 @@ export class Dictation {
     void microphoneDeliversSignal(stream).then(delivers => {
       if (delivers === false) cancel(MICROPHONE_SILENT);
     });
+    // Live words come from the person's own transcription key, not the default voice provider
+    // this check would ask: a Gemini-only account would be cancelled for nothing.
+    if (this.liveTarget) return;
     // A path that just answered is still ready: probing again before every sentence of a voice
     // conversation only keeps the local engine busy when the real recording needs it.
     const key = JSON.stringify([this.useLocalTranscription, this.localOptions, this.networkTarget, spaceId]);
@@ -746,6 +807,141 @@ export class Dictation {
       // A slow or unreachable check is not a refusal; the recording keeps going.
       () => undefined,
     );
+  }
+
+  /**
+   * Streams this utterance's microphone to live transcription. The recording started first and
+   * keeps going, so any failure here only costs the interim words: the clip is transcribed the
+   * ordinary way when the utterance ends.
+   */
+  private startLive(stream: MediaStream, mine: number) {
+    const target = this.liveTarget;
+    const ctx = this.audioContext;
+    if (!target || !ctx || !liveTranscriptionReady(target.spaceId)) return;
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") {
+      blockLiveTranscription("unsupported");
+      return;
+    }
+    // The constructor can report a failure before it returns, so the handlers read this binding.
+    let live: LiveTranscriptionStream | null = null;
+    const created = new LiveTranscriptionStream({
+      url: liveTranscriptionSocketUrl({ spaceId: target.spaceId, botId: target.botId }),
+      onPartial: (text) => {
+        // Captions only. Late partials after the utterance ended never revert its status.
+        if (this.token !== mine || this.liveStream !== live || this.snapshot.status !== "listening") return;
+        this.set({ ...this.snapshot, status: "listening", transcript: text });
+      },
+      onFailure: (code) => {
+        blockLiveTranscription(code);
+        if (this.token !== mine || this.liveStream !== live) return;
+        this.detachLiveAudio();
+        // A stale partial must not be prepended to the recorded clip's text.
+        if (this.snapshot.status === "listening" && this.snapshot.transcript) {
+          this.set({ ...this.snapshot, transcript: "" });
+        }
+      },
+    });
+    live = created;
+    this.liveStream = created;
+    ctx.audioWorklet.addModule(appPath(PCM16_WORKLET_PATH)).then(
+      () => {
+        if (this.token !== mine || this.liveStream !== created || this.audioContext !== ctx || created.failed) return;
+        const node = new AudioWorkletNode(ctx, "pcm16-capture", {
+          numberOfInputs: 1,
+          numberOfOutputs: 0,
+          channelCount: 1,
+          channelCountMode: "explicit",
+          processorOptions: { chunkSamples: 1600 },
+        });
+        node.port.onmessage = (event: MessageEvent) => {
+          if (event.data instanceof ArrayBuffer) created.push(event.data);
+        };
+        const source = ctx.createMediaStreamSource(stream);
+        source.connect(node);
+        this.liveSource = source;
+        this.liveNode = node;
+      },
+      () => {
+        // A context closed by the end of the utterance also rejects: only a current one is a refusal.
+        if (this.token !== mine || this.liveStream !== created || this.audioContext !== ctx) return;
+        blockLiveTranscription("unsupported");
+        this.closeLive();
+      },
+    );
+  }
+
+  private detachLiveAudio() {
+    const node = this.liveNode;
+    const source = this.liveSource;
+    this.liveNode = null;
+    this.liveSource = null;
+    try {
+      source?.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+    if (!node) return;
+    node.port.onmessage = null;
+    try {
+      node.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+    try {
+      node.port.close();
+    } catch {
+      // Already closed.
+    }
+  }
+
+  private closeLive() {
+    this.detachLiveAudio();
+    const live = this.liveStream;
+    this.liveStream = null;
+    live?.close();
+  }
+
+  /**
+   * The utterance ended in live mode. The final text is the only authority: a partial is never
+   * sent. Anything but a usable final falls back to the recording, with no partial carried over.
+   */
+  private async finishLive(mine: number, spaceId: string | null, relisten?: () => void) {
+    const live = this.liveStream;
+    this.detachLiveAudio();
+    let outcome: { text: string } | { failure: string } = { failure: "unavailable" };
+    const sawPartial = live?.sawPartial ?? false;
+    if (live && !live.failed) {
+      this.set({ status: "transcribing", transcript: this.snapshot.transcript });
+      outcome = await live.finish();
+    }
+    if (this.token !== mine) {
+      live?.close();
+      return;
+    }
+    this.liveStream = null;
+    live?.close();
+    if ("text" in outcome) {
+      const text = outcome.text.trim();
+      if (text) {
+        this.finish(text, mine);
+        return;
+      }
+      // Silence, or words the server dropped as an echo of its own hints.
+      if (!sawPartial) {
+        this.set({ status: "listening", transcript: "" });
+        if (relisten) relisten();
+        else this.set(IDLE);
+        return;
+      }
+    }
+    // The interim text is not the person's words: drop it before the clip is transcribed.
+    this.set({ status: "listening", transcript: "" });
+    if (this.liveFallback) {
+      await this.transcribeChunks(mine, spaceId, relisten);
+      return;
+    }
+    this.chunks = [];
+    this.failListening(mine, LIVE_TRANSCRIPTION_STOPPED);
   }
 
   private armSilence(

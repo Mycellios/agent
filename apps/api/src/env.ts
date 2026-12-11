@@ -61,6 +61,8 @@ export interface AppEnv {
   mycelliosNetworkTranscriptionIdentityIds?: string[];
   /** Realtime Mico calls on the person's own OpenAI voice key, or on Credits (specs/realtime-mico-calls); off by default. */
   realtimeCalls?: RealtimeCallsConfig;
+  /** Live transcription of voice turns on the person's own Gemini key; off unless MYCELLIOS_LIVE_TRANSCRIPTION=gemini. */
+  liveTranscription?: LiveTranscriptionConfig;
   defaultModelMaxTokens?: number;
   defaultModelContextWindow?: number;
   nodeEnv: string;
@@ -402,6 +404,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     } : {}),
     mycelliosNetworkTranscriptionIdentityIds: networkSpeechIdentityIds(source.MYCELLIOS_NETWORK_TRANSCRIPTION_IDENTITIES),
     realtimeCalls: realtimeCallsFromEnv(source),
+    liveTranscription: liveTranscriptionFromEnv(source),
     port: Number(source.API_PORT ?? 3100),
     gitSha: optional(source.GIT_SHA) ?? optional(readEnv("GIT_SHA", source)),
     productReleaseVersion: optional(source.MYCELLIOS_RELEASE_VERSION),
@@ -460,6 +463,24 @@ function androidCertFingerprints(value: string | undefined): string[] {
 }
 
 const REALTIME_IDENTIFIER = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+
+export type LiveTranscriptionConfig = { provider: "gemini"; model: string };
+
+/**
+ * MYCELLIOS_LIVE_TRANSCRIPTION=gemini streams a voice turn's audio through the API to Gemini
+ * on the person's own key. Empty is off; anything else fails
+ * startup so a typo never silently disables it.
+ */
+export function liveTranscriptionFromEnv(
+  source: Record<string, string | undefined>,
+): LiveTranscriptionConfig | undefined {
+  const provider = source.MYCELLIOS_LIVE_TRANSCRIPTION?.trim();
+  if (!provider) return undefined;
+  if (provider !== "gemini") throw new Error("MYCELLIOS_LIVE_TRANSCRIPTION must be gemini or empty");
+  const model = source.MYCELLIOS_LIVE_TRANSCRIPTION_MODEL?.trim() || "gemini-transcribe-live-1";
+  if (!REALTIME_IDENTIFIER.test(model)) throw new Error("MYCELLIOS_LIVE_TRANSCRIPTION_MODEL must be a model id");
+  return { provider, model };
+}
 
 export type RealtimeCallsConfig = {
   model: string;

@@ -52,6 +52,21 @@ function prismaWith(options: {
   };
 }
 
+describe("call_user with a transcription-only key", () => {
+  it("refuses a Mico-started call when the only voice credential is Gemini", async () => {
+    const input = { userId: "user-1", threadId: "thread-1", groupChat: false };
+    const rows = [{ id: "voice-gemini", provider: "gemini" }];
+    const prisma = prismaWith({});
+    (prisma as unknown as { userVoiceCredential: { findFirst: unknown } }).userVoiceCredential.findFirst = vi.fn(
+      async (args: { where: { userId: string; provider?: { notIn?: string[] } } }) =>
+        rows.find((row) => !args.where.provider?.notIn?.includes(row.provider)) ?? null,
+    );
+    await expect(callRequestRefusal(prisma, input)).resolves.not.toBeNull();
+    rows.push({ id: "voice-openai", provider: "openai" });
+    await expect(callRequestRefusal(prisma, input)).resolves.toBeNull();
+  });
+});
+
 describe("call_user", () => {
   it("only rings a one-to-one chat with a voice provider, once per cooldown", async () => {
     const input = { userId: "user-1", threadId: "thread-1", groupChat: false };

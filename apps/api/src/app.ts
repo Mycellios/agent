@@ -213,6 +213,7 @@ import {
 } from "./team-chat-startup.js";
 import { mountVoiceHttpRoutes, voiceAccountErrorStatus } from "./voice.js";
 import { mountRealtimeCallRoutes } from "./voice-realtime.js";
+import { mountLiveTranscriptionRoutes } from "./voice-live-transcription.js";
 import { mountWebhookHttpRoutes } from "./webhook.js";
 import { mountMicoScriptsHttp } from "./mico-scripts-http.js";
 import { mountWorkflowWebhooks } from "./workflow-webhooks.js";
@@ -905,6 +906,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
           Boolean(process.env.SANDBOX_HOST_URL && process.env.SANDBOX_HOST_TOKEN)),
       mcpStdioEnabled: env.mcpStdioEnabled,
       mcpStdioAllowedCommands: env.mcpStdioAllowedCommands,
+      liveTranscription: env.liveTranscription,
     },
   };
   const router = createRouter(routerDeps);
@@ -1360,6 +1362,11 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     if (actor) enrichLogContext({ "user.id": actor.userId, "space.id": actor.spaceId });
     return actor;
   });
+  const liveTranscription = mountLiveTranscriptionRoutes(
+    app,
+    { prisma, secrets, env, trustedOrigin: (origin) => isTrustedOrigin(origin, env) },
+    sessionActor,
+  );
   mountWebhookHttpRoutes(app, { prisma, secrets, events, jobs });
   if (env.micoScriptsEnabled) mountMicoScriptsHttp(app, {
     prisma, events, jobs,
@@ -1791,11 +1798,13 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       stopDesktopRelay();
       stopBrowserTabsRelay();
       stopDirectChannel();
+      liveTranscription.closeAll(1012);
     },
     stop: async () => {
       stopDesktopRelay();
       stopBrowserTabsRelay();
       stopDirectChannel();
+      liveTranscription.closeAll(1012);
       // Abort in-flight continueRun boot waits before draining jobs so stop() cannot sit
       // on waitForComputerReady for the full boot-wait window during shared Postgres journeys.
       auth.disposeOidcDiscovery();

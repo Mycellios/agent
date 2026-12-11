@@ -26,12 +26,13 @@ import {
 } from "@mycellios/ui-web";
 import { useQueryClient } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { SettingsLabel } from "../components/SettingsRows";
 import { importChunk } from "../lib/preload-recovery";
 import { fetchFresh, useSpaceQueries } from "../lib/query";
 import { useBoundSpaceId, useSpaceRpc } from "../lib/space-rpc";
 import { errorText } from "../lib/user-error";
+import { LiveTranscriptionSettings } from "./settings/LiveTranscriptionSettings";
 
 export function VoiceSettingsOverlay({
   onClose,
@@ -108,10 +109,21 @@ export function VoiceSettingsOverlay({
   const [notice, setNotice] = useState<string | null>(null);
 
   const busy = pending !== null;
+  // The live transcription key has its own connect/disconnect: leaving mid-request would
+  // drop its result, so it blocks closing like this form's own requests do.
+  const [liveBusy, setLiveBusy] = useState(false);
+  const handleLiveBusy = useCallback(
+    (next: boolean) => {
+      setLiveBusy(next);
+      onBusyChange?.(next);
+    },
+    [onBusyChange],
+  );
+  const closeBlocked = busy || liveBusy;
   const dirty = Boolean(apiKey.trim());
   useEffect(() => {
-    onFormStateChange?.({ busy, dirty });
-  }, [onFormStateChange, busy, dirty]);
+    onFormStateChange?.({ busy: closeBlocked, dirty });
+  }, [onFormStateChange, closeBlocked, dirty]);
   useEffect(() => () => onFormStateChange?.({ busy: false, dirty: false }), [onFormStateChange]);
 
   useEffect(() => {
@@ -584,6 +596,7 @@ export function VoiceSettingsOverlay({
           ) : null}
         </>
       ) : null}
+      <LiveTranscriptionSettings onBusyChange={handleLiveBusy} />
     </>
   );
 
@@ -600,7 +613,7 @@ export function VoiceSettingsOverlay({
       open
       onOpenChange={(open, details) => {
         if (open) return;
-        if (busy) {
+        if (closeBlocked) {
           details.cancel();
           return;
         }
@@ -619,7 +632,7 @@ export function VoiceSettingsOverlay({
           </DialogTitle>
           <DialogClose
             aria-label={t`Close voice settings`}
-            disabled={busy}
+            disabled={closeBlocked}
             render={<Button variant="ghost" size="icon-sm" />}
           >
             <XIcon />

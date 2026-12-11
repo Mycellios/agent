@@ -4,6 +4,8 @@ import {
   effectiveModelRole,
   hasHostedModelCredits,
   isAutoReviewCheckerConfigured,
+  isLiveTranscriptionProviderId,
+  LIVE_TRANSCRIPTION_PROVIDER_IDS,
   LiveActivityForbiddenError,
   LiveActivitySessionEndedError,
   LiveActivityUnavailableError,
@@ -45,6 +47,7 @@ import {
   voiceCredentialServer,
   voiceProviderFor,
 } from "../voice.js";
+import { persistLiveTranscriptionCredential } from "../voice-live-transcription.js";
 import type { RouterContext } from "./context.js";
 import { meDto } from "./shared.js";
 import { micoSettingsState, updateMicoSettings, applyMicoBusyMode } from "../mico-settings.js";
@@ -278,7 +281,8 @@ export function accountRoutes(ctx: RouterContext) {
         const target = await voicePreferenceTarget(deps.prisma, context.actor, input?.scope);
         const [rows, preferences] = await Promise.all([
           deps.prisma.userVoiceCredential.findMany({
-            where: { userId: context.actor.userId },
+            // The live transcription key is not a voice: Settings lists it separately.
+            where: { userId: context.actor.userId, provider: { notIn: [...LIVE_TRANSCRIPTION_PROVIDER_IDS] } },
             orderBy: newestVoiceCredentialOrder,
           }),
           listVoicePreferences(deps.prisma, target),
@@ -297,22 +301,31 @@ export function accountRoutes(ctx: RouterContext) {
         );
       }),
       connect: authed.voice.connect.handler(async ({ context, input }) =>
-        persistVoiceCredential(deps, context.actor, {
-          provider: input.provider,
-          plaintext: input.apiKey,
-          voiceId: input.voiceId,
-          speechModel: input.speechModel,
-          baseUrl: input.baseUrl,
-          ttsModel: input.ttsModel,
-          sttModel: input.sttModel,
-          scope: input.scope,
-          signal: context.signal,
-        }),
+        isLiveTranscriptionProviderId(input.provider)
+          ? persistLiveTranscriptionCredential(deps, context.actor, {
+              provider: input.provider,
+              plaintext: input.apiKey,
+              signal: context.signal,
+            })
+          : persistVoiceCredential(deps, context.actor, {
+            provider: input.provider,
+            plaintext: input.apiKey,
+            voiceId: input.voiceId,
+            speechModel: input.speechModel,
+            baseUrl: input.baseUrl,
+            ttsModel: input.ttsModel,
+            sttModel: input.sttModel,
+            scope: input.scope,
+            signal: context.signal,
+          }),
       ),
       disconnect: authed.voice.disconnect.handler(async ({ context, input }) =>
         disconnectVoiceCredential(deps, context.actor, { provider: input.provider }),
       ),
       setVoice: authed.voice.setVoice.handler(async ({ context, input }) => {
+        if (input.provider && isLiveTranscriptionProviderId(input.provider)) {
+          throw new ORPCError("BAD_REQUEST", { message: "That connection has no voices." });
+        }
         const cred = await withSerializableRetry(() =>
           deps.prisma.$transaction(
             async (tx) => {
@@ -340,6 +353,9 @@ export function accountRoutes(ctx: RouterContext) {
         updateVoiceSpeechModel(deps, context.actor, input),
       ),
       voices: authed.voice.voices.handler(async ({ context, input }) => {
+        if (input.provider && isLiveTranscriptionProviderId(input.provider)) {
+          throw new ORPCError("BAD_REQUEST", { message: "That connection has no voices." });
+        }
         // A named provider lists its voices even before the copy has a default voice.
         const row = input.provider
           ? await loadVoiceCredential(deps, context.actor, input.provider, input.scope)

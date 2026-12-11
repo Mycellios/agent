@@ -1754,6 +1754,18 @@
   throttling until the conversation ends. Only the owned main frame publishes its
   bounded state; the pill sends back only mute, end or open. Verify voice-overlay
   and preload tests.
+- Live transcription in turn-based calls (specs/realtime-mico-calls/spec.md) stays off
+  unless MYCELLIOS_LIVE_TRANSCRIPTION=gemini. The API relays browser PCM over a same-origin
+  WebSocket (/api/voice/live-transcription, exact trusted Origin, session, owned Mico in the
+  Space) to Google's gemini-transcribe-live-1 with the person's own Gemini key, stored as a
+  transcription-only voice credential: never in VOICE_CATALOG, never the default voice or a
+  call's payer, no Credits. CSP stays connect-src 'self'; the key never reaches the browser.
+  Log codes only, never audio, text, key or upstream URL. Partials drive only the caption
+  and interim barge-in; sends, spoken approval and farewells act on final text. The
+  MediaRecorder clip keeps recording, so any live failure falls back to /api/voice/transcribe.
+  Verify voice-live-transcription, gemini-live-transcription, live-transcript-assembler,
+  live-transcription, dictation-live and call-session tests; fixtures do not qualify a real
+  Gemini session, microphone, latency or the hosted proxy's WebSocket upgrade.
 - Continuous voice keeps its immutable Space/task client and stops its owned audio
   resources on close. Track the accepted turn by run and task ID so an older
   chat failure cannot stop the microphone or speak an unrelated reply.

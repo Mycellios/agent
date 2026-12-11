@@ -472,6 +472,8 @@ export default defineConfig(async ({ command, mode }) => {
   const deploymentPrefix = deploymentBase.replace(/\/$/, "");
   const apiProxy = Object.fromEntries(
     [
+      // Live transcription WebSocket: listed before the generic /api entry, which has no `ws`.
+      "/api/voice/live-transcription",
       "/api",
       "/rpc",
       // Native app domain association, served by the API from deployment settings.
@@ -489,7 +491,11 @@ export default defineConfig(async ({ command, mode }) => {
           proxy.on("proxyReq", (proxyReq, req) => {
             proxyReq.setHeader("x-forwarded-for", appendForwardedFor(req));
           });
+          proxy.on("proxyReqWs", (proxyReq, req) => {
+            proxyReq.setHeader("x-forwarded-for", appendForwardedFor(req));
+          });
         },
+        ...(path === "/api/voice/live-transcription" ? { ws: true } : {}),
       } satisfies ProxyOptions,
     ]),
   );

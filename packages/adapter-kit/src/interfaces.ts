@@ -537,6 +537,49 @@ export interface VoiceProvider {
   transcribe?(request: VoiceTranscribeRequest, context: AdapterContext): Promise<{ text: string }>;
 }
 
+/** Why a live transcription session ended without the person asking for it. */
+export type LiveTranscriptionFailure =
+  | "key_rejected"
+  | "quota"
+  | "config_rejected"
+  | "upstream_unavailable"
+  | "upstream_closed"
+  | "upstream_slow"
+  | "session_limit";
+
+export interface LiveTranscriptionHandlers {
+  /** The provider accepted the session; audio may flow. */
+  onReady(): void;
+  /** The current, still changing hypothesis of the segment being spoken. */
+  onPartial(text: string): void;
+  /** A settled segment of the turn. */
+  onFinal(text: string, languageCode?: string): void;
+  /** Exactly once, after the session ends. A failure code says it was not a normal close. */
+  onClose(failure?: LiveTranscriptionFailure): void;
+}
+
+export interface LiveTranscriptionSession {
+  /** Mono 16 kHz signed 16-bit little-endian PCM. */
+  sendAudio(pcm16k: Uint8Array): void;
+  /** The person stopped talking: ask the provider to settle what it has heard. */
+  end(): void;
+  close(): void;
+}
+
+/**
+ * Streaming speech-to-text on the person's own provider key. The audio and the text never
+ * touch storage; a session lives for one conversation turn.
+ */
+export interface LiveTranscriptionProvider {
+  describe(): AdapterDescriptor<{ sampleRateHz: 16000 }>;
+  verify(apiKey: string, context: AdapterContext): Promise<VoiceVerifyResult>;
+  open(
+    input: { apiKey: string; model: string; vocabulary: string[]; languageCodes: string[] },
+    handlers: LiveTranscriptionHandlers,
+    context: AdapterContext,
+  ): LiveTranscriptionSession;
+}
+
 /**
  * Deployment-wide external chat surface: one bot presence across messaging
  * platforms (iMessage/SMS, Slack, WhatsApp, …). Conversations are addressed

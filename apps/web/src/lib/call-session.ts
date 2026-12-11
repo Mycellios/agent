@@ -20,6 +20,7 @@ import { pickUp } from "./call-pickup.js";
 import { closeContinuousVoice } from "./continuous-voice-owner.js";
 import { dictation, transcriptionLanguage } from "./dictation.js";
 import { getGeneralPreferences } from "./general-preferences";
+import { LIVE_TRANSCRIPTION_STOPPED, primeLiveTranscription } from "./live-transcription.js";
 import { reportClientError } from "./monitoring";
 import { connectRealtimeCall, type RealtimeCallController } from "./realtime-call.js";
 import { rpc, selectedSpaceId } from "./rpc.js";
@@ -176,9 +177,15 @@ export function startCall(call: {
     if (heard.error) {
       if (heard.status === "idle") micOpen = false;
       set({ caption: heard.error });
+      // Live transcription blocked itself: the next utterance takes the ordinary path.
+      if (heard.error === LIVE_TRANSCRIPTION_STOPPED && heard.status === "idle" && state.phase === "listening") {
+        void listen();
+      }
     }
   });
   watchThread(call.botId);
+  // Ask the server whether live transcription is on while the phone rings.
+  primeLiveTranscription(selectedSpaceId());
   emit();
   const ringing = new AbortController();
   pickup = ringing;
@@ -399,6 +406,7 @@ async function openMic() {
       mode: "endpoint",
       transcribe,
       preferServer: transcribe,
+      liveTranscription: true,
       onFinal: (text) => void handleTranscript(text),
     });
   } catch (error) {

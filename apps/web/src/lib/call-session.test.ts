@@ -16,6 +16,7 @@ import {
   toggleMute,
 } from "./call-session";
 import { dictation } from "./dictation.js";
+import { primeLiveTranscription } from "./live-transcription.js";
 import { connectRealtimeCall } from "./realtime-call.js";
 import { rpc } from "./rpc.js";
 import { reduceThreadSnapshot } from "./thread-events.js";
@@ -46,6 +47,11 @@ vi.mock("./dictation.js", () => ({
     subscribe: vi.fn(() => () => undefined),
   },
   transcriptionLanguage: () => "es",
+}));
+
+vi.mock("./live-transcription.js", () => ({
+  primeLiveTranscription: vi.fn(),
+  LIVE_TRANSCRIPTION_STOPPED: "Live transcription stopped. Say that again.",
 }));
 
 vi.mock("./tts.js", () => ({
@@ -877,6 +883,75 @@ describe("call session", () => {
       "I know you run Anemoia",
       expect.objectContaining({ messageId: "message-1" }),
     );
+  });
+
+  describe("live transcription", () => {
+    it("asks whether it is on while ringing and streams every utterance it opens", async () => {
+      startCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      expect(primeLiveTranscription).toHaveBeenCalledWith("space-1");
+      await flushMicrotasks();
+      expect(listen).toHaveBeenCalledWith(
+        expect.objectContaining({ botId: "call-bot", mode: "endpoint", liveTranscription: true }),
+      );
+    });
+
+    it("shows the partial words as what it heard without sending anything", async () => {
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      interim("book the");
+      expect(getSnapshot()?.heard).toBe("book the");
+      interim("book the flight to");
+      expect(getSnapshot()?.heard).toBe("book the flight to");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(send).not.toHaveBeenCalled();
+      expect(getSnapshot()?.exchanges).toEqual([]);
+
+      await heard("book the flight to Lisbon");
+      expect(send).toHaveBeenCalledOnce();
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ text: "book the flight to Lisbon" }));
+    });
+
+    it("answers an approval only from the final words, never from a partial yes", async () => {
+      const ask = {
+        ...botMessage("ask-1", ""),
+        blocks: [
+          {
+            kind: "ask" as const,
+            text: "Send the email to Ana?",
+            status: "pending" as const,
+            approvalEffectId: "effect-1",
+            actions: [
+              { id: "allow", label: "Allow once" },
+              { id: "deny", label: "Deny" },
+            ],
+          },
+        ],
+      } as ThreadMessage;
+      getThread.mockResolvedValue(
+        snapshot([ask], { ...runningRun, status: "waiting_input" } as ThreadSnapshot["run"]) as never,
+      );
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      await vi.mocked(runThreadSubscription).mock.calls.at(-1)?.[0]?.refresh();
+
+      interim("yes");
+      interim("yes please");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(answer).not.toHaveBeenCalled();
+
+      await heard("yes please");
+      expect(answer).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ messageId: "ask-1", answer: "allow" }),
+      );
+    });
+
+    it("listens again when live transcription stopped with nothing to fall back on", async () => {
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      const sessions = listen.mock.calls.length;
+      const watcher = vi.mocked(dictation.subscribe).mock.calls.at(-1)?.[0];
+      watcher?.({ status: "idle", transcript: "", error: "Live transcription stopped. Say that again." });
+      await flushMicrotasks();
+      expect(getSnapshot()?.caption).toBe("Live transcription stopped. Say that again.");
+      expect(listen.mock.calls.length).toBe(sessions + 1);
+    });
   });
 
   it("cuts the reply short on an interim heard over it, then sends the finished turn", async () => {

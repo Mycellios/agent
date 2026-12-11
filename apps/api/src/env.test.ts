@@ -15,6 +15,24 @@ describe("loadEnv", () => {
     expect(loadEnv(base).browserXEnabled).toBe(true);
     expect(loadEnv({ ...base, MYCELLIOS_BROWSER_X_ENABLED: "false" }).browserXEnabled).toBe(false);
   });
+  it("reads live transcription only from an explicit gemini value", () => {
+    expect(loadEnv(base).liveTranscription).toBeUndefined();
+    expect(loadEnv({ ...base, MYCELLIOS_LIVE_TRANSCRIPTION: " " }).liveTranscription).toBeUndefined();
+    expect(loadEnv({ ...base, MYCELLIOS_LIVE_TRANSCRIPTION: "gemini" }).liveTranscription).toEqual({
+      provider: "gemini",
+      model: "gemini-transcribe-live-1",
+    });
+    expect(
+      loadEnv({ ...base, MYCELLIOS_LIVE_TRANSCRIPTION: "gemini", MYCELLIOS_LIVE_TRANSCRIPTION_MODEL: "gemini-transcribe-live-2" })
+        .liveTranscription?.model,
+    ).toBe("gemini-transcribe-live-2");
+    expect(() => loadEnv({ ...base, MYCELLIOS_LIVE_TRANSCRIPTION: "true" })).toThrow(
+      "MYCELLIOS_LIVE_TRANSCRIPTION must be gemini or empty",
+    );
+    expect(() =>
+      loadEnv({ ...base, MYCELLIOS_LIVE_TRANSCRIPTION: "gemini", MYCELLIOS_LIVE_TRANSCRIPTION_MODEL: "bad model/../x" }),
+    ).toThrow("MYCELLIOS_LIVE_TRANSCRIPTION_MODEL");
+  });
   it("bounds operator speech placement and never accepts an empty or malformed identity entry", () => {
     expect(loadEnv(base).mycelliosNetworkSpeechIdentityIds).toEqual([]);
     expect(loadEnv({ ...base, MYCELLIOS_NETWORK_SPEECH_IDENTITIES: "speech-a, speech-b,speech-a" }).mycelliosNetworkSpeechIdentityIds).toEqual(["speech-a", "speech-b"]);
