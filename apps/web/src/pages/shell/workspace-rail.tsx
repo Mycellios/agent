@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@mycellios/ui-web";
-import { Pin } from "lucide-react";
+import { Blocks, Pin } from "lucide-react";
 import {
   ActivityIcon,
   BoardIcon,
@@ -62,6 +62,8 @@ type WorkspaceRailProps = {
   marketplace?: boolean;
   apps?: boolean;
   onApps?: () => void;
+  integrations?: boolean;
+  onMarketIntegrations?: () => void;
   schedule?: boolean;
   onSchedule?: () => void;
   tasks?: boolean;
@@ -354,6 +356,20 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
               onClick={storeAvailable ? props.onApps : undefined}
             >
               <StoreIcon size={20} strokeWidth={1.6} aria-hidden="true" />
+            </Button>
+          </IconTooltip>
+        ) : null}
+        {props.onMarketIntegrations ? (
+          <IconTooltip label={t`Integrations`}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="app-no-drag rk-rail-button"
+              aria-label={t`Integrations`}
+              aria-current={props.integrations ? "page" : undefined}
+              onClick={props.onMarketIntegrations}
+            >
+              <Blocks size={20} strokeWidth={1.6} aria-hidden="true" />
             </Button>
           </IconTooltip>
         ) : null}

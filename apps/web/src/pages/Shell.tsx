@@ -5128,7 +5128,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     footer={mobile ? sidebarFooter(() => mobileNavigation.close()) : undefined}
     invite={!mobile && userId ? <InviteFriends key={userId} userId={userId} className="rk-rail-button" /> : undefined}
     onNavigate={mobile ? () => mobileNavigation.close() : undefined}
-    apps={appsOpen} library={libraryView} memory={memoryView} onMemory={() => showMemory()} onApps={openApps}
+    apps={appsOpen} library={libraryView} memory={memoryView} onMemory={() => showMemory()} onApps={openApps} integrations={marketplaceView && activeMarketplaceTab === "apps"} onMarketIntegrations={() => showMarketplace("apps")}
     marketplace={marketplaceView && !appsOpen} scope={JSON.stringify([userId, currentSpaceId])}
     activeBotId={inGroup ? undefined : active?.id}
     usage={usageView} schedule={scheduleView} onSchedule={showSchedule}
