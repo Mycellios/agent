@@ -27,6 +27,12 @@ it.each([["false","true"],["true","false"],["true",undefined],[undefined,"true"]
  const f=setup();expect((await f.call("info")).status).toBe(412);expect((await f.call("execute",{payload:{input:recording,quoteToken:"t"},key:KEY})).status).toBe(412);
  expect(f.lookup).not.toHaveBeenCalled();expect(f.upstream).not.toHaveBeenCalled();
 });
+it("also opens with the media studio flag, like the other Credit media apps",async()=>{
+ vi.stubEnv("MYCELLIOS_MANAGED_APPS_ENABLED","false");vi.stubEnv("MYCELLIOS_MEDIA_STUDIO_ENABLED","true");vi.stubEnv("MYCELLIOS_DEMO_VIDEO_ENABLED","true");
+ expect((await setup().call("info",{expectedUserId:null})).status).toBe(200);
+ vi.stubEnv("MYCELLIOS_DEMO_VIDEO_ENABLED","false");
+ expect((await setup().call("info",{expectedUserId:null})).status).toBe(412);
+});
 it("pins the viewer before any credential lookup",async()=>{
  enable();const f=setup();
  for(const expectedUserId of [null,"bob"])expect((await f.call("quote",{expectedUserId,payload:recording})).status).toBe(403);

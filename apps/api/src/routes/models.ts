@@ -206,8 +206,10 @@ export function modelsRoutes(ctx: RouterContext) {
         return input.action==="models"?{...value,viewer:context.actor.userId}:value;
       }),
       mycelliosDemoVideo: authed.models.mycelliosDemoVideo.handler(async ({ context, input }) => {
-        // Opt-in twice: the managed Credit apps and the recorder. Nothing is read or sent when either is off.
-        if (process.env.MYCELLIOS_MANAGED_APPS_ENABLED !== "true" || process.env.MYCELLIOS_DEMO_VIDEO_ENABLED !== "true")
+        // Opt-in twice: Credit media (managed apps or the media studio, as for Estudio IA) and the recorder.
+        // Nothing is read or sent when either is off.
+        if ((process.env.MYCELLIOS_MANAGED_APPS_ENABLED !== "true" && process.env.MYCELLIOS_MEDIA_STUDIO_ENABLED !== "true")
+          || process.env.MYCELLIOS_DEMO_VIDEO_ENABLED !== "true")
           throw new ORPCError("PRECONDITION_FAILED", { message: "Demo Studio is not enabled yet. No Credits were spent." });
         if (input.action !== "info" && input.expectedUserId !== context.actor.userId)
           throw new ORPCError("FORBIDDEN", { message: "The account changed. Reopen the app before continuing." });

@@ -593,7 +593,8 @@
   Local qualification is not public production publication.
 - Demo Studio (`?app=demo-studio`, `VITE_MYCELLIOS_DEMO_STUDIO=false` hides its card) is a trusted
   first-party catalog app, not a sandboxed bundle, over `models.mycelliosDemoVideo`, which is on
-  only when `MYCELLIOS_MANAGED_APPS_ENABLED` and `MYCELLIOS_DEMO_VIDEO_ENABLED` are both `true`. It
+  only when Credit media is on (`MYCELLIOS_MANAGED_APPS_ENABLED` or `MYCELLIOS_MEDIA_STUDIO_ENABLED`)
+  and `MYCELLIOS_DEMO_VIDEO_ENABLED` is `true`. It
   validates with the Agent's `make_demo_video` schema, quotes the fee-inclusive ceiling, executes once
   under a `crypto.randomUUID()` key saved in sessionStorage with its exact request and quote token; a
   missing status re-sends that same execute once while the quote is valid, then keeps reading status for 3 min
