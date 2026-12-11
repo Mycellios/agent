@@ -109,7 +109,6 @@ describe("sidebarGroupsForSpaces", () => {
       spaceName: "Personal",
       canRenameSpace: true,
       canDeleteSpace: false,
-      showLock: false,
     });
     expect(group?.bots).toHaveLength(1);
   });

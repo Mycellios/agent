@@ -72,13 +72,14 @@
 
 /* Give sidebar search a distinct, readable surface in both appearances. */
 .rk-sidebar-search {
-  background-color: #e5e3df;
+  /* Same warm canvas as the selected Mico and the Credits card, so it sits in the sidebar's palette. */
+  background-color: var(--background);
   border-color: transparent;
   --muted-foreground: #66635e;
   transition: background-color 160ms ease;
 }
-.rk-sidebar-search:hover { background-color: #dedbd6; }
-.rk-sidebar-search:focus-within { background-color: #f8f5f0; --muted-foreground: #1e2a22; }
+.rk-sidebar-search:hover { background-color: color-mix(in srgb, var(--background) 94%, var(--foreground)); }
+.rk-sidebar-search:focus-within { background-color: var(--background); --muted-foreground: #1e2a22; }
 /* Focus shows as the lighter field, never as a ring or border change. */
 .rk-sidebar-search, .rk-sidebar-search:focus-within { box-shadow: none; }
 [data-theme="dark"] .rk-sidebar-search {

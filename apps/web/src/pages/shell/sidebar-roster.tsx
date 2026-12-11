@@ -25,7 +25,7 @@ import {
   ContextMenuTrigger,
   GroupAvatar,
 } from "@mycellios/ui-web";
-import { Check, ChevronDown, ChevronRight, CircleAlert, Clock, Folder, FolderOpen, FolderPlus, Lock, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleAlert, Clock, Folder, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ROSTER_HOVER_INTENT_MS, type RosterHistoryTarget, rosterHistoryPreloads } from "../../lib/roster-history-preload";
@@ -283,9 +283,6 @@ export function SidebarRoster({
                       <span
                         className={`flex min-w-0 items-center gap-1.5 truncate ${hasSpaceActions ? "pe-7" : ""}`}
                       >
-                        {group.showLock && !currentMobileSpace ? (
-                          <Lock size={11} strokeWidth={2} aria-hidden="true" />
-                        ) : null}
                         <span className="truncate">{title}</span>
                         {subtitle ? (
                           <span className="ms-0.5 truncate text-muted-foreground">

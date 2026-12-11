@@ -27,7 +27,7 @@ import { ShareToMicoDialog } from "./shell/share-to-mico";
 import { useSharedContent } from "./shell/use-shared-content";
 import { sharedDraftText } from "../lib/shared-content";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Archive, LayoutGrid, Pin } from "lucide-react";
+import { Archive, LayoutGrid, Pin, Minimize2, RotateCcw } from "lucide-react";
 import { ArtifactsPage } from "./Artifacts";
 import { MemoryWorkspace } from "./MemoryWorkspace";
 import { MemoryRecallGate } from "../components/memory/MemoryRecall";
@@ -223,6 +223,7 @@ import {
 } from "../lib/computer-screen";
 import { connectedAppMarks } from "../lib/connected-apps";
 import { InviteFriends } from "../components/InviteFriends";
+import { NewChatControl } from "../components/composer/NewChatControl";
 import { scheduleFocusPrompt } from "../lib/focus-prompt";
 import { localTimezone } from "../lib/local-timezone";
 import {
@@ -831,6 +832,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const [dismissedRunErrorIds, setDismissedRunErrorIds] =
     useState<ReadonlySet<string>>(readSeenRunErrorIds);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [contextRequest, setContextRequest] = useState<"reset" | "compact" | null>(null);
+  const clearContextRequest = useCallback(() => setContextRequest(null), []);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileNavigation] = useState(() => createSheetHandle());
   const shellLayoutRef = useRef<HTMLDivElement>(null);
@@ -4872,6 +4875,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     /> : null}
     </>
   );
+  const canCompactActive = Boolean(active && !activeProject && !active.archivedAt && (!active.agentEngine || active.agentEngine === "pi"));
   const renderToolsExtras = (dismiss: () => void) => {
           const closeTools = () => { dismiss(); };
           return <>
@@ -4896,10 +4900,17 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               <Phone size={16} aria-hidden />{call?.botId === active.id ? t`Open call` : t`Call`}
             </Button> : null}
             {!taskScope ? <InviteFriends key={userId} userId={userId} inMenu /> : null}
+            {active && !inGroup && activeSnapshot && !newConversation && canCompactActive ? <Button variant="ghost" data-mobile-chat-action
+              onClick={() => { closeTools(); setContextRequest("compact"); }}><Minimize2 size={16} aria-hidden />{t`Compact now…`}</Button> : null}
+            {active && !inGroup && activeSnapshot && !newConversation && !taskScope ? <Button variant="ghost" data-mobile-chat-action
+              onClick={() => { closeTools(); setContextRequest("reset"); }}><RotateCcw size={16} aria-hidden />{t`Reset context…`}</Button> : null}
           </>;
         };
   const renderHeaderActions = (close?: () => void) => (
     <>
+    {active && !inGroup ? <NewChatControl key={`context-actions:${active.id}`} botId={active.id} name={active.name} color={active.color}
+      canCompact={canCompactActive} request={contextRequest} onRequestHandled={clearContextRequest}
+      onStarted={() => { closeAside(); void refreshThread(active.id).catch(() => undefined); }} /> : null}
     {/* Mobile opens search and pins from Chat tools. Desktop keeps its header and shortcut. */}
     {!inGroup && active && desktopBridge()?.chatWindow ? <FloatingChatButton userId={userId} spaceId={currentSpaceId} botId={active.id} /> : null}
       {!inGroup && active && !isMobileSidebar ? <ChatHeaderModel key={`model:${active.id}`} bot={active} me={bootstrapMe} onConnections={() => openSettings("models")} onSave={patch => saveChatModel(active.id, patch)} /> : null}
@@ -5068,6 +5079,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       <Button variant="ghost" size="icon-lg" className="-me-2 -mt-1 size-11 shrink-0" aria-label={t`Close navigation`} onClick={() => mobileNavigation.close()}><X aria-hidden /></Button>
     </div> : undefined}
     footer={mobile ? sidebarFooter(() => mobileNavigation.close()) : undefined}
+    invite={!mobile && userId ? <InviteFriends key={userId} userId={userId} className="rk-rail-button" /> : undefined}
     onNavigate={mobile ? () => mobileNavigation.close() : undefined}
     apps={appsOpen} library={libraryView} memory={memoryView} onMemory={() => showMemory()} onApps={openApps}
     marketplace={marketplaceView && !appsOpen} scope={JSON.stringify([userId, currentSpaceId])}
@@ -5602,8 +5614,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               }}
               activeName={inGroup ? (activeGroup?.name ?? activeSnapshot?.groupName) : active?.name}
               activeColor={active?.color}
-              canCompactContext={Boolean(active && !activeProject && !active.archivedAt && (!active.agentEngine || active.agentEngine === "pi"))}
-              onNewChatStarted={() => { closeAside(); if (active) void refreshThread(active.id).catch(() => undefined); }}
               running={composerRunning && !newConversation}
               busyMessages={!newConversation && currentRuns.some(run => run.status === "running" || run.status === "queued" || run.status === "leased")}
               busyMessageMode={inGroup ? undefined : active?.busyMessageMode}

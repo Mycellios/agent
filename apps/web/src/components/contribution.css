@@ -3,11 +3,28 @@ body[data-mycellios-contributing="true"]::after { content:""; position:fixed; po
 body[data-mycellios-contributing="true"]::before { content:""; position:fixed; pointer-events:none; z-index:69; bottom:-26px; inset-inline:-5%; height:48px; background:radial-gradient(ellipse at 50% 100%,rgb(238 180 61 / 45%),rgb(238 180 61 / 16%) 40%,transparent 74%); filter:blur(8px); animation:contribution-breathe 4s ease-in-out infinite alternate; }
 /* Credits and Earn credits share one card at the foot of the sidebar: the balance
    leads, and earning is a single pill action. Flat fills only. */
-.rk-wallet-card { gap:10px; padding:10px 8px 10px 14px; border:1px solid var(--border); border-radius:16px; background:var(--background); }
-.rk-wallet-label { font-size:10px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--muted-foreground); }
+.rk-wallet-card { padding:6px 6px 6px 6px; border:0; border-radius:14px; background:var(--background); transition:padding 220ms cubic-bezier(.2,.8,.2,1), background-color 220ms ease; }
+.rk-wallet-card[data-open="true"] { padding-bottom:12px; }
+/* A small coin badge makes the row read as the wallet, not a stray line of text. */
+.rk-wallet-coin { display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:9px; background:color-mix(in srgb, var(--primary) 12%, transparent); color:var(--primary); }
+/* The chevron stays a bare icon: no filled circle, only a colour change on hover. */
+.rk-wallet-toggle, .rk-wallet-toggle:hover, .rk-wallet-toggle[aria-expanded="true"] { background:transparent !important; }
+.rk-wallet-toggle:hover { color:var(--foreground); }
+/* The drawer animates its real height (grid rows 0fr → 1fr) and fades its contents in. */
+.rk-wallet-drawer { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 260ms cubic-bezier(.2,.8,.2,1), opacity 180ms ease; }
+.rk-wallet-drawer[data-open="true"] { grid-template-rows:1fr; opacity:1; }
+.rk-wallet-drawer-inner { min-height:0; overflow:hidden; }
+.rk-wallet-drawer-inner > * { margin-top:8px; padding-top:10px; padding-inline-end:6px; border-top:1px solid color-mix(in srgb, var(--foreground) 8%, transparent); transform:translateY(6px); transition:transform 260ms cubic-bezier(.2,.8,.2,1); }
+.rk-wallet-drawer[data-open="true"] .rk-wallet-drawer-inner > * { transform:none; }
+@media (prefers-reduced-motion: reduce) { .rk-wallet-card, .rk-wallet-drawer, .rk-wallet-drawer-inner > * { transition:none; } }
+.rk-wallet-label { font-size:12px; font-weight:400; color:var(--muted-foreground); }
 .rk-wallet-amount { line-height:1; }
-.rk-wallet-amount-lead { font-size:21px; font-weight:600; letter-spacing:-.03em; }
-.rk-wallet-amount-tail { margin-inline-start:2px; font-size:11px; font-weight:500; color:var(--muted-foreground); }
+.rk-wallet-amount-lead { font-size:15px; font-weight:600; letter-spacing:-.01em; }
+.rk-wallet-amount-tail { font-size:0; }
+/* Open, the card shows two more decimals beside the balance; the rest stays in the title. */
+.rk-wallet-amount-extra { display:inline-block; max-width:0; overflow:hidden; vertical-align:baseline; margin-inline-start:1px; font-size:11px; font-weight:500; color:var(--muted-foreground); opacity:0; transition:max-width 260ms cubic-bezier(.2,.8,.2,1), opacity 180ms ease; }
+.rk-wallet-card[data-open="true"] .rk-wallet-amount-extra { max-width:2.5ch; opacity:1; }
+@media (prefers-reduced-motion: reduce) { .rk-wallet-amount-extra { transition:none; } }
 .rk-contribution-control { width:100%; }
 .rk-contribution-button { display:flex; align-items:center; width:100%; height:auto; min-height:56px; padding-block:8px; border:0; border-radius:8px; background:transparent; color:var(--foreground); font-weight:400; }
 .rk-contribution-button > span:not(.rk-contribution-play):not(.rk-wallet-live) { display:flex; flex-direction:column; justify-content:center; gap:2px; line-height:1.25; }

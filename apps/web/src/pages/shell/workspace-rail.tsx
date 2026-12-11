@@ -48,6 +48,8 @@ type WorkspaceRailProps = {
   mobile?: boolean;
   header?: ReactNode;
   footer?: ReactNode;
+  /** Rail entry for referral gifts (Invite friends). */
+  invite?: ReactNode;
   onNavigate?: () => void;
   scope: string;
   /** The open Mico: a This PC Mico's plan usage comes from its own PC's Codex. */
@@ -355,6 +357,7 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
             </Button>
           </IconTooltip>
         ) : null}
+        {props.invite}
         <HelpMenu onWhatsNew={props.onWhatsNew ?? props.onSettings} />
         <IconTooltip label={t`Settings`}>
           <Button

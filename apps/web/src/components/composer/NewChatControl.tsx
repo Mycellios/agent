@@ -1,13 +1,15 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { BotAvatar, Button, Dialog, DialogContent, DialogTitle, DialogDescription, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast } from "@mycellios/ui-web";
 import { Minimize2, MoreHorizontal, RotateCcw } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBoundTaskThreadScope, useSpaceRpc } from "../../lib/space-rpc";
 import { newClientId } from "../../lib/client-id";
 import { errorText } from "../../lib/user-error";
 
-export function NewChatControl({ botId, name, color, disabled, canCompact, onStarted }: {
+export function NewChatControl({ botId, name, color, disabled, canCompact, onStarted, request, onRequestHandled }: {
   botId: string; name: string; color?: string; disabled?: boolean; canCompact?: boolean; onStarted?: () => void;
+  /** Opens the confirmation from another menu (the chat tools); the composer then shows no trigger. */
+  request?: "reset" | "compact" | null; onRequestHandled?: () => void;
 }) {
   const { t } = useLingui();
   const rpc = useSpaceRpc();
@@ -17,6 +19,11 @@ export function NewChatControl({ botId, name, color, disabled, canCompact, onSta
   const [error, setError] = useState<string | null>(null);
   const nonce = useRef<string | null>(null), pending = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null), trigger = useRef<HTMLButtonElement>(null);
+  const controlled = request !== undefined;
+  useEffect(() => {
+    if (!request) return;
+    setAction(request); setError(null); onRequestHandled?.();
+  }, [request, onRequestHandled]);
   async function start() {
     if (pending.current || disabled || !action) return;
     pending.current = true; setBusy(true); setError(null);
@@ -40,7 +47,7 @@ export function NewChatControl({ botId, name, color, disabled, canCompact, onSta
   if (taskScope && !canCompact) return null;
   const compact = action === "compact";
   return <>
-    <DropdownMenu>
+    {controlled ? null : <DropdownMenu>
       <DropdownMenuTrigger render={<Button ref={trigger} type="button" variant="ghost" size="icon"
         data-testid="composer-context-options" aria-label={t`Conversation options`} title={t`Conversation options`} disabled={disabled}
         className="size-10 shrink-0 rounded-full text-muted-foreground hover:bg-accent hover:text-foreground md:size-7" />}>
@@ -66,9 +73,9 @@ export function NewChatControl({ botId, name, color, disabled, canCompact, onSta
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
-    </DropdownMenu>
+    </DropdownMenu>}
     <Dialog open={action !== null} onOpenChange={(value) => { if (!value && !busy) { setAction(null); setError(null); } }}>
-      <DialogContent initialFocus={cancel} finalFocus={trigger} showCloseButton={false}
+      <DialogContent initialFocus={cancel} finalFocus={controlled ? undefined : trigger} showCloseButton={false}
         className="w-[calc(100%-2rem)] max-w-[460px] gap-0 overflow-hidden rounded-[20px] p-0 dark:bg-[#191919]">
         <div className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-4 p-7">
           <div className="row-span-2"><BotAvatar color={color ?? ""} size={44}/></div>

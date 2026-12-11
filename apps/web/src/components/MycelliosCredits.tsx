@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { CREDIT_MICROUNITS } from "@mycellios/contracts";
 import type { MycelliosAccount } from "@mycellios/contracts";
-import { Gift, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { rpc } from "../lib/rpc";
 
@@ -128,7 +128,6 @@ export function MycelliosCredits({ ownerId, onConnect }: { ownerId: string; onCo
     };
   }, [ownerId]);
   const balance = account?.availableMicrounits ?? account?.balanceMicrounits;
-  const hasPromotion = (account?.promotionalGrantedMicrounits ?? 0) > 0;
   const statusLabel = loading ? "…" : balance == null ? t`Balance unavailable`
     : new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 6 }).format(balance / CREDIT_MICROUNITS);
   // The exact balance stays (contribution earns millionths), but only its first two decimals stand
@@ -154,18 +153,15 @@ export function MycelliosCredits({ ownerId, onConnect }: { ownerId: string; onCo
       data-balance-status={loading ? "loading" : unavailable ? (account ? "stale" : "unavailable") : account ? "ready" : "unavailable"}
       title={accessDenied ? t`Sign in again to see your credits.` : unavailable ? (account ? t`Last verified balance. Retrying automatically.` : t`Balance temporarily unavailable. Retrying automatically.`) : (!loading && !account) ? t`Credits are not enabled in this installation.` : t`Credits are your internal Mycellios balance. Adding 10 USD gives you 10 credits. Spore is a separate token.`}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-row-reverse items-baseline justify-end gap-1.5">
         <span className="rk-wallet-label truncate">{account?.environment === "sandbox" ? t`Test credits` : t`Credits`}</span>
         {!loading && !unavailable && !account ? <button type="button" className="self-start text-xs text-foreground hover:underline" onClick={onConnect} disabled={!onConnect} title={t`Credits are not enabled in this installation.`}>{t`Not enabled`}</button>
           : amount ? <span className="rk-wallet-amount min-w-0 truncate tabular-nums text-foreground" title={statusLabel}>
-            <span className="rk-wallet-amount-lead">{amount.lead}</span>{amount.tail ? <span className="rk-wallet-amount-tail">{amount.tail}</span> : null}
+            <span className="rk-wallet-amount-lead">{amount.lead}</span>{amount.tail ? <span className="rk-wallet-amount-tail"><span className="rk-wallet-amount-extra">{amount.tail.slice(0, 2)}</span>{amount.tail.slice(2)}</span> : null}
           </span>
           : <span className="min-w-0 truncate tabular-nums text-muted-foreground">{statusLabel}</span>}
       </div>
       {gain?.ownerId === ownerId && !unavailable && <span role="status" className="rk-credit-gain">+{new Intl.NumberFormat(i18n.locale,{maximumFractionDigits:6}).format(gain.amount/CREDIT_MICROUNITS)} {t`Earned`}</span>}
-      {hasPromotion ? <span className="grid size-5 shrink-0 place-items-center text-muted-foreground" title={t`Promotional grant, separate from earned credits`}>
-        <Gift aria-hidden className="size-3.5" /><span className="sr-only">{t`Promo`}</span>
-      </span> : null}
       {unavailable && !accessDenied ? <button type="button" aria-label={t`Retry`} title={t`Retry`}
         className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         onClick={() => refreshBalance.current()}><RefreshCw className="size-3.5" aria-hidden /></button> : null}

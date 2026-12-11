@@ -22,16 +22,16 @@ it("starts folded, keeps the balance visible, and opens without starting contrib
     const content = document.getElementById(disclosure.getAttribute("aria-controls")!)!;
     expect(host.textContent).toContain("Credits 0.33");
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-    expect(content.hidden).toBe(true);
+    expect(content.getAttribute("aria-hidden")).toBe("true");
     const contribution = content.firstElementChild;
 
     await act(async () => disclosure.click());
     expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-    expect(content.hidden).toBe(false);
+    expect(content.getAttribute("aria-hidden")).toBe("false");
     expect(mock.start).not.toHaveBeenCalled();
 
     await act(async () => disclosure.click());
-    expect(content.hidden).toBe(true);
+    expect(content.getAttribute("aria-hidden")).toBe("true");
     expect(content.firstElementChild).toBe(contribution);
   } finally {
     await act(async () => root.unmount());

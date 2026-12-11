@@ -54,9 +54,9 @@ it("identifies private sandbox credits without presenting them as production Cre
   await rendered(host => expect(host.textContent).toBe("Test credits1"));
 });
 
-it("identifies a promotional allocation separately from earned credits", async () => {
+it("keeps the balance card free of a promotional mark", async () => {
   readAccount.mockResolvedValue({ balanceMicrounits: 999000, availableMicrounits: 999000, promotionalGrantedMicrounits: 1000000, contributionEarnedMicrounits: 0 });
-  await rendered(host => { expect(host.textContent).toBe("Credits0,999Promo"); expect(host.querySelector('[title="Promotional grant, separate from earned credits"]')).not.toBeNull(); });
+  await rendered(host => { expect(host.textContent).toBe("Credits0,999"); expect(host.querySelector('[title="Promotional grant, separate from earned credits"]')).toBeNull(); });
 });
 
 it("preserves the existing micro-unit balance and explains the distinct units", async () => {
@@ -83,18 +83,18 @@ it("recovers an initial timeout after two seconds without inventing a zero balan
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("keeps the last verified balance and promo explicitly stale until recovery", async () => {
+it("keeps the last verified balance explicitly stale until recovery", async () => {
   vi.useFakeTimers();
   readAccount.mockResolvedValueOnce({ balanceMicrounits: 954188, promotionalGrantedMicrounits: 1000000 })
     .mockRejectedValueOnce(new Error("timeout"))
     .mockResolvedValue({ balanceMicrounits: 900000, promotionalGrantedMicrounits: 1000000 });
   await rendered(async host => {
     await act(async () => window.dispatchEvent(new Event("focus")));
-    expect(host.textContent).toBe("Credits0,954188Promo");
+    expect(host.textContent).toBe("Credits0,954188");
     expect(host.firstElementChild?.getAttribute("data-balance-status")).toBe("stale");
     expect(host.firstElementChild?.getAttribute("title")).toBe("Last verified balance. Retrying automatically.");
     await act(async () => vi.advanceTimersByTimeAsync(2_000));
-    expect(host.textContent).toBe("Credits0,9Promo");
+    expect(host.textContent).toBe("Credits0,9");
   });
 });
 

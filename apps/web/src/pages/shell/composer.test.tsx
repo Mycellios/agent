@@ -566,7 +566,7 @@ describe("Composer", () => {
     const textarea = renderComposer(vi.fn(), { placeholder: "Message Ada in this conversation" });
     expect(textarea.placeholder).toBe("Message Ada in this conversation");
     expect(textarea.getAttribute("aria-label")).toBe("Message Ada in this conversation");
-    expect(container!.querySelector('[data-testid="composer-context-options"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="composer-context-options"]')).toBeNull();
     rerenderComposer({ newConversation: true, placeholder: "Start a new conversation with Ada", draftKey: "bot:bot-1:new-conversation" });
     expect(container!.querySelector("textarea")!.placeholder).toBe("Start a new conversation with Ada");
     // Reset context belongs to the main chat only.
