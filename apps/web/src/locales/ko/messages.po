@@ -7849,3 +7849,375 @@ msgstr "텍스트 선택"
 #: src/pages/shell/message-hover-actions.tsx
 msgid "Copy request ID"
 msgstr "요청 ID 복사"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Sign in with {0}"
+msgstr "{0} 계정으로 로그인"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Or use an API key"
+msgstr "또는 API 키 사용"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with key"
+msgstr "키로 연결"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Use your own Composio Connect key that starts with ck_ (Composio → Settings → Sessions & API Key). A project key that starts with ak_ does not work here."
+msgstr "ck_로 시작하는 본인의 Composio Connect 키를 사용하세요(Composio → Settings → Sessions & API Key). ak_로 시작하는 프로젝트 키는 여기서 작동하지 않습니다."
+
+#: src/pages/XReplies.tsx
+msgid "Send a post from x.com to your X Mico by mentioning @mycellios in your reply. It only reads the page; it never posts, likes or follows for you, and it does not use the X API."
+msgstr "답글에서 @mycellios를 멘션해 x.com의 게시물을 X Mico에 보내세요. 확장 프로그램은 페이지를 읽기만 하며, 대신 게시하거나 좋아요, 팔로우를 하지 않고 X API도 사용하지 않습니다."
+
+#: src/pages/XReplies.tsx
+msgid "1. Allow x.com in the extension"
+msgstr "1. 확장 프로그램에서 x.com 허용"
+
+#: src/pages/XReplies.tsx
+msgid "Install or open the Mycellios Chrome extension, then press “Allow x.com” in its side panel. Chrome asks you before anything is read."
+msgstr "Mycellios Chrome 확장 프로그램을 설치하거나 연 다음, 측면 패널에서 “x.com 허용”을 누르세요. 무언가를 읽기 전에 Chrome이 먼저 확인합니다."
+
+#: src/pages/XReplies.tsx
+msgid "Open the extension"
+msgstr "확장 프로그램 열기"
+
+#: src/pages/XReplies.tsx
+msgid "2. Add the X Mico"
+msgstr "2. X Mico 추가"
+
+#: src/pages/XReplies.tsx
+msgid "Added: {0}. Each post you send opens its own conversation."
+msgstr "추가됨: {0}. 보낸 게시물마다 별도의 대화가 열립니다."
+
+#: src/pages/XReplies.tsx
+msgid "Created from the X template. Each post you send opens its own conversation."
+msgstr "X 템플릿으로 만들었습니다. 보낸 게시물마다 별도의 대화가 열립니다."
+
+#: src/pages/XReplies.tsx
+msgid "Add X Mico"
+msgstr "X Mico 추가"
+
+#: src/pages/XReplies.tsx
+msgid "Add the X Mico"
+msgstr "X Mico 추가하기"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com"
+msgstr "x.com 허용"
+
+#: src/pages/XReplies.tsx
+msgid "Open in the extension"
+msgstr "확장 프로그램에서 열기"
+
+#: src/pages/XReplies.tsx
+msgid "Not set up"
+msgstr "설정되지 않음"
+
+#: src/pages/XReplies.tsx
+msgid "X is no longer offered through the shared Composio account. Use the extension above, or connect your own Composio account for other apps."
+msgstr "X는 더 이상 공유 Composio 계정으로 제공되지 않습니다. 위의 확장 프로그램을 사용하거나, 다른 앱에는 본인의 Composio 계정을 연결하세요."
+
+#: src/pages/XReplies.tsx
+msgid "Connect your own Composio"
+msgstr "내 Composio 연결"
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "Composio apps from the shared account"
+msgstr "공유 계정의 Composio 앱"
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "The shared Composio account is no longer available, so these apps stopped working for your Micos. Your connections are kept: reconnect with your own Composio account to use them again."
+msgstr "공유 Composio 계정을 더 이상 사용할 수 없어 이 앱들이 Mico에서 작동하지 않게 되었습니다. 연결은 유지됩니다. 다시 사용하려면 본인의 Composio 계정으로 다시 연결하세요."
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "Reconnect with your own Composio"
+msgstr "내 Composio로 다시 연결"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Connects your Mico to Gmail, Slack, GitHub and more than 1,000 other apps. Sign in with your Composio account; when a Mico needs an app, it will ask you to connect it."
+msgstr "Mico를 Gmail, Slack, GitHub 등 1,000개 이상의 앱에 연결합니다. Composio 계정으로 로그인하세요. Mico가 앱이 필요하면 연결을 요청합니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Finds the right action"
+msgstr "알맞은 작업을 찾습니다"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio gives the Mico tools to search its catalog and read how each action works, so it can pick the right one for your request without you naming it."
+msgstr "Composio는 Mico에게 카탈로그를 검색하고 각 작업의 사용법을 읽는 도구를 제공하므로, 작업 이름을 말하지 않아도 요청에 맞는 작업을 고를 수 있습니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Works across your apps"
+msgstr "여러 앱에 걸쳐 작업합니다"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "One request can use several connected apps in turn, such as reading an email and then posting a summary in a channel."
+msgstr "하나의 요청으로 연결된 여러 앱을 차례로 사용할 수 있습니다. 예를 들어 이메일을 읽은 뒤 요약을 채널에 게시합니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Connects apps when needed"
+msgstr "필요할 때 앱을 연결합니다"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "If an app is not connected yet, the Mico sends you a link. You approve it in your browser and the Mico carries on."
+msgstr "앱이 아직 연결되지 않았다면 Mico가 링크를 보냅니다. 브라우저에서 승인하면 Mico가 작업을 이어갑니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Processes data in a sandbox"
+msgstr "샌드박스에서 데이터를 처리합니다"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "For bigger jobs, the Mico can run code in a remote sandbox run by Composio to sort, filter or combine results."
+msgstr "규모가 큰 작업에서는 Mico가 Composio가 운영하는 원격 샌드박스에서 코드를 실행해 결과를 정렬, 필터링, 결합할 수 있습니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Do I need a key?"
+msgstr "키가 필요한가요?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "No. Choose Sign in with Composio and approve access in your browser. A key is only an alternative."
+msgstr "아니요. “Composio 계정으로 로그인”을 선택하고 브라우저에서 접근을 승인하세요. 키는 대안일 뿐입니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Where do I find my ck_ key?"
+msgstr "ck_ 키는 어디서 찾나요?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "In Composio, open Settings → Sessions & API Key and copy the consumer key that starts with ck_. Project keys that start with ak_ do not work here. Generating a new key stops the old one, so paste the new one here as well."
+msgstr "Composio에서 Settings → Sessions & API Key를 열고 ck_로 시작하는 컨슈머 키를 복사하세요. ak_로 시작하는 프로젝트 키는 여기서 작동하지 않습니다. 새 키를 생성하면 이전 키는 중지되므로 새 키도 여기에 붙여넣으세요."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Which apps can I use?"
+msgstr "어떤 앱을 사용할 수 있나요?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "More than 1,000. Apps you connected as a developer in the Composio dashboard must be connected again through this flow. A connection belongs to whoever authorized it, so connect with the account you want the Mico to act as."
+msgstr "1,000개 이상입니다. Composio 대시보드에서 개발자로 연결했던 앱은 이 과정을 통해 다시 연결해야 합니다. 연결은 승인한 사람의 것이므로, Mico가 대신 작업하게 하려는 계정으로 연결하세요."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Is this official?"
+msgstr "공식 서비스인가요?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Yes. Connect is a service run by Composio. Mycellios only talks to it with the sign-in or key you provide."
+msgstr "네. Connect는 Composio가 운영하는 서비스입니다. Mycellios는 사용자가 제공한 로그인이나 키로만 연결합니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "What does Composio receive?"
+msgstr "Composio는 무엇을 받나요?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "The tool calls your Micos make and the inputs they send. Your app connections stay in your own Composio account, and your Composio plan limits apply."
+msgstr "Mico가 실행하는 도구 호출과 전송하는 입력입니다. 앱 연결은 본인의 Composio 계정에 남아 있으며, Composio 요금제 한도가 적용됩니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio Connect guide"
+msgstr "Composio Connect 가이드"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio documentation"
+msgstr "Composio 문서"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Summarize my unread email and draft replies to the urgent ones."
+msgstr "읽지 않은 이메일을 요약하고 급한 메일에는 답장 초안을 써 줘."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Post a summary of this pull request to the team channel."
+msgstr "이 풀 리퀘스트의 요약을 팀 채널에 게시해 줘."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Which apps and actions can you use through Composio?"
+msgstr "Composio로 어떤 앱과 작업을 사용할 수 있어?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Lets a Mico work with your {name} account to prepare and schedule posts."
+msgstr "Mico가 {name} 계정으로 게시물을 준비하고 예약할 수 있게 합니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Drafts and schedules"
+msgstr "초안 작성 및 예약"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "A Mico can write posts and queue them in {name} for the channels you have set up there."
+msgstr "Mico는 게시물을 작성해 {name}에 설정해 둔 채널용으로 대기열에 넣을 수 있습니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Stays in your account"
+msgstr "내 계정 안에서 이루어집니다"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
+msgstr "모든 작업이 본인의 {name} 계정에서 이루어지므로 채널, 한도, 승인 설정이 그대로 적용됩니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Does a Mico post by itself?"
+msgstr "Mico가 알아서 게시하나요?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Adding {name} here does not give any Mico access. You choose which Micos may use it."
+msgstr "여기서 {name}을(를) 추가해도 어떤 Mico에도 접근 권한이 부여되지 않습니다. 사용할 수 있는 Mico는 직접 선택합니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Draft three posts about this week's update and schedule them in {name}."
+msgstr "이번 주 업데이트에 대한 게시물 초안 세 개를 쓰고 {name}에 예약해 줘."
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Common questions"
+msgstr "자주 묻는 질문"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Checked on {when}"
+msgstr "{when}에 확인함"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Use an API key instead"
+msgstr "대신 API 키 사용"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Try asking"
+msgstr "이렇게 물어보세요"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Needs attention"
+msgstr "확인 필요"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "An API key is saved for {name}."
+msgstr "{name}의 API 키가 저장되어 있습니다."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Signed in with {name}."
+msgstr "{name}에 로그인되어 있습니다."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Your sign-in with {name} has expired. Sign in again to keep using it."
+msgstr "{name} 로그인이 만료되었습니다. 계속 사용하려면 다시 로그인하세요."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "{name} is switched off in MCP servers."
+msgstr "{name}이(가) MCP 서버에서 꺼져 있습니다."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "{name} did not answer the last check."
+msgstr "{name}이(가) 마지막 확인에 응답하지 않았습니다."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign in with {name} in your browser to connect it."
+msgstr "연결하려면 브라우저에서 {name} 계정으로 로그인하세요."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Add your {name} API key to connect it."
+msgstr "연결하려면 {name} API 키를 추가하세요."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign in with {name}, or use an API key instead."
+msgstr "{name} 계정으로 로그인하거나 대신 API 키를 사용하세요."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign-in"
+msgstr "로그인"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign-in or API key"
+msgstr "로그인 또는 API 키"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Change key"
+msgstr "키 변경"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Connecting {name} does not give any Mico access. You choose which Micos may use it."
+msgstr "{name}을(를) 연결해도 어떤 Mico에도 접근 권한이 부여되지 않습니다. 사용할 수 있는 Mico는 직접 선택합니다."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Manage Mico access"
+msgstr "Mico 접근 관리"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Information"
+msgstr "정보"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Category"
+msgstr "카테고리"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Connects with"
+msgstr "연결 방식"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Server address"
+msgstr "서버 주소"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Disconnect {name}"
+msgstr "{name} 연결 해제"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Removes the saved sign-in or key. Micos lose access to {name} until you connect it again."
+msgstr "저장된 로그인 또는 키를 삭제합니다. 다시 연결하기 전까지 Mico는 {name}을(를) 사용할 수 없습니다."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Confirm disconnect"
+msgstr "연결 해제 확인"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "What a Mico can do"
+msgstr "Mico가 할 수 있는 일"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "How it works"
+msgstr "작동 방식"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Could not disconnect"
+msgstr "연결을 해제할 수 없습니다"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Website"
+msgstr "웹사이트"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Privacy policy"
+msgstr "개인정보 처리방침"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Terms"
+msgstr "이용 약관"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Accounts"
+msgstr "계정"
+
+#: src/pages/marketplace/BuiltinAccounts.tsx
+msgid "Account name"
+msgstr "계정 이름"
+
+#: src/pages/marketplace/BuiltinAccounts.tsx
+msgid "Connect another account"
+msgstr "다른 계정 연결"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "{micoName} can use {accountName}"
+msgstr "{micoName}이(가) {accountName}을(를) 사용할 수 있음"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "{micoName} can use {name}"
+msgstr "{micoName}이(가) {name}을(를) 사용할 수 있음"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Mico access"
+msgstr "Mico 접근"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Connect {name} to choose which Micos may use it."
+msgstr "{name}을(를) 연결하면 사용할 수 있는 Mico를 선택할 수 있습니다."
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "You have no Micos yet."
+msgstr "아직 Mico가 없습니다."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "{name} website"
+msgstr "{name} 웹사이트"

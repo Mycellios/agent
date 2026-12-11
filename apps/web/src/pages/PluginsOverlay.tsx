@@ -1,13 +1,18 @@
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { TailscaleConnections } from "./TailscaleConnections";
-import { BUILTIN_CONNECTOR, BUILTIN_INTEGRATIONS, integrationCatalog, type BuiltinIntegration } from "./marketplace/builtin-integrations";
-import { connectBuiltinIntegration } from "../lib/connect-builtin-integration";
+import { XReplies } from "./XReplies";
+import { SharedComposioRetired } from "./SharedComposioRetired";
+import { BUILTIN_CONNECTOR, BUILTIN_INTEGRATIONS, builtinConnection, builtinServer, builtinServers, integrationCatalog, type BuiltinIntegration } from "./marketplace/builtin-integrations";
+import { BuiltinDetailConnected } from "./marketplace/BuiltinDetailConnected";
+import { BuiltinConnectBody } from "./marketplace/BuiltinConnectBody";
+import { connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount, type BuiltinConnectOptions } from "../lib/connect-builtin-integration";
 import { appCategory, appDescription, appPriority, groupByCategory, matches } from "./marketplace/catalog";
 import { CategoryName } from "./marketplace/parts";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type {
   CapabilityInstall,
+  McpServer,
   Connection,
   ConnectionCatalogItem,
   IntegrationCatalogResult,
@@ -99,18 +104,29 @@ export function PluginsOverlay({
   onClose,
   onOpenMcp,
   onOpenWhatsAppLink,
+  onStartChat,
   activeBotId,
+  initialIntegration,
+  onInitialIntegrationOpened,
 }: {
   onConnectedAppsChange?: (apps: ReturnType<typeof connectedAppMarks>) => void;
   onClose: () => void;
   onOpenMcp?: () => void;
   /** Opens the WhatsApp linked-device settings (Messaging). */
   onOpenWhatsAppLink?: () => void;
+  /** Starts a new conversation with an example request in the composer; omitted when no Mico is available. */
+  onStartChat?: (prompt: string) => void;
   activeBotId?: string;
+  /** Slug of the app whose page opens first (a link from the public integration guides). */
+  initialIntegration?: string | undefined;
+  /** Called once that page was opened (or the slug is not an app), so the link is not applied again. */
+  onInitialIntegrationOpened?: (() => void) | undefined;
 }) {
   const { t, i18n } = useLingui();
   const rpc = useSpaceRpc();
   const [keyApp, setKeyApp] = useState<BuiltinIntegration | null>(null);
+  // Which account the key form is for: one already registered (replace its key) or a new one.
+  const [keyTarget, setKeyTarget] = useState<BuiltinConnectOptions>({});
   const [appKey, setAppKey] = useState("");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -179,22 +195,24 @@ export function PluginsOverlay({
   const loadError = integrations.error
     ? errorText(integrations.error, t`Could not load integrations`)
     : null;
+  // Built-in apps are MCP servers, not managed connections: they have no account or tool queries.
+  const managedDetailKey = detailKey && detailKey.connectorId !== BUILTIN_CONNECTOR ? detailKey : null;
   const toolsQuery = useQuery(
     queries.connections.tools.queryOptions({
-      input: detailKey
-        ? { connectorId: detailKey.connectorId, provider: detailKey.slug }
+      input: managedDetailKey
+        ? { connectorId: managedDetailKey.connectorId, provider: managedDetailKey.slug }
         : skipToken,
     }),
   );
-  const tools = (detailKey && toolsQuery.data) || [];
+  const tools = (managedDetailKey && toolsQuery.data) || [];
   const accountsQuery = useQuery(
     queries.connections.accounts.queryOptions({
-      input: detailKey
-        ? { connectorId: detailKey.connectorId, provider: detailKey.slug }
+      input: managedDetailKey
+        ? { connectorId: managedDetailKey.connectorId, provider: managedDetailKey.slug }
         : skipToken,
     }),
   );
-  const toolsLoading = detailKey !== null && toolsQuery.isPending && toolsQuery.isFetching;
+  const toolsLoading = managedDetailKey !== null && toolsQuery.isPending && toolsQuery.isFetching;
 
   function updateIntegrations(
     update: (
@@ -246,6 +264,16 @@ export function PluginsOverlay({
     );
   }, [catalog, detailKey]);
 
+  const openedInitial = useRef(false);
+  useEffect(() => {
+    if (!initialIntegration || openedInitial.current || loading) return;
+    openedInitial.current = true;
+    const target = catalog.find((entry) => entry.slug === initialIntegration);
+    if (target) openDetail(target);
+    onInitialIntegrationOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialIntegration, loading, catalog]);
+
   const visible = useMemo(
     () =>
       catalog.filter((item) =>
@@ -258,7 +286,6 @@ export function PluginsOverlay({
     .slice(0, visibleCount);
 
   function openDetail(item: ConnectionCatalogItem) {
-    if (item.connectorId === BUILTIN_CONNECTOR) { onOpenMcp?.(); return; }
     setCatalogError(null);
     setDetailKey({ connectorId: item.connectorId, slug: item.slug });
   }
@@ -289,20 +316,56 @@ export function PluginsOverlay({
     }));
   }
 
-  async function connectBuiltin(app: BuiltinIntegration, key?: string) {
+  async function connectBuiltin(app: BuiltinIntegration, key?: string, options: BuiltinConnectOptions = {}) {
     if (pending) return;
     setPending(`${BUILTIN_CONNECTOR}:${app.slug}`);
     setCatalogError(null);
     try {
-      await connectBuiltinIntegration(app, rpc, key);
-      setKeyApp(null); setAppKey("");
+      await connectBuiltinIntegration(app, rpc, key, undefined, options);
+      setKeyApp(null); setKeyTarget({}); setAppKey("");
     } catch (err) { setCatalogError(errorText(err, t`Could not connect`)); }
     finally { setPending(null); void mcpQuery.refetch(); }
   }
+  /** Removes one registered account, or every account of the app when none is given. Each removal drops that
+   * account's saved sign-in or key, and any Mico's access to it. */
+  async function disconnectBuiltin(app: BuiltinIntegration, account?: McpServer) {
+    if (pending) return;
+    const own = account ? [account] : builtinServers(app, mcpServers);
+    if (!own.length) return;
+    setPending(`uninstall:${BUILTIN_CONNECTOR}:${app.slug}`);
+    setCatalogError(null);
+    try { for (const server of own) await removeBuiltinAccount(rpc, server); }
+    catch (err) { setCatalogError(errorText(err, t`Could not disconnect`)); }
+    finally { setPending(null); void mcpQuery.refetch(); void queryClient.invalidateQueries({ queryKey: queries.mcp.assignments.all.key() }); }
+  }
+  async function renameBuiltin(app: BuiltinIntegration, account: McpServer, label: string) {
+    if (pending) return;
+    setPending(`rename:${BUILTIN_CONNECTOR}:${account.id}`);
+    setCatalogError(null);
+    try { await renameBuiltinAccount(app, rpc, account, label); }
+    catch (err) { setCatalogError(errorText(err, t`Could not rename connection`)); }
+    finally { setPending(null); void mcpQuery.refetch(); }
+  }
+  /** Signs in again to one account, or opens the key form for an account that is connected with a key. */
+  function reconnectBuiltin(app: BuiltinIntegration, account: McpServer) {
+    const { via } = builtinConnection(app, account);
+    if (app.auth === "key" || via === "key") { setAppKey(""); setKeyTarget({ serverId: account.id }); setKeyApp(app); }
+    else void connectBuiltin(app, undefined, { serverId: account.id });
+  }
+  /** Registers one more account for the app: the browser sign-in right away, or the key form for apps that take a key. */
+  function addBuiltinAccount(app: BuiltinIntegration) {
+    if (app.auth !== "oauth") { setAppKey(""); setKeyTarget({ addAccount: true }); setKeyApp(app); }
+    else void connectBuiltin(app, undefined, { addAccount: true });
+  }
+  function openOwnComposio() {
+    const own = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect");
+    if (own) { setAppKey(""); setKeyTarget({}); setKeyApp(own); }
+  }
+
   async function connect(item: ConnectionCatalogItem) {
     if (item.connectorId === BUILTIN_CONNECTOR) {
       const app = BUILTIN_INTEGRATIONS.find(app => app.slug === item.slug)!;
-      if (app.auth === "key") { setAppKey(""); setKeyApp(app); }
+      if (app.auth !== "oauth") { setAppKey(""); setKeyTarget({}); setKeyApp(app); }
       else await connectBuiltin(app);
       return;
     }
@@ -578,27 +641,44 @@ export function PluginsOverlay({
         data-testid={tileTestId ? `connection-tile-${item.slug.toLowerCase()}` : undefined}
         className="flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2"
       >
-        {connected ? (
-          <button
-            type="button"
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-start hover:bg-accent/60"
-            onClick={() => openDetail(item)}
-          >
-            {icon}
-            {title}
-          </button>
-        ) : (
-          <>
-            {icon}
-            {title}
-          </>
-        )}
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-start hover:bg-accent/60"
+          onClick={() => openDetail(item)}
+        >
+          {icon}
+          {title}
+        </button>
         {renderCatalogActions(item)}
       </div>
     );
   }
 
+  function renderBuiltinDetail(item: ConnectionCatalogItem) {
+    const app = BUILTIN_INTEGRATIONS.find(entry => entry.slug === item.slug);
+    if (!app) return null;
+    return (
+      <BuiltinDetailConnected
+        app={app}
+        servers={builtinServers(app, mcpServers)}
+        busy={Boolean(pending)}
+        signingIn={!appKey.trim()}
+        activeBotId={activeBotId}
+        onBack={closeDetail}
+        onConnect={() => void connect(item)}
+        onAddAccount={() => addBuiltinAccount(app)}
+        onReconnect={account => reconnectBuiltin(app, account)}
+        onRename={(account, label) => void renameBuiltin(app, account, label)}
+        onDisconnect={account => void disconnectBuiltin(app, account)}
+        onDisconnectAll={() => void disconnectBuiltin(app)}
+        onOpenMcp={onOpenMcp}
+        onStartChat={onStartChat}
+      />
+    );
+  }
+
   function renderDetail(item: ConnectionCatalogItem) {
+    if (item.connectorId === BUILTIN_CONNECTOR) return renderBuiltinDetail(item);
     const accounts = catalogItemAccounts(accountsQuery.data ?? connections, item);
     const connectedAccounts = accounts.filter((row) => row.status === "connected");
     const pendingAccounts = accounts.filter((row) => row.status === "pending");
@@ -729,17 +809,31 @@ export function PluginsOverlay({
                 {item.name[0]}
               </div>
             )}
-            <div className="truncate text-[17px] font-medium text-foreground">{item.name}</div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-[17px] font-medium text-foreground">{item.name}</h1>
+                <Badge variant={connectedAccounts.length ? "default" : "secondary"} data-testid="connection-status">
+                  {connectedAccounts.length ? <Trans>Connected</Trans> : pendingCount ? <Trans>Authorization pending</Trans> : <Trans>Not connected</Trans>}
+                </Badge>
+              </div>
+              {appDescription(item.slug) ? <p className="text-sm text-muted-foreground">{appDescription(item.slug)}</p> : null}
+            </div>
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={uninstalling || connecting}
-            onClick={() => void uninstall(item)}
-          >
-            {uninstalling ? <Trans>Removing…</Trans> : <Trans>Disconnect all</Trans>}
-          </Button>
+          {connectedAccounts.length || pendingCount ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={uninstalling || connecting}
+              onClick={() => void uninstall(item)}
+            >
+              {uninstalling ? <Trans>Removing…</Trans> : <Trans>Disconnect all</Trans>}
+            </Button>
+          ) : (
+            <Button type="button" data-testid="connection-detail-connect" disabled={connecting} onClick={() => void connect(item)}>
+              {connecting ? <Trans>Connecting…</Trans> : <Trans>Connect</Trans>}
+            </Button>
+          )}
         </div>
 
         {accountsQuery.isError ? (
@@ -773,17 +867,19 @@ export function PluginsOverlay({
               <Trans>No connected accounts</Trans>
             </p>
           ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-9 px-2 text-[14px] text-muted-foreground"
-            size="sm"
-            disabled={connecting || uninstalling}
-            onClick={() => void connect(item)}
-          >
-            <Plus />
-            {connecting ? <Trans>Adding…</Trans> : <Trans>Add another</Trans>}
-          </Button>
+          {connectedAccounts.length ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-9 px-2 text-[14px] text-muted-foreground"
+              size="sm"
+              disabled={connecting || uninstalling}
+              onClick={() => void connect(item)}
+            >
+              <Plus />
+              {connecting ? <Trans>Adding…</Trans> : <Trans>Add another</Trans>}
+            </Button>
+          ) : null}
         </section>
 
         {pendingCount ? (
@@ -829,22 +925,37 @@ export function PluginsOverlay({
             </div>
           </Disclosure>
         ) : null}
+
+        <section className="space-y-2" aria-labelledby="connection-info-title" data-testid="connection-information">
+          <h2 id="connection-info-title" className="text-sm font-medium"><Trans>Information</Trans></h2>
+          <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 rounded-xl border border-border bg-card p-3 text-sm">
+            <dt className="text-muted-foreground"><Trans>Category</Trans></dt>
+            <dd><CategoryName category={appCategory(item.slug)} /></dd>
+          </dl>
+        </section>
       </div>
     );
   }
 
   return (
     <section className="rk-market-apps" data-testid="marketplace-apps">
-      <Dialog open={keyApp !== null} onOpenChange={(open) => { if (!open && !pending) { setKeyApp(null); setAppKey(""); } }}>
-        <DialogContent className="max-w-sm">
+      <Dialog open={keyApp !== null} onOpenChange={(open) => { if (!open && !pending) { setKeyApp(null); setKeyTarget({}); setAppKey(""); } }}>
+        <DialogContent className="rk-scroll max-h-[85dvh] max-w-md overflow-y-auto">
           <DialogHeader><DialogTitle>{t`Connect`} {keyApp?.name}</DialogTitle></DialogHeader>
-          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (keyApp) void connectBuiltin(keyApp, appKey); }}>
-            <label className="block space-y-2 text-sm"><span>{t`API key`}</span>
-              <Input type="password" autoComplete="off" value={appKey} onChange={event => setAppKey(event.target.value)} required disabled={Boolean(pending)} />
-            </label>
-            {catalogError ? <p role="alert" className="text-sm text-destructive">{catalogError}</p> : null}
-            <Button type="submit" disabled={!appKey.trim() || Boolean(pending)}>{pending ? t`Connecting…` : t`Connect`}</Button>
-          </form>
+          {keyApp ? (
+            <BuiltinConnectBody
+              app={keyApp}
+              busy={Boolean(pending)}
+              signingIn={!appKey.trim()}
+              appKey={appKey}
+              error={catalogError}
+              onKeyChange={setAppKey}
+              onSignIn={() => void connectBuiltin(keyApp, undefined, keyTarget)}
+              onSubmitKey={() => void connectBuiltin(keyApp, appKey, keyTarget)}
+              onStartChat={onStartChat ? (prompt) => { setKeyApp(null); setKeyTarget({}); setAppKey(""); onStartChat(prompt); } : undefined}
+              withGuide={detailItem?.connectorId !== BUILTIN_CONNECTOR}
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
       {!detailItem ? (
@@ -895,6 +1006,8 @@ export function PluginsOverlay({
           </div>
         ) : null}
 
+                  {!detailItem ? <SharedComposioRetired rows={connections} onReconnect={openOwnComposio} /> : null}
+                  {!detailItem ? <XReplies onUseOwnComposio={openOwnComposio} /> : null}
                   {!detailItem ? <TailscaleConnections onOpenMcp={onOpenMcp} /> : null}
 {!detailItem && (mcpServers.some(server => !BUILTIN_INTEGRATIONS.some(app => app.endpoint === server.endpoint)) || mcpError) ? (
           <section data-testid="registered-mcp-servers" className="mb-6">

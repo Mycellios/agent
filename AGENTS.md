@@ -2692,6 +2692,24 @@
   browser-tabs-relay and executor-readonly-approval tests and
   `node scripts/verify-browser-extension-real.mjs` (real Chromium, local fixtures); neither
   qualifies a real Mico in a person's signed-in Chrome.
+- X replies through the Chrome extension (specs/composio-x-extension-parity, phase 2) only read x.com pages
+  the person has open: x.com/twitter.com stay optional site access granted from the panel strip, the service
+  worker registers the X content script only while granted, and the script arms the reply button when the text
+  mentions `@mycellios` and `POST /api/browser-x/status` says ready. It never clicks, types, posts or calls the X
+  API. The outbox (`x-outbox.js`) keeps one stable id per reply (the server's `clientMessageId`) and retries
+  30 s to 30 min; never-sent items expire after 7 days and possibly delivered ones 23 hours after that attempt.
+  `POST /api/browser-x/send` follows the tab-bridge rules (exact extension origins, extension header, session
+  cookie, no CORS, body cap), finds the person's X Mico by its `template:x-replies:` `spawnKey` (no migration)
+  and starts one task conversation per id through `startTaskConversation`. Selectors live only in
+  `x-selectors.js`. Check chrome-x, chrome-x-outbox, browser-x-relay and browser-x-agent tests.
+- The deployment's own Composio account (`COMPOSIO_API_KEY` or the one saved in Integrations settings) no longer
+  serves people (specs/composio-x-extension-parity, phase 3). `MYCELLIOS_SHARED_COMPOSIO_ENABLED` (API and worker)
+  is off by default; `true` restores it. While off, `RetiredSharedComposioProvider` hides its catalog, refuses
+  `connections.begin` for every toolkit before any row exists and refuses execution with `shared_composio_retired`
+  (error `{ error, code }`), never calling the shared account except `revoke`. Never delete or rewrite rows for it:
+  `connections.list` flags them `sharedRetired` and Integrations offers "Reconnect with your own Composio"
+  (`composio-connect`). Keep the switch out of `.env.example`. Check shared-composio,
+  connections-shared-composio, connections-shared-x and SharedComposioRetired tests.
 - Appearance follows the system when no valid preference is saved and falls back to
   light when the system scheme is unavailable. Keep the pre-paint bootstrap, React,
   hosted sign-in and mobile aligned, and preserve explicit light or dark choices.

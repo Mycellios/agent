@@ -76,6 +76,32 @@ refused sites and the clean-up. It signs in to nothing and runs no model.
 Refused everywhere: Mycellios, the Chrome Web Store, password managers, `chrome://` pages and
 addresses with embedded credentials.
 
+## X replies
+
+Off until you allow it. The panel strip has **X replies** with **Allow x.com**, which asks Chrome for
+access to `x.com` and `twitter.com` (optional site access, plus optional notifications) with its own
+prompt. Only then does the service worker register the X content script (`x-selectors.js`, `x-reader.js`,
+`x-content.js`) and add it to X tabs you already have open; turning it off removes the script again.
+
+Write a reply on x.com that mentions `@mycellios` and, once Mycellios reports **ready** (you are signed in
+and have the X Mico from **Integrations → X**), the reply button is marked and the extension reads the
+page when you press it yourself, or press Cmd/Ctrl+Enter: your text without the mention, the post you
+answer, the posts before it, the same author's following posts, article text and picture addresses
+(at most 25 posts, 25,000 characters, a 2,000-character message and 8 pictures). If something is missing
+(signed out, no X Mico, server unreachable) the button is marked blocked, its tooltip says why, and
+nothing is sent. The script only reads: it never clicks, types, posts, likes or follows on X, never
+prevents your own click, and does not use the X API. A copy of the script stops when the extension
+reloads, and a second injection leaves a live copy alone.
+
+The service worker keeps each reply in `chrome.storage.local` (the outbox) under a stable id until the
+server accepts it, retrying after 30 s, 1 min, 2 min, 5 min, 10 min and then every 30 min (`chrome.alarms`,
+also on startup and when a panel opens). An item that was never sent is dropped after 7 days; one an
+attempt may have delivered is dropped 23 hours after that attempt, because the server answers a repeated
+id with its first receipt for a day. A late delivery or a drop shows a notification. The server routes
+are `POST /api/browser-x/status` and `POST /api/browser-x/send`, with the same origin, header and cookie
+rules as tab sharing (`apps/api/src/browser-x-relay.ts`); its start-a-conversation step is the Tasks
+inbox's own. Verify with the chrome-x tests under `packages/adapters` and `apps/api`.
+
 ## Dictation
 
 The composer's dictation uses the microphone permission of this extension, and Chrome cannot show its
@@ -112,4 +138,8 @@ panel against the hosted app before publishing.
 - `debugger` (optional, requested with `downloads`): real clicks and typing, and screenshots, in
   the tabs a Mico works in. Chrome shows a bar while it is in use.
 - Optional site access (`https://*/*`, `http://*/*`): requested one site at a time when you allow
-  a Mico to read it.
+  a Mico to read it, and for `x.com` and `twitter.com` when you press **Allow x.com** (X replies).
+- `alarms` and `storage` (added in 0.8.0, no install warning): the X replies outbox keeps unsent replies
+  in `chrome.storage.local` and retries them with `chrome.alarms`.
+- `notifications` (optional, requested together with x.com access): tells you when a waiting reply was
+  delivered late or dropped.

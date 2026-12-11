@@ -43,7 +43,7 @@ it("returns a safe setup error over RPC and leaves the failed connection unconne
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        json: { connectorId: "composio", provider: "twitter", displayName: "X" },
+        json: { connectorId: "composio", provider: "github", displayName: "GitHub" },
       }),
     }),
     {

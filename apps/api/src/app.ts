@@ -175,6 +175,8 @@ import {
 } from "./desktop-server-enrollment.js";
 import { createPrivateModelService } from "./desktop-private-model.js";
 import { hostedModelCreditObserver } from "@mycellios/adapters";
+import { createBrowserXAgent } from "./browser-x-agent.js";
+import { mountBrowserXRelay } from "./browser-x-relay.js";
 import { mountBrowserTabsRelay } from "./browser-tabs-relay.js";
 import { mountDirectChannel } from "./direct-channel.js";
 import { directChannelEnv } from "./direct-channel-signaling.js";
@@ -197,7 +199,7 @@ import { mountMessagingWebhookRoutes } from "./messaging-webhook.js";
 import { monitoringRoutes } from "./monitoring.js";
 import { publicAuthRequest } from "./public-auth-request.js";
 import { mountApiRequestBodyLimits } from "./request-body-limit.js";
-import { createRouter } from "./router.js";
+import { createRouter, type RouterDeps } from "./router.js";
 import { mountScreenTarget } from "./screen-proxy.js";
 import { createAuthResponseAudit } from "./security-audit.js";
 import { isDeferredReservationLost, TeamChatBridge } from "./team-chat-bridge.js";
@@ -538,14 +540,22 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     remoteConnectors,
     env.mcpAllowPrivateEndpoint,
   );
-  const integrationSettings = new IntegrationProviderSettings(prisma, secrets, env.encryptionKey, {
-    composio:
-      composioOverride ??
-      (isComposioEnabled(env.composioApiKey)
-        ? new ComposioConnector({ apiKey: env.composioApiKey })
-        : undefined),
-    pipedream,
-  });
+  const integrationSettings = new IntegrationProviderSettings(
+    prisma,
+    secrets,
+    env.encryptionKey,
+    {
+      composio:
+        composioOverride ??
+        (isComposioEnabled(env.composioApiKey)
+          ? new ComposioConnector({ apiKey: env.composioApiKey })
+          : undefined),
+      pipedream,
+    },
+    undefined,
+    // Off by default: the deployment's own Composio account no longer serves people (see shared-composio.ts).
+    { sharedComposioEnabled: env.sharedComposioEnabled },
+  );
   const stack = createConnectorStack(composioOverride, [
     installed,
     ...integrationSettings
@@ -783,7 +793,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     store: createPrismaServerEnrollmentStore(prisma),
   });
 
-  const router = createRouter({
+  const routerDeps: RouterDeps = {
     sideQuestions: {
       runtime,
       resolveModel: executor.resolveModel,
@@ -829,6 +839,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     secrets,
     oauthLogins,
     integrationSettings,
+    sharedComposioEnabled: env.sharedComposioEnabled,
     mcpOAuth,
     tailnets,
     mcp,
@@ -895,7 +906,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       mcpStdioEnabled: env.mcpStdioEnabled,
       mcpStdioAllowedCommands: env.mcpStdioAllowedCommands,
     },
-  });
+  };
+  const router = createRouter(routerDeps);
   const rpc = new RPCHandler(router, {
     clientInterceptors: [onError((error, { path }) => handleRpcError(error, path))],
   });
@@ -1257,6 +1269,13 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       const session = await requestSession(request);
       return session ? { userId: session.actor.userId, sessionId: session.sessionId } : null;
     },
+  });
+  // X replies through the extension (specs/composio-x-extension-parity): the person's own X Mico gets
+  // what the extension read on a page they have open. Off only when the operator says so.
+  mountBrowserXRelay(app, {
+    enabled: env.browserXEnabled,
+    authenticate: requestSession,
+    ...createBrowserXAgent(routerDeps),
   });
   mountDesktopWhatsApp(app, {
     enabled: env.whatsappDeviceEnabled === true,

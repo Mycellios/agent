@@ -59,5 +59,26 @@
   "micDone": { "message": "Micrófono permitido. Puedes cerrar esta pestaña." },
   "micDenied": {
     "message": "El micrófono está bloqueado. Permítelo para esta extensión en la configuración de sitios de Chrome."
-  }
+  },
+  "xSetupOff": { "message": "Las respuestas de X están desactivadas" },
+  "xSetupOn": { "message": "Las respuestas de X están activadas" },
+  "xSetupAllow": { "message": "Permitir x.com" },
+  "xSetupDisable": { "message": "Desactivar" },
+  "xSetupDetail": { "message": "Lee la publicación de X a la que respondes, solo después de que permitas x.com. Nunca publica, da me gusta ni sigue en tu nombre." },
+  "xSetupSignedOut": { "message": "Las respuestas de X necesitan tu sesión de Mycellios" },
+  "xSetupNoAgent": { "message": "Las respuestas de X necesitan el Mico de X: añádelo en Integraciones → X" },
+  "xSetupNoModel": { "message": "Las respuestas de X necesitan un modelo para el Mico de X: elige uno en Mycellios" },
+  "xSetupServer": { "message": "Las respuestas de X no llegan a Mycellios ahora mismo" },
+  "xSetupWaiting": { "message": "Respuestas pendientes de enviar: {count}" },
+  "xArmedTooltip": { "message": "Mycellios leerá esta publicación y la enviará a tu Mico de X" },
+  "xBlockedSignedOut": { "message": "No has iniciado sesión en Mycellios. Inicia sesión desde el panel lateral; no se enviará nada." },
+  "xBlockedNoAgent": { "message": "Aún no tienes un Mico de X. Añádelo en Integraciones → X; no se enviará nada." },
+  "xBlockedNoModel": { "message": "Tu Mico de X aún no tiene un modelo. Elige uno en Mycellios; no se enviará nada." },
+  "xBlockedServer": { "message": "No se puede conectar con Mycellios ahora mismo; no se enviará nada." },
+  "xDeliveredLateTitle": { "message": "Respuesta de X entregada" },
+  "xDeliveredLateMessage": { "message": "Tu Mico de X recibió una publicación que estaba esperando." },
+  "xDroppedTitle": { "message": "Respuesta de X no entregada" },
+  "xDroppedMessage": { "message": "Mycellios no pudo entregar esta publicación a tu Mico de X y dejó de intentarlo." },
+  "xUnconfirmedTitle": { "message": "Respuesta de X sin confirmar" },
+  "xUnconfirmedMessage": { "message": "Puede que Mycellios entregara esta publicación a tu Mico de X, pero no pudo confirmarlo y dejó de intentarlo. Revisa las conversaciones de tu Mico de X." }
 }

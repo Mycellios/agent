@@ -29,6 +29,7 @@ import type { Actor, Bot, BotSecretMetadata, CreateBotInput } from "@mycellios/c
 import { BotSecretAuth, isAcpAgentEngine } from "@mycellios/contracts";
 import { ACTIVE_RUN_STATUSES, agentEngineForProviderSelection, displayName, SidebarFolderError } from "@mycellios/core";
 import { Prisma } from "@mycellios/db";
+import { isXAgentSpawnKey } from "../../../../../contracts/browser-x.js";
 import {
   BotSectionNameConflictError,
   botProfileLabelsChanged,
@@ -191,6 +192,8 @@ export function botIntroPrompt(input: {
 export async function enqueueBotIntroRun(deps: RouterDeps, actor: Actor, bot: Bot, responseLocale?: string): Promise<boolean> {
   const threadId = bot.threadId;
   if (!threadId) return false;
+  // The X Mico's template never asks questions: it waits for the first post the extension sends.
+  if (isXAgentSpawnKey(bot.spawnKey)) return false;
   // Scripted is the deterministic test/eval runtime, not a real deployment: an
   // extra automatic run there competes with whatever response a test or eval
   // harness queued next, for a bot it doesn't otherwise get to opt out of.

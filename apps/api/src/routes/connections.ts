@@ -1,9 +1,12 @@
 import { ORPCError } from "@orpc/server";
 import type { AdapterContext, ConnectorCatalogItem } from "@mycellios/adapter-kit";
 import {
+  isRetiredSharedComposio,
   pickReusableConnection,
   planLiveConnectionSync,
   prepareManagedConnectorForTransaction,
+  SHARED_COMPOSIO_NEW_CONNECTION_MESSAGE,
+  SHARED_COMPOSIO_RETIRED_CODE,
   sanitizeComposioError,
 } from "@mycellios/adapters";
 import type { Actor } from "@mycellios/contracts";
@@ -15,6 +18,7 @@ import {
   runProviderTransaction,
 } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { isRetiredSharedXToolkit, SHARED_X_RETIRED_MESSAGE } from "../../../../../contracts/browser-x.js";
 import { connectionAccountDetails } from "../connection-account-details.js";
 import { connectionCreatedEvent } from "../security-audit.js";
 import type { RouterContext } from "./context.js";
@@ -239,7 +243,8 @@ export function connectionsRoutes(ctx: RouterContext) {
                   );
                 });
               }
-              return items;
+              // The shared account's X is not offered to new connections; one already connected stays listed.
+              return items.filter((item) => item.connected || !isRetiredSharedXToolkit(provider.describe().id, item.slug));
             } catch {
               return [];
             }
@@ -259,6 +264,9 @@ export function connectionsRoutes(ctx: RouterContext) {
           status: row.status as "pending" | "connected" | "revoked" | "error",
           capabilities: [],
           createdAt: row.createdAt.toISOString(),
+          ...(row.connectorId === "composio" && deps.sharedComposioEnabled === false && row.status !== "revoked"
+            ? { sharedRetired: true }
+            : {}),
         }));
       }),
       accounts: authed.connections.accounts.handler(async ({ context, input }) =>
@@ -280,6 +288,29 @@ export function connectionsRoutes(ctx: RouterContext) {
           throw new ORPCError("BAD_REQUEST", {
             message: `Connector ${input.connectorId} is not configured`,
           });
+        }
+        // The deployment's own Composio account is retired unless the operator turned it back on
+        // (specs/composio-x-extension-parity, phase 3): nothing is created, rows stay as they are.
+        if (isRetiredSharedComposio(connector)) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: isRetiredSharedXToolkit(input.connectorId, input.provider)
+              ? SHARED_X_RETIRED_MESSAGE
+              : SHARED_COMPOSIO_NEW_CONNECTION_MESSAGE,
+            data: { code: SHARED_COMPOSIO_RETIRED_CODE },
+          });
+        }
+        if (isRetiredSharedXToolkit(input.connectorId, input.provider)) {
+          const existing = await deps.prisma.connection.findFirst({
+            where: {
+              spaceId: context.actor.spaceId,
+              userId: context.actor.userId,
+              connectorId: input.connectorId,
+              provider: input.provider,
+              status: { in: ["connected", "error"] },
+            },
+            select: { id: true },
+          });
+          if (!existing) throw new ORPCError("BAD_REQUEST", { message: SHARED_X_RETIRED_MESSAGE });
         }
         // Share the revoke scope lock so a slug-wide remote delete cannot miss a
         // row that is inserted after SELECT FOR UPDATE and before remote revoke.

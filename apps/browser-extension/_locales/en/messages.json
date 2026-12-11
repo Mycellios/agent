@@ -59,5 +59,26 @@
   "micDone": { "message": "Microphone allowed. You can close this tab." },
   "micDenied": {
     "message": "The microphone is blocked. Allow it for this extension in Chrome's site settings."
-  }
+  },
+  "xSetupOff": { "message": "X replies are off" },
+  "xSetupOn": { "message": "X replies are on" },
+  "xSetupAllow": { "message": "Allow x.com" },
+  "xSetupDisable": { "message": "Turn off" },
+  "xSetupDetail": { "message": "Reads the X post you reply to, only after you allow x.com. It never posts, likes or follows for you." },
+  "xSetupSignedOut": { "message": "X replies need you signed in to Mycellios" },
+  "xSetupNoAgent": { "message": "X replies need the X Mico: add it in Integrations → X" },
+  "xSetupNoModel": { "message": "X replies need a model for the X Mico: choose one in Mycellios" },
+  "xSetupServer": { "message": "X replies cannot reach Mycellios right now" },
+  "xSetupWaiting": { "message": "Replies waiting to send: {count}" },
+  "xArmedTooltip": { "message": "Mycellios will read this post and send it to your X Mico" },
+  "xBlockedSignedOut": { "message": "Mycellios is not signed in. Sign in from the side panel; nothing will be sent." },
+  "xBlockedNoAgent": { "message": "You have no X Mico yet. Add it in Integrations → X; nothing will be sent." },
+  "xBlockedNoModel": { "message": "Your X Mico has no model yet. Choose one in Mycellios; nothing will be sent." },
+  "xBlockedServer": { "message": "Mycellios cannot be reached right now; nothing will be sent." },
+  "xDeliveredLateTitle": { "message": "X reply delivered" },
+  "xDeliveredLateMessage": { "message": "Your X Mico received a post that had been waiting." },
+  "xDroppedTitle": { "message": "X reply not delivered" },
+  "xDroppedMessage": { "message": "Mycellios could not hand this post to your X Mico and stopped trying." },
+  "xUnconfirmedTitle": { "message": "X reply not confirmed" },
+  "xUnconfirmedMessage": { "message": "Mycellios may have handed this post to your X Mico but could not confirm it, and stopped trying. Check your X Mico's conversations." }
 }

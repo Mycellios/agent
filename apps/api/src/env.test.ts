@@ -8,6 +8,13 @@ const base = {
 };
 
 describe("loadEnv", () => {
+  it("keeps the deployment's own Composio account off unless the operator opts in", () => {
+    expect(loadEnv(base).sharedComposioEnabled).toBe(false);
+    expect(loadEnv({ ...base, MYCELLIOS_SHARED_COMPOSIO_ENABLED: "false" }).sharedComposioEnabled).toBe(false);
+    expect(loadEnv({ ...base, MYCELLIOS_SHARED_COMPOSIO_ENABLED: "true" }).sharedComposioEnabled).toBe(true);
+    expect(loadEnv(base).browserXEnabled).toBe(true);
+    expect(loadEnv({ ...base, MYCELLIOS_BROWSER_X_ENABLED: "false" }).browserXEnabled).toBe(false);
+  });
   it("bounds operator speech placement and never accepts an empty or malformed identity entry", () => {
     expect(loadEnv(base).mycelliosNetworkSpeechIdentityIds).toEqual([]);
     expect(loadEnv({ ...base, MYCELLIOS_NETWORK_SPEECH_IDENTITIES: "speech-a, speech-b,speech-a" }).mycelliosNetworkSpeechIdentityIds).toEqual(["speech-a", "speech-b"]);

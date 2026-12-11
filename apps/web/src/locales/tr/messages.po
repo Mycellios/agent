@@ -7849,3 +7849,375 @@ msgstr "Metni seç"
 #: src/pages/shell/message-hover-actions.tsx
 msgid "Copy request ID"
 msgstr "İstek kimliğini kopyala"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Sign in with {0}"
+msgstr "{0} ile oturum aç"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Or use an API key"
+msgstr "Veya bir API anahtarı kullanın"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with key"
+msgstr "Anahtarla bağlan"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Use your own Composio Connect key that starts with ck_ (Composio → Settings → Sessions & API Key). A project key that starts with ak_ does not work here."
+msgstr "ck_ ile başlayan kendi Composio Connect anahtarınızı kullanın (Composio → Settings → Sessions & API Key). ak_ ile başlayan proje anahtarı burada çalışmaz."
+
+#: src/pages/XReplies.tsx
+msgid "Send a post from x.com to your X Mico by mentioning @mycellios in your reply. It only reads the page; it never posts, likes or follows for you, and it does not use the X API."
+msgstr "Yanıtınızda @mycellios etiketleyerek x.com'dan bir gönderiyi X Mico'nuza gönderin. Uzantı yalnızca sayfayı okur; sizin adınıza asla gönderi paylaşmaz, beğenmez veya takip etmez ve X API'sini kullanmaz."
+
+#: src/pages/XReplies.tsx
+msgid "1. Allow x.com in the extension"
+msgstr "1. Uzantıda x.com'a izin ver"
+
+#: src/pages/XReplies.tsx
+msgid "Install or open the Mycellios Chrome extension, then press “Allow x.com” in its side panel. Chrome asks you before anything is read."
+msgstr "Mycellios Chrome uzantısını yükleyin veya açın, ardından yan panelindeki “x.com'a izin ver” düğmesine basın. Herhangi bir şey okunmadan önce Chrome size sorar."
+
+#: src/pages/XReplies.tsx
+msgid "Open the extension"
+msgstr "Uzantıyı aç"
+
+#: src/pages/XReplies.tsx
+msgid "2. Add the X Mico"
+msgstr "2. X Mico'yu ekle"
+
+#: src/pages/XReplies.tsx
+msgid "Added: {0}. Each post you send opens its own conversation."
+msgstr "Eklendi: {0}. Gönderdiğiniz her gönderi kendi sohbetini açar."
+
+#: src/pages/XReplies.tsx
+msgid "Created from the X template. Each post you send opens its own conversation."
+msgstr "X şablonundan oluşturuldu. Gönderdiğiniz her gönderi kendi sohbetini açar."
+
+#: src/pages/XReplies.tsx
+msgid "Add X Mico"
+msgstr "X Mico ekle"
+
+#: src/pages/XReplies.tsx
+msgid "Add the X Mico"
+msgstr "X Mico'yu ekle"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com"
+msgstr "x.com'a izin ver"
+
+#: src/pages/XReplies.tsx
+msgid "Open in the extension"
+msgstr "Uzantıda aç"
+
+#: src/pages/XReplies.tsx
+msgid "Not set up"
+msgstr "Kurulmadı"
+
+#: src/pages/XReplies.tsx
+msgid "X is no longer offered through the shared Composio account. Use the extension above, or connect your own Composio account for other apps."
+msgstr "X artık paylaşılan Composio hesabı üzerinden sunulmuyor. Yukarıdaki uzantıyı kullanın veya diğer uygulamalar için kendi Composio hesabınızı bağlayın."
+
+#: src/pages/XReplies.tsx
+msgid "Connect your own Composio"
+msgstr "Kendi Composio'nuzu bağlayın"
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "Composio apps from the shared account"
+msgstr "Paylaşılan hesaptaki Composio uygulamaları"
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "The shared Composio account is no longer available, so these apps stopped working for your Micos. Your connections are kept: reconnect with your own Composio account to use them again."
+msgstr "Paylaşılan Composio hesabı artık kullanılamıyor, bu yüzden bu uygulamalar Mico'larınız için çalışmayı bıraktı. Bağlantılarınız korunuyor: yeniden kullanmak için kendi Composio hesabınızla yeniden bağlanın."
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "Reconnect with your own Composio"
+msgstr "Kendi Composio'nuzla yeniden bağlanın"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Connects your Mico to Gmail, Slack, GitHub and more than 1,000 other apps. Sign in with your Composio account; when a Mico needs an app, it will ask you to connect it."
+msgstr "Mico'nuzu Gmail, Slack, GitHub ve 1.000'den fazla başka uygulamaya bağlar. Composio hesabınızla oturum açın; bir Mico'nun bir uygulamaya ihtiyacı olduğunda sizden onu bağlamanızı ister."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Finds the right action"
+msgstr "Doğru eylemi bulur"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio gives the Mico tools to search its catalog and read how each action works, so it can pick the right one for your request without you naming it."
+msgstr "Composio, Mico'ya kataloğunda arama yapma ve her eylemin nasıl çalıştığını okuma araçları verir; böylece siz adını söylemeden isteğinize uygun olanı seçebilir."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Works across your apps"
+msgstr "Uygulamalarınız arasında çalışır"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "One request can use several connected apps in turn, such as reading an email and then posting a summary in a channel."
+msgstr "Tek bir istek, bağlı birkaç uygulamayı sırayla kullanabilir; örneğin bir e-postayı okuyup ardından bir kanalda özet paylaşmak gibi."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Connects apps when needed"
+msgstr "Gerektiğinde uygulamaları bağlar"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "If an app is not connected yet, the Mico sends you a link. You approve it in your browser and the Mico carries on."
+msgstr "Bir uygulama henüz bağlı değilse Mico size bir bağlantı gönderir. Tarayıcınızda onaylarsınız ve Mico devam eder."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Processes data in a sandbox"
+msgstr "Verileri bir sanal alanda işler"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "For bigger jobs, the Mico can run code in a remote sandbox run by Composio to sort, filter or combine results."
+msgstr "Daha büyük işlerde Mico, sonuçları sıralamak, filtrelemek veya birleştirmek için Composio'nun uzak sanal alanında kod çalıştırabilir."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Do I need a key?"
+msgstr "Anahtara ihtiyacım var mı?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "No. Choose Sign in with Composio and approve access in your browser. A key is only an alternative."
+msgstr "Hayır. “Composio ile oturum aç” seçeneğini seçin ve erişimi tarayıcınızda onaylayın. Anahtar yalnızca bir alternatiftir."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Where do I find my ck_ key?"
+msgstr "ck_ anahtarımı nerede bulurum?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "In Composio, open Settings → Sessions & API Key and copy the consumer key that starts with ck_. Project keys that start with ak_ do not work here. Generating a new key stops the old one, so paste the new one here as well."
+msgstr "Composio'da Settings → Sessions & API Key sayfasını açın ve ck_ ile başlayan tüketici anahtarını kopyalayın. ak_ ile başlayan proje anahtarları burada çalışmaz. Yeni anahtar oluşturmak eskisini durdurur, bu yüzden yenisini buraya da yapıştırın."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Which apps can I use?"
+msgstr "Hangi uygulamaları kullanabilirim?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "More than 1,000. Apps you connected as a developer in the Composio dashboard must be connected again through this flow. A connection belongs to whoever authorized it, so connect with the account you want the Mico to act as."
+msgstr "1.000'den fazla. Composio panelinde geliştirici olarak bağladığınız uygulamalar bu akışla yeniden bağlanmalıdır. Bir bağlantı onu yetkilendiren kişiye aittir; bu yüzden Mico'nun adına hareket etmesini istediğiniz hesapla bağlanın."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Is this official?"
+msgstr "Bu resmî mi?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Yes. Connect is a service run by Composio. Mycellios only talks to it with the sign-in or key you provide."
+msgstr "Evet. Connect, Composio'nun işlettiği bir hizmettir. Mycellios onunla yalnızca sizin verdiğiniz oturum veya anahtarla konuşur."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "What does Composio receive?"
+msgstr "Composio ne alır?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "The tool calls your Micos make and the inputs they send. Your app connections stay in your own Composio account, and your Composio plan limits apply."
+msgstr "Mico'larınızın yaptığı araç çağrılarını ve gönderdikleri girdileri. Uygulama bağlantılarınız kendi Composio hesabınızda kalır ve Composio planınızın sınırları geçerlidir."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio Connect guide"
+msgstr "Composio Connect rehberi"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio documentation"
+msgstr "Composio belgeleri"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Summarize my unread email and draft replies to the urgent ones."
+msgstr "Okunmamış e-postalarımı özetle ve acil olanlara yanıt taslakları yaz."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Post a summary of this pull request to the team channel."
+msgstr "Bu pull request'in özetini ekip kanalında paylaş."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Which apps and actions can you use through Composio?"
+msgstr "Composio üzerinden hangi uygulamaları ve eylemleri kullanabilirsin?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Lets a Mico work with your {name} account to prepare and schedule posts."
+msgstr "Bir Mico'nun gönderileri hazırlamak ve zamanlamak için {name} hesabınızla çalışmasını sağlar."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Drafts and schedules"
+msgstr "Taslak hazırlar ve zamanlar"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "A Mico can write posts and queue them in {name} for the channels you have set up there."
+msgstr "Bir Mico gönderi yazabilir ve onları {name} içinde orada kurduğunuz kanallar için sıraya alabilir."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Stays in your account"
+msgstr "Hesabınızda kalır"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
+msgstr "Her şey kendi {name} hesabınızda gerçekleşir; bu yüzden kanalları, sınırları ve onayları geçerli olmaya devam eder."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Does a Mico post by itself?"
+msgstr "Bir Mico kendi kendine gönderi paylaşır mı?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Adding {name} here does not give any Mico access. You choose which Micos may use it."
+msgstr "{name} uygulamasını buraya eklemek hiçbir Mico'ya erişim vermez. Hangi Mico'ların kullanabileceğini siz seçersiniz."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Draft three posts about this week's update and schedule them in {name}."
+msgstr "Bu haftaki güncelleme hakkında üç gönderi taslağı yaz ve {name} içinde zamanla."
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Common questions"
+msgstr "Sık sorulan sorular"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Checked on {when}"
+msgstr "{when} tarihinde kontrol edildi"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Use an API key instead"
+msgstr "Bunun yerine API anahtarı kullan"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Try asking"
+msgstr "Şunu sormayı deneyin"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Needs attention"
+msgstr "Dikkat gerekiyor"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "An API key is saved for {name}."
+msgstr "{name} için bir API anahtarı kayıtlı."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Signed in with {name}."
+msgstr "{name} ile oturum açıldı."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Your sign-in with {name} has expired. Sign in again to keep using it."
+msgstr "{name} oturumunuzun süresi doldu. Kullanmaya devam etmek için yeniden oturum açın."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "{name} is switched off in MCP servers."
+msgstr "{name}, MCP sunucularında kapalı."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "{name} did not answer the last check."
+msgstr "{name} son kontrole yanıt vermedi."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign in with {name} in your browser to connect it."
+msgstr "Bağlamak için tarayıcınızda {name} ile oturum açın."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Add your {name} API key to connect it."
+msgstr "Bağlamak için {name} API anahtarınızı ekleyin."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign in with {name}, or use an API key instead."
+msgstr "{name} ile oturum açın veya bunun yerine bir API anahtarı kullanın."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign-in"
+msgstr "Oturum açma"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign-in or API key"
+msgstr "Oturum açma veya API anahtarı"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Change key"
+msgstr "Anahtarı değiştir"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Connecting {name} does not give any Mico access. You choose which Micos may use it."
+msgstr "{name} uygulamasını bağlamak hiçbir Mico'ya erişim vermez. Hangi Mico'ların kullanabileceğini siz seçersiniz."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Manage Mico access"
+msgstr "Mico erişimini yönet"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Information"
+msgstr "Bilgi"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Category"
+msgstr "Kategori"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Connects with"
+msgstr "Bağlanma yöntemi"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Server address"
+msgstr "Sunucu adresi"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Disconnect {name}"
+msgstr "{name} bağlantısını kes"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Removes the saved sign-in or key. Micos lose access to {name} until you connect it again."
+msgstr "Kayıtlı oturumu veya anahtarı kaldırır. Siz yeniden bağlayana kadar Mico'lar {name} erişimini kaybeder."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Confirm disconnect"
+msgstr "Bağlantıyı kesmeyi onayla"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "What a Mico can do"
+msgstr "Bir Mico neler yapabilir"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "How it works"
+msgstr "Nasıl çalışır"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Could not disconnect"
+msgstr "Bağlantı kesilemedi"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Website"
+msgstr "Web sitesi"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Privacy policy"
+msgstr "Gizlilik politikası"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Terms"
+msgstr "Şartlar"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Accounts"
+msgstr "Hesaplar"
+
+#: src/pages/marketplace/BuiltinAccounts.tsx
+msgid "Account name"
+msgstr "Hesap adı"
+
+#: src/pages/marketplace/BuiltinAccounts.tsx
+msgid "Connect another account"
+msgstr "Başka bir hesap bağla"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "{micoName} can use {accountName}"
+msgstr "{micoName}, {accountName} hesabını kullanabilir"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "{micoName} can use {name}"
+msgstr "{micoName}, {name} uygulamasını kullanabilir"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Mico access"
+msgstr "Mico erişimi"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Connect {name} to choose which Micos may use it."
+msgstr "Hangi Mico'ların kullanabileceğini seçmek için {name} uygulamasını bağlayın."
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "You have no Micos yet."
+msgstr "Henüz hiç Mico'nuz yok."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "{name} website"
+msgstr "{name} web sitesi"

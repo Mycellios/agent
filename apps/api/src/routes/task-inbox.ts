@@ -1,42 +1,23 @@
-import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { runContinueJob } from "@mycellios/adapter-kit";
 import type { Actor, InboxTask } from "@mycellios/contracts";
-import { automaticThreadTitle, MODEL_REQUIRED_SEND_ERROR, THREAD_OUTCOMES, THREAD_STARTED_BY } from "@mycellios/core";
-import { AnswerTooLongError, IsolationError, reopenSideThreadForSend } from "@mycellios/db";
+import { THREAD_OUTCOMES, THREAD_STARTED_BY } from "@mycellios/core";
+import { AnswerTooLongError, IsolationError } from "@mycellios/db";
 import { archiveSideThread, restoreSideThread } from "../side-threads.js";
-import { assertTeachingSendAllowed } from "../taught-skills.js";
 import { loadMessagePage } from "../thread-message-pages.js";
-import {
-  resolveThreadTarget,
-  sendThreadMessage,
-  stopThreadRuns,
-  threadSnapshot,
-} from "../thread-target.js";
+import { stopThreadRuns, threadSnapshot } from "../thread-target.js";
 import { mapBotSecretInputError } from "./bots.js";
-import { releaseComputerControl } from "./computer.js";
 import type { RouterContext } from "./context.js";
-import { admitMicoTaskComputer } from "../mico-task-computer.js";
 import { stopWorkForThread } from "../work-controls.js";
-import { modelSetup } from "./shared.js";
 import { discoverTaskConversations } from "../task-inbox-conversations.js";
+import {
+  sendTaskConversationMessage,
+  startTaskConversation,
+  taskConversationTarget,
+  type TaskConversationRow,
+} from "../task-conversation.js";
 
-type Row = {
-  id: string;
-  botId: string;
-  threadId: string;
-  title: string;
-  readSeq: number;
-  pinned?: boolean;
-  remindAt?: Date | null;
-  /** The thread's archive mark; the inbox column is only a mirror kept for older code. */
-  archivedAt: Date | null;
-  outcome?: string | null;
-  lastError?: string | null;
-  startedBy?: string | null;
-  createdAt: Date;
-  clientNonce: string;
-};
+type Row = TaskConversationRow;
 export function taskInboxRoutes({ deps, repos, authed }: RouterContext) {
   /** Conversations being deleted are hidden from Tasks until they are restored or removed. */
   async function owned(actor: Actor, id: string) {
@@ -51,11 +32,7 @@ export function taskInboxRoutes({ deps, repos, authed }: RouterContext) {
     if (!row) throw new IsolationError();
     return row;
   }
-  async function targetFor(actor: Actor, row: Row) {
-    const target = await resolveThreadTarget(deps.prisma, actor, { botId: row.botId, taskThreadId: row.threadId });
-    if (target.kind !== "bot") throw new IsolationError();
-    return target;
-  }
+  const targetFor = (actor: Actor, row: Row) => taskConversationTarget(deps, actor, row);
   async function dto(
     row: Row,
     known?: {
@@ -111,31 +88,12 @@ export function taskInboxRoutes({ deps, repos, authed }: RouterContext) {
       updatedAt: (run?.updatedAt ?? row.createdAt).toISOString(),
     };
   }
-  async function send(
+  const send = (
     actor: Actor,
     row: Row,
     input: { text: string; clientNonce: string; artifactIds?: string[] },
     locale?: string,
-  ) {
-    const target = await targetFor(actor, row);
-    await admitMicoTaskComputer(deps.sandbox, actor, target);
-    await assertTeachingSendAllowed(deps.prisma, actor.spaceId, row.botId);
-    if (
-      (!target.bot.agentEngine || target.bot.agentEngine === "pi") &&
-      (await modelSetup(deps, actor)).needsModel
-    )
-      throw new ORPCError("BAD_REQUEST", { message: MODEL_REQUIRED_SEND_ERROR });
-    return sendThreadMessage(deps, actor, target, { ...input, responseLocale: locale },
-      runId => releaseComputerControl(deps, actor, row.botId, "done", runId),
-      async tx => {
-        // Under the archive action's exact lock: writing in an archived conversation brings it
-        // back, in this same transaction, with its history and read state.
-        await reopenSideThreadForSend(tx, actor, row.threadId);
-        const current = await tx.inboxTask.findFirst({ where: { id: row.id, threadId: row.threadId, userId: actor.userId, spaceId: actor.spaceId } });
-        if (!current) throw new IsolationError();
-      },
-    );
-  }
+  ) => sendTaskConversationMessage(deps, actor, row, input, locale);
   return {
     taskInbox: {
       available: authed.taskInbox.available.handler(async () => {
@@ -202,53 +160,14 @@ export function taskInboxRoutes({ deps, repos, authed }: RouterContext) {
       }),
       start: authed.taskInbox.start.handler(async ({ context, input }) => {
         await repos.getBot(context.actor, input.botId);
-        let row = (
-          await deps.prisma.$queryRaw<
-            Row[]
-          >`SELECT * FROM task_inbox WHERE "spaceId"=${context.actor.spaceId} AND "userId"=${context.actor.userId} AND "clientNonce"=${input.clientNonce}`
-        )[0];
-        if (row && row.botId !== input.botId)
-          throw new ORPCError("CONFLICT", {
-            message: "This request already belongs to another Mico.",
-          });
-        if (!row)
-          row = await deps.prisma.$transaction(async (tx) => {
-            // Serialize identical starts before creating an isolated thread.
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${context.actor.spaceId}:${context.actor.userId}:${input.clientNonce}`},0))::text AS "lock"`;
-            const prior = (
-              await tx.$queryRaw<
-                Row[]
-              >`SELECT * FROM task_inbox WHERE "spaceId"=${context.actor.spaceId} AND "userId"=${context.actor.userId} AND "clientNonce"=${input.clientNonce}`
-            )[0];
-            if (prior) {
-              if (prior.botId !== input.botId) throw new ORPCError("CONFLICT");
-              return prior;
-            }
-            const thread = await tx.thread.create({
-              data: {
-                spaceId: context.actor.spaceId,
-                userId: context.actor.userId,
-                taskBotId: input.botId,
-                projectKey: `mico:${input.botId}`,
-                taskKey: `mico-task:${input.botId}:inbox:${input.clientNonce}`,
-                title: automaticThreadTitle([{ kind: "text", text: input.text }]) ?? input.text.replace(/\s+/g, " ").slice(0, 120),
-                titleSource: "auto",
-                startedBy: "user",
-              },
-            });
-            return (
-              await tx.$queryRaw<
-                Row[]
-              >`INSERT INTO task_inbox (id,"spaceId","userId","botId","threadId","clientNonce",title) VALUES (${randomUUID()},${context.actor.spaceId},${context.actor.userId},${input.botId},${thread.id},${input.clientNonce},${input.text.replace(/\s+/g, " ").slice(0, 160)}) RETURNING *`
-            )[0]!;
-          });
-        await send(
-          context.actor,
-          row,
-          input,
-          context.requestHeaders?.get("x-mycellios-ui-locale") ?? undefined,
+        return dto(
+          await startTaskConversation(
+            deps,
+            context.actor,
+            input,
+            context.requestHeaders?.get("x-mycellios-ui-locale") ?? undefined,
+          ),
         );
-        return dto(row);
       }),
       messages: authed.taskInbox.messages.handler(async ({ context, input }) => {
         const row = await owned(context.actor, input.id);

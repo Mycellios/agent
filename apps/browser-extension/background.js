@@ -2,6 +2,10 @@
 // (the default) Chrome opens and closes the panel itself; in tab scope Chrome sends the click here
 // and the panel is pinned to the clicked tab (panel-scope.js).
 import { configurePanel, movePanel, supportsPanelScope } from "./panel-scope.js";
+import { installXBridge } from "./x-bridge.js";
+
+// X replies: the outbox, the status answer and the content script registration (x-bridge.js).
+installXBridge();
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   configurePanel(reason).catch(() => {});

@@ -9,6 +9,7 @@ import {
   supportsPanelScope,
 } from "./panel-scope.js";
 import { startSharing } from "./tabs-bridge.js";
+import { setUpXReplies } from "./x-setup.js";
 
 const AGENT_ORIGIN = "https://www.mycellios.com";
 const AGENT_URL = `${AGENT_ORIGIN}/agent/app`;
@@ -201,12 +202,22 @@ function showNotice(message, primaryLabel, onPrimary) {
   secondary.onclick = () => openTab(AGENT_URL);
 }
 
+const xReplies = setUpXReplies({
+  strip: document.getElementById("x-setup"),
+  status: document.getElementById("x-setup-status"),
+  toggle: document.getElementById("x-setup-toggle"),
+  frame: app,
+  agentOrigin: AGENT_ORIGIN,
+  t,
+});
+
 function showApp() {
   stopPolling();
   notice.hidden = true;
   if (!app.src) app.src = AGENT_URL;
   app.hidden = false;
   shareStrip.hidden = false;
+  xReplies.open();
   syncSharing();
 }
 

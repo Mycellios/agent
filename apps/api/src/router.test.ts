@@ -5054,6 +5054,15 @@ describe("bot intro run", () => {
     expect(enqueue).not.toHaveBeenCalled();
   });
 
+  it("does not welcome the X Mico: its template never asks questions", async () => {
+    const { create, enqueue, deps } = introDeps();
+
+    expect(await enqueueBotIntroRun(deps, actor, { ...bot, spawnKey: "template:x-replies:abc" } as Bot)).toBe(false);
+
+    expect(create).not.toHaveBeenCalled();
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   it("does nothing on the scripted test/eval runtime", async () => {
     const { create, enqueue, deps } = introDeps({ agentRuntime: "scripted" });
 

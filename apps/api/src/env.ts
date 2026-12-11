@@ -1,4 +1,4 @@
-import { DEFAULT_REALTIME_MINI_PRICES, type TelegramBotCredentials } from "@mycellios/adapters";
+import { DEFAULT_REALTIME_MINI_PRICES, sharedComposioEnabled, type TelegramBotCredentials } from "@mycellios/adapters";
 import type { RealtimeCreditsConfig } from "./voice-realtime-credits.js";
 import { readEnv } from "@mycellios/core/legacy-env";
 import { networkSpeechIdentityIds } from "./network-speech-placement.js";
@@ -122,6 +122,10 @@ export interface AppEnv {
   boatApiKey: string | undefined;
   boatApiUrl: string | undefined;
   composioApiKey: string | undefined;
+  /** The deployment's own Composio account serves people only when this is on (default off). */
+  sharedComposioEnabled: boolean;
+  /** X replies from the browser extension; on unless the operator turns them off. */
+  browserXEnabled: boolean;
   /** Optional integrations.sh-compatible catalog base URL. */
   integrationsCatalogUrl: string | undefined;
   pipedreamClientId: string | undefined;
@@ -335,6 +339,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     boatApiKey: boatApiKeyFromEnv(source),
     boatApiUrl: boatApiUrlFromEnv(source),
     composioApiKey: source.COMPOSIO_API_KEY,
+    sharedComposioEnabled: sharedComposioEnabled(source),
+    browserXEnabled: source.MYCELLIOS_BROWSER_X_ENABLED !== "false",
     integrationsCatalogUrl: optional(source.INTEGRATIONS_CATALOG_URL),
     pipedreamClientId: optional(source.PIPEDREAM_CLIENT_ID),
     pipedreamClientSecret: optional(source.PIPEDREAM_CLIENT_SECRET),

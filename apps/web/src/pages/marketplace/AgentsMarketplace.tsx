@@ -74,7 +74,7 @@ export function AgentsMarketplace({
         instructions,
         notifyOnFinish: true,
         computerMode: "isolated",
-        spawnKey: `marketplace:${nonce}`,
+        spawnKey: `${template.spawnPrefix ?? "marketplace:"}${nonce}`,
       });
       nonces.current.delete(key);
       try {

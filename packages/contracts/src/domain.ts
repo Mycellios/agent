@@ -1080,6 +1080,8 @@ export const ConnectionSchema = z.object({
   capabilities: z.array(z.string()),
   createdAt: z.string(),
   identity: ConnectionIdentitySchema.nullable().optional(),
+  /** The deployment's shared Composio account is retired: this connection must be redone with the person's own. */
+  sharedRetired: z.boolean().optional(),
 });
 export type Connection = z.infer<typeof ConnectionSchema>;
 

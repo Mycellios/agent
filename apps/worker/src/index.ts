@@ -27,6 +27,7 @@ import {
   createBackgroundJobHandlers,
   createCloudAgentConnection,
   createConnectorStack,
+  sharedComposioEnabled,
   createJobReconciler,
   createMessagingContextLoader,
   createModelCreditReconciler,
@@ -252,7 +253,11 @@ async function main() {
     },
     undefined,
     // Credentials saved in settings build their own adapter; it reuses tool lists like the env one.
-    { composioToolsReuseMs: DEFAULT_COMPOSIO_TOOLS_REUSE_MS },
+    {
+      composioToolsReuseMs: DEFAULT_COMPOSIO_TOOLS_REUSE_MS,
+      // Off by default, like the API: the deployment's own Composio account no longer serves people.
+      sharedComposioEnabled: sharedComposioEnabled(process.env),
+    },
   );
   const stack = createConnectorStack(undefined, [
     new InstalledConnectorProvider(prisma, secrets, {}, allowPrivateEndpoint),

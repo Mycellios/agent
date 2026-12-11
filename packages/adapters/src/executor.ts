@@ -10013,7 +10013,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 }
               }
               if (event.type === "error") {
-                result = { error: event.message };
+                result = event.code ? { error: event.message, code: event.code } : { error: event.message };
                 for (const logId of event.logIds ?? []) {
                   await deps.events.append({
                     spaceId: run.spaceId,

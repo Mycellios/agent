@@ -19148,3 +19148,379 @@ msgstr "In WhatsApp, open Settings → Agents → Add an agent, then paste its A
 #: src/pages/settings/WhatsAppAgentSettings.tsx
 msgid "Only you can write to this agent in WhatsApp. Its messages are not end-to-end encrypted: Meta can read them, and Mycellios keeps them in your Mico's conversation."
 msgstr "Only you can write to this agent in WhatsApp. Its messages are not end-to-end encrypted: Meta can read them, and Mycellios keeps them in your Mico's conversation."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Sign in with {0}"
+msgstr "Sign in with {0}"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Or use an API key"
+msgstr "Or use an API key"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with key"
+msgstr "Connect with key"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Use your own Composio Connect key that starts with ck_ (Composio → Settings → Sessions & API Key). A project key that starts with ak_ does not work here."
+msgstr "Use your own Composio Connect key that starts with ck_ (Composio → Settings → Sessions & API Key). A project key that starts with ak_ does not work here."
+
+#: src/pages/XReplies.tsx
+msgid "Send a post from x.com to your X Mico by mentioning @mycellios in your reply. It only reads the page; it never posts, likes or follows for you, and it does not use the X API."
+msgstr "Send a post from x.com to your X Mico by mentioning @mycellios in your reply. It only reads the page; it never posts, likes or follows for you, and it does not use the X API."
+
+#: src/pages/XReplies.tsx
+msgid "1. Allow x.com in the extension"
+msgstr "1. Allow x.com in the extension"
+
+#: src/pages/XReplies.tsx
+msgid "Install or open the Mycellios Chrome extension, then press “Allow x.com” in its side panel. Chrome asks you before anything is read."
+msgstr "Install or open the Mycellios Chrome extension, then press “Allow x.com” in its side panel. Chrome asks you before anything is read."
+
+#: src/pages/XReplies.tsx
+msgid "Open the extension"
+msgstr "Open the extension"
+
+#: src/pages/XReplies.tsx
+msgid "2. Add the X Mico"
+msgstr "2. Add the X Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Added: {0}. Each post you send opens its own conversation."
+msgstr "Added: {0}. Each post you send opens its own conversation."
+
+#: src/pages/XReplies.tsx
+msgid "Created from the X template. Each post you send opens its own conversation."
+msgstr "Created from the X template. Each post you send opens its own conversation."
+
+#: src/pages/XReplies.tsx
+msgid "Add X Mico"
+msgstr "Add X Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Add the X Mico"
+msgstr "Add the X Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com"
+msgstr "Allow x.com"
+
+#: src/pages/XReplies.tsx
+msgid "Open in the extension"
+msgstr "Open in the extension"
+
+#: src/pages/XReplies.tsx
+msgid "Not set up"
+msgstr "Not set up"
+
+#: src/pages/XReplies.tsx
+msgid "X is no longer offered through the shared Composio account. Use the extension above, or connect your own Composio account for other apps."
+msgstr "X is no longer offered through the shared Composio account. Use the extension above, or connect your own Composio account for other apps."
+
+#: src/pages/XReplies.tsx
+msgid "Connect your own Composio"
+msgstr "Connect your own Composio"
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "Composio apps from the shared account"
+msgstr "Composio apps from the shared account"
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "The shared Composio account is no longer available, so these apps stopped working for your Micos. Your connections are kept: reconnect with your own Composio account to use them again."
+msgstr "The shared Composio account is no longer available, so these apps stopped working for your Micos. Your connections are kept: reconnect with your own Composio account to use them again."
+
+#: src/pages/SharedComposioRetired.tsx
+msgid "Reconnect with your own Composio"
+msgstr "Reconnect with your own Composio"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Connects your Mico to Gmail, Slack, GitHub and more than 1,000 other apps. Sign in with your Composio account; when a Mico needs an app, it will ask you to connect it."
+msgstr "Connects your Mico to Gmail, Slack, GitHub and more than 1,000 other apps. Sign in with your Composio account; when a Mico needs an app, it will ask you to connect it."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Finds the right action"
+msgstr "Finds the right action"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio gives the Mico tools to search its catalog and read how each action works, so it can pick the right one for your request without you naming it."
+msgstr "Composio gives the Mico tools to search its catalog and read how each action works, so it can pick the right one for your request without you naming it."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Works across your apps"
+msgstr "Works across your apps"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "One request can use several connected apps in turn, such as reading an email and then posting a summary in a channel."
+msgstr "One request can use several connected apps in turn, such as reading an email and then posting a summary in a channel."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Connects apps when needed"
+msgstr "Connects apps when needed"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "If an app is not connected yet, the Mico sends you a link. You approve it in your browser and the Mico carries on."
+msgstr "If an app is not connected yet, the Mico sends you a link. You approve it in your browser and the Mico carries on."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Processes data in a sandbox"
+msgstr "Processes data in a sandbox"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "For bigger jobs, the Mico can run code in a remote sandbox run by Composio to sort, filter or combine results."
+msgstr "For bigger jobs, the Mico can run code in a remote sandbox run by Composio to sort, filter or combine results."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Do I need a key?"
+msgstr "Do I need a key?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "No. Choose Sign in with Composio and approve access in your browser. A key is only an alternative."
+msgstr "No. Choose Sign in with Composio and approve access in your browser. A key is only an alternative."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Where do I find my ck_ key?"
+msgstr "Where do I find my ck_ key?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "In Composio, open Settings → Sessions & API Key and copy the consumer key that starts with ck_. Project keys that start with ak_ do not work here. Generating a new key stops the old one, so paste the new one here as well."
+msgstr "In Composio, open Settings → Sessions & API Key and copy the consumer key that starts with ck_. Project keys that start with ak_ do not work here. Generating a new key stops the old one, so paste the new one here as well."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Which apps can I use?"
+msgstr "Which apps can I use?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "More than 1,000. Apps you connected as a developer in the Composio dashboard must be connected again through this flow. A connection belongs to whoever authorized it, so connect with the account you want the Mico to act as."
+msgstr "More than 1,000. Apps you connected as a developer in the Composio dashboard must be connected again through this flow. A connection belongs to whoever authorized it, so connect with the account you want the Mico to act as."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Is this official?"
+msgstr "Is this official?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Yes. Connect is a service run by Composio. Mycellios only talks to it with the sign-in or key you provide."
+msgstr "Yes. Connect is a service run by Composio. Mycellios only talks to it with the sign-in or key you provide."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "What does Composio receive?"
+msgstr "What does Composio receive?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "The tool calls your Micos make and the inputs they send. Your app connections stay in your own Composio account, and your Composio plan limits apply."
+msgstr "The tool calls your Micos make and the inputs they send. Your app connections stay in your own Composio account, and your Composio plan limits apply."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio Connect guide"
+msgstr "Composio Connect guide"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Composio documentation"
+msgstr "Composio documentation"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Summarize my unread email and draft replies to the urgent ones."
+msgstr "Summarize my unread email and draft replies to the urgent ones."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Post a summary of this pull request to the team channel."
+msgstr "Post a summary of this pull request to the team channel."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Which apps and actions can you use through Composio?"
+msgstr "Which apps and actions can you use through Composio?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Lets a Mico work with your {name} account to prepare and schedule posts."
+msgstr "Lets a Mico work with your {name} account to prepare and schedule posts."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Drafts and schedules"
+msgstr "Drafts and schedules"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "A Mico can write posts and queue them in {name} for the channels you have set up there."
+msgstr "A Mico can write posts and queue them in {name} for the channels you have set up there."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Stays in your account"
+msgstr "Stays in your account"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
+msgstr "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Does a Mico post by itself?"
+msgstr "Does a Mico post by itself?"
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Adding {name} here does not give any Mico access. You choose which Micos may use it."
+msgstr "Adding {name} here does not give any Mico access. You choose which Micos may use it."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "Draft three posts about this week's update and schedule them in {name}."
+msgstr "Draft three posts about this week's update and schedule them in {name}."
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Common questions"
+msgstr "Common questions"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Checked on {when}"
+msgstr "Checked on {when}"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Use an API key instead"
+msgstr "Use an API key instead"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "Try asking"
+msgstr "Try asking"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Needs attention"
+msgstr "Needs attention"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "An API key is saved for {name}."
+msgstr "An API key is saved for {name}."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Signed in with {name}."
+msgstr "Signed in with {name}."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Your sign-in with {name} has expired. Sign in again to keep using it."
+msgstr "Your sign-in with {name} has expired. Sign in again to keep using it."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "{name} is switched off in MCP servers."
+msgstr "{name} is switched off in MCP servers."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "{name} did not answer the last check."
+msgstr "{name} did not answer the last check."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign in with {name} in your browser to connect it."
+msgstr "Sign in with {name} in your browser to connect it."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Add your {name} API key to connect it."
+msgstr "Add your {name} API key to connect it."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign in with {name}, or use an API key instead."
+msgstr "Sign in with {name}, or use an API key instead."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign-in"
+msgstr "Sign-in"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Sign-in or API key"
+msgstr "Sign-in or API key"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Change key"
+msgstr "Change key"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Connecting {name} does not give any Mico access. You choose which Micos may use it."
+msgstr "Connecting {name} does not give any Mico access. You choose which Micos may use it."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Manage Mico access"
+msgstr "Manage Mico access"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Information"
+msgstr "Information"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Category"
+msgstr "Category"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Connects with"
+msgstr "Connects with"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Disconnect {name}"
+msgstr "Disconnect {name}"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Removes the saved sign-in or key. Micos lose access to {name} until you connect it again."
+msgstr "Removes the saved sign-in or key. Micos lose access to {name} until you connect it again."
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Confirm disconnect"
+msgstr "Confirm disconnect"
+
+#: src/pages/marketplace/IntegrationGuideSections.tsx
+msgid "What a Mico can do"
+msgstr "What a Mico can do"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Could not disconnect"
+msgstr "Could not disconnect"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Website"
+msgstr "Website"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Privacy policy"
+msgstr "Privacy policy"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Terms"
+msgstr "Terms"
+
+#: src/pages/marketplace/BuiltinDetail.tsx
+msgid "Accounts"
+msgstr "Accounts"
+
+#: src/pages/marketplace/BuiltinAccounts.tsx
+msgid "Account name"
+msgstr "Account name"
+
+#: src/pages/marketplace/BuiltinAccounts.tsx
+msgid "Connect another account"
+msgstr "Connect another account"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "{micoName} can use {accountName}"
+msgstr "{micoName} can use {accountName}"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "{micoName} can use {name}"
+msgstr "{micoName} can use {name}"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Mico access"
+msgstr "Mico access"
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Connect {name} to choose which Micos may use it."
+msgstr "Connect {name} to choose which Micos may use it."
+
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "You have no Micos yet."
+msgstr "You have no Micos yet."
+
+#: src/pages/marketplace/integration-guide.ts
+msgid "{name} website"
+msgstr "{name} website"
+
+#: src/components/PcDevices.tsx
+msgid "Hide"
+msgstr "Hide"
+
+#: src/components/DevMobilePreview.tsx
+msgid "Leave phone view"
+msgstr "Leave phone view"
+
+#: src/components/DevMobilePreview.tsx
+msgid "Phone view"
+msgstr "Phone view"

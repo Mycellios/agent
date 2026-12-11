@@ -34,12 +34,17 @@ export function MarketplaceWorkspace(props: {
   onExit: () => void;
   onMcp: () => void;
   onWhatsAppLink?: () => void;
+  /** Opens a new conversation with the text already in the composer. */
+  onStartChat?: (prompt: string) => void;
   onCreated: (bot: Bot) => void;
   onShowBot: (id: string) => void;
   onBotsChanged: () => Promise<void>;
   onCreateBot: () => void;
   onOpenStudio?: () => void;
   onConnectedAppsChange?: (apps: ReturnType<typeof connectedAppMarks>) => void;
+  /** Slug of the integration whose page opens first, from a link on the public integration guides. */
+  initialIntegration?: string | undefined;
+  onInitialIntegrationOpened?: (() => void) | undefined;
 }) {
   const { t } = useLingui();
   const storeAvailable = hifaStoreEnabled();
@@ -137,6 +142,9 @@ export function MarketplaceWorkspace(props: {
               onClose={props.onExit}
               onOpenMcp={props.onMcp}
               onOpenWhatsAppLink={props.onWhatsAppLink}
+              onStartChat={props.onStartChat}
+              initialIntegration={props.initialIntegration}
+              onInitialIntegrationOpened={props.onInitialIntegrationOpened}
             />
           ) : props.tab === "agents" ? (
             <AgentsMarketplace

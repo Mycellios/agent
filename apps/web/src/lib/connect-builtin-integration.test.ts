@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { RpcClient } from "./rpc";
 vi.mock("./mcp-connect", () => ({ connectMcpOauth: vi.fn() }));
-import { connectBuiltinIntegration } from "./connect-builtin-integration";
+import { BUILTIN_ACCOUNT_LIMIT, connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount } from "./connect-builtin-integration";
 import { BUILTIN_INTEGRATIONS } from "../pages/marketplace/builtin-integrations";
-const servers = { list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn() };
+const servers = { list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn() };
 const client = { mcp: { servers } } as unknown as RpcClient;
 const auth = vi.fn();
 beforeEach(() => { for (const mock of Object.values(servers)) mock.mockReset(); servers.list.mockResolvedValue([]); servers.create.mockResolvedValue({ id: "owned" }); servers.test.mockResolvedValue({ health: { status: "ok" } }); auth.mockReset().mockResolvedValue("connected"); });
@@ -26,4 +26,91 @@ it("reuses the existing app and sends keys only through the encrypted server con
  expect(await connectBuiltinIntegration(app, client, "test-only-key", auth)).toBe(true);
  expect(servers.create).not.toHaveBeenCalled(); expect(auth).not.toHaveBeenCalled();
  expect(servers.update).toHaveBeenCalledWith({ id: "existing", config: expect.objectContaining({ endpoint: app.endpoint, headers: { Authorization: "Bearer test-only-key" } }) });
+});
+it("signs in to an either-way app without a key and stores its own header when a key is typed", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect")!;
+ expect(await connectBuiltinIntegration(app, client, undefined, auth)).toBe(true);
+ expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client);
+ expect(servers.create).toHaveBeenLastCalledWith(expect.objectContaining({ headers: {} }));
+ auth.mockClear(); servers.create.mockClear();
+ expect(await connectBuiltinIntegration(app, client, " ck_test-only ", auth)).toBe(true);
+ expect(auth).not.toHaveBeenCalled();
+ expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ endpoint: "https://connect.composio.dev/mcp", headers: { "x-consumer-api-key": "ck_test-only" } }));
+});
+it("ignores a key for an OAuth-only app", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
+ expect(await connectBuiltinIntegration(app, client, "stray", auth)).toBe(true);
+ expect(auth).toHaveBeenCalledOnce(); expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ headers: {} }));
+});
+
+const registered = (slug: string, id: string, extra: Record<string, unknown> = {}) => ({ id, slug: id === "first" ? `app-${slug}` : `app-${slug}-${id}`, name: BUILTIN_INTEGRATIONS.find(app => app.slug === slug)!.name, description: "", endpoint: BUILTIN_INTEGRATIONS.find(app => app.slug === slug)!.endpoint, headerKeys: [], enabled: true, ...extra });
+it("signs in again to the chosen account instead of the first one", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
+ servers.list.mockResolvedValue([registered("linear", "first"), registered("linear", "second", { name: "Work" })]);
+ expect(await connectBuiltinIntegration(app, client, undefined, auth, { serverId: "second" })).toBe(true);
+ expect(auth).toHaveBeenCalledExactlyOnceWith("second", client);
+ expect(servers.create).not.toHaveBeenCalled(); expect(servers.update).not.toHaveBeenCalled(); expect(servers.remove).not.toHaveBeenCalled();
+ await expect(connectBuiltinIntegration(app, client, undefined, auth, { serverId: "gone" })).rejects.toThrow("no longer connected");
+});
+it("keeps an account's label when its key is replaced", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "github")!;
+ servers.list.mockResolvedValue([registered("github", "first", { name: "Personal", headerKeys: ["Authorization"] })]); servers.update.mockResolvedValue({ id: "first" });
+ await connectBuiltinIntegration(app, client, "test-only-key", auth);
+ expect(servers.update).toHaveBeenCalledWith({ id: "first", config: expect.objectContaining({ slug: "app-github", name: "Personal", headers: { Authorization: "Bearer test-only-key" } }) });
+});
+it("adds another account under a new slug and a numbered name, leaving the others untouched", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
+ servers.list.mockResolvedValue([registered("linear", "first"), registered("linear", "x", { slug: "app-linear-2" })]);
+ expect(await connectBuiltinIntegration(app, client, undefined, auth, { addAccount: true })).toBe(true);
+ expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ slug: "app-linear-3", name: "Linear 3", endpoint: app.endpoint }));
+ expect(servers.update).not.toHaveBeenCalled();
+ expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client);
+ servers.create.mockClear();
+ await connectBuiltinIntegration(app, client, undefined, auth, { addAccount: true, label: "  Client work  " });
+ expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ name: "Client work" }));
+});
+it("registers a typed key as a new account without reusing the first one's key", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect")!;
+ servers.list.mockResolvedValue([registered("composio-connect", "first", { headerKeys: ["x-consumer-api-key"] })]);
+ expect(await connectBuiltinIntegration(app, client, "ck_second", auth, { addAccount: true })).toBe(true);
+ expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ slug: "app-composio-connect-2", headers: { "x-consumer-api-key": "ck_second" } }));
+ expect(auth).not.toHaveBeenCalled();
+});
+it("removes the account it added when the sign-in is cancelled or the check fails", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
+ servers.list.mockResolvedValue([registered("linear", "first")]);
+ auth.mockResolvedValue("cancelled");
+ expect(await connectBuiltinIntegration(app, client, undefined, auth, { addAccount: true })).toBe(false);
+ expect(servers.remove).toHaveBeenCalledExactlyOnceWith({ id: "owned" });
+ servers.remove.mockClear(); auth.mockResolvedValue("connected"); servers.test.mockResolvedValue({ health: { status: "error", message: "Connection failed" } });
+ await expect(connectBuiltinIntegration(app, client, undefined, auth, { addAccount: true })).rejects.toThrow("Connection failed");
+ expect(servers.remove).toHaveBeenCalledExactlyOnceWith({ id: "owned" });
+ // Re-signing in to an existing account never removes it.
+ servers.remove.mockClear(); auth.mockResolvedValue("cancelled");
+ await connectBuiltinIntegration(app, client, undefined, auth, { serverId: "first" });
+ expect(servers.remove).not.toHaveBeenCalled();
+});
+it("stops at the account limit", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
+ servers.list.mockResolvedValue(Array.from({ length: BUILTIN_ACCOUNT_LIMIT }, (_, index) => registered("linear", String(index))));
+ await expect(connectBuiltinIntegration(app, client, undefined, auth, { addAccount: true })).rejects.toThrow(`At most ${BUILTIN_ACCOUNT_LIMIT}`);
+ expect(servers.create).not.toHaveBeenCalled();
+});
+it("renames one account keeping its stored key and rejects an empty name", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "github")!;
+ const server = registered("github", "first", { headerKeys: ["Authorization"] }) as never;
+ servers.update.mockResolvedValue({ id: "first" });
+ await renameBuiltinAccount(app, client, server, "  Work  ");
+ expect(servers.update).toHaveBeenCalledWith({ id: "first", config: expect.objectContaining({ slug: "app-github", name: "Work", headers: { Authorization: "" } }) });
+ await expect(renameBuiltinAccount(app, client, server, "   ")).rejects.toThrow("name is required");
+});
+it("keeps a switched-off account off when it is renamed", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "github")!;
+ servers.update.mockResolvedValue({ id: "off" });
+ await renameBuiltinAccount(app, client, registered("github", "off", { enabled: false }) as never, "Old");
+ expect(servers.update).toHaveBeenCalledWith({ id: "off", config: expect.objectContaining({ name: "Old", enabled: false }) });
+});
+it("removes exactly one account", async () => {
+ await removeBuiltinAccount(client, { id: "second" } as never);
+ expect(servers.remove).toHaveBeenCalledExactlyOnceWith({ id: "second" });
 });

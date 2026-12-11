@@ -14,6 +14,7 @@ import type { PrismaClient } from "@mycellios/db";
 import { ComposioConnector } from "./composio-connector.js";
 import { credentialDigest } from "./credential-digest.js";
 import { PipedreamConnector } from "./pipedream-connector.js";
+import { RetiredSharedComposioProvider } from "./shared-composio.js";
 
 /** Resolve persisted credentials on every operation so API and workers observe changes.
  * Cache adapters by ciphertext to preserve sessions without retaining old credentials. */
@@ -32,7 +33,11 @@ export class IntegrationProviderSettings {
     > = {},
     private readonly factory?: (config: IntegrationProviderConfig) => ManagedConnectorProvider,
     /** Settings the adapters built from stored credentials share with the env fallbacks. */
-    private readonly options: { composioToolsReuseMs?: number } = {},
+    private readonly options: {
+      composioToolsReuseMs?: number;
+      /** `false` retires the deployment's own Composio account (see shared-composio.ts); library default is on. */
+      sharedComposioEnabled?: boolean;
+    } = {},
   ) {
     this.secrets.onChange?.((ref) => {
       for (const [id, entry] of this.cache) if (entry.ciphertext === ref) this.cache.delete(id);
@@ -67,6 +72,15 @@ export class IntegrationProviderSettings {
   async prepare(
     id: IntegrationProviderId,
   ): Promise<{ provider: ManagedConnectorProvider | undefined; ref: string | null }> {
+    const prepared = await this.prepareConfigured(id);
+    return id === "composio" && this.options.sharedComposioEnabled === false && prepared.provider
+      ? { ...prepared, provider: new RetiredSharedComposioProvider(prepared.provider) }
+      : prepared;
+  }
+
+  private async prepareConfigured(
+    id: IntegrationProviderId,
+  ): Promise<{ provider: ManagedConnectorProvider | undefined; ref: string | null }> {
     const row = await this.prisma.integrationProviderConfig.findUnique({ where: { id } });
     if (!row) {
       this.cache.delete(id);
@@ -79,7 +93,7 @@ export class IntegrationProviderSettings {
       }) ?? (() => {});
     try {
       const plaintext = await this.secrets.load(row.ciphertext, `integration-provider:${id}`);
-      if (invalidated) return await this.prepare(id);
+      if (invalidated) return await this.prepareConfigured(id);
       const cached = this.cache.get(id);
       const digest = credentialDigest(plaintext);
       if (cached?.ciphertext === row.ciphertext && cached.digest === digest)

@@ -133,6 +133,8 @@ export interface RouterDeps {
     provider: string,
   ) => void;
   integrationSettings?: IntegrationProviderSettings;
+  /** `false` while the deployment's own Composio account is retired (the default in production). */
+  sharedComposioEnabled?: boolean;
   composio?: ComposioProvider;
   mcpOAuth?: McpOAuthBroker;
   tailnets?: import("@mycellios/adapters").TailnetService;

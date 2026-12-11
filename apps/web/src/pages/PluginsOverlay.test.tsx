@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+import type { McpServer } from "@mycellios/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  connections: { catalog: vi.fn(), list: vi.fn(), accounts: vi.fn(), tools: vi.fn() },
+  capabilities: { list: vi.fn(), catalogSearch: vi.fn() },
+  mcp: {
+    servers: { list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn() },
+    assignments: { all: vi.fn(), list: vi.fn(), approve: vi.fn(), replace: vi.fn() },
+  },
+  bots: { list: vi.fn() },
+  onboarding: { appConnected: vi.fn() },
+}));
+vi.mock("../lib/rpc", () => ({ rpc: api, rpcForSpace: () => api, createSpaceRpc: () => api, selectedSpaceId: () => null }));
+const connectMcpOauth = vi.hoisted(() => vi.fn());
+vi.mock("../lib/mcp-connect", () => ({ MCP_OAUTH_CHANNEL: "test", mcpOAuthRedirectUri: () => "", connectMcpOauth }));
+vi.mock("@lingui/react/macro", () => ({
+  Plural: ({ value }: { value: number }) => <>{value}</>,
+  Trans: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  useLingui: () => ({
+    i18n: { locale: "en" },
+    t: (parts: TemplateStringsArray, ...values: unknown[]) => parts.reduce((out, part, index) => out + part + (values[index] ?? ""), ""),
+  }),
+}));
+vi.mock("./XReplies", () => ({ XReplies: () => null }));
+vi.mock("./TailscaleConnections", () => ({ TailscaleConnections: () => null }));
+import { SpaceRpcProvider } from "../lib/space-rpc";
+import { BUILTIN_INTEGRATIONS } from "./marketplace/builtin-integrations";
+import { PluginsOverlay } from "./PluginsOverlay";
+
+const composio = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect")!;
+const connectedComposio = { id: "srv-composio", slug: "app-composio-connect", name: "Composio", createdAt: "2026-01-01T00:00:00Z", description: "", endpoint: composio.endpoint, enabled: true, oauthStatus: "connected", hasSecret: false, health: { status: "ok" }, headerKeys: [] } as unknown as McpServer;
+let root: ReturnType<typeof createRoot> | undefined;
+let host: HTMLDivElement;
+beforeEach(() => {
+  api.connections.catalog.mockReset().mockResolvedValue([]);
+  api.connections.list.mockReset().mockResolvedValue([]);
+  api.capabilities.list.mockReset().mockResolvedValue([]);
+  api.capabilities.catalogSearch.mockReset().mockResolvedValue({ enabled: false, results: [] });
+  api.mcp.servers.list.mockReset().mockResolvedValue([]);
+  api.mcp.servers.remove.mockReset().mockResolvedValue(undefined);
+  api.mcp.servers.create.mockReset().mockResolvedValue({ id: "srv-new", slug: "app-composio-connect-2", name: "Composio 2" });
+  api.mcp.servers.update.mockReset().mockImplementation(async (input: { id: string }) => ({ id: input.id }));
+  api.mcp.servers.test.mockReset().mockResolvedValue({ health: { status: "ok" } });
+  api.mcp.assignments.all.mockReset().mockResolvedValue([]);
+  api.mcp.assignments.list.mockReset().mockResolvedValue([]);
+  api.mcp.assignments.approve.mockReset().mockImplementation(async (input: { botId: string; serverId: string }) => ({ id: "a", ...input, allowAllTools: true, allowedTools: [] }));
+  api.mcp.assignments.replace.mockReset().mockResolvedValue([]);
+  api.bots.list.mockReset().mockResolvedValue([{ id: "bot-1", name: "Ada", archivedAt: null }, { id: "bot-2", name: "Bruno", archivedAt: null }]);
+  connectMcpOauth.mockReset().mockResolvedValue("connected");
+});
+afterEach(() => { if (root) act(() => root!.unmount()); root = undefined; host?.remove(); });
+
+async function mount(props: Partial<Parameters<typeof PluginsOverlay>[0]> = {}) {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await act(async () => root!.render(
+    <QueryClientProvider client={client}>
+      <SpaceRpcProvider spaceId="space-1" client={api as never}>
+        <PluginsOverlay onClose={() => {}} {...props} />
+      </SpaceRpcProvider>
+    </QueryClientProvider>,
+  ));
+  // A link to one app's page opens it instead of the list.
+  if (props.initialIntegration) return;
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="connection-tile-composio-connect"], [data-testid="marketplace-apps"] .rk-market-rows')).toBeTruthy());
+}
+const tile = (slug: string) => [...host.querySelectorAll(".rk-market-rows > div")].find(node => node.textContent?.includes(slug)) as HTMLElement;
+const byId = (id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement | null;
+async function openComposioPage() {
+  const open = [...tile("Composio").querySelectorAll("button")].find(button => button.textContent?.includes("Composio"))!;
+  await act(async () => open.click());
+  await vi.waitFor(() => expect(byId("builtin-detail")).toBeTruthy());
+}
+
+it("opens the page of an app that is not connected, with its guide and a Connect action", async () => {
+  await mount({ onStartChat: vi.fn() });
+  expect(byId("builtin-detail")).toBeNull();
+  await openComposioPage();
+  expect(byId("builtin-status")!.textContent).toBe("Not connected");
+  expect(byId("integration-guide")).toBeTruthy();
+  expect(host.querySelectorAll('[data-testid="integration-prompts"] button')).toHaveLength(3);
+  expect(host.querySelector("h1")?.textContent).toBe("Composio");
+  // The list header and search give way to the page.
+  expect(host.querySelector(".rk-market-search")).toBeNull();
+  await act(async () => (host.querySelector('button[aria-label="Back"]') as HTMLButtonElement).click());
+  expect(byId("builtin-detail")).toBeNull();
+  expect(host.querySelector(".rk-market-search")).toBeTruthy();
+});
+
+it("opens the same page for a connected app and disconnects it after a confirmation", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  await mount({ onStartChat: vi.fn() });
+  await vi.waitFor(() => expect(tile("Composio").textContent).toContain("Added"));
+  await openComposioPage();
+  expect(byId("builtin-status")!.textContent).toBe("Connected");
+  expect(byId("integration-guide")).toBeTruthy();
+  expect(host.querySelectorAll('[data-testid="integration-prompts"] button')).toHaveLength(3);
+  expect(byId("builtin-reconnect-srv-composio")!.textContent).toBe("Sign in again");
+  await act(async () => byId("builtin-disconnect-srv-composio")!.click());
+  expect(api.mcp.servers.remove).not.toHaveBeenCalled();
+  api.mcp.servers.list.mockResolvedValue([]);
+  await act(async () => byId("builtin-disconnect-confirm-srv-composio")!.click());
+  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-composio" });
+  await vi.waitFor(() => expect(byId("builtin-status")!.textContent).toBe("Not connected"));
+  expect(byId("builtin-accounts")).toBeNull();
+});
+
+it("keeps the connect dialog short when the page already shows the guide", async () => {
+  await mount({ onStartChat: vi.fn() });
+  await openComposioPage();
+  await act(async () => byId("builtin-detail-connect")!.click());
+  const dialog = document.body.querySelector('[data-testid="builtin-connect-body"]')!;
+  expect(dialog).toBeTruthy();
+  expect(dialog.querySelector('[data-testid="builtin-sign-in"]')).toBeTruthy();
+  expect(dialog.querySelector('[data-testid="integration-guide"]')).toBeNull();
+  expect(dialog.querySelector('[data-testid="integration-prompts"]')).toBeNull();
+});
+
+it("still shows the guide in the connect dialog opened from the list", async () => {
+  await mount();
+  const connect = [...tile("Composio").querySelectorAll("button")].find(button => button.textContent?.includes("Connect"))!;
+  await act(async () => connect.click());
+  const dialog = document.body.querySelector('[data-testid="builtin-connect-body"]')!;
+  expect(dialog.querySelector('[data-testid="integration-guide"]')).toBeTruthy();
+});
+
+const secondComposio = { ...connectedComposio, id: "srv-two", slug: "app-composio-connect-2", name: "Work", createdAt: "2026-02-01T00:00:00Z" } as McpServer;
+const setValue = (input: HTMLInputElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
+};
+
+it("adds a second account at the same address without touching the first", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  await mount();
+  await vi.waitFor(() => expect(tile("Composio").textContent).toContain("Added"));
+  await openComposioPage();
+  await act(async () => byId("builtin-add-account")!.click());
+  // Composio takes a sign-in or a key, so the dialog offers both before anything is registered.
+  expect(api.mcp.servers.create).not.toHaveBeenCalled();
+  await act(async () => (document.body.querySelector('[data-testid="builtin-sign-in"]') as HTMLButtonElement).click());
+  expect(api.mcp.servers.create).toHaveBeenCalledWith(expect.objectContaining({ slug: "app-composio-connect-2", name: "Composio 2", endpoint: composio.endpoint }));
+  expect(api.mcp.servers.update).not.toHaveBeenCalled();
+  expect(connectMcpOauth).toHaveBeenCalledWith("srv-new", expect.anything());
+  expect(api.mcp.servers.remove).not.toHaveBeenCalled();
+});
+
+it("removes the account it just added when the sign-in is cancelled", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  connectMcpOauth.mockResolvedValue("cancelled");
+  await mount();
+  await openComposioPage();
+  await act(async () => byId("builtin-add-account")!.click());
+  await act(async () => (document.body.querySelector('[data-testid="builtin-sign-in"]') as HTMLButtonElement).click());
+  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-new" });
+});
+
+it("signs in again to one account and renames it, leaving the other alone", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio, secondComposio]);
+  await mount();
+  await openComposioPage();
+  await act(async () => byId("builtin-reconnect-srv-two")!.click());
+  expect(connectMcpOauth).toHaveBeenCalledWith("srv-two", expect.anything());
+  expect(api.mcp.servers.create).not.toHaveBeenCalled();
+  await act(async () => byId("builtin-rename-srv-two")!.click());
+  setValue(host.querySelector("input") as HTMLInputElement, "Personal");
+  await act(async () => byId("builtin-rename-save-srv-two")!.click());
+  expect(api.mcp.servers.update).toHaveBeenCalledWith({ id: "srv-two", config: expect.objectContaining({ slug: "app-composio-connect-2", name: "Personal", endpoint: composio.endpoint }) });
+});
+
+it("disconnects one of two accounts, and every account from the confirmation section", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio, secondComposio]);
+  await mount();
+  await openComposioPage();
+  await act(async () => byId("builtin-disconnect-srv-two")!.click());
+  await act(async () => byId("builtin-disconnect-confirm-srv-two")!.click());
+  expect(api.mcp.servers.remove).toHaveBeenCalledTimes(1);
+  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-two" });
+  api.mcp.servers.remove.mockClear();
+  await act(async () => byId("builtin-disconnect-all")!.click());
+  await act(async () => byId("builtin-disconnect-all-confirm")!.click());
+  expect(api.mcp.servers.remove.mock.calls.map(call => call[0].id).sort()).toEqual(["srv-composio", "srv-two"]);
+});
+
+it("lists the Micos on the app's page and changes their access through the existing assignments", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  api.mcp.assignments.all.mockResolvedValue([{ id: "a", botId: "bot-1", serverId: "srv-composio", allowAllTools: true, allowedTools: [] }]);
+  await mount({ activeBotId: "bot-2" });
+  await openComposioPage();
+  await vi.waitFor(() => expect(byId("mico-access-switch-bot-1-srv-composio")!.getAttribute("aria-checked")).toBe("true"));
+  // The active Mico comes first, and nothing was granted just by connecting.
+  expect([...host.querySelectorAll('[data-testid^="mico-access-bot"]')].map(row => row.textContent)).toEqual(["Bruno", "Ada"]);
+  expect(byId("mico-access-switch-bot-2-srv-composio")!.getAttribute("aria-checked")).toBe("false");
+  await act(async () => byId("mico-access-switch-bot-2-srv-composio")!.click());
+  expect(api.mcp.assignments.approve).toHaveBeenCalledWith({ botId: "bot-2", serverId: "srv-composio" });
+  // Taking access away rewrites that Mico's list from a fresh read, keeping its other servers.
+  api.mcp.assignments.list.mockResolvedValue([
+    { id: "a", botId: "bot-1", serverId: "srv-composio", allowAllTools: true, allowedTools: [] },
+    { id: "b", botId: "bot-1", serverId: "srv-other", allowAllTools: false, allowedTools: ["one"] },
+  ]);
+  await act(async () => byId("mico-access-switch-bot-1-srv-composio")!.click());
+  expect(api.mcp.assignments.list).toHaveBeenCalledWith({ botId: "bot-1" });
+  expect(api.mcp.assignments.replace).toHaveBeenCalledWith({ botId: "bot-1", assignments: [{ serverId: "srv-other", allowAllTools: false, allowedTools: ["one"] }] });
+});
+
+it("shows an access error and leaves the switch as it was when saving fails", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  api.mcp.assignments.approve.mockRejectedValue(new Error("Could not update agent access"));
+  await mount();
+  await openComposioPage();
+  await vi.waitFor(() => expect(byId("mico-access-switch-bot-1-srv-composio")).toBeTruthy());
+  await act(async () => byId("mico-access-switch-bot-1-srv-composio")!.click());
+  await vi.waitFor(() => expect(byId("builtin-mico-access")!.querySelector('[role="alert"]')).toBeTruthy());
+  expect(byId("mico-access-switch-bot-1-srv-composio")!.getAttribute("aria-checked")).toBe("false");
+});
+
+const gmail = { connectorId: "composio", slug: "gmail", name: "Gmail", logo: null, connected: false, noAuth: false };
+it("opens a page for a managed app that is not connected yet, with a Connect action and its information", async () => {
+  api.connections.catalog.mockResolvedValue([gmail]);
+  api.connections.accounts.mockReset().mockResolvedValue([]);
+  api.connections.tools.mockReset().mockResolvedValue([]);
+  await mount();
+  await vi.waitFor(() => expect(tile("Gmail")).toBeTruthy());
+  const open = [...tile("Gmail").querySelectorAll("button")].find(button => button.textContent?.includes("Gmail"))!;
+  await act(async () => open.click());
+  await vi.waitFor(() => expect(byId("connection-detail")).toBeTruthy());
+  expect(host.querySelector("h1")!.textContent).toBe("Gmail");
+  expect(byId("connection-status")!.textContent).toBe("Not connected");
+  expect(byId("connection-information")!.textContent).toContain("Category");
+  expect(host.textContent).toContain("No connected accounts");
+  expect(host.textContent).not.toContain("Disconnect all");
+  expect(host.textContent).not.toContain("Add another");
+  expect(byId("connection-detail-connect")).toBeTruthy();
+});
+
+it("opens the app named by a link from the public guides once, and ignores an unknown one", async () => {
+  const opened = vi.fn();
+  await mount({ initialIntegration: "postiz", onInitialIntegrationOpened: opened });
+  await vi.waitFor(() => expect(byId("builtin-detail")).toBeTruthy());
+  expect(host.querySelector("h1")!.textContent).toBe("Postiz");
+  expect(opened).toHaveBeenCalledTimes(1);
+  await act(async () => (host.querySelector('button[aria-label="Back"]') as HTMLButtonElement).click());
+  expect(byId("builtin-detail")).toBeNull();
+  expect(opened).toHaveBeenCalledTimes(1);
+  act(() => root!.unmount()); host.remove();
+  const unknown = vi.fn();
+  await mount({ initialIntegration: "not-an-app", onInitialIntegrationOpened: unknown });
+  await vi.waitFor(() => expect(unknown).toHaveBeenCalledTimes(1));
+  expect(byId("builtin-detail")).toBeNull();
+  expect(byId("connection-detail")).toBeNull();
+});
