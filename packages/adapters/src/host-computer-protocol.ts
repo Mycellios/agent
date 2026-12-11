@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { NativeCodingEngine, NativeEngineModels } from "@mycellios/adapter-kit";
 import { appControlRequest } from "./app-control.js";
 import { passwordManagerRequest } from "./password-manager-host.js";
+import { t3CodeRequest } from "./t3-code.js";
 
 export const HOST_COMPUTER_MAX_BYTES = 12 * 1024 * 1024;
 export const HOST_COMPUTER_MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -115,6 +116,11 @@ export const hostComputerRequest = z.discriminatedUnion("method", [
    * (hosts reporting passwordManager: 1 only). Each use waits for the owner's native prompt.
    */
   z.object({ ...base, method: z.literal("passwordManager"), request: passwordManagerRequest }),
+  /**
+   * List, read, message or start the owner's T3 Code threads (hosts reporting t3Code: 1 only;
+   * specs/agent-t3-code-threads/spec.md).
+   */
+  z.object({ ...base, method: z.literal("t3Code"), request: t3CodeRequest }),
   /** Sign one of the PC's CLIs in or out for the person (hosts reporting engineAccount: 1). */
   z.object({ ...base, method: z.literal("engineAccount"), account: NativeEngineAccountRequestSchema }),
   /** Plan usage of the PC's signed-in CLIs; older hosts answer 400 and show none. */
@@ -195,6 +201,11 @@ export interface HostComputerEnvironment {
    * use still needs a native prompt. Older Desktops omit it and never get passwordManager.
    */
   passwordManager?: 1;
+  /**
+   * The owner turned on T3 Code for their Micos on this PC (specs/agent-t3-code-threads/spec.md).
+   * Older hosts omit it and never get t3Code.
+   */
+  t3Code?: 1;
   /** The PC accepts agentWarm when a turn is claimed (older Desktops omit it and never get one). */
   agentWarm?: 1;
   /** Shared group folders this PC grants to this run, mounted under group/<label>. */
@@ -233,6 +244,8 @@ export function hostComputerDeadlineMs(request: HostComputerRequest) {
   if (request.method === "engineInstall") return 60_000;
   // The owner answers a native prompt on the PC before a password is used.
   if (request.method === "passwordManager") return 3 * 60_000;
+  // The host or its bridge ends every t3 call within two minutes.
+  if (request.method === "t3Code") return 3 * 60_000;
   return request.method === "execute"
     ? Math.max(boundedSandboxCommandTimeoutMs(request.command.timeoutMs), request.command.searchProgress?.maxMs ?? 0) + 30_000
     : 10 * 60_000;

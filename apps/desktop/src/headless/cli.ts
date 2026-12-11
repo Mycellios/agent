@@ -14,11 +14,22 @@ import {
   normalizeHeadlessServerUrl,
   readHeadlessCredential,
   readRuntimeStatus,
+  readT3CodeConfig,
+  readT3CodeOptIn,
   resolveStateDir,
+  t3BridgeSocketPath,
+  writeT3CodeOptIn,
   validateDeviceName,
   writeHeadlessCredential,
 } from "./credential-store.js";
 import { startHeadlessServer } from "./server-host.js";
+import {
+  findT3Cli,
+  localT3CliRunner,
+  serveT3CodeBridge,
+  T3CodeBridgeClient,
+  T3CodeService,
+} from "@mycellios/adapters/t3-code";
 
 const execFileAsync = promisify(execFile);
 
@@ -66,7 +77,7 @@ const defaultIo = (): CliIo => ({
 function parseFlags(args: readonly string[]): { positional: string[]; flags: Map<string, string | true> } {
   const positional: string[] = [];
   const flags = new Map<string, string | true>();
-  const valueFlags = new Set(["--state-dir", "--server", "--name", "--claim", "--wait-online"]);
+  const valueFlags = new Set(["--state-dir", "--server", "--name", "--claim", "--wait-online", "--user", "--socket", "--socket-fd", "--t3"]);
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--") {
@@ -109,6 +120,9 @@ function usage(): string {
     "  mycellios-server logout [--state-dir <dir>]",
     "  mycellios-server restart",
     "  mycellios-server run [--state-dir <dir>]",
+    "  mycellios-server t3 on --user <name> [--state-dir <dir>]",
+    "  mycellios-server t3 off|status [--state-dir <dir>]",
+    "  mycellios-server t3-bridge (--socket-fd <n> | --socket <path>) [--t3 <path>] [--projects-root <dir>]... [--project <dir>]...",
   ].join("\n");
 }
 
@@ -334,6 +348,111 @@ async function handleRestart(io: CliIo): Promise<number> {
   return 0;
 }
 
+/** Pings the running daemon so it reads the T3 Code opt-in again; a restart does the same. */
+async function signalDaemon(stateDir: string) {
+  const runtime = await readRuntimeStatus(stateDir);
+  if (runtime && runtime.pid !== process.pid && isProcessAlive(runtime.pid)) {
+    try {
+      process.kill(runtime.pid, "SIGHUP");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * The owner's T3 Code for this server's Micos (specs/agent-t3-code-threads/spec.md). Only someone
+ * with this server's service account can turn it on, and it is bound to the enrolled account.
+ */
+async function handleT3(args: readonly string[], io: CliIo): Promise<number> {
+  const { positional, flags } = parseFlags(args);
+  const stateDir = resolveStateDir(stringFlag(flags, "--state-dir"));
+  const action = positional[0];
+  const credential = await readHeadlessCredential(stateDir);
+  if (action === "on") {
+    if (!credential) throw new Error("Server is not enrolled. Run `mycellios-server login` first.");
+    const user = stringFlag(flags, "--user");
+    if (!user) throw new Error("Name the OS user whose T3 Code the Micos use: --user <name>.");
+    const socket = stringFlag(flags, "--socket") ?? t3BridgeSocketPath(user);
+    const account = computerConsentScope(credential.serverUrl, { userId: credential.userId });
+    await writeT3CodeOptIn(stateDir, { config: { version: 1, socket, user }, account });
+    const signalled = await signalDaemon(stateDir);
+    io.stdout(`T3 Code of ${user} is on for this server's Micos (bridge ${socket}).`);
+    io.stdout(
+      signalled
+        ? "The running server picked it up. If the bridge socket changed, run `mycellios-server restart`."
+        : "Start or restart mycellios-server to use it.",
+    );
+    io.stdout(`The bridge must be running: systemctl enable --now mycellios-t3-bridge@${user}.socket`);
+    return 0;
+  }
+  if (action === "off") {
+    await writeT3CodeOptIn(stateDir, null);
+    await signalDaemon(stateDir);
+    io.stdout("T3 Code is off for this server's Micos.");
+    return 0;
+  }
+  if (action === "status" || action === undefined) {
+    const config = await readT3CodeConfig(stateDir);
+    const optIn = await readT3CodeOptIn(stateDir);
+    const account = credential ? computerConsentScope(credential.serverUrl, { userId: credential.userId }) : undefined;
+    const on = Boolean(config && account && optIn === account);
+    io.stdout(on ? `T3 Code: on (user ${config!.user}, bridge ${config!.socket})` : "T3 Code: off");
+    if (on) {
+      const result = await new T3CodeBridgeClient(config!.socket).handle({ op: "threads", limit: 1 });
+      io.stdout(
+        result.ok
+          ? `Bridge: reachable, projects: ${(result.projects as string[] | undefined)?.join(", ") || "none"}`
+          : `Bridge: ${result.error}`,
+      );
+    }
+    return 0;
+  }
+  throw new Error("Use `mycellios-server t3 on --user <name>`, `t3 off` or `t3 status`.");
+}
+
+/** Every value of a repeatable flag. */
+function repeatedFlag(args: readonly string[], name: string): string[] {
+  const values: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === name && args[i + 1] !== undefined) values.push(args[++i]!);
+    else if (arg.startsWith(`${name}=`)) values.push(arg.slice(name.length + 1));
+  }
+  return values;
+}
+
+/**
+ * Runs as the owner (mycellios-t3-bridge@<user>.service) and answers the host's T3 Code requests
+ * with the owner's own `t3`. It never runs anything else.
+ */
+async function handleT3Bridge(args: readonly string[], io: CliIo): Promise<number> {
+  const { flags } = parseFlags(args);
+  const fdFlag = stringFlag(flags, "--socket-fd");
+  const socketPath = stringFlag(flags, "--socket");
+  const fd = fdFlag !== undefined ? Number(fdFlag) : undefined;
+  if (fd !== undefined && (!Number.isInteger(fd) || fd < 3)) throw new Error("--socket-fd must be an inherited descriptor (3 or more).");
+  if (fd === undefined && !socketPath) throw new Error("Give the bridge --socket-fd <n> (systemd socket) or --socket <path>.");
+  const binary = stringFlag(flags, "--t3") ?? findT3Cli();
+  if (!binary) throw new Error("T3 Code (t3) was not found for this user. Pass --t3 <path>.");
+  const home = process.env.HOME;
+  const roots = repeatedFlag(args, "--projects-root");
+  const service = new T3CodeService({
+    run: localT3CliRunner(binary),
+    projectRoots: roots.length ? roots : home ? [path.join(home, "projects")] : [],
+    projects: repeatedFlag(args, "--project"),
+  });
+  const server = serveT3CodeBridge(service, fd !== undefined ? { fd } : { path: socketPath! }, io.stdout);
+  io.stdout(`mycellios t3-bridge: serving ${binary} on ${fd !== undefined ? `fd ${fd}` : socketPath}`);
+  return new Promise<number>((resolve) => {
+    const stop = () => server.close(() => resolve(0));
+    process.once("SIGTERM", stop);
+    process.once("SIGINT", stop);
+  });
+}
+
 async function handleRun(args: readonly string[], io: CliIo): Promise<number> {
   const { flags } = parseFlags(args);
   const stateDir = resolveStateDir(stringFlag(flags, "--state-dir"));
@@ -361,6 +480,10 @@ async function handleRun(args: readonly string[], io: CliIo): Promise<number> {
     const onHup = () => {
       void server.reloadName().then(
         (name) => io.stdout(`mycellios-server: reloaded device name "${name}"`),
+        () => undefined,
+      );
+      void server.reloadT3Code().then(
+        (on) => io.stdout(`mycellios-server: T3 Code ${on ? "on" : "off"}`),
         () => undefined,
       );
     };
@@ -391,6 +514,10 @@ export async function runCli(argv: readonly string[], overrides: Partial<CliIo> 
         return await handleRestart(io);
       case "run":
         return await handleRun(rest, io);
+      case "t3":
+        return await handleT3(rest, io);
+      case "t3-bridge":
+        return await handleT3Bridge(rest, io);
       default:
         io.stderr(`Unknown command: ${command}`);
         io.stderr(usage());

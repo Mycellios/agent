@@ -179,3 +179,48 @@ export function isProcessAlive(pid: number): boolean {
     return Boolean(error && typeof error === "object" && "code" in error && error.code === "EPERM");
   }
 }
+
+/** Where the host reaches the owner's T3 Code bridge (specs/agent-t3-code-threads/spec.md). */
+export interface T3CodeConfig {
+  version: 1;
+  /** The bridge's socket, served by mycellios-t3-bridge@<user>.socket. */
+  socket: string;
+  /** The OS user whose T3 Code the bridge runs. */
+  user: string;
+}
+
+const T3_CODE_CONFIG_FILE = "t3-code.json";
+export const T3_CODE_CONSENT_FILE = "t3-code-consent";
+const T3_USER = /^[a-z_][a-z0-9_-]{0,31}$/;
+
+export function t3BridgeSocketPath(user: string): string {
+  if (!T3_USER.test(user)) throw new Error("Invalid user name for the T3 Code bridge.");
+  return `/run/mycellios-t3/${user}.sock`;
+}
+
+export async function readT3CodeConfig(stateDir: string): Promise<T3CodeConfig | null> {
+  const raw = await readPrivateFile(path.join(stateDir, T3_CODE_CONFIG_FILE), 1_024);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<T3CodeConfig> | null;
+    if (!value || value.version !== 1 || typeof value.user !== "string" || !T3_USER.test(value.user)) return null;
+    if (typeof value.socket !== "string" || !path.isAbsolute(value.socket) || value.socket.length > 256) return null;
+    return { version: 1, socket: value.socket, user: value.user };
+  } catch {
+    return null;
+  }
+}
+
+/** Turns T3 Code on for this server's account (the account scope) or off (null). */
+export async function writeT3CodeOptIn(stateDir: string, value: { config: T3CodeConfig; account: string } | null) {
+  if (value) {
+    await writePrivateFile(path.join(stateDir, T3_CODE_CONFIG_FILE), JSON.stringify(value.config));
+    await writePrivateFile(path.join(stateDir, T3_CODE_CONSENT_FILE), value.account);
+  } else {
+    await writePrivateFile(path.join(stateDir, T3_CODE_CONSENT_FILE), "");
+  }
+}
+
+export async function readT3CodeOptIn(stateDir: string): Promise<string | null> {
+  return readPrivateFile(path.join(stateDir, T3_CODE_CONSENT_FILE), 128);
+}

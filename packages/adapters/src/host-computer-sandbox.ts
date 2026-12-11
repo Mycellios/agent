@@ -313,6 +313,13 @@ export class HostComputerSandbox implements SandboxProvider {
       context,
     );
   }
+  t3Code(computer: ComputerRef, request: Record<string, unknown>, context: AdapterContext) {
+    // The host checks the owner's opt-in and validates the request; the server only forwards it.
+    return this.one<unknown>(
+      { method: "t3Code", botId: computer.botId, request } as unknown as HostComputerRequest,
+      context,
+    );
+  }
   commandStatus(computer: ComputerRef, commandId: string | undefined, context: AdapterContext) {
     return this.one({ method: "commandStatus", botId: computer.botId, commandId }, context);
   }

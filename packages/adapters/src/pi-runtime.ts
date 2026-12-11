@@ -1889,6 +1889,10 @@ export function describeToolActivity(toolName: string, args: unknown): string {
   if (toolName === "pc_act") return "Using an app on your PC";
   if (toolName === "password_search") return "Looking for a password on your PC";
   if (toolName === "password_use") return "Asking to use a password on your PC";
+  if (toolName === "t3_threads") return "Looking at your T3 Code threads";
+  if (toolName === "t3_read") return "Reading a T3 Code thread";
+  if (toolName === "t3_send") return "Messaging a T3 Code thread";
+  if (toolName === "t3_start") return "Starting a T3 Code thread";
   if (toolName === "chrome_tabs") return "Looking at your Chrome tabs";
   if (toolName === "chrome_snapshot") return "Reading a page in your Chrome";
   if (toolName === "chrome_screenshot") return "Looking at a page in your Chrome";

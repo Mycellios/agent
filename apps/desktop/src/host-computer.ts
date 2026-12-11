@@ -9,6 +9,7 @@ import {
   PasswordManagerHost,
   type PasswordUseApproval,
 } from "@mycellios/adapters/password-manager-host";
+import type { T3CodeHandler } from "@mycellios/adapters/t3-code";
 import { readPrivateFile, writePrivateFile } from "./setup-store.js";
 import { desktopExceptionFields, recordDesktopDiagnostic } from "./diagnostics.js";
 
@@ -41,6 +42,8 @@ export async function prepareHostComputer(
     unlock?: (request: BitwardenUnlockRequest) => Promise<boolean>;
   },
   nativeScreen?: Parameters<typeof startHostComputerServer>[0]["nativeScreen"],
+  /** The owner's T3 Code (the CLI or a bridge to it); absent means no T3 Code tools. */
+  t3Code?: T3CodeHandler,
 ) {
   const configFile = path.join(userDataDir, "host-computer.json");
   const consentFile = path.join(userDataDir, "host-computer-consent");
@@ -48,6 +51,9 @@ export async function prepareHostComputer(
   const appControlConsentFile = path.join(userDataDir, "app-control-consent");
   // Separate opt-in for the password manager tools, bound to the host consent like app control.
   const passwordConsentFile = path.join(userDataDir, "password-manager-consent");
+  // T3 Code for the Micos (specs/agent-t3-code-threads/spec.md): holds the account that turned it
+  // on, so it never carries over to another account on this PC.
+  const t3ConsentFile = path.join(userDataDir, "t3-code-consent");
   // Per-PC owner choice for the OS command sandbox (specs/agent-command-sandbox/spec.md).
   const commandSandboxFile = path.join(userDataDir, "command-sandbox.json");
   let storedCommandSandbox = parseCommandSandboxSettings(undefined);
@@ -80,6 +86,7 @@ export async function prepareHostComputer(
     onListenerRecovery: (event, error) =>
       recordDesktopDiagnostic(`executor_listener_${event}`, error ? desktopExceptionFields(error) : undefined),
     ...(passwordPrompts ? { passwordManager: new PasswordManagerHost(passwordPrompts) } : {}),
+    ...(t3Code ? { t3Code } : {}),
     ...(appControlComponent
       ? { appControl: { ...appControlComponent, stateDir: path.join(userDataDir, "app-control") } }
       : {}),
@@ -117,6 +124,17 @@ export async function prepareHostComputer(
   server.setAppControlAllowed(appControlOn);
   let passwordsOn = allowed && (await readPrivateFile(passwordConsentFile, 128)) === token;
   server.setPasswordManagerAllowed(passwordsOn);
+  let t3Account = await readPrivateFile(t3ConsentFile, 128);
+  const t3On = () =>
+    allowed && /^[a-f0-9]{64}$/.test(rememberedAccount ?? "") && t3Account === rememberedAccount;
+  server.setT3CodeAllowed(t3On());
+  function setT3(value: boolean) {
+    t3Account = value ? rememberedAccount : "";
+    server.setT3CodeAllowed(t3On());
+    const write = consentWrites.then(() => writePrivateFile(t3ConsentFile, t3Account ?? ""));
+    consentWrites = write.catch(() => undefined);
+    return write;
+  }
   function setPasswords(value: boolean) {
     passwordsOn = value;
     server.setPasswordManagerAllowed(value);
@@ -183,6 +201,7 @@ export async function prepareHostComputer(
         accountGrantAllowed = true;
         allowed = true;
         server.setEnabled(active);
+        server.setT3CodeAllowed(t3On());
       }
     },
     async revoke() {
@@ -197,9 +216,11 @@ export async function prepareHostComputer(
       server.setAppControlAllowed(false);
       passwordsOn = false;
       server.setPasswordManagerAllowed(false);
+      server.setT3CodeAllowed(false);
       await persistConsent("", "");
       await setAppControl(false);
       await setPasswords(false);
+      await setT3(false);
     },
     appControl: () => ({ available: server.appControlAvailable(), enabled: appControlOn && allowed }),
     async setAppControl(value: boolean) {
@@ -224,6 +245,19 @@ export async function prepareHostComputer(
       if (value && (!allowed || !server.passwordManagers().length))
         throw new Error("Allow access to this PC first.");
       await setPasswords(value);
+    },
+    /** The owner's T3 Code opt-in on this PC, bound to the account that turned it on. */
+    t3Code: () => ({ available: server.t3CodeAvailable(), enabled: t3On() }),
+    async setT3Code(value: boolean) {
+      if (value && (!allowed || !rememberedAccount || !server.t3CodeAvailable()))
+        throw new Error("Allow access to this PC first.");
+      await setT3(value);
+    },
+    /** Reads the opt-in again after another process (the headless CLI) changed it. */
+    async reloadT3Code() {
+      t3Account = await readPrivateFile(t3ConsentFile, 128);
+      server.setT3CodeAllowed(t3On());
+      return t3On();
     },
     commandSandbox: server.commandSandbox,
     async setCommandSandbox(value: unknown) {

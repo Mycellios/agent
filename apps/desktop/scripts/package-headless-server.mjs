@@ -55,10 +55,9 @@ try {
   ].join("\n");
   await writeFile(path.join(stage, "bin/mycellios-server"), wrapper, { mode: 0o755 });
 
-  await copyFile(
-    path.join(repoRoot, "deploy/systemd/mycellios-server.service"),
-    path.join(stage, "systemd/mycellios-server.service"),
-  );
+  for (const unit of ["mycellios-server.service", "mycellios-t3-bridge@.socket", "mycellios-t3-bridge@.service"]) {
+    await copyFile(path.join(repoRoot, "deploy/systemd", unit), path.join(stage, "systemd", unit));
+  }
 
   // Start the staged bundle in isolation: its own directory tree must satisfy every import,
   // including the native module, without the repository's node_modules nearby.

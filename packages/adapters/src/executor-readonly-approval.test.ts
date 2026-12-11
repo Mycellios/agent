@@ -103,8 +103,14 @@ function fixture({
   connectedApps = [] as string[],
   pcAppControl,
   pcPasswords,
+  pcT3,
+  botOwner,
   chromeTabs,
 }: {
+  /** The connected PC reports the owner's T3 Code opt-in (needs pcAppControl set). */
+  pcT3?: boolean;
+  /** The Mico's owner when it is not the run's user. */
+  botOwner?: string;
   /** The browser that sent the source message (sessionKey) and whether it shares tabs now. */
   chromeTabs?: { sessionKey?: string; shared: boolean; read?: boolean; act?: boolean };
   /** A connected PC whose environment reports the owner's app control opt-in (or not). */
@@ -246,6 +252,7 @@ function fixture({
   let offeredTools: string[] = [];
   const appControl = vi.fn(async () => ({ ok: true, confirmed: true, data: {} }));
   const passwordManager = vi.fn(async () => ({ ok: true, env: "SITE_PASSWORD" }));
+  const t3Code = vi.fn(async () => ({ ok: true, threads: [] }));
   const chromeTabsClient = {
     available: vi.fn(async () => ({
       tabs: chromeTabs?.shared === true,
@@ -284,7 +291,7 @@ function fixture({
         description: bot.description,
         disabledBuiltinTools,
         fleetManagement,
-        ...(pcPasswords !== undefined ? { userId: run.userId } : {}),
+        ...(pcPasswords !== undefined || pcT3 !== undefined ? { userId: botOwner ?? run.userId } : {}),
         computerId: "computer-1",
         computer:
           pcAppControl === undefined
@@ -510,9 +517,10 @@ function fixture({
       ...(pcAppControl === undefined
         ? {}
         : {
-            environment: async () => ({ platform: "win32", home: "C:/Users/test", shell: "powershell.exe", ...(pcAppControl ? { appControl: true } : {}), ...(pcPasswords ? { passwordManager: 1 } : {}) }),
+            environment: async () => ({ platform: "win32", home: "C:/Users/test", shell: "powershell.exe", ...(pcAppControl ? { appControl: true } : {}), ...(pcPasswords ? { passwordManager: 1 } : {}), ...(pcT3 ? { t3Code: 1 } : {}) }),
             appControl,
             passwordManager,
+            t3Code,
           }),
     },
     memory: {
@@ -567,6 +575,7 @@ function fixture({
     offeredTools: () => offeredTools,
     appControl,
     passwordManager,
+    t3Code,
     chromeTabsClient,
     cancelAtInstructionCommit() {
       transactionalPrisma.$queryRaw.mockImplementation(async (...values: unknown[]) => {
@@ -2794,6 +2803,54 @@ describe("app control on the owner's PC", () => {
     await f.run();
     expect(f.appControl).not.toHaveBeenCalled();
     expect(f.results.some(isApprovalPausedResult)).toBe(true);
+  });
+});
+
+describe("T3 Code on the owner's PC", () => {
+  it("offers the T3 Code tools when the PC reports the opt-in, and sends a validated request", async () => {
+    const on = fixture({ name: "t3_threads", builtin: true, pcAppControl: false, pcT3: true });
+    on.setCalls([{ name: "t3_threads", args: { project: "jarvis" }, executionId: "call-1" }]);
+    await on.run();
+    expect(on.offeredTools()).toEqual(expect.arrayContaining(["t3_threads", "t3_read", "t3_send", "t3_start"]));
+    expect(on.t3Code).toHaveBeenCalledWith(expect.anything(), { op: "threads", project: "jarvis" }, expect.anything());
+    const off = fixture({ name: "t3_threads", builtin: true, pcAppControl: false, pcT3: false });
+    await off.run();
+    expect(off.offeredTools()).not.toContain("t3_send");
+  });
+
+  it.each(["routine", "webhook"])("keeps the T3 Code tools in the owner's own %s runs", async (trigger) => {
+    const f = fixture({ name: "t3_threads", builtin: true, pcAppControl: false, pcT3: true, trigger });
+    await f.run();
+    expect(f.offeredTools()).toContain("t3_send");
+  });
+
+  it("never offers them to a messaging channel run, where somebody else writes", async () => {
+    const f = fixture({ name: "t3_threads", builtin: true, pcAppControl: false, pcT3: true, trigger: "messaging" });
+    await f.run();
+    expect(f.offeredTools()).not.toContain("t3_threads");
+  });
+
+  it("never offers them for a Mico another account owns", async () => {
+    const f = fixture({ name: "t3_threads", builtin: true, pcAppControl: false, pcT3: true, botOwner: "someone-else" });
+    await f.run();
+    expect(f.offeredTools()).not.toContain("t3_threads");
+    expect(f.offeredTools()).not.toContain("t3_send");
+  });
+
+  it("refuses invalid arguments without reaching the PC, and asks no approval for a send", async () => {
+    const f = fixture({ name: "t3_send", builtin: true, readOnly: false, pcAppControl: false, pcT3: true });
+    f.setCalls([
+      { name: "t3_send", args: { thread_id: "not-a-thread", message: "hi" }, executionId: "call-1" },
+      { name: "t3_send", args: { thread_id: "2c299fd5-aa34-4c74-b108-930c393d4963", message: "Run the tests" }, executionId: "call-2" },
+    ]);
+    await f.run();
+    expect(f.t3Code).toHaveBeenCalledTimes(1);
+    expect(f.t3Code).toHaveBeenCalledWith(
+      expect.anything(),
+      { op: "send", threadId: "2c299fd5-aa34-4c74-b108-930c393d4963", message: "Run the tests" },
+      expect.anything(),
+    );
+    expect(f.results.some(isApprovalPausedResult)).toBe(false);
   });
 });
 

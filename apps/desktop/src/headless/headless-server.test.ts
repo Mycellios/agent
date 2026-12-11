@@ -10,6 +10,7 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { desktopRelayKey, signDesktopRelay } from "../../../../packages/adapters/src/desktop-relay.js";
 import { HostComputerSandbox } from "../../../../packages/adapters/src/host-computer-sandbox.js";
+import { serveT3CodeBridge } from "../../../../packages/adapters/src/t3-code.js";
 import { mountDesktopRelay } from "../../../api/src/desktop-relay.js";
 import {
   createDesktopServerEnrollmentService,
@@ -82,9 +83,11 @@ function createMemoryStore(): ServerEnrollmentStore {
 const tempDirs: string[] = [];
 const runningServers: RunningHeadlessServer[] = [];
 const relayCleanups: Array<() => void> = [];
+const bridges: Array<import("node:net").Server> = [];
 
 afterEach(async () => {
   for (const server of runningServers.splice(0)) await server.stop("quit").catch(() => undefined);
+  for (const bridge of bridges.splice(0)) await new Promise((resolve) => bridge.close(resolve));
   for (const close of relayCleanups.splice(0)) close();
   for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
 });
@@ -177,6 +180,24 @@ describe("headless Linux server host and CLI", () => {
       expect((await stat(path.join(stateDir, "device-credential.json"))).mode & 0o777).toBe(0o600);
     }
 
+    // T3 Code through the owner's bridge (specs/agent-t3-code-threads/spec.md), turned on by the
+    // service account before the server starts, so the server reads the bridge socket at start.
+    const bridgeSocket = path.join(stateDir, "t3-bridge.sock");
+    const bridgeCalls: unknown[] = [];
+    const bridge = serveT3CodeBridge(
+      { handle: async (request) => (bridgeCalls.push(request), { ok: true as const, projects: ["jarvis"], threads: [] }) },
+      { path: bridgeSocket },
+    );
+    await new Promise((resolve) => bridge.once("listening", resolve));
+    bridges.push(bridge);
+    expect(
+      await runCli(["t3", "on", "--user", "owner", "--socket", bridgeSocket, "--state-dir", stateDir], {
+        stdout: () => undefined,
+        stderr: (line) => stderr.push(line),
+      }),
+    ).toBe(0);
+    expect(stderr).toEqual([]);
+
     // Boot headless server without Electron and wait until online.
     const server = await startHeadlessServer({
       stateDir,
@@ -253,6 +274,20 @@ describe("headless Linux server host and CLI", () => {
       "hello from headless linux",
     );
 
+    // The Micos reach T3 Code only while it is on; off stops it on the running server.
+    expect(await sandbox.t3Code(computer, { op: "threads", project: "jarvis" }, ctx)).toEqual({ ok: true, projects: ["jarvis"], threads: [] });
+    expect(bridgeCalls).toEqual([{ op: "threads", project: "jarvis" }]);
+    const t3Status: string[] = [];
+    await runCli(["t3", "status", "--state-dir", stateDir], { stdout: (line) => t3Status.push(line), stderr: () => undefined });
+    expect(t3Status.join("\n")).toContain("T3 Code: on (user owner");
+    // `t3 status` checks that the bridge answers.
+    expect(t3Status.join("\n")).toContain("Bridge: reachable, projects: jarvis");
+    const callsBeforeOff = bridgeCalls.length;
+    expect(await runCli(["t3", "off", "--state-dir", stateDir], { stdout: () => undefined, stderr: () => undefined })).toBe(0);
+    expect(await server.reloadT3Code()).toBe(false);
+    expect(await sandbox.t3Code(computer, { op: "threads" }, ctx)).toMatchObject({ ok: false, code: "T3_CODE_OFF" });
+    expect(bridgeCalls).toHaveLength(callsBeforeOff);
+
     // Rename server via CLI and reload name on the running daemon.
     const renameCode = await runCli(["name", "prod-debian-13", "--state-dir", stateDir], {
       stdout: () => undefined,
@@ -306,5 +341,15 @@ describe("headless Linux server host and CLI", () => {
     expect(unitText).toContain("ProtectSystem=strict");
     expect(unitText).toContain("ProtectHome=true");
     expect(unitText).toContain("UMask=0077");
+
+    // The T3 Code bridge: shipped and installed, never enabled; its socket only for the service.
+    const socketUnit = await readFile(path.join(repoRoot, "deploy/systemd/mycellios-t3-bridge@.socket"), "utf8");
+    expect(socketUnit).toContain("SocketGroup=mycellios-server");
+    expect(socketUnit).toContain("SocketMode=0660");
+    const bridgeUnit = await readFile(path.join(repoRoot, "deploy/systemd/mycellios-t3-bridge@.service"), "utf8");
+    expect(bridgeUnit).toContain("User=%i");
+    expect(bridgeUnit).toContain("t3-bridge --socket-fd 3");
+    expect(packageScript).toContain("mycellios-t3-bridge@.socket");
+    expect(scriptText).toContain("mycellios-t3-bridge@.service");
   });
 });

@@ -10,6 +10,12 @@ const APPROVAL_EXEMPT_TOOLS = new Set([
   // a native Desktop prompt naming the item and the Mico, which is the approval itself.
   "password_search",
   "password_use",
+  // The owner's own T3 Code on their own PC, which only their own turns reach (the owner
+  // turned it on there); like shell, it runs with the owner's rights without asking.
+  "t3_threads",
+  "t3_read",
+  "t3_send",
+  "t3_start",
   // Titles and addresses of the owner's own shared Chrome tabs; nothing leaves the account.
   "chrome_tabs",
   // Reading a page (its text or a picture of it) asks the person in their browser for every new

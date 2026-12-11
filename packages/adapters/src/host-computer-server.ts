@@ -32,6 +32,7 @@ import {
   nativeObserverId,
 } from "./host-computer-observer.js";
 import type { PasswordManagerHost } from "./password-manager-host.js";
+import type { T3CodeHandler } from "./t3-code.js";
 import type { HostComputerExportFrame, HostComputerRequest } from "./host-computer-protocol.js";
 import {
   HOST_COMPUTER_MAX_BYTES,
@@ -122,6 +123,11 @@ export async function startHostComputerServer(options: {
    * while the owner's separate opt-in is on and a password manager CLI is installed.
    */
   passwordManager?: PasswordManagerHost;
+  /**
+   * The owner's T3 Code (specs/agent-t3-code-threads/spec.md): the CLI itself, or a bridge to
+   * it. Offered only while the owner's opt-in on this PC is on.
+   */
+  t3Code?: T3CodeHandler;
   nativeScreen?: {
     handle(botId: string, request: NativeScreenRequest, signal: AbortSignal, busy: () => boolean): Promise<NativeScreenResult>;
     controlling(): boolean;
@@ -142,6 +148,8 @@ export async function startHostComputerServer(options: {
   const passwordManagerOffered = (input: Pick<HostComputerRequest, "projectSessionId" | "groupId">) =>
     Boolean(passwords) && passwordManagerAllowed && !input.projectSessionId && !input.groupId &&
     passwords!.managers().length > 0;
+  let t3CodeAllowed = false;
+  const t3CodeOffered = () => Boolean(options.t3Code) && t3CodeAllowed;
   let updating = false;
   const agentHost = options.agentRuntime ? new DesktopAgentHost(options.agentRuntime) : undefined;
   // Only the native folder picker can grant projects; this map has no HTTP write method.
@@ -647,6 +655,7 @@ export async function startHostComputerServer(options: {
           ...(input.projectSessionId ? { taskIsolation: "worktree-v1" } : {}),
           ...(appControlOffered(input.projectSessionId) ? { appControl: true } : {}),
           ...(passwordManagerOffered(input) ? { passwordManager: 1 as const } : {}),
+          ...(t3CodeOffered() ? { t3Code: 1 as const } : {}),
           ...(input.groupId && !input.projectSessionId ? { groupFolders: groupGrants(input) } : {}),
         };
         break;
@@ -677,6 +686,11 @@ export async function startHostComputerServer(options: {
         yield passwordManagerOffered(input)
           ? await passwords!.handle({ botId: input.botId, runId: input.runId, botName: input.botName }, input.request, context.signal)
           : { ok: false, code: "PASSWORD_MANAGER_OFF", error: "Passwords from a password manager are turned off on this PC. The owner can turn them on in Mycellios Desktop settings." };
+        break;
+      case "t3Code":
+        yield t3CodeOffered()
+          ? await options.t3Code!.handle(input.request, context.signal)
+          : { ok: false, code: "T3_CODE_OFF", error: "T3 Code is turned off for Micos on this PC. The owner can turn it on on this PC." };
         break;
       case "provision": {
         const result = await provider.provision({ botId: computer.botId, homePath: "" }, context);
@@ -1072,6 +1086,11 @@ export async function startHostComputerServer(options: {
       if (!passwords || !passwordManagerAllowed) throw new Error("Turn on passwords from your password manager first.");
       return passwords.unlockBitwarden();
     },
+    /** The owner's opt-in for T3 Code on this PC; off stops new operations at once. */
+    setT3CodeAllowed(value: boolean) {
+      t3CodeAllowed = value;
+    },
+    t3CodeAvailable: () => Boolean(options.t3Code),
     setPasswordManagerAllowed(value: boolean) {
       passwordManagerAllowed = value;
       if (!value) passwords?.forgetAll();

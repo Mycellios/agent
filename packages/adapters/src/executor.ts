@@ -647,6 +647,7 @@ import { chromeMico } from "./chrome-mico.js";
 import { browserTabsRefusedAddress, parseBrowserTabsRequest } from "../../../../contracts/browser-tabs-bridge.js";
 import { APP_CONTROL_TOOL_NAMES, appControlRequest } from "./app-control.js";
 import { PASSWORD_MANAGER_TOOL_NAMES, passwordManagerRequest } from "./password-manager-host.js";
+import { T3_CODE_TOOL_ERRORS, T3_CODE_TOOL_NAMES, t3CodeToolRequest } from "./t3-code.js";
 import { readVideoFromTool, sharedVideoReader } from "./video-reader.js";
 import type { VideoReader } from "./video-reader.js";
 import { videoTranscriberFor } from "./video-transcriber.js";
@@ -726,6 +727,8 @@ const READ_ONLY_AGENT_TOOLS = new Set([
   "pc_windows",
   "pc_snapshot",
   "password_search",
+  "t3_threads",
+  "t3_read",
   "chrome_tabs",
   "chrome_snapshot",
   "chrome_screenshot",
@@ -5442,6 +5445,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           !isolatedProjectRun && !heldForTakeover && !context.projectSessionId && !thread.groupId &&
           !thread.taskBotId && run.trigger !== "webhook" && !isBackgroundRunTrigger(run.trigger);
         if (!passwordManagerAllowed) for (const name of PASSWORD_MANAGER_TOOL_NAMES) disabledBuiltinTools.add(name);
+        // T3 Code (specs/agent-t3-code-threads/spec.md): the one limit is the account. Only the
+        // owner's own Micos, in turns of the owner's own, on the PC where the owner turned it on.
+        // Never a member's turn or anything that came in through a messaging app (channels, team
+        // chats, WhatsApp), where somebody else may write.
+        const t3CodeAllowed =
+          computerKind === "desktop" && hostEnvironment?.t3Code === 1 && !restrictedRun &&
+          run.trigger !== "messaging" && run.userId === bot.userId;
+        if (!t3CodeAllowed) for (const name of T3_CODE_TOOL_NAMES) disabledBuiltinTools.add(name);
         // Chrome tabs (specs/agent-chrome-tabs): only the owner's own turn, started from the
         // browser that shares its tabs right now. Never unattended, channel, member, routine,
         // background, task, group, project or isolated work.
@@ -7542,6 +7553,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   : "password_search needs a query.",
               };
             return finish(await passwordManager(await getRunComputer("tool", name), request.data, context));
+          }
+          if ((T3_CODE_TOOL_NAMES as readonly string[]).includes(name)) {
+            const t3Code = deps.sandbox.t3Code;
+            if (!t3Code) return { error: "T3 Code is only available on a connected PC." };
+            const request = t3CodeToolRequest(name, args);
+            if (!request) return { error: T3_CODE_TOOL_ERRORS[name as keyof typeof T3_CODE_TOOL_ERRORS] };
+            return finish(await t3Code(await getRunComputer("tool", name), request, context));
           }
           if ((APP_CONTROL_TOOL_NAMES as readonly string[]).includes(name)) {
             if (heldForTakeover) {
@@ -12826,6 +12844,7 @@ const COMPUTER_REQUIRED_TOOL_NAMES = new Set<string>([
   "request_takeover",
   ...APP_CONTROL_TOOL_NAMES,
   ...PASSWORD_MANAGER_TOOL_NAMES,
+  ...T3_CODE_TOOL_NAMES,
 ]);
 
 function builtinOffered(disabled: ReadonlySet<string> | undefined, name: string): boolean {

@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { AgentRuntime } from "@mycellios/adapter-kit";
 import { createDesktopAgentEngine } from "@mycellios/adapters/desktop-agent-engine";
+import { T3CodeBridgeClient } from "@mycellios/adapters/t3-code";
 import type { DesktopLeaveReason } from "../../../../../contracts/desktop-executor.js";
 import { AccountComputerConnection, desktopDeviceId } from "../account-computer.js";
 import { startDesktopExecutor } from "../executor-startup.js";
@@ -8,6 +9,7 @@ import { computerConsentScope, prepareHostComputer } from "../host-computer.js";
 import {
   defaultDeviceName,
   ensureStateDir,
+  readT3CodeConfig,
   type HeadlessDaemonState,
   type HeadlessRuntimeStatus,
   readHeadlessCredential,
@@ -35,6 +37,8 @@ export interface RunningHeadlessServer {
   readonly hostPort: number;
   status(): HeadlessRuntimeStatus;
   reloadName(): Promise<string>;
+  /** Reads the T3 Code opt-in again (`mycellios-server t3 on|off`); true when it is on. */
+  reloadT3Code(): Promise<boolean>;
   waitForOnline(timeoutMs?: number): Promise<boolean>;
   stop(reason?: DesktopLeaveReason): Promise<void>;
 }
@@ -88,6 +92,10 @@ export async function startHeadlessServer(options: HeadlessServerOptions): Promi
     );
 
   const micoFolders = options.micoFolders ?? path.join(stateDir, "micos");
+  // The owner's T3 Code through its bridge (specs/agent-t3-code-threads/spec.md). The socket is
+  // read at start; the opt-in itself is read again on SIGHUP.
+  const t3Config = await readT3CodeConfig(stateDir);
+  const t3Code = t3Config ? new T3CodeBridgeClient(t3Config.socket) : undefined;
   hostComputer = await startDesktopExecutor(
     () =>
       prepareHostComputer(
@@ -96,6 +104,9 @@ export async function startHeadlessServer(options: HeadlessServerOptions): Promi
         { hostname: "127.0.0.1" },
         undefined,
         micoFolders,
+        undefined,
+        undefined,
+        t3Code,
       ),
     {
       report: (code) => {
@@ -216,6 +227,11 @@ export async function startHeadlessServer(options: HeadlessServerOptions): Promi
       syncState();
       void connection.refresh();
       return currentName;
+    },
+    async reloadT3Code() {
+      const on = await hostComputer.reloadT3Code();
+      void connection.refresh();
+      return on;
     },
     async waitForOnline(timeoutMs = 30_000) {
       if (currentStatus.state === "online") return true;
