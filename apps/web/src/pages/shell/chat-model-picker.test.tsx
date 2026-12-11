@@ -257,7 +257,7 @@ describe("ChatModelPicker", () => {
       );
       open();
       // Model 5 onwards report nothing: an unknown window is never warned about.
-      expect(marked()).toEqual(["Model 1Small context", "Model 2Small context"]);
+      expect(marked()).toEqual(["Model 1", "Model 2"]);
     });
 
     it("explains the warning to assistive technology and leaves the selection alone", async () => {
