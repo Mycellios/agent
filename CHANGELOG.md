@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-12
+
+### Added
+
+- Open the video studio in a private chat with your Mico by typing `/video` or asking
+  for an animation. Compare twelve animated styles in three formats and listen to
+  three Spanish voices. Your connected computer can create the MP4 and attach it
+  to the chat. Local rendering is free. Usual chat rates apply.
+- Where available, you can check the price of an AI video separately in More settings.
+  You choose the model and duration and approve the price in Credits before purchase.
+
+### Changed
+
+- Local animations use the full frame height for landscape illustrations and make
+  room for longer titles and two lines of subtitles in every format.
+
+### Fixed
+
+- Download the computer image when it is missing. Before, the first computer after an update could fail with "no such image" until someone downloaded the image by hand.
+
 ## [0.93.3] - 2026-12-12
 
 ### Fixed
