@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.93.3] - 2026-12-12
+
+### Fixed
+
+- Publish the 0.93.2 changes on the web. A deployment check rolled back 0.93.2 after it
+  briefly reached the web.
+
 ## [0.93.2] - 2026-12-12
 
 ### Fixed
