@@ -239,6 +239,16 @@ describe("provider availability classification", () => {
       { status: 401, message: "You have hit your ChatGPT usage limit." },
       false,
     ],
+    [
+      "OpenCode empty balance reported as 401",
+      '401: {"type":"error","error":{"type":"CreditsError","message":"Insufficient balance. Manage your billing here: https://opencode.ai/workspace/x/billing"}}',
+      true,
+    ],
+    [
+      "401 rejected key that mentions credits elsewhere",
+      { status: 401, message: "Invalid API key. Check your credits at the dashboard." },
+      false,
+    ],
     ["quota exhaustion", { status: 402, message: "provider quota exhausted" }, true],
     ["insufficient balance", { status: 402, message: "Insufficient Balance" }, true],
     [

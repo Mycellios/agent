@@ -87,6 +87,15 @@ export function isRetryableProviderUnavailable(error: unknown): boolean {
     /upstream response was not valid json|upstream request failed[^.]*invalid json/.test(text)
   )
     return true;
+  // OpenCode (Zen/Go) reports an empty balance as HTTP 401 `CreditsError`. The key is fine; the
+  // account is out of credit, so a backup on another connection can serve the turn. A genuinely
+  // rejected key never says this, and keeps failing as before.
+  if (
+    statuses.has(401) &&
+    /\bcreditserror\b|insufficient (?:balance|credits?|funds)|no credits remaining|out of credits/.test(text) &&
+    !/invalid[_ ]api[_ ]key|invalid (?:credential|token)|(?:expired|revoked|missing) (?:api )?(?:key|credential|token)/.test(text)
+  )
+    return true;
   if (statuses.has(400) || statuses.has(401)) return false;
   // Kimi For Coding reports an exhausted usage window as HTTP 403. errorFacts lowercases text.
   if (
