@@ -206,9 +206,18 @@ export function toolRequiresApproval(
   return false;
 }
 
+/**
+ * Connector tools (`mcp__<server>__<tool>`) whose effect is public and irreversible. Whatever the
+ * server's slug, they need a person to approve each call: no "Always allow" and no approval model.
+ * Jarvis's CapFlux publish (`capflux_draft_publish`) posts to a real social account.
+ */
+const EXPLICIT_APPROVAL_CONNECTOR_TOOLS = /^mcp__.+?__capflux_draft_publish$/;
+
 /** Security-boundary changes cannot be auto-reviewed or permanently allowed. */
 export function toolRequiresExplicitApproval(toolName: string): boolean {
-  return EXPLICIT_APPROVAL_BUILTIN_TOOLS.has(toolName);
+  return (
+    EXPLICIT_APPROVAL_BUILTIN_TOOLS.has(toolName) || EXPLICIT_APPROVAL_CONNECTOR_TOOLS.test(toolName)
+  );
 }
 
 /**

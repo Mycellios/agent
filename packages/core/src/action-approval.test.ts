@@ -79,6 +79,24 @@ describe("toolRequiresApproval", () => {
     }
   });
 
+  it("always asks once before a connector publishes to a social account", () => {
+    for (const name of [
+      "mcp__nereo__capflux_draft_publish",
+      "mcp__jarvis-capflux__capflux_draft_publish",
+    ]) {
+      expect(toolRequiresApproval(name, true, false)).toBe(true);
+      expect(toolRequiresExplicitApproval(name)).toBe(true);
+    }
+    for (const name of [
+      "mcp__nereo__capflux_draft_create",
+      "mcp__nereo__capflux_draft_status",
+      "capflux_draft_publish",
+      "mcp__nereo__capflux_draft_publish_extra",
+    ]) {
+      expect(toolRequiresExplicitApproval(name)).toBe(false);
+    }
+  });
+
   it("never asks before reading the bots it manages or organizing the sidebar", () => {
     for (const name of ["list_fleet", "organize_bot", "update_bot"]) {
       expect(toolRequiresApproval(name, false)).toBe(false);

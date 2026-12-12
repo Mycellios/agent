@@ -203,6 +203,24 @@ describe("bot management approval cards", () => {
     if (block.kind !== "ask") throw new Error("expected ask block");
     expect(block.actions?.map((action) => action.id)).toEqual(["allow", "deny"]);
   });
+
+  it("shows the exact post and only offers a one-time approval before a CapFlux publish", () => {
+    const block = buildApprovalAskBlock(
+      "effect-1",
+      "mcp__nereo__capflux_draft_publish",
+      {
+        draftId: "draft-1",
+        revision: 1,
+        digest: "abc",
+        body: "Texto exacto que se publicará",
+        imageRef: null,
+      },
+      [],
+    );
+    if (block.kind !== "ask") throw new Error("expected ask block");
+    expect(block.detail).toContain("Texto exacto que se publicará");
+    expect(block.actions?.map((action) => action.id)).toEqual(["allow", "deny"]);
+  });
 });
 
 describe("agent connection response cards", () => {
