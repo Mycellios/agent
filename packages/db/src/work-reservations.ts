@@ -28,6 +28,15 @@ const PARKED_FIRST_TURN = {
 } satisfies Prisma.RunWhereInput;
 
 /**
+ * A delegated task whose current turn stopped to ask its owner (a question, a plan or an approval)
+ * and waits for the answer. Nothing of it runs and the answer may take hours, so it holds no
+ * reservation either: the same rule as a task parked for its away PC. Its next turn takes them
+ * again before it goes on (holdResumedWorkRun). `waiting_takeover` is not here: the person is
+ * using the machine's browser or screen, so the reservation is really in use.
+ */
+const ASKING_TURN = { status: "waiting_input" } satisfies Prisma.RunWhereInput;
+
+/**
  * Where each Mico's delegated work runs, for its machine-local reservations: its server computer
  * (`computer:<id>`, shared by the Micos of a Team computer), its home PC (`pc:<device key>`) or,
  * for a This PC Mico without a home, any of its owner's PCs. A Mico without a computer is left
@@ -50,9 +59,10 @@ export async function workMachines(db: ReservationDb, scope: Scope, botIds: read
 }
 
 /**
- * The tasks among these whose current turn is a first turn parked for an away PC. Such a task
- * holds no reservation: nothing of it runs, and the PC may stay away for days. It takes its
- * reservations again before that turn starts (admitParkedWorkRun).
+ * The tasks among these that hold no reservation although they are running: the current turn is
+ * a first turn parked for an away PC (nothing of it runs and the PC may stay away for days; it
+ * takes its reservations again before that turn starts, admitParkedWorkRun) or it waits for an
+ * answer from the person (ASKING_TURN; it takes them again when it resumes, holdResumedWorkRun).
  */
 export async function parkedWorkTasks(db: Pick<Prisma.TransactionClient, "run">, scope: Scope,
   tasks: ReadonlyArray<Pick<ReservationTask, "id" | "delegatedRunId" | "returnRunId">>): Promise<Set<string>> {
@@ -61,7 +71,7 @@ export async function parkedWorkTasks(db: Pick<Prisma.TransactionClient, "run">,
     return runId ? [[runId, task.id] as const] : [];
   }));
   if (!current.size) return new Set();
-  const parked = await db.run.findMany({ where: { ...scope, id: { in: [...current.keys()] }, ...PARKED_FIRST_TURN }, select: { id: true } });
+  const parked = await db.run.findMany({ where: { ...scope, id: { in: [...current.keys()] }, OR: [PARKED_FIRST_TURN, ASKING_TURN] }, select: { id: true } });
   return new Set(parked.map(run => current.get(run.id)!));
 }
 

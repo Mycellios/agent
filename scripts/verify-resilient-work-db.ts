@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import EmbeddedPostgres from "embedded-postgres";
-import { createDb, asSystem, admitParkedWorkRun, delegateWork, reconcileWork, saveWorkState, workStatus, controlWorkTree, settleObservedShell } from "@mycellios/db";
+import { createDb, asSystem, admitParkedWorkRun, holdResumedWorkRun, delegateWork, reconcileWork, saveWorkState, workStatus, controlWorkTree, settleObservedShell } from "@mycellios/db";
 import { nativeWorkProjectSession } from "@mycellios/core";
 import { reconcileWorkStops } from "../packages/adapters/src/work-stop-reconciler.js";
 
@@ -214,6 +214,54 @@ try {
   assert.equal((await prisma.run.findUniqueOrThrow({where:{id:readmitted.delegatedRunId}})).trigger,"delegated_task");
   assert.equal(await runOf(onAnyPc.taskId),null);
   checks.push("the requeued task starts once the same machine is free, with one fresh turn and its brief once; unknown PCs stay conservative");
+  // A task that stopped to ask its owner holds no reservation; it takes it again when it resumes.
+  const askSuffix=randomUUID(),asks={spaceId:`space-${askSuffix}`,userId:`user-${askSuffix}`};
+  await prisma.user.create({data:{id:asks.userId,name:"Synthetic owner",email:`${askSuffix}@example.invalid`}});
+  await prisma.organization.create({data:{id:`org-${askSuffix}`,name:"Synthetic",slug:askSuffix,createdAt:new Date()}});
+  await prisma.space.create({data:{id:asks.spaceId,organizationId:`org-${askSuffix}`,name:"Synthetic"}});
+  await prisma.member.create({data:{id:`member-${askSuffix}`,userId:asks.userId,organizationId:`org-${askSuffix}`,role:"owner",createdAt:new Date()}});
+  await prisma.spaceMember.create({data:{id:`space-member-${askSuffix}`,userId:asks.userId,organizationId:`org-${askSuffix}`,spaceId:asks.spaceId,role:"owner",createdAt:new Date()}});
+  const askMico=async(name:string,home?:string)=>{
+    const computer=await prisma.computer.create({data:{...asks,scope:"dedicated",scopeKey:`${name}-${askSuffix}`,homeKey:`${name}-home-${askSuffix}`,kind:"desktop"}});
+    const bot=await prisma.bot.create({data:{...asks,name,color:"green",computerId:computer.id,thread:{create:{...asks}}},include:{thread:true}});
+    if(home)await prisma.desktopBotDevice.create({data:{...asks,botId:bot.id,deviceKey:home}});
+    return bot;
+  };
+  const askLead=await askMico("ask-lead","ask-lead-key"),askAsker=await askMico("asker","ask-key"),askOther=await askMico("other","ask-key");
+  const askLeadTask=await prisma.task.create({data:{...asks,botId:askLead.id,threadId:askLead.thread!.id,prompt:"Synthetic questions",status:"running"}});
+  const askLeadRun=await prisma.run.create({data:{...asks,botId:askLeadTask.botId,threadId:askLeadTask.threadId,taskId:askLeadTask.id,status:"running",trigger:"user",leaseOwner:"synthetic-worker",leaseFence:1,leaseExpiresAt:new Date(Date.now()+60000)}});
+  const askSource={...asks,id:askLeadRun.id,taskId:askLeadTask.id,botId:askLeadTask.botId,threadId:askLeadTask.threadId,leaseOwner:"synthetic-worker",leaseFence:1};
+  const askAssign=(name:string,botId:string)=>delegateWork(prisma,askSource,{key:`${name}-${askSuffix}`,botId,instruction:`Synthetic ${name}`,expectedResult:`${name} checked`,resources:["host"]});
+  const askerTask=await askAssign("asker",askAsker.id),otherTask=await askAssign("other",askOther.id);
+  const taskRun=async(taskId:string)=>(await prisma.task.findUniqueOrThrow({where:{id:taskId}})).delegatedRunId;
+  await reconcileWork(prisma);
+  const askerRun=await taskRun(askerTask.taskId);assert.ok(askerRun);assert.equal(await taskRun(otherTask.taskId),null);
+  // Its first turn began and then asked the owner a question that nobody answers for hours.
+  await prisma.run.update({where:{id:askerRun},data:{status:"waiting_input",startedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}});
+  await reconcileWork(prisma);
+  const otherRun=await taskRun(otherTask.taskId);assert.ok(otherRun);
+  checks.push("a task whose turn waits for its owner's answer holds no reservation: another task for the same machine starts");
+  // The answer arrives and the asking turn is claimed again while the other task still works.
+  const claimAsker=()=>prisma.run.update({where:{id:askerRun},data:{status:"running",leaseOwner:"ask-worker",leaseFence:9,leaseExpiresAt:new Date(Date.now()+60000)}});
+  const askLease={workerId:"ask-worker",fence:9},wakeAt=new Date(Date.now()+15000);
+  await claimAsker();
+  assert.equal(await holdResumedWorkRun(prisma,{id:askerRun,...asks},{workerId:"someone-else",fence:9},wakeAt),"lost");
+  assert.equal(await holdResumedWorkRun(prisma,{id:askerRun,...asks},askLease,wakeAt),"held");
+  const held=await prisma.run.findUniqueOrThrow({where:{id:askerRun}});
+  assert.equal(held.status,"queued");assert.equal(held.leaseOwner,null);assert.equal(held.wakeAt?.getTime(),wakeAt.getTime());assert.ok(held.startedAt);
+  assert.equal((await prisma.task.findUniqueOrThrow({where:{id:askerTask.taskId}})).delegationState,"running");
+  checks.push("the answered turn takes its reservation again: while the other task holds it, the claimed run goes back to the queue unchanged");
+  // The other task finishes; the next claim of the asking turn is admitted and keeps its run.
+  await prisma.task.update({where:{id:otherTask.taskId},data:{delegationState:"completed",status:"completed"}});
+  await claimAsker();
+  assert.equal(await holdResumedWorkRun(prisma,{id:askerRun,...asks},askLease,wakeAt),"admitted");
+  assert.equal((await prisma.run.findUniqueOrThrow({where:{id:askerRun}})).status,"running");
+  checks.push("once the reservation is free the resumed turn goes on with the same run");
+  // A first turn, or any run that is not a started delegated turn, is never held.
+  await prisma.task.update({where:{id:otherTask.taskId},data:{delegationState:"running",status:"running"}});
+  await prisma.run.update({where:{id:askerRun},data:{startedAt:null}});
+  assert.equal(await holdResumedWorkRun(prisma,{id:askerRun,...asks},askLease,wakeAt),"admitted");
+  checks.push("a first turn that never began is left to the reconciler's own admission");
   await writeFile(path.join(directory,"result.json"),JSON.stringify({passed:true,checks,productionAccess:false},null,2));
   console.log(JSON.stringify({passed:true,checks,receipt:path.join(directory,"result.json"),productionAccess:false},null,2));
 } finally {

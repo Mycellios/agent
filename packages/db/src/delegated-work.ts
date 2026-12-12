@@ -60,7 +60,7 @@ export type DelegatedSibling = {
   updatedAt: Date;
   /** The machine it runs on; unknown when absent, which conflicts as before. */
   machine?: WorkMachine;
-  /** Its first turn waits for an away PC and has not begun, so it holds no reservation. */
+  /** Its first turn waits for an away PC, or its turn waits for its owner's answer: it holds no reservation. */
   parked?: boolean;
 };
 

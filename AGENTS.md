@@ -1884,6 +1884,11 @@
   resources. Recheck reservations under the work lock after the PC returns and
   before execution. An already-started turn keeps its reservations while paused.
   Verify the isolated PostgreSQL autonomy script.
+  A task whose current turn waits for its owner's answer (`waiting_input`) holds no
+  reservation either (a `waiting_takeover` does: the person uses the machine); when
+  the answer resumes the turn, `holdResumedWorkRun` takes them again and puts the run
+  back in the queue unchanged while another task holds them (executor, 15 s retry).
+  Verify `scripts/verify-resilient-work-db.ts`.
 - The delegated queue projects dependencies, reservations and Mico capacity using
   dispatch rules. Known holds stay out of the ten-minute stall notice. Dispatch
   before the bounded rotating notice scan, and recheck the hold before delivery.

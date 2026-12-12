@@ -110,6 +110,42 @@ export async function admitParkedWorkRun(prisma: PrismaClient,
   }, { maxWait: 5000, timeout: 20000 }));
 }
 
+export type ResumedWorkAdmission = "admitted" | "held" | "lost";
+
+/**
+ * A delegated task that stopped to ask its owner holds no reservation while it waits (see
+ * ASKING_TURN in work-reservations), so other work could take what it needed. When its turn
+ * resumes, it takes them again under the scoped work lock before anything runs: with a conflicting
+ * reservation held by another running task the claimed run goes back to the queue untouched (same
+ * checkpoint, no attempt) until `wakeAt` and is claimed again then. Other runs, and a task's first
+ * turn, are admitted as they were. `lost`: the run's lease moved on.
+ */
+export async function holdResumedWorkRun(prisma: PrismaClient,
+  run: { id: string; spaceId: string; userId: string },
+  lease: { workerId: string; fence: number },
+  wakeAt: Date): Promise<ResumedWorkAdmission> {
+  const scope = { spaceId: run.spaceId, userId: run.userId };
+  const owned = { id: run.id, ...scope, status: "running", leaseOwner: lease.workerId, leaseFence: lease.fence };
+  return withTransactionRetry(() => prisma.$transaction(async tx => {
+    await lock(tx, scope);
+    const claimed = await tx.run.findFirst({ where: owned, select: { taskId: true, trigger: true, startedAt: true } });
+    if (!claimed) return "lost";
+    // Only a turn that already began can be a resume; a first turn was admitted by the reconciler.
+    if (claimed.trigger !== "delegated_task" || !claimed.startedAt) return "admitted";
+    const task = await tx.task.findFirst({ where: { id: claimed.taskId, ...scope },
+      select: { ...RESERVATION_TASK_SELECT, delegationState: true, parentTaskId: true } });
+    if (!task?.parentTaskId || task.delegatedRunId !== run.id || task.delegationState !== "running") return "admitted";
+    const running = await tx.task.findMany({ where: { ...scope, delegationState: "running", id: { not: task.id } }, select: RESERVATION_TASK_SELECT });
+    if (!running.length) return "admitted";
+    const machines = await workMachines(tx, scope, [task.botId, ...running.map(other => other.botId)]);
+    const held = await heldReservations(tx, scope, running, machines);
+    const reservation = { resources: task.resources, machine: machines.get(task.botId) };
+    if (!held.some(other => workReservationsConflict(reservation, other))) return "admitted";
+    const requeued = await tx.run.updateMany({ where: owned, data: { status: "queued", leaseOwner: null, leaseExpiresAt: null, wakeAt } });
+    return requeued.count === 1 ? "held" : "lost";
+  }, { maxWait: 5000, timeout: 20000 }));
+}
+
 /** The note a delegated task's first turn carries after its brief (kept once across a requeue). */
 function delegatedBriefSuffix(task: { expectedResult: string | null; resources: string[] }) {
   return `\n\nExpected result: ${task.expectedResult}\nCoordination resources (not a permission grant): ${JSON.stringify(task.resources)}\nThis is a delegated part of an existing request. Verify your result, preserve other agents' changes and do not expand authorization. ${DELEGATED_RESULT_FORMAT}`;

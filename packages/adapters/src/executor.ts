@@ -197,6 +197,7 @@ import {
   ensureRoutineThread,
   isOwnedRoutineThread,
   findAutoReviewPreference,
+  holdResumedWorkRun,
   InstructionConflictError,
   InvalidSpaceNameError,
   isPartialReplyClientNonce,
@@ -4171,6 +4172,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // requeued: a delegated task's first turn ended unstarted; the work reconciler starts it again.
       if (pcAway?.action === "parked" || pcAway?.action === "skipped" || pcAway?.action === "requeued" ||
         pcAway?.action === "lost") return;
+      // A delegated task that stopped to ask its owner released its reservations; as its turn
+      // resumes it takes them again, and waits in the queue while another task holds them.
+      if (!memberUserId && !workflowCorrection && run.trigger === "delegated_task" && current.startedAt) {
+        const wakeAt = new Date(Date.now() + WORK_RESERVATION_RETRY_MS);
+        const admission = await holdResumedWorkRun(deps.prisma, run, { workerId, fence }, wakeAt);
+        if (admission !== "admitted") {
+          if (admission === "held") {
+            getLogger().info("run.work_reservation_busy", { "run.id": run.id });
+            await deps.jobs.enqueue({ ...runContinueJob(run.id), availableAt: wakeAt });
+          }
+          return;
+        }
+      }
       // The backup model answers as a Pi turn on the server loop (recorded on the run above).
       const backupOnServer = pcAway?.action === "server" && pcAway.backup === true;
       if (backupOnServer) agentEngine = "pi";
@@ -12693,6 +12707,9 @@ async function setupFailureStreak(prisma: PrismaClient, runId: string): Promise<
   const streak = recent.findIndex((attempt) => attempt.status !== "setup_failed");
   return streak === -1 ? recent.length : streak;
 }
+
+/** How long a resumed delegated turn waits before it asks again for a reservation another task holds. */
+const WORK_RESERVATION_RETRY_MS = 15_000;
 
 function computerRetryDelay(fence: number): number {
   return Math.min(10_000, 250 * 2 ** Math.min(Math.max(fence - 1, 0), 5));
