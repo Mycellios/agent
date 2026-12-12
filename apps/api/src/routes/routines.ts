@@ -320,6 +320,8 @@ export function routinesRoutes(ctx: RouterContext) {
               webhookEnabled: input.webhookEnabled,
               githubEnabled: input.githubEnabled,
               messageProvider: input.messageProvider,
+              // A routine a routine API token created leaves that token's reach once the owner edits it.
+              ...(existing.createdByTokenId ? { ownerEditedAt: new Date() } : {}),
               // The person chose the state now; a run's own pause no longer explains it.
               ...(input.active !== undefined ? { pausedByRunId: null, pausedByRunAt: null } : {}),
               ...(touchesModel ? { modelProvider, modelId, thinkingLevel } : {}),

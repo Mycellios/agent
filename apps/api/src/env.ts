@@ -75,6 +75,7 @@ export interface AppEnv {
    */
   spaceMembers?: { limit: number };
   micoScriptsEnabled?: boolean;
+  micoRoutineApiEnabled?: boolean;
   databaseUrl: string;
   realtimeDatabaseUrl: string;
   authSecret: string;
@@ -299,6 +300,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     whatsappDeviceEnabled: source.MYCELLIOS_WHATSAPP_DEVICE_ENABLED === "true",
     spaceMembers: spaceMembersFromEnv(source),
     micoScriptsEnabled: source.MYCELLIOS_MICO_SCRIPTS_ENABLED === "true",
+    micoRoutineApiEnabled: source.MYCELLIOS_MICO_ROUTINE_API_ENABLED === "true",
     authSecret,
     authUrl: source.BETTER_AUTH_URL ?? source.WEB_ORIGIN ?? "http://127.0.0.1:5173",
     webOrigin: source.WEB_ORIGIN ?? "http://127.0.0.1:5173",

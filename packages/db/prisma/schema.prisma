@@ -1078,6 +1078,7 @@ model WorkflowExecution {
 
 model Bot {
   scriptSettings MicoScriptSettings?
+  routineTokens MicoRoutineToken[]
   memoryGrants MicoMemoryGrant[]
   desktopDevices DesktopBotDevice[]
   share MicoShare?
@@ -1846,6 +1847,14 @@ model Routine {
   webhookEventType String?
   /// RoutineEventFilter[] that every signed event's data must match; null has none.
   webhookFilters Json?
+  /// specs/mico-routine-api: the routine manager token that created it (kept after the token is
+  /// revoked, as provenance), its name at that time, a version counted per token write, the digest
+  /// of the last applied body (idempotent replays) and when the owner last edited it by hand.
+  createdByTokenId   String?
+  createdByTokenName String?
+  scriptVersion      Int       @default(0)
+  scriptDigest       String?
+  ownerEditedAt      DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   runs           Run[]
@@ -1854,6 +1863,7 @@ model Routine {
 
   @@index([active, nextRunAt])
   @@index([spaceId, botId])
+  @@index([createdByTokenId])
   @@map("routines")
 }
 
@@ -1884,6 +1894,48 @@ model MicoScriptToken {
 
   @@index([botId])
   @@map("mico_script_tokens")
+}
+
+/// specs/mico-routine-api: an owner-issued credential (mycr_) that creates and manages timed
+/// routines of one Mico within limits the owner chose. Separate from the messaging script token.
+model MicoRoutineToken {
+  id                 String   @id @default(cuid())
+  botId              String
+  spaceId            String
+  userId             String
+  bot                Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  name               String
+  digest             String   @unique
+  hint               String
+  maxRoutines        Int      @default(5)
+  namePrefix         String?
+  minIntervalMinutes Int      @default(60)
+  allowWatch         Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  lastUsedAt         DateTime?
+  expiresAt          DateTime
+
+  @@index([botId])
+  @@map("mico_routine_tokens")
+}
+
+/// Every write attempt of a routine manager token: audit trail and hourly write limit.
+model MicoRoutineAudit {
+  id          String   @id @default(cuid())
+  tokenId     String
+  botId       String
+  spaceId     String
+  userId      String
+  action      String
+  outcome     String
+  routineId   String?
+  routineName String?
+  detail      String?
+  createdAt   DateTime @default(now())
+
+  @@index([botId, createdAt])
+  @@index([tokenId, createdAt])
+  @@map("mico_routine_audit")
 }
 
 model MicoScriptDelivery {

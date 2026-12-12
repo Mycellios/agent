@@ -7,6 +7,7 @@ export * from "./thread-lifecycle.js";
 export * from "./conversation-surfaces.js";
 export * from "./routine-delivery.js";
 export * from "./routine-events.js";
+export * from "./mico-routine-credentials.js";
 export * from "./mico-script-credentials.js";
 export * from "./mico-script-deliveries.js";
 export * from "./artifact-shares.js";

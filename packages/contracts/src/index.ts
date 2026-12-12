@@ -69,6 +69,7 @@ export * from "./app-release-policy.js";
 
 export * from "./routine-calendar.js";
 export * from "./routine-events.js";
+export * from "./mico-routine-api.js";
 export * from "./mico-scripts.js";
 
 export * from "./task-inbox.js";

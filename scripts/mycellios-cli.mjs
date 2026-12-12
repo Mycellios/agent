@@ -14,6 +14,9 @@ const USAGE = [
   "       mycellios-cli pending <mico> [--json]",
   "       mycellios-cli answer <mico> <question> <text|-> [--json]",
   "       mycellios-cli list <mico> [--json]",
+  "       mycellios-cli routine list <mico> [--json]",
+  "       mycellios-cli routine apply <mico> <name> <file|-> [--json]",
+  "       mycellios-cli routine pause|resume|delete <mico> <name> [--json]",
 ].join("\n");
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const COMMANDS = { run: 1, status: 1, pending: 0, answer: 2, list: 0 };
@@ -84,6 +87,75 @@ function display(body, json, stdout) {
   else stdout.write((body.answer || body.error || `${body.id}: ${body.status}`) + "\n");
 }
 
+/**
+ * Routine API (specs/mico-routine-api): `routine list|apply|pause|resume|delete`, with the separate
+ * owner-issued mycr_ token from MYCELLIOS_ROUTINE_TOKEN or MYCELLIOS_ROUTINE_TOKEN_FILE.
+ * Exit codes: 0 done, 2 usage error, 5 unreachable, unknown Mico or token off, 6 refused by a limit.
+ */
+async function runRoutineCli(argv, { env, input, stdout, stderr, fetcher }) {
+  const [action, mico, name, source, ...rest] = argv;
+  const needsName = action !== "list";
+  const needsSource = action === "apply";
+  const extra = needsSource ? rest : [source, ...rest].filter((value) => value !== undefined);
+  if (!["list", "apply", "pause", "resume", "delete"].includes(action) || !ID.test(mico ?? "") ||
+      (needsName && (!name || name.startsWith("--") || name.length > 120)) ||
+      (needsSource && (!source || source.startsWith("--"))) ||
+      extra.some((value) => value !== "--json")) {
+    stderr.write(USAGE + "\n");
+    return 2;
+  }
+  let base;
+  let body;
+  try {
+    base = requestBase(env);
+    if (needsSource) {
+      const raw = source === "-" ? await readText("-", input) : await readFile(source, "utf8");
+      body = JSON.parse(raw);
+    }
+  } catch (error) {
+    stderr.write((error instanceof SyntaxError ? "The routine file is not valid JSON." : error.message) + "\n");
+    return 2;
+  }
+  try {
+    const token = (env.MYCELLIOS_ROUTINE_TOKEN ||
+      (env.MYCELLIOS_ROUTINE_TOKEN_FILE ? await readFile(env.MYCELLIOS_ROUTINE_TOKEN_FILE, "utf8") : "")).trim();
+    if (!/^mycr_[A-Za-z0-9_-]+$/.test(token)) {
+      stderr.write("Set MYCELLIOS_ROUTINE_TOKEN or MYCELLIOS_ROUTINE_TOKEN_FILE with a routine manager token.\n");
+      return 5;
+    }
+    const call = async (method, path, data) => {
+      const response = await fetcher(new URL(`api/v1/micos/${mico}/routines${path}`, base), {
+        method, redirect: "error",
+        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: data === undefined ? undefined : JSON.stringify(data),
+        signal: AbortSignal.timeout(REQUEST_MS),
+      });
+      const result = await response.json().catch(() => ({}));
+      return { ok: response.ok, status: response.status, result };
+    };
+    const show = (value) => stdout.write(JSON.stringify(value) + "\n");
+    let answer;
+    if (action === "list") answer = await call("GET", "");
+    else if (action === "apply") answer = await call("PUT", `/by-name/${encodeURIComponent(name)}`, body);
+    else {
+      const listed = await call("GET", "");
+      const found = listed.ok ? listed.result.routines?.find((row) => row.name === name) : undefined;
+      if (!found) {
+        stderr.write(listed.ok ? "No routine of this token has that name.\n" : "Could not reach the Mico. Check its URL, token and the routine API setting.\n");
+        return listed.ok ? 6 : 5;
+      }
+      answer = action === "delete" ? await call("DELETE", `/${found.id}`) : await call("POST", `/${found.id}/${action}`, {});
+    }
+    show(answer.result);
+    if (answer.ok) return 0;
+    if (answer.status === 404 || answer.status === 401) return 5;
+    return 6;
+  } catch {
+    stderr.write("Could not reach the Mico. Check its URL, token and the routine API setting.\n");
+    return 5;
+  }
+}
+
 export async function runCli(argv, {
   env = process.env, input = process.stdin, stdout = process.stdout, stderr = process.stderr,
   fetcher = fetch, sleep = delay, now = Date.now,
@@ -92,6 +164,7 @@ export async function runCli(argv, {
     stdout.write(USAGE + "\n");
     return 0;
   }
+  if (argv[0] === "routine") return runRoutineCli(argv.slice(1), { env, input, stdout, stderr, fetcher });
   let options;
   let base;
   let text;

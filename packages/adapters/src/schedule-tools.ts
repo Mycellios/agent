@@ -290,6 +290,14 @@ export async function userTimeZone(prisma: PrismaClient, userId: string): Promis
   return timezone && TimeZoneSchema.safeParse(timezone).success ? timezone : "UTC";
 }
 
+/** Who created a routine through the routine API (specs/mico-routine-api); stored with the row. */
+export interface RoutineProvenance {
+  createdByTokenId: string;
+  createdByTokenName: string;
+  scriptVersion: number;
+  scriptDigest: string;
+}
+
 export const RUN_IN_GROUP_ERROR = "A routine created in a group runs in that group; leave runIn out.";
 
 /** The run place a tool call asked for: absent, "thread" or "chat"; anything else is an error. */
@@ -309,6 +317,27 @@ async function mainChatThreadId(
     select: { id: true },
   });
   return main?.id ?? null;
+}
+
+/**
+ * The shortest gap, in minutes, between the next occurrences of a repeating timing, or null for a
+ * one-time schedule. The routine API uses it to enforce the owner's minimum interval.
+ */
+export function minimumRepeatMinutes(
+  schedule: Record<string, unknown>,
+  timezone: string,
+): { ok: true; minutes: number | null } | { ok: false; error: string } {
+  const resolved = resolveScheduleTiming(schedule, timezone);
+  if (!resolved.ok) return resolved;
+  if (resolved.oneShot) return { ok: true, minutes: null };
+  let previous = resolved.nextRunAt;
+  let smallest = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < 8; index += 1) {
+    const next = nextCronDate(resolved.cron, previous, timezone);
+    smallest = Math.min(smallest, (next.getTime() - previous.getTime()) / 60_000);
+    previous = next;
+  }
+  return { ok: true, minutes: smallest };
 }
 
 /** Each routine is an unattended model run, so a looping bot must not stack them. */
@@ -334,6 +363,8 @@ export async function createScheduleFromTool(
     prompt: string;
     timezone?: string;
     schedule: Record<string, unknown>;
+    /** Set only by the routine API, so the row is marked as created by a token from the start. */
+    provenance?: RoutineProvenance;
   },
 ) {
   const routineBotId = input.target?.botId ?? input.botId;
@@ -399,6 +430,7 @@ export async function createScheduleFromTool(
       notify: true,
       active: true,
       nextRunAt: resolved.nextRunAt,
+      ...input.provenance,
     },
   });
 
@@ -454,6 +486,7 @@ async function createWatchFromTool(
     prompt: string;
     timezone: string;
     schedule: Record<string, unknown>;
+    provenance?: RoutineProvenance;
   },
 ) {
   const others = Object.keys(input.schedule).filter((key) => key !== "watch");
@@ -497,6 +530,7 @@ async function createWatchFromTool(
       timezone: input.timezone,
       notify: true,
       active: true,
+      ...input.provenance,
       watch: parsed.data as Prisma.InputJsonValue,
       nextRunAt,
     },

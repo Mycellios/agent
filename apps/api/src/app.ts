@@ -215,6 +215,7 @@ import { mountVoiceHttpRoutes, voiceAccountErrorStatus } from "./voice.js";
 import { mountRealtimeCallRoutes } from "./voice-realtime.js";
 import { mountLiveTranscriptionRoutes } from "./voice-live-transcription.js";
 import { mountWebhookHttpRoutes } from "./webhook.js";
+import { mountMicoRoutinesHttp } from "./mico-routines-http.js";
 import { mountMicoScriptsHttp } from "./mico-scripts-http.js";
 import { mountWorkflowWebhooks } from "./workflow-webhooks.js";
 import { receiveSlackWorkflowMention } from "./workflow-slack.js";
@@ -885,6 +886,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       ticketBoardEnabled,
       spaceMembers: env.spaceMembers,
       micoScriptsEnabled: env.micoScriptsEnabled,
+      micoRoutineApiEnabled: env.micoRoutineApiEnabled,
       agentRuntime: env.agentRuntime,
       defaultProvider: env.defaultProvider,
       defaultModel: env.defaultModel,
@@ -1372,6 +1374,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     prisma, events, jobs,
     artifacts,
   });
+  if (env.micoRoutineApiEnabled) mountMicoRoutinesHttp(app, { prisma, events, jobs });
   mountWorkflowWebhooks(app, { prisma, secrets });
   if (billing && billingProvider) {
     mountBillingRoutes(app, {

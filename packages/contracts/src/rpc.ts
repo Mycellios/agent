@@ -295,6 +295,7 @@ import {
   MycelliosSignInMethodsSchema,
 } from "./mycellios-identities.js";
 import { MessageReactionSchema } from "./reactions.js";
+import { MicoRoutineApiStateSchema, MicoRoutineTokenLimitsSchema, MicoRoutineTokenSchema } from "./mico-routine-api.js";
 import { MicoScriptRequestsPerHourSchema, MicoScriptsStateSchema, MicoScriptTokenSchema } from "./mico-scripts.js";
 import {
   RoutineEventFiltersSchema,
@@ -1040,6 +1041,15 @@ export const appContract = {
     })).output(z.object({ ok: z.literal(true) })),
     issue: oc.input(botId).output(z.object({ token: z.string(), metadata: MicoScriptTokenSchema })),
     revoke: oc.input(botId.extend({ tokenId: Id })).output(z.object({ ok: z.literal(true) })),
+  },
+  micoRoutineApi: {
+    get: oc.input(botId).output(MicoRoutineApiStateSchema),
+    issue: oc.input(botId.extend({ limits: MicoRoutineTokenLimitsSchema }))
+      .output(z.object({ token: z.string(), metadata: MicoRoutineTokenSchema })),
+    /** Ends the token and pauses every routine it created. */
+    revoke: oc.input(botId.extend({ tokenId: Id })).output(z.object({ ok: z.literal(true), paused: z.number().int() })),
+    /** Kill switch: pauses every routine a token created without revoking it. */
+    pauseAll: oc.input(botId).output(z.object({ ok: z.literal(true), paused: z.number().int() })),
   },
   bots: {
     list: oc.output(z.array(BotSchema)),
