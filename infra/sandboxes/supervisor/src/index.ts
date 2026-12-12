@@ -21,7 +21,11 @@ import Docker from "dockerode";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { createComputerImageEnsurer, isMissingImageError } from "./computer-image.js";
+import {
+  createComputerImageEnsurer,
+  isMissingImageError,
+  isRegistryImage,
+} from "./computer-image.js";
 import type { ComputerEgressMode } from "./computer-spec.js";
 import {
   assertVolumeSubpathSupport,
@@ -114,8 +118,30 @@ const computerContext =
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../computer");
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const dataDir = path.resolve(repositoryRoot, process.env.DATA_DIR ?? "./data");
+const COMPUTER_IMAGE_PULL_TIMEOUT_MS = 5 * 60_000;
 const ensureComputerImage = createComputerImageEnsurer({
   inspect: () => docker.getImage(COMPUTER_IMAGE).inspect(),
+  pull: isRegistryImage(COMPUTER_IMAGE)
+    ? async () => {
+        const stream = await docker.pull(COMPUTER_IMAGE);
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          await Promise.race([
+            new Promise<void>((resolve, reject) => {
+              docker.modem.followProgress(stream, (err) => (err ? reject(err) : resolve()));
+            }),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error(`pull timed out after ${COMPUTER_IMAGE_PULL_TIMEOUT_MS} ms`)),
+                COMPUTER_IMAGE_PULL_TIMEOUT_MS,
+              );
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    : undefined,
   rebuild: async () => {
     const dockerfile = path.join(computerContext, "Dockerfile");
     if (!existsSync(dockerfile)) {

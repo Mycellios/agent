@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createComputerImageEnsurer, isMissingImageError } from "./computer-image.js";
+import {
+  createComputerImageEnsurer,
+  isMissingImageError,
+  isRegistryImage,
+} from "./computer-image.js";
 
 function fakeDocker(present: boolean) {
   const state = { present, builds: 0, failNextBuild: false };
@@ -53,6 +57,66 @@ describe("createComputerImageEnsurer", () => {
     await ensure();
     expect(docker.state.builds).toBe(2);
     expect(docker.state.present).toBe(true);
+  });
+});
+
+describe("createComputerImageEnsurer with a registry pull", () => {
+  it("pulls a missing image and does not build it", async () => {
+    const docker = fakeDocker(false);
+    const pull = vi.fn(async () => {
+      docker.state.present = true;
+    });
+    await createComputerImageEnsurer({ ...docker, pull })();
+    expect(pull).toHaveBeenCalledTimes(1);
+    expect(docker.rebuild).not.toHaveBeenCalled();
+  });
+
+  it("does not pull an image that is present", async () => {
+    const docker = fakeDocker(true);
+    const pull = vi.fn(async () => {});
+    await createComputerImageEnsurer({ ...docker, pull })();
+    expect(pull).not.toHaveBeenCalled();
+  });
+
+  it("falls back to building when the pull fails", async () => {
+    const docker = fakeDocker(false);
+    const pull = vi.fn(async () => {
+      throw new Error("registry unreachable");
+    });
+    await createComputerImageEnsurer({ ...docker, pull })();
+    expect(docker.state.builds).toBe(1);
+  });
+
+  it("reports both failures when neither pull nor build works", async () => {
+    const docker = fakeDocker(false);
+    docker.state.failNextBuild = true;
+    const pull = vi.fn(async () => {
+      throw new Error("registry unreachable");
+    });
+    await expect(createComputerImageEnsurer({ ...docker, pull })()).rejects.toThrow(
+      /build failed.*registry unreachable/,
+    );
+  });
+
+  it("shares one pull between concurrent callers", async () => {
+    const docker = fakeDocker(false);
+    const pull = vi.fn(async () => {
+      await Promise.resolve();
+      docker.state.present = true;
+    });
+    const ensure = createComputerImageEnsurer({ ...docker, pull });
+    await Promise.all([ensure(), ensure(), ensure()]);
+    expect(pull).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("isRegistryImage", () => {
+  it("accepts registry-qualified names and rejects local ones", () => {
+    expect(isRegistryImage("ghcr.io/mycellios/mycellios/computer:sha-abc")).toBe(true);
+    expect(isRegistryImage("registry.example.com/mirror/example/computer")).toBe(true);
+    expect(isRegistryImage("localhost:5000/computer:edge")).toBe(true);
+    expect(isRegistryImage("example/computer:local")).toBe(false);
+    expect(isRegistryImage("custom-computer-brave")).toBe(false);
   });
 });
 
