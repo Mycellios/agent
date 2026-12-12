@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { builtinAgentTools } from "./builtin-tools.js";
 import { approvalPausedToolResult } from "./approval-effect.js";
 import { findNativeCommand, nativeEnvironment } from "./native-agent-process.js";
-import { codexPermissionProfile, codexToolContent, discoverNativeEngines, NativeAgentRuntime, nativeToolContent, sessionInstructions } from "./native-agent-runtime.js";
+import { CODEX_DEFAULT_PERMISSIONS, codexPermissionProfile, codexToolContent, discoverNativeEngines, NativeAgentRuntime, nativeToolContent, sessionInstructions } from "./native-agent-runtime.js";
 import { ScriptedAgentRuntime } from "./scripted-runtime.js";
 import { DesktopAgentRuntime } from "./desktop-agent-runtime.js";
 import { startHostComputerServer } from "./host-computer-server.js";
@@ -539,6 +539,10 @@ describe("native agent protocol integration", () => {
     expect(codexPermissionProfile("C:\\work", "win32")).toContain('":root"="read"');
     expect(codexPermissionProfile("C:\\work", "win32")).toContain('":minimal"="read"');
     expect(codexPermissionProfile("/work", "linux")).toContain('":root"="deny"');
+  });
+  it("selects the runtime permission profile so newer Codex versions start", () => {
+    const profile = /^permissions\.([^.]+)\./.exec(codexPermissionProfile("/work", "linux"))?.[1];
+    expect(CODEX_DEFAULT_PERMISSIONS).toBe(`default_permissions="${profile}"`);
   });
   it("uses the Codex wire approval policy and the scoped permission profile", async () => {
     const test = await setup("codex");

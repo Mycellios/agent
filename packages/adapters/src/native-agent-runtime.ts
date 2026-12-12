@@ -152,10 +152,17 @@ function hostAllowsScope(
   );
 }
 
+/**
+ * Codex 0.177 and later refuse to start when the config defines a permissions profile but no
+ * default one, so every launch that passes the profile also selects it.
+ */
+const CODEX_PERMISSION_PROFILE = "rakazo-runtime";
+export const CODEX_DEFAULT_PERMISSIONS = `default_permissions="${CODEX_PERMISSION_PROFILE}"`;
+
 export function codexPermissionProfile(cwd: string, platformName = platform()) {
   // Codex's elevated Windows sandbox wrapper refuses to start unless the profile
   // grants root read; writes stay denied and the workspace stays read-only.
-  return `permissions.rakazo-runtime.filesystem={":root"="${platformName === "win32" ? "read" : "deny"}",":minimal"="read",${JSON.stringify(cwd)}="read"}`;
+  return `permissions.${CODEX_PERMISSION_PROFILE}.filesystem={":root"="${platformName === "win32" ? "read" : "deny"}",":minimal"="read",${JSON.stringify(cwd)}="read"}`;
 }
 
 function configuredCommands(parsed: Record<string, unknown>): NativeConfig {
@@ -623,7 +630,8 @@ function startCodexProcess(command: NativeCommand, cwd: string, args: string[], 
         "app-server",
         "-c", "mcp_servers={}",
         "-c", codexPermissionProfile(cwd),
-        "-c", "permissions.rakazo-runtime.network.enabled=false",
+        "-c", `permissions.${CODEX_PERMISSION_PROFILE}.network.enabled=false`,
+        "-c", CODEX_DEFAULT_PERMISSIONS,
         ...args,
       ],
       cwd,
@@ -1288,7 +1296,7 @@ export class NativeAgentRuntime implements AgentRuntime {
             // Native Codex owns its account and default model. The chat catalog
             // can name a model that this separate CLI account cannot execute.
             approvalPolicy: "untrusted",
-            permissions: "rakazo-runtime",
+            permissions: CODEX_PERMISSION_PROFILE,
             developerInstructions: request.instructions,
             dynamicTools: tools.map((tool, index) => ({
               type: "function",
@@ -1319,7 +1327,7 @@ export class NativeAgentRuntime implements AgentRuntime {
             try {
               const reply = await process!.request<{ turn: { id: string } }>("turn/start", {
                 threadId: sessionId, ...selection, input,
-                approvalPolicy: "untrusted", permissions: "rakazo-runtime",
+                approvalPolicy: "untrusted", permissions: CODEX_PERMISSION_PROFILE,
               });
               if (turnId && turnId !== reply.turn.id) throw new Error("Codex started a different turn");
               if (!finishedTurns.has(reply.turn.id)) turnId = reply.turn.id;
