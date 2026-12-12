@@ -249,6 +249,16 @@ describe("provider availability classification", () => {
       { status: 401, message: "Invalid API key. Check your credits at the dashboard." },
       false,
     ],
+    [
+      "OpenCode Go used-up limit with an empty balance (402 labelled invalid_request_error)",
+      '402: {"type":"invalid_request_error","message":"Your OpenCode Go limit is used up. Use balance is on, but the workspace balance is empty. An owner or admin can add balance at https://opencode.ai/console/wrk_X/billing?credits=1, or wait until the limit resets."}',
+      true,
+    ],
+    [
+      "402 invalid request that is not about balance",
+      '402: {"type":"invalid_request_error","message":"The request body is malformed."}',
+      false,
+    ],
     ["quota exhaustion", { status: 402, message: "provider quota exhausted" }, true],
     ["insufficient balance", { status: 402, message: "Insufficient Balance" }, true],
     [

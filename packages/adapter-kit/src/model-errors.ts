@@ -132,7 +132,11 @@ export function isRetryableProviderUnavailable(error: unknown): boolean {
     return false;
   // Some providers label payment failures with a generic invalid_request_error code.
   // Their explicit balance error still means a configured backup can serve the call.
-  const insufficientBalance = statuses.has(402) && /\binsufficient_balance_error\b/.test(text);
+  // OpenCode Go labels an exhausted plan limit with an empty balance the same way
+  // ("limit is used up ... balance is empty"), so a payment refusal that says so is a balance error too.
+  const insufficientBalance =
+    statuses.has(402) &&
+    /\binsufficient_balance_error\b|\blimit is used up\b|\bbalance is empty\b|insufficient (?:funds|balance|credits?)/.test(text);
   if (
     /context[ _-](?:length|window)|too many tokens|maximum context|token limit|request too large|invalid_api_key|authentication_error|permission_error|bad_request/.test(
       text,
