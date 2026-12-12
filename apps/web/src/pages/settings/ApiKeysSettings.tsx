@@ -19,6 +19,7 @@ import { CopyButton } from "../../components/CopyButton";
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
+import { MicoRoutineTokens } from "../shell/mico-routine-api-section";
 
 type Created = { id: string; name: string; secret: string };
 
@@ -28,7 +29,7 @@ function errorCode(error: unknown): string | undefined {
     : undefined;
 }
 
-export function ApiKeysSettingsPanel({ accountId }: { accountId?: string }) {
+export function ApiKeysSettingsPanel({ accountId, bots = [] }: { accountId?: string; bots?: ReadonlyArray<{ id: string; name: string }> }) {
   const { t, i18n } = useLingui();
   const rpc = useSpaceRpc();
   const [keys, setKeys] = useState<MycelliosApiKey[] | null>(null);
@@ -179,6 +180,7 @@ export function ApiKeysSettingsPanel({ accountId }: { accountId?: string }) {
               })}
             </SettingsGroup>
           )}
+          <MicoRoutineTokens bots={bots} />
         </>
       )}
       <AlertDialog open={revoking !== null} onOpenChange={(open) => { if (!open && busy !== "revoke") setRevoking(null); }}>

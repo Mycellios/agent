@@ -2147,7 +2147,7 @@
   and `node --import tsx scripts/verify-routine-events-db.ts` (fresh loopback cluster).
 
 - The Mico routine API (specs/mico-routine-api) requires `MYCELLIOS_MICO_ROUTINE_API_ENABLED=true`
-  plus a `mycr_` token the owner issues per Mico, separate from the Scripts token. A Mico, a routine
+  plus a `mycr_` token the owner issues in Settings → API keys (choosing the Mico it manages), separate from the Scripts token. A Mico, a routine
   run or a script never mints, reads or widens it. The token reaches only routines it created (others
   answer 404), is capped by the owner's limits, expires, and revoking it or the kill switch pauses them.
   Every write attempt is audited and counts toward 60 an hour; an owner edit sets `ownerEditedAt`

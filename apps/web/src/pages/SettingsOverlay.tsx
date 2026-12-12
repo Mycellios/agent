@@ -284,7 +284,7 @@ export function SettingsOverlay({
   });
   const otherMemory = useQuery(otherMemoryOptions);
   const otherBotsOptions = spaceQueries(userId, spaceId).bots.list.queryOptions({
-    enabled: otherSpace && (section === "agents" || section === "notifications" || section === "agent-dock"),
+    enabled: otherSpace && (section === "agents" || section === "notifications" || section === "agent-dock" || section === "api-keys"),
   });
   const otherBots = useQuery(otherBotsOptions);
   const shownBots = (otherSpace ? (otherBots.data ?? []) : bots).filter(
@@ -686,7 +686,7 @@ export function SettingsOverlay({
                   />
                 ) : null}
                 {section === "mobile" ? <MobileSettingsPanel accountId={userId ?? undefined} /> : null}
-                {section === "api-keys" ? <ApiKeysSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
+                {section === "api-keys" ? <ApiKeysSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} bots={botsBlocked ? [] : shownBots} /> : null}
                 {section === "api-plan" ? <ApiPlanSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
                 {section === "api-usage" ? <ApiUsageSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
                 {section === "transfer" ? <TransferSettingsPanel key={`${userId ?? "signed-out"}:${space?.id ?? ""}`} /> : null}

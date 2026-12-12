@@ -53,7 +53,6 @@ import { AgentImportUndo } from "./agent-import-undo";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
 import { BotCredentialsSection } from "./bot-credentials";
 import { ChatModelPicker } from "./chat-model-picker";
-import { MicoRoutineApiSection } from "./mico-routine-api-section";
 import { MicoScriptsSection } from "./mico-scripts-section";
 import { isMycelliosBaseUrl, MAX_ENABLED_MODEL_IDS } from "@mycellios/contracts";
 import { useCompatibleRoleCatalog } from "../model-settings/use-compatible-role-catalog";
@@ -1072,7 +1071,6 @@ export function BotSettings({
           </SettingsGroup>
           <BotCredentialsSection botId={bot.id} />
           <MicoScriptsSection key={bot.id} botId={bot.id} />
-          <MicoRoutineApiSection key={`routine-api-${bot.id}`} botId={bot.id} />
           <div className="overflow-hidden rounded-xl bg-muted/50 px-4">
             <button
               type="button"
