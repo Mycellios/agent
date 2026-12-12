@@ -65,6 +65,7 @@ import {
 } from "./computer-spec.js";
 import { EgressNotEnforced, verifyRestrictedEgress } from "./egress-probe.js";
 import { assertComputerHomeWritable } from "./home-ownership.js";
+import { inspectSelfContainer } from "./self-container.js";
 import {
   assertRequestIdentity,
   attemptComputerControl,
@@ -2155,12 +2156,8 @@ async function withSpaceComputerLock<T>(spaceId: string, task: () => Promise<T>)
 
 async function inspectSupervisorContainer() {
   if (supervisorInfo || !process.env.HOSTNAME) return supervisorInfo;
-  try {
-    supervisorInfo = await docker.getContainer(process.env.HOSTNAME).inspect();
-    return supervisorInfo;
-  } catch {
-    return undefined;
-  }
+  supervisorInfo = await inspectSelfContainer(docker, process.env.HOSTNAME);
+  return supervisorInfo;
 }
 
 async function runContainerCommand(
