@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-12
+
+### Security
+
+- Always ask for a one-time approval before a connected tool publishes a social post. Before, "Always allow" and the automatic approval model could let it post without you seeing the text.
+
+### Added
+
+- Let a script or agent create and manage timed routines of a Mico with a routine token that you issue in the Mico's settings. You choose how many routines it may own, an optional name prefix, the shortest repeat, whether it may use change watches and when it expires. It only reaches the routines it created, revoking it pauses them, and your own edits are never overwritten. It is off until a self-hoster sets `MYCELLIOS_MICO_ROUTINE_API_ENABLED=true`. `mycellios-cli routine` lists, applies, pauses, resumes and deletes them.
+
 ## [0.94.0] - 2026-12-12
 
 ### Added
