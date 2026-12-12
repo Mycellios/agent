@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.95.1] - 2026-12-12
+
+### Fixed
+
+- Micos' computers start again after an update. Before, a release that recreated the computer
+  service kept the old container's hostname, the service could not find itself and every
+  computer failed to start with "isolated Compose screens require a containerized supervisor".
+- Codex Micos run again on computers with a recent Codex. Before, Codex 0.177 and later refused to
+  start and the turn failed with "Native agent exited before completion (1)".
+
 ## [0.95.0] - 2026-12-12
 
 ### Security
