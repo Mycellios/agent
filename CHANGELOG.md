@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.95.2] - 2026-12-12
+
+### Fixed
+
+- A Mico on OpenCode Go whose balance runs out now moves to your backup models instead of
+  stopping on "reached its credit limit". Before, that refusal arrived as an authentication
+  error and no backup was tried.
+
 ## [0.95.1] - 2026-12-12
 
 ### Fixed
