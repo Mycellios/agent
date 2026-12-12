@@ -3,6 +3,7 @@ import { AgentImportSetupItemSchema } from "./agent-import-setup.js";
 import { botSecretDestinationSchema } from "./bot-secrets.js";
 import { AgentQuestions, QuestionnaireAnswers } from "./questionnaire.js";
 import { LocationAskOutcome } from "./location-request.js";
+import { AppLaunchAsk } from "./app-launch-ask.js";
 import { MediaApprovalCard } from "./media-approval.js";
 import { Id } from "./ids.js";
 import { LearnedSkillBlockSchema } from "./learned-skills.js";
@@ -169,6 +170,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     connector: z.string().optional(),
     /** On a Credit-funded generate_image/generate_video approval: model, real quote and options. */
     media: MediaApprovalCard.optional(),
+    /** An app offered on one launch card (offer_app): the declaration, price source and, once answered, the approval. */
+    appLaunch: AppLaunchAsk.optional(),
     status: z.enum(["pending", "answered"]).optional(),
     answer: z.string().optional(),
     questionnaireAnswers: QuestionnaireAnswers.optional(),

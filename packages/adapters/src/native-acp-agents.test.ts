@@ -27,6 +27,7 @@ import {
   signedOutEngines,
 } from "./native-agent-runtime.js";
 import { nativeEngineAccount, resetNativeAccountLogins } from "./native-account.js";
+import * as loginPath from "./native-login-path.js";
 import { probeAcpAgent, resetAcpAgentStateCache } from "./native-acp-probe.js";
 import { ScriptedAgentRuntime } from "./scripted-runtime.js";
 import { readTurnModelSelection } from "./turn-model-selection.js";
@@ -300,10 +301,10 @@ describe("ACP agent sign-in state and models", () => {
     const acpState = vi.fn(async (engine: string) => engine === "gemini"
       ? { signedIn: true, models, methods: [browserMethod] }
       : { signedIn: false, models, methods: [] });
-    // No other CLI of this computer is found (or asked) during the test.
-    const previous = { PATH: process.env.PATH, Path: process.env.Path, APPDATA: process.env.APPDATA,
-      USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
-    Object.assign(process.env, { PATH: dataDir, Path: dataDir, APPDATA: dataDir, USERPROFILE: dataDir, HOME: dataDir });
+    // Discovery also reads the login shell's PATH, independently of process.env.
+    const search = vi.spyOn(loginPath, "nativeSearchEnvironment").mockResolvedValue({
+      PATH: dataDir, Path: dataDir, APPDATA: dataDir, USERPROFILE: dataDir, HOME: dataDir,
+    });
     try {
       const found = await discoverNativeEngines(dataDir, { probeAcp: true, acpState, storeRoot: join(dataDir, "store") });
       expect(found.find(engine => engine.id === "gemini")).toMatchObject({ available: true, signedIn: true, models,
@@ -320,10 +321,7 @@ describe("ACP agent sign-in state and models", () => {
       expect(acpState).not.toHaveBeenCalled();
       expect(server.find(engine => engine.id === "gemini")).toEqual({ id: "gemini", name: "Gemini CLI", available: true });
     } finally {
-      for (const [key, value] of Object.entries(previous)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
+      search.mockRestore();
     }
   });
 

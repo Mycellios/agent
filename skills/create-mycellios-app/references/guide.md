@@ -39,6 +39,15 @@ misma versión; no se convierte por sí sola en un ejecutor.
    y conexiones del usuario; no significa que las herramientas sean gratuitas.
 7. Ajusta los archivos de instrucciones y calcula sus hashes reales. Los recursos
    de la plantilla son propios; no contienen recursos de las referencias de vídeo.
+8. Opcional: bloque `launch` para ofrecer la app como una tarjeta del chat
+   (`specs/apps-chat-launch-card/spec.md`). Solo describe cómo mostrar entradas
+   que ya existen: campo principal (`primary`), hasta 4 secciones (como máximo
+   12 campos visibles; el resto, en secciones plegadas), valores por defecto,
+   opción «Automático» solo en `choice`, miniaturas PNG/WebP ≤ 200 KB dentro de
+   `assets/`, el paso que se presupuesta (`quote`, con todas las entradas que lo
+   alimentan) y el paso de entrada que lanza (`submit`). Toda entrada obligatoria
+   debe estar en la tarjeta o tener valor por defecto. No admite HTML ni código.
+   Sin el bloque, la app sigue siendo válida y no se ofrece como tarjeta.
 
 ## Comprobar
 

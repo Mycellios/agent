@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -339,9 +339,12 @@ describe("starting a managed copy", () => {
 
   it("refuses a copy whose file changed or whose record is missing", async () => {
     const { root, options, directory } = await installed();
-    await writeFile(join(directory, "package", "vendor", "resources", "rg"), "HELPER");
+    const helper = join(directory, "package", "vendor", "resources", "rg");
+    await writeFile(helper, "HELPER");
+    // Force the same-size edit into a different timestamp tick, even on a fast tmpfs.
+    await utimes(helper, 1_700_000_000, 1_700_000_000);
     expect(await managedNativeEngine(root, "codex", options)).toBeNull();
-    await writeFile(join(directory, "package", "vendor", "resources", "rg"), "changed size");
+    await writeFile(helper, "changed size");
     expect(await managedNativeEngine(root, "codex", options)).toBeNull();
     await rm(join(directory, "mycellios-install.json"));
     expect(await managedNativeEngine(root, "codex", options)).toBeNull();

@@ -1,6 +1,7 @@
 import { readFileSync as readCatalogFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { i18n, setupI18n, type Messages } from "@lingui/core";
+import { generateMessageId } from "@lingui/message-utils/generateMessageId";
 import { messages as englishMessages } from "../locales/en/messages.po";
 import { messages as spanishMessages } from "../locales/es/messages.po";
 import { RUN_ERROR_LIMIT_MESSAGES } from "@mycellios/core";
@@ -11,6 +12,16 @@ import { UI_LOCALES } from "./ui-locale";
 const readFileSync=(file:string|URL,encoding:"utf8")=>readCatalogFileSync(file,encoding).replace(/\r\n?/g,"\n");
 
 describe("lingui catalogs", () => {
+  it.each([
+    ["en", englishMessages, "Use Galaxy", "Up to 32 s", "Example price · 0.156 Credits", "0.156"],
+    ["es", spanishMessages, "Usar Galaxy", "Máx. 32 s", "Precio de ejemplo · 0,156 Créditos", "0,156"],
+  ] as const)("formats video card choices and sample prices in %s", (locale, messages, use, duration, price, amount) => {
+    const production = setupI18n({ locale, messages: { [locale]: messages as Messages } });
+    expect(production._(generateMessageId("Use {name}"), { name: "Galaxy" })).toBe(use);
+    expect(production._(generateMessageId("Up to {seconds} s"), { seconds: 32 })).toBe(duration);
+    expect(production._(generateMessageId("Example price · {price} Credits"), { price: amount })).toBe(price);
+  });
+
   it.each([
     ["{name} reads this chat to answer. Nothing here goes back to the chat.", { name: "Mico QA" }, "Mico QA reads this chat to answer. Nothing here goes back to the chat."],
     ["Times in {zone}", { zone: "Europe/Madrid" }, "Times in Europe/Madrid"],

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
-import { canonicalAppJson, type AppManifest } from "../../packages/contracts/src/app-manifest.js";
+import { APP_LAUNCH_LIMITS, canonicalAppJson, type AppManifest } from "../../packages/contracts/src/app-manifest.js";
 import { validateAppManifest, validateAppVersionChange, type AppValidationIssue } from "../../packages/contracts/src/app-validation.js";
 
 const MANIFEST_LIMIT = 1024 * 1024;
@@ -39,6 +39,8 @@ export async function validateAppBundle(manifestPath: string): Promise<CheckedBu
   const root = dirname(file);
   const issues: AppValidationIssue[] = [];
   let totalBytes = 0;
+  const thumbnails = new Set(Object.values(definition.manifest.launch?.presentation ?? {})
+    .flatMap(hint => Object.values(hint.options ?? {}).map(option => option.thumbnail)));
   for (const asset of definition.manifest.assets) {
     const path = `assets.${asset.id}`;
     try {
@@ -51,6 +53,12 @@ export async function validateAppBundle(manifestPath: string): Promise<CheckedBu
       const bytes = await readBounded(absolute, Math.min(ASSET_LIMIT, BUNDLE_LIMIT - totalBytes));
       totalBytes += bytes.length;
       if (createHash("sha256").update(bytes).digest("hex") !== asset.sha256) issues.push({ path, message: "Asset content does not match declared SHA-256" });
+      if (thumbnails.has(asset.id)) {
+        const png = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+        const webp = bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP";
+        if (bytes.length > APP_LAUNCH_LIMITS.thumbnailBytes) issues.push({ path, message: "Launch thumbnail exceeds 200 KB" });
+        else if (!png && !webp) issues.push({ path, message: "Launch thumbnail content is not PNG or WebP" });
+      }
     } catch {
       issues.push({ path, message: "Cannot read a contained, bounded regular asset" });
     }

@@ -104,6 +104,21 @@ describe("bundled desktop renderer", () => {
     expect(immutableRendererAsset(path.join(root, "index.html"))).toBe(false);
   });
 
+  it.each([
+    ["style-galaxy-9x16.webm", "video/webm"],
+    ["voice-natural.mp3", "audio/mpeg"],
+    ["voice.vtt", "text/vtt; charset=utf-8"],
+  ])("serves the studio's %s from the packaged web UI with its media type", (name, mime) => {
+    const relative = `app-launch/video-studio/${name}`;
+    const url = `${origin}/agent/${relative}`;
+    const file = path.join(root, relative);
+    expect(bundledRendererCandidates(root, url, origin, false, "/agent")).toEqual([file]);
+    const headers = bundledRendererHeaders(file, url);
+    expect(headers.get("content-type")).toBe(mime);
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
+    expect(headers.get("cache-control")).toBe("no-cache");
+  });
+
   it("sends the web server's CSP with bundled documents", () => {
     const index = path.join(root, "index.html");
     const app = bundledRendererHeaders(index, `${origin}/bots/1?tab=chat`);

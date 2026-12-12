@@ -128,6 +128,7 @@ export async function startHostComputerServer(options: {
    * it. Offered only while the owner's opt-in on this PC is on.
    */
   t3Code?: T3CodeHandler;
+  renderAnimation?: (request: Extract<HostComputerRequest, { method: "renderAnimation" }>["request"], signal: AbortSignal) => Promise<unknown>;
   nativeScreen?: {
     handle(botId: string, request: NativeScreenRequest, signal: AbortSignal, busy: () => boolean): Promise<NativeScreenResult>;
     controlling(): boolean;
@@ -149,6 +150,8 @@ export async function startHostComputerServer(options: {
     Boolean(passwords) && passwordManagerAllowed && !input.projectSessionId && !input.groupId &&
     passwords!.managers().length > 0;
   let t3CodeAllowed = false;
+  // Bind a reviewed card to one installation, including across reconnections.
+  const animationHostId = createHash("sha256").update("animation-v1:" + options.token).digest("hex");
   const t3CodeOffered = () => Boolean(options.t3Code) && t3CodeAllowed;
   let updating = false;
   const agentHost = options.agentRuntime ? new DesktopAgentHost(options.agentRuntime) : undefined;
@@ -655,6 +658,7 @@ export async function startHostComputerServer(options: {
           ...(input.projectSessionId ? { taskIsolation: "worktree-v1" } : {}),
           ...(appControlOffered(input.projectSessionId) ? { appControl: true } : {}),
           ...(passwordManagerOffered(input) ? { passwordManager: 1 as const } : {}),
+          ...(options.renderAnimation && !input.groupId && !input.projectSessionId ? { animationVideo: 1 as const, animationHostId } : {}),
           ...(t3CodeOffered() ? { t3Code: 1 as const } : {}),
           ...(input.groupId && !input.projectSessionId ? { groupFolders: groupGrants(input) } : {}),
         };
@@ -686,6 +690,11 @@ export async function startHostComputerServer(options: {
         yield passwordManagerOffered(input)
           ? await passwords!.handle({ botId: input.botId, runId: input.runId, botName: input.botName }, input.request, context.signal)
           : { ok: false, code: "PASSWORD_MANAGER_OFF", error: "Passwords from a password manager are turned off on this PC. The owner can turn them on in Mycellios Desktop settings." };
+        break;
+      case "renderAnimation":
+        if (!options.renderAnimation || input.request.hostId !== animationHostId || input.groupId || input.groupFolders || input.projectSessionId)
+          throw new Error("Local animation is unavailable for this computer or conversation.");
+        yield await options.renderAnimation(input.request, context.signal);
         break;
       case "t3Code":
         yield t3CodeOffered()
@@ -812,7 +821,7 @@ export async function startHostComputerServer(options: {
         await provider.cancelRunWork(computer, computer.id, input.targetRunId, context);
         for (const [controller, work] of active) {
           if (
-            work?.method === "execute" &&
+            (work?.method === "execute" || work?.method === "renderAnimation") &&
             work.botId === input.botId &&
             work.runId === input.targetRunId
           )
@@ -1155,7 +1164,7 @@ export async function startHostComputerServer(options: {
     hasActiveWork: () =>
       [...providers.values()].some(provider => provider.hasActiveCommands()) ||
       [...active.values()].some(
-        (work) => work?.method === "execute" || isFileWrite(work?.method) || work?.method === "agentRun" || work?.method === "agentMessage",
+        (work) => work?.method === "execute" || work?.method === "renderAnimation" || isFileWrite(work?.method) || work?.method === "agentRun" || work?.method === "agentMessage",
       ),
     setEnabled(value: boolean, interrupt = true) {
       enabled = value;

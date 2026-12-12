@@ -221,7 +221,7 @@ export class LocalVoice {
     if (!(samples instanceof Float32Array)) throw new Error("Invalid audio");
     return this.run(owner, { samples, language: options?.language, model: options?.model, gpuOnly: options?.gpuOnly });
   }
-  async run(owner: number, input: { samples?: Float32Array; text?: string; language?: string; speed?: number; model?: "cohere"; gpuOnly?: true }) {
+  async run(owner: number, input: { samples?: Float32Array; text?: string; language?: string; speed?: number; sid?: 0 | 2 | 6; model?: "cohere"; gpuOnly?: true }) {
     const kind = input.samples ? input.model ?? "asr" : "tts";
     const lane = this.lanes[kind];
     if (!this.models[kind].ready || (kind === "cohere" && this.models.cohere.preparing) || lane.busy || this.removing || lane.stopping) {
@@ -325,7 +325,7 @@ try {
  }else{
   const t=tts??=new s.OfflineTts({model:{supertonic:{durationPredictor:f('tts','duration_predictor.int8.onnx'),textEncoder:f('tts','text_encoder.int8.onnx'),
    vectorEstimator:f('tts','vector_estimator.int8.onnx'),vocoder:f('tts','vocoder.int8.onnx'),ttsJson:f('tts','tts.json'),unicodeIndexer:f('tts','unicode_indexer.bin'),voiceStyle:f('tts','voice.bin')},numThreads:2,provider:'cpu'},maxNumSentences:1});
-  const a=t.generate({text:d.input.text,generationConfig:new s.GenerationConfig({sid:0,speed:Math.max(.5,Math.min(2,d.input.speed||1)),numSteps:8,extra:{lang:d.input.language||'es'}})});
+  const a=t.generate({text:d.input.text,generationConfig:new s.GenerationConfig({sid:[2,6].includes(d.input.sid)?d.input.sid:0,speed:Math.max(.5,Math.min(2,d.input.speed||1)),numSteps:8,extra:{lang:d.input.language||'es'}})});
   p.postMessage({pcm:Buffer.from(a.samples.buffer,a.samples.byteOffset,a.samples.byteLength).toString('base64'),sampleRate:a.sampleRate});
  }
 }catch(e){p.postMessage({error:true,detail:String(e.message).slice(0,500)});}

@@ -19645,3 +19645,151 @@ msgstr "Allow x.com in the extension"
 #: src/pages/NetworkStatsPage.tsx
 msgid "Network stats"
 msgstr "Network stats"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Complete the required fields to see the price."
+msgstr "Complete the required fields to see the price."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Started {appName}, free"
+msgstr "Started {appName}, free"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Started {appName}, up to {approvedPrice} Credits"
+msgstr "Started {appName}, up to {approvedPrice} Credits"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Approved {appName}, up to {approvedPrice} Credits. Demo: nothing was launched or charged."
+msgstr "Approved {appName}, up to {approvedPrice} Credits. Demo: nothing was launched or charged."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Demo: nothing is launched or charged."
+msgstr "Demo: nothing is launched or charged."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Approved {appName}. Making it on this computer…"
+msgstr "Approved {appName}. Making it on this computer…"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Local rendering is free. Your usual chat rates apply."
+msgstr "Local rendering is free. Your usual chat rates apply."
+
+#: src/components/AppLaunchAskCard.tsx
+msgid "Video studio"
+msgstr "Video studio"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Describe the story you want to tell"
+msgstr "Describe the story you want to tell"
+
+#: src/components/AppLaunchGallery.tsx
+msgid "Style sample · {name}"
+msgstr "Style sample · {name}"
+
+#: src/components/AppLaunchGallery.tsx
+msgid "Only the still image is available."
+msgstr "Only the still image is available."
+
+#: src/components/AppLaunchGallery.tsx
+msgid "Suggested by your Mico"
+msgstr "Suggested by your Mico"
+
+#: src/components/AppLaunchGallery.tsx
+msgid "Your Mico picks a style for your story."
+msgstr "Your Mico picks a style for your story."
+
+#: src/components/VideoLaunchControls.tsx
+msgid "Shorten by {step} seconds"
+msgstr "Shorten by {step} seconds"
+
+#: src/components/VideoLaunchControls.tsx
+msgid "Extend by {step} seconds"
+msgstr "Extend by {step} seconds"
+
+#: src/components/VideoLaunchControls.tsx
+msgid "Enter a whole number from {min} to {max}."
+msgstr "Enter a whole number from {min} to {max}."
+
+#: src/components/AppLaunchGallery.tsx
+msgid "See samples"
+msgstr "See samples"
+
+#: src/components/AppLaunchGallery.tsx
+msgid "Next style"
+msgstr "Next style"
+
+#: src/components/AppLaunchGallery.tsx
+msgid "Previous style"
+msgstr "Previous style"
+
+#: src/components/AppLaunchGallery.tsx
+msgid "Use {name}"
+msgstr "Use {name}"
+
+#: src/components/AppLaunchGallery.tsx
+msgid "Your Mico suggests {pick}"
+msgstr "Your Mico suggests {pick}"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Up to {seconds} s"
+msgstr "Up to {seconds} s"
+
+#: src/components/AppLaunchCard.tsx
+msgid "{voice} voice"
+msgstr "{voice} voice"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Approved for creation on this computer. Local rendering is free."
+msgstr "Approved for creation on this computer. Local rendering is free."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Demo complete. No video was created or Credits charged."
+msgstr "Demo complete. No video was created or Credits charged."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Only the person who started this chat can confirm the settings."
+msgstr "Only the person who started this chat can confirm the settings."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Add a topic to continue."
+msgstr "Add a topic to continue."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Check the duration to continue."
+msgstr "Check the duration to continue."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Example price · {price} Credits"
+msgstr "Example price · {price} Credits"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Try demo"
+msgstr "Try demo"
+
+#: src/components/VideoLaunchControls.tsx
+msgid "Voice sample unavailable."
+msgstr "Voice sample unavailable."
+
+#: src/components/VideoLaunchControls.tsx
+msgid "Stop sample"
+msgstr "Stop sample"
+
+#: src/components/VideoLaunchControls.tsx
+msgid "Listen in Spanish"
+msgstr "Listen in Spanish"
+
+#: src/components/AppLaunchCard.tsx
+msgid "AI video uses only your topic and style. Choose a model and duration before approving the price in Credits."
+msgstr "AI video uses only your topic and style. Choose a model and duration before approving the price in Credits."
+
+#: src/components/AppLaunchCard.tsx
+msgid "Check AI video price"
+msgstr "Check AI video price"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Price requested. No video has been purchased."
+msgstr "Price requested. No video has been purchased."
+
+#: src/components/AppLaunchCard.tsx
+msgid "First use may download up to 175 MB for voice and video."
+msgstr "First use may download up to 175 MB for voice and video."

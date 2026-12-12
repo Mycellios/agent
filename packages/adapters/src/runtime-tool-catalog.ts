@@ -13,6 +13,8 @@ const CORE_TOOL_NAMES = new Set([
   "ask_user",
   QUICK_CHAT_REACTION_TOOL,
   "ask_location",
+  "offer_app",
+  "render_animation",
   "remember",
   "list_fleet",
   "read_file",

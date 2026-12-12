@@ -1,4 +1,4 @@
-import { isPausingAskTool, pausingQuestionnaire } from "./ask-user-questionnaire.js";
+import { isPausingAskTool, pausingQuestionnaire, studioTurnHint } from "./ask-user-questionnaire.js";
 import { createHash, randomUUID } from "node:crypto";
 import { turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
@@ -768,7 +768,7 @@ export class PiAgentRuntime implements AgentRuntime {
         ]);
         const reminder = this.light || request.allowSilentEmpty || request.script || request.finishCheck === "returned-work"
           || request.usageOperationKind === "compaction" ? null
-          : turnStyleReminder(systemPrompt, request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
+          : studioTurnHint(request.prompt, request.tools) ?? turnStyleReminder(systemPrompt, request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
         const firstPrompt = reminder ? `${reminder}\n\n${initialPrompt}` : initialPrompt;
         const initialTools = runtimeToolsForInitialState(
           toolDefs,
@@ -1227,7 +1227,7 @@ export class PiAgentRuntime implements AgentRuntime {
               unresolvedCalls.some(
                 (call) =>
                   call.id === restored.pendingToolCallId &&
-                  (call.name === "ask_user" || call.name === "ask_location"),
+                  (call.name === "ask_user" || call.name === "ask_location" || call.name === "offer_app"),
               )
             ) {
               // The executor only resumes an ask_user checkpoint after the answer is
@@ -2271,7 +2271,7 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
                 };
               }
               if (isPausingAskTool(tool.name)) {
-                const questionnaire = pausingQuestionnaire(tool.name, args);
+                const questionnaire = pausingQuestionnaire(tool.name, args, host.request.tools.some((item) => item.name === "render_animation"));
                 host.pausePending = true;
                 host.queue.push({
                   type: "ask",

@@ -44,6 +44,7 @@ export async function prepareHostComputer(
   nativeScreen?: Parameters<typeof startHostComputerServer>[0]["nativeScreen"],
   /** The owner's T3 Code (the CLI or a bridge to it); absent means no T3 Code tools. */
   t3Code?: T3CodeHandler,
+  renderAnimation?: Parameters<typeof startHostComputerServer>[0]["renderAnimation"],
 ) {
   const configFile = path.join(userDataDir, "host-computer.json");
   const consentFile = path.join(userDataDir, "host-computer-consent");
@@ -87,6 +88,7 @@ export async function prepareHostComputer(
       recordDesktopDiagnostic(`executor_listener_${event}`, error ? desktopExceptionFields(error) : undefined),
     ...(passwordPrompts ? { passwordManager: new PasswordManagerHost(passwordPrompts) } : {}),
     ...(t3Code ? { t3Code } : {}),
+    ...(renderAnimation ? { renderAnimation } : {}),
     ...(appControlComponent
       ? { appControl: { ...appControlComponent, stateDir: path.join(userDataDir, "app-control") } }
       : {}),

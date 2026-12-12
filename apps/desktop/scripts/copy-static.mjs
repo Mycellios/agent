@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {fetchNodeRuntimeLicense} from './node-runtime-license.mjs';
+import { stageAnimation } from "./stage-animation.mjs";
 
 // tsc only emits the TypeScript sources; the preload bridges and the setup
 // window's static assets have to be copied into dist alongside them.
@@ -27,6 +28,7 @@ const dist = path.join(root, "dist");
 const webRequire = createRequire(path.join(root, "../web/package.json"));
 
 await mkdir(dist, { recursive: true });
+await stageAnimation(dist);
 // Audio inference uses plain Node: Electron's V8 memory cage rejects the native
 // model library's external buffers. Package the build runtime, never a user's
 // PATH executable selected by the renderer. Platform builds must run natively.

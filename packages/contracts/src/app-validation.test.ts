@@ -76,3 +76,121 @@ it("rejects identity changes and rollbacks while comparing versions numerically"
   next.id = "io.example.different";
   expect(validateAppVersionChange(prior, next)).not.toEqual([]);
 });
+
+const sha = (n: number) => String(n).padStart(64, "a");
+/** The video studio plus a chat launch card with a style choice, a duration and a collapsed group. */
+const withLaunch = (): any => {
+  const app: any = fresh();
+  app.inputs.push(
+    { id: "style", label: "Estilo", required: true, type: "choice", options: ["2D", "3D", "Cartoon"] },
+    { id: "seconds", label: "Duración", required: true, type: "number", min: 5, max: 60 },
+    { id: "loud", label: "Música alta", required: false, type: "boolean" },
+  );
+  app.screens[0].blocks.push(
+    { id: "style-field", component: "field", field: "style" },
+    { id: "seconds-field", component: "field", field: "seconds" },
+    { id: "loud-field", component: "field", field: "loud" },
+  );
+  app.assets.push({ id: "style-2d", path: "assets/style-2d.png", sha256: sha(1) });
+  app.launch = {
+    version: "1", summary: "Crea un vídeo corto con un estilo a elegir.", primary: "topic",
+    sections: [
+      { id: "look", label: "Estilo", collapsed: false, fields: ["style"] },
+      { id: "more", label: "Más ajustes", collapsed: true, fields: ["seconds", "loud"] },
+    ],
+    presentation: {
+      style: { auto: true, default: { auto: true }, options: { "2D": { description: "Dibujo plano", thumbnail: "style-2d" } } },
+      seconds: { default: 30, unit: "s", step: 5 },
+      loud: { default: false },
+    },
+    quote: { step: "render", inputs: ["style", "seconds"] },
+    submit: { label: "Crear vídeo", step: "script" },
+    locales: { en: { summary: "Make a short video.", submit: "Create video", sections: { look: "Style" }, inputs: { style: "Style" }, options: { style: { "2D": "2D" } } } },
+  };
+  return app;
+};
+
+it("admits a complete chat launch card and leaves apps without one unchanged", () => {
+  expect(validateAppManifest(withLaunch())).toMatchObject({ ok: true });
+  expect(validateAppManifest(fresh())).toMatchObject({ ok: true });
+});
+
+const invalidLaunch: Array<[string, (app: any) => void]> = [
+  ["an unknown key in the block", app => { app.launch.html = "<b>x</b>"; }],
+  ["an unknown key in a hint", app => { app.launch.presentation.style.onclick = "x()"; }],
+  ["another card protocol version", app => { app.launch.version = "2"; }],
+  ["an unknown main field", app => { app.launch.primary = "missing"; }],
+  ["a main field that is not text or choice", app => { app.launch.primary = "seconds"; app.launch.sections[1].fields = ["loud"]; }],
+  ["a field listed twice", app => { app.launch.sections[1].fields.push("style"); }],
+  ["the main field repeated in a section", app => { app.launch.sections[0].fields.push("topic"); }],
+  ["an unknown field in a section", app => { app.launch.sections[0].fields.push("missing"); }],
+  ["duplicate sections", app => { app.launch.sections[1].id = "look"; }],
+  ["too many sections", app => { app.launch.sections = Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, label: "S", collapsed: true, fields: [`f${i}`] })); }],
+  ["too many visible fields", app => {
+    for (let i = 0; i < 12; i++) {
+      app.inputs.push({ id: `extra${i}`, label: "E", required: false, type: "boolean" });
+      app.screens[0].blocks.push({ id: `extra${i}-field`, component: "field", field: `extra${i}` });
+    }
+    app.launch.sections[0].fields.push(...Array.from({ length: 12 }, (_, i) => `extra${i}`));
+  }],
+  ["an artifact input on the card", app => {
+    app.inputs.push({ id: "clip", label: "Clip", required: false, type: "artifact", mediaTypes: ["video"] });
+    app.screens[0].blocks.push({ id: "clip-field", component: "field", field: "clip" });
+    app.launch.sections[1].fields.push("clip");
+  }],
+  ["automatic on a number", app => { app.launch.presentation.seconds.auto = true; }],
+  ["a unit on a choice", app => { app.launch.presentation.style.unit = "s"; }],
+  ["a step larger than the range", app => { app.launch.presentation.seconds.step = 100; }],
+  ["a default outside the number bounds", app => { app.launch.presentation.seconds.default = 90; }],
+  ["a default that is not an option", app => { app.launch.presentation.style.default = "Anime"; }],
+  ["an automatic default without auto enabled", app => { delete app.launch.presentation.style.auto; }],
+  ["a text default over its bound", app => { app.launch.presentation.topic = { default: "x".repeat(1001) }; }],
+  ["details for an unknown option", app => { app.launch.presentation.style.options.Anime = { description: "x" }; }],
+  ["a thumbnail that is not an asset", app => { app.launch.presentation.style.options["2D"].thumbnail = "missing"; }],
+  ["a thumbnail outside assets/", app => { app.assets[app.assets.length - 1].path = "prompts/style.png"; }],
+  ["a thumbnail that is not an image", app => { app.launch.presentation.style.options["2D"].thumbnail = "studio-directions"; }],
+  ["an over-long description", app => { app.launch.presentation.style.options["2D"].description = "x".repeat(121); }],
+  ["a required input missing from the card without a default", app => { app.launch.sections[1].fields = ["loud"]; delete app.launch.presentation.seconds; }],
+  ["a priced step that does not exist", app => { app.launch.quote.step = "missing"; }],
+  ["a priced step that is a review", app => { app.launch.quote.step = "review-voice"; }],
+  ["a quote input that does not exist", app => { app.launch.quote.inputs.push("missing"); }],
+  ["an input bound to the priced step but left out of the quote", app => { app.launch.quote = { step: "script", inputs: ["style"] }; }],
+  ["a submit label that is too long", app => { app.launch.submit.label = "x".repeat(41); }],
+  ["a submit step that is not the entry", app => { app.launch.submit.step = "render"; }],
+  ["a locale for an unknown section", app => { app.launch.locales.en.sections.ghost = "Ghost"; }],
+  ["a locale option that does not exist", app => { app.launch.locales.en.options.style.Anime = "Anime"; }],
+  ["a locale for an unsupported language", app => { app.launch.locales.fr = { summary: "x" }; }],
+];
+it.each(invalidLaunch)("rejects a launch card with %s", (_name, mutate) => {
+  const app = withLaunch();
+  mutate(app);
+  const result = validateAppManifest(app);
+  expect(result.ok).toBe(false);
+  if (!result.ok) {
+    // The rejection must come from the launch card, not from an unrelated fixture slip.
+    expect(result.issues.filter(issue => /^launch|^inputs\./.test(issue.path))).not.toEqual([]);
+    expect(result.issues.filter(issue => issue.path === "screens")).toEqual([]);
+  }
+});
+
+it("accepts a required input that is off the card when it has a default", () => {
+  const app = withLaunch();
+  app.launch.sections[1].fields = ["loud"];
+  app.launch.presentation.seconds = { default: 30 };
+  expect(validateAppManifest(app)).toMatchObject({ ok: true });
+});
+
+it("requires every input bound to the priced step to feed the quote", () => {
+  const app = withLaunch();
+  app.launch.quote = { step: "script", inputs: ["topic"] };
+  expect(validateAppManifest(app)).toMatchObject({ ok: true });
+});
+
+it("includes the card in the immutable manifest identity", () => {
+  const original = withLaunch();
+  const edited = withLaunch(); edited.launch.submit.label = "Lanzar";
+  expect(canonicalAppJson(original)).not.toBe(canonicalAppJson(edited));
+  expect(validateAppVersionChange(original, edited)).not.toEqual([]);
+  edited.version = "1.0.1";
+  expect(validateAppVersionChange(original, edited)).toEqual([]);
+});

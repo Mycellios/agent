@@ -90,6 +90,28 @@ it("generates an isolated local draft on the original loopback model without too
   ]);
 });
 
+it("compacts only admitted studio tools without adding paid tools, credentials or a cloud fallback", async () => {
+  const ordinary = { describe, abort: vi.fn(), run: vi.fn() };
+  const light = { describe, abort: vi.fn(), run: vi.fn(async function* (input: AgentRunRequest) {
+    yield { type: "done" as const, text: input.prompt };
+  }) };
+  const runtime = new DeviceModelRuntime(ordinary, light, async () => ({
+    baseUrl: "http://127.0.0.1:4100/v1", apiKey: "per-start-key", contextWindow: 16384,
+  }));
+  const tools = ["offer_app", "render_animation", "read_file"].map(name => ({
+    name, description: "long reference", inputSchema: { type: "object", properties: {} },
+  }));
+  await collect(runtime.run({ ...deviceRequest(), prompt: "/video", tools }, context));
+  const [sent] = light.run.mock.calls[0]!;
+  expect(sent.tools.map(tool => tool.name)).toEqual(tools.map(tool => tool.name));
+  expect(sent.tools.map(tool => tool.inputSchema)).toEqual(tools.map(tool => tool.inputSchema));
+  expect(sent.tools[0]!.description).toContain("offer_app");
+  expect(sent.tools[1]!.description).toContain("3D motifs");
+  expect(sent.tools[2]).toEqual(tools[2]);
+  expect(sent.fallbackModels).toBeUndefined();
+  expect(ordinary.run).not.toHaveBeenCalled();
+});
+
 it("explains that an older Desktop cannot run local models", async () => {
   const runtime = new DeviceModelRuntime({ describe, abort: vi.fn(), run: vi.fn() }, { describe, abort: vi.fn(), run: vi.fn() }, undefined);
   await expect(collect(runtime.run(deviceRequest(), context))).rejects.toThrow("cannot run models on this PC");

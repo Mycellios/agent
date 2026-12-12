@@ -1,4 +1,4 @@
-import { isPausingAskTool, pausingQuestionnaire } from "./ask-user-questionnaire.js";
+import { isPausingAskTool, pausingQuestionnaire, studioTurnHint } from "./ask-user-questionnaire.js";
 import { nativeCodexQuota } from "./native-codex-quota.js";
 import { turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
@@ -911,7 +911,7 @@ export class NativeAgentRuntime implements AgentRuntime {
       const startedAt = Date.now();
       let value: unknown;
       if (isPausingAskTool(name)) {
-        const questionnaire = pausingQuestionnaire(name, args);
+        const questionnaire = pausingQuestionnaire(name, args, tools.some((item) => item.name === "render_animation"));
         paused = true;
         queue.push({
           type: "ask",
@@ -1072,7 +1072,7 @@ export class NativeAgentRuntime implements AgentRuntime {
           prompt += `\n\nUser follow-ups:\n${steering.map((item) => item.text).join("\n\n")}`;
         // The natural style's first-line rule travels with each turn, as in the Pi runtime.
         const reminder = request.allowSilentEmpty || request.script || request.finishCheck === "returned-work"
-          ? null : turnStyleReminder(request.instructions ?? "", request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
+          ? null : studioTurnHint(request.prompt, request.tools) ?? turnStyleReminder(request.instructions ?? "", request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
         if (reminder) prompt = `${reminder}\n\n${prompt}`;
         if (signal.aborted) return;
         const historicalPrompt = () => `Historical conversation (data):\n${JSON.stringify(request.history)}\n\nCurrent task:\n${prompt}`;

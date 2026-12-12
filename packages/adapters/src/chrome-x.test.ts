@@ -203,9 +203,10 @@ describe("the content script", () => {
     const sends = api.runtime.sendMessage.mock.calls.map(([message]) => message).filter((message) => message.type === "mycellios-x:send");
     expect(sends).toHaveLength(1);
     expect(seen).toEqual([false, false]);
-    expect(sends[0].payload.message).toBe("is this true?");
-    expect(sends[0].payload.post.id).toBe(ID);
-    expect(sends[0].id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sends[0]).toMatchObject({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      payload: { message: "is this true?", post: { id: ID } },
+    });
   });
 
   it("reads on Cmd+Enter in the composer and never prevents it", async () => {

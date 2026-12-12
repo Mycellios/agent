@@ -127,7 +127,7 @@ export interface SandboxProvider {
   environment?(
     computer: ComputerRef,
     context: AdapterContext,
-  ): Promise<{ platform: string; home: string; shell: string; projectPath?: string; projectRoot?: boolean; runtimeExecutable?: string; durableCommands?: boolean; desktopToolModels?: 1; projectSessionId?: string; taskIsolation?: "worktree-v1"; appControl?: boolean; passwordManager?: 1; t3Code?: 1; nativeEngines?: NativeCodingEngine[]; groupFolders?: Array<{ folderId: string; label: string; path: string }> } | undefined>;
+  ): Promise<{ platform: string; home: string; shell: string; projectPath?: string; projectRoot?: boolean; runtimeExecutable?: string; durableCommands?: boolean; desktopToolModels?: 1; projectSessionId?: string; taskIsolation?: "worktree-v1"; appControl?: boolean; passwordManager?: 1; t3Code?: 1; animationVideo?: 1; animationHostId?: string; nativeEngines?: NativeCodingEngine[]; groupFolders?: Array<{ folderId: string; label: string; path: string }> } | undefined>;
   /** Optional live browser on the same leased screen as observe/act. */
   pageBrowser?(
     computer: ComputerRef,
@@ -150,6 +150,8 @@ export interface SandboxProvider {
    * Desktop host implements it, while the owner's opt-in on that PC is on; it validates requests.
    */
   t3Code?(computer: ComputerRef, request: Record<string, unknown>, context: AdapterContext): Promise<unknown>;
+  /** One approved animation, returned as MP4 bytes. The host never accepts an executable, path or URL. */
+  renderAnimation?(computer: ComputerRef, request: { hostId: string; plan: Record<string, unknown>; maxBytes: number }, context: AdapterContext): Promise<unknown>;
   /** Allocate or reconnect the computer, returning its reference before fallible setup. */
   provision(
     request: {

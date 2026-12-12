@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 import { observedTools, observeToolEvent } from "./tool-observations.js";
 import { projectMessages } from "./events.js";
 const at = "2026-11-03T09:00:00Z";
@@ -48,9 +48,13 @@ it("joins real output and keeps a background shell running after the tool return
 });
 it("bounds actual command output, preserves empty results and never infers a history start", () => {
   const blocks = observeToolEvent([], command("done", "x".repeat(14000)));
-  expect(observedTools(blocks)[0].output).toHaveLength(12000);
-  expect(observedTools(blocks)[0].commandStartedAt).toBeUndefined();
-  expect(observedTools(observeToolEvent([], command("done")))[0].output).toBe("");
+  const [long] = observedTools(blocks);
+  const [empty] = observedTools(observeToolEvent([], command("done")));
+  assert.isDefined(long);
+  assert.isDefined(empty);
+  expect(long.output).toHaveLength(12000);
+  expect(long.commandStartedAt).toBeUndefined();
+  expect(empty.output).toBe("");
   expect(
     observeToolEvent([], {
       ...command("done"),
@@ -62,7 +66,9 @@ it("projects command events and never recreates a terminal run from late output"
   const base = { id: "e", seq: 1, runId: "run", botId: "bot", threadId: "thread" };
   const start = { ...base, ...command("running") };
   const done = { ...base, ...command("done", "ok"), seq: 3 };
-  expect(observedTools(projectMessages([start, done])[0].blocks)[0].output).toBe("ok");
+  const [message] = projectMessages([start, done]);
+  assert.isDefined(message);
+  expect(observedTools(message.blocks)[0]).toMatchObject({ output: "ok" });
   expect(
     projectMessages([
       start,
@@ -100,7 +106,7 @@ it("retains bounded execution observations, command details and explicit complet
       updatedAt: at,
     },
   ]);
-  expect(observedTools(observeToolEvent(blocks, called))[0].outcome).toBe("error");
+  expect(observedTools(observeToolEvent(blocks, called))[0]).toMatchObject({ outcome: "error" });
   for (let index = 0; index < 30; index++)
     blocks = observeToolEvent(blocks, {
       ...called,
@@ -148,9 +154,10 @@ it("projects called/completed audits into the matching live run and keeps legacy
     botId: "bot",
     threadId: "thread",
   }));
-  const projected = projectMessages(events);
-  expect(projected[0].runId).toBe("run");
-  expect(observedTools(projected[0].blocks)[0]).toMatchObject({
+  const [projected] = projectMessages(events);
+  assert.isDefined(projected);
+  expect(projected.runId).toBe("run");
+  expect(observedTools(projected.blocks)[0]).toMatchObject({
     outcome: "succeeded",
     durationMs: 0,
   });

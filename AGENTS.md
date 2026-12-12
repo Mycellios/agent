@@ -1292,14 +1292,17 @@
 - Models on the person's PC (specs/local-models/spec.md) are the one exception to cloud-owned
   model requests. The provider `device` carries only a model id: no connection, key, endpoint
   or Credits. The server accepts it for a Mico (never routines or account roles), offers light
-  mode (DEVICE_MODEL_TOOL_NAMES) and never runs such a turn: DesktopAgentRuntime refuses every
+  mode (DEVICE_MODEL_TOOL_NAMES, plus only the two local studio tools on video turns
+  with a capable Desktop) and never runs such a turn. DesktopAgentRuntime refuses every
   server route with DEVICE_MODEL_OFFLINE_ERROR, piFallback skips it, server Pi refuses it, and
   shared-member turns fail as unpayable. Desktop's DeviceModelRuntime maps the id to
   LocalModels' loopback `llama-server` (pinned b12613 build and GGUF files, size and SHA-256
   checked, per-start key file, random loopback port, idle unload) and runs Pi with a small
   eager tool budget, Pi `light` mode (short style, no turn-style reminder, no work-plan loop)
   and no fallbacks; the executor's `lightRun` drops the long instruction sections and uses
-  formatCurrentTimeNote. Opening such a chat warms the model; loads restore the slot saved
+  formatCurrentTimeNote. After studio approval, the device model only drafts scenes in
+  a tool-free, ephemeral pass. The executor validates them, renders and confirms delivery
+  only on the actual attachment receipt. Opening such a chat warms the model; loads restore the slot saved
   on unload and after turns (slot files live in the profile, deleted with the model). The default model is the fastest that meets the speed
   floor measured on that PC (after a warm-up request), never the largest that fits. Verify
   local-models, device-model-runtime, local-models-panel and preload tests, plus
@@ -3734,6 +3737,16 @@
   locally to bounded PCM; batches/rerank/evaluation use bounded plain text.
   Verify MycelliosCreate and mycellios-media tests. Local synthetic UI results
   do not qualify live supplier inference, actual Credits or real payments.
+
+- The built-in video studio (`specs/apps-chat-launch-card/spec.md`) opens in the owner's
+  private chat with a connected, capable Desktop. Keep the latest encrypted card scoped
+  to the run, the PC-bound approval, the unique MP4 receipt and the local zero price.
+  Requesting an AI video price may use only the owner's managed connection. Require
+  the separate media price approval before spending. Never switch providers on failure.
+  Verify animation-host, animation-launch, animation-encoder, app-launch-offers,
+  app-launch-answer, AppLaunchAskCard and `node scripts/verify-app-launch-card-ui.mjs`.
+  Run animation-studio.postgres.test.ts with `VERIFY_DATABASE=1` against isolated
+  PostgreSQL to check the encrypted card, wallet binding and price approval.
 
 - The Mico tool `make_demo_video` records a public https site through the coordinator's
   `/managed/demo-video/*` routes with the run user's own Mycellios key. It is offered only when

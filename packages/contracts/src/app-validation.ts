@@ -1,5 +1,5 @@
 import { APP_ACTION_CONTRACTS, type AppValueType } from "./app-actions.js";
-import { AppManifestSchema, canonicalAppJson, type AppManifest } from "./app-manifest.js";
+import { APP_LAUNCH_LIMITS, AppManifestSchema, canonicalAppJson, type AppManifest } from "./app-manifest.js";
 
 export type AppValidationIssue = { path: string; message: string };
 export type AppValidation = { ok: true; manifest: AppManifest } | { ok: false; issues: AppValidationIssue[] };
@@ -129,7 +129,100 @@ export function validateAppManifest(value: unknown): AppValidation {
   }
   for (const field of app.inputs) if (!visibleInputs.has(field.id)) fail("screens", "Every input must be visible");
   for (const step of app.workflow.steps) if (step.kind === "review" && !visibleReviews.has(step.id)) fail("screens", "Every review must have a review component");
+  if (app.launch) validateLaunch(app, inputs, steps, assets, fail, unique);
   return issues.length ? { ok: false, issues } : { ok: true, manifest: app };
+}
+
+type Fail = (path: string, message: string) => void;
+type Unique = (values: readonly string[], path: string) => void;
+
+/** Chat launch card rules (specs/apps-chat-launch-card): display hints bound to existing inputs. */
+function validateLaunch(
+  app: AppManifest,
+  inputs: Map<string, AppManifest["inputs"][number]>,
+  steps: Map<string, AppManifest["workflow"]["steps"][number]>,
+  assets: Map<string, AppManifest["assets"][number]>,
+  fail: Fail,
+  unique: Unique,
+) {
+  const launch = app.launch!;
+  const primary = inputs.get(launch.primary);
+  if (!primary) fail("launch.primary", "Unknown input field");
+  else if (primary.type !== "text" && primary.type !== "choice") fail("launch.primary", "The main field must be text or choice");
+  unique(launch.sections.map(section => section.id), "launch.sections");
+  const shown = [launch.primary, ...launch.sections.flatMap(section => section.fields)];
+  unique(shown, "launch.sections.fields");
+  if (shown.length > APP_LAUNCH_LIMITS.totalFields) fail("launch.sections", "Too many fields for the card");
+  const visible = 1 + launch.sections.filter(section => !section.collapsed).reduce((sum, section) => sum + section.fields.length, 0);
+  if (visible > APP_LAUNCH_LIMITS.visibleFields) fail("launch.sections", "Too many visible fields; collapse a section");
+  for (const section of launch.sections) {
+    for (const fieldId of section.fields) {
+      const field = inputs.get(fieldId);
+      if (!field) fail(`launch.sections.${section.id}`, "Unknown input field");
+      else if (field.type === "artifact") fail(`launch.sections.${section.id}`, "The card cannot collect artifact inputs");
+    }
+  }
+  for (const [fieldId, hint] of Object.entries(launch.presentation)) {
+    const path = `launch.presentation.${fieldId}`;
+    const field = inputs.get(fieldId);
+    if (!field) { fail(path, "Unknown input field"); continue; }
+    if (field.type === "artifact") { fail(path, "Artifact inputs take no presentation"); continue; }
+    if (hint.auto && field.type !== "choice") fail(path, "Automatic is only for choice fields");
+    if ((hint.unit !== undefined || hint.step !== undefined) && field.type !== "number") fail(path, "Unit and step are only for number fields");
+    if (hint.step !== undefined && field.type === "number" && hint.step > field.max - field.min) fail(path, "Step exceeds the field range");
+    if (hint.options && field.type !== "choice") fail(path, "Option details are only for choice fields");
+    const value = hint.default;
+    if (value !== undefined) {
+      if (typeof value === "object") {
+        if (field.type !== "choice" || !hint.auto) fail(path, "Automatic default needs a choice field with auto enabled");
+      } else if (field.type === "text") {
+        if (typeof value !== "string" || value.length > field.maxLength) fail(path, "Default must be text within its bound");
+      } else if (field.type === "number") {
+        if (typeof value !== "number" || value < field.min || value > field.max) fail(path, "Default must be a number within its bounds");
+      } else if (field.type === "boolean") {
+        if (typeof value !== "boolean") fail(path, "Default must be a boolean");
+      } else if (typeof value !== "string" || !field.options.includes(value)) fail(path, "Default must be one of the options");
+    }
+    for (const [option, detail] of Object.entries(hint.options ?? {})) {
+      if (field.type !== "choice" || !field.options.includes(option)) { fail(`${path}.options`, "Details for an unknown option"); continue; }
+      if (detail.thumbnail !== undefined) {
+        const asset = assets.get(detail.thumbnail);
+        if (!asset || !/^assets\/.+\.(png|webp)$/.test(asset.path)) fail(`${path}.options`, "Thumbnail must be a bundled PNG or WebP asset");
+      }
+    }
+  }
+  const onCard = new Set(shown);
+  for (const field of app.inputs) {
+    const hint = Object.hasOwn(launch.presentation, field.id) ? launch.presentation[field.id] : undefined;
+    if (field.required && !onCard.has(field.id) && hint?.default === undefined) {
+      fail(`inputs.${field.id}`, "A required input must be on the card or have a default");
+    }
+  }
+  const quoted = steps.get(launch.quote.step);
+  if (!quoted || quoted.kind !== "task") fail("launch.quote.step", "The priced step must be a task");
+  unique(launch.quote.inputs, "launch.quote.inputs");
+  for (const fieldId of launch.quote.inputs) if (!inputs.has(fieldId)) fail("launch.quote.inputs", "Unknown input field");
+  if (quoted?.kind === "task") {
+    for (const binding of Object.values(quoted.bindings)) {
+      if (binding.source === "input" && !launch.quote.inputs.includes(binding.field)) {
+        fail("launch.quote.inputs", "Every input bound to the priced step must feed the quote");
+      }
+    }
+  }
+  const entry = steps.get(launch.submit.step);
+  if (launch.submit.step !== app.workflow.entry || entry?.kind !== "task") fail("launch.submit.step", "Submit must start the workflow's entry task");
+  for (const [locale, text] of Object.entries(launch.locales ?? {})) {
+    const path = `launch.locales.${locale}`;
+    for (const sectionId of Object.keys(text.sections ?? {})) if (!launch.sections.some(section => section.id === sectionId)) fail(path, "Unknown section");
+    for (const fieldId of Object.keys(text.inputs ?? {})) if (!inputs.has(fieldId)) fail(path, "Unknown input field");
+    for (const [kind, table] of [["options", text.options], ["descriptions", text.descriptions]] as const) {
+      for (const [fieldId, byOption] of Object.entries(table ?? {})) {
+        const field = inputs.get(fieldId);
+        if (field?.type !== "choice") { fail(`${path}.${kind}`, "Only choice fields have options"); continue; }
+        for (const option of Object.keys(byOption)) if (!field.options.includes(option)) fail(`${path}.${kind}`, "Unknown option");
+      }
+    }
+  }
 }
 
 export function validateAppVersionChange(previous: AppManifest, next: AppManifest): AppValidationIssue[] {

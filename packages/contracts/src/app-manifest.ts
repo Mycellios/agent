@@ -40,6 +40,38 @@ const block = z.discriminatedUnion("component", [
   z.strictObject({ id, component: z.literal("review"), step: id }),
   z.strictObject({ id, component: z.literal("result"), ...outputRef.shape }),
 ]);
+const shortLabel = z.string().trim().min(1).max(40);
+const optionText = z.string().trim().min(1).max(120);
+/** Chat launch card (specs/apps-chat-launch-card): display hints only; the host draws the card. */
+const launchPresentation = z.strictObject({
+  default: z.union([z.string().max(100_000), z.number().finite(), z.boolean(), z.strictObject({ auto: z.literal(true) })]).optional(),
+  auto: z.boolean().optional(),
+  unit: z.string().trim().min(1).max(16).optional(),
+  step: z.number().finite().positive().optional(),
+  options: z.record(label, z.strictObject({ description: optionText.optional(), thumbnail: id.optional() })).optional(),
+});
+const launchLocale = z.strictObject({
+  summary: z.string().trim().min(1).max(160).optional(),
+  submit: shortLabel.optional(),
+  sections: z.record(id, label).optional(),
+  inputs: z.record(id, label).optional(),
+  options: z.record(id, z.record(label, label)).optional(),
+  descriptions: z.record(id, z.record(label, optionText)).optional(),
+});
+export const APP_LAUNCH_LIMITS = { sections: 4, visibleFields: 12, totalFields: 24, quoteInputs: 16, thumbnailBytes: 200 * 1024 } as const;
+export const AppLaunchSchema = z.strictObject({
+  version: z.literal("1"),
+  summary: z.string().trim().min(1).max(160),
+  primary: id,
+  sections: z.array(z.strictObject({
+    id, label, collapsed: z.boolean(), fields: z.array(id).min(1).max(APP_LAUNCH_LIMITS.totalFields),
+  })).min(1).max(APP_LAUNCH_LIMITS.sections),
+  presentation: z.record(id, launchPresentation),
+  quote: z.strictObject({ step: id, inputs: z.array(id).max(APP_LAUNCH_LIMITS.quoteInputs) }),
+  submit: z.strictObject({ label: shortLabel, step: id }),
+  locales: z.strictObject({ es: launchLocale.optional(), en: launchLocale.optional() }).optional(),
+});
+export type AppLaunch = z.infer<typeof AppLaunchSchema>;
 const environment = z.strictObject({
   target, cpuCores: z.number().int().min(1).max(64), memoryMb: z.number().int().min(128).max(1_048_576),
   gpuRequired: z.boolean(), maxSeconds: z.number().int().min(1).max(86_400),
@@ -63,6 +95,7 @@ export const AppManifestSchema = z.strictObject({
   inputs: z.array(AppInputSchema).max(40),
   workflow: z.strictObject({ entry: id, steps: z.array(AppStepSchema).min(1).max(64) }),
   screens: z.array(z.strictObject({ id, title: label, blocks: z.array(block).min(1).max(50) })).min(1).max(20),
+  launch: AppLaunchSchema.optional(),
   persistence: z.strictObject({
     scope: z.literal("user-space-project"), schemaVersion: AppVersionSchema,
     artifacts: z.literal("private-references"),

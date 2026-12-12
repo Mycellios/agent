@@ -79,6 +79,7 @@ export class HostAwareSandbox implements SandboxProvider {
   readonly connectTabView?: SandboxProvider["connectTabView"];
   readonly appControl?: SandboxProvider["appControl"];
   readonly passwordManager?: SandboxProvider["passwordManager"];
+  readonly renderAnimation?: SandboxProvider["renderAnimation"];
   readonly t3Code?: SandboxProvider["t3Code"];
 
   constructor(
@@ -100,6 +101,13 @@ export class HostAwareSandbox implements SandboxProvider {
         const provider = this.route(computer);
         if (!provider.passwordManager) throw new Error("Passwords are only available on a connected PC.");
         return provider.passwordManager(computer, request, context);
+      };
+    }
+    if (host.renderAnimation) {
+      this.renderAnimation = (computer, request, context) => {
+        const provider = this.route(computer);
+        if (provider !== this.host || !provider.renderAnimation) throw new Error("Animation requires a connected PC.");
+        return provider.renderAnimation(computer, request, context);
       };
     }
     if (host.t3Code) {

@@ -8339,3 +8339,31 @@ msgstr "क्या {title} को आपके क्रेडिट से �
 #: src/pages/marketplace/hosted-app-consent.tsx
 msgid "Each recording is shown to you with its price first and is paid from your own Credits. The app never sees your account, balance or payment details."
 msgstr "हर रिकॉर्डिंग पहले उसकी कीमत के साथ आपको दिखाई जाती है और आपके अपने क्रेडिट से चुकाई जाती है। ऐप आपका खाता, बैलेंस या भुगतान विवरण कभी नहीं देखता।"
+
+#: src/components/AppLaunchCard.tsx
+msgid "Complete the required fields to see the price."
+msgstr ""
+
+#: src/components/AppLaunchCard.tsx
+msgid "Started {appName}, free"
+msgstr ""
+
+#: src/components/AppLaunchCard.tsx
+msgid "Started {appName}, up to {approvedPrice} Credits"
+msgstr ""
+
+#: src/components/AppLaunchCard.tsx
+msgid "Approved {appName}, up to {approvedPrice} Credits. Demo: nothing was launched or charged."
+msgstr ""
+
+#: src/components/AppLaunchCard.tsx
+msgid "Demo: nothing is launched or charged."
+msgstr ""
+
+#: src/components/AppLaunchCard.tsx
+msgid "Approved {appName}. Making it on this computer…"
+msgstr ""
+
+#: src/components/AppLaunchCard.tsx
+msgid "Made on this computer. No Credits are charged."
+msgstr ""

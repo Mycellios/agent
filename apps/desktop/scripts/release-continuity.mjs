@@ -48,7 +48,7 @@ export async function releaseInputs(agentRoot) {
     'apps/desktop/tsconfig.json', 'apps/web/src', 'apps/web/public',
     'apps/web/index.html', 'apps/web/package.json', 'apps/web/vite.config.ts',
     'apps/api/src', 'apps/api/package.json', 'apps/worker/src', 'apps/worker/package.json',
-    'packages', '../contracts',
+    'packages', '../contracts', '../../scripts/animation-video',
   ]);
   return { version, sourceHash };
 }

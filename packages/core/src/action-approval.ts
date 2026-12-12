@@ -246,6 +246,8 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   "app_write",
   "ask_user",
   "ask_location",
+  "offer_app",
+  "render_animation",
   "connect_app",
   "attach_file",
   "close_task",

@@ -134,6 +134,8 @@ const SIMPLE_TOOLS = new Map<string, SimpleKind>(Object.entries({
   make_demo_video: "video_create",
   ask_user: "question",
   ask_location: "question",
+  offer_app: "question",
+  render_animation: "video_create",
   request_secret: "question",
   secret_request: "question",
   message_user: "update_user",

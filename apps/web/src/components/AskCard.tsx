@@ -8,6 +8,7 @@ import { Button, Input, Textarea } from "@mycellios/ui-web";
 import { useState } from "react";
 import { AnsweredQuestion } from "./AnsweredQuestion";
 import { rpc } from "../lib/rpc";
+import { AppLaunchAskCard } from "./AppLaunchAskCard";
 import { LocationAskCard } from "./LocationAskCard";
 import { MediaApprovalCard } from "./MediaApprovalCard";
 import { PlanCard } from "./PlanCard";
@@ -27,6 +28,7 @@ export function isPersonAnsweredAsk(block: AskBlock): boolean {
   return (
     block.status === "answered" &&
     !block.location &&
+    !block.appLaunch &&
     !block.plan &&
     !block.instructionUpdate &&
     !block.media &&
@@ -172,6 +174,9 @@ export function AskCard({
 
   if (block.location) {
     return <LocationAskCard block={block} canAnswer={canAnswer} isRunUser={isRunUser} onAnswer={text => onAnswer(text, undefined)} />;
+  }
+  if (block.appLaunch) {
+    return <AppLaunchAskCard key={`${messageId ?? ""}:${block.appLaunch.digest}`} block={block} offer={block.appLaunch} canAnswer={canAnswer} isRunUser={isRunUser} onAnswer={text => onAnswer(text, undefined)} />;
   }
   if (block.media && block.approvalEffectId) {
     return <MediaApprovalCard block={block} media={block.media} canAnswer={canAnswer} isRunUser={isRunUser} onAnswer={text => onAnswer(text, undefined)} />;

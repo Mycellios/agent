@@ -23,6 +23,8 @@ import { allowPrivateHttpSecretOrigins } from "./bot-secrets.js";
 import { BROWSER_ACT_KINDS as CHROME_ACT_KINDS } from "../../../../contracts/browser-tabs-bridge.js";
 import { BROWSER_ACT_KINDS } from "./browser-tools.js";
 import { messageUserMaxLength } from "./user-progress.js";
+import { RENDER_ANIMATION_TOOL } from "./animation-launch.js";
+import { DEMO_VIDEO_APP_ID, DEMO_VIDEO_STYLES, OFFER_APP_TOOL } from "./app-launch-offers.js";
 import { QUICK_CHAT_REACTION_EMOJIS, QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 
 // The owner flag can land in process.env after static imports run (loadRootEnv
@@ -77,6 +79,10 @@ function secretAskToolSurface() {
   };
   return secretAskSurface;
 }
+
+/** A compact reference drawing shown to the model so its art reaches the same level (validated by the engine's art test). */
+export const RENDER_ANIMATION_ART_EXAMPLE =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0a2e"/><stop offset="1" stop-color="#3b2a8f"/></linearGradient><radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#6ff7ff" stop-opacity="0.9"/><stop offset="1" stop-color="#6ff7ff" stop-opacity="0"/></radialGradient><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b4bd6"/><stop offset="1" stop-color="#241a6b"/></linearGradient></defs><g><rect width="1000" height="1000" fill="url(#sky)"/><circle cx="780" cy="200" r="260" fill="url(#glow)" opacity="0.5"/><circle cx="120" cy="150" r="3" fill="#fff"/><circle cx="360" cy="90" r="2" fill="#fff"/><circle cx="640" cy="130" r="3" fill="#fff"/><circle cx="900" cy="420" r="2" fill="#fff"/></g><g><path d="M0 700 L140 560 L260 660 L400 520 L560 680 L720 540 L880 650 L1000 580 V1000 H0Z" fill="#1d1560"/><ellipse cx="500" cy="760" rx="330" ry="46" fill="#120d45"/></g><g><circle cx="500" cy="470" r="230" fill="url(#glow)"/><rect x="330" y="250" width="340" height="440" rx="70" fill="url(#body)"/><rect x="352" y="272" width="296" height="396" rx="54" fill="#0e0a3a"/><path d="M352 330 Q500 290 648 330 V300 Q648 272 620 272 H380 Q352 272 352 300Z" fill="#8f7cff" opacity="0.35"/><circle cx="500" cy="470" r="86" fill="#6ff7ff"/><circle cx="500" cy="470" r="52" fill="#d9ffff"/><circle cx="470" cy="440" r="14" fill="#fff" opacity="0.8"/><rect x="420" y="600" width="160" height="14" rx="7" fill="#6ff7ff" opacity="0.7"/></g><g><circle cx="130" cy="860" r="64" fill="#2a1f80"/><circle cx="130" cy="860" r="64" fill="none" stroke="#6ff7ff" stroke-width="5"/><circle cx="880" cy="880" r="48" fill="#2a1f80"/><circle cx="880" cy="880" r="48" fill="none" stroke="#6ff7ff" stroke-width="5"/><path d="M190 850 Q330 780 340 700" fill="none" stroke="#6ff7ff" stroke-width="6" stroke-linecap="round"/><path d="M835 870 Q700 800 665 700" fill="none" stroke="#6ff7ff" stroke-width="6" stroke-linecap="round"/></g></svg>';
 
 export const DELEGATION_TOOL_NAMES = new Set<string>([
   "delegate_task",
@@ -872,6 +878,63 @@ export const builtinAgentTools: ConnectorTool[] = [
         },
       },
       required: ["reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: RENDER_ANIMATION_TOOL,
+    description:
+      "After the person approves the animated-video card, make the video on this computer. Pass the script as scenes (a short title, the narration and, strongly recommended, an illustration of each, at most 12): the length, format, voice and music come from what they approved and cannot be changed here, and the narration must fit the approved length (about 2.5 spoken words per second). Pace it like a short-form channel: one idea per scene, one short sentence of 6 to 14 words, a new scene every 3 to 5 seconds (about 6 to 10 scenes for 30 seconds), a hook in the first scene, and a title of 2 to 5 words. If they chose Automatic for the style, also pass style (2d, 3d, cartoon, noir, synthwave, galaxy, glass, paper, popart, vhs, forest or rednoir). " +
+      "art is one SVG per scene that you draw yourself: the root must be exactly <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 1000\">, attributes in double quotes, at most 12000 characters each. Only these elements: g, defs, linearGradient, radialGradient, stop, clipPath, path, rect, circle, ellipse, line, polyline, polygon; no text, images, filters, styles, scripts or links. Build a full-bleed picture in 3 or 4 top-level <g> layers from far to near (sky or backdrop, distant shapes, a clear subject in the middle 600x600, foreground): the camera moves the layers at different speeds for depth, and put shared gradients in one <defs>, with gradients for depth, light and shadow, and a palette that suits the style: 2d warm flat pastels, 3d deep blue or violet with one neon accent, cartoon bright saturated colors with dark thick outlines (stroke #111111, stroke-width 8), noir black, bone white and a single red accent. Draw in the explainer-channel look: saturated flat shapes with a little shading (a darker underside, a light rim), rounded forms, tiny details such as stars or windows, a glowing light source and a clear focal subject. " +
+      "Composition recipe: the focal subject is centered and fills about half of the picture (500 to 650 units wide), built from 6 or more shapes (body, inner screen or face, highlight, shadow, glowing core, small details), never one flat shape, and the picture is never mostly empty. Give every scene a big soft glow behind the subject (a radial gradient fading to opacity 0), a ground shadow ellipse, a lighter rim on the lit side, a darker underside and 8 to 20 tiny details (stars, dots, windows, sparks). Show ideas with objects (devices, nodes joined by glowing curves, planets, buildings), not diagrams of thin lines: strokes at least 5 wide. Each scene gets a different subject and composition, with one palette across the video. Example of layering for an unrelated story about a device. Use its level of detail only. Design new shapes for the actual story. " + RENDER_ANIMATION_ART_EXAMPLE + " " +
+      "The engine frames it, cuts and punches the camera in every few seconds, moves the layers at different speeds and puts the title and subtitles around it, so draw no words. Without art a simple built-in motif is used. The video is attached to the chat when it is ready; do not say it exists before this tool returns.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        scenes: {
+          type: "array", minItems: 1, maxItems: 12,
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string", minLength: 1, maxLength: 80 },
+              narration: { type: "string", minLength: 1, maxLength: 260 },
+              art: { type: "string", minLength: 1, maxLength: 12000, description: "Original SVG for this shot. Draw the specific subject, action and setting in the narration. Change the subject or point of view from the previous shot." },
+            },
+            required: ["title", "narration"],
+            additionalProperties: false,
+          },
+        },
+        style: { type: "string", enum: ["2d", "3d", "cartoon", "noir", "synthwave", "galaxy", "glass", "paper", "popart", "vhs", "forest", "rednoir"], description: "Only when the person chose Automatic: the look that best fits the story." },
+      },
+      required: ["scenes"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: OFFER_APP_TOOL,
+    description:
+      "Offer an app as a visual card in the chat when the person wants something it makes (for example a short animated video): they adjust the prompt, style, length and other settings on the card and see the price before approving. Shows a card and waits. When the user requests an animated video, call this tool immediately. The card itself presents the recommendation. The card shows a gallery of looks with pictures; preselect the one that suits their topic through suggestions.style and supply the topic. Looks (use the exact label): 2D (flat warm pastels, friendly explainers), 3D (neon volumes, tech and science), Cartoon (bright outlined fun, kids and humor), Noir (black and white with red, mystery), Synthwave (retro neon, music and gaming), Galaxy (space and big ideas), Glass (light, clean, elegant products), Paper (handmade cut paper, stories and crafts), Pop art (comic dots and primary colors, bold announcements), VHS (80s nostalgia), Forest (nature, calm, wellbeing), Red noir (dramatic crimson, thrillers). Pass the app id and, optionally, values you can already infer from the conversation as suggestions; never invent values. For an animated video or one with narration, offer this before any paid generator. Only render_animation may fulfill a local approval. If the person instead requests an AI video price, a separate price card is required. Never substitute a paid provider for a failed local render.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        appId: { type: "string", enum: [DEMO_VIDEO_APP_ID] },
+        suggestions: {
+          type: "object",
+          description: "Suggest a concise topic and a matching style. Include other settings only when the user specified them.",
+          properties: {
+            topic: { type: "string", minLength: 1, maxLength: 1000 },
+            style: { type: "string", enum: DEMO_VIDEO_STYLES.map((style) => style.label) },
+            seconds: { type: "integer", minimum: 10, maximum: 90 },
+            format: { type: "string", enum: ["9:16", "1:1", "16:9"] },
+            voice: { type: "string", enum: ["Natural", "Grave", "Suave"] },
+            music: { type: "boolean" },
+            subtitles: { type: "boolean" },
+            finish: { type: "boolean" },
+          },
+          additionalProperties: false,
+        },
+      },
+      required: ["appId"],
       additionalProperties: false,
     },
   },

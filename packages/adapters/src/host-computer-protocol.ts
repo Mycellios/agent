@@ -59,6 +59,26 @@ const base = {
   groupId: z.string().min(1).max(256).optional(),
   groupFolders: z.array(hostGroupFolder).max(HOST_GROUP_FOLDER_MAX).optional(),
 };
+// The host checks the full drawing allowlist before downloading or starting anything.
+export const animationRequest = z.object({
+  hostId: z.string().regex(/^[0-9a-f]{64}$/),
+  maxBytes: z.number().int().positive().max(HOST_COMPUTER_MAX_FILE_BYTES),
+  plan: z.object({
+    style: z.string().min(1).max(32),
+    format: z.enum(["9:16", "1:1", "16:9"]),
+    seconds: z.number().int().min(10).max(90),
+    voice: z.enum(["natural", "grave", "suave"]),
+    music: z.boolean(),
+    subtitles: z.boolean(),
+    finish: z.boolean(),
+    scenes: z.array(z.object({
+      title: z.string().trim().min(1).max(80),
+      narration: z.string().trim().min(1).max(260),
+      art: z.string().max(12_000).optional(),
+    }).strict()).min(1).max(12),
+  }).strict(),
+}).strict();
+
 export const hostComputerRequest = z.discriminatedUnion("method", [
   z.object({ ...base, method: z.literal("nativeScreen"), screen: NativeScreenRequestSchema }),
   z.object({ ...base, method: z.literal("agentRun"), runId: z.string().min(1).max(256), sessionId: z.string().uuid(), segmentId: z.string().regex(/^[a-f0-9]{64}$/).optional(), request: z.unknown(),
@@ -121,6 +141,7 @@ export const hostComputerRequest = z.discriminatedUnion("method", [
    * specs/agent-t3-code-threads/spec.md).
    */
   z.object({ ...base, method: z.literal("t3Code"), request: t3CodeRequest }),
+  z.object({ ...base, method: z.literal("renderAnimation"), runId: z.string().min(1).max(256), request: animationRequest }),
   /** Sign one of the PC's CLIs in or out for the person (hosts reporting engineAccount: 1). */
   z.object({ ...base, method: z.literal("engineAccount"), account: NativeEngineAccountRequestSchema }),
   /** Plan usage of the PC's signed-in CLIs; older hosts answer 400 and show none. */
@@ -206,6 +227,9 @@ export interface HostComputerEnvironment {
    * Older hosts omit it and never get t3Code.
    */
   t3Code?: 1;
+  /** This Desktop can render a reviewed, local animation in a private chat. */
+  animationVideo?: 1;
+  animationHostId?: string;
   /** The PC accepts agentWarm when a turn is claimed (older Desktops omit it and never get one). */
   agentWarm?: 1;
   /** Shared group folders this PC grants to this run, mounted under group/<label>. */
@@ -236,6 +260,7 @@ export type HostComputerFrame<T> =
 export function hostComputerDeadlineMs(request: HostComputerRequest) {
   if (request.method === "nativeScreen")
     return request.screen.action === "open" || request.screen.action === "control" ? 45_000 : 8_000;
+  if (request.method === "renderAnimation") return 30 * 60_000;
   if (request.method === "agentRun") return 24 * 60 * 60_000;
   // A sign-in only starts on the PC; the person finishes it there or with a device code.
   if (request.method === "engineAccount") return 60_000;

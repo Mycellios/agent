@@ -804,6 +804,8 @@ export type AgentRuntimeEvent =
       plan?: { steps: Array<{ label: string; text: string }> };
       /** A one-time location request (ask_location): the card asks for a place, not a reply. */
       location?: true;
+      /** An app launch card (offer_app): the person adjusts the card and approves, or dismisses it. */
+      appLaunch?: import("@mycellios/contracts").AppLaunchAsk;
     }
   | { type: "takeover"; reason: string; executionId?: string }
   | ({

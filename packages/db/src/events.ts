@@ -2,6 +2,8 @@ import type { ProductAnalytics, RealtimeFanout } from "@mycellios/adapter-kit";
 import type { BotSecretDestination, MessageBlock, ProductEvent } from "@mycellios/contracts";
 import {
   AnalyticsTrigger,
+  APP_LAUNCH_DECLINED,
+  appLaunchAnswerPrompt,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_SECRET_VALUE_MAX_LENGTH,
   encodeLoginSecret,
@@ -14,6 +16,7 @@ import {
   QUESTIONNAIRE_ANSWER_PREFIX,
   QUESTION_SKIPPED,
   readQuestionnaireAnswers,
+  resolveAppLaunchAnswer,
   resolveMediaApprovalAnswer,
 } from "@mycellios/contracts";
 import {
@@ -868,7 +871,7 @@ async function commitAnswerRunInput(
   const approvalAsk = isApprovalAskBlock(pendingAsk);
   const secretAsk = isSecretAskBlock(pendingAsk);
   const questions = !approvalAsk && !secretAsk && !pendingAsk.plan && !pendingAsk.media &&
-    !pendingAsk.instructionUpdate && !isLocationAskBlock(pendingAsk) ? pendingAsk.questions : undefined;
+    !pendingAsk.instructionUpdate && !isLocationAskBlock(pendingAsk) && !pendingAsk.appLaunch ? pendingAsk.questions : undefined;
   const questionnaireAnswers = questions && readQuestionnaireAnswers(input.answer, questions);
   if (questions && input.answer.startsWith(QUESTIONNAIRE_ANSWER_PREFIX) && !questionnaireAnswers) return null;
   const recordedQuestionnaire = questionnaireAnswers && questionnaireAnswers.map((entry, index) => ({
@@ -934,6 +937,15 @@ async function commitAnswerRunInput(
   if (locationAsk && (!locationAnswer || dismissed || run.userId !== input.answeredByUserId))
     return null;
   if (locationAnswer && locationAnswer.kind !== "declined" && !runSecretWriter) return null;
+  // An app launch card (demo) is answered only by its run's user, with the exact approval the card
+  // can quote or with a refusal. It stores no secret and starts nothing.
+  const appLaunchAsk = !approvalAsk && !secretAsk && !locationAsk && pendingAsk.appLaunch;
+  const appLaunchChoice = appLaunchAsk && input.answer !== APP_LAUNCH_DECLINED
+    ? resolveAppLaunchAnswer(appLaunchAsk, input.answer)
+    : null;
+  if (appLaunchAsk && (dismissed || run.userId !== input.answeredByUserId ||
+    (!appLaunchChoice && input.answer !== APP_LAUNCH_DECLINED)))
+    return null;
   let approvalEffect: { id: string; kind: string; request: Prisma.JsonValue } | null = null;
   let editedInstructions: string | undefined;
   let approvalAnswer = input.answer;
@@ -1022,9 +1034,9 @@ async function commitAnswerRunInput(
   });
   if (queued.count !== 1) return null;
 
-  const recordedAnswer = secretAsk || locationAsk ? "" : (questionnaireText || selectedChoice?.id || approvalAnswer);
+  const recordedAnswer = secretAsk || locationAsk || appLaunchAsk ? "" : (questionnaireText || selectedChoice?.id || approvalAnswer);
   const callId = callIdFromClientNonce(input.clientNonce);
-  const recordsCallUtterance = Boolean(callId && !secretAsk && !locationAsk);
+  const recordsCallUtterance = Boolean(callId && !secretAsk && !locationAsk && !appLaunchAsk);
 
   // Give spoken answers the same durable, call-scoped user utterance as other voice turns.
   // Secret asks stay out of message history; the call UI requires those answers on screen.
@@ -1177,6 +1189,8 @@ async function commitAnswerRunInput(
                 answer: input.answer,
                 autoStarted: input.autoStart,
               })
+            : appLaunchAsk
+              ? appLaunchAnswerPrompt(appLaunchAsk, appLaunchChoice)
             : locationAnswer
               ? locationAnswerTaskPrompt(locationAnswer)
               : selectedChoice ? `Selected choice ${selectedChoice.id}: ${resumeLabel}`
@@ -1198,6 +1212,7 @@ async function commitAnswerRunInput(
           ...(input.answerMessageId ? { answerMessageId: input.answerMessageId } : {}),
           ...(dismissed ? { dismissed: true as const } : {}),
           ...(locationAnswer ? { location: { outcome: locationAskOutcome(locationAnswer) } } : {}),
+          ...(appLaunchAsk && appLaunchChoice ? { appLaunch: { ...appLaunchAsk, approved: appLaunchChoice } } : {}),
           ...(input.autoStart && block.kind === "ask" && block.plan
             ? { plan: { ...block.plan, autoStarted: true as const } }
             : {}),
@@ -1311,7 +1326,7 @@ export async function retireWaitingQuestionInTransaction(
               {
                 ...block,
                 status: "answered" as const,
-                ...(isLocationAskBlock(block)
+                ...(isLocationAskBlock(block) || (block.kind === "ask" && Boolean(block.appLaunch))
                   ? { answer: "" }
                   : { answer, ...(input.answerMessageId ? { answerMessageId: input.answerMessageId } : {}) }),
               }
@@ -1384,7 +1399,8 @@ export async function answerWaitingRunWithTextInTransaction(
   if (
     isApprovalAskBlock(found.pendingAsk) ||
     isSecretAskBlock(found.pendingAsk) ||
-    isLocationAskBlock(found.pendingAsk)
+    isLocationAskBlock(found.pendingAsk) ||
+    Boolean(found.pendingAsk.appLaunch)
   )
     return null;
   if (input.messageId !== undefined) {

@@ -1,5 +1,6 @@
 import { ServerDirectory } from "./server-directory.js";
 import { registerServerDirectoryIpc } from "./server-directory-ipc.js";
+import { desktopAnimationRenderer } from "./animation-renderer.js";
 import { LocalVoice, requireDictationOptions, requireVoiceModelKind } from "./local-voice.js";
 import { LocalModels } from "./local-models.js";
 import { AppBehavior } from "./app-behavior.js";
@@ -2026,6 +2027,11 @@ app.whenReady().then(async () => {
   // legacy stack listens beyond loopback. The native stack and the account/cloud relays
   // connect over 127.0.0.1; other machines on the network must not reach the executor.
   const hostComputerListen = nativeLocalStack ? { hostname: "127.0.0.1" } : {};
+  const localVoice = new LocalVoice(
+    path.join(app.getPath("userData"), "voice-models"),
+    path.join(app.getAppPath(), "dist", process.platform === "win32" ? "voice-node.exe" : "voice-node"),
+  );
+  const animationRenderer = desktopAnimationRenderer(path.join(app.getAppPath(), "dist"), userDataDir, localVoice);
   const nativeScreen = installWindowsNativeScreen(() => mainWindow);
   // New This PC Micos get a visible folder in the OS home; an isolated profile keeps its own.
   const micoFolders = PERFORMANCE_USER_DATA
@@ -2043,7 +2049,7 @@ app.whenReady().then(async () => {
           nativeScreen?.stop();
           return (bitwardenUnlock ??= createBitwardenUnlockPrompt(() => mainWindow)).ask(request);
         },
-      }, nativeScreen, t3CodeHandler()), {
+      }, nativeScreen, t3CodeHandler(), animationRenderer), {
       // A development launcher may have exited and closed stderr. Report through
       // the desktop reporter so a diagnostic cannot itself throw EPIPE.
       report: code => reportDesktopError(new Error(`Desktop executor startup failed (${code})`), "desktop.startup"),
@@ -2337,10 +2343,6 @@ app.whenReady().then(async () => {
   ipcMain.handle("desktop.conversationHistory.clear", async (event) => {
     if (isCloudComputerRequest(event)) await conversationHistory.clear();
   });
-  const localVoice = new LocalVoice(
-    path.join(app.getPath("userData"), "voice-models"),
-    path.join(app.getAppPath(), "dist", process.platform === "win32" ? "voice-node.exe" : "voice-node"),
-  );
   const voiceWindows = new Set<number>();
   const voiceOwner = (event: Electron.IpcMainInvokeEvent) => {
     if (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)) throw new Error("Untrusted voice caller");

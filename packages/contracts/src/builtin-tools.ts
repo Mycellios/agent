@@ -52,6 +52,8 @@ export const BUILTIN_TOOL_NAMES = [
   "request_takeover",
   "ask_user",
   "ask_location",
+  "offer_app",
+  "render_animation",
   "await_event",
   "list_waits",
   "close_wait",

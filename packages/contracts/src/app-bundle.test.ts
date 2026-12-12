@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,6 +103,44 @@ it("CLI exposes limits honestly and validates updates with meaningful exit codes
   edit(next, app => { app.version = "1.0.1"; });
   expect(cli([next, "--previous", previous, "--json"]).status).toBe(0);
   expect(cli(["--unknown"]).status).toBe(2);
+});
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+/** The template plus a chat launch card whose one option carries a bundled thumbnail. */
+function withThumbnail(bytes: Buffer) {
+  const file = copy();
+  mkdirSync(join(dirname(file), "assets"), { recursive: true });
+  writeFileSync(join(dirname(file), "assets/style-2d.png"), bytes);
+  edit(file, app => {
+    app.inputs.push({ id: "style", label: "Estilo", required: true, type: "choice", options: ["2D", "3D"] });
+    app.screens[0].blocks.push({ id: "style-field", component: "field", field: "style" });
+    app.assets.push({ id: "style-2d", path: "assets/style-2d.png", sha256: createHash("sha256").update(bytes).digest("hex") });
+    app.launch = {
+      version: "1", summary: "Crea un vídeo corto.", primary: "topic",
+      sections: [{ id: "look", label: "Estilo", collapsed: false, fields: ["style"] }],
+      presentation: { style: { options: { "2D": { thumbnail: "style-2d" } } } },
+      quote: { step: "render", inputs: [] }, submit: { label: "Crear", step: "script" },
+    };
+  });
+  return file;
+}
+
+it("admits a launch thumbnail that is a small bundled PNG", async () => {
+  expect(await validateAppBundle(withThumbnail(PNG))).toMatchObject({ ok: true });
+});
+
+it("rejects a launch thumbnail over 200 KB or that is not really an image", async () => {
+  const big = Buffer.concat([PNG, Buffer.alloc(200 * 1024)]);
+  expect(await validateAppBundle(withThumbnail(big))).toMatchObject({ ok: false, issues: [{ path: "assets.style-2d", message: "Launch thumbnail exceeds 200 KB" }] });
+  expect(await validateAppBundle(withThumbnail(Buffer.from("<svg onload=steal()></svg>")))).toMatchObject({
+    ok: false, issues: [{ path: "assets.style-2d", message: "Launch thumbnail content is not PNG or WebP" }],
+  });
+});
+
+it("exports the launch block in the structural schema as a closed object", () => {
+  const schema = JSON.parse(cli(["--schema"]).stdout);
+  expect(schema.properties.launch.additionalProperties).toBe(false);
+  expect(schema.required).not.toContain("launch");
 });
 
 it("exports structural JSON Schema without suggesting it includes semantic checks", () => {

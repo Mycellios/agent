@@ -1,6 +1,6 @@
 import type { AdapterContext, AgentRunRequest, AgentRuntime, AgentRuntimeEvent } from "@mycellios/adapter-kit";
 import {
-  ANTSEED_PROVIDER_ID, DEVICE_MODEL_MAX_TOKENS, isDeviceModelProvider, OPENAI_COMPATIBLE_PROVIDER_ID,
+  ANTSEED_PROVIDER_ID, DEVICE_MODEL_MAX_TOKENS, isDeviceModelProvider, OPENAI_COMPATIBLE_PROVIDER_ID, VIDEO_STUDIO_APP_ID,
 } from "@mycellios/contracts";
 
 import { FOLLOW_UP_INSTRUCTIONS, FOLLOW_UP_PROMPT_TIMEOUT_MS, followUpPrompt } from "./follow-up-prompt.js";
@@ -62,6 +62,24 @@ export class DeviceModelRuntime implements AgentRuntime {
     const endpoint = await this.resolve(request.model.id);
     const localRequest: AgentRunRequest = {
       ...request,
+      // A full reference drawing can consume a small model's entire response
+      // budget. Keep the server's tool list and schemas, with compact directions.
+      tools: request.tools.map(tool => {
+        if (tool.name === "offer_app") return {
+          ...tool,
+          description: "To make an animated video, call offer_app immediately with appId " + VIDEO_STUDIO_APP_ID +
+            " and suggestions for the topic and style. Wait for the card. If already approved call render_animation.",
+        };
+        if (tool.name === "render_animation") return {
+          ...tool,
+          description: "Make the approved local video once. Write a concise story in Spanish with a short title and one " +
+            "sentence per scene, within the approved maximum. Choose style only for Automatic. Use the built-in moving " +
+            "3D motifs by omitting art for abstract topics. For concrete subjects use distinct, compact SVG silhouettes " +
+            'with root <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">, double quotes, shapes and groups ' +
+            "only. Skip art instead of truncating the story. The finished MP4 is attached automatically.",
+        };
+        return tool;
+      }),
       model: {
         provider: OPENAI_COMPATIBLE_PROVIDER_ID,
         id: request.model.id,

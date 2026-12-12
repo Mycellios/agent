@@ -26,6 +26,7 @@ import {
   HOST_COMPUTER_MAX_FILE_BYTES,
   HOST_COMPUTER_MAX_WORKSPACE_FILE_BYTES,
   HOST_GROUP_FOLDER_MAX,
+  animationRequest,
   hostComputerDeadlineMs,
 } from "./host-computer-protocol.js";
 import {
@@ -317,6 +318,14 @@ export class HostComputerSandbox implements SandboxProvider {
     // The host checks the owner's opt-in and validates the request; the server only forwards it.
     return this.one<unknown>(
       { method: "t3Code", botId: computer.botId, request } as unknown as HostComputerRequest,
+      context,
+    );
+  }
+  renderAnimation(computer: ComputerRef, request: { hostId: string; plan: Record<string, unknown>; maxBytes: number }, context: AdapterContext) {
+    if (!context.runId || context.projectSessionId || context.groupFolders)
+      throw new Error("Animation requires a private run on this PC.");
+    return this.one<unknown>(
+      { method: "renderAnimation", botId: computer.botId, runId: context.runId, request: animationRequest.parse(request) },
       context,
     );
   }

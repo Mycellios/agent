@@ -77,8 +77,8 @@ describe("branch identity and files", () => {
       { kind: "text", text: "Here" },
       { kind: "file", artifactId: "a", mimeType: "text/csv", name: "a.csv", size: 3 },
       { kind: "image", artifactId: "b", mimeType: "image/png", name: "b.png" },
-      { kind: "image_generation", status: "completed", aspectRatio: "1:1", artifactId: "b" },
-      { kind: "image_generation", status: "generating", aspectRatio: "1:1" },
+      { kind: "image_generation", status: "completed", aspectRatio: "square", artifactId: "b" },
+      { kind: "image_generation", status: "generating", aspectRatio: "square" },
     ];
     expect(blockArtifactIds(blocks)).toEqual(["a", "b", "b"]);
     const copied = withCopiedArtifacts(
