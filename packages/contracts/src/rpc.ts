@@ -295,8 +295,12 @@ import {
   MycelliosSignInMethodsSchema,
 } from "./mycellios-identities.js";
 import { MessageReactionSchema } from "./reactions.js";
-import { MicoRoutineApiStateSchema, MicoRoutineTokenLimitsSchema, MicoRoutineTokenSchema } from "./mico-routine-api.js";
-import { MicoScriptRequestsPerHourSchema, MicoScriptsStateSchema, MicoScriptTokenSchema } from "./mico-scripts.js";
+import {
+  MicoApiKeyCreatedSchema,
+  MicoApiKeyCreateInputSchema,
+  MicoApiKeyListSchema,
+  MicoApiKeyRevokeInputSchema,
+} from "./mico-api-keys.js";
 import {
   RoutineEventFiltersSchema,
   RoutineEventTypeSchema,
@@ -1033,23 +1037,14 @@ export const appContract = {
       .input(z.object({ provider: z.string().trim().min(1), credentialId: Id.optional() }))
       .output(z.object({ ok: z.literal(true) })),
   },
-  micoScripts: {
-    get: oc.input(botId).output(MicoScriptsStateSchema),
-    configure: oc.input(botId.extend({
-      enabled: z.boolean(),
-      requestsPerHour: MicoScriptRequestsPerHourSchema,
-    })).output(z.object({ ok: z.literal(true) })),
-    issue: oc.input(botId).output(z.object({ token: z.string(), metadata: MicoScriptTokenSchema })),
-    revoke: oc.input(botId.extend({ tokenId: Id })).output(z.object({ ok: z.literal(true) })),
-  },
-  micoRoutineApi: {
-    get: oc.input(botId).output(MicoRoutineApiStateSchema),
-    issue: oc.input(botId.extend({ limits: MicoRoutineTokenLimitsSchema }))
-      .output(z.object({ token: z.string(), metadata: MicoRoutineTokenSchema })),
-    /** Ends the token and pauses every routine it created. */
-    revoke: oc.input(botId.extend({ tokenId: Id })).output(z.object({ ok: z.literal(true), paused: z.number().int() })),
-    /** Kill switch: pauses every routine a token created without revoking it. */
-    pauseAll: oc.input(botId).output(z.object({ ok: z.literal(true), paused: z.number().int() })),
+  /** specs/scoped-api-keys: one list and one create flow for every key that reaches a Mico over HTTPS. */
+  micoApiKeys: {
+    list: oc.output(MicoApiKeyListSchema),
+    create: oc.input(MicoApiKeyCreateInputSchema).output(MicoApiKeyCreatedSchema),
+    /** Ends the key. A key with routines permission also pauses every routine it created. */
+    revoke: oc.input(MicoApiKeyRevokeInputSchema).output(z.object({ ok: z.literal(true), paused: z.number().int() })),
+    /** Pauses every routine one key created without revoking it. */
+    pauseRoutines: oc.input(MicoApiKeyRevokeInputSchema).output(z.object({ ok: z.literal(true), paused: z.number().int() })),
   },
   bots: {
     list: oc.output(z.array(BotSchema)),

@@ -42,8 +42,7 @@ import { mycelliosIdentityRoutes } from "./routes/mycellios-identities.js";
 import { referralRoutes } from "./routes/referrals.js";
 import { boardsRoutes } from "./routes/boards.js";
 import { botsRoutes } from "./routes/bots.js";
-import { micoRoutineApiRoutes } from "./routes/mico-routine-api.js";
-import { micoScriptsRoutes } from "./routes/mico-scripts.js";
+import { micoApiKeyRoutes } from "./routes/mico-api-keys.js";
 import { computerRoutes } from "./routes/computer.js";
 import { connectionsRoutes } from "./routes/connections.js";
 import { contentRoutes } from "./routes/content.js";
@@ -227,8 +226,7 @@ export function createRouter(deps: RouterDeps) {
     ...sharedChannelRoutes(ctx),
     ...modelsRoutes(ctx),
     ...botsRoutes(ctx),
-    ...micoScriptsRoutes(ctx),
-    ...micoRoutineApiRoutes(ctx),
+    ...micoApiKeyRoutes(ctx),
     ...developmentRoutes(ctx),
     ...threadsRoutes(ctx),
     ...taskInboxRoutes(ctx),

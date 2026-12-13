@@ -2147,13 +2147,20 @@
   and `node --import tsx scripts/verify-routine-events-db.ts` (fresh loopback cluster).
 
 - The Mico routine API (specs/mico-routine-api) requires `MYCELLIOS_MICO_ROUTINE_API_ENABLED=true`
-  plus a `mycr_` token the owner issues in Settings → API keys (choosing the Mico it manages), separate from the Scripts token. A Mico, a routine
+  plus a scoped key (specs/scoped-api-keys) the owner issues in Settings → API keys, with the `micos.routines` permission for one chosen Mico (`mycr_` tokens issued before it keep working but are no longer issued). A Mico, a routine
   run or a script never mints, reads or widens it. The token reaches only routines it created (others
   answer 404), is capped by the owner's limits, expires, and revoking it or the kill switch pauses them.
   Every write attempt is audited and counts toward 60 an hour; an owner edit sets `ownerEditedAt`
   and ends the token's reach (409 `owner_modified`). Creation reuses `createScheduleFromTool`; command
   watches are always refused. Verify with `npx tsx scripts/verify-mico-routine-api-db.ts` (fresh
   loopback cluster).
+
+- Scoped keys (specs/scoped-api-keys): the Agent owns `myck_` keys (table `mico_api_keys`) with fixed
+  permissions `micos.message` and `micos.routines` for one Mico, max 10 per Mico; permissions cannot
+  be widened after creation. `models.use` stays the network `myc_live_` key and appears in the same
+  list. Legacy `mycs_`/`mycr_` tokens keep working in their own tables and can be listed and revoked
+  from the same list. One `micoApiKeys` RPC group serves the list; both HTTP routes accept `myck_`
+  next to the legacy prefixes. Verify with `npx tsx scripts/verify-mico-api-keys-db.ts`.
 
 - Mico Scripts (specs/mico-automation phase 3) require
   `MYCELLIOS_MICO_SCRIPTS_ENABLED=true` plus owner opt-in per Mico. Keep token

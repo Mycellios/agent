@@ -1079,6 +1079,7 @@ model WorkflowExecution {
 model Bot {
   scriptSettings MicoScriptSettings?
   routineTokens MicoRoutineToken[]
+  apiKeys MicoApiKey[]
   memoryGrants MicoMemoryGrant[]
   desktopDevices DesktopBotDevice[]
   share MicoShare?
@@ -1917,6 +1918,30 @@ model MicoRoutineToken {
 
   @@index([botId])
   @@map("mico_routine_tokens")
+}
+
+/// specs/scoped-api-keys: one owner-issued key (myck_) for one Mico with the permissions ticked
+/// at creation (micos.message, micos.routines). Replaces issuing mycs_ and mycr_ tokens.
+model MicoApiKey {
+  id                 String   @id @default(cuid())
+  botId              String
+  spaceId            String
+  userId             String
+  bot                Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  name               String
+  digest             String   @unique
+  hint               String
+  permissions        String[]
+  maxRoutines        Int?
+  namePrefix         String?
+  minIntervalMinutes Int?
+  allowWatch         Boolean?
+  createdAt          DateTime @default(now())
+  lastUsedAt         DateTime?
+  expiresAt          DateTime
+
+  @@index([botId])
+  @@map("mico_api_keys")
 }
 
 /// Every write attempt of a routine manager token: audit trail and hourly write limit.

@@ -20141,3 +20141,87 @@ msgstr "Precio solicitado. No has comprado ningún vídeo."
 #: src/components/AppLaunchCard.tsx
 msgid "First use may download up to 175 MB for voice and video."
 msgstr "El primer uso puede descargar hasta 175 MB para la voz y el vídeo."
+
+msgid "Create a key"
+msgstr "Crear una clave"
+
+msgid "For example My app"
+msgstr "Por ejemplo, Mi app"
+
+msgid "Use models"
+msgstr "Usar modelos"
+
+msgid "Call Mycellios models with this account's Credits from any OpenAI-compatible client."
+msgstr "Llama a los modelos de Mycellios con los créditos de esta cuenta desde cualquier cliente compatible con OpenAI."
+
+msgid "Message a Mico"
+msgstr "Escribir a un Mico"
+
+msgid "Send messages to one Mico, run its routines and read the answers."
+msgstr "Envía mensajes a un Mico, ejecuta sus rutinas y lee las respuestas."
+
+msgid "Manage routines"
+msgstr "Gestionar rutinas"
+
+msgid "Create and manage timed routines of one Mico. It only reaches the routines it created."
+msgstr "Crea y gestiona las rutinas programadas de un Mico. Solo alcanza las rutinas que creó ella misma."
+
+msgid "The key only works for this Mico."
+msgstr "La clave solo funciona con este Mico."
+
+msgid "Messages per hour"
+msgstr "Mensajes por hora"
+
+msgid "Shared by every key of this Mico."
+msgstr "Compartido por todas las claves de este Mico."
+
+msgid "Routines it may own"
+msgstr "Rutinas que puede tener"
+
+msgid "Required name prefix"
+msgstr "Prefijo obligatorio del nombre"
+
+msgid "Optional. Names that do not start with it are refused."
+msgstr "Opcional. Se rechazan los nombres que no empiecen por él."
+
+msgid "Shortest repeat (minutes)"
+msgstr "Repetición mínima (minutos)"
+
+msgid "Allow change watches"
+msgstr "Permitir vigilancias de cambios"
+
+msgid "Watches that run commands always need your approval in Mycellios."
+msgstr "Las vigilancias que ejecutan comandos siempre necesitan tu aprobación en Mycellios."
+
+msgid "Expires in (days)"
+msgstr "Caduca en (días)"
+
+msgid "Paused {0} routines created by {1}."
+msgstr "Se pausaron {0} rutinas creadas por {1}."
+
+msgid "A Mico"
+msgstr "Un Mico"
+
+msgid "Keys let your own apps, scripts and agents reach Mycellios. Choose what each key may do when you create it; it cannot be widened later."
+msgstr "Las claves permiten que tus propias apps, scripts y agentes lleguen a Mycellios. Elige qué puede hacer cada clave al crearla; después no se puede ampliar."
+
+msgid "Expires {expiresOn}"
+msgstr "Caduca el {expiresOn}"
+
+msgid "Does not expire"
+msgstr "No caduca"
+
+msgid "Routines created: {0}. Revoking this key pauses them."
+msgstr "Rutinas creadas: {0}. Al revocar esta clave se pausan."
+
+msgid "Pause routines of {0}"
+msgstr "Pausar las rutinas de {0}"
+
+msgid "Pause routines"
+msgstr "Pausar rutinas"
+
+msgid "Mycellios CLI"
+msgstr "CLI de Mycellios"
+
+msgid "Needs Node.js 22 or later. Set MYCELLIOS_TOKEN (or MYCELLIOS_ROUTINE_TOKEN for routines) to a key, or the matching _FILE variable, before running it."
+msgstr "Requiere Node.js 22 o posterior. Define MYCELLIOS_TOKEN (o MYCELLIOS_ROUTINE_TOKEN para rutinas) con una clave, o la variable _FILE equivalente, antes de ejecutarlo."

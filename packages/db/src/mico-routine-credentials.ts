@@ -106,7 +106,7 @@ export async function pauseAllMicoRoutineApiRoutines(prisma: PrismaClient, scope
   });
 }
 
-async function pauseCredentialRoutines(
+export async function pauseCredentialRoutines(
   tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0],
   where: { botId: string; spaceId: string; userId: string; createdByTokenId: string | { not: null } },
 ) {

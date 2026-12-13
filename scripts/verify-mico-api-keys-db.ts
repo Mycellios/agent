@@ -1,0 +1,326 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import EmbeddedPostgres from "embedded-postgres";
+import { Hono } from "hono";
+import pg from "pg";
+import { mountMicoRoutinesHttp } from "../apps/api/src/mico-routines-http.js";
+import { mountMicoScriptsHttp } from "../apps/api/src/mico-scripts-http.js";
+
+// specs/scoped-api-keys: isolated PostgreSQL check of the migration, one key with permissions for one
+// Mico, the separation between permissions and Micos, expiry, revocation, the per-key pause, the
+// one list, and that the older mycs_ and mycr_ tokens keep working beside the new keys.
+process.env.NODE_ENV = "test";
+const {
+  asSystem,
+  createDb,
+  createThreadEvents,
+  issueMicoApiKey,
+  issueMicoRoutineToken,
+  issueMicoScriptToken,
+  listMicoApiKeys,
+  pauseMicoApiKeyRoutines,
+  readMicoScriptsSettings,
+  revokeMicoApiKey,
+  setMicoScriptsEnabled,
+} = await import("@mycellios/db");
+const socket = createServer();
+await new Promise<void>((done) => socket.listen(0, "127.0.0.1", done));
+const port = (socket.address() as { port: number }).port;
+await new Promise<void>((done) => socket.close(() => done()));
+const directory = await mkdtemp(join(tmpdir(), "mycellios-api-keys-"));
+const password = randomBytes(24).toString("hex");
+const postgres = new EmbeddedPostgres({
+  databaseDir: join(directory, "pg"),
+  port,
+  user: "postgres",
+  password,
+  persistent: true,
+  createPostgresUser: false,
+  autoRehydrateSymlinks: true,
+  initdbFlags: ["--encoding=UTF8", "--locale=C"],
+  onLog: () => {},
+  onError: () => {},
+});
+let db: ReturnType<typeof createDb> | undefined;
+try {
+  await postgres.initialise();
+  await postgres.start();
+  const url = `postgresql://postgres:${password}@127.0.0.1:${port}/postgres`;
+  await promisify(execFile)(
+    process.execPath,
+    [
+      resolve("node_modules/prisma/build/index.js"),
+      "db",
+      "push",
+      "--config",
+      "packages/db/prisma.config.ts",
+    ],
+    { env: { ...process.env, DATABASE_URL: url, DATABASE_MIGRATION_URL: url }, windowsHide: true },
+  );
+  const sql = new pg.Client({ connectionString: url });
+  await sql.connect();
+  try {
+    // Replay the real migration over the schema-derived table, so its SQL is what is verified.
+    await sql.query('DROP TABLE "mico_api_keys"');
+    await sql.query(
+      await readFile(
+        "packages/db/prisma/migrations/20261213120000_mico_api_keys/migration.sql",
+        "utf8",
+      ),
+    );
+    const policies = await sql.query(
+      "SELECT count(*)::int AS n FROM pg_policies WHERE tablename = 'mico_api_keys'",
+    );
+    assert.equal(policies.rows[0].n, 2);
+    const insert = (permissions: string, extra = "") =>
+      sql.query(`INSERT INTO "mico_api_keys"
+      ("id","botId","spaceId","userId","name","digest","hint","permissions","expiresAt" ${extra ? `,${extra.split("=")[0]}` : ""})
+      VALUES ('x','none','s','u','n','d','h',${permissions},now() ${extra ? `,${extra.split("=")[1]}` : ""})`);
+    await assert.rejects(insert("ARRAY['admin']::text[]"));
+    await assert.rejects(insert("ARRAY[]::text[]"));
+    await assert.rejects(insert("ARRAY['micos.routines']::text[]")); // routines need their limits
+  } finally {
+    await sql.end();
+  }
+  db = createDb(url, { encryptContent: false, applicationName: "synthetic-api-keys" });
+  const prisma = asSystem(db.prisma, "isolated API key fixtures");
+  const org = await prisma.organization.create({
+    data: { id: "keys-org", name: "Synthetic", slug: "keys-check", createdAt: new Date() },
+  });
+  const space = await prisma.space.create({
+    data: { id: "keys-space", name: "Synthetic", organizationId: org.id },
+  });
+  const user = await prisma.user.create({
+    data: { id: "keys-owner", name: "Owner", email: "owner@example.invalid" },
+  });
+  const bot = await prisma.bot.create({
+    data: { spaceId: space.id, userId: user.id, name: "Synthetic", color: "#10B981" },
+  });
+  const second = await prisma.bot.create({
+    data: { spaceId: space.id, userId: user.id, name: "Second", color: "#3B82F6" },
+  });
+  const owner = { spaceId: space.id, userId: user.id };
+  const scope = { botId: bot.id, ...owner };
+  await prisma.thread.create({ data: scope });
+  await prisma.thread.create({ data: { ...owner, botId: second.id } });
+
+  const issue = (input: object) =>
+    issueMicoApiKey(prisma, owner, {
+      botId: bot.id,
+      name: "key",
+      permissions: ["micos.routines"],
+      expiresInDays: 90,
+      ...input,
+    } as never);
+  assert.equal(
+    (
+      await issueMicoApiKey(
+        prisma,
+        { ...owner, userId: "other" },
+        {
+          botId: bot.id,
+          name: "stolen",
+          permissions: ["micos.message"],
+          expiresInDays: 90,
+        },
+      )
+    ).status,
+    "unavailable",
+  );
+  assert.equal((await readMicoScriptsSettings(prisma, scope))?.enabled, false);
+
+  // One key per permission set, with the owner's limits, and messages enable the Mico's scripts.
+  const routinesKey = await issue({
+    name: "ops",
+    routines: { maxRoutines: 2, namePrefix: "ops-", minIntervalMinutes: 60, allowWatch: false },
+  });
+  const messageKey = await issue({
+    name: "chat",
+    permissions: ["micos.message"],
+    requestsPerHour: 120,
+  });
+  const bothKey = await issue({
+    name: "both",
+    permissions: ["micos.message", "micos.routines"],
+    routines: {},
+  });
+  if (
+    routinesKey.status !== "issued" ||
+    messageKey.status !== "issued" ||
+    bothKey.status !== "issued"
+  ) {
+    throw new Error("keys were not issued");
+  }
+  assert.match(routinesKey.token, /^myck_[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(routinesKey.key.permissions, ["micos.routines"]);
+  assert.equal(routinesKey.key.maxRoutines, 2);
+  assert.equal(bothKey.key.maxRoutines, 5);
+  const stored = await prisma.micoApiKey.findUniqueOrThrow({ where: { id: routinesKey.key.id } });
+  assert.notEqual(stored.digest, routinesKey.token);
+  assert.equal(stored.hint, routinesKey.token.slice(0, 13));
+  assert.equal(JSON.stringify(routinesKey.key).includes(routinesKey.token), false);
+  const settings = await readMicoScriptsSettings(prisma, scope);
+  assert.equal(settings?.enabled, true);
+  assert.equal(settings?.requestsPerHour, 120);
+
+  const app = new Hono();
+  let wakeups = 0;
+  const jobs = {
+    enqueue: async () => {
+      wakeups++;
+    },
+    cancel: async () => {},
+  } as never;
+  const events = createThreadEvents(db.prisma);
+  mountMicoRoutinesHttp(app, { prisma: db.prisma, events, jobs });
+  mountMicoScriptsHttp(app, { prisma: db.prisma, events, jobs });
+  const base = `/api/v1/micos/${bot.id}`;
+  const auth = (token: string) => ({
+    Authorization: `Bearer ${token}`,
+    "content-type": "application/json",
+  });
+  const put = (token: string, name: string, botId = bot.id) =>
+    app.request(`/api/v1/micos/${botId}/routines/by-name/${name}`, {
+      method: "PUT",
+      headers: auth(token),
+      body: JSON.stringify({ prompt: "Review the nightly diff", schedule: { cron: "30 4 * * *" } }),
+    });
+  const message = (token: string, botId = bot.id) =>
+    app.request(`/api/v1/micos/${botId}/messages`, {
+      method: "POST",
+      headers: auth(token),
+      body: JSON.stringify({ text: "Summarize notes", conversation: "new" }),
+    });
+
+  // Permissions are separate: a routines key cannot message, a message key cannot write routines.
+  assert.equal((await put(routinesKey.token, "ops-nightly-review")).status, 201);
+  const routine = await prisma.routine.findFirstOrThrow({ where: { name: "ops-nightly-review" } });
+  assert.equal(routine.createdByTokenId, routinesKey.key.id);
+  assert.equal(routine.createdByTokenName, "ops");
+  assert.equal((await app.request(base, { headers: auth(routinesKey.token) })).status, 404);
+  assert.equal((await message(routinesKey.token)).status, 404);
+  assert.equal((await put(messageKey.token, "ops-chat")).status, 404);
+  assert.equal(
+    (await app.request(`${base}/routines`, { headers: auth(messageKey.token) })).status,
+    404,
+  );
+  assert.equal((await message(messageKey.token)).status, 202);
+  assert.equal((await app.request(base, { headers: auth(messageKey.token) })).status, 200);
+  assert.equal((await put(bothKey.token, "any-name")).status, 201);
+  assert.equal((await message(bothKey.token)).status, 202);
+  const delivery = await prisma.micoScriptDelivery.findFirstOrThrow({
+    where: { tokenId: messageKey.key.id },
+  });
+  assert.equal(delivery.botId, bot.id);
+  assert.ok(
+    (await prisma.micoApiKey.findUniqueOrThrow({ where: { id: messageKey.key.id } })).lastUsedAt,
+  );
+
+  // The owner's limits still hold, and a key reaches only its own Mico.
+  assert.equal((await put(routinesKey.token, "other-name")).status, 422);
+  assert.equal((await put(routinesKey.token, "ops-second")).status, 201);
+  assert.equal((await put(routinesKey.token, "ops-third")).status, 422);
+  assert.equal((await put(routinesKey.token, "ops-nightly-review", second.id)).status, 404);
+  assert.equal((await message(bothKey.token, second.id)).status, 404);
+  assert.equal((await app.request(base, { headers: auth(`myck_${"a".repeat(43)}`) })).status, 404);
+
+  // The older tokens keep working next to the new keys.
+  assert.ok(await setMicoScriptsEnabled(prisma, scope, true, 120));
+  const legacyScript = await issueMicoScriptToken(prisma, scope);
+  const legacyRoutine = await issueMicoRoutineToken(prisma, scope, {
+    name: "legacy",
+    maxRoutines: 1,
+    namePrefix: null,
+    minIntervalMinutes: 60,
+    allowWatch: false,
+    expiresInDays: 30,
+  });
+  if (legacyScript.status !== "issued" || legacyRoutine.status !== "issued")
+    throw new Error("legacy tokens were not issued");
+  assert.equal((await message(legacyScript.token)).status, 202);
+  assert.equal((await put(legacyRoutine.token, "legacy-routine")).status, 201);
+  assert.equal((await put(legacyScript.token, "legacy-wrong")).status, 404);
+
+  // One list: new keys and both older kinds, newest first, with routine counts.
+  const listed = await listMicoApiKeys(prisma, owner);
+  assert.deepEqual(listed.map((item) => item.kind).sort(), [
+    "key",
+    "key",
+    "key",
+    "legacy-routine",
+    "legacy-script",
+  ]);
+  assert.equal(listed.find((item) => item.id === routinesKey.key.id)?.routines, 2);
+  assert.equal(listed.find((item) => item.kind === "legacy-script")?.expiresAt, null);
+  assert.deepEqual(await listMicoApiKeys(prisma, { ...owner, userId: "other" }), []);
+  assert.ok(
+    listed.every((item, index) => index === 0 || listed[index - 1]!.createdAt >= item.createdAt),
+  );
+
+  // Pausing one key's routines leaves the others running; a foreign owner cannot pause or revoke.
+  const target = { kind: "key" as const, botId: bot.id, keyId: routinesKey.key.id };
+  assert.equal(await pauseMicoApiKeyRoutines(prisma, { ...owner, userId: "other" }, target), null);
+  const paused = await pauseMicoApiKeyRoutines(prisma, owner, target);
+  assert.equal(paused?.routineIds.length, 2);
+  assert.equal(
+    (await prisma.routine.findFirstOrThrow({ where: { name: "any-name" } })).active,
+    true,
+  );
+  assert.equal(await revokeMicoApiKey(prisma, { ...owner, userId: "other" }, target), null);
+
+  // Expiry ends a key on both routes, with no other change.
+  await prisma.micoApiKey.update({
+    where: { id: bothKey.key.id },
+    data: { expiresAt: new Date(Date.now() - 1000) },
+  });
+  assert.equal((await put(bothKey.token, "any-name")).status, 404);
+  assert.equal((await message(bothKey.token)).status, 404);
+
+  // Revocation ends the key and pauses what it created; the same call revokes the older kinds.
+  await prisma.routine.updateMany({
+    where: { createdByTokenId: routinesKey.key.id },
+    data: { active: true },
+  });
+  const revoked = await revokeMicoApiKey(prisma, owner, target);
+  assert.equal(revoked?.routineIds.length, 2);
+  assert.equal(
+    await prisma.routine.count({ where: { createdByTokenId: routinesKey.key.id, active: true } }),
+    0,
+  );
+  assert.equal((await put(routinesKey.token, "ops-nightly-review")).status, 404);
+  assert.equal(await revokeMicoApiKey(prisma, owner, target), null);
+  assert.ok(
+    await revokeMicoApiKey(prisma, owner, {
+      kind: "legacy-script",
+      botId: bot.id,
+      keyId: legacyScript.record.id,
+    }),
+  );
+  assert.ok(
+    await revokeMicoApiKey(prisma, owner, {
+      kind: "legacy-routine",
+      botId: bot.id,
+      keyId: legacyRoutine.record.id,
+    }),
+  );
+  assert.equal((await message(legacyScript.token)).status, 404);
+  assert.equal((await put(legacyRoutine.token, "legacy-routine")).status, 404);
+
+  // At most ten keys per Mico.
+  const results = [];
+  for (let index = 0; index < 9; index++)
+    results.push((await issue({ name: `bulk-${index}`, permissions: ["micos.message"] })).status);
+  assert.deepEqual(results, [...Array(8).fill("issued"), "limit"]);
+  assert.equal((await issue({ name: "overflow", permissions: ["micos.message"] })).status, "limit");
+  assert.ok(wakeups >= 1);
+  console.log("Mico API keys verified");
+} finally {
+  await db?.prisma.$disconnect().catch(() => undefined);
+  await postgres.stop().catch(() => undefined);
+}

@@ -119,8 +119,8 @@ async function runRoutineCli(argv, { env, input, stdout, stderr, fetcher }) {
   try {
     const token = (env.MYCELLIOS_ROUTINE_TOKEN ||
       (env.MYCELLIOS_ROUTINE_TOKEN_FILE ? await readFile(env.MYCELLIOS_ROUTINE_TOKEN_FILE, "utf8") : "")).trim();
-    if (!/^mycr_[A-Za-z0-9_-]+$/.test(token)) {
-      stderr.write("Set MYCELLIOS_ROUTINE_TOKEN or MYCELLIOS_ROUTINE_TOKEN_FILE with a routine manager token.\n");
+    if (!/^myc[rk]_[A-Za-z0-9_-]+$/.test(token)) {
+      stderr.write("Set MYCELLIOS_ROUTINE_TOKEN or MYCELLIOS_ROUTINE_TOKEN_FILE with a key that has the routines permission (or a routine manager token).\n");
       return 5;
     }
     const call = async (method, path, data) => {
@@ -182,8 +182,8 @@ export async function runCli(argv, {
   try {
     const token = (env.MYCELLIOS_TOKEN ||
       (env.MYCELLIOS_TOKEN_FILE ? await readFile(env.MYCELLIOS_TOKEN_FILE, "utf8") : "")).trim();
-    if (!/^mycs_[A-Za-z0-9_-]+$/.test(token)) {
-      stderr.write("Set MYCELLIOS_TOKEN or MYCELLIOS_TOKEN_FILE with a valid Mico Scripts token.\n");
+    if (!/^myc[sk]_[A-Za-z0-9_-]+$/.test(token)) {
+      stderr.write("Set MYCELLIOS_TOKEN or MYCELLIOS_TOKEN_FILE with a key that has the message permission (or a Mico Scripts token).\n");
       return 5;
     }
     const request = async (path, data, timeout = REQUEST_MS) => {

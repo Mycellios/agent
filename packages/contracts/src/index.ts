@@ -71,6 +71,7 @@ export * from "./routine-calendar.js";
 export * from "./routine-events.js";
 export * from "./mico-routine-api.js";
 export * from "./mico-scripts.js";
+export * from "./mico-api-keys.js";
 
 export * from "./task-inbox.js";
 export * from "./side-threads.js";

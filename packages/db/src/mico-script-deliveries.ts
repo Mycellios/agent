@@ -13,7 +13,10 @@ import { ensureRoutineThreadInTransaction } from "./routine-thread.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 export const MICO_SCRIPT_DELIVERY_NONCE = "mico-script:";
-export type MicoScriptCredentialScope = { id: string; botId: string; spaceId: string; userId: string };
+/** `source: "key"` is a myck_ key with the message permission; absent means a legacy mycs_ token. */
+export type MicoScriptCredentialScope = {
+  id: string; botId: string; spaceId: string; userId: string; source?: "key";
+};
 export type MicoScriptRunInput =
   | ({ kind: "message" } & MicoScriptMessageInput)
   | { kind: "routine"; routineId: string; clientRunId?: string; payload?: unknown };
@@ -68,6 +71,17 @@ export async function lockMicoScriptCredential(
 ) {
   const scope = scopeOf(credential);
   if (!await lockOwnedMico(tx, scope)) return null;
+  if (credential.source === "key") {
+    const key = await tx.micoApiKey.findFirst({
+      where: {
+        id: credential.id, ...scope, permissions: { has: "micos.message" }, expiresAt: { gt: new Date() },
+        bot: { scriptSettings: { enabled: true } },
+      },
+      select: { bot: { select: { scriptSettings: { select: { requestsPerHour: true } } } } },
+    });
+    const settings = key?.bot.scriptSettings;
+    return settings ? { settings: { requestsPerHour: settings.requestsPerHour } } : null;
+  }
   return tx.micoScriptToken.findFirst({
     where: { id: credential.id, ...scope, settings: { enabled: true } },
     select: { settings: { select: { requestsPerHour: true } } },
@@ -164,7 +178,11 @@ export async function admitMicoScriptRun(
     }
   }
   if (!thread) throw new MicoScriptAdmission("unavailable");
-  await tx.micoScriptToken.update({ where: { id: credential.id }, data: { lastUsedAt: now } });
+  if (credential.source === "key") {
+    await tx.micoApiKey.update({ where: { id: credential.id }, data: { lastUsedAt: now } });
+  } else {
+    await tx.micoScriptToken.update({ where: { id: credential.id }, data: { lastUsedAt: now } });
+  }
   const delivery = await tx.micoScriptDelivery.create({
     data: {
       ...scope, tokenId: credential.id, kind: input.kind, threadId: thread.id, keyDigest, requestDigest,

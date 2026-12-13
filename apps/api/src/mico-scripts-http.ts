@@ -3,6 +3,7 @@ import { runContinueJob, type ArtifactStore, type JobPublisher } from "@mycellio
 import {
   ARTIFACT_NAME_MAX_LENGTH,
   MessageBlock,
+  MICO_API_KEY_PREFIX,
   MICO_SCRIPT_ANSWER_MAX_LENGTH,
   MICO_SCRIPT_ATTACHMENT_MAX_BYTES,
   MICO_SCRIPT_ATTACHMENT_MAX_COUNT,
@@ -18,7 +19,7 @@ import {
 import { AttachmentValidationError, messageBlockForArtifact, validateAttachmentMimeType } from "@mycellios/core";
 import type { MicoScriptRunInput, PrismaClient, ThreadEvents } from "@mycellios/db";
 import {
-  findMicoScriptCredential, findMicoScriptDelivery, findMicoScriptQuestionDelivery, lockMicoScriptCredential,
+  findMicoApiKeyScriptCredential, findMicoScriptCredential, findMicoScriptDelivery, findMicoScriptQuestionDelivery, lockMicoScriptCredential,
   currentMicoScriptQuestion, listWaitingMicoScripts, MicoScriptAdmission,
   runAsSystem, runAsTenant,
 } from "@mycellios/db";
@@ -32,10 +33,13 @@ export async function authenticateMicoScript(
   prisma: PrismaClient, botId: string, authorization: string | undefined,
 ) {
   if (!authorization || authorization.length > 64 || botId.length > 128) return null;
-  const bearer = /^Bearer (mycs_[A-Za-z0-9_-]{43})$/i.exec(authorization);
+  const bearer = /^Bearer (myc[sk]_[A-Za-z0-9_-]{43})$/i.exec(authorization);
   if (!bearer) return null;
+  const token = bearer[1]!;
   return runAsSystem("resolve bearer credential for a Mico Script", () =>
-    findMicoScriptCredential(prisma, botId, bearer[1]!),
+    token.startsWith(MICO_API_KEY_PREFIX)
+      ? findMicoApiKeyScriptCredential(prisma, botId, token)
+      : findMicoScriptCredential(prisma, botId, token),
   );
 }
 
@@ -63,7 +67,7 @@ function uploadName(header: string | undefined): string | null {
 }
 
 function redactScriptText(text: string) {
-  return redactSensitiveText(text.replace(/\b(?:mycs|whsec)_[A-Za-z0-9+/=_-]+/g, "[REDACTED]"));
+  return redactSensitiveText(text.replace(/\b(?:mycs|mycr|myck|whsec)_[A-Za-z0-9+/=_-]+/g, "[REDACTED]"));
 }
 
 async function ordinaryQuestion(

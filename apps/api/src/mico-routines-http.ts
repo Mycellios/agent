@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  MICO_API_KEY_PREFIX,
   MICO_ROUTINE_MAX_BODY_BYTES,
   MICO_ROUTINE_NAME_MAX_LENGTH,
   MicoRoutinePutInputSchema,
@@ -18,6 +19,7 @@ import {
 import type { PrismaClient } from "@mycellios/db";
 import {
   countMicoRoutineWrites,
+  findMicoApiKeyRoutineCredential,
   findMicoRoutineCredential,
   MICO_ROUTINE_WRITES_LIMIT,
   recordMicoRoutineWrite,
@@ -27,15 +29,18 @@ import {
 import type { Hono } from "hono";
 import { readBoundedBody } from "./http-body.js";
 
-/** specs/mico-routine-api: create and manage timed routines with an owner-issued mycr_ token. */
+/** specs/mico-routine-api: create and manage timed routines with an owner-issued mycr_ token or a myck_ key with micos.routines. */
 export async function authenticateMicoRoutine(
   prisma: PrismaClient, botId: string, authorization: string | undefined,
 ) {
   if (!authorization || authorization.length > 64 || botId.length > 128) return null;
-  const bearer = /^Bearer (mycr_[A-Za-z0-9_-]{43})$/i.exec(authorization);
+  const bearer = /^Bearer (myc[rk]_[A-Za-z0-9_-]{43})$/i.exec(authorization);
   if (!bearer) return null;
+  const token = bearer[1]!;
   return runAsSystem("resolve bearer credential for the Mico routine API", () =>
-    findMicoRoutineCredential(prisma, botId, bearer[1]!),
+    token.startsWith(MICO_API_KEY_PREFIX)
+      ? findMicoApiKeyRoutineCredential(prisma, botId, token)
+      : findMicoRoutineCredential(prisma, botId, token),
   );
 }
 

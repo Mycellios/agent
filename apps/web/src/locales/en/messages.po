@@ -19805,3 +19805,87 @@ msgstr "Price requested. No video has been purchased."
 #: src/components/AppLaunchCard.tsx
 msgid "First use may download up to 175 MB for voice and video."
 msgstr "First use may download up to 175 MB for voice and video."
+
+msgid "A Mico"
+msgstr "A Mico"
+
+msgid "Allow change watches"
+msgstr "Allow change watches"
+
+msgid "Call Mycellios models with this account's Credits from any OpenAI-compatible client."
+msgstr "Call Mycellios models with this account's Credits from any OpenAI-compatible client."
+
+msgid "Create a key"
+msgstr "Create a key"
+
+msgid "Create and manage timed routines of one Mico. It only reaches the routines it created."
+msgstr "Create and manage timed routines of one Mico. It only reaches the routines it created."
+
+msgid "Does not expire"
+msgstr "Does not expire"
+
+msgid "Expires in (days)"
+msgstr "Expires in (days)"
+
+msgid "For example My app"
+msgstr "For example My app"
+
+msgid "Keys let your own apps, scripts and agents reach Mycellios. Choose what each key may do when you create it; it cannot be widened later."
+msgstr "Keys let your own apps, scripts and agents reach Mycellios. Choose what each key may do when you create it; it cannot be widened later."
+
+msgid "Manage routines"
+msgstr "Manage routines"
+
+msgid "Message a Mico"
+msgstr "Message a Mico"
+
+msgid "Messages per hour"
+msgstr "Messages per hour"
+
+msgid "Mycellios CLI"
+msgstr "Mycellios CLI"
+
+msgid "Needs Node.js 22 or later. Set MYCELLIOS_TOKEN (or MYCELLIOS_ROUTINE_TOKEN for routines) to a key, or the matching _FILE variable, before running it."
+msgstr "Needs Node.js 22 or later. Set MYCELLIOS_TOKEN (or MYCELLIOS_ROUTINE_TOKEN for routines) to a key, or the matching _FILE variable, before running it."
+
+msgid "Optional. Names that do not start with it are refused."
+msgstr "Optional. Names that do not start with it are refused."
+
+msgid "Pause routines"
+msgstr "Pause routines"
+
+msgid "Required name prefix"
+msgstr "Required name prefix"
+
+msgid "Routines it may own"
+msgstr "Routines it may own"
+
+msgid "Send messages to one Mico, run its routines and read the answers."
+msgstr "Send messages to one Mico, run its routines and read the answers."
+
+msgid "Shared by every key of this Mico."
+msgstr "Shared by every key of this Mico."
+
+msgid "Shortest repeat (minutes)"
+msgstr "Shortest repeat (minutes)"
+
+msgid "The key only works for this Mico."
+msgstr "The key only works for this Mico."
+
+msgid "Use models"
+msgstr "Use models"
+
+msgid "Watches that run commands always need your approval in Mycellios."
+msgstr "Watches that run commands always need your approval in Mycellios."
+
+msgid "Paused {0} routines created by {1}."
+msgstr "Paused {0} routines created by {1}."
+
+msgid "Expires {expiresOn}"
+msgstr "Expires {expiresOn}"
+
+msgid "Routines created: {0}. Revoking this key pauses them."
+msgstr "Routines created: {0}. Revoking this key pauses them."
+
+msgid "Pause routines of {0}"
+msgstr "Pause routines of {0}"
