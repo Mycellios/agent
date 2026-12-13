@@ -12,6 +12,11 @@ export const FailoverRecordSchema = z.object({
   from: z.string().max(200),
   reason: z.enum(["limit", "unavailable"]),
   costClass: z.enum(["included", "metered", "credits"]),
+  /**
+   * Set while the person is asked to pay for this route (sha256 of its key). The run waits for
+   * their answer and starts on this route only once the approval is recorded on it.
+   */
+  approval: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 export type FailoverRecord = z.infer<typeof FailoverRecordSchema>;
 
@@ -67,4 +72,14 @@ export function movesWithoutChoice(
   const key = failoverRouteKey(choice.provider, choice.modelId, choice.credentialId);
   const chosen = saved.some((item) => failoverRouteKey(item.provider, item.modelId, item.credentialId) === key);
   return chosen || costClass === "included";
+}
+
+/** The card that asks before moving to a route that bills the person (`allow-backup`). */
+export function isBackupApprovalMessage(blocks: unknown): boolean {
+  return Array.isArray(blocks) && blocks.length > 0 && blocks.every((block) => {
+    if (!block || typeof block !== "object") return false;
+    const ask = block as { kind?: unknown; actions?: unknown };
+    return ask.kind === "ask" && Array.isArray(ask.actions) && ask.actions.length === 1 &&
+      (ask.actions[0] as { id?: unknown } | undefined)?.id === "allow-backup";
+  });
 }

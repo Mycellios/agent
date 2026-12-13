@@ -1393,6 +1393,64 @@ describe("server-side failover", () => {
     }
   });
 
+  describe("asking before paying", () => {
+    // The connection is not in the person's own list, so it is an automatic backup that bills.
+    async function askSetup() {
+      const ctx = await setup();
+      ctx.state.savedBackups.length = 0;
+      return ctx;
+    }
+
+    it("asks before moving to a route the person never chose and that bills them", async () => {
+      const { model, state, calls } = await askSetup();
+      try {
+        await state.executor.continueRun(state.run.id, "worker");
+        expect(state.run.status).toBe("waiting_input");
+        expect(state.finalizeRun).not.toHaveBeenCalled();
+        expect(calls).toHaveBeenCalledTimes(1);
+        const ask = state.pauseRunForInput.mock.calls.at(-1)![0] as {
+          modelSwitchApproval: string;
+          blocks: Array<{ kind: string; text: string; actions: Array<{ id: string }> }>;
+        };
+        expect(ask.blocks[0]).toMatchObject({ kind: "ask", actions: [{ id: "allow-backup" }] });
+        expect(ask.blocks[0]!.text).toContain("billed per use");
+        expect(state.run.modelExecution).toMatchObject({ failover: { costClass: "metered", approval: ask.modelSwitchApproval } });
+      } finally {
+        await model.close();
+      }
+    });
+
+    it("starts on the backup once the person approves, and tells them what it cost", async () => {
+      const { model, state, calls } = await askSetup();
+      try {
+        await state.executor.continueRun(state.run.id, "worker");
+        const { modelSwitchApproval } = state.pauseRunForInput.mock.calls.at(-1)![0] as { modelSwitchApproval: string };
+        Object.assign(state.run, { status: "queued", checkpoint: `model_switch_approved:${modelSwitchApproval}` });
+        await state.executor.continueRun(state.run.id, "worker");
+        expect(state.run.status).toBe("completed");
+        expect(state.run.checkpoint).toBeNull();
+        expect(calls.mock.calls.at(-1)![0].model.id).not.toBe(model.model.id);
+        const blocks = state.finalizeRun.mock.calls.at(-1)![0].blocks;
+        expect(blocks.at(-1)).toMatchObject({ kind: "model_switch", costClass: "metered" });
+      } finally {
+        await model.close();
+      }
+    });
+
+    it("never starts on the paid route without the recorded approval", async () => {
+      const { model, state, calls } = await askSetup();
+      try {
+        await state.executor.continueRun(state.run.id, "worker");
+        Object.assign(state.run, { status: "queued", checkpoint: null });
+        await state.executor.continueRun(state.run.id, "worker");
+        expect(state.run.status).toBe("failed");
+        expect(calls).toHaveBeenCalledTimes(1);
+      } finally {
+        await model.close();
+      }
+    });
+  });
+
   it("keeps the error when failover is off", async () => {
     const { model, state } = await setup();
     try {

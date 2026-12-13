@@ -546,7 +546,7 @@ import {
 } from "./run-secret.js";
 import { interruptedTurnCheckpoint, restoreTurnCheckpoint, unresolvedTurnCheckpointCalls } from "./turn-checkpoint.js";
 import { capturesTurnModel, readTurnModelSelection } from "./turn-model-selection.js";
-import { failoverCandidates, movesWithoutChoice, serverFailoverCause } from "./server-failover.js";
+import { failoverCandidates, isBackupApprovalMessage, movesWithoutChoice, serverFailoverCause } from "./server-failover.js";
 
 export { selectRunConnections } from "./connection-context.js";
 
@@ -4844,7 +4844,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const threadContext = threadContextForRun(
           run.trigger,
           {
-            messages: [...messages].reverse().map((m) => ({
+            // The card that asked to pay for a backup is not part of what the person said.
+            messages: [...messages].reverse().filter((m) => !isBackupApprovalMessage(m.blocks)).map((m) => ({
               id: m.id,
               createdAt: m.createdAt?.toISOString(),
               seq: m.seq,
@@ -10637,7 +10638,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * the caller then ends this execution. Each route is tried once per run, routes at rest are
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
-        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean }): Promise<boolean> => {
+        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean }): Promise<boolean> => {
+          let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
           const tried = new Set(turnModel?.failover?.tried ?? []);
           tried.add(fallbackKey(runModelProvider, runModelId, credential?.id));
           tried.add(fallbackKey(activeModel["model.provider"], activeModel["model.id"], null));
@@ -10666,7 +10668,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               authKind: route?.oauth ? "oauth" : "api_key",
               managed: route ? !route.ownCredential : false,
             });
-            if (!movesWithoutChoice(candidate, configuredBackups, costClass)) continue;
+            if (!movesWithoutChoice(candidate, configuredBackups, costClass)) {
+              // Only a route that costs money and that the person never chose: ask before using it,
+              // and only when no free or chosen route is left.
+              askFirst ??= { candidate, servedBy, costClass };
+              continue;
+            }
             const key = fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId);
             const released = await deps.prisma.$transaction(async (tx) => {
               const updated = await tx.run.updateMany({
@@ -10702,6 +10709,56 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             });
             await deps.jobs.enqueue(runContinueJob(runId))
               .catch((enqueueError) => getLogger().error("failover continue enqueue failed", enqueueError));
+            return true;
+          }
+          // Nothing free or chosen is left: ask the person before spending their money. The run
+          // waits for the answer and then starts on this route (`failover.approval`).
+          if (askFirst && input.mayAsk && ownerStartedRun && capturesTurnModel(run.trigger) && !messagingChannelRun) {
+            const { candidate, servedBy, costClass } = askFirst;
+            const key = fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId);
+            const approval = createHash("sha256").update(key).digest("hex");
+            const staged = await deps.prisma.run.updateMany({
+              where: {
+                id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
+                task: { paused: false }, firstResponseAt: null, effects: { none: {} },
+              },
+              data: {
+                modelProvider: candidate.provider,
+                modelId: candidate.modelId,
+                modelExecution: {
+                  agentEngine: "pi", nativeConfig: null,
+                  provider: candidate.provider, modelId: candidate.modelId,
+                  credentialId: servedBy ?? candidate.credentialId ?? null,
+                  thinkingLevel: candidate.thinkingLevel ?? null,
+                  failover: { tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, approval },
+                },
+              },
+            });
+            if (staged.count !== 1) return false;
+            const price = costClass === "credits"
+              ? "It uses your Mycellios Credits."
+              : "It is billed per use to your own key or balance.";
+            const paused = await deps.events.pauseRunForInput({
+              spaceId: run.spaceId,
+              threadId: run.threadId,
+              botId: run.botId,
+              runId,
+              attemptId: attempt.id,
+              leaseOwner: workerId,
+              leaseFence: fence,
+              modelSwitchApproval: approval,
+              blocks: [{
+                kind: "ask",
+                status: "pending",
+                text: `${redactSecrets(input.failedFrom, runSecrets)} could not answer. Continue with ${redactSecrets(`${candidate.provider}/${candidate.modelId}`, runSecrets)}? ${price}`,
+                actions: [{ id: "allow-backup", label: costClass === "credits" ? "Continue with Credits" : "Continue and pay per use" }],
+              }],
+            });
+            if (!paused) return false;
+            getLogger().info("run.failover.ask", {
+              "run.failover.cost": costClass,
+              "run.failover.to": `${candidate.provider}/${candidate.modelId}`,
+            });
             return true;
           }
           return false;
@@ -10815,7 +10872,23 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   turnModel.quotaResume.channelIdentityId !== await channelIdentityForQuota())))) {
             throw new ModelAccountError("The saved quota continuation is no longer available.");
           }
-          if (run.checkpoint?.startsWith("model_switch_approved:") && (!approvedBackup || !turnCheckpoint || nativeEngine)) {
+          // A turn that moved to a paid route before producing anything waits for the person's
+          // answer; the approval recorded on the run is what lets it start there.
+          const failoverApprovalHash = turnModel?.failover?.approval;
+          if (failoverApprovalHash) {
+            if (run.checkpoint !== `model_switch_approved:${failoverApprovalHash}` || turnCheckpoint || nativeEngine) {
+              throw new ModelAccountError("The approval for this backup is no longer available.");
+            }
+            const approved = await deps.prisma.run.updateMany({
+              where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence, checkpoint: run.checkpoint },
+              data: {
+                checkpoint: null,
+                modelExecution: { ...turnModel, failover: { ...turnModel.failover, approval: undefined } },
+              },
+            });
+            if (approved.count !== 1) throw new ModelAccountError("The approval for this backup is no longer available.");
+            (run as { checkpoint: string | null }).checkpoint = null;
+          } else if (run.checkpoint?.startsWith("model_switch_approved:") && (!approvedBackup || !turnCheckpoint || nativeEngine)) {
             throw new ModelAccountError("The approved backup or saved turn is no longer available.");
           }
           if (nativeQuotaApproval && (!approvedNativeBackup || !mayOfferClaudeQuotaBackup || turnCheckpoint || takeoverResume)) {
@@ -12340,7 +12413,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (automaticBackup && backupListKnown && !run.modelPinned &&
                 leaseValid && !deps.shutdownSignal?.aborted && (!nativeEngine || !turnStarted) && !assembled.trim() &&
                 !run.checkpoint && !checkpointLoadError && !turnCheckpoint && !runningHelpers.size &&
-                await moveToBackup({ reason: failure.reason, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true })) {
+                await moveToBackup({ reason: failure.reason, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true, mayAsk: true })) {
               return;
             }
           }

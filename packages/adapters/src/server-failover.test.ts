@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failoverCandidates, failoverRouteKey, movesWithoutChoice, serverFailoverReason } from "./server-failover.js";
+import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, serverFailoverReason } from "./server-failover.js";
 
 describe("serverFailoverReason", () => {
   it("fails over on provider limits, balance, outages and rejected keys", () => {
@@ -42,5 +42,19 @@ describe("movesWithoutChoice", () => {
     expect(movesWithoutChoice(route, [], "included")).toBe(true);
     expect(movesWithoutChoice(route, [], "metered")).toBe(false);
     expect(movesWithoutChoice(route, [], "credits")).toBe(false);
+  });
+});
+
+describe("isBackupApprovalMessage", () => {
+  const ask = { kind: "ask", status: "answered", text: "Continue?", actions: [{ id: "allow-backup", label: "Continue" }] };
+  it("recognizes the card that asks before paying for a backup", () => {
+    expect(isBackupApprovalMessage([ask])).toBe(true);
+  });
+  it("leaves every other message alone", () => {
+    expect(isBackupApprovalMessage([])).toBe(false);
+    expect(isBackupApprovalMessage([{ kind: "text", text: "hi" }])).toBe(false);
+    expect(isBackupApprovalMessage([ask, { kind: "text", text: "hi" }])).toBe(false);
+    expect(isBackupApprovalMessage([{ ...ask, actions: [{ id: "allow" }] }])).toBe(false);
+    expect(isBackupApprovalMessage(null)).toBe(false);
   });
 });
