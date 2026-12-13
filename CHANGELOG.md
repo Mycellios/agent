@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.101.1] - 2026-12-13
+
+### Fixed
+
+- Docker used to list Mico computers under an old product name. New containers now show
+  Mycellios Agent and the type of computer. Existing containers get the new name the next
+  time they start, without interrupting a running session.
+- The web app starts again when running Mycellios Agent from source. It could stop
+  before opening the page because it could not load the computer name settings.
+
 ## [0.101.0] - 2026-12-13
 
 ### Added
