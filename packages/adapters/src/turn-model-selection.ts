@@ -1,5 +1,6 @@
 import { AgentEngineSchema, NativeCodexConfigSchema, ThinkingLevelSchema } from "@mycellios/contracts";
 import * as z from "zod";
+import { FailoverRecordSchema } from "./server-failover.js";
 
 const TurnModelSelectionSchema = z.object({
   agentEngine: AgentEngineSchema,
@@ -10,6 +11,8 @@ const TurnModelSelectionSchema = z.object({
   thinkingLevel: ThinkingLevelSchema.nullable(),
   /** Keep the approved quota backup on its own Desktop segment on a later lease. */
   nativeQuotaBackup: z.literal(true).optional(),
+  /** The turn already moved to this model before it produced anything (server-side failover). */
+  failover: FailoverRecordSchema.optional(),
   quotaResume: z.object({ checkpoint: z.boolean(), channelIdentityId: z.string().optional() }).optional(),
 });
 

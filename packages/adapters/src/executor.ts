@@ -545,6 +545,7 @@ import {
 } from "./run-secret.js";
 import { interruptedTurnCheckpoint, restoreTurnCheckpoint, unresolvedTurnCheckpointCalls } from "./turn-checkpoint.js";
 import { capturesTurnModel, readTurnModelSelection } from "./turn-model-selection.js";
+import { failoverCandidates, movesWithoutChoice, serverFailoverReason } from "./server-failover.js";
 
 export { selectRunConnections } from "./connection-context.js";
 
@@ -10638,6 +10639,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const modelSwitches: Array<Extract<MessageBlock, { kind: "model_switch" }>> = [];
         // A native engine's usage limit may carry no reset time; the switch is still a limit.
         let switchBecauseLimit = false;
+        // The run already moved here before its first answer (server-side failover).
+        if (turnModel?.failover) {
+          modelSwitches.push({
+            kind: "model_switch",
+            fromModel: redactSecrets(turnModel.failover.from, runSecrets),
+            toModel: redactSecrets(`${runModelProvider}/${runModelId}`, runSecrets),
+            reason: turnModel.failover.reason,
+            costClass: turnModel.failover.costClass,
+          });
+        }
         const fallbackModelIds = new Set(
           fallbackModels.map((candidate) => fallbackKey(candidate.provider, candidate.modelId)),
         );
@@ -11038,6 +11049,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                           : startingBackupModel?.connectionId ?? backup?.credentialId ?? null,
                         thinkingLevel: startingBackupModel?.thinkingLevel ?? backup?.thinkingLevel ?? null,
                         ...(nativeQuotaApproval || (nativeEngine && startingBackupModel && automaticBackup) ? { nativeQuotaBackup: true } : {}),
+                        ...(turnModel?.failover ? { failover: turnModel.failover } : {}),
                         ...(quotaBackup ? { quotaBackup } : {}),
                       },
                     } : {}),
@@ -12205,6 +12217,79 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   lease: { workerId, fence },
                   now: new Date(quotaNow),
                 })) {
+              return;
+            }
+          }
+          // Server-side failover (specs/model-failover/spec.md): the provider could not serve a turn
+          // that has produced nothing, so it continues on the person's next backup. This also covers
+          // a Desktop that cannot fail over itself. Each route is tried once per run.
+          const failoverReason = serverFailoverReason(userRunError(error));
+          if (failoverReason && automaticBackup && backupListKnown && !run.modelPinned && !scripted && !memberRun &&
+              leaseValid && !deps.shutdownSignal?.aborted && (!nativeEngine || !turnStarted) && !assembled.trim() &&
+              !run.checkpoint && !checkpointLoadError && !turnCheckpoint && !runningHelpers.size) {
+            const tried = new Set(turnModel?.failover?.tried ?? []);
+            tried.add(fallbackKey(runModelProvider, runModelId, credential?.id));
+            tried.add(fallbackKey(activeModel["model.provider"], activeModel["model.id"], null));
+            const failedFrom = turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`;
+            for (const candidate of failoverCandidates(fallbackModels, tried)) {
+              if (tried.has(fallbackKey(candidate.provider, candidate.modelId))) continue;
+              let servedBy: string | null = null;
+              let route: { ownCredential: boolean; oauth: boolean } | undefined;
+              const resolvedCandidate = await resolveConnectedModel(
+                { userId: run.userId, spaceId: run.spaceId },
+                candidate.provider,
+                candidate.modelId,
+                (values) => runSecrets.push(...values),
+                true,
+                candidate.thinkingLevel ?? null,
+                candidate.credentialId,
+                (id) => { servedBy = id; },
+                undefined,
+                (resolvedRoute) => { route = resolvedRoute; },
+              ).catch(() => undefined);
+              if (!resolvedCandidate) continue;
+              const costClass = routeCostClass({
+                provider: candidate.provider,
+                modelId: candidate.modelId,
+                authKind: route?.oauth ? "oauth" : "api_key",
+                managed: route ? !route.ownCredential : false,
+              });
+              if (!movesWithoutChoice(candidate, configuredBackups, costClass)) continue;
+              const key = fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId);
+              const released = await deps.prisma.$transaction(async (tx) => {
+                const updated = await tx.run.updateMany({
+                  where: {
+                    id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
+                    task: { paused: false },
+                    ...(messagingChannelRun ? { messagingMirroredAt: null } : {}),
+                    firstResponseAt: null, effects: { none: {} },
+                  },
+                  data: {
+                    status: "queued", leaseOwner: null, leaseExpiresAt: null,
+                    modelProvider: candidate.provider,
+                    modelId: candidate.modelId,
+                    modelExecution: {
+                      agentEngine: "pi", nativeConfig: null,
+                      provider: candidate.provider, modelId: candidate.modelId,
+                      credentialId: servedBy ?? candidate.credentialId ?? null,
+                      thinkingLevel: candidate.thinkingLevel ?? null,
+                      failover: { tried: [...tried, key].slice(-40), from: failedFrom, reason: failoverReason, costClass },
+                    },
+                  },
+                });
+                if (updated.count !== 1) return false;
+                await tx.attempt.update({ where: { id: attempt.id }, data: { status: "interrupted", finishedAt: new Date() } });
+                return true;
+              });
+              if (!released) break;
+              getLogger().info("run.failover", {
+                "run.failover.reason": failoverReason,
+                "run.failover.cost": costClass,
+                "run.failover.from": `${runModelProvider}/${runModelId}`,
+                "run.failover.to": `${candidate.provider}/${candidate.modelId}`,
+              });
+              await deps.jobs.enqueue(runContinueJob(runId))
+                .catch((enqueueError) => getLogger().error("failover continue enqueue failed", enqueueError));
               return;
             }
           }
