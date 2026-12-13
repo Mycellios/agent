@@ -2043,7 +2043,8 @@
   indefinite pause stores NOTIFICATIONS_PAUSED_UNTIL_RESUMED. notification_requests
   records request notices; one sweep claim queues the version-2 close only to
   devices with sentAt, never Apple endpoints, plus a normal-priority Android close
-  for the matching request. Closes skip the presence hold; other pushes keep it.
+  for the matching request. Closes skip the presence hold. Pending Leadflow
+  decisions only check focus in the destination session. Other alerts check all sessions.
   Regenerate the small PNGs with `node packages/ui-tokens/scripts/export-notification-art.ts`.
   Qualify delivery and the destination on an installed PWA on a physical phone.
   Mobile boot/resume only refreshes prior opt-ins; request OS consent from settings.

@@ -58,6 +58,7 @@ suite("Web Push on isolated PostgreSQL", () => {
       CREATE TABLE IF NOT EXISTS events (id text PRIMARY KEY, "runId" text, type text, seq integer);
       ALTER TABLE events ADD COLUMN IF NOT EXISTS "createdAt" timestamptz NOT NULL DEFAULT now();
       CREATE TABLE IF NOT EXISTS runs (id text PRIMARY KEY, "userId" text, "spaceId" text, "botId" text, "threadId" text, status text, "updatedAt" timestamptz);
+      ALTER TABLE runs ADD COLUMN IF NOT EXISTS checkpoint text;
     `);
     const migration = await fs.readFile(
       new URL("../../db/prisma/migrations/20261108010000_web_push/migration.sql", import.meta.url),
@@ -373,6 +374,18 @@ suite("Web Push on isolated PostgreSQL", () => {
     await register(); await service.enqueue(message, context); await due(); const [row] = await pending();
     await service.presence("alice", "session-a", randomUUID(), true);
     await service.deliver(row!.id); expect(sender).not.toHaveBeenCalled();
+  });
+  it("holds a Leadflow decision only on the session displaying Mycellios", async () => {
+    await db.pool.query(`UPDATE runs SET checkpoint='leadflow-wait:question';
+      INSERT INTO "session" VALUES ('desktop','alice',(now() AT TIME ZONE 'UTC')+interval '1 hour')`);
+    await register();
+    await service.register("alice", "desktop", randomUUID(), subscription("desktop"));
+    await service.presence("alice", "desktop", randomUUID(), true);
+    await service.enqueue(message, context);
+    await due();
+    for (const row of await pending()) await service.deliver(row.id);
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(sender.mock.calls[0]![0].endpoint).toBe(subscription().endpoint);
   });
   it("sends a refined failure under a kind older installed workers accept", async () => {
     await db.pool.query("UPDATE runs SET status='failed'; INSERT INTO events (id,\"runId\",type,seq) VALUES ('event-failed','run','run.failed',2)");

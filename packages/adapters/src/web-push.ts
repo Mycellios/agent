@@ -515,11 +515,15 @@ export class WebPushService {
     this.timer = undefined;
   }
 
-  async anyFocused(userId: string) {
+  async anyFocused(userId: string, help?: { runId: string; sessionId: string }) {
     return system(async () => {
       const rows = await this.db.$queryRaw<Array<{ clientId: string }>>`SELECT p."clientId" FROM web_push_presence p
         JOIN "session" s ON s.id = p."sessionId" AND s."userId" = p."userId"
-        WHERE p."userId" = ${userId} AND p."focusedUntil" > now() AND s."expiresAt" > (now() AT TIME ZONE 'UTC') LIMIT 1`;
+        WHERE p."userId" = ${userId} AND p."focusedUntil" > now() AND s."expiresAt" > (now() AT TIME ZONE 'UTC')
+          AND (p."sessionId" = ${help?.sessionId ?? null} OR NOT EXISTS (
+            SELECT 1 FROM runs r WHERE r.id = ${help?.runId ?? null} AND r."userId" = p."userId"
+              AND r.status = 'waiting_input' AND r.checkpoint LIKE 'leadflow-wait:%'
+          )) LIMIT 1`;
       return rows.length > 0;
     });
   }
@@ -554,9 +558,9 @@ export class WebPushService {
         await finish();
         return;
       }
-      // Active clients suppress all devices, not just the one displaying the conversation.
-      // Closing an answered request is not a new alert, so it is never held.
-      if (!dismissal && (await this.anyFocused(device.userId))) {
+      // Pending Leadflow decisions stay quiet only in the focused session.
+      const help = row.kind === "help" ? { runId: row.runId, sessionId: device.sessionId } : undefined;
+      if (!dismissal && (await this.anyFocused(device.userId, help))) {
         await this.db
           .$executeRaw`UPDATE web_push_deliveries SET "leaseUntil" = NULL, attempts = attempts - 1,
           "dueAt" = now() + interval '15 seconds' WHERE id = ${id}`;
