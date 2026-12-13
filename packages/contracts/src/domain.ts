@@ -292,6 +292,16 @@ export const BotSchema = z.object({
   unreadCount: z.number().int().nonnegative().optional(),
   /** The Mico's open side conversations; omitted when it has none. */
   conversations: MicoConversationSummarySchema.optional(),
+  /**
+   * Turns of any of its chats that failed in the last days and were not replaced by a later
+   * run. The newest one's ids lead to it; the thread is null for the main chat. Omitted when
+   * none, and by older servers.
+   */
+  failedWork: z.object({
+    count: z.number().int().positive(),
+    latestRunId: Id,
+    latestThreadId: Id.nullable(),
+  }).optional(),
   computerMode: ComputerModeSchema,
   updatedAt: z.string(),
   createdAt: z.string(),
@@ -506,6 +516,7 @@ export const SpaceBotSchema = BotSchema.pick({
   runErrorId: true,
   unreadCount: true,
   conversations: true,
+  failedWork: true,
   updatedAt: true,
 });
 export type SpaceBot = z.infer<typeof SpaceBotSchema>;

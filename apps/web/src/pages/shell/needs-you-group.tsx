@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { BotAvatar } from "@mycellios/ui-web";
-import { ChevronDown, Hand, MessageCircleQuestion, MessagesSquare, MonitorOff } from "lucide-react";
+import { ChevronDown, Hand, MessageCircleQuestion, MessagesSquare, MonitorOff, TriangleAlert } from "lucide-react";
 import { type NeedsYouEntry, type NeedsYouHomeAlert, needsYouEntries, needsYouPath } from "../../lib/needs-you";
 import { formatRelativeTime } from "../../lib/relative-time";
 import { useSidebarSectionCollapsed } from "../../lib/sidebar-sections";
@@ -8,7 +8,8 @@ import { useSidebarSectionCollapsed } from "../../lib/sidebar-sections";
 type RosterRow = {
   kind: "bot" | "group";
   chat: { id: string; spaceId: string; name: string; color?: string; status?: string; waitingTaskThreadId?: string;
-    waitingQuestion?: string; waitingSince?: string; conversations?: { waiting: number } | null };
+    waitingQuestion?: string; waitingSince?: string; conversations?: { waiting: number } | null; runErrorId?: string | null;
+    failedWork?: { count: number; latestRunId: string; latestThreadId: string | null } | null };
 };
 
 /**
@@ -18,13 +19,15 @@ type RosterRow = {
  * act; the chats also stay where they are in their folders. A PC row opens its first Mico's PC
  * choice, which can move the others too; nothing moves by itself.
  */
-export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlerts = [], openMicoPc }: {
+export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlerts = [], openMicoPc, dismissedRunErrorIds }: {
   groups: readonly { bots: readonly RosterRow[] }[];
   mobile?: boolean;
   openSpaceChat: (spaceId: string, path: string) => void;
   /** This Space's Micos whose work waits for their offline home PC (computer.homeAlerts); listed per PC once away longer than usual (else a day). */
   homeAlerts?: readonly NeedsYouHomeAlert[];
   openMicoPc?: (spaceId: string, botId: string) => void;
+  /** Failed turns the person already dismissed; they no longer need them. */
+  dismissedRunErrorIds?: ReadonlySet<string>;
 }) {
   const { t } = useLingui();
   const [collapsed, toggle] = useSidebarSectionCollapsed("needs-you");
@@ -34,9 +37,9 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
     bots: groups.flatMap(group => group.bots.flatMap(row => row.kind === "bot" ? [{
       id: row.chat.id, spaceId: row.chat.spaceId, name: row.chat.name, color: row.chat.color ?? "",
       status: row.chat.status ?? "idle", waitingTaskThreadId: row.chat.waitingTaskThreadId, conversations: row.chat.conversations,
-      waitingQuestion: row.chat.waitingQuestion, waitingSince: row.chat.waitingSince,
+      waitingQuestion: row.chat.waitingQuestion, waitingSince: row.chat.waitingSince, runErrorId: row.chat.runErrorId, failedWork: row.chat.failedWork,
     }] : [])),
-  }], openMicoPc ? homeAlerts : []);
+  }], openMicoPc ? homeAlerts : [], Date.now(), dismissedRunErrorIds);
   if (!entries.length) return null;
   // A PC row is titled by the PC; the others by their Mico.
   const title = (entry: NeedsYouEntry) => entry.action !== "move" ? entry.name
@@ -45,12 +48,14 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
   const describe = (entry: NeedsYouEntry) => entry.question ? entry.question
     : entry.action === "answer" ? t`Waiting for your answer`
     : entry.action === "takeover" ? t`Waiting for you to take over`
+    : entry.action === "error" ? (entry.count > 1 ? t`${entry.count} turns failed` : t`A turn failed`)
     : entry.action === "move" ? (entry.count > 1 ? t`${entry.count} Micos depend on it. Turn it on or move them.`
       : t`One Mico depends on it. Turn it on or move it.`)
     : entry.count > 1 ? t`${entry.count} conversations wait for you` : t`A conversation waits for you`;
   const actionLabel = (entry: NeedsYouEntry) => entry.action === "answer" ? t`Answer`
-    : entry.action === "takeover" ? t`Take over` : entry.action === "move" ? t`Move` : t`Review`;
-  const actionIcon = { answer: MessageCircleQuestion, takeover: Hand, review: MessagesSquare, move: MonitorOff };
+    : entry.action === "takeover" ? t`Take over`
+    : entry.action === "move" ? t`Move` : entry.action === "error" ? t`See error` : t`Review`;
+  const actionIcon = { answer: MessageCircleQuestion, takeover: Hand, review: MessagesSquare, move: MonitorOff, error: TriangleAlert };
   return <section data-testid="sidebar-needs-you" aria-label={t`Needs you`} className="flex flex-col gap-0.5 pb-1">
     <h2 className="px-1 pt-2">
       <button type="button" aria-expanded={!collapsed} data-testid="sidebar-needs-you-toggle" onClick={toggle}

@@ -5,6 +5,7 @@ import {
   markAllThreadsRead,
   markNewestReplyUnread,
   micoConversationSummaries,
+  failedWorkByBot,
   rosterConversationSignals,
   sideThreadRequestKind,
   unreadReplyCounts,
@@ -77,6 +78,31 @@ describe("roster signals", () => {
     expect(counted.values).toContain("main-1");
     expect(counted.values).not.toContain("main-3");
     expect(counted.sql).toContain(`NOT LIKE`);
+  });
+
+  it("lists unreplaced failed turns per Mico, pointing the main chat's failure at no thread", async () => {
+    const raw = recorder(() => [
+      { botId: "mico", failed: 3, latestRunId: "run-3", latestThreadId: "side-1" },
+      { botId: "quiet", failed: 1, latestRunId: "run-1", latestThreadId: "main-q" },
+      { botId: "stranger", failed: 2, latestRunId: "x", latestThreadId: "y" },
+      { botId: "none", failed: 0, latestRunId: "x", latestThreadId: "y" },
+      { botId: "broken", failed: 1, latestRunId: 5, latestThreadId: null },
+    ]);
+    const failed = await failedWorkByBot({ $queryRaw: raw.run } as unknown as PrismaClient, "user-1", [
+      { botId: "mico", threadId: "main-m" }, { botId: "quiet", threadId: "main-q" },
+      { botId: "none", threadId: "main-n" }, { botId: "broken", threadId: "main-b" },
+    ]);
+    expect([...failed]).toEqual([
+      ["mico", { count: 3, latestRunId: "run-3", latestThreadId: "side-1" }],
+      ["quiet", { count: 1, latestRunId: "run-1", latestThreadId: null }],
+    ]);
+    // Only failed turns that nothing replaced, for this person's Micos.
+    const sql = raw.calls[0]!.sql;
+    expect(sql).toContain(`f.status = 'failed'`);
+    expect(sql).toContain(`n."retryOfRunId" = f.id`);
+    expect(sql).toContain(`n."threadId" = f."threadId"`);
+    expect(raw.calls[0]!.values).toContain("user-1");
+    expect((await failedWorkByBot({ $queryRaw: raw.run } as unknown as PrismaClient, "user-1", [])).size).toBe(0);
   });
 
   it("keeps the roster when the counts cannot be read", async () => {

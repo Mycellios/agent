@@ -69,3 +69,19 @@ it("uses the server's learned threshold instead of the fixed day when it sends o
   const broken = [{ botId: "night", home: "desk", name: "Desk", lastSeenAt: "2026-12-04T09:00:00.000Z", alertAfter: "soon" }];
   expect(needsYouEntries(bots, broken, now)).toHaveLength(1);
 });
+
+it("lists a Mico with failed turns in any chat until the person dismisses the newest one", () => {
+  const mainChat = { ...bot("stuck", "idle"), runErrorId: "run-1" };
+  const sideChat = { ...bot("side", "idle"), failedWork: { count: 3, latestRunId: "run-9", latestThreadId: "thread-7" } };
+  const fine = { ...bot("fine", "idle"), runErrorId: null, failedWork: null };
+  const entries = needsYouEntries([{ bots: [mainChat, sideChat, fine] }]);
+  expect(entries.map(entry => [entry.key, entry.action, entry.count])).toEqual([["stuck:error", "error", 1], ["side:error", "error", 3]]);
+  expect(needsYouPath({ botId: "stuck", action: "error" })).toBe("/app/stuck");
+  expect(needsYouPath(entries[1]!)).toBe("/app/side?task=thread-7");
+  // A main-chat failure reported by failedWork has no thread and opens the main chat.
+  const inMain = needsYouEntries([{ bots: [{ ...bot("m", "idle"), failedWork: { count: 1, latestRunId: "r", latestThreadId: null } }] }]);
+  expect(needsYouPath(inMain[0]!)).toBe("/app/m");
+  expect(needsYouEntries([{ bots: [mainChat, sideChat] }], [], Date.now(), new Set(["run-1", "run-9"]))).toEqual([]);
+  // A newer failure is a new error, even after an earlier one was dismissed.
+  expect(needsYouEntries([{ bots: [{ ...mainChat, runErrorId: "run-2" }] }], [], Date.now(), new Set(["run-1"]))).toHaveLength(1);
+});

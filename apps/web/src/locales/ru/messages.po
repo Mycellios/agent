@@ -6827,6 +6827,18 @@ msgid "Waiting for you to take over"
 msgstr "Ждёт, когда вы возьмёте управление"
 
 #: src/pages/shell/needs-you-group.tsx
+msgid "A turn failed"
+msgstr ""
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} turns failed"
+msgstr ""
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "See error"
+msgstr ""
+
+#: src/pages/shell/needs-you-group.tsx
 msgid "{0} conversations wait for you"
 msgstr "Диалогов ждут вас: {0}"
 

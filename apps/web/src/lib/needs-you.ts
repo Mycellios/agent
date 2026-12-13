@@ -1,10 +1,11 @@
 /**
  * The "Needs you" group at the top of the sidebar: Micos whose main chat waits for an answer or
  * a takeover, Micos with conversations that wait for the person, and PCs that have stayed away
- * long enough to need the person while their Micos depend on them. It is a shortcut list; the
+ * long enough to need the person while their Micos depend on them, plus Micos whose last turn in
+ * the main chat failed and was not dismissed. It is a shortcut list; the
  * rows stay in their folders and the saved order never changes.
  */
-export type NeedsYouAction = "answer" | "takeover" | "review" | "move";
+export type NeedsYouAction = "answer" | "takeover" | "review" | "move" | "error";
 
 /**
  * How long a home PC must have been away before "Needs you" lists it when the server sends no
@@ -27,7 +28,7 @@ export type NeedsYouEntry = Readonly<{
   question?: string;
   /** When the question or takeover started waiting. */
   since?: string;
-  /** Waiting conversations, for a review entry; the Micos that depend on the PC, for a move entry. */
+  /** Waiting conversations, for a review entry; the Micos that depend on the PC, for a move entry; failed turns, for an error entry. */
   count: number;
   /** The away PC's key, for a move entry: one entry per PC, led by its first Mico in the roster. */
   home?: string;
@@ -68,12 +69,17 @@ type NeedsYouBot = {
   waitingQuestion?: string;
   waitingSince?: string;
   conversations?: { waiting: number } | null;
+  /** The main chat's latest turn, when it failed (roster runErrorId). */
+  runErrorId?: string | null;
+  /** Failed turns in any of its chats that nothing replaced (roster failedWork). */
+  failedWork?: { count: number; latestRunId: string; latestThreadId: string | null } | null;
 };
 
 export function needsYouEntries(
   spaces: readonly { bots: readonly NeedsYouBot[] }[],
   homeAlerts: readonly NeedsYouHomeAlert[] = [],
   now = Date.now(),
+  dismissedRunErrorIds: ReadonlySet<string> = new Set(),
 ): NeedsYouEntry[] {
   const entries: NeedsYouEntry[] = [];
   const seen = new Set<string>();
@@ -88,6 +94,14 @@ export function needsYouEntries(
         ...(bot.waitingQuestion ? { question: bot.waitingQuestion } : {}), ...(bot.waitingSince ? { since: bot.waitingSince } : {}) });
       else if (bot.status === "waiting_takeover") entries.push({ ...base, key: `${bot.id}:takeover`, action: "takeover", count: 0,
         ...(bot.waitingSince ? { since: bot.waitingSince } : {}) });
+      // A failed turn, in any of the Mico's chats, stops its work without a word anywhere else,
+      // so it is listed until the person dismisses its error or a later turn replaces it.
+      const failed = bot.failedWork;
+      if (failed && !dismissedRunErrorIds.has(failed.latestRunId))
+        entries.push({ ...base, key: `${bot.id}:error`, action: "error", count: failed.count,
+          ...(failed.latestThreadId ? { waitingTaskThreadId: failed.latestThreadId } : {}) });
+      else if (bot.runErrorId && !dismissedRunErrorIds.has(bot.runErrorId))
+        entries.push({ ...base, key: `${bot.id}:error`, action: "error", count: 1 });
       const waiting = bot.conversations?.waiting ?? 0;
       if (waiting > 0) entries.push({ ...base, key: `${bot.id}:review`, action: "review", count: waiting });
       // One row per away PC, however many Micos live there: its first Mico opens the PC choice,
@@ -106,6 +120,8 @@ export function needsYouEntries(
 /** Where an entry's action leads: the chat with its question, or the main chat whose cards mirror the conversations. */
 export function needsYouPath(entry: Pick<NeedsYouEntry, "botId" | "action" | "waitingTaskThreadId">): string {
   const base = `/app/${encodeURIComponent(entry.botId)}`;
+  // A failure in a side conversation opens that conversation, where its error can be read.
+  if (entry.action === "error" && entry.waitingTaskThreadId) return `${base}?${new URLSearchParams({ task: entry.waitingTaskThreadId })}`;
   if (entry.action !== "answer") return base;
   const params = new URLSearchParams({ respond: "1" });
   if (entry.waitingTaskThreadId) params.set("task", entry.waitingTaskThreadId);

@@ -14494,6 +14494,18 @@ msgid "Waiting for you to take over"
 msgstr "Espera a que tomes el control"
 
 #: src/pages/shell/needs-you-group.tsx
+msgid "A turn failed"
+msgstr "Un turno falló"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} turns failed"
+msgstr "{0} turnos fallaron"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "See error"
+msgstr "Ver error"
+
+#: src/pages/shell/needs-you-group.tsx
 msgid "{0} conversations wait for you"
 msgstr "{0} conversaciones te esperan"
 

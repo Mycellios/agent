@@ -234,7 +234,59 @@ export async function listSideThreadRequests(
   });
 }
 
-export type RosterConversationSignals = { unreadCount?: number; conversations?: MicoConversationSummary };
+/** How long a failed turn keeps asking for the person's attention. */
+export const FAILED_WORK_WINDOW_DAYS = 3;
+
+/** latestThreadId is null when the newest failure is in the Mico's main chat. */
+export type RosterFailedWork = { count: number; latestRunId: string; latestThreadId: string | null };
+
+/**
+ * Per Mico, the turns that failed in the last days and that nothing has replaced: the newest run
+ * of its thread is the failed one, it was not retried, and a later run of the same routine did
+ * not complete. This covers every chat of the Mico (main, side conversations, routines and
+ * messages from other Micos), so a stopped agent is never silent. Cancelled turns are not failures.
+ */
+export async function failedWorkByBot(
+  prisma: Pick<PrismaClient, "$queryRaw">,
+  userId: string,
+  mainThreads: ReadonlyArray<{ botId: string; threadId: string }>,
+): Promise<Map<string, RosterFailedWork>> {
+  const failed = new Map<string, RosterFailedWork>();
+  const botIds = mainThreads.map((row) => row.botId);
+  if (!botIds.length) return failed;
+  const mainThreadOf = new Map(mainThreads.map((row) => [row.botId, row.threadId]));
+  const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+    SELECT f."botId" AS "botId", count(*)::int AS failed,
+      (array_agg(f.id ORDER BY f."createdAt" DESC))[1] AS "latestRunId",
+      (array_agg(f."threadId" ORDER BY f."createdAt" DESC))[1] AS "latestThreadId"
+    FROM runs f
+    WHERE f."userId" = ${userId} AND f."botId" IN (${Prisma.join([...botIds])})
+      AND f.status = 'failed' AND f."createdAt" > now() - (${Prisma.raw(String(FAILED_WORK_WINDOW_DAYS))} * interval '1 day')
+      AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = f."threadId" AND n."createdAt" > f."createdAt")
+      AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = f.id)
+      AND NOT (f."routineId" IS NOT NULL AND EXISTS (
+        SELECT 1 FROM runs n WHERE n."routineId" = f."routineId" AND n."createdAt" > f."createdAt" AND n.status = 'completed'))
+    GROUP BY f."botId"`;
+  const known = new Set(botIds);
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const botId = typeof row.botId === "string" ? row.botId : null;
+    const total = count(row.failed);
+    if (!botId || !known.has(botId) || !total) continue;
+    if (typeof row.latestRunId !== "string" || typeof row.latestThreadId !== "string") continue;
+    failed.set(botId, {
+      count: total,
+      latestRunId: row.latestRunId,
+      latestThreadId: row.latestThreadId === mainThreadOf.get(botId) ? null : row.latestThreadId,
+    });
+  }
+  return failed;
+}
+
+export type RosterConversationSignals = {
+  unreadCount?: number;
+  conversations?: MicoConversationSummary;
+  failedWork?: RosterFailedWork;
+};
 
 /**
  * Sidebar signals for roster rows: the main chat's unread reply count and the summary of each
@@ -249,15 +301,22 @@ export async function rosterConversationSignals(
   const signals = new Map<string, RosterConversationSignals>();
   if (!rows.length) return signals;
   try {
-    const [summaries, counts] = await Promise.all([
+    const [summaries, counts, failedWork] = await Promise.all([
       micoConversationSummaries(prisma, userId, rows.map((row) => row.botId)),
       unreadReplyCounts(prisma, userId, rows.filter((row) => row.unread).map((row) => row.threadId)),
+      // Its own read: a failure here must not hide the unread counts the roster already had.
+      failedWorkByBot(prisma, userId, rows).catch(() => new Map<string, RosterFailedWork>()),
     ]);
     for (const row of rows) {
       const unreadCount = row.unread ? counts.get(row.threadId) : undefined;
       const conversations = summaries.get(row.botId);
-      if (unreadCount || conversations)
-        signals.set(row.botId, { ...(unreadCount ? { unreadCount } : {}), ...(conversations ? { conversations } : {}) });
+      const failed = failedWork.get(row.botId);
+      if (unreadCount || conversations || failed)
+        signals.set(row.botId, {
+          ...(unreadCount ? { unreadCount } : {}),
+          ...(conversations ? { conversations } : {}),
+          ...(failed ? { failedWork: failed } : {}),
+        });
     }
   } catch {
     // Counts are a convenience on top of the unread dot, which the roster already carries.
