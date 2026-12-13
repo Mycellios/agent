@@ -17,6 +17,11 @@
     "scripts/native-build-provenance.d.mts",
     "scripts/native-build-provenance.mjs",
     "scripts/native-python-product-policy.d.mts",
-    "scripts/native-python-product-policy.mjs"
-  ]
+    "scripts/native-python-product-policy.mjs",
+    "scripts/animation-video"
+  ],
+  "sourceId": "sha256:0210d8b139f829e93c2399a0ac7813ef8cff61e2fbb6c0308c5d427ed151f36b",
+  "renamed": {
+    "scripts/native-build-provenance.mjs": "scripts/engine-provenance.mjs"
+  }
 }

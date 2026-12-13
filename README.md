@@ -14,6 +14,16 @@ The root license covers Engine sources. Retain the [Agent license](src/agent/LIC
 and [notices](src/agent/NOTICE). The first 902 commits cover Agent history
 since import into Mycellios. Earlier upstream history is outside this export.
 
-Web builds require Engine's native provenance. For web, packaging and integration
-use the paired checkout described in Engine's README. Nested workflows are historical.
+For web builds, copy the matching mycellios-native-build-provenance.json from
+the Engine build directory into this root. Its verified digest must match
+engine-inputs.json. Never regenerate the identity from Agent files.
+
+```sh
+node --test scripts/engine-identity.test.mjs
+cd src/agent
+npm run generate --workspace packages/db
+npm run build --workspace apps/web
+```
+
+Use the combined checkout described in Engine's README for installer qualification. Nested workflows are historical.
 Production and release automation still belong to the original repository.
