@@ -77,6 +77,7 @@ export const MessageView = memo(function MessageView({
   onAddRoutine,
   onOpenComputer,
   onOpenImportSetup,
+  onOpenModels,
   onOpenImport,
   showToolActivity,
   runEnded = false,
@@ -127,6 +128,8 @@ export const MessageView = memo(function MessageView({
   onOpenComputer: (botId?: string, handoffRunId?: string) => void;
   /** Opens where an imported item's setup is finished. */
   onOpenImportSetup?: (target: ImportSetupTarget) => void;
+  /** Opens Settings → Models, where the person orders their backup models. */
+  onOpenModels?: () => void;
   /** Opens the agent importer (from Chief's first-run focus card). */
   onOpenImport?: () => void;
   showToolActivity: boolean;
@@ -588,6 +591,22 @@ export const MessageView = memo(function MessageView({
             return (
               <div key={i} className="flex justify-start">
                 <ChartBlockView name={block.name} spec={block.spec} data={block.data} />
+              </div>
+            );
+          }
+          if (block.kind === "model_switch") {
+            const from = block.fromModel;
+            const to = block.toModel;
+            const why = block.reason === "limit" ? t`${from} reached its limit.` : t`${from} was not available.`;
+            const cost = block.costClass === "metered"
+              ? t`It bills per use on your own key or balance.`
+              : block.costClass === "credits"
+                ? t`It uses your Credits.`
+                : "";
+            return (
+              <div key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground" data-testid="model-switch-notice">
+                <span>{[t`Continued with ${to}.`, why, cost].filter(Boolean).join(" ")}</span>
+                {onOpenModels ? <Button variant="ghost" size="sm" onClick={onOpenModels}><Trans>Set my backups</Trans></Button> : null}
               </div>
             );
           }

@@ -11,7 +11,7 @@ import { isPersonRequestedRoutineRun, missedRoutineOccurrences, ROUTINE_FAILURE_
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
-import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId } from "@mycellios/contracts";
+import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId, routeCostClass } from "@mycellios/contracts";
 import { automaticBackupChain, loadBackupConnections } from "./automatic-backups.js";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { readMycelliosModelLimits } from "./mycellios-model-limits.js";
@@ -82,7 +82,7 @@ import {
   SandboxRateLimitError,
   TransientModelError,
 } from "@mycellios/adapter-kit";
-import type { ComputerCommand, ComputerMode, MediaApprovalCard, MessageBlock, ModelRoleChoice, NotificationKind, RunStatus } from "@mycellios/contracts";
+import type { ComputerCommand, ComputerMode, MediaApprovalCard, MessageBlock, ModelRoleChoice, NotificationKind, RouteCostClass, RunStatus } from "@mycellios/contracts";
 import {
   ATTACHMENT_MAX_BYTES,
   BOT_MESSAGE_MAX_FILES,
@@ -3438,6 +3438,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     credentialId?: string,
     onResolvedCredential?: (id: string | null) => void,
     recordedPayer?: { credentialId: string | null },
+    /** What the resolved route is, for its cost class: the person's own sign-in, key or a managed route. */
+    onResolvedRoute?: (route: { ownCredential: boolean; oauth: boolean }) => void,
   ): Promise<AgentRunRequest["model"]> => {
     // A model on the Mico's own PC: no connection, key or Credits. Desktop serves it and
     // the turn can only run there (desktop-agent-runtime refuses every server route).
@@ -3483,6 +3485,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       { requireStoredSecret, preservePayer: recordedPayer !== undefined },
     );
     onResolvedCredential?.(resolved.ownCredential ? credential?.id ?? null : null);
+    onResolvedRoute?.({ ownCredential: resolved.ownCredential === true, oauth: Boolean(resolved.oauth) });
     return {
       provider,
       id: modelId,
@@ -10630,6 +10633,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ),
         );
         const resolvedBackupCredentials = new Map<string, string | null>();
+        const resolvedBackupCosts = new Map<string, RouteCostClass>();
+        // Each model change of this run, so the reply can say where it continued and what that costs.
+        const modelSwitches: Array<Extract<MessageBlock, { kind: "model_switch" }>> = [];
+        // A native engine's usage limit may carry no reset time; the switch is still a limit.
+        let switchBecauseLimit = false;
         const fallbackModelIds = new Set(
           fallbackModels.map((candidate) => fallbackKey(candidate.provider, candidate.modelId)),
         );
@@ -10944,6 +10952,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                       )?.thinkingLevel ?? null,
                       connectionId,
                       (id) => resolvedBackupCredentials.set(key, id),
+                      undefined,
+                      (route) => resolvedBackupCosts.set(key, routeCostClass({
+                        provider,
+                        modelId,
+                        authKind: route.oauth ? "oauth" : "api_key",
+                        managed: !route.ownCredential,
+                      })),
                     );
                   }
                 : undefined,
@@ -11031,6 +11046,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 if (updated.count !== 1) {
                   throw new Error("Run lease was lost before the backup model could be used");
                 }
+                modelSwitches.push({
+                  kind: "model_switch",
+                  fromModel: redactSecrets(`${activeModel["model.provider"]}/${activeModel["model.id"]}`, runSecrets),
+                  toModel: redactSecrets(`${provider}/${modelId}`, runSecrets),
+                  reason: primaryQuotaResetAt !== undefined || switchBecauseLimit ? "limit" : "unavailable",
+                  costClass: resolvedBackupCosts.get(key) ?? routeCostClass({ provider, modelId }),
+                });
                 activeModel["model.provider"] = provider;
                 activeModel["model.id"] = modelId;
               },
@@ -11293,6 +11315,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   approvalPausePending = true;
                 } else {
                   if (quotaRefusal) {
+                    switchBecauseLimit = true;
                     yield { type: "progress", activity: true, text: `Continuing with backup model ${choice.provider}/${choice.id}.` } as const;
                   }
                   yield* useBackup(model, choice.provider, choice.id, choice.connectionId, quotaRefusal ? resetAt : undefined);
@@ -11895,7 +11918,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (ownerRequestSpanish) finalBlocks = localizeSpanishReportLabels(finalBlocks, ownerRequestText);
           }
           // The turn's task list leads its final message; a silent turn stays silent.
-          const blocks = reactionBlocks ?? (latestPlan && finalBlocks.length > 0 ? [latestPlan, ...finalBlocks] : finalBlocks);
+          const answered = reactionBlocks ?? (latestPlan && finalBlocks.length > 0 ? [latestPlan, ...finalBlocks] : finalBlocks);
+          // A switch is told after the reply; a silent or reaction-only turn stays silent.
+          const lastSwitch = modelSwitches.at(-1);
+          const blocks = lastSwitch && !reactionBlocks && answered.length > 0
+            ? [...answered, { ...lastSwitch, fromModel: modelSwitches[0]!.fromModel }]
+            : answered;
           const text = handedOff || parkWithoutReply() || reactionBlocks
             ? ""
             : redactSecrets(completionNotificationBody(closingReport ? "" : silentReply.assembled, blocks), runSecrets);

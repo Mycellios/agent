@@ -20233,3 +20233,27 @@ msgstr "Incluido"
 #: src/pages/ModelRoleSettings.tsx
 msgid "Pay per use"
 msgstr "Pago por uso"
+
+#: src/pages/shell/message-view.tsx
+msgid "{from} reached its limit."
+msgstr "{from} alcanzó su límite."
+
+#: src/pages/shell/message-view.tsx
+msgid "{from} was not available."
+msgstr "{from} no estaba disponible."
+
+#: src/pages/shell/message-view.tsx
+msgid "Continued with {to}."
+msgstr "Seguí con {to}."
+
+#: src/pages/shell/message-view.tsx
+msgid "It bills per use on your own key or balance."
+msgstr "Se cobra por uso en tu propia clave o saldo."
+
+#: src/pages/shell/message-view.tsx
+msgid "It uses your Credits."
+msgstr "Usa tus Créditos."
+
+#: src/pages/shell/message-view.tsx
+msgid "Set my backups"
+msgstr "Configurar mis respaldos"

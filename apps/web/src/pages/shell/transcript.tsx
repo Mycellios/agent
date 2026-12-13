@@ -160,6 +160,7 @@ export const Transcript = memo(function Transcript({
   onSpeak,
   onOpenComputer,
   onOpenImportSetup,
+  onOpenModels,
   onOpenImport,
   onMarkRead,
   onBranch,
@@ -228,6 +229,7 @@ export const Transcript = memo(function Transcript({
   onSpeak: (message: ThreadMessage) => void;
   onOpenComputer: (botId?: string, handoffRunId?: string) => void;
   onOpenImportSetup?: (target: ImportSetupTarget) => void;
+  onOpenModels?: () => void;
   onOpenImport?: () => void;
   /** "Mark as read" on the new-messages banner: the divider goes and the chat counts as read. */
   onMarkRead?: () => void;
@@ -1019,6 +1021,7 @@ export const Transcript = memo(function Transcript({
                       onSpeak={onSpeak}
                       onOpenComputer={onOpenComputer}
                       onOpenImportSetup={onOpenImportSetup}
+                      onOpenModels={onOpenModels}
                       onOpenImport={onOpenImport}
                       showToolActivity={messageToolActivity}
                       runEnded={Boolean(message.runId) && (!running || Boolean(activeRun && activeRun.id !== message.runId))}

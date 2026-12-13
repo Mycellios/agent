@@ -8385,3 +8385,27 @@ msgstr ""
 #: src/pages/ModelRoleSettings.tsx
 msgid "Pay per use"
 msgstr ""
+
+#: src/pages/shell/message-view.tsx
+msgid "{from} reached its limit."
+msgstr ""
+
+#: src/pages/shell/message-view.tsx
+msgid "{from} was not available."
+msgstr ""
+
+#: src/pages/shell/message-view.tsx
+msgid "Continued with {to}."
+msgstr ""
+
+#: src/pages/shell/message-view.tsx
+msgid "It bills per use on your own key or balance."
+msgstr ""
+
+#: src/pages/shell/message-view.tsx
+msgid "It uses your Credits."
+msgstr ""
+
+#: src/pages/shell/message-view.tsx
+msgid "Set my backups"
+msgstr ""

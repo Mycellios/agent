@@ -407,6 +407,9 @@ it("switches to the backup automatically from the account default with no per-Mi
     expect(calls).toHaveBeenCalledTimes(2);
     expect(state.pauseRunForInput).not.toHaveBeenCalled();
     expect(state.run.modelExecution).toMatchObject({ agentEngine: "pi", nativeQuotaBackup: true });
+    // The reply tells the person it continued on a backup, and what that backup costs.
+    const blocks = state.finalizeRun.mock.calls.at(-1)![0].blocks;
+    expect(blocks.at(-1)).toMatchObject({ kind: "model_switch", reason: "limit" });
   } finally {
     await model.close();
   }

@@ -138,6 +138,17 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     title: z.string().max(240),
   }),
   z.object({
+    /**
+     * A quiet line after a reply: the Mico moved to a backup model because the first one could not
+     * answer (specs/model-failover/spec.md). `costClass` tells the person what the backup can cost.
+     */
+    kind: z.literal("model_switch"),
+    fromModel: z.string().max(200),
+    toModel: z.string().max(200),
+    reason: z.enum(["limit", "unavailable"]),
+    costClass: z.enum(["included", "metered", "credits"]),
+  }),
+  z.object({
     kind: z.literal("card"),
     lines: z.array(z.object({ k: z.string(), v: z.string() })),
   }),

@@ -5616,6 +5616,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               onOpenComputer={onOpenComputer}
               onOpenImport={openTranscriptImport}
               onOpenImportSetup={openTranscriptImportSetup}
+              onOpenModels={() => openSettings("models")}
             /></MemoryRecallGate></ComposerQuestionContext.Provider></SendToGroupContext.Provider></MessagePinsContext.Provider></ResponseStyleContext.Provider></ConversationOpenerContext.Provider>
           )}
           <AlertDialog open={Boolean(deletingMessage)} onOpenChange={open => { if (!open) setMessageDelete(null); }}>

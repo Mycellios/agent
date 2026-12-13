@@ -147,6 +147,7 @@ function replyBlockText(block: MessageBlock): string {
     case "context_reset":
     case "thread_link":
     case "branch_origin":
+    case "model_switch":
       return "";
     case "text":
     case "ask":
