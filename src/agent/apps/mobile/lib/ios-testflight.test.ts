@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const root = path.resolve(import.meta.dirname, "../../../../..");
-const workflow = readFileSync(path.join(root, ".github/workflows/ios-testflight.yml"), "utf8");
+import { readEngineWorkflow } from "../../../scripts/engine-workflow.mjs";
+
+const workflow = readEngineWorkflow("ios-testflight.yml");
 const easConfig = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../eas.json"), "utf8")) as {
   build: Record<string, { distribution?: string; environment?: string; ios?: { simulator?: boolean } }>;
   submit: Record<string, { ios?: Record<string, string> }>;

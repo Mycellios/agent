@@ -4,7 +4,8 @@
  * "Not now" or opening the repository ends it for good.
  */
 export const GITHUB_STAR_PROMPT_KEY = "mycellios.github-star-prompt.v1";
-export const MYCELLIOS_REPOSITORY_URL = "https://github.com/Mycellios/mycellios";
+// Code and stars belong to the app. Installer and update links stay with Engine.
+export const MYCELLIOS_REPOSITORY_URL = "https://github.com/Mycellios/agent";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;

@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { readEngineWorkflow } from "../../../scripts/engine-workflow.mjs";
+
 // Publication belongs to the canonical repository; Desktop preview upgrades are manual.
 const repository = path.resolve(import.meta.dirname, "../../../../..");
 const agent = path.join(repository, "src/agent");
 const read = (name: string) => readFileSync(path.join(repository, name), "utf8");
-const quality = read(".github/workflows/agent-quality.yml");
+const quality = readEngineWorkflow("agent-quality.yml");
 const desktop = JSON.parse(readFileSync(path.join(agent, "apps/desktop/package.json"), "utf8"));
 const windows = read("src/agent/apps/desktop/scripts/windows-installer.mjs");
 
@@ -44,7 +46,7 @@ describe("canonical Desktop preview release boundaries", () => {
   });
 
   it("builds current Mac sources while retaining pinned contribution runtime integrity", () => {
-    const workflow = read(".github/workflows/desktop-macos.yml");
+    const workflow = readEngineWorkflow("desktop-macos.yml");
     expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).not.toMatch(/^\s*pull_request:/m);
     expect(workflow).not.toContain("macos-build-input.tar.gz");

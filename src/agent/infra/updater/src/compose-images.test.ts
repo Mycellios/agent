@@ -9,6 +9,7 @@ import {
 } from "@mycellios/contracts";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { readEngineWorkflow } from "../../../scripts/engine-workflow.mjs";
 
 interface ComposeService {
   image?: string;
@@ -29,11 +30,10 @@ const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const composeFile = path.resolve(repoRoot, "infra/compose/docker-compose.images.yml");
 // The repository root publishes the self-host images; src/agent/.github keeps only the imported
 // upstream reference, which never runs here.
-const publishWorkflowFile = path.resolve(repoRoot, "../../.github/workflows/self-host-images.yml");
 const compose = parse(readFileSync(composeFile, "utf8"), { merge: true }) as {
   services: Record<string, ComposeService>;
 };
-const publishWorkflow = parse(readFileSync(publishWorkflowFile, "utf8")) as {
+const publishWorkflow = parse(readEngineWorkflow("self-host-images.yml")) as {
   jobs?: { publish?: { strategy?: { matrix?: { image?: unknown[] } } } };
 };
 

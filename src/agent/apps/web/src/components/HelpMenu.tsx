@@ -30,6 +30,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { desktopBridge } from "../lib/desktop";
 import { collectDiagnosticReport } from "../lib/diagnostic-report";
+import { MYCELLIOS_REPOSITORY_URL } from "../lib/github-star-prompt";
 import { releaseVersionForClient } from "../lib/release-notes";
 import { useDesktopUpdateSettings } from "./DesktopUpdates";
 
@@ -201,7 +202,7 @@ export function HelpMenu({
               className={row}
               render={
                 <a
-                  href="https://github.com/Mycellios/mycellios"
+                  href={MYCELLIOS_REPOSITORY_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                 />
