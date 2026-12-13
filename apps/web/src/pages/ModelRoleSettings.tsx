@@ -15,6 +15,8 @@ import {
   isOpenAiCompatibleProvider,
   MAX_MODEL_BACKUPS,
   modelRoleChoiceKey,
+  routeCostClass,
+  type RouteCostClass,
 } from "@mycellios/contracts";
 import { createModelRoleSettings } from "@mycellios/core";
 import {
@@ -195,6 +197,8 @@ export function ModelRoleSettings({
           (entry) =>
             canonicalPiProviderId(entry.provider) === canonicalPiProviderId(choice.provider),
         );
+  const costClassLabel = (costClass: RouteCostClass) =>
+    costClass === "included" ? t`Included` : costClass === "credits" ? t`Credits` : t`Pay per use`;
   const providerName = (choice: ModelRoleChoice) =>
     (choice.credentialId &&
       options.find((option) => option.credentialId === choice.credentialId)?.providerName) ||
@@ -386,6 +390,12 @@ export function ModelRoleSettings({
           const name = modelLabel(choice);
           const offset = primary ? 0 : 1;
           const connection = connectionFor(choice);
+          const costClass = routeCostClass({
+            provider: choice.provider,
+            modelId: choice.modelId,
+            authKind: connection?.authKind,
+            managed: !connection && entryFor(choice)?.managed === true,
+          });
           return (
             <li
               key={modelRoleChoiceKey(choice)}
@@ -436,6 +446,14 @@ export function ModelRoleSettings({
                 reopen={reopenFor(isPrimary ? "primary" : index)}
                 onReopened={() => setReopen(null)}
               />
+              {role === "main" && ordered ? (
+                <span
+                  className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[12.5px] text-muted-foreground"
+                  data-testid={`model-role-cost-${costClass}`}
+                >
+                  {costClassLabel(costClass)}
+                </span>
+              ) : null}
               {isPrimary && thinkingLevels.length && choice.thinkingLevel ? (
                 <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[12.5px] text-muted-foreground">
                   <Trans>Thinking: {thinkingLevelLabel(choice.thinkingLevel)}</Trans>

@@ -8378,3 +8378,11 @@ msgstr ""
 #: src/components/AppLaunchCard.tsx
 msgid "Made on this computer. No Credits are charged."
 msgstr ""
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Included"
+msgstr ""
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Pay per use"
+msgstr ""

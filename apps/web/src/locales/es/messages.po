@@ -20225,3 +20225,11 @@ msgstr "CLI de Mycellios"
 
 msgid "Needs Node.js 22 or later. Set MYCELLIOS_TOKEN (or MYCELLIOS_ROUTINE_TOKEN for routines) to a key, or the matching _FILE variable, before running it."
 msgstr "Requiere Node.js 22 o posterior. Define MYCELLIOS_TOKEN (o MYCELLIOS_ROUTINE_TOKEN para rutinas) con una clave, o la variable _FILE equivalente, antes de ejecutarlo."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Included"
+msgstr "Incluido"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Pay per use"
+msgstr "Pago por uso"

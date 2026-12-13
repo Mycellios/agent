@@ -19889,3 +19889,11 @@ msgstr "Routines created: {0}. Revoking this key pauses them."
 
 msgid "Pause routines of {0}"
 msgstr "Pause routines of {0}"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Included"
+msgstr "Included"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Pay per use"
+msgstr "Pay per use"

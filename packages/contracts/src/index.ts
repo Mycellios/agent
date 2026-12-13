@@ -33,6 +33,7 @@ export * from "./markdown-text.js";
 export * from "./mcp.js";
 export * from "./memory-mcp.js";
 export * from "./model-backups.js";
+export * from "./model-route-cost.js";
 export * from "./model-headers.js";
 export * from "./model-provider.js";
 export * from "./mycellios-account.js";
