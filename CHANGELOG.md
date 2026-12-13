@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.99.0] - 2026-12-13
+
+### Added
+
+- Settings → Models → Backup models now shows next to each model whether using it is Included in
+  a plan you already pay for, billed Pay per use (API keys and balances) or paid with Credits, so
+  you can order your backups knowing what each switch can cost.
+- When a Mico continues on a backup model because the first one hit its limit or was not
+  available, the reply now says so right under it, names the model it continued with, tells you
+  when that model bills per use or uses your Credits, and offers "Set my backups" to open
+  Settings → Models and choose your own order.
+- When a Mico's turn fails because its model provider is out of balance or limit, rate limiting,
+  unavailable or rejecting the key, the error now says a backup model can keep your Mico going
+  and offers "Set my backups", which opens Settings → Models.
+- When a Mico's model provider cannot answer (no balance or limit, rate limit, outage, rejected
+  key) before the Mico has written anything, Mycellios now continues the turn on your next backup
+  model from the server, even if your Desktop is an older version that cannot switch by itself.
+  Each backup is tried once, and the reply says which model it continued with and what it costs.
+- When your Mico's model provider runs out of balance or limit, or is down, Mycellios now
+  remembers it for a while (hours for a balance, until the reset for a usage limit, minutes for
+  an outage) and starts your next turns directly on your backup model instead of failing first.
+  The model is tried again on its own once its rest is over.
+
+### Fixed
+
+- Scripts can start separate conversations with a Mico on an isolated computer. Retrying a request keeps its original conversation.
+
 ## [0.98.0] - 2026-12-13
 
 ### Added
