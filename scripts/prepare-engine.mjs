@@ -14,7 +14,11 @@ const scratch = mkdtempSync(join(tmpdir(), "mycellios-engine-"));
 try {
   git(scratch, "init", "--quiet");
   git(scratch, "config", "core.autocrlf", "false");
-  git(scratch, "fetch", "--quiet", "--no-tags", "--depth=1", source, pin.engine);
+  // Engine provenance deliberately excludes the Agent application. Do not
+  // download a second copy of the app to build this one.
+  git(scratch, "sparse-checkout", "set", "--no-cone", "/*", "!/src/agent/");
+  const filter = process.argv[2] ? [] : ["--filter=blob:none"];
+  git(scratch, "fetch", "--quiet", "--no-tags", "--depth=1", ...filter, source, pin.engine);
   git(scratch, "checkout", "--quiet", "--detach", pin.engine);
   for (const path of pin.paths) {
     const target = pin.renamed[path] ?? path;

@@ -4,7 +4,7 @@ Each pull request that changes Mycellios Desktop or Agent (`src/agent`) writes i
 the same lines of `CHANGELOG.md`. Name the file after the branch, with `-` for `/`:
 `changelog.d/fix-web-empty-bubbles.md`.
 
-Use the groups and item rules of [the release notes](../../../docs/DEVELOPMENT.md#desktop-release-notes). A
+Use the groups and item rules of [the release notes](https://github.com/Mycellios/mycellios/blob/main/docs/DEVELOPMENT.md#desktop-release-notes). A
 file can have more than one group:
 
 ```md
@@ -14,7 +14,7 @@ file can have more than one group:
   characters.
 ```
 
-The `desktop-auto-release` workflow checks for notes after main changes in coordinated release mode. It moves the items of every file into the new
+Once the change is imported into Mycellios Engine, its `desktop-auto-release` workflow checks for notes after main changes in coordinated release mode. It moves the items of every file into the new
 version section of `CHANGELOG.md`, in the order that the pull requests merged, and deletes the files.
 The `changelog` workflow checks each file. A pull request with no change that a user or self-hoster
 can see gets the `no-changelog` label.

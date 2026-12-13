@@ -1,4 +1,4 @@
-# Mycellios
+# Mycellios Agent
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md)
 
@@ -13,7 +13,7 @@ and computer provider, or run the complete stack locally.
 It is an open source, self-hosted alternative to Grok Bot, Meta Muse, OpenAI Dots, Instinct,
 OpenClaw, Hermes Agent, and Claude Duet.
 
-Rakazo is in beta.
+Mycellios Agent is in beta.
 
 ## Features
 
@@ -104,8 +104,11 @@ You need Node.js 22.22.2 or newer in the 22.x line, Node.js 24.x, or Node.js 26+
 npm; and Docker. Node.js 23.x and 25.x are not supported.
 
 ```bash
-git clone https://github.com/Mycellios/mycellios.git
-cd mycellios/src/agent
+git clone https://github.com/Mycellios/agent.git
+cd agent
+node scripts/prepare-engine.mjs
+npm ci --ignore-scripts
+cd src/agent
 cp .env.example .env
 ```
 
@@ -297,4 +300,4 @@ Contributions are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) befo
 request. For security vulnerabilities, follow [SECURITY.md](./SECURITY.md) instead of filing a public
 issue.
 
-Mycellios is licensed under the [Apache License 2.0](./LICENSE).
+See the [notice](./NOTICE) for the scope of the [Apache License 2.0](./LICENSE) and the [PolyForm Shield License](../../LICENSE).

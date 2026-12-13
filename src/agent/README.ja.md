@@ -105,8 +105,11 @@ Node.js 22.x 系の 22.22.2 以降、Node.js 24.x、または Node.js 26 以降�
 npm、Docker が必要です。Node.js 23.x と 25.x はサポートしていません。
 
 ```bash
-git clone https://github.com/Mycellios/mycellios.git
-cd mycellios/src/agent
+git clone https://github.com/Mycellios/agent.git
+cd agent
+node scripts/prepare-engine.mjs
+npm ci --ignore-scripts
+cd src/agent
 cp .env.example .env
 ```
 
