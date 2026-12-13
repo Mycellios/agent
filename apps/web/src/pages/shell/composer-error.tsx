@@ -170,6 +170,21 @@ export function ComposerError({
         ) : null}
         {/* Guests have one free model: changing it needs an account. */}
         {guestMode ? null : modelAction}
+        {/* The provider failed and no backup took over: point to where backups are chosen. */}
+        {!sendError && !guestMode && !neutral && normalizedRunError?.providerFailure ? (
+          <>
+            {" "}
+            <span data-testid="composer-error-backup-hint">{t`A backup model can keep your Mico going when this happens.`}</span>{" "}
+            <button
+              type="button"
+              data-testid="composer-error-set-backups"
+              onClick={onOpenModels}
+              className="font-medium underline underline-offset-2 hover:text-foreground"
+            >
+              {t`Set my backups`}
+            </button>
+          </>
+        ) : null}
         {incomplete && onDraftContinuation ? (
           <button
             type="button"

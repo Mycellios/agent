@@ -361,6 +361,11 @@ export function normalizeRunError(
   resetAt?: number;
   kind?: RunErrorKind;
   period?: "none" | "daily" | "weekly" | "monthly";
+  /**
+   * The model provider could not serve the turn (limit, balance, outage, rejected key or model).
+   * Another model could have continued it, so the person is pointed to their backup list.
+   */
+  providerFailure?: true;
 } {
   if (details.trim() === LEGACY_HOSTED_MODEL_CREDITS_ERROR) {
     details = HOSTED_MODEL_CREDITS_REQUIRED_ERROR;
@@ -552,6 +557,7 @@ export function normalizeRunError(
   let kind: RunErrorKind | undefined;
   let period: "none" | "daily" | "weekly" | "monthly" | undefined;
   let recovery: "connection" | "model" | undefined;
+  let providerFailure = false;
   let summary = providerLabel
     ? translate("{provider} could not complete the request. The cause is unknown.", { provider })
     : translate("The model provider returned an error.");
@@ -578,6 +584,7 @@ export function normalizeRunError(
     !usageQuota
   ) {
     kind = "rate";
+    providerFailure = true;
     summary = translate("{provider} is rate limiting requests. Try again shortly.", { provider });
   } else if (
     status === 402 || usageQuota ||
@@ -613,6 +620,7 @@ export function normalizeRunError(
     // A capped key is fixed by connecting another; an account out of money or quota is not, but
     // another model keeps the user going.
     recovery = kind === "key" ? "connection" : "model";
+    providerFailure = true;
     summary = kind === "quota"
       ? translate("{provider} reached its usage quota.", { provider })
       : translate(RUN_ERROR_LIMIT_MESSAGES[kind][period], { provider });
@@ -661,6 +669,7 @@ export function normalizeRunError(
     );
   } else if (status === 429) {
     kind = "rate";
+    providerFailure = true;
     summary = translate("{provider} is rate limiting requests. Try again shortly.", { provider });
   } else if (
     status === 401 ||
@@ -672,6 +681,7 @@ export function normalizeRunError(
   ) {
     recovery = "connection";
     kind = "auth";
+    providerFailure = true;
     summary = translate("{provider} rejected the API key. Check your connection settings.", {
       provider,
     });
@@ -680,6 +690,7 @@ export function normalizeRunError(
     // only inside its own apps.
     recovery = "model";
     kind = "access";
+    providerFailure = true;
     summary = translate("{provider} denied access to this model.", { provider });
   } else if (
     status === 404 ||
@@ -690,17 +701,20 @@ export function normalizeRunError(
   ) {
     recovery = "model";
     kind = "model";
+    providerFailure = true;
     summary = translate("{provider} can't run this model.", { provider });
   } else if (
     status === 529 ||
     /overload|over capacity|experiencing high demand|too many concurrent requests/i.test(signals)
   ) {
+    providerFailure = true;
     summary = translate("{provider} is overloaded right now. Try again in a moment.", { provider });
   } else if (
     status === 502 ||
     status === 503 ||
     /temporarily unavailable|service unavailable|bad gateway|origin_bad_gateway/i.test(signals)
   ) {
+    providerFailure = true;
     summary = translate("{provider} is temporarily unavailable.", { provider });
   } else if (
     // The provider SDKs report a refused or unresolvable host as a bare "Connection error.".
@@ -709,6 +723,7 @@ export function normalizeRunError(
       signals,
     )
   ) {
+    providerFailure = true;
     summary = translate("{provider} couldn't be reached. Check that it's running.", { provider });
   } else if (
     status === 408 ||
@@ -717,6 +732,7 @@ export function normalizeRunError(
       signals,
     )
   ) {
+    providerFailure = true;
     summary = translate("{provider} took too long to respond. Try again.", { provider });
   } else if (
     MODEL_OUTPUT_FAILURE.test(trimmed) ||
@@ -726,6 +742,7 @@ export function normalizeRunError(
     kind = "output";
     summary = translate("The model returned an unusable response. Try again.");
   } else if (status !== undefined && status >= 500) {
+    providerFailure = true;
     summary = translate("{provider} returned a server error.", { provider });
   } else if (status === undefined && isReadableErrorText(trimmed)) {
     // A short message written for people says more than the generic sentence.
@@ -735,6 +752,7 @@ export function normalizeRunError(
     summary,
     details,
     ...(kind ? { kind } : {}),
+    ...(providerFailure ? { providerFailure: true as const } : {}),
     ...(period ? { period } : {}),
     ...(recovery ? { recovery } : {}),
     ...(resetAt ? { resetAt } : {}),

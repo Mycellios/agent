@@ -8411,3 +8411,7 @@ msgstr ""
 #: src/pages/shell/message-view.tsx
 msgid "Set my backups"
 msgstr ""
+
+#: src/pages/shell/composer-error.tsx
+msgid "A backup model can keep your Mico going when this happens."
+msgstr ""

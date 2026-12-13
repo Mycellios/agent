@@ -124,3 +124,37 @@ it("opens the Mico's own PC choice when its PC is offline, not the account's com
   expect(openMicoPc).toHaveBeenCalledOnce();
   expect(openComputer).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['402: {"type":"invalid_request_error","message":"Your OpenCode Go limit is used up. The workspace balance is empty."}', true],
+  ["503: Service Unavailable", true],
+  [DESKTOP_HOME_OFFLINE_ERROR, false],
+])("offers the backup list only for a provider failure: %s", async (runError, offered) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  i18n.load("en", {});
+  i18n.activate("en");
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  const openModels = vi.fn();
+  await act(async () =>
+    root!.render(
+      <ComposerError
+        sendError={null}
+        runError={runError}
+        runErrorId="cm00000000000000000000004"
+        onRunErrorPresented={vi.fn()}
+        onOpenModels={openModels}
+        onOpenConnections={vi.fn()}
+        onDismissError={vi.fn()}
+        textareaRef={createRef()}
+      />,
+    ),
+  );
+  const button = container!.querySelector<HTMLButtonElement>('[data-testid="composer-error-set-backups"]');
+  expect(Boolean(button)).toBe(offered);
+  if (button) {
+    await act(async () => button.click());
+    expect(openModels).toHaveBeenCalledOnce();
+  }
+});

@@ -53,8 +53,11 @@ export function MicoStartedBanner({ name, icon }: { name: string; icon?: ReactNo
 export function ConversationFailureCard({
   error,
   onOpenComputerSettings,
+  onOpenModels,
 }: {
   error: string | null | undefined;
+  /** Opens Settings → Models, where backup models are chosen; offered for a provider failure. */
+  onOpenModels?: () => void;
   /** The turn needs a workspace or PC choice; only offered where the surface can open it. */
   onOpenComputerSettings?: () => void;
 }) {
@@ -94,6 +97,20 @@ export function ConversationFailureCard({
               className="font-medium underline underline-offset-2 hover:text-foreground"
             >
               {t`Open computer settings`}
+            </button>
+          </>
+        ) : null}
+        {onOpenModels && !neutral && normalized?.providerFailure ? (
+          <>
+            {" "}
+            {t`A backup model can keep your Mico going when this happens.`}{" "}
+            <button
+              type="button"
+              data-testid="conversation-failure-set-backups"
+              onClick={onOpenModels}
+              className="font-medium underline underline-offset-2 hover:text-foreground"
+            >
+              {t`Set my backups`}
             </button>
           </>
         ) : null}

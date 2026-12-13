@@ -310,7 +310,7 @@ describe("normalizeRunError", () => {
       expect(normalizeRunError(details)).toEqual({
         summary,
         details,
-        ...(summary === tooLong ? { kind: "context" } : {}),
+        ...(summary === tooLong ? { kind: "context" } : { providerFailure: true }),
       });
     });
 
@@ -328,6 +328,7 @@ describe("normalizeRunError", () => {
       expect(normalizeRunError(details)).toEqual({
         summary: "Your model provider couldn't be reached. Check that it's running.",
         details,
+        providerFailure: true,
       });
     });
 
