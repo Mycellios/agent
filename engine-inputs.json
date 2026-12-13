@@ -1,5 +1,5 @@
 {
-  "engine": "c00e67992249d00bb90b8450cab3ea3d75287f77",
+  "engine": "5c2f8d4f6438f09d460cf252f17ea1b79f91fbde",
   "paths": [
     ".gitattributes",
     "LICENSE",
@@ -32,13 +32,14 @@
     ".github/workflows/self-host-images.yml",
     ".github/workflows/ios-testflight.yml"
   ],
-  "sourceId": "sha256:0210d8b139f829e93c2399a0ac7813ef8cff61e2fbb6c0308c5d427ed151f36b",
+  "sourceId": "sha256:9c552e30d02c8dcc6e5eded92cef36c290782a3691d43f2656f4105445d4914a",
   "renamed": {
     "scripts/native-build-provenance.mjs": "scripts/engine-provenance.mjs",
     ".github/workflows/desktop-windows-release.yml": "scripts/engine-inputs/desktop-windows-release.yml",
     ".github/workflows/agent-quality.yml": "scripts/engine-inputs/agent-quality.yml",
     ".github/workflows/desktop-macos.yml": "scripts/engine-inputs/desktop-macos.yml",
     ".github/workflows/self-host-images.yml": "scripts/engine-inputs/self-host-images.yml",
-    ".github/workflows/ios-testflight.yml": "scripts/engine-inputs/ios-testflight.yml"
+    ".github/workflows/ios-testflight.yml": "scripts/engine-inputs/ios-testflight.yml",
+    ".gitattributes": "scripts/engine-inputs/engine.gitattributes"
   }
 }

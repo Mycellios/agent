@@ -30,6 +30,10 @@ Launching Electron requires its native dependencies and install scripts.
 For an existing local Engine clone, pass its path to `node scripts/prepare-engine.mjs`.
 The pinned commit is checked out in a temporary directory. Your clone stays intact.
 
+For a local Compose image, run the preparation step first and use this repository
+root as the Docker build context. The image needs the verified Engine identity
+and shared modules alongside the application.
+
 ## Contribute
 
 - [Web and mobile UI](src/agent/apps/web), [Desktop](src/agent/apps/desktop),
@@ -45,6 +49,15 @@ The pinned commit is checked out in a temporary directory. Your clone stays inta
   download URLs and self-host upgrade paths stay there. See the
   [release notes](https://www.mycellios.com/changelog).
 - Report vulnerabilities through the [security policy](src/agent/SECURITY.md).
+
+## Check a coordinated release
+
+When a release is mirrored here, the Desktop version, lockfile and changelog
+come from the release built by Engine. To check a clean release checkout, run
+`node scripts/prepare-engine.mjs --release`. This also compares every tracked
+file and file mode in `src/agent` against that exact Engine commit. It only
+needs the Git tree ID of the released app, so it skips downloading a second
+copy. Use the normal preparation command on branches with unreleased changes.
 
 ## History and licensing
 

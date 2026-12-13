@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-13
+
+### Added
+
+- Self-hosters can now build Mycellios Agent from its own repository at https://github.com/Mycellios/agent. Existing installations keep their update and download links.
+
+### Changed
+
+- The Source code link in Help now opens Mycellios Agent on GitHub. Version history still opens the shared releases page.
+
+### Fixed
+
+- The Mycellios Engine quick start works again. Its local demo now signs in the simulated worker so the coordinator can accept the first request.
+
 ## [0.102.0] - 2026-12-13
 
 ### Added
