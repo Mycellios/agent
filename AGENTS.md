@@ -13,3 +13,10 @@ Put user-visible changes in a fresh src/agent/changelog.d/<branch>.md fragment.
 After merge, import the reviewed main revision in Mycellios/mycellios using its
 Agent source sync. That repository owns production versions, changelog assembly,
 installer signing, coordinated releases and rollback. Do not bump versions here.
+
+When mirroring a coordinated release, use the generated changelog and Desktop
+version files from that exact Engine revision. Remove only consumed notes.
+After committing the snapshot locally, run node scripts/prepare-engine.mjs --release
+to verify the entire src/agent tree matches the pinned release. Keep Engine's
+release-only Git attributes and workflows under scripts/engine-inputs, outside
+their active paths.
