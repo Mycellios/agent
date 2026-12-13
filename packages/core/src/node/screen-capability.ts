@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { LEGACY_COMPUTER_PREFIX } from "../legacy-env.js";
+import { LEGACY_COMPUTER_PREFIX } from "@mycellios/core/legacy-env";
 
 export const SCREEN_PROXY_TTL_MS = 60 * 60_000;
 export const SCREEN_TARGET_ENDPOINT = "/api/internal/screen-target";

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -30,6 +31,19 @@ const path = (url: string, interactive = false) =>
     ),
   ).pathname;
 describe("sealed screen capabilities", () => {
+  it("loads in native Node when Vite reads the web configuration", () => {
+    // Vitest resolves .js imports to TypeScript sources. Node loads this export directly.
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'import { openScreenCapability } from "@mycellios/core/node/screen-capability";',
+      ],
+      { cwd: new URL(".", import.meta.url), stdio: "pipe" },
+    );
+  });
+
   it("seals provider credentials for page, asset, and websocket requests", () => {
     const upstream = "https://screen.example/vnc.html?path=websockify%3Ftoken%3Dfake-socket";
     const headers = { cookie: "provider_auth=fake-private-token" };
@@ -202,15 +216,21 @@ describe("sealed screen capabilities", () => {
     const provider = new URL("https://screen.example/vnc.html");
     provider.searchParams.set("path", "websockify?token=fake-socket-token");
     const url = new URL(
-      sealScreenCapability(provider.toString(), "fake-secret", "https://app.example/agent", scope, 100),
+      sealScreenCapability(
+        provider.toString(),
+        "fake-secret",
+        "https://app.example/agent",
+        scope,
+        100,
+      ),
     );
     expect(url.pathname).toMatch(/^\/agent\/novnc\/session\/view\/.+\/vnc\.html$/);
     const socket = new URL(url.searchParams.get("path")!, url.origin);
     expect(socket.pathname).toBe(url.pathname.replace("/vnc.html", "/websockify"));
     // The web proxy drops its base path before asking the API to open the capability.
-    expect(openScreenCapability(socket.pathname.slice("/agent".length), "fake-secret", 101)?.target.path).toBe(
-      "/websockify?token=fake-socket-token",
-    );
+    expect(
+      openScreenCapability(socket.pathname.slice("/agent".length), "fake-secret", 101)?.target.path,
+    ).toBe("/websockify?token=fake-socket-token");
   });
 
   it("routes the tab view socket like the embed page, with its token sealed", () => {

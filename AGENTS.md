@@ -3313,6 +3313,9 @@
   use `sandbox`. Resolve existing computers by managed labels and ID, preserve
   storage and networks, and rename legacy containers only on a stopped resume.
   Keep screen target validation and emergency stop compatible with both generations.
+  Node loads the screen capability module directly while reading the web Vite
+  config. Use the exported `@mycellios/core/legacy-env` path there and verify
+  startup with `node scripts/verify-workspace-sync-ui.mjs`.
 
 - Mico/Space transfer (`specs/mico-transfer/spec.md`) is owner-only `transfer.*`: a scrypt +
   AES-256-GCM envelope whose header is authenticated, bounded inflation, and an import that
