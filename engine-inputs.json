@@ -26,11 +26,19 @@
     "deploy/primary-account-public-signup.sql",
     "deploy/systemd/mycellios-server.service",
     "deploy/systemd/mycellios-t3-bridge@.service",
-    "deploy/systemd/mycellios-t3-bridge@.socket"
+    "deploy/systemd/mycellios-t3-bridge@.socket",
+    ".github/workflows/agent-quality.yml",
+    ".github/workflows/desktop-macos.yml",
+    ".github/workflows/self-host-images.yml",
+    ".github/workflows/ios-testflight.yml"
   ],
   "sourceId": "sha256:0210d8b139f829e93c2399a0ac7813ef8cff61e2fbb6c0308c5d427ed151f36b",
   "renamed": {
     "scripts/native-build-provenance.mjs": "scripts/engine-provenance.mjs",
-    ".github/workflows/desktop-windows-release.yml": "scripts/engine-inputs/desktop-windows-release.yml"
+    ".github/workflows/desktop-windows-release.yml": "scripts/engine-inputs/desktop-windows-release.yml",
+    ".github/workflows/agent-quality.yml": "scripts/engine-inputs/agent-quality.yml",
+    ".github/workflows/desktop-macos.yml": "scripts/engine-inputs/desktop-macos.yml",
+    ".github/workflows/self-host-images.yml": "scripts/engine-inputs/self-host-images.yml",
+    ".github/workflows/ios-testflight.yml": "scripts/engine-inputs/ios-testflight.yml"
   }
 }

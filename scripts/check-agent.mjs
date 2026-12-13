@@ -11,6 +11,11 @@ for (const app of ["api", "worker", "web", "desktop"]) {
     "--tsBuildInfoFile", "apps/" + app + "/dist/agent-ci.tsbuildinfo");
 }
 run("node_modules/vitest/vitest.mjs", "run", "--maxWorkers=1",
+  "apps/web/src/components/HelpMenu.test.tsx", "apps/web/src/lib/github-star-prompt.test.ts",
+  "apps/web/src/lib/client-update.test.ts", "apps/desktop/src/release-workflow.test.ts",
+  "apps/desktop/src/manual-update.test.ts", "apps/desktop/src/published-desktop-release.test.ts",
+  "apps/mobile/lib/ios-testflight.test.ts", "infra/updater/src/compose-images.test.ts",
+  "packages/contracts/src/self-host-images.test.ts",
   "packages/contracts/src/auth.test.ts", "packages/contracts/src/credit-units.test.ts",
   "apps/web/src/lib/direct-channel.test.ts", "apps/desktop/src/private-micos/credits.test.ts",
   "apps/web/src/hosted-login/first-party.test.ts", "apps/web/src/lib/release-notes.test.ts",
