@@ -101,7 +101,7 @@ async function checkMicoScriptAdmission(
   const keyDigest = requestKey ? digest(requestKey) : null;
   const requestDigest = digest(JSON.stringify(input.kind === "message"
     ? [
-        "message", input.text, input.conversation ?? "main",
+        input.leadflowDecision ? "leadflow" : "message", input.text, input.conversation ?? "main",
         ...(input.attachmentIds ? [input.attachmentIds] : []),
       ]
     : ["routine", input.routineId, input.payload ?? null]));

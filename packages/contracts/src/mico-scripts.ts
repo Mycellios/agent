@@ -60,6 +60,7 @@ export const MicoScriptMessageInputSchema = z
     /** The script's retry key: the same key within 24 hours returns the same delivery. */
     clientMessageId: RetryKeySchema.optional(),
     conversation: MicoScriptConversationSchema.optional(),
+    leadflowDecision: z.literal(true).optional(),
   })
   .strict();
 export type MicoScriptMessageInput = z.infer<typeof MicoScriptMessageInputSchema>;
@@ -90,6 +91,7 @@ export type MicoScriptDeliveryStatus = (typeof MICO_SCRIPT_DELIVERY_STATUSES)[nu
 
 /** A message or routine run a script started, as the script reads it. */
 export const MicoScriptDeliverySchema = z.object({
+  ownerDecision: z.enum(["auto", "manual", "paused"]).optional(),
   id: Id,
   kind: z.enum(["message", "routine"]),
   status: z.enum(MICO_SCRIPT_DELIVERY_STATUSES),
@@ -145,6 +147,7 @@ export type MicoScriptPending = z.infer<typeof MicoScriptPendingSchema>;
 
 /** What a token's own Mico looks like to a script: its name and the routines it can run. */
 export const MicoScriptInfoSchema = z.object({
+  leadflowDecisions: z.literal(true).optional(),
   mico: z.object({ id: Id, name: z.string() }),
   routines: z.array(z.object({ id: Id, name: z.string(), active: z.boolean() })),
   requestsPerHour: z.number().int(),

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { runContinueJob, type ArtifactStore, type JobPublisher } from "@mycellios/adapter-kit";
+import { runContinueJob, type ArtifactStore, type NotificationProvider, type JobPublisher } from "@mycellios/adapter-kit";
 import {
   ARTIFACT_NAME_MAX_LENGTH,
   MessageBlock,
@@ -49,6 +49,7 @@ type MicoScriptsDeps = {
   events: Pick<ThreadEvents, "sendUserMessage" | "answerRunInput">;
   jobs: Pick<JobPublisher, "enqueue">;
   artifacts?: ArtifactStore;
+  notifications?: NotificationProvider;
 };
 
 const SCRIPT_UPLOAD_PREFIX = "mico-script-upload-v1:";
@@ -137,7 +138,7 @@ async function deliveryStatus(prisma: PrismaClient, credential: Credential, deli
       sourceMessageId: delivery.messageId, threadId: delivery.threadId,
       botId: delivery.botId, spaceId: delivery.spaceId, userId: delivery.userId,
     },
-    select: { id: true, status: true, completedAt: true },
+    select: { id: true, status: true, completedAt: true, checkpoint: true },
   });
   const view: MicoScriptDelivery = {
     id: delivery.id,
@@ -172,6 +173,12 @@ async function deliveryStatus(prisma: PrismaClient, credential: Credential, deli
       spaceId: delivery.spaceId, userId: delivery.userId, botId: delivery.botId, runId: run.id,
     });
     if (usage) view.usage = usage;
+  }
+  if (run.checkpoint?.startsWith("leadflow-wait:")) return view;
+  if (run.status === "completed" && run.checkpoint?.startsWith("leadflow-chosen:")) {
+    const choice = run.checkpoint.slice("leadflow-chosen:".length);
+    if (choice === "auto" || choice === "manual" || choice === "paused") view.ownerDecision = choice;
+    return view;
   }
   if (run.status === "waiting_input" && await ordinaryQuestion(prisma, view)) view.waitingFor = "question";
   if (run.status === "completed") {
@@ -259,7 +266,7 @@ export function mountMicoScriptsHttp(app: Hono, deps: MicoScriptsDeps) {
         orderBy: [{ name: "asc" }, { id: "asc" }],
       });
       return c.json({
-        mico, routines, requestsPerHour: scope.requestsPerHour,
+        mico, routines, requestsPerHour: scope.requestsPerHour, leadflowDecisions: true,
         ...(deps.artifacts ? { attachmentUpload: { maxBytes: MICO_SCRIPT_ATTACHMENT_MAX_BYTES, maxCount: MICO_SCRIPT_ATTACHMENT_MAX_COUNT } } : {}),
       } satisfies MicoScriptInfo);
     });
@@ -285,12 +292,14 @@ export function mountMicoScriptsHttp(app: Hono, deps: MicoScriptsDeps) {
     } else {
       const parsed = MicoScriptMessageInputSchema.safeParse(json);
       if (!parsed.success) return c.json({ error: "Invalid message" }, 400);
+      if (parsed.data.leadflowDecision && (!parsed.data.clientMessageId || parsed.data.conversation !== "new" ||
+          parsed.data.attachmentIds || parsed.data.text.length > 600)) return c.json({ error: "Invalid decision" }, 400);
       input = { kind: "message", ...parsed.data };
     }
     return runAsTenant(scope, async () => {
       // Script tokens create unattended runs. The text cannot confer the privileges of an owner message.
       const prompt = input.kind === "message"
-        ? formatUntrustedDeliveryPayload("[Mico Script message]", { text: input.text }) : "";
+        ? input.leadflowDecision ? "Leadflow · Decisión de LinkedIn" : formatUntrustedDeliveryPayload("[Mico Script message]", { text: input.text }) : "";
       try {
         const blocks: MessageBlock[] = [{ kind: "text", text: prompt }];
         if (input.kind === "message" && input.attachmentIds) {
@@ -311,10 +320,21 @@ export function mountMicoScriptsHttp(app: Hono, deps: MicoScriptsDeps) {
           blocks, prompt, trigger: "webhook",
           linkMessageToRun: true, script: { credential: scope, input },
         });
-        if (sent.runId && sent.taskId) await deps.jobs.enqueue(runContinueJob(sent.runId)).catch((error) => {
+        const card = input.kind === "message" && input.leadflowDecision;
+        if (!card && sent.runId && sent.taskId) await deps.jobs.enqueue(runContinueJob(sent.runId)).catch((error) => {
           getLogger().error("Mico Script delivery enqueue failed", error);
         });
         const delivery = sent.scriptDeliveryId ? await deliveryStatus(prisma, scope, sent.scriptDeliveryId) : null;
+        if (card && delivery?.conversationId && delivery.runId && deps.notifications) {
+          const bot = await prisma.bot.findFirst({ where: { id: botId, spaceId: scope.spaceId, userId: scope.userId },
+            select: { notifyOnFinish: true, name: true } });
+          if (bot?.notifyOnFinish) await deps.notifications.send({
+            kind: "help", title: "Leadflow · LinkedIn", body: `${bot.name} necesita tu decisión.`,
+            botId, threadId: delivery.conversationId, taskThreadId: delivery.conversationId, taskConversation: true,
+          }, { operationId: "notify", traceId: botId, runId: delivery.runId, spaceId: scope.spaceId,
+            userId: scope.userId, botId, signal: AbortSignal.timeout(3500) })
+            .catch(() => getLogger().warn("Leadflow push unavailable"));
+        }
         return delivery ? c.json({ ...delivery, duplicate: false }, 202) : unavailable();
       } catch (error) {
         if (!(error instanceof MicoScriptAdmission)) throw error;

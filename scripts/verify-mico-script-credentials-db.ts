@@ -79,10 +79,12 @@ try {
   } });
   const app = new Hono();
   let wakeups = 0;
+  const notices: string[] = [];
   const artifacts = createArtifactStore(directory, db.prisma);
   mountMicoScriptsHttp(app, {
     prisma: db.prisma,
     events: createThreadEvents(db.prisma),
+    notifications: { send: async (notice) => { notices.push(notice.threadId); } },
     jobs: { enqueue: async () => { wakeups++; } },
     artifacts,
   });
@@ -99,6 +101,7 @@ try {
       active: false,
     }],
     requestsPerHour: 60,
+    leadflowDecisions: true,
     attachmentUpload: { maxBytes: 5 * 1024 * 1024, maxCount: 4 },
   });
   assert.equal((await app.request("/api/v1/micos/other", { headers })).status, 404);
@@ -245,6 +248,37 @@ try {
   await verifyPrivate(firstNamed.conversationId);
   assert.notEqual(firstNamed.conversationId, other.conversationId);
   assert.equal((await (await named("named-next")).json()).conversationId, firstNamed.conversationId);
+  const beforeCards = wakeups;
+  for (const answer of ["auto", "manual", "paused"]) {
+    const card = { ...request, text: "Solicitud de demo", leadflowDecision: true, clientMessageId: "card-" + answer };
+    const response = await post(card);
+    assert.equal(response.status, 202);
+    const receipt = await response.json();
+    assert.equal(receipt.waitingFor, "mycellios");
+    assert.equal(receipt.status, "waiting");
+    assert.equal((await (await post(card)).json()).id, receipt.id);
+    assert.equal(notices.filter(id => id === receipt.conversationId).length, 1);
+    const question = await prisma.message.findFirstOrThrow({ where: { runId: receipt.runId, role: "bot" } });
+    const block = MessageBlock.parse((question.blocks as unknown[])[0]);
+    assert.ok(block.kind === "ask");
+    assert.equal(block.actions?.[0]?.label, "Continuar con Synthetic");
+    assert.deepEqual(block.actions?.map(a => a.id), ["auto", "manual", "paused"]);
+    const fake = await app.request(`${path}/questions/${question.id}/answer`, {
+      method: "POST", headers, body: JSON.stringify({ answer }),
+    });
+    assert.equal(fake.status, 404);
+    const choose = (answeredByUserId: string) => createThreadEvents(prisma).answerRunInput({
+      spaceId: space.id, threadId: receipt.conversationId, runId: receipt.runId,
+      messageId: question.id, answeredByUserId, answer,
+    });
+    assert.equal(await choose("other"), false);
+    assert.equal(await choose(user.id), true);
+    assert.equal(await choose(user.id), false);
+    const read = await app.request(`${path}/deliveries/${receipt.id}`, { headers });
+    assert.equal((await read.json()).ownerDecision, answer);
+  }
+  assert.equal(wakeups, beforeCards);
+  console.log("Three owner-only decisions and notification routing passed.");
   await prisma.micoScriptDelivery.createMany({
     data: Array.from({ length: 54 }, () => ({
       ...scope, tokenId: record.id, kind: "message", requestDigest: "synthetic",

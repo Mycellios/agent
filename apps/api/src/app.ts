@@ -1371,7 +1371,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   );
   mountWebhookHttpRoutes(app, { prisma, secrets, events, jobs });
   if (env.micoScriptsEnabled) mountMicoScriptsHttp(app, {
-    prisma, events, jobs,
+    prisma, events, jobs, notifications,
     artifacts,
   });
   if (env.micoRoutineApiEnabled) mountMicoRoutinesHttp(app, { prisma, events, jobs });

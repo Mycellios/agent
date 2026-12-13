@@ -674,6 +674,34 @@ export async function sendUserMessage(
       if (delivery) await tx.micoScriptDelivery.update({
         where: { id: delivery.id }, data: { messageId: message.id },
       });
+      const request = input.script?.input;
+      if (request?.kind === "message" && request.leadflowDecision) {
+        if (!run || !delivery || request.conversation !== "new" || !request.clientMessageId ||
+            request.attachmentIds || request.text.length > 600) throw new IsolationError();
+        const agent = await tx.bot.findFirstOrThrow({
+          where: { id: run.botId, spaceId: run.spaceId, userId: input.userId }, select: { name: true },
+        });
+        // A fixed owner card, committed before the run becomes visible to any executor.
+        const card = MessageBlockSchema.parse({
+          kind: "ask", status: "pending", text: `Leadflow · LinkedIn\n${request.text}`,
+          actions: [
+            { id: "auto", label: `Continuar con ${agent.name}` },
+            { id: "manual", label: "Responder yo" },
+            { id: "paused", label: "Pausar automatización" },
+          ],
+        });
+        const question = await createThreadMessageInTransaction(tx, {
+          threadId, botId: run.botId, role: "bot", runId: run.id, blocks: [card],
+        });
+        await tx.run.update({ where: { id: run.id }, data: {
+          status: "waiting_input", checkpoint: "leadflow-wait:" + question.id,
+        } });
+        const target = { spaceId: run.spaceId, threadId, botId: run.botId, runId: run.id };
+        await appendEventInTransaction(tx, { ...target, type: "thread.message.created",
+          payload: { messageId: question.id, role: "bot", blocks: [card] } });
+        const waiting = await appendEventInTransaction(tx, { ...target, type: "run.waiting_input", payload: {} });
+        return { message, task, run, busy, event: waiting, delivery };
+      }
       return { message, task, run, busy, event, delivery };
     });
   const committed = await commit().catch(async (error) => {
@@ -882,6 +910,22 @@ async function commitAnswerRunInput(
     `${entry.question}\n${entry.values.join("; ") || QUESTION_SKIPPED}`).join("\n\n");
   const choiceAsk = !approvalAsk && !secretAsk && Boolean(pendingAsk.actions?.length);
   const selectedChoice = choiceAsk ? resolveAskChoice(input.answer, pendingAsk.actions) : undefined;
+  if (run.checkpoint?.startsWith("leadflow-wait:")) {
+    if (input.script || input.autoStart || input.dismiss || run.userId !== input.answeredByUserId ||
+        run.checkpoint !== "leadflow-wait:" + message.id || !selectedChoice ||
+        !["auto", "manual", "paused"].includes(selectedChoice.id)) return null;
+    const blocks = [{ ...pendingAsk, status: "answered" as const, answer: selectedChoice.id }];
+    await tx.message.update({ where: { id: message.id }, data: { blocks } });
+    await tx.run.update({ where: { id: input.runId }, data: {
+      status: "completed", completedAt: new Date(), checkpoint: "leadflow-chosen:" + selectedChoice.id,
+    } });
+    await tx.task.updateMany({ where: { runs: { some: { id: input.runId } } }, data: { status: "completed" } });
+    const target = { spaceId: input.spaceId, threadId: input.threadId, botId: run.botId, runId: input.runId };
+    await appendEventInTransaction(tx, { ...target, type: "thread.message.updated",
+      payload: { messageId: message.id, role: "bot", blocks } });
+    const done = await appendEventInTransaction(tx, { ...target, type: "run.completed", payload: {} });
+    return { threadId: done.threadId, seq: done.seq, approval: undefined };
+  }
   const modelSwitch = /^(model_switch|native_claude_quota)_pending:([a-f0-9]{64})$/.exec(run.checkpoint ?? "");
   const dismissed = Boolean(input.dismiss);
   if (modelSwitch) {

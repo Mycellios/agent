@@ -2167,6 +2167,7 @@
   hashes and delivery receipts bound to the Mico, Space and owner. A token only
   reads and answers ordinary questions for its own deliveries. Retried deliveries
   reuse their receipt, and every accepted run keeps the unattended webhook policy.
+  Leadflow decision cards use new private threads and fixed actions. Only a signed-in owner can decide. Never enqueue a model to interpret the choice or accept a script answer.
   New and named script threads must use native Mico side conversation keys (mico-task:<botId>:script:… and mico:<botId>) to avoid a local project binding. Keep new threads isolated and reuse named threads only within the same Mico and tenant.
   A terminal run exposes USD usage only when the ledger for that same Mico,
   owner, Space and run has a complete price. To attach a file, send its bytes to
