@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   MICO_SCRIPT_DELIVERY_DAYS,
   MICO_SCRIPT_RETRY_KEY_HOURS,
@@ -159,9 +159,12 @@ export async function admitMicoScriptRun(
   } else {
     const { botId, ...tenant } = scope;
     const name = typeof conversation === "object" ? conversation?.name : undefined;
-    const taskKey = name ? `script:${digest(JSON.stringify([botId, name]))}` : null;
+    // Native Mico side conversations run in the bot's workspace, never a local project.
+    const projectKey = `mico:${botId}`;
+    const prefix = `mico-task:${botId}:script:`;
+    const taskKey = name ? prefix + digest(JSON.stringify([botId, name])) : null;
     thread = taskKey ? await tx.thread.findFirst({
-      where: { ...tenant, taskBotId: botId, taskKey, archivedAt: null, deleteAfter: null },
+      where: { ...tenant, taskBotId: botId, projectKey, taskKey, archivedAt: null, deleteAfter: null },
       select: { id: true },
     }) : null;
     if (!thread) {
@@ -170,10 +173,11 @@ export async function admitMicoScriptRun(
       }
       thread = await tx.thread.create({
         data: {
-          ...tenant, taskBotId: botId, taskKey, startedBy: "user",
+          ...tenant, taskBotId: botId, projectKey, taskKey: taskKey ?? prefix + randomUUID(), startedBy: "user",
           ...(name ? { title: name, titleSource: "user" } : {}),
         },
-        select: { id: true },
+        // The encryption key resolver cannot read the new thread before commit.
+        select: { id: true, spaceId: true, userId: true },
       });
     }
   }
