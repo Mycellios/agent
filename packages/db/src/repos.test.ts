@@ -65,6 +65,16 @@ describe("createRepos.listBots", () => {
     expect(recovered[0]).toMatchObject({ status: "idle", runErrorId: null });
   });
 
+  it("stops flagging a failed turn nobody answered for days", async () => {
+    const queryRaw = vi.fn(async () => [] as unknown[]);
+    const repos = createRepos({ bot: { findMany: vi.fn(async () => [baseBot]) }, $queryRaw: queryRaw } as unknown as PrismaClient);
+    const day = 86_400_000;
+    queryRaw.mockResolvedValueOnce([{ id: "run-old", threadId: "thread-1", status: "failed", updatedAt: new Date(Date.now() - 4 * day) }]);
+    expect((await repos.listBots(actor))[0]).toMatchObject({ runErrorId: null });
+    queryRaw.mockResolvedValueOnce([{ id: "run-new", threadId: "thread-1", status: "failed", updatedAt: new Date(Date.now() - day) }]);
+    expect((await repos.listBots(actor))[0]).toMatchObject({ runErrorId: "run-new" });
+  });
+
   it("classifies initial preview runs once across bots, including non-peer results", async () => {
     const prisma = {
       bot: {

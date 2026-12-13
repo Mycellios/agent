@@ -19,7 +19,7 @@ import { chooseBotAvatar, chooseMicoAvatar } from "./bot-avatar-choice.js";
 import type { Prisma, PrismaClient } from "./client.js";
 import type { ComputerMode } from "./computers.js";
 import { computerKindForMode, ensureComputerRecord, parseComputerMode } from "./computers.js";
-import { rosterConversationSignals } from "./conversation-surfaces.js";
+import { FAILED_WORK_WINDOW_DAYS, rosterConversationSignals } from "./conversation-surfaces.js";
 import { createThreadMessageInTransaction } from "./messages.js";
 import { currentMicoScriptQuestion } from "./mico-script-deliveries.js";
 import type { SidebarPreviewMessage } from "./preview-messages.js";
@@ -180,8 +180,9 @@ function isSpawnKeyConflict(error: unknown): boolean {
 }
 
 function rosterRunErrorId(
-  latestRun: { id: string; status: string } | undefined,
+  latestRun: { id: string; status: string; updatedAt?: Date | string } | undefined,
   activeRun: { status: string } | undefined,
+  now = Date.now(),
 ): string | null {
   if (
     latestRun?.status !== "failed" ||
@@ -190,6 +191,9 @@ function rosterRunErrorId(
   ) {
     return null;
   }
+  // A failure nobody answered for days stops asking for attention by itself, as failedWork does.
+  const failedAt = latestRun.updatedAt ? new Date(latestRun.updatedAt).getTime() : Number.NaN;
+  if (Number.isFinite(failedAt) && now - failedAt > FAILED_WORK_WINDOW_DAYS * 86_400_000) return null;
   return latestRun.id;
 }
 

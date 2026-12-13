@@ -45,11 +45,11 @@ export async function withLatestBotRuns<T extends { thread: { id: string } | nul
   const loaded =
     threadIds.length === 0
       ? []
-      : await prisma.$queryRaw<Array<{ id: string; threadId: string; status: string }>>(Prisma.sql`
-    SELECT r.id, r."threadId", r.status
+      : await prisma.$queryRaw<Array<{ id: string; threadId: string; status: string; updatedAt: Date }>>(Prisma.sql`
+    SELECT r.id, r."threadId", r.status, r."updatedAt"
     FROM unnest(${threadIds}::text[]) AS t(id)
     CROSS JOIN LATERAL (
-      SELECT id, "threadId", status
+      SELECT id, "threadId", status, "updatedAt"
       FROM runs
       WHERE "threadId" = t.id AND trigger NOT IN (${Prisma.join(userVisibleBotRunTriggers)})
       ORDER BY "createdAt" DESC, id DESC

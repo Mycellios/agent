@@ -66,6 +66,7 @@ import { recordSecurityEvent } from "./security-events.js";
 import { recordThreadTurnOutcome } from "./thread-lifecycle.js";
 import { type QueuedTaskReport, queueTaskReportInTransaction, queueTaskReportRecoveryInTransaction } from "./agent-tasks.js";
 import { queueBotMessageRecoveryInTransaction } from "./bot-message-requests.js";
+import { queueUserTurnRecoveryInTransaction } from "./user-turn-recovery.js";
 import { type QueuedRoutineRunMarker, queueRoutineRunMarkerInTransaction } from "./routine-run-markers.js";
 import { compareQueuedRows } from "./queue-order.js";
 import { IsolationError } from "./scope.js";
@@ -2099,7 +2100,8 @@ async function finalizeRunOnce(
     const recoveryRunId =
       input.outcome === "failed"
         ? ((await queueTaskReportRecoveryInTransaction(tx, { runId: input.runId, error, now })) ??
-          (await queueBotMessageRecoveryInTransaction(tx, { runId: input.runId, error, now })))
+          (await queueBotMessageRecoveryInTransaction(tx, { runId: input.runId, error, now })) ??
+          (await queueUserTurnRecoveryInTransaction(tx, { runId: input.runId, error, now })))
         : null;
     if (writableRun) {
       await deleteRunSecretsInTransaction(tx, [
