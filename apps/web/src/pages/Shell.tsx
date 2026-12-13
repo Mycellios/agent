@@ -5330,7 +5330,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 />
               ) : null}
               {!miniSidebar && !activityMode && !showSpaceSearch ? <NeedsYouGroup groups={sidebarGroups} mobile={isMobileSidebar} openSpaceChat={openSpaceChat}
-                homeAlerts={homeAlertsQuery.data?.blocked} openMicoPc={openMicoPc} dismissedRunErrorIds={dismissedRunErrorIds} /> : null}
+                homeAlerts={homeAlertsQuery.data?.blocked} openMicoPc={openMicoPc} openModels={() => openSettings("models")} dismissedRunErrorIds={dismissedRunErrorIds} /> : null}
               {!miniSidebar && !activityMode ? <SidebarProjects key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
                 historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
                 activeThread={taskScope?.taskThreadId} creating={creatingProject} onCreating={setCreatingProject} onRefresh={projectCollection.refresh} failed={projectCollection.error}

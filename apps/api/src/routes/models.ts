@@ -38,7 +38,7 @@ import {
   usableModelId,
 } from "@mycellios/contracts";
 import { clampCatalogThinkingLevel } from "@mycellios/core";
-import type { PrismaClient } from "@mycellios/db";
+import { listRouteHolds, releaseRouteHolds, type PrismaClient } from "@mycellios/db";
 import {
   appliedModelRole,
   comparePreferenceOrder,
@@ -413,6 +413,22 @@ export function modelsRoutes(ctx: RouterContext) {
           "main",
           { backups: input },
         );
+        return { ok: true as const };
+      }),
+      routeHolds: authed.models.routeHolds.handler(async ({ context }) => {
+        const now = Date.now();
+        return (await listRouteHolds(deps.prisma, context.actor.userId))
+          .filter((hold) => hold.until.getTime() > now)
+          .map((hold) => ({
+            provider: hold.provider,
+            credentialId: hold.credentialId,
+            modelId: hold.modelId,
+            cause: hold.cause,
+            until: hold.until.toISOString(),
+          }));
+      }),
+      retryRoutes: authed.models.retryRoutes.handler(async ({ context, input }) => {
+        await releaseRouteHolds(deps.prisma, { userId: context.actor.userId, ...input });
         return { ok: true as const };
       }),
       connect: authed.models.connect.handler(async ({ context, input }) =>

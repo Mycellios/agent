@@ -301,6 +301,8 @@ export const BotSchema = z.object({
     count: z.number().int().positive(),
     latestRunId: Id,
     latestThreadId: Id.nullable(),
+    /** The newest failure came from the model provider; a backup model would have covered it. */
+    providerFailure: z.literal(true).optional(),
   }).optional(),
   computerMode: ComputerModeSchema,
   updatedAt: z.string(),

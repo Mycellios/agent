@@ -10,6 +10,7 @@ import {
   BACKGROUND_RUN_TRIGGERS,
   isApprovalAskBlock,
   isSecretAskBlock,
+  normalizeRunError,
   USER_PROGRESS_CLIENT_NONCE_PREFIX,
   WAITING_ON_USER_RUN_STATUSES,
   WORKING_RUN_STATUSES,
@@ -238,7 +239,13 @@ export async function listSideThreadRequests(
 export const FAILED_WORK_WINDOW_DAYS = 3;
 
 /** latestThreadId is null when the newest failure is in the Mico's main chat. */
-export type RosterFailedWork = { count: number; latestRunId: string; latestThreadId: string | null };
+export type RosterFailedWork = {
+  count: number;
+  latestRunId: string;
+  latestThreadId: string | null;
+  /** The newest failure came from the model provider (limit, balance, outage), which a backup model covers. */
+  providerFailure?: true;
+};
 
 /**
  * Per Mico, the turns that failed in the last days and that nothing has replaced: the newest run
@@ -258,7 +265,8 @@ export async function failedWorkByBot(
   const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
     SELECT f."botId" AS "botId", count(*)::int AS failed,
       (array_agg(f.id ORDER BY f."createdAt" DESC))[1] AS "latestRunId",
-      (array_agg(f."threadId" ORDER BY f."createdAt" DESC))[1] AS "latestThreadId"
+      (array_agg(f."threadId" ORDER BY f."createdAt" DESC))[1] AS "latestThreadId",
+      (array_agg(f.error ORDER BY f."createdAt" DESC))[1] AS "latestError"
     FROM runs f
     WHERE f."userId" = ${userId} AND f."botId" IN (${Prisma.join([...botIds])})
       AND f.status = 'failed' AND f."createdAt" > now() - (${Prisma.raw(String(FAILED_WORK_WINDOW_DAYS))} * interval '1 day')
@@ -277,6 +285,9 @@ export async function failedWorkByBot(
       count: total,
       latestRunId: row.latestRunId,
       latestThreadId: row.latestThreadId === mainThreadOf.get(botId) ? null : row.latestThreadId,
+      ...(typeof row.latestError === "string" && normalizeRunError(row.latestError).providerFailure
+        ? { providerFailure: true as const }
+        : {}),
     });
   }
   return failed;

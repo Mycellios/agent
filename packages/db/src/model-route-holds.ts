@@ -132,3 +132,26 @@ export async function clearRouteHolds(
     // See recordRouteHold.
   }
 }
+
+/** "Try again now": the user's resting routes, all of them or one exact route, are cleared. */
+export async function releaseRouteHolds(
+  prisma: HoldClient,
+  input: { userId: string; provider?: string; credentialId?: string; modelId?: string },
+): Promise<void> {
+  try {
+    await prisma.modelRouteHold.deleteMany({
+      where: {
+        userId: input.userId,
+        ...(input.provider === undefined
+          ? {}
+          : {
+              provider: input.provider,
+              credentialId: input.credentialId ?? "",
+              modelId: input.modelId ?? "",
+            }),
+      },
+    });
+  } catch {
+    // See recordRouteHold.
+  }
+}

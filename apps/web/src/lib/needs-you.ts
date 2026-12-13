@@ -34,6 +34,10 @@ export type NeedsYouEntry = Readonly<{
   home?: string;
   /** The away PC's last reported name, for a move entry; null when it never reported one. */
   homeName?: string | null;
+  /** The failure came from the model provider, so a backup model would have covered it. */
+  providerFailure?: boolean;
+  /** One row standing for several Micos stopped by provider failures; `count` is how many. */
+  providerGroup?: boolean;
 }>;
 
 /**
@@ -72,7 +76,7 @@ type NeedsYouBot = {
   /** The main chat's latest turn, when it failed (roster runErrorId). */
   runErrorId?: string | null;
   /** Failed turns in any of its chats that nothing replaced (roster failedWork). */
-  failedWork?: { count: number; latestRunId: string; latestThreadId: string | null } | null;
+  failedWork?: { count: number; latestRunId: string; latestThreadId: string | null; providerFailure?: true } | null;
 };
 
 export function needsYouEntries(
@@ -99,6 +103,7 @@ export function needsYouEntries(
       const failed = bot.failedWork;
       if (failed && !dismissedRunErrorIds.has(failed.latestRunId))
         entries.push({ ...base, key: `${bot.id}:error`, action: "error", count: failed.count,
+          ...(failed.providerFailure ? { providerFailure: true } : {}),
           ...(failed.latestThreadId ? { waitingTaskThreadId: failed.latestThreadId } : {}) });
       else if (bot.runErrorId && !dismissedRunErrorIds.has(bot.runErrorId))
         entries.push({ ...base, key: `${bot.id}:error`, action: "error", count: 1 });
@@ -114,7 +119,21 @@ export function needsYouEntries(
         home: home.home, homeName: home.name, ...(home.lastSeenAt ? { since: home.lastSeenAt } : {}) });
     }
   }
-  return [...entries, ...pcs.values()];
+  return [...groupProviderFailures(entries), ...pcs.values()];
+}
+
+/**
+ * Several Micos stopped by their model provider share one cause and one fix, so they become one
+ * row that leads to the backup models instead of a row of errors each. A single one stays as is.
+ */
+function groupProviderFailures(entries: NeedsYouEntry[]): NeedsYouEntry[] {
+  const stopped = entries.filter(entry => entry.action === "error" && entry.providerFailure);
+  const first = stopped[0];
+  if (!first || stopped.length < 2) return entries;
+  const group: NeedsYouEntry = { ...first, key: "provider-failures", count: stopped.length, providerGroup: true };
+  delete (group as { waitingTaskThreadId?: string }).waitingTaskThreadId;
+  const rest = entries.filter(entry => !stopped.includes(entry));
+  return [group, ...rest];
 }
 
 /** Where an entry's action leads: the chat with its question, or the main chat whose cards mirror the conversations. */

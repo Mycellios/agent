@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeRouteHold, holdCoversConnection, holdDurationMs, type RouteHold } from "./model-route-holds.js";
+import { activeRouteHold, holdCoversConnection, holdDurationMs, releaseRouteHolds, type RouteHold } from "./model-route-holds.js";
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
@@ -48,5 +48,26 @@ describe("activeRouteHold", () => {
     expect(["billing", "usage", "auth"].every((cause) => holdCoversConnection(cause as never))).toBe(true);
     expect(holdCoversConnection("rate")).toBe(false);
     expect(holdCoversConnection("unavailable")).toBe(false);
+  });
+});
+
+describe("releaseRouteHolds", () => {
+  const fake = () => {
+    const calls: unknown[] = [];
+    return { calls, client: { modelRouteHold: { deleteMany: async (args: unknown) => void calls.push(args) } } as never };
+  };
+  it("clears every hold of the user when no route is named", async () => {
+    const { calls, client } = fake();
+    await releaseRouteHolds(client, { userId: "u" });
+    expect(calls).toEqual([{ where: { userId: "u" } }]);
+  });
+  it("clears one exact route, never a sibling", async () => {
+    const { calls, client } = fake();
+    await releaseRouteHolds(client, { userId: "u", provider: "opencode-go", credentialId: "c" });
+    expect(calls).toEqual([{ where: { userId: "u", provider: "opencode-go", credentialId: "c", modelId: "" } }]);
+  });
+  it("does not fail where the table does not exist yet", async () => {
+    const client = { modelRouteHold: { deleteMany: async () => { throw new Error("no table"); } } } as never;
+    await expect(releaseRouteHolds(client, { userId: "u" })).resolves.toBeUndefined();
   });
 });

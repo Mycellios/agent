@@ -19925,3 +19925,59 @@ msgstr "Set my backups"
 #: src/pages/shell/composer-error.tsx
 msgid "A backup model can keep your Mico going when this happens."
 msgstr "A backup model can keep your Mico going when this happens."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Suggest an order"
+msgstr "Suggest an order"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Models you already pay for go first, then pay per use, then Credits."
+msgstr "Models you already pay for go first, then pay per use, then Credits."
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "out of balance"
+msgstr "out of balance"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "usage limit reached"
+msgstr "usage limit reached"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "too many requests"
+msgstr "too many requests"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "needs signing in again"
+msgstr "needs signing in again"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "not responding"
+msgstr "not responding"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "Resting for now"
+msgstr "Resting for now"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "Your Mico skips these models until they recover, so it does not wait on a failing one."
+msgstr "Your Mico skips these models until they recover, so it does not wait on a failing one."
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "{name}{model}: {cause}, until {when}"
+msgstr "{name}{model}: {cause}, until {when}"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "Try again now"
+msgstr "Try again now"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos stopped by a model problem"
+msgstr "{0} Micos stopped by a model problem"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Set backup models so they keep going when a provider fails."
+msgstr "Set backup models so they keep going when a provider fails."
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Set backups"
+msgstr "Set backups"

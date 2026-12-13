@@ -9,7 +9,7 @@ type RosterRow = {
   kind: "bot" | "group";
   chat: { id: string; spaceId: string; name: string; color?: string; status?: string; waitingTaskThreadId?: string;
     waitingQuestion?: string; waitingSince?: string; conversations?: { waiting: number } | null; runErrorId?: string | null;
-    failedWork?: { count: number; latestRunId: string; latestThreadId: string | null } | null };
+    failedWork?: { count: number; latestRunId: string; latestThreadId: string | null; providerFailure?: true } | null };
 };
 
 /**
@@ -19,13 +19,15 @@ type RosterRow = {
  * act; the chats also stay where they are in their folders. A PC row opens its first Mico's PC
  * choice, which can move the others too; nothing moves by itself.
  */
-export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlerts = [], openMicoPc, dismissedRunErrorIds }: {
+export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlerts = [], openMicoPc, openModels, dismissedRunErrorIds }: {
   groups: readonly { bots: readonly RosterRow[] }[];
   mobile?: boolean;
   openSpaceChat: (spaceId: string, path: string) => void;
   /** This Space's Micos whose work waits for their offline home PC (computer.homeAlerts); listed per PC once away longer than usual (else a day). */
   homeAlerts?: readonly NeedsYouHomeAlert[];
   openMicoPc?: (spaceId: string, botId: string) => void;
+  /** Opens Settings → Models, where backup models are set; several provider failures lead there. */
+  openModels?: () => void;
   /** Failed turns the person already dismissed; they no longer need them. */
   dismissedRunErrorIds?: ReadonlySet<string>;
 }) {
@@ -42,17 +44,19 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
   }], openMicoPc ? homeAlerts : [], Date.now(), dismissedRunErrorIds);
   if (!entries.length) return null;
   // A PC row is titled by the PC; the others by their Mico.
-  const title = (entry: NeedsYouEntry) => entry.action !== "move" ? entry.name
+  const title = (entry: NeedsYouEntry) => entry.providerGroup ? t`${entry.count} Micos stopped by a model problem`
+    : entry.action !== "move" ? entry.name
     : entry.homeName || t`A PC that has not connected recently`;
   // The question itself says what is needed; a card without one keeps the generic line.
-  const describe = (entry: NeedsYouEntry) => entry.question ? entry.question
+  const describe = (entry: NeedsYouEntry) => entry.providerGroup ? t`Set backup models so they keep going when a provider fails.`
+    : entry.question ? entry.question
     : entry.action === "answer" ? t`Waiting for your answer`
     : entry.action === "takeover" ? t`Waiting for you to take over`
     : entry.action === "error" ? (entry.count > 1 ? t`${entry.count} turns failed` : t`A turn failed`)
     : entry.action === "move" ? (entry.count > 1 ? t`${entry.count} Micos depend on it. Turn it on or move them.`
       : t`One Mico depends on it. Turn it on or move it.`)
     : entry.count > 1 ? t`${entry.count} conversations wait for you` : t`A conversation waits for you`;
-  const actionLabel = (entry: NeedsYouEntry) => entry.action === "answer" ? t`Answer`
+  const actionLabel = (entry: NeedsYouEntry) => entry.providerGroup ? t`Set backups` : entry.action === "answer" ? t`Answer`
     : entry.action === "takeover" ? t`Take over`
     : entry.action === "move" ? t`Move` : entry.action === "error" ? t`See error` : t`Review`;
   const actionIcon = { answer: MessageCircleQuestion, takeover: Hand, review: MessagesSquare, move: MonitorOff, error: TriangleAlert };
@@ -70,9 +74,10 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
       return <button key={entry.key} type="button" data-needs-you={entry.action} data-needs-you-bot={entry.botId}
         aria-label={`${actionLabel(entry)}: ${title(entry)}. ${describe(entry)}`}
         className={`flex w-full items-start gap-2 rounded-lg px-2.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "min-h-12 py-1.5" : "min-h-10 py-1"}`}
-        onClick={() => entry.action === "move" && openMicoPc ? openMicoPc(entry.spaceId, entry.botId) : openSpaceChat(entry.spaceId, needsYouPath(entry))}>
-        {entry.action === "move"
-          ? <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><MonitorOff size={14} strokeWidth={2} /></span>
+        onClick={() => entry.providerGroup && openModels ? openModels()
+          : entry.action === "move" && openMicoPc ? openMicoPc(entry.spaceId, entry.botId) : openSpaceChat(entry.spaceId, needsYouPath(entry))}>
+        {entry.action === "move" || entry.providerGroup
+          ? <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">{entry.providerGroup ? <TriangleAlert size={14} strokeWidth={2} /> : <MonitorOff size={14} strokeWidth={2} />}</span>
           : <BotAvatar color={entry.color} identity={entry.botId} size={28} status={entry.status} />}
         <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
           <span className="flex min-w-0 items-baseline gap-1.5">

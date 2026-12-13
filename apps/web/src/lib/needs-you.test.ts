@@ -85,3 +85,15 @@ it("lists a Mico with failed turns in any chat until the person dismisses the ne
   // A newer failure is a new error, even after an earlier one was dismissed.
   expect(needsYouEntries([{ bots: [{ ...mainChat, runErrorId: "run-2" }] }], [], Date.now(), new Set(["run-1"]))).toHaveLength(1);
 });
+
+it("turns several Micos stopped by their model provider into one row that leads to backups", () => {
+  const stopped = (id: string, providerFailure?: true) => ({ ...bot(id, "idle"),
+    failedWork: { count: 1, latestRunId: `run-${id}`, latestThreadId: null, ...(providerFailure ? { providerFailure } : {}) } });
+  const grouped = needsYouEntries([{ bots: [stopped("a", true), stopped("b", true), stopped("c"), bot("asks", "waiting_input")] }]);
+  expect(grouped.map(entry => [entry.key, entry.action, entry.count, Boolean(entry.providerGroup)])).toEqual([
+    ["provider-failures", "error", 2, true], ["c:error", "error", 1, false], ["asks:answer", "answer", 0, false],
+  ]);
+  // One alone keeps its own row, which opens its chat.
+  const single = needsYouEntries([{ bots: [stopped("a", true), stopped("c")] }]);
+  expect(single.map(entry => [entry.key, Boolean(entry.providerGroup)])).toEqual([["a:error", false], ["c:error", false]]);
+});

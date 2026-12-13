@@ -20261,3 +20261,59 @@ msgstr "Configurar mis respaldos"
 #: src/pages/shell/composer-error.tsx
 msgid "A backup model can keep your Mico going when this happens."
 msgstr "Un modelo de respaldo puede mantener a tu Mico en marcha cuando pase esto."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Suggest an order"
+msgstr "Sugerir un orden"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Models you already pay for go first, then pay per use, then Credits."
+msgstr "Primero los modelos que ya pagas, luego el pago por uso y por último los Créditos."
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "out of balance"
+msgstr "sin saldo"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "usage limit reached"
+msgstr "límite de uso alcanzado"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "too many requests"
+msgstr "demasiadas peticiones"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "needs signing in again"
+msgstr "necesita volver a iniciar sesión"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "not responding"
+msgstr "no responde"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "Resting for now"
+msgstr "En reposo por ahora"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "Your Mico skips these models until they recover, so it does not wait on a failing one."
+msgstr "Tu Mico se salta estos modelos hasta que se recuperen, para no esperar a uno que falla."
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "{name}{model}: {cause}, until {when}"
+msgstr "{name}{model}: {cause}, hasta {when}"
+
+#: src/pages/model-settings/routes-at-rest.tsx
+msgid "Try again now"
+msgstr "Reintentar ahora"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos stopped by a model problem"
+msgstr "{0} Micos detenidos por un problema del modelo"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Set backup models so they keep going when a provider fails."
+msgstr "Configura modelos de respaldo para que sigan trabajando cuando un proveedor falle."
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Set backups"
+msgstr "Configurar respaldos"

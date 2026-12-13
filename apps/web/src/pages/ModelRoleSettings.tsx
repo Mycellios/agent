@@ -45,6 +45,8 @@ import type { ConnectableProvider, RoleModelOption } from "./model-settings/role
 import { RoleModelPicker } from "./model-settings/role-model-picker";
 import { useCompatibleRoleCatalog } from "./model-settings/use-compatible-role-catalog";
 import { enableCompatibleModel } from "./model-settings/enable-compatible-model";
+import { RoutesAtRest } from "./model-settings/routes-at-rest";
+import { sameOrder, suggestBackupOrder } from "./model-settings/suggest-backup-order";
 
 export type ModelRoleConnectIntent = {
   /** Connecting from a role picker keeps this false until a model is explicitly chosen. */
@@ -199,6 +201,15 @@ export function ModelRoleSettings({
         );
   const costClassLabel = (costClass: RouteCostClass) =>
     costClass === "included" ? t`Included` : costClass === "credits" ? t`Credits` : t`Pay per use`;
+  const costOf = (choice: ModelRoleChoice) => {
+    const connection = connectionFor(choice);
+    return routeCostClass({
+      provider: choice.provider,
+      modelId: choice.modelId,
+      authKind: connection?.authKind,
+      managed: !connection && entryFor(choice)?.managed === true,
+    });
+  };
   const providerName = (choice: ModelRoleChoice) =>
     (choice.credentialId &&
       options.find((option) => option.credentialId === choice.credentialId)?.providerName) ||
@@ -264,6 +275,15 @@ export function ModelRoleSettings({
         ? current.backups.filter((item) => !sameChoice(item, choice))
         : current.backups,
     }));
+  // Included routes first, then pay per use, then Credits; adds a model for each connection
+  // that has none. The main model stays where it is.
+  const suggested = suggestBackupOrder({
+    rows,
+    hasPrimary: Boolean(primary),
+    options: options.map(choiceOf),
+    costOf,
+  });
+  const suggestionDiffers = role === "main" && rows.length > 0 && !sameOrder(suggested, rows);
   const move = (index: number, target: number) => {
     if (!canMove(index, target)) return;
     const next = [...rows];
@@ -558,6 +578,27 @@ export function ModelRoleSettings({
           </li>
         ) : null}
       </ol>
+      {suggestionDiffers ? (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void commit(suggested)}>
+            <Trans>Suggest an order</Trans>
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            <Trans>Models you already pay for go first, then pay per use, then Credits.</Trans>
+          </p>
+        </div>
+      ) : null}
+      {role === "main" && settings ? (
+        <RoutesAtRest
+          userId={userId}
+          spaceId={spaceId}
+          nameOf={(provider, credentialId) =>
+            options.find((option) => option.credentialId === credentialId)?.providerName ??
+            providerLabel(provider)
+          }
+          onChanged={onChanged}
+        />
+      ) : null}
       {panel}
       {state.busy && !settings ? (
         <LoadingSkeleton className="mt-3" label={t`Loading model catalog…`} layout="settings" />

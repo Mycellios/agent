@@ -83,7 +83,8 @@ describe("roster signals", () => {
   it("lists unreplaced failed turns per Mico, pointing the main chat's failure at no thread", async () => {
     const raw = recorder(() => [
       { botId: "mico", failed: 3, latestRunId: "run-3", latestThreadId: "side-1" },
-      { botId: "quiet", failed: 1, latestRunId: "run-1", latestThreadId: "main-q" },
+      { botId: "quiet", failed: 1, latestRunId: "run-1", latestThreadId: "main-q",
+        latestError: '429: {"message":"Too many requests"}' },
       { botId: "stranger", failed: 2, latestRunId: "x", latestThreadId: "y" },
       { botId: "none", failed: 0, latestRunId: "x", latestThreadId: "y" },
       { botId: "broken", failed: 1, latestRunId: 5, latestThreadId: null },
@@ -94,7 +95,7 @@ describe("roster signals", () => {
     ]);
     expect([...failed]).toEqual([
       ["mico", { count: 3, latestRunId: "run-3", latestThreadId: "side-1" }],
-      ["quiet", { count: 1, latestRunId: "run-1", latestThreadId: null }],
+      ["quiet", { count: 1, latestRunId: "run-1", latestThreadId: null, providerFailure: true }],
     ]);
     // Only failed turns that nothing replaced, for this person's Micos.
     const sql = raw.calls[0]!.sql;

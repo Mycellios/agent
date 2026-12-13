@@ -959,6 +959,30 @@ export const appContract = {
     credentials: oc.output(z.array(ModelCredentialSchema)),
     backups: oc.output(z.array(ModelBackupChoiceSchema)),
     setBackups: oc.input(ModelBackupListSchema).output(z.object({ ok: z.literal(true) })),
+    /** Routes resting after a provider failure (specs/model-failover/spec.md). */
+    routeHolds: oc.output(
+      z.array(
+        z.object({
+          provider: z.string(),
+          credentialId: z.string(),
+          modelId: z.string(),
+          cause: z.enum(["billing", "usage", "rate", "auth", "unavailable"]),
+          until: z.string(),
+        }),
+      ),
+    ),
+    /** "Try again now": one exact route, or every resting route when omitted. */
+    retryRoutes: oc
+      .input(
+        z
+          .object({
+            provider: z.string(),
+            credentialId: z.string().optional(),
+            modelId: z.string().optional(),
+          })
+          .optional(),
+      )
+      .output(z.object({ ok: z.literal(true) })),
     connect: oc.input(ModelConnectInputSchema).output(ModelCredentialSchema),
     probeOpenAiCompatible: oc
       .input(
