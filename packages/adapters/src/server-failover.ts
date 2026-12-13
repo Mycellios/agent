@@ -1,5 +1,6 @@
 import { normalizeRunError } from "@mycellios/core";
 import type { ModelRoleChoice, RouteCostClass } from "@mycellios/contracts";
+import type { RouteHoldCause } from "@mycellios/db";
 import * as z from "zod";
 
 /**
@@ -21,14 +22,29 @@ export function failoverRouteKey(provider: string, modelId: string, credentialId
 /**
  * Why a failed turn may move to another model: the provider could not serve it (no balance or
  * limit, rate limit, outage, rejected key or model). Anything else keeps its own error.
+ * `cause` says how long the route should rest; `reason` is what the reply tells the person.
  */
-export function serverFailoverReason(message: string): "limit" | "unavailable" | null {
-  const failure = normalizeRunError(message);
+export function serverFailoverCause(
+  message: string,
+  now = Date.now(),
+): { cause: RouteHoldCause; reason: "limit" | "unavailable"; resetAt?: number } | null {
+  const failure = normalizeRunError(message, undefined, "en-US", now);
   if (!failure.providerFailure) return null;
-  return failure.kind === "credit" || failure.kind === "quota" || failure.kind === "spending" ||
-    failure.kind === "key" || failure.kind === "rate"
-    ? "limit"
+  const cause: RouteHoldCause = failure.kind === "credit" || failure.kind === "spending" || failure.kind === "key"
+    ? "billing"
+    : failure.kind === "quota" ? "usage"
+    : failure.kind === "rate" ? "rate"
+    : failure.kind === "auth" ? "auth"
     : "unavailable";
+  return {
+    cause,
+    reason: cause === "unavailable" || cause === "auth" ? "unavailable" : "limit",
+    ...(failure.resetAt !== undefined ? { resetAt: failure.resetAt } : {}),
+  };
+}
+
+export function serverFailoverReason(message: string): "limit" | "unavailable" | null {
+  return serverFailoverCause(message)?.reason ?? null;
 }
 
 /** Backups to try, in the person's order, each route once. */

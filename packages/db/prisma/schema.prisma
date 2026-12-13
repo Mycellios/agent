@@ -1730,6 +1730,25 @@ model T3CodeWatch {
   @@map("t3_code_watches")
 }
 
+/// A model route that failed lately (specs/model-failover/spec.md): turns skip it until `until`.
+/// `credentialId` and `modelId` are empty strings for "any" (a whole sign-in, or every model).
+model ModelRouteHold {
+  id           String   @id @default(uuid())
+  userId       String
+  provider     String
+  credentialId String   @default("")
+  modelId      String   @default("")
+  cause        String
+  until        DateTime
+  failures     Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@unique([userId, provider, credentialId, modelId])
+  @@index([userId, until])
+  @@map("model_route_holds")
+}
+
 model CloudAgent {
   id                  String   @id @default(uuid())
   operationKey        String   @unique
