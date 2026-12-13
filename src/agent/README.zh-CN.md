@@ -107,8 +107,11 @@ bash install-images.sh
 不支持 Node.js 23.x 和 25.x。
 
 ```bash
-git clone https://github.com/Mycellios/mycellios.git
-cd mycellios/src/agent
+git clone https://github.com/Mycellios/agent.git
+cd agent
+node scripts/prepare-engine.mjs
+npm ci --ignore-scripts
+cd src/agent
 cp .env.example .env
 ```
 

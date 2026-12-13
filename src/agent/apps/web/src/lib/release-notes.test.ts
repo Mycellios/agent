@@ -1,6 +1,20 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { PRODUCT_VERSION, RELEASES, releaseEntry, releaseVersionForClient, selectReleases, summarizeReleases } from "./release-notes";
 
+// The app loads a bounded window. Replay historical upgrades from the actual
+// archive even after those releases roll out of the production window.
+vi.mock("virtual:agent-changelog", async () => {
+  const { readFileSync } = await import("node:fs");
+  return { default: readFileSync(new URL("../../../../CHANGELOG.md", import.meta.url), "utf8") };
+});
+
+it("ships the current release in the bounded production window", async () => {
+  const { default: window } = await vi.importActual<typeof import("virtual:agent-changelog")>("virtual:agent-changelog");
+  expect(window.startsWith(`## [${PRODUCT_VERSION}] - `)).toBe(true);
+  expect(window).not.toContain("## [Unreleased]");
+  expect(window.length).toBeLessThanOrEqual(30_000);
+});
+
 beforeEach(() => vi.resetModules());
 const build = "20261206112000";
 const previousBuild = "20261206092943";

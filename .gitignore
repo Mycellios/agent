@@ -1,0 +1,3 @@
+node_modules/
+*.tsbuildinfo
+/mycellios-native-build-provenance.json
