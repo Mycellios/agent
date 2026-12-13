@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light;
+  background: var(--agent-bg, #f8f5f0);
+  font-synthesis: none;
+}
+
+:root:has(.public-panel.theme-dark) {
+  color-scheme: dark;
+  background: var(--dark-canvas);
+}
+
+:root[data-mycellios-design="agent"] .public-panel :is(.contribute-browser-icon, .contribute-native-summary-icon) {
+  color: var(--agent-fg);
+  background: var(--agent-muted-surface);
+  border-color: var(--agent-line);
+}
+
+:root[data-mycellios-design="agent"] .public-panel .contribute-levels button {
+  color: var(--agent-muted);
+  background: transparent;
+}
+
+:root[data-mycellios-design="agent"] .public-panel .contribute-levels button:is(.active, :hover:not(:disabled)) {
+  color: var(--agent-fg);
+  background: var(--agent-sidebar-accent);
+  border-color: var(--agent-line);
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}

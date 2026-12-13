@@ -1,0 +1,22 @@
+{
+  "engine": "c00e67992249d00bb90b8450cab3ea3d75287f77",
+  "paths": [
+    ".gitattributes",
+    "LICENSE",
+    "THIRD_PARTY.md",
+    "src/contracts",
+    "src/mobile",
+    "src/core/json.ts",
+    "src/core/event-demo-agent-ticket.ts",
+    "src/core/browser-text-decoder.ts",
+    "src/core/gpt2-tokenizer.ts",
+    "src/benchlab/types.ts",
+    "src/performance/runtime-profile.ts",
+    "scripts/agent-changelog-recent.d.mts",
+    "scripts/agent-changelog-recent.mjs",
+    "scripts/native-build-provenance.d.mts",
+    "scripts/native-build-provenance.mjs",
+    "scripts/native-python-product-policy.d.mts",
+    "scripts/native-python-product-policy.mjs"
+  ]
+}
