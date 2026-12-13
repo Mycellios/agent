@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import path from "node:path";
-import { readEnv } from "@mycellios/core/legacy-env";
+import { LEGACY_COMPUTER_PREFIX, readEnv } from "@mycellios/core/legacy-env";
 import { MAX_DESKTOP_DISPLAY, screenPorts } from "@mycellios/core/node/desktop-runtime";
 import type Docker from "dockerode";
 
@@ -450,13 +450,22 @@ export function sanitizeIdentifier(botId: string) {
 }
 
 export function containerNameFor(botId: string) {
-  return `rakazo-bot-${sanitizeIdentifier(botId)}`;
+  // Only isolated homes are temporary sandboxes. Keep persistent computers
+  // distinguishable in inventories and avoid putting arbitrary ids in DNS.
+  const home = /^(iso|cloud|team)-([0-9a-f]{32})$/.exec(botId);
+  const kind = home?.[1] === "iso" ? "sandbox" : (home?.[1] ?? "mico");
+  const key = home?.[2] ?? createHash("sha256").update(botId).digest("hex").slice(0, 32);
+  return `mycellios-agent-${kind}-${key}`;
+}
+
+export function legacyContainerNameFor(botId: string) {
+  return LEGACY_COMPUTER_PREFIX + sanitizeIdentifier(botId);
 }
 
 export function computerNetworkNameFor(botId: string) {
   // Keep distinct botIds on distinct networks even when sanitization collapses
-  // characters (e.g. "a/b" and "ab"). Do not change containerNameFor — that
-  // name must stay stable so an existing computer can resume.
+  // characters (e.g. "a/b" and "ab"). Network identity must remain stable
+  // across container renames so existing computers can reconnect.
   const hash = createHash("sha256").update(botId).digest("hex").slice(0, 32);
   return `rakazo-computer-${sanitizeIdentifier(botId).slice(0, 32)}-${hash}`;
 }

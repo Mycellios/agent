@@ -48,9 +48,9 @@ export function computerScopeKey(input: ComputerKeyInput) {
 }
 
 /**
- * Sandbox providers receive the home key as the computer's bot id, and the Docker supervisor
- * keeps only its first 40 characters in container names, so a team key is a fixed-length
- * digest that stays distinct per space and user. Migration 20261021000000 computes the same
+ * Sandbox providers receive the home key as the computer's bot id. Keep the fixed-length
+ * digest distinct per space and user and compatible with supervisors that only keep the
+ * first 40 characters in container names. Migration 20261021000000 computes the same
  * value in SQL. Team computers created before the per-user split keep `team-<spaceId>`.
  */
 export function computerHomeKey(input: ComputerKeyInput) {

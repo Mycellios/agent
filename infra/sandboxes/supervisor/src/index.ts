@@ -46,6 +46,7 @@ import {
   controlPortPublicationMatches,
   homeVolumeMatches,
   hostComputerUser,
+  legacyContainerNameFor,
   legacyNetworkOwnedSolelyBy,
   publishedLoopbackControlHostPort,
   resolveComputerControlEndpoint,
@@ -356,7 +357,16 @@ app.post("/computers", async (c) => {
             (await reconnectBotComputer(existing, body.botId, networkOwner, Boolean(endpoint))))
         ) {
           const started = !info.State.Running;
-          if (started) await existing.start();
+          if (started) {
+            // Reuse the verified container by id. A naming conflict must never
+            // force a replacement or prevent the owner resuming their computer.
+            if (info.Name === `/${legacyContainerNameFor(body.botId)}`) {
+              await existing.rename({ name: containerNameFor(body.botId) }).catch(() => {
+                getLogger().warn("computer rename deferred until next start");
+              });
+            }
+            await existing.start();
+          }
           return c.json({
             id: existing.id,
             image: COMPUTER_IMAGE,
@@ -399,7 +409,7 @@ app.post("/computers", async (c) => {
         const createdNetwork =
           screenNetworkMode === "internal"
             ? undefined
-            : await ensureBotNetwork(body.botId, networkOwner);
+            : await ensureBotNetwork(body.botId, networkOwner, existing?.id);
         let container: Docker.Container | undefined;
         try {
           if (existing) {
@@ -1877,7 +1887,7 @@ async function reconnectBotComputer(
   owner: string,
   staleEndpoint: boolean,
 ) {
-  await ensureBotNetwork(botId, owner);
+  await ensureBotNetwork(botId, owner, container.id);
   const network = docker.getNetwork(computerNetworkNameFor(botId));
   if (staleEndpoint) {
     await network.disconnect({ Container: container.id, Force: true }).catch((error) => {
@@ -2008,14 +2018,14 @@ async function reclaimComputerNetwork(container: Docker.Container, botId: string
   });
 }
 
-async function ensureBotNetwork(botId: string, owner: string) {
+async function ensureBotNetwork(botId: string, owner: string, computerId: string | undefined) {
   return docker
     .createNetwork(computerNetworkCreateOptions(botId, owner, computerEgressMode))
     .catch(async (error) => {
       // Existing networks and concurrent provision requests are both safe.
       if (!/already exists/i.test(String(error))) throw error;
       if (computerEgressMode === "restricted") {
-        await rekeyRestrictedBotNetwork(computerNetworkNameFor(botId), botId, owner);
+        await rekeyRestrictedBotNetwork(computerNetworkNameFor(botId), botId, owner, computerId);
       }
     });
 }
@@ -2025,7 +2035,12 @@ async function ensureBotNetwork(botId: string, owner: string) {
 // callers attach the computer afterwards (the create path replaces it, a resume
 // reconnects it), and supervisor/web screen peers rejoin lazily via
 // connectComposeScreenPeers.
-async function rekeyRestrictedBotNetwork(name: string, botId: string, owner: string) {
+async function rekeyRestrictedBotNetwork(
+  name: string,
+  botId: string,
+  owner: string,
+  computerId: string | undefined,
+) {
   const expectedBridge = computerBridgeNameFor(botId);
   const inspect = () =>
     docker
@@ -2049,7 +2064,7 @@ async function rekeyRestrictedBotNetwork(name: string, botId: string, owner: str
     // would restore access to the host, private networks, and metadata.
     // Stop this bot's containers in case disconnect left one running there.
     if (!removed) {
-      await stopBotContainers(containerIds, botId);
+      await stopBotContainers(containerIds, botId, computerId);
       throw new Error(`cannot restrict egress: failed to replace unrestricted network ${name}`);
     }
   }
@@ -2071,27 +2086,26 @@ async function stopContainer(container: Docker.Container) {
   });
 }
 
-async function stopBotContainers(containerIds: string[], botId: string) {
-  const stoppedIds = new Set<string>();
+async function stopBotContainers(
+  containerIds: string[],
+  botId: string,
+  computerId: string | undefined,
+) {
+  // findBotContainer already verified the computer's immutable id under the
+  // lifecycle lock. Stop it even if the endpoint vanished or inspect now fails.
+  // A name can be stale or owned by another computer after a rename conflict.
+  const targets = new Set(containerIds);
+  if (computerId) targets.add(computerId);
   await Promise.all(
-    containerIds.map(async (containerId) => {
+    [...targets].map(async (containerId) => {
       const container = docker.getContainer(containerId);
-      const inspected = await container.inspect().catch(() => undefined);
-      // A failed inspect is not proof this endpoint belongs to someone else.
-      // Only a successful inspect of a different bot may skip the stop.
-      if (inspected && inspected.Config.Labels?.["rakazo.botId"] !== botId) return;
-      if (!inspected) return;
+      if (containerId !== computerId) {
+        const inspected = await container.inspect().catch(() => undefined);
+        if (inspected?.Config.Labels?.["rakazo.botId"] !== botId) return;
+      }
       await stopContainer(container);
-      stoppedIds.add(containerId);
-      if (inspected.Id) stoppedIds.add(inspected.Id);
     }),
   );
-  // The computer's name does not depend on reading the endpoint. Stop it even
-  // when inspect failed, so a failed disconnect cannot leave it running.
-  const named = docker.getContainer(containerNameFor(botId));
-  const namedInfo = await named.inspect().catch(() => undefined);
-  if (namedInfo?.Id && stoppedIds.has(namedInfo.Id)) return;
-  await stopContainer(named);
 }
 
 async function removeBotNetwork(botId: string) {

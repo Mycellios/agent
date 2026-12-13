@@ -34,6 +34,7 @@ import {
   controlPortPublicationMatches,
   homeVolumeMatches,
   hostComputerUser,
+  legacyContainerNameFor,
   legacyNetworkOwnedSolelyBy,
   parseMemoryBytes,
   publishedLoopbackControlHostPort,
@@ -109,7 +110,7 @@ describe("graphical computer spec", () => {
 
   it("creates a VNC desktop, not an alpine sleep fallback", () => {
     const options = containerCreateOptions({
-      name: "rakazo-bot-abc",
+      name: containerNameFor("abc"),
       image: COMPUTER_IMAGE,
       botId: "abc",
       spaceId: "ws",
@@ -195,7 +196,7 @@ describe("graphical computer spec", () => {
 
   it("sets DNS servers on computers only when configured", () => {
     const base = {
-      name: "rakazo-bot-x",
+      name: containerNameFor("x"),
       image: "img",
       botId: "x",
       spaceId: "s",
@@ -1384,9 +1385,15 @@ describe("graphical computer spec", () => {
     },
   );
 
-  it("keeps container names stable so a bot can resume", () => {
-    expect(containerNameFor("bot_1")).toBe("rakazo-bot-bot_1");
+  it("identifies the kind of computer without exposing arbitrary ids in Docker names", () => {
+    const key = "a".repeat(32);
+    expect(containerNameFor(`iso-${key}`)).toBe(`mycellios-agent-sandbox-${key}`);
+    expect(containerNameFor(`cloud-${key}`)).toBe(`mycellios-agent-cloud-${key}`);
+    expect(containerNameFor(`team-${key}`)).toBe(`mycellios-agent-team-${key}`);
+    expect(containerNameFor("iso-short")).toMatch(/^mycellios-agent-mico-[0-9a-f]{32}$/);
+    expect(containerNameFor("a/b")).not.toBe(containerNameFor("ab"));
     expect(containerNameFor("bot_1")).toBe(containerNameFor("bot_1"));
+    expect(legacyContainerNameFor("bot_1")).toBe("rakazo-bot-bot_1");
   });
 
   it("points the screen at the chrome-less noVNC embed", () => {
@@ -1461,7 +1468,7 @@ describe("graphical computer spec", () => {
 
   it("does not publish computer control port 7070 on the host", () => {
     const options = containerCreateOptions({
-      name: "rakazo-bot-ctrl",
+      name: containerNameFor("ctrl"),
       image: COMPUTER_IMAGE,
       botId: "ctrl",
       spaceId: "ws",
@@ -1474,7 +1481,7 @@ describe("graphical computer spec", () => {
 
   it("publishes the control port to loopback only when explicitly opted in", () => {
     const options = containerCreateOptions({
-      name: "rakazo-bot-ctrl",
+      name: containerNameFor("ctrl"),
       image: COMPUTER_IMAGE,
       botId: "ctrl",
       spaceId: "ws",
@@ -1749,7 +1756,7 @@ describe("computer resource limits", () => {
   });
 
   const createInput = {
-    name: "rakazo-bot-x",
+    name: containerNameFor("bot-x"),
     image: "rakazo/computer:local",
     botId: "bot-x",
     spaceId: "ws",

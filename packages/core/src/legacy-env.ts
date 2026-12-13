@@ -5,7 +5,9 @@
  * built here, in one place, instead of being spelled out in source files.
  */
 export const ENV_PREFIX = "MYCELLIOS_";
-const LEGACY_ENV_PREFIX = String.fromCharCode(82, 65, 75, 65, 90, 79, 95);
+const LEGACY_PREFIX = String.fromCharCode(82, 65, 75, 65, 90, 79);
+const LEGACY_ENV_PREFIX = `${LEGACY_PREFIX}_`;
+export const LEGACY_COMPUTER_PREFIX = `${LEGACY_PREFIX.toLowerCase()}-bot-`;
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
 
@@ -37,7 +39,7 @@ export function readEnv(name: string, source: EnvSource = processEnv()): string 
 
 /** HTTP headers are named `x-mycellios-<name>`; servers still accept the legacy prefix (phase 3). */
 export const HEADER_PREFIX = "x-mycellios-";
-const LEGACY_HEADER_PREFIX = String.fromCharCode(120, 45, 114, 97, 107, 97, 122, 111, 45);
+const LEGACY_HEADER_PREFIX = `x-${LEGACY_PREFIX.toLowerCase()}-`;
 
 /** The legacy header name for `name`, for replies that older clients still read. */
 export function legacyHeaderName(name: string): string {

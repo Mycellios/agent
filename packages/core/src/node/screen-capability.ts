@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { LEGACY_COMPUTER_PREFIX } from "../legacy-env.js";
 
 export const SCREEN_PROXY_TTL_MS = 60 * 60_000;
 export const SCREEN_TARGET_ENDPOINT = "/api/internal/screen-target";
@@ -272,6 +273,8 @@ function isAllowedTargetName(hostname: string) {
     /^100\.(?:6[4-9]|[7-9]\d|1(?:[01]\d|2[0-7]))\.(?:\d{1,3})\.\d{1,3}$/.test(hostname) ||
     /^172\.(?:1[6-9]|2\d|3[01])\.(?:\d{1,3})\.\d{1,3}$/.test(hostname) ||
     /^192\.168\.(?:\d{1,3})\.\d{1,3}$/.test(hostname) ||
-    /^rakazo-bot-[a-zA-Z0-9_.-]+$/.test(hostname)
+    /^mycellios-agent-(?:sandbox|cloud|team|mico)-[a-f0-9]{32}$/.test(hostname) ||
+    (hostname.startsWith(LEGACY_COMPUTER_PREFIX) &&
+      /^[a-zA-Z0-9_.-]+$/.test(hostname.slice(LEGACY_COMPUTER_PREFIX.length)))
   );
 }

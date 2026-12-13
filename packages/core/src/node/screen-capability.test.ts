@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { LEGACY_COMPUTER_PREFIX } from "../legacy-env.js";
 import type { ScreenCapabilityScope } from "./screen-capability.js";
 import {
   issueScreenCapability,
@@ -85,7 +86,8 @@ describe("sealed screen capabilities", () => {
   it.each([false, true])(
     "connects the shipped embed through one capability prefix (control=%s)",
     (interactive) => {
-      const provider = new URL("http://127.0.0.1:49152/embed.html");
+      const host = interactive ? `mycellios-agent-sandbox-${"a".repeat(32)}` : "127.0.0.1";
+      const provider = new URL(`http://${host}:49152/embed.html`);
       provider.searchParams.set("view_only", String(!interactive));
       provider.searchParams.set("path", "websockify?token=fake-socket-token");
       const url = new URL(
@@ -103,9 +105,11 @@ describe("sealed screen capabilities", () => {
       const rootAttributes = new Map<string, string>();
       const rfbListeners = new Map<string, (event: { detail?: Record<string, unknown> }) => void>();
       runInNewContext(script, {
+        URLSearchParams,
         document: {
           location: url,
           getElementById: () => ({}),
+          querySelector: () => null,
           documentElement: {
             classList: {
               add: (...names: string[]) => {
@@ -270,12 +274,24 @@ describe("sealed screen capabilities", () => {
         ?.target.interactive,
     ).toBe(true);
   });
-  it.each(["http://public.example:49152/embed.html", "http://127.0.0.1:80/embed.html"])(
-    "rejects disallowed local target %s",
-    (url) => {
-      expect(openScreenCapability(path(url), "fake-secret", 101)).toBeNull();
-    },
-  );
+  it.each([
+    `${LEGACY_COMPUTER_PREFIX}iso-${"a".repeat(32)}`,
+    ...["sandbox", "cloud", "team", "mico"].map(
+      (kind) => `mycellios-agent-${kind}-${"a".repeat(32)}`,
+    ),
+  ])("allows a Mycellios Agent screen on %s", (host) => {
+    const url = path(`http://${host}:49152/embed.html`);
+    expect(openScreenCapability(url, "fake-secret", 101)?.target.hostname).toBe(host);
+  });
+  it.each([
+    "http://public.example:49152/embed.html",
+    "http://127.0.0.1:80/embed.html",
+    `http://mycellios-agent-cloud-${"a".repeat(32)}.example:49152/embed.html`,
+    `http://mycellios-agent-other-${"a".repeat(32)}:49152/embed.html`,
+    "http://mycellios-agent-mico-bad:49152/embed.html",
+  ])("rejects disallowed local target %s", (url) => {
+    expect(openScreenCapability(path(url), "fake-secret", 101)).toBeNull();
+  });
   it.each(["http://100.64.0.1:49152/embed.html", "http://100.127.255.254:49152/embed.html"])(
     "allows CGNAT 100.64/10 screen targets %s",
     (url) => {

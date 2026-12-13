@@ -12,6 +12,7 @@ import {
   computerNetworkOwnerFor,
   containerNameFor,
   hostComputerUser,
+  legacyContainerNameFor,
   screenPorts,
 } from "./computer-spec.js";
 
@@ -311,6 +312,7 @@ describe("computer loopback provision lifecycle", () => {
       expect(existing.remove).toHaveBeenCalledWith({ force: true });
       expect(replacement.start).toHaveBeenCalledOnce();
       const [options] = mocks.docker.createContainer.mock.calls[0]!;
+      expect(options.name).toBe(containerNameFor("bot"));
       expect(options.HostConfig.PortBindings["7070/tcp"]).toEqual(
         enabled ? [{ HostIp: "127.0.0.1", HostPort: "0" }] : undefined,
       );
@@ -505,6 +507,8 @@ describe("restricted egress rekeying", () => {
   function setupExisting(botNet: string) {
     const homePath = path.join(process.env.DATA_DIR!, "homes", "bot");
     const info = {
+      Id: "existing",
+      Name: `/${legacyContainerNameFor("bot")}`,
       Image: "test-image-id",
       Config: {
         User: hostComputerUser(),
@@ -520,6 +524,7 @@ describe("restricted egress rekeying", () => {
     const existing = {
       id: "existing",
       inspect: vi.fn().mockResolvedValue(info),
+      rename: vi.fn().mockResolvedValue(undefined),
       start: vi.fn().mockResolvedValue(undefined),
       remove: vi.fn().mockResolvedValue(undefined),
     };
@@ -614,10 +619,19 @@ describe("restricted egress rekeying", () => {
     expect(mocks.verifyRestrictedEgress).toHaveBeenCalledTimes(2);
   });
 
-  it("resumes a computer whose network has the named bridge", async () => {
+  it.each([
+    { running: false, legacy: true, conflict: false },
+    { running: false, legacy: true, conflict: true },
+    { running: true, legacy: true, conflict: false },
+    { running: false, legacy: false, conflict: false },
+  ])("renames only on stopped resume: %j", async ({ running, legacy, conflict }) => {
     vi.stubEnv("SANDBOX_COMPUTER_EGRESS", "restricted");
     const botNet = computerNetworkNameFor("bot");
     const { existing } = setupExisting(botNet);
+    const info = await existing.inspect();
+    info.State.Running = running;
+    if (!legacy) info.Name = `/${containerNameFor("bot")}`;
+    if (conflict) existing.rename.mockRejectedValueOnce(new Error("name already in use"));
     const network = {
       inspect: vi.fn().mockResolvedValue({
         Id: "bot-network",
@@ -632,8 +646,19 @@ describe("restricted egress rekeying", () => {
 
     const response = await provision();
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ resumed: true, id: "existing" });
-    expect(existing.start).toHaveBeenCalledOnce();
+    expect(await response.json()).toMatchObject({
+      resumed: true,
+      id: "existing",
+      started: !running,
+    });
+    expect(existing.start).toHaveBeenCalledTimes(running ? 0 : 1);
+    if (legacy && !running) {
+      expect(existing.rename).toHaveBeenCalledWith({ name: containerNameFor("bot") });
+      expect(existing.rename).toHaveBeenCalledBefore(existing.start);
+    } else {
+      expect(existing.rename).not.toHaveBeenCalled();
+    }
+    expect(existing.remove).not.toHaveBeenCalled();
     expect(mocks.docker.createContainer).not.toHaveBeenCalled();
     expect(mocks.docker.createNetwork).not.toHaveBeenCalled();
   });
@@ -679,7 +704,7 @@ describe("restricted egress rekeying", () => {
     expect(existing.start).not.toHaveBeenCalled();
   });
 
-  it("stops the named computer when endpoint inspection fails during rekey", async () => {
+  it.each([false, true])("stops by id during rekey (listed=%s)", async (listed) => {
     vi.stubEnv("SANDBOX_COMPUTER_EGRESS", "restricted");
     const botNet = computerNetworkNameFor("bot");
     const { existing } = setupExisting(botNet);
@@ -698,12 +723,14 @@ describe("restricted egress rekeying", () => {
       stop: vi.fn().mockResolvedValue(undefined),
       kill: vi.fn().mockResolvedValue(undefined),
     };
-    mocks.docker.getContainer.mockImplementation((id: string) => (id === "peer" ? peer : existing));
+    mocks.docker.getContainer.mockImplementation((id: string) =>
+      id === existing.id ? existing : peer,
+    );
     const network = {
       inspect: vi.fn().mockResolvedValue({
         Id: "bot-network",
         Options: {},
-        Containers: { existing: {}, peer: {} },
+        Containers: listed ? { existing: {}, peer: {} } : { peer: {} },
       }),
       disconnect: vi.fn().mockResolvedValue(undefined),
       connect: vi.fn().mockResolvedValue(undefined),
@@ -715,7 +742,9 @@ describe("restricted egress rekeying", () => {
     const response = await provision();
     expect(response.status).toBe(500);
     expect(network.connect).not.toHaveBeenCalled();
-    expect(mocks.docker.getContainer).toHaveBeenCalledWith(containerNameFor("bot"));
+    expect(mocks.docker.getContainer).not.toHaveBeenCalledWith(containerNameFor("bot"));
+    expect(mocks.docker.getContainer).not.toHaveBeenCalledWith(legacyContainerNameFor("bot"));
+    expect(stop).toHaveBeenCalledOnce();
     expect(stop).toHaveBeenCalledWith({ t: 1 });
     expect(peer.stop).not.toHaveBeenCalled();
   });
