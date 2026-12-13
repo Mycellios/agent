@@ -1,29 +1,54 @@
 # Mycellios Agent
 
-Local split candidate. The application and its notices live in [src/agent](src/agent/README.md).
-Use Node 22.22.2+ or 24 and npm. Install the shared dependencies with `npm ci`
-here and the application with `npm ci --prefix src/agent`. For a focused check:
+Build and run **Micos**, personal AI agents that keep their conversations,
+use tools and work on tasks across sessions. Use the web or desktop app,
+connect a model provider or host the service yourself.
+
+[Open Agent](https://www.mycellios.com/agent/) · [Download Desktop](https://www.mycellios.com/downloads/desktop) · [Self-host](src/agent/docs/self-host.md) · [Mycellios Engine](https://github.com/Mycellios/mycellios)
+
+This is the application repository. [Mycellios Engine](https://github.com/Mycellios/mycellios)
+is the distributed inference runtime, with its own coordinator, compute nodes and API.
+
+## Build from source
+
+Use Git, Node.js 24 and npm. Run these commands from a clean checkout.
+The first command verifies the shared inputs against one public Engine revision
+and prepares the native identity required by the web client.
 
 ```sh
-cd src/agent
-npx vitest run packages/contracts/src/auth.test.ts packages/contracts/src/credit-units.test.ts apps/web/src/lib/direct-channel.test.ts
+node scripts/prepare-engine.mjs
+npm ci --ignore-scripts
+npm ci --prefix src/agent --ignore-scripts
+npm --prefix src/agent run db:generate
+npm --prefix src/agent run build --workspace @mycellios/web
 ```
 
-The shared source snapshot is pinned by [engine-inputs.json](engine-inputs.json).
-The root license covers Engine sources. Retain the [Agent license](src/agent/LICENSE)
-and [notices](src/agent/NOTICE). The first 902 commits cover Agent history
-since import into Mycellios. Earlier upstream history is outside this export.
+The same build command accepts `@mycellios/api`, `@mycellios/worker` or
+`@mycellios/desktop`. To run the services, follow the
+[database and local setup guide](src/agent/README.md#local-development-source-checkout).
+Launching Electron requires its native dependencies and install scripts.
+For an existing local Engine clone, pass its path to `node scripts/prepare-engine.mjs`.
+The pinned commit is checked out in a temporary directory. Your clone stays intact.
 
-For web builds, copy the matching mycellios-native-build-provenance.json from
-the Engine build directory into this root. Its verified digest must match
-engine-inputs.json. Never regenerate the identity from Agent files.
+## Contribute
 
-```sh
-node --test scripts/engine-identity.test.mjs
-cd src/agent
-npm run generate --workspace packages/db
-npm run build --workspace apps/web
-```
+- [Web and mobile UI](src/agent/apps/web), [Desktop](src/agent/apps/desktop),
+  [API](src/agent/apps/api), [worker](src/agent/apps/worker) and [packages](src/agent/packages)
+  live here. Open application issues and pull requests in this repository.
+- Run `node --test scripts/engine-identity.test.mjs` and `node scripts/check-agent.mjs`
+  after setup. Also run the tests for the feature you changed. Linux CI builds
+  the four applications and starts the packaged standalone server in isolation.
+- [Engine inputs](engine-inputs.json) are a reviewed snapshot of the shared
+  contracts, build tools and deployment fixtures. Propose changes to these in Engine.
+- The [release repository](https://github.com/Mycellios/mycellios) imports a
+  reviewed Agent commit for coordinated web and installer releases. Existing
+  download URLs and self-host upgrade paths stay there. See the
+  [release notes](https://www.mycellios.com/changelog).
+- Report vulnerabilities through the [security policy](src/agent/SECURITY.md).
 
-Use the combined checkout described in Engine's README for installer qualification. Nested workflows are historical.
-Production and release automation still belong to the original repository.
+## History and licensing
+
+The first 902 commits preserve Agent history since its import into Mycellios.
+See the [Agent notice](src/agent/NOTICE) for upstream attribution and the scope of
+the [Apache License](src/agent/LICENSE) and [PolyForm Shield](LICENSE).
+Keep the [third-party notices](THIRD_PARTY.md) with the shared Engine sources.

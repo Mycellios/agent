@@ -1,0 +1,48 @@
+name: Mycellios Agent
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Agent CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            src/agent/package-lock.json
+      - name: Verify the pinned Engine sources and native identity
+        run: |
+          node scripts/prepare-engine.mjs
+          node --test scripts/engine-identity.test.mjs
+      - name: Install both locked dependency graphs
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix src/agent --ignore-scripts --no-audit --no-fund
+          npm --prefix src/agent run db:generate
+      - name: Check application types and integration boundaries
+        run: node scripts/check-agent.mjs
+      - name: Build web, API, worker and desktop
+        working-directory: src/agent
+        run: npm run build --workspace @mycellios/api --workspace @mycellios/worker --workspace @mycellios/web --workspace @mycellios/desktop
+      - name: Package and boot the isolated Linux server
+        working-directory: src/agent/apps/desktop
+        run: |
+          node scripts/package-headless-server.mjs
+          cd dist
+          sha256sum --check mycellios-server-*-linux-x64.tar.gz.sha256

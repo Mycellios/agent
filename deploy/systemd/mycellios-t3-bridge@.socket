@@ -1,0 +1,15 @@
+[Unit]
+Description=Mycellios T3 Code bridge socket for %i
+Documentation=https://github.com/Mycellios/mycellios/blob/main/specs/agent-t3-code-threads/spec.md
+
+[Socket]
+# Only the owner (%i) and the mycellios-server service can connect.
+ListenStream=/run/mycellios-t3/%i.sock
+SocketUser=%i
+SocketGroup=mycellios-server
+SocketMode=0660
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target

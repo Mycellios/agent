@@ -18,10 +18,19 @@
     "scripts/native-build-provenance.mjs",
     "scripts/native-python-product-policy.d.mts",
     "scripts/native-python-product-policy.mjs",
-    "scripts/animation-video"
+    "scripts/animation-video",
+    ".github/workflows/desktop-windows-release.yml",
+    "deploy/linux/install-server.sh",
+    "deploy/primary-account-beta.sql",
+    "deploy/primary-account-email-code.sql",
+    "deploy/primary-account-public-signup.sql",
+    "deploy/systemd/mycellios-server.service",
+    "deploy/systemd/mycellios-t3-bridge@.service",
+    "deploy/systemd/mycellios-t3-bridge@.socket"
   ],
   "sourceId": "sha256:0210d8b139f829e93c2399a0ac7813ef8cff61e2fbb6c0308c5d427ed151f36b",
   "renamed": {
-    "scripts/native-build-provenance.mjs": "scripts/engine-provenance.mjs"
+    "scripts/native-build-provenance.mjs": "scripts/engine-provenance.mjs",
+    ".github/workflows/desktop-windows-release.yml": "scripts/engine-inputs/desktop-windows-release.yml"
   }
 }

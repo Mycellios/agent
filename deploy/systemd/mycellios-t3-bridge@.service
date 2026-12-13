@@ -1,0 +1,18 @@
+[Unit]
+Description=Mycellios T3 Code bridge for %i
+Documentation=https://github.com/Mycellios/mycellios/blob/main/specs/agent-t3-code-threads/spec.md
+Requires=mycellios-t3-bridge@%i.socket
+After=mycellios-t3-bridge@%i.socket
+
+[Service]
+Type=simple
+# Runs as the owner, with the owner's own T3 Code. It only answers the four thread operations
+# (list, read, send, start) with a fixed `t3 thread` argument list.
+User=%i
+ExecStart=/usr/local/bin/mycellios-server t3-bridge --socket-fd 3
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+UMask=0077
+StandardOutput=journal
+StandardError=journal
