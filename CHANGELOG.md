@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-13
+
+### Added
+
+- When your model fails and the only way to keep going is a backup that bills you (pay per use
+  or Credits) and that you did not put in your backup list, your Mico now asks before using it:
+  a card names the model and the cost, and the turn continues once you accept. Backups you
+  already pay for, or that you chose in Settings → Models, still switch on their own.
+
+### Fixed
+
+- Leadflow decision alerts can reach your phone while Mycellios is open on another device.
+- A message of yours that an update or a lost PC connection cut off now continues by itself: the
+  Mico checks what already happened and finishes, without repeating anything, instead of leaving
+  an error for you to retry.
+- "Needs you" no longer lists a failed turn forever: after three days without an answer it stops
+  asking for your attention, as failed work in other chats already did.
+
 ## [0.100.0] - 2026-12-13
 
 ### Added
