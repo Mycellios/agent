@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-13
+
+### Changed
+
+- Issue routine tokens in Settings, API keys, next to your other keys. Pick the Mico a token manages there. Before, they were hidden inside each Mico's settings.
+
+### Fixed
+
+- A Mico whose OpenCode Go limit and balance are used up now continues on your backup models
+  instead of stopping. Before, that refusal came labelled as an invalid request, so no backup
+  was tried.
+
 ## [0.95.2] - 2026-12-12
 
 ### Fixed
