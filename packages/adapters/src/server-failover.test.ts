@@ -43,6 +43,11 @@ describe("movesWithoutChoice", () => {
     expect(movesWithoutChoice(route, [], "metered")).toBe(false);
     expect(movesWithoutChoice(route, [], "credits")).toBe(false);
   });
+
+  it("uses any route without asking once the person allows paid backups", () => {
+    expect(movesWithoutChoice(route, [], "metered", true)).toBe(true);
+    expect(movesWithoutChoice(route, [], "credits", true)).toBe(true);
+  });
 });
 
 describe("isBackupApprovalMessage", () => {

@@ -19981,3 +19981,19 @@ msgstr "Set backup models so they keep going when a provider fails."
 #: src/pages/shell/needs-you-group.tsx
 msgid "Set backups"
 msgstr "Set backups"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Allow paid backups"
+msgstr "Allow paid backups"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "When a Mico needs a backup that bills you (pay per use or Credits) and you did not choose it in Models, use it without asking. The reply says what it cost. Off by default: the Mico asks first."
+msgstr "When a Mico needs a backup that bills you (pay per use or Credits) and you did not choose it in Models, use it without asking. The reply says what it cost. Off by default: the Mico asks first."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Enabled for {automaticCount} of {total}"
+msgstr "Enabled for {automaticCount} of {total}"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Enabled for {paidCount} of {total}"
+msgstr "Enabled for {paidCount} of {total}"

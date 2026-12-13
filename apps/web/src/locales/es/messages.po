@@ -20317,3 +20317,19 @@ msgstr "Configura modelos de respaldo para que sigan trabajando cuando un provee
 #: src/pages/shell/needs-you-group.tsx
 msgid "Set backups"
 msgstr "Configurar respaldos"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Allow paid backups"
+msgstr "Permitir copias de pago"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "When a Mico needs a backup that bills you (pay per use or Credits) and you did not choose it in Models, use it without asking. The reply says what it cost. Off by default: the Mico asks first."
+msgstr "Cuando un Mico necesita una copia que te cobra (pago por uso o Créditos) y no la elegiste en Modelos, la usa sin preguntar. La respuesta dice cuánto costó. Desactivado por defecto: el Mico pregunta antes."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Enabled for {automaticCount} of {total}"
+msgstr "Activado para {automaticCount} de {total}"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Enabled for {paidCount} of {total}"
+msgstr "Activado para {paidCount} de {total}"

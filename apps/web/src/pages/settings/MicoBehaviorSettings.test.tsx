@@ -20,7 +20,7 @@ vi.mock("../../components/SettingsRows", () => ({ SettingsGroup: ({ title, child
 import { MicoBehaviorSettings } from "./MicoBehaviorSettings";
 let root: Root, el: HTMLDivElement;
 const bots = [{ id: "one", name: "Mico One", color: "green" }, { id: "two", name: "Mico Two", color: "purple" }] as Bot[];
-const initial = (): MicoSettingsState => ({ ownerId: "owner", spaceId: "space", revision: 1, defaults: { localScripts: false, agentNewChat: false, showPlan: false, automaticBackup: false, gitCoauthor: true }, bots: [{ id: "one", preferences: {} }, { id: "two", preferences: { showPlan: true } }] });
+const initial = (): MicoSettingsState => ({ ownerId: "owner", spaceId: "space", revision: 1, defaults: { localScripts: false, agentNewChat: false, showPlan: false, automaticBackup: false, paidBackup: false, gitCoauthor: true }, bots: [{ id: "one", preferences: {} }, { id: "two", preferences: { showPlan: true } }] });
 beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); el = document.createElement("div"); document.body.append(el); root = createRoot(el); delete window.mycelliosDesktop; });
 afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
 const busy = vi.fn();
@@ -39,6 +39,19 @@ it("saves defaults and inheritance with the loaded revision; bulk changes target
   const all = el.querySelector<HTMLSelectElement>('[aria-label="Apply to all"]')!;
   await act(async () => { all.value = "inherit"; all.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(updateMicos).toHaveBeenLastCalledWith({ kind: "all", revision: 3, key: "showPlan", value: null });
+});
+it("allows paid backups once for the account, off by default, with a per-Mico override", async () => {
+  let state = initial();
+  const updateMicos = vi.fn(async (input) => { state = { ...state, revision: state.revision + 1, defaults: { ...state.defaults, ...input.patch } }; return state; });
+  mocked.client = { preferences: { micos: vi.fn(async () => state), updateMicos } } as unknown as RpcClient;
+  await render(); await open("Allow paid backups");
+  const toggle = el.querySelector<HTMLButtonElement>('[aria-label="Allow paid backups"]')!;
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  await act(async () => toggle.click());
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "defaults", revision: 1, patch: { paidBackup: true } });
+  const first = el.querySelector<HTMLSelectElement>('[aria-label="Allow paid backups · Mico One"]')!;
+  await act(async () => { first.value = "off"; first.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "bot", revision: 2, botId: "one", key: "paidBackup", value: false });
 });
 it("enables automatic backup once for the account and lets each Mico inherit or override it", async () => {
   let state = initial();

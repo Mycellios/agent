@@ -3,10 +3,16 @@ import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, MICO_ACCOUNT_IN
 import { DEFAULT_SKILL_LEARNING_MODE, LearnedSkillDraft, readSkillLearningMode } from "./learned-skills.js";
 
 it("defaults to denied automation, automatic backups, and preserves explicit overrides", () => {
-  expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: true, automaticBackup: true, gitCoauthor: true });
+  expect(effectiveMicoSettings({}, {})).toEqual({ localScripts: false, agentNewChat: false, showPlan: true, automaticBackup: true, paidBackup: false, gitCoauthor: true });
   expect(effectiveMicoSettings({ showPlan: false }, {}).showPlan).toBe(false);
   expect(effectiveMicoSettings({ localScripts: true }, { localScripts: false }).localScripts).toBe(false);
   expect(effectiveMicoSettings({ showPlan: true }, {}).showPlan).toBe(true);
+});
+it("paid backups are off unless turned on, and a Mico may override it", () => {
+  expect(effectiveMicoSettings({}, {}).paidBackup).toBe(false);
+  expect(effectiveMicoSettings({ paidBackup: true }, {}).paidBackup).toBe(true);
+  expect(effectiveMicoSettings({ paidBackup: true }, { paidBackup: false }).paidBackup).toBe(false);
+  expect(MicoSettingsUpdate.safeParse({ revision: 0, kind: "bot", botId: "b", key: "paidBackup", value: true }).success).toBe(true);
 });
 it("a partial save does not reset unrelated defaults or accept model-supplied policies", () => {
   expect(MicoSettingsUpdate.parse({ revision: 2, kind: "defaults", patch: { gitCoauthor: false } })).toEqual({ revision: 2, kind: "defaults", patch: { gitCoauthor: false } });

@@ -3,11 +3,15 @@ import { SkillLearningMode } from "./learned-skills.js";
 
 export const MicoBehaviorKey = z.enum(["localScripts", "agentNewChat", "showPlan"]);
 export type MicoBehaviorKey = z.infer<typeof MicoBehaviorKey>;
+/** Backup switches, kept apart from the behavior toggles because they have their own screen. */
+export const MicoBackupKey = z.enum(["automaticBackup", "paidBackup"]);
+export type MicoBackupKey = z.infer<typeof MicoBackupKey>;
 export const MicoOverrides = z.object({
   localScripts: z.boolean().optional(),
   agentNewChat: z.boolean().optional(),
   showPlan: z.boolean().optional(),
   automaticBackup: z.boolean().optional(),
+  paidBackup: z.boolean().optional(),
 }).strict();
 export type MicoOverrides = z.infer<typeof MicoOverrides>;
 export const ResponseStyle = z.enum(["natural", "classic"]);
@@ -38,6 +42,11 @@ export const MicoDefaults = z.object({
    * know models, so an unavailable provider moves on to the next backup without asking.
    */
   automaticBackup: z.boolean().default(true),
+  /**
+   * Off unless turned on: an automatic backup that bills the person (pay per use or Credits) is
+   * only used after asking. On, it is used without asking and the reply says what it cost.
+   */
+  paidBackup: z.boolean().default(false),
   gitCoauthor: z.boolean().default(true),
   responseStyle: ResponseStyle.optional(),
   memoryReview: LocalMemoryReviewPolicy.optional(),
@@ -67,7 +76,7 @@ export const MicoSettingsState = z.object({
 export type MicoSettingsState = z.infer<typeof MicoSettingsState>;
 export const MicoSettingsUpdate = z.object({ revision: z.number().int().nonnegative() }).and(z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("defaults"), patch: MicoOverrides.extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
-  z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey.or(z.literal("automaticBackup")), value: z.boolean().nullable() }),
-  z.object({ kind: z.literal("all"), key: MicoBehaviorKey.or(z.literal("automaticBackup")), value: z.boolean().nullable() }),
+  z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
+  z.object({ kind: z.literal("all"), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
 ]));
 export type MicoSettingsUpdate = z.infer<typeof MicoSettingsUpdate>;

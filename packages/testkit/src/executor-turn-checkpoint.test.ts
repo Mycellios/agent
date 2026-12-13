@@ -1420,6 +1420,20 @@ describe("server-side failover", () => {
       }
     });
 
+    it("moves on without asking when the person allows paid backups, even for a routine", async () => {
+      const { model, state } = await askSetup();
+      try {
+        (state.ownerDefaults as Record<string, unknown>).paidBackup = true;
+        await state.executor.continueRun(state.run.id, "worker");
+        expect(state.run.status).toBe("queued");
+        expect(state.pauseRunForInput).not.toHaveBeenCalled();
+        expect(state.run.modelExecution).toMatchObject({ failover: { costClass: "metered" } });
+        expect((state.run.modelExecution as { failover: { approval?: string } }).failover.approval).toBeUndefined();
+      } finally {
+        await model.close();
+      }
+    });
+
     it("starts on the backup once the person approves, and tells them what it cost", async () => {
       const { model, state, calls } = await askSetup();
       try {

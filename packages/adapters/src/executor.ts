@@ -10610,6 +10610,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
         }
         const configuredBackups = fallbackModels;
+        // "Allow paid backups": automatic routes that bill may be used without asking.
+        const allowPaidBackup = effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).paidBackup === true;
         if (automaticBackup && backupListKnown) {
           try {
             fallbackModels = automaticBackupChain({
@@ -10668,7 +10670,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               authKind: route?.oauth ? "oauth" : "api_key",
               managed: route ? !route.ownCredential : false,
             });
-            if (!movesWithoutChoice(candidate, configuredBackups, costClass)) {
+            if (!movesWithoutChoice(candidate, configuredBackups, costClass, allowPaidBackup)) {
               // Only a route that costs money and that the person never chose: ask before using it,
               // and only when no free or chosen route is left.
               askFirst ??= { candidate, servedBy, costClass };

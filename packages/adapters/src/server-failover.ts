@@ -68,7 +68,10 @@ export function movesWithoutChoice(
   choice: ModelRoleChoice,
   saved: readonly ModelRoleChoice[],
   costClass: RouteCostClass,
+  /** The person turned on "Allow paid backups": any route may be used without asking. */
+  allowPaid = false,
 ): boolean {
+  if (allowPaid) return true;
   const key = failoverRouteKey(choice.provider, choice.modelId, choice.credentialId);
   const chosen = saved.some((item) => failoverRouteKey(item.provider, item.modelId, item.credentialId) === key);
   return chosen || costClass === "included";

@@ -1,7 +1,7 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
-import { DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, type Bot, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
+import { DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, type Bot, type MicoBackupKey, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
 import { BotAvatar, Button, Input, OptionSelect, Switch, Textarea } from "@mycellios/ui-web";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
@@ -13,7 +13,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
   const { t } = useLingui(), client = useSpaceRpc();
   const active = useRef(client); active.current = client;
   const [loaded, setLoaded] = useState<{ client: RpcClient; state: MicoSettingsState } | null>(null);
-  const [view, setView] = useState<MicoBehaviorKey | "automaticBackup" | null>(null);
+  const [view, setView] = useState<MicoBehaviorKey | MicoBackupKey | null>(null);
   const [search, setSearch] = useState(""), [error, setError] = useState("");
   const [saving, setSaving] = useState(false), lock = useRef(false);
   const [memoryUsage,setMemoryUsage]=useState<Awaited<ReturnType<RpcClient["memory"]["reviewStatus"]>>|null>(null);
@@ -39,10 +39,15 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
     { key: "agentNewChat", title: t`Mico starts new chats`, description: t`In a long personal chat, the Mico can save handoff notes and start fresh context after finishing its task. History is kept.` },
     { key: "showPlan", title: t`Show a plan before long tasks`, description: t`Before a long task, the Mico shows its plan and starts right away. Choose a wait below to get a card with Start and Cancel first. Simple replies stay direct.` },
   ];
+  const backupSettings: Record<MicoBackupKey, { title: string; description: string }> = {
+    automaticBackup: { title: t`Switch models automatically`, description: t`When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another.` },
+    paidBackup: { title: t`Allow paid backups`, description: t`When a Mico needs a backup that bills you (pay per use or Credits) and you did not choose it in Models, use it without asking. The reply says what it cost. Off by default: the Mico asks first.` },
+  };
   const modes = [{ value: "inherit", label: t`Use default` }, { value: "on", label: t`Enabled` }, { value: "off", label: t`Disabled` }];
   const rows = bots.filter(bot => state?.bots.some(item => item.id === bot.id));
   const total = rows.length;
-  const automaticCount = rows.filter(bot => effectiveMicoSettings(state?.defaults ?? {}, state?.bots.find(item => item.id === bot.id)?.preferences ?? {}).automaticBackup === true).length;
+  const backupCount = (key: MicoBackupKey) => rows.filter(bot => effectiveMicoSettings(state?.defaults ?? {}, state?.bots.find(item => item.id === bot.id)?.preferences ?? {})[key] === true).length;
+  const automaticCount = backupCount("automaticBackup"), paidCount = backupCount("paidBackup");
   async function save(change: Omit<Extract<MicoSettingsUpdate, { kind: "defaults" }>, "revision"> | Omit<Extract<MicoSettingsUpdate, { kind: "bot" }>, "revision"> | Omit<Extract<MicoSettingsUpdate, { kind: "all" }>, "revision">) {
     if (!state || lock.current) return false;
     const source = client; lock.current = true; setSaving(true); setError("");
@@ -62,23 +67,23 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
   const chosen = settings.find(item => item.key === view);
   return <div className="space-y-6" data-testid="mico-behavior-settings">
     {error && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p>{!state && <Button variant="outline" size="sm" onClick={() => setRetry(n => n + 1)}>{t`Retry`}</Button>}</div>}
-    {!state ? !error && <LoadingSkeleton layout="settings" /> : view === "automaticBackup" ? <>
+    {!state ? !error && <LoadingSkeleton layout="settings" /> : (view === "automaticBackup" || view === "paidBackup") ? <>
       <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
-      <SettingsGroup title={t`Default`}><SettingsRow label={t`Switch models automatically`}
-        description={t`When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another.`}
-        control={<Switch aria-label={t`Switch models automatically`} checked={state.defaults.automaticBackup} disabled={saving}
-          onCheckedChange={enabled => void save({ kind: "defaults", patch: { automaticBackup: enabled } })} />} /></SettingsGroup>
+      <SettingsGroup title={t`Default`}><SettingsRow label={backupSettings[view].title}
+        description={backupSettings[view].description}
+        control={<Switch aria-label={backupSettings[view].title} checked={state.defaults[view]} disabled={saving}
+          onCheckedChange={enabled => void save({ kind: "defaults", patch: { [view]: enabled } })} />} /></SettingsGroup>
       <p className="text-sm text-muted-foreground">{t`New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only your Micos in this space.`}</p>
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-medium">{t`Micos`}</h3>
         <OptionSelect aria-label={t`Apply to all`} value="" disabled={saving || !rows.length}
-          options={[{ value: "", label: t`Apply to all` }, ...modes]} onValueChange={value => { if (value) void save({ kind: "all", key: "automaticBackup", value: value === "inherit" ? null : value === "on" }); }} /></div>
+          options={[{ value: "", label: t`Apply to all` }, ...modes]} onValueChange={value => { if (value) void save({ kind: "all", key: view, value: value === "inherit" ? null : value === "on" }); }} /></div>
       {rows.length > 5 && <Input aria-label={t`Search Micos`} placeholder={t`Search Micos…`} value={search} onChange={event => setSearch(event.target.value)} />}
       <SettingsGroup>{rows.filter(bot => bot.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(bot => {
-        const override = state.bots.find(item => item.id === bot.id)!.preferences.automaticBackup;
+        const override = state.bots.find(item => item.id === bot.id)!.preferences[view];
         return <SettingsRow key={bot.id} label={<span className="flex items-center gap-3"><BotAvatar color={bot.color} size={28} /><span className="break-words">{bot.name}</span></span>}
-          control={<OptionSelect aria-label={`${t`Switch models automatically`} · ${bot.name}`} value={override === undefined ? "inherit" : override ? "on" : "off"} disabled={saving}
-            options={[{ value: "inherit", label: state.defaults.automaticBackup ? t`Default (Enabled)` : t`Default (Disabled)` }, ...modes.slice(1)]}
-            onValueChange={value => void save({ kind: "bot", botId: bot.id, key: "automaticBackup", value: value === "inherit" ? null : value === "on" })} />} />;
+          control={<OptionSelect aria-label={`${backupSettings[view].title} · ${bot.name}`} value={override === undefined ? "inherit" : override ? "on" : "off"} disabled={saving}
+            options={[{ value: "inherit", label: state.defaults[view] ? t`Default (Enabled)` : t`Default (Disabled)` }, ...modes.slice(1)]}
+            onValueChange={value => void save({ kind: "bot", botId: bot.id, key: view, value: value === "inherit" ? null : value === "on" })} />} />;
       })}{!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos in this space.`}</p>}</SettingsGroup>
     </> : chosen ? <>
       <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
@@ -124,6 +129,11 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
           description={t`When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another.`}
           control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("automaticBackup")}>
             {t`Enabled for ${automaticCount} of ${total}`}
+            <span aria-hidden="true" className="ml-2">›</span>
+          </Button>} />
+        <SettingsRow label={backupSettings.paidBackup.title} description={backupSettings.paidBackup.description}
+          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("paidBackup")}>
+            {t`Enabled for ${paidCount} of ${total}`}
             <span aria-hidden="true" className="ml-2">›</span>
           </Button>} />
       </SettingsGroup>
