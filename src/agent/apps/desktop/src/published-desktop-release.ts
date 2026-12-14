@@ -61,8 +61,8 @@ export function publishedWindowsArtifact(manifest: unknown, version: string): Ma
   const tag = `desktop-v${version}-windows-preview`;
   const a = m?.artifact as Record<string, unknown> | undefined;
   const fileName = `Mycellios-Desktop-${version}-windows-x64-pilot.exe`;
-  // A future publisher-signed package describes its signature; installation stays
-  // manual and Windows still checks the downloaded executable before handoff.
+  // Metadata can describe a signed release. Only the installed app chooses the
+  // publisher and the restart policy, independently of this untrusted feed.
   const signature = m?.signature === "unsigned-preview" ||
     (m?.signature === "authenticode" && typeof m.publisher === "string" &&
       m.publisher.trim().length > 0 && m.publisher.length <= 256 && !/[\r\n\0]/.test(m.publisher) &&

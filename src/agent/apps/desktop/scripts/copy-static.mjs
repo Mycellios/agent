@@ -20,7 +20,7 @@ const TOKENS_FILE = path.resolve(
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 STATIC_FILES.push("project-browser-preload.cjs");
 STATIC_FILES.push("direct-peer-preload.cjs", "direct-peer.html", "direct-peer.js");
-STATIC_FILES.push("manual-update-helper.ps1", "manual-update-macos.sh");
+STATIC_FILES.push("windows-publisher.ps1", "manual-update-helper.ps1", "manual-update-macos.sh");
 // Native Bitwarden unlock prompt (specs/agent-command-sandbox/spec.md).
 STATIC_FILES.push("voice-overlay-preload.cjs", "voice-overlay.html", "voice-overlay.css", "voice-overlay-page.js");
 STATIC_FILES.push("password-unlock-preload.cjs", "password-unlock.html", "password-unlock.css", "password-unlock-page.js");

@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {windowsSigningConfiguration} from './windows-signing.mjs';
+import {verifySignedHelperPins} from './windows-signed-helpers.mjs';
 import {hashes} from './desktop-release.mjs';
 import {electronGuiEnvironment} from './electron-environment.mjs';
 const require=createRequire(import.meta.url),desktop=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -23,6 +25,7 @@ const zip='C:/Program Files/7-Zip/7z.exe';
 const fixture=path.join(desktop,'scripts/fixtures/install-preservation.cjs');
 const electron=require('electron');
 const json=async file=>JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,''));
+const signing=windowsSigningConfiguration();
 const proofs=[];
 let ownsRegistration=false;
 async function preservation(mode,resources,label){
@@ -42,6 +45,12 @@ async function measure(installation,label){
  assert.equal(timing.exitCode,0);
  const manifest=await json(path.join(installation,'resources/desktop-build.json'));
  assert.equal(manifest.version,identity.version);assert.equal(manifest.revision,identity.revision);
+ if(signing.mode==='azure'){
+  await verifySignedHelperPins(path.join(installation,'resources'),signing);
+  execFileSync(ps,['-NoProfile','-NonInteractive','-File',path.join(desktop,'scripts/verify-windows-signature.ps1'),
+    '-Directory',output,'-Version',identity.version,'-Publisher',signing.publisher,'-Installation',installation],
+    {stdio:'inherit',windowsHide:true,timeout:300_000});
+ }
  await preservation('verify',path.join(installation,'resources'),label+'-drafts');
  assert.equal(await fs.readFile(path.join(profile,'fixture-tasks.json'),'utf8'),JSON.stringify(Array.from({length:5},(_,i)=>({id:'fixture-'+i,status:'queued',assignmentVersion:1}))));
  proofs.push({label,...timing,draftsPreserved:5,taskMarkersPreserved:5});

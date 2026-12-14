@@ -1,35 +1,65 @@
-# Verifies publisher signatures of a signed Windows release (never runs for the
-# unsigned preview). Windows trust, a timestamp and the exact publisher are
-# required on the installer and the packaged application executable. The receipt
-# binds every observation to the file's SHA-256. Executables shipped as extra
-# resources are not re-signed by electron-builder and are not checked here.
+# Verify the package before running it. Only an actual installation can also
+# prove the embedded NSIS uninstaller and produce the publication receipt.
 param(
  [Parameter(Mandatory)][string]$Directory,
  [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
  [Parameter(Mandatory)][string]$Publisher,
- [switch]$InstallerOnly,
- [string]$Receipt
+ [string]$Installation
 )
 $ErrorActionPreference='Stop'
 if($env:OS -ne 'Windows_NT'){throw 'Authenticode verification requires Windows'}
-if([string]::IsNullOrWhiteSpace($Publisher)){throw 'Expected publisher is required'}
-$root=(Resolve-Path -LiteralPath $Directory).Path.TrimEnd([char[]]'\/')
-$files=@([pscustomobject]@{role='installer';path=(Join-Path $root "Mycellios-Desktop-$Version-windows-x64-pilot.exe")})
-if(!$InstallerOnly){$files+=[pscustomobject]@{role='application';path=(Join-Path $root 'win-unpacked/Mycellios Desktop.exe')}}
-$observed=@(foreach($file in $files){
- $item=Get-Item -LiteralPath $file.path
- if($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Expected a regular packaged executable'}
- $signature=Get-AuthenticodeSignature -LiteralPath $item.FullName
- if([string]$signature.Status -ne 'Valid' -or !$signature.SignerCertificate -or !$signature.TimeStamperCertificate){throw "Untrusted or untimestamped executable: $($item.Name)"}
- if($signature.SignerCertificate.Subject -eq $signature.SignerCertificate.Issuer){throw 'Self-issued publisher certificates are not accepted'}
- $name=$signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)
- if($name -cne $Publisher){throw "Unexpected publisher on $($item.Name)"}
- [pscustomobject]@{role=$file.role;path=$item.FullName.Substring($root.Length).TrimStart([char[]]'\/');
-   sha256=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant();
-   status=[string]$signature.Status;publisher=$name;subject=$signature.SignerCertificate.Subject;
-   thumbprint=$signature.SignerCertificate.Thumbprint;timestampSubject=$signature.TimeStamperCertificate.Subject}
+. (Join-Path $PSScriptRoot '../src/windows-publisher.ps1')
+$root=(Resolve-Path -LiteralPath $Directory).Path
+$unpacked=Join-Path $root 'win-unpacked'
+$installer="Mycellios-Desktop-$Version-windows-x64-pilot.exe"
+$uninstaller='Uninstall Mycellios Desktop.exe'
+$app='Mycellios Desktop.exe'
+$control='resources/app-control/agent-desktop-win32-x64.exe'
+$voice='resources/app.asar.unpacked/dist/voice-node.exe'
+function Get-Executables([string]$Folder) {
+ $base=(Resolve-Path -LiteralPath $Folder).Path.TrimEnd([char[]]'\/')
+ $index=@{}
+ foreach($file in (Get-ChildItem -LiteralPath $base -Recurse -Force -File -Filter '*.exe')){
+  $relative=$file.FullName.Substring($base.Length+1).Replace('\','/')
+  if($index.ContainsKey($relative) -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Ambiguous Windows executable'}
+  $index[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+ }
+ foreach($required in @($app,$control,$voice)){
+  if(!$index.ContainsKey($required)){throw "Missing packaged executable: $required"}
+ }
+ return $index
+}
+$expected=Get-Executables $unpacked
+$folder=$unpacked
+if($Installation){
+ $folder=$Installation
+ $actual=Get-Executables $folder
+ if(!$actual.ContainsKey($uninstaller) -or $expected.ContainsKey($uninstaller) -or $actual.Count -ne ($expected.Count+1)){throw 'Installed executable inventory differs'}
+ foreach($name in $expected.Keys){if($actual[$name] -cne $expected[$name]){throw "Installed executable differs: $name"}}
+ $expected=$actual
+}
+$subject=$null
+$files=@(foreach($name in @($installer)+@($expected.Keys|Sort-Object)){
+ $role='helper'
+ if($name -eq $installer){$role='installer';$file=Join-Path $root $name}
+ else{
+  $file=Join-Path $folder $name
+  if($name -eq $app){$role='application'}
+  if($name -eq $uninstaller){$role='uninstaller'}
+ }
+ $lock=[IO.File]::Open($file,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ try{
+  $signer=Get-VerifiedWindowsPublisher -File $file -Publisher $Publisher -ExpectedSubject $subject
+  $subject=$signer.subject
+  $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+  if($role -ne 'installer' -and $hash -cne $expected[$name]){throw 'Executable changed during qualification'}
+  [pscustomobject]@{role=$role;path=$name;sha256=$hash;status='Valid';publisher=$signer.publisher;
+    subject=$subject;thumbprint=$signer.thumbprint;timestampSubject=$signer.timestampSubject}
+ }finally{$lock.Dispose()}
 })
-$report=[ordered]@{schema='mycellios-windows-signature/1';mode='authenticode';publisher=$Publisher;files=$observed}
-if(!$Receipt){$Receipt=Join-Path $root 'windows-signature.json'}
-[IO.File]::WriteAllText($Receipt,($report|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
-Write-Output ('Verified {0} publisher-signed executables' -f $observed.Count)
+if($Installation){
+ $report=[ordered]@{schema='mycellios-windows-signature/2';mode='authenticode';publisher=$Publisher;files=$files}
+ $receipt=Join-Path $root 'windows-signature.json'
+ [IO.File]::WriteAllText($receipt,($report|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+}
+Write-Output ('Verified {0} publisher-signed executables' -f $files.Count)

@@ -13,6 +13,7 @@ for (const app of ["api", "worker", "web", "desktop"]) {
 run("node_modules/vitest/vitest.mjs", "run", "--maxWorkers=1",
   "apps/web/src/components/HelpMenu.test.tsx", "apps/web/src/lib/github-star-prompt.test.ts",
   "apps/web/src/lib/client-update.test.ts", "apps/desktop/src/release-workflow.test.ts",
+  "apps/desktop/src/windows-update-policy.test.ts", "apps/desktop/src/update-preferences.test.ts",
   "apps/desktop/src/manual-update.test.ts", "apps/desktop/src/published-desktop-release.test.ts",
   "apps/desktop/src/headless/headless-server.test.ts",
   "apps/mobile/lib/ios-testflight.test.ts", "infra/updater/src/compose-images.test.ts",
@@ -22,4 +23,4 @@ run("node_modules/vitest/vitest.mjs", "run", "--maxWorkers=1",
   "apps/web/src/hosted-login/first-party.test.ts", "apps/web/src/lib/release-notes.test.ts",
   "packages/adapters/src/model-credit-pricing.test.ts", "packages/adapters/src/model-credit-observer.test.ts");
 run("--test", ...["desktop-release", "linux-installer", "prepare-desktop-version", "release-continuity",
-  "release-notes", "windows-signing"].map(name => "apps/desktop/scripts/" + name + ".test.mjs"));
+  "release-notes", "windows-signing", "windows-signed-helpers"].map(name => "apps/desktop/scripts/" + name + ".test.mjs"));

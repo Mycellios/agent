@@ -78,9 +78,10 @@ export async function writeWindowsRelease(directory, identity, smoke) {
   const signing = windowsSigningConfiguration();
   let signed = null;
   if (signing.mode !== 'unsigned-preview') {
+    if (expedited || !requireInstallation) throw Error('Signed Windows releases require real installation qualification');
     const receiptFile = path.join(directory, 'windows-signature.json');
-    assertWindowsSignatureReceipt(JSON.parse(await readFile(receiptFile, 'utf8')), artifact.sha256, signing.publisher);
-    signed = {signature: 'authenticode', publisher: signing.publisher, signatureReceiptSha256: (await hashes(receiptFile)).sha256};
+    assertWindowsSignatureReceipt(JSON.parse(await readFile(receiptFile, 'utf8')), artifact.sha256, signing.publisher, identity.version);
+    signed = {signature: 'authenticode', publisher: signing.publisher, idleUpdates: signing.idleUpdates, signatureReceiptSha256: (await hashes(receiptFile)).sha256};
   }
   const entry = {id: 'windows-x64', version: identity.version, format: 'EXE', fileName,
     path: `/downloads/desktop/releases/${identity.version}/${fileName}`, bytes: artifact.bytes, sha256: artifact.sha256};

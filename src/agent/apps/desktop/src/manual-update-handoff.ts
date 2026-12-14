@@ -1,3 +1,4 @@
+import { bindWindowsPublisher } from "./windows-update-policy.js";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { access, mkdir, open, readFile, realpath, unlink } from "node:fs/promises";
@@ -56,6 +57,7 @@ export async function launchManualUpdate(options: {
   profile: string; executable: string; oldPid: number; installer: string;
   release: ManualRelease; reopenUrl: string;
   ownerWindow?: string;
+  publisher?: string | null;
   prepareToQuit?(): Promise<void>;
   attempt?: ManualUpdateHandoff;
   /** Test seam: the launcher command. Defaults to Windows PowerShell 5.1. */
@@ -101,7 +103,8 @@ async function launchManualUpdateOnce(options: Parameters<typeof launchManualUpd
   const config = path.join(directory, "request.json");
   const commit = path.join(directory, "commit.json");
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  await writePrivateFile(helper, await readFile(new URL("./manual-update-helper.ps1", import.meta.url), "utf8"));
+  const worker = await readFile(new URL("./manual-update-helper.ps1", import.meta.url), "utf8");
+  await writePrivateFile(helper, await bindWindowsPublisher(worker, options.publisher ?? null));
   await writePrivateFile(config, JSON.stringify({ schema: "mycellios-manual-update/1",
     profile, executable: appExecutable, oldPid: options.oldPid, ownerWindow: options.ownerWindow,
     installer, version: options.release.version, sha256: options.release.sha256,
