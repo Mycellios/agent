@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.104.5] - 2026-12-14
+
+### Fixed
+
+- Fixed a Windows packaging issue that could delay installer downloads when
+  PowerShell lacked the file hashing command.
+- Group the failed turns of several Micos into one "Needs you" row that clears them all
+  with one click. Before, each Mico kept its own error row until you dismissed it.
+- Stop listing a failed turn in "Needs you" after a day. Before, it stayed for three days.
+- Retry a turn on its own when it fails before doing anything for a reason that clears by
+  itself (a model provider outage, a native agent that crashed on start, a sandbox host error).
+  It waits 2 minutes, then 10, 30 and 120, and only shows an error if every try fails. Before,
+  the turn stopped and waited for you.
+- When a Mico stops for good and nothing recovers it, your first Mico now looks into it, fixes
+  what it safely can and tells you in its own chat what happened and what to do (sign in
+  again, add backup models, turn on the PC). It does this once per Mico every 6 hours and
+  never repeats an action that may already have run.
+
+## [0.104.4] - 2026-12-14
+
+### Security
+
+- Signed Windows builds check that an update comes from the same publisher before
+  offering a restart. Preview builds still require you to choose when to install.
+
+## [0.104.3] - 2026-12-14
+
+### Fixed
+
+- Start a voice conversation from chat without connecting a voice provider on supported phones. Voice settings now put Start talking first and keep advanced options together.
+- Wait for installed browser voices to load before playing the first reply.
+- Choose a voice and language, hear a sample and check the microphone in Voice settings. On the web, start talking to the Mico in the open chat or opt in to Mycellios voice with Credits.
+
 ## [0.104.2] - 2026-12-14
 
 ### Fixed
