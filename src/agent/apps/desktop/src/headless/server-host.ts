@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AgentRuntime } from "@mycellios/adapter-kit";
 import { createDesktopAgentEngine } from "@mycellios/adapters/desktop-agent-engine";
 import { T3CodeBridgeClient } from "@mycellios/adapters/t3-code";
 import type { DesktopLeaveReason } from "../../../../../contracts/desktop-executor.js";
 import { AccountComputerConnection, desktopDeviceId } from "../account-computer.js";
+import { createActivityTracker } from "./activity.js";
 import { startDesktopExecutor } from "../executor-startup.js";
 import { computerConsentScope, prepareHostComputer } from "../host-computer.js";
 import {
@@ -15,6 +18,17 @@ import {
   readHeadlessCredential,
   writeRuntimeStatus,
 } from "./credential-store.js";
+
+/** The package version the updater writes next to the bundle; absent when running from source. */
+function readInstalledVersion(): string | undefined {
+  try {
+    const file = path.join(path.dirname(fileURLToPath(import.meta.url)), "server-version.json");
+    const value = JSON.parse(readFileSync(file, "utf8")) as { version?: unknown };
+    return typeof value.version === "string" && /^\d+\.\d+\.\d+$/.test(value.version) ? value.version : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface HeadlessServerOptions {
   stateDir: string;
@@ -80,16 +94,22 @@ export async function startHeadlessServer(options: HeadlessServerOptions): Promi
   };
 
   let hostComputer: Awaited<ReturnType<typeof prepareHostComputer>> | undefined;
-  const agentEngine =
+  // Counts the runs streaming through this server and republishes the status whenever that
+  // changes, so a host updater never restarts the service in the middle of a run.
+  let activityChanged = () => {};
+  const activity = createActivityTracker({ onChange: () => activityChanged() });
+  const appVersion = readInstalledVersion();
+  const agentEngine = activity.track(
     options.agentRuntime ??
-    createDesktopAgentEngine(
-      stateDir,
-      () => hostComputer?.executionScope(),
-      undefined,
-      {},
-      undefined,
-      { checkUpdates: options.checkUpdates === true },
-    );
+      createDesktopAgentEngine(
+        stateDir,
+        () => hostComputer?.executionScope(),
+        undefined,
+        {},
+        undefined,
+        { checkUpdates: options.checkUpdates === true },
+      ),
+  );
 
   const micoFolders = options.micoFolders ?? path.join(stateDir, "micos");
   // The owner's T3 Code through its bridge (specs/agent-t3-code-threads/spec.md). The socket is
@@ -124,6 +144,7 @@ export async function startHeadlessServer(options: HeadlessServerOptions): Promi
   let statusWrite: Promise<void> = Promise.resolve();
 
   const emitStatus = (state: HeadlessDaemonState, errorText?: string) => {
+    const snapshot = activity.snapshot();
     currentStatus = {
       version: 1,
       pid: process.pid,
@@ -133,6 +154,11 @@ export async function startHeadlessServer(options: HeadlessServerOptions): Promi
       name: currentName,
       updatedAt: new Date().toISOString(),
       ...(errorText ? { lastError: errorText } : {}),
+      ...(appVersion ? { appVersion } : {}),
+      activeRuns: snapshot.activeRuns,
+      activityGeneration: snapshot.generation,
+      idleSince: snapshot.idleSince,
+      safeToRestart: snapshot.safeToRestart,
     };
     // Queue the write before notifying, so `status` readers (and `--wait-online`) observe the
     // state they were told about instead of the previous status file.
@@ -208,6 +234,7 @@ export async function startHeadlessServer(options: HeadlessServerOptions): Promi
     changed: syncState,
   });
 
+  activityChanged = syncState;
   const heartbeat = setInterval(syncState, 15_000);
   heartbeat.unref?.();
 

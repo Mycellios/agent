@@ -1,0 +1,10 @@
+[Unit]
+Description=Check hourly for a newer signed Mycellios headless server release
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

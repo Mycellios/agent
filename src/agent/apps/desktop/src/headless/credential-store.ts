@@ -35,6 +35,13 @@ export interface HeadlessRuntimeStatus {
   name: string;
   updatedAt: string;
   lastError?: string;
+  /** Version of the installed server package, read from `server-version.json` next to the bundle. */
+  appVersion?: string;
+  /** Run activity, so a host updater knows when a restart is safe. */
+  activeRuns?: number;
+  activityGeneration?: number;
+  idleSince?: string | null;
+  safeToRestart?: boolean;
 }
 
 export function resolveStateDir(override?: string): string {

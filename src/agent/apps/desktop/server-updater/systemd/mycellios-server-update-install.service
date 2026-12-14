@@ -1,0 +1,16 @@
+[Unit]
+Description=Mycellios Agent headless server - install the staged release when the server is idle
+Documentation=https://www.mycellios.com
+After=network-online.target
+
+[Service]
+# Runs as root only to swap the program directory and restart the service. It installs a tree
+# whose digest it re-checks first, and exits at once when nothing is staged or the server is busy.
+Type=oneshot
+ExecStart=/opt/mycellios-server/node/bin/node /opt/mycellios-server/bin/mycellios-server-update.mjs install
+TimeoutStartSec=10min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+StandardOutput=journal
+StandardError=journal
