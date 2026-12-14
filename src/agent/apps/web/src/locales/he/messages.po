@@ -8463,6 +8463,18 @@ msgid "{0} Micos stopped by a model problem"
 msgstr ""
 
 #: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos had failed turns"
+msgstr ""
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "They stop being listed here once cleared, and each chat keeps its history."
+msgstr ""
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Clear all"
+msgstr ""
+
+#: src/pages/shell/needs-you-group.tsx
 msgid "Set backup models so they keep going when a provider fails."
 msgstr ""
 

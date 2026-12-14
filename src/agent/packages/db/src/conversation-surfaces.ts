@@ -236,7 +236,7 @@ export async function listSideThreadRequests(
 }
 
 /** How long a failed turn keeps asking for the person's attention. */
-export const FAILED_WORK_WINDOW_DAYS = 3;
+export const FAILED_WORK_WINDOW_DAYS = 1;
 
 /** latestThreadId is null when the newest failure is in the Mico's main chat. */
 export type RosterFailedWork = {
