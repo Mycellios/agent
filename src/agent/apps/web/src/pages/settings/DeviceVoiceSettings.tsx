@@ -1,6 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
 import { canAutomaticallyUseCohere, COHERE_DICTATION_LANGUAGES, type LocalVoiceModelKind } from "@mycellios/contracts";
 import { Button, Label, OptionSelect, Switch } from "@mycellios/ui-web";
+import { Disclosure } from "@mycellios/ui-web/components/ui/disclosure";
+import { isAndroidHost } from "../../lib/android-host";
+import { webSpeechAvailable } from "../../lib/dictation";
+import { MicrophoneTest } from "./MicrophoneTest";
 import { useEffect, useId, useRef, useState } from "react";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { desktopBridge } from "../../lib/desktop";
@@ -10,7 +14,9 @@ import { useRealtimeStatus } from "../../lib/realtime-status";
 import { browserSpeechAvailable, speaker } from "../../lib/tts";
 import { errorText } from "../../lib/user-error";
 
-export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels, onBusyChange }: {
+export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels, onBusyChange, onOpen, voiceTarget }: {
+  onOpen?: () => void;
+  voiceTarget?: { name: string; providerReady?: boolean; transcribe?: boolean };
   accountId?: string; previewBotId?: string; spaceId?: string | null; onModels?: () => void; onBusyChange?: (busy: boolean) => void;
 }) {
   const { t, i18n } = useLingui(); const id = useId(); const value = useGeneralPreferences();
@@ -41,7 +47,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
     if (speaker.state.messageId === id) speaker.stop();
     setPreviewing(false);
   }
-  async function previewNetworkVoice() {
+  async function previewVoice() {
     if (previewRunning.current || operationLock.current) return;
     const network = Boolean(accountId && value.networkSpeechAccount === accountId);
     const language = (value.dictationLanguage === "auto" ? i18n.locale : value.dictationLanguage).split("-")[0];
@@ -55,7 +61,8 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
     setPreviewing(true);
     try {
       const failure = await speaker.speak(language === "es" ? "Hola, esta es la voz de Mycellios." : "Hello, this is Mycellios voice.", {
-        browser: !network && value.speechEngine === "device",
+        browser: conversationOutput === "device",
+        language: value.dictationLanguage === "auto" ? undefined : language,
         networkLanguage: network ? language as "es" | "en" : undefined, botId: previewBotId, spaceId, messageId: id, speed: value.speechSpeed,
         networkProvider: network && value.networkAntseedSpeechAccount === accountId ? "antseed" : undefined,
       });
@@ -123,7 +130,20 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   const separateModels = Boolean(native?.prepareModel && status?.models);
   const networkSelected = Boolean(accountId && value.networkSpeechAccount === accountId);
   const antseedSelected = networkSelected && value.networkAntseedSpeechAccount === accountId;
-  const conversationOutput = networkSelected ? (antseedSelected ? "antseed" : "network") : value.speechEngine === "device" ? "device" : native ? value.speechEngine : "provider";
+  const deviceOutput = value.speechEngine === "device" ||
+    (!native && !voiceTarget?.providerReady && value.speechEngine === "local" && browserSpeechAvailable());
+  const conversationOutput = networkSelected ? (antseedSelected ? "antseed" : "network") : deviceOutput ? "device" : native ? value.speechEngine : "provider";
+  const networkInput = Boolean(accountId && value.networkTranscriptionAccount === accountId);
+  const deviceAvailable = browserSpeechAvailable() && (isAndroidHost() || webSpeechAvailable());
+  const deviceInput = value.dictationEngine === "device" ||
+    (value.dictationEngine === "auto" && !voiceTarget?.transcribe && !native);
+  const mode = value.realtimeCalls ? "custom"
+    : networkInput && conversationOutput === "network" ? "network"
+    : deviceAvailable && !networkInput && deviceInput && conversationOutput === "device" ? "device" : "custom";
+  const [confirmNetwork, setConfirmNetwork] = useState(false);
+  useEffect(() => setConfirmNetwork(false), [accountId, spaceId]);
+  const language = value.dictationLanguage === "auto" ? i18n.locale : value.dictationLanguage;
+  const matchingVoices = voices.filter(voice => voice.lang.split(/[-_]/)[0] === language.split("-")[0]);
   const hasCohere = Boolean(status?.models?.cohere);
   const autoCohere = value.dictationEngine === "auto" && canAutomaticallyUseCohere(status);
   const cohereSelected = (autoCohere || (hasCohere && value.dictationEngine === "cohere")) &&
@@ -131,7 +151,59 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   const cohereLocaleAvailable = COHERE_DICTATION_LANGUAGES.includes(value.dictationLanguage.split("-")[0]!);
   const localDictation = !cohereSelected && value.networkTranscriptionAccount !== accountId && Boolean(native && (value.dictationEngine === "local" || value.dictationEngine === "auto" && (status?.models?.asr.ready ?? status?.ready)));
   const canPreview = !operation && (networkSelected ? Boolean(previewBotId) : conversationOutput === "device" ? browserSpeechAvailable() && voices.length > 0 : conversationOutput === "local" ? Boolean(status?.models?.tts.ready ?? status?.ready) : Boolean(previewBotId));
-  return <div className="mb-6 space-y-6">
+  const listedVoices = value.dictationLanguage === "auto" || !matchingVoices.length ? voices : matchingVoices;
+  return <div className="rk-general-settings mb-6 space-y-4">
+    <SettingsGroup title={t`Talk with your Mico`}>
+      <SettingsRow label={t`Voice source`} control={<OptionSelect aria-label={t`Voice source`} value={confirmNetwork ? "network" : mode}
+        disabled={Boolean(operation)} className="w-60 max-w-full"
+        options={[
+          ...(deviceAvailable ? [{ value: "device", label: t`This device · recommended` }] : []),
+          ...(accountId ? [{ value: "network", label: t`Mycellios network · uses credits` }] : []),
+          ...(mode === "custom" ? [{ value: "custom", label: t`Manual` }] : []),
+        ]}
+        onValueChange={choice => {
+          setConfirmNetwork(choice === "network" && mode !== "network");
+          if (choice === "device" && deviceAvailable) save({
+            speechEngine: "device", dictationEngine: "device", realtimeCalls: false,
+            networkSpeechAccount: "", networkTranscriptionAccount: "", networkAntseedSpeechAccount: "",
+          });
+        }} />}
+        description={confirmNetwork ? undefined : mode === "device" ? t`Device voices · no credits` : networkInput || networkSelected ? t`Mycellios network · uses credits` : undefined}>
+        {confirmNetwork && accountId && <div className="mt-2 space-y-3">
+          <p className="text-sm">{t`Mycellios sends recordings of up to 30 seconds to the network and uses your credits. Spanish and English.`}</p>
+          <p className="text-sm">{t`Preview uses your Mycellios credits.`}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" className="min-h-11" onClick={() => {
+              save({ networkSpeechAccount: accountId, networkTranscriptionAccount: accountId,
+                networkAntseedSpeechAccount: "", realtimeCalls: false,
+                dictationLanguage: language === "es" ? "es" : "en" });
+              setConfirmNetwork(false);
+            }}>{t`Use Mycellios credits`}</Button>
+            <Button size="sm" className="min-h-11" variant="ghost" onClick={() => setConfirmNetwork(false)}>{t`Cancel`}</Button>
+          </div>
+        </div>}
+      </SettingsRow>
+      {!confirmNetwork && <>
+      <SettingsRow label={t`Language`} description={cohereSelected ? t`Choose a language for Cohere or let it detect the language automatically.` : localDictation ? t`Parakeet detects the spoken language automatically. Choose a connected service to fix a language.` : undefined}
+        control={<OptionSelect aria-label={t`Language`} value={localDictation || (cohereSelected && !cohereLocaleAvailable) ? "auto" : value.dictationLanguage} disabled={localDictation} className="w-48 max-w-full"
+          options={[{ value: "auto", label: t`Automatic` }, ...UI_LOCALES.filter(locale => cohereSelected
+            ? COHERE_DICTATION_LANGUAGES.includes(locale.split("-")[0]!)
+            : (!networkInput && !networkSelected) || locale === "es" || locale === "en").map(locale => ({ value: locale, label: UI_LOCALE_LABELS[locale] }))]}
+          onValueChange={dictationLanguage => save({ dictationLanguage,
+            ...(dictationLanguage !== "auto" && !voices.some(v => v.voiceURI === value.deviceVoice && v.lang.split(/[-_]/)[0] === dictationLanguage.split("-")[0]) ? { deviceVoice: "default" } : {}) })} />} />
+      <SettingsRow label={t`Voice`} control={<div className="flex w-full min-w-0 items-center gap-2 sm:w-60">
+        {conversationOutput === "device" ? <OptionSelect aria-label={t`Device voice`} value={listedVoices.some(v => v.voiceURI === value.deviceVoice) ? value.deviceVoice : "default"} className="min-w-0 max-w-full flex-1"
+          options={[{ value: "default", label: t`Automatic` }, ...listedVoices.map(voice => ({ value: voice.voiceURI, label: `${voice.name} · ${voice.lang}` }))]}
+          onValueChange={deviceVoice => save({ deviceVoice })} /> : <span className="max-w-32 truncate text-sm text-muted-foreground">{networkSelected ? "Kokoro" : conversationOutput === "local" ? "Supertonic 3" : t`Configured provider voice`}</span>}
+        <Button variant="outline" size="sm" className="min-h-11 shrink-0" disabled={!canPreview || confirmNetwork} onClick={() => { if (previewRunning.current) stopPreview(); else void previewVoice(); }}>{previewing ? t`Stop` : t`Listen`}</Button>
+      </div>} description={networkSelected ? t`Preview uses your Mycellios credits.` : conversationOutput === "provider" ? t`Reply text is sent to your connected voice provider, which may charge your account.` : undefined} />
+      </>}
+      <MicrophoneTest key={JSON.stringify([accountId, spaceId])} />
+      {onOpen ? <SettingsRow label={voiceTarget?.name ?? t`Talk with your Mico`}
+        control={<Button className="min-h-11 w-full sm:w-auto" disabled={previewing || confirmNetwork || Boolean(operation)} onClick={onOpen}>{t`Start talking`}</Button>} />
+        : <p className="px-4 py-3 text-sm text-muted-foreground">{t`Open a Mico chat to start a call.`}</p>}
+    </SettingsGroup>
+    <Disclosure collapsibleInSettings summary={t`Advanced settings`} className="rk-settings-details" summaryClassName="w-full py-3 text-sm font-medium">
     <SettingsGroup title={t`Dictation`}>
       {accountId && <SettingsRow label={t`Dictation processing`}
         description={value.networkTranscriptionAccount === accountId ? t`Mycellios sends recordings of up to 30 seconds to the network and uses your credits. Spanish and English.` : t`Choose where dictation is processed. Network transcription uses credits.`}
@@ -155,12 +227,6 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
         ? modelRow("asr", "Parakeet TDT 0.6B v3", t`Transcribes on this computer and detects the language automatically.`)
         : modelRow("both", "Parakeet TDT 0.6B v3 + Supertonic 3", t`Transcribe and speak on this computer.`))}
       {hasCohere && modelRow("cohere", "Cohere Transcribe 2 Nano", t`Transcribes on this computer and uses GPU acceleration when available.`)}
-      <SettingsRow label={t`Dictation language`} description={cohereSelected ? t`Choose a language for Cohere or let it detect the language automatically.` : localDictation ? t`Parakeet detects the spoken language automatically. Choose a connected service to fix a language.` : t`Language hint for the browser and connected transcription services.`}
-        control={<OptionSelect aria-label={t`Dictation language`} value={localDictation || (cohereSelected && !cohereLocaleAvailable) ? "auto" : value.dictationLanguage} disabled={localDictation} className="w-48 max-w-full"
-          options={[{ value: "auto", label: t`Automatic` }, ...UI_LOCALES.filter(locale => cohereSelected
-            ? COHERE_DICTATION_LANGUAGES.includes(locale.split("-")[0]!)
-            : !accountId || value.networkTranscriptionAccount !== accountId || locale === "es" || locale === "en").map(locale => ({ value: locale, label: UI_LOCALE_LABELS[locale] }))]}
-          onValueChange={dictationLanguage => save({ dictationLanguage })} />} />
     </SettingsGroup>
     <SettingsGroup title={t`Spoken replies`}>
     {(native || accountId) && <>
@@ -205,16 +271,11 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
               ? t`This server does not offer live voice yet; calls keep the standard voice.`
               : t`Calls and voice conversations answer as you speak and you can interrupt. Add Credits or an OpenAI voice key to use it.`}
         control={<Switch id={`${id}-realtime`} checked={value.realtimeCalls} onCheckedChange={realtimeCalls => save({ realtimeCalls })} />} />
-      <SettingsRow label={t`Voice`} control={<div className="flex min-w-0 items-center gap-2">
-        <Button variant="ghost" size="sm" disabled={!canPreview} onClick={() => { if (previewRunning.current) stopPreview(); else void previewNetworkVoice(); }}>{previewing ? t`Stop` : t`Listen`}</Button>
-        {conversationOutput === "device" ? <OptionSelect aria-label={t`Device voice`} value={value.deviceVoice} className="w-36 max-w-full"
-          options={[{ value: "default", label: t`Automatic` }, ...voices.map(voice => ({ value: voice.voiceURI, label: `${voice.name} · ${voice.lang}` }))]}
-          onValueChange={deviceVoice => save({ deviceVoice })} /> : <span className="max-w-32 truncate text-sm text-muted-foreground">{networkSelected ? "Kokoro" : conversationOutput === "local" ? "Supertonic 3" : t`Configured provider voice`}</span>}
-      </div>} description={networkSelected ? t`Preview uses your Mycellios credits.` : conversationOutput === "device" ? t`Uses installed device voices without uploading text.` : undefined} />
       <SettingsRow label={t`Playback speed`} control={<OptionSelect aria-label={t`Playback speed`} value={String(value.speechSpeed)} className="w-48 max-w-full"
         options={[0.75, 1, 1.25, 1.5, 2].map(speed => ({ value: String(speed), label: `${speed}×` }))}
         onValueChange={speed => save({ speechSpeed: Number(speed) })} />} />
     </SettingsGroup>
+    </Disclosure>
     {error && <div className="space-y-3">
       <p role="alert" className="text-sm text-destructive">{error}</p>
       {networkSelected && <div className="flex flex-wrap gap-2">

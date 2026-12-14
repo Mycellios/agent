@@ -8486,3 +8486,21 @@ msgstr ""
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr ""
+
+msgid "Voice source"
+msgstr "Voz das chamadas"
+
+msgid "This device · recommended"
+msgstr "Este dispositivo · recomendado"
+
+msgid "Microphone"
+msgstr "Microfone"
+
+msgid "Sound detected"
+msgstr "Som detectado"
+
+msgid "Allow microphone access"
+msgstr "Permita o acesso ao microfone"
+
+msgid "Open a Mico chat to start a call."
+msgstr "Abra a conversa com um Mico para ligar."

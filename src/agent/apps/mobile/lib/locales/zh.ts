@@ -502,6 +502,7 @@ export const ZH_MESSAGES: Record<string, string> = {
   "Group name": "群组名称",
   "Group not found": "找不到群组",
   "Group settings": "群组设置",
+  "Test microphone": "测试麦克风",
   "Hear a sample": "试听示例",
   Hide: "隐藏",
   "Hide {label}": "隐藏 {label}",

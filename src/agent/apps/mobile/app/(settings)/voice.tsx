@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { CallSpeechSettings } from "../../components/call-speech-settings";
 import { NativeActionButton } from "../../components/native-action-button";
 import { NativeSwitch } from "../../components/native-switch";
 import { Checkmark } from "../../components/row-accessories";
@@ -483,6 +484,9 @@ export default function VoiceSettings() {
             </Pressable>
           </View>
         ) : null}
+        {deviceSettings && (deviceVoice || (status && !status.ready)) ? (
+          <CallSpeechSettings disabled={pending !== null} />
+        ) : null}
         {catalog.length && !showProviders ? (
           <NativeActionButton
             label={t("Providers")}
@@ -658,7 +662,7 @@ export default function VoiceSettings() {
             ) : null}
           </>
         ) : null}
-        {deviceSettings && (deviceVoice || status?.ready) ? (
+        {deviceSettings && !deviceVoice && status?.ready ? (
           <NativeActionButton
             disabled={pending !== null}
             label={t("Hear a sample")}

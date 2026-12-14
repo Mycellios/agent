@@ -531,6 +531,7 @@ export const RU_MESSAGES: Record<string, string> = {
   "Group name": "Название группы",
   "Group not found": "Группа не найдена",
   "Group settings": "Настройки группы",
+  "Test microphone": "Проверить микрофон",
   "Hear a sample": "Прослушать образец",
   Hide: "Скрыть",
   "Hide {label}": "Скрыть {label}",

@@ -1,4 +1,3 @@
-import { DeviceVoiceSettings } from "./DeviceVoiceSettings";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, BusyMessageMode } from "@mycellios/contracts";
 import { BotAvatar, Button, Input, OptionSelect } from "@mycellios/ui-web";
@@ -112,24 +111,4 @@ export function MicosSettingsPanel({
 }
 export { MobileSettingsPanel } from "./MobileConnectionSettings";
 
-export function VoiceEntryPanel({ onOpen, accountId, previewBotId, spaceId, onModels, onBusyChange }: {
-  onOpen?: () => void; accountId?: string; previewBotId?: string; spaceId?: string | null; onModels?: () => void; onBusyChange?: (busy: boolean) => void;
-}) {
-  const { t } = useLingui();
-  const preferences = useGeneralPreferences();
-  const usesNetwork = accountId && (preferences.networkSpeechAccount === accountId ||
-    preferences.networkTranscriptionAccount === accountId);
-  return (
-    <div className="rk-general-settings mb-6">
-      <SettingsGroup>
-        <SettingsRow label={t`Talk with your Mico`}
-          description={!onOpen ? t`Open a Mico and configure dictation and spoken replies to start a voice conversation.`
-            : usesNetwork ? t`Mycellios network · uses credits` : undefined}
-          control={onOpen ? <Button onClick={onOpen}>{t`Start talking`}</Button> : null} />
-      </SettingsGroup>
-      <Disclosure collapsibleInSettings summary={t`Advanced settings`} className="rk-settings-details" summaryClassName="w-full py-3 text-sm font-medium">
-        <DeviceVoiceSettings onBusyChange={onBusyChange} accountId={accountId} previewBotId={previewBotId} spaceId={spaceId} onModels={onModels} />
-      </Disclosure>
-    </div>
-  );
-}
+export { DeviceVoiceSettings as VoiceEntryPanel } from "./DeviceVoiceSettings";

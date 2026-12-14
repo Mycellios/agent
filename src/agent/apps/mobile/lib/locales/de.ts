@@ -664,6 +664,7 @@ export const DE_MESSAGES: Record<string, string> = {
   "Disconnect Self-hosted": "Selbst gehostete Verbindung trennen",
   "This removes the connection from every space.": "Die Verbindung wird in jedem Space entfernt.",
   "Disconnecting…": "Verbindung wird getrennt…",
+  "Test microphone": "Mikrofon testen",
   "Hear a sample": "Beispiel anhören",
   "Hi, this is how I'll sound when I read replies out loud.":
     "Hallo, so klinge ich, wenn ich Antworten vorlese.",

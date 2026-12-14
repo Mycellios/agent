@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   held: null as Promise<void> | null,
 }));
 const t = (text: string) => text;
+vi.mock("../components/call-speech-settings", () => ({ CallSpeechSettings: () => <div>Phone sample</div> }));
 vi.mock("./side-insets", () => ({ useSideInsets: () => ({}) }));
 vi.mock("expo-router", () => ({
   useFocusEffect: (callback: () => void) => useEffect(callback, [callback]),
@@ -451,6 +452,7 @@ it("keeps provider setup optional on a phone without connections", async () => {
   });
   await render();
   expect(button("This device")).toBeDefined();
+  expect(container.textContent).toContain("Phone sample");
   expect(container.textContent).not.toContain("Fish Audio");
   expect(container.querySelector('input[aria-label="API key"]')).toBeNull();
   await click("Providers");

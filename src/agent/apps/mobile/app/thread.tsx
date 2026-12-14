@@ -199,6 +199,7 @@ import { retainUnchangedBotRoster } from "../lib/bot-roster";
 import { findSwitchTarget, ringOnArrival, takeRingOnArrival } from "../lib/bot-switch";
 import { setCallProviderTranscribe, startCall, useCallSession } from "../lib/call-session";
 import { chatSettingsRoute } from "../lib/chat-settings-route";
+import { loadCallSpeech } from "../lib/call-speech";
 import { loadDeviceVoiceEnabled } from "../lib/device-voice";
 import { available as dictationAvailable } from "../lib/dictation";
 import { canDoubleTapReact } from "../lib/double-tap";
@@ -2031,6 +2032,8 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
         );
         return;
       }
+      const deviceSpeech = plan.kind === "device" ? await loadCallSpeech() : undefined;
+      if (activeBotId.current !== targetBotId) return;
       const botName = displayName ?? t("Bot");
       const startedCallId = startCall({
         botId: targetBotId,
@@ -2038,6 +2041,7 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
         botColor: mentionBots.find((bot) => bot.id === targetBotId)?.color,
         transcribe: plan.transcribe,
         deviceOnly: plan.kind === "device",
+        deviceSpeech,
         greeting: callGreeting(botName, callerName, switchedHere),
         switchBot: (text) => {
           const target = findSwitchTarget(text, mentionBotsRef.current);

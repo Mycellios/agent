@@ -15,6 +15,7 @@ import { errorText, voiceAccountErrorText } from "./user-error";
 export type PlaybackSpeaker = { name?: string; color?: string };
 type SpeechOptions = {
   deviceOnly?: boolean;
+  deviceVoice?: string;
   /** Which copy of the voice settings to use; omitted means whichever applies in the space. */
   scope?: SettingsScope;
   voiceId?: string;
@@ -183,7 +184,7 @@ async function speakPrepared(text: string, opts: SpeechOptions, epoch: number): 
     }
     if (!isCurrentSpeech(epoch)) return false;
     if (useDeviceVoice) {
-      const spoken = await speakOnDevice(text, opts.botId, opts.messageId, epoch);
+      const spoken = await speakOnDevice(text, opts.botId, opts.messageId, epoch, opts.deviceVoice);
       if (!isCurrentSpeech(epoch)) return false;
       if (!spoken && playback.status !== "idle") setPlayback(IDLE_PLAYBACK, null);
       return spoken;
@@ -275,6 +276,7 @@ async function speakOnDevice(
   botId?: string,
   messageId?: string,
   epoch?: number,
+  deviceVoice?: string,
 ): Promise<boolean> {
   const utterances = toUtterances(text);
   if (utterances.length === 0) return false;
@@ -285,7 +287,7 @@ async function speakOnDevice(
   const session = startDeviceSpeechSession();
   const Speech = await loadExpoSpeech();
   // Each bot keeps its own offline voice; without one the engine's default speaks.
-  const voice = botId ? await voiceForBot(botId).catch(() => undefined) : undefined;
+  const voice = deviceVoice ?? (botId ? await voiceForBot(botId).catch(() => undefined) : undefined);
   if (!isCurrentDeviceSpeechSession(session) || !isCurrentSpeech(mine)) return true;
   await Speech.stop();
   if (!isCurrentDeviceSpeechSession(session) || !isCurrentSpeech(mine)) return true;

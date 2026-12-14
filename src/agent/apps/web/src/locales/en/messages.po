@@ -19630,6 +19630,7 @@ msgstr "Open marketplace"
 #: src/pages/shell/command-palette.tsx
 msgid "Open schedule"
 msgstr "Open schedule"
+
 #: src/pages/settings/ComputerUseSettings.tsx
 msgid "T3 Code on this PC"
 msgstr "T3 Code on this PC"
@@ -19997,3 +19998,21 @@ msgstr "Enabled for {automaticCount} of {total}"
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr "Enabled for {paidCount} of {total}"
+
+msgid "Voice source"
+msgstr "Voice source"
+
+msgid "This device · recommended"
+msgstr "This device · recommended"
+
+msgid "Microphone"
+msgstr "Microphone"
+
+msgid "Sound detected"
+msgstr "Sound detected"
+
+msgid "Allow microphone access"
+msgstr "Allow microphone access"
+
+msgid "Open a Mico chat to start a call."
+msgstr "Open a Mico chat to start a call."

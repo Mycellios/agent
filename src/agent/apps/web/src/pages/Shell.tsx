@@ -816,7 +816,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const callBot = (bot: Bot) => {
     if (taskScope) return;
     if (!bootstrapMe?.phoneCallsEnabled) return;
-    if (!voiceStatus?.ready) {
+    const preferences = getGeneralPreferences();
+    if (!voiceStatus?.ready || preferences.speechEngine === "device" ||
+        preferences.dictationEngine === "device" || preferences.networkSpeechAccount === userId ||
+        preferences.networkTranscriptionAccount === userId) {
       if (active?.id === bot.id && !inGroup && !newConversation) chatTools.onVoice?.();
       else openSettings("voice");
       return;
@@ -6307,6 +6310,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       }>
         {overlay?.kind === "settings" && (settingsSpaceId === null || settingsSpace) ? (
           <SettingsOverlay
+            voiceTarget={!newConversation && !inGroup && active && active.spaceId === (settingsSpaceId ?? currentSpaceId)
+              ? { id: active.id, name: active.name, providerReady: voiceStatus?.ready, transcribe: voiceStatus?.transcribe }
+              : undefined}
+            onOpenVoice={!newConversation && !inGroup && active && !call && !voiceConversation &&
+              active.spaceId === (settingsSpaceId ?? currentSpaceId) && chatTools.onVoice
+              ? () => { setOverlay(null); chatTools.onVoice?.(); } : undefined}
             bots={bots.filter(bot => bot.spaceId === (settingsSpaceId ?? currentSpaceId))}
             onBotNotificationsChange={async (botId, enabled) => { const updated = await createSpaceRpc(settingsSpaceId ?? currentSpaceId).bots.update({botId, notifyOnFinish:enabled}); setBots(current => current.map(bot => bot.id === updated.id ? updated : bot)); }}
             onBusyMessageModeChange={async (botId, busyMessageMode) => {

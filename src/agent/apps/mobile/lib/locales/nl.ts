@@ -641,6 +641,7 @@ export const NL_MESSAGES: Record<string, string> = {
   "This removes the connection from every space.":
     "Hiermee wordt de verbinding uit elke space verwijderd.",
   "Disconnecting…": "Bezig met loskoppelen…",
+  "Test microphone": "Microfoon testen",
   "Hear a sample": "Luister naar een voorbeeld",
   "Hi, this is how I'll sound when I read replies out loud.":
     "Hoi, zo klink ik als ik antwoorden hardop voorlees.",

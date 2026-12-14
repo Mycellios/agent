@@ -631,6 +631,7 @@ export const JA_MESSAGES: Record<string, string> = {
   "Disconnect Self-hosted": "セルフホスト接続を切断",
   "This removes the connection from every space.": "すべてのスペースからこの接続が削除されます。",
   "Disconnecting…": "切断中…",
+  "Test microphone": "マイクをテスト",
   "Hear a sample": "サンプルを聴く",
   "Hi, this is how I'll sound when I read replies out loud.":
     "こんにちは。返信を読み上げるときは、このような声になります。",

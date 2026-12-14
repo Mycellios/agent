@@ -8485,3 +8485,21 @@ msgstr ""
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr ""
+
+msgid "Voice source"
+msgstr "קול לשיחות"
+
+msgid "This device · recommended"
+msgstr "מכשיר זה · מומלץ"
+
+msgid "Microphone"
+msgstr "מיקרופון"
+
+msgid "Sound detected"
+msgstr "זוהה צליל"
+
+msgid "Allow microphone access"
+msgstr "יש לאפשר גישה למיקרופון"
+
+msgid "Open a Mico chat to start a call."
+msgstr "כדי להתקשר יש לפתוח צ׳אט עם Mico."
