@@ -1,5 +1,6 @@
 import { COMPUTER_RATE_LIMIT_ERROR, desktopDiagnosticRunId, parseDesktopDiagnostic } from "@mycellios/contracts";
 import { stuckWorkStatusMessages } from "./stuck-work.js";
+import { parseRoutineFailureReason, ROUTINE_FAILURE_TEXT } from "./routine-failure-reason.js";
 import { isTechnicalErrorMessage } from "./user-error.js";
 
 /** Paths, SQL states and database error codes are implementation details, not copy. */
@@ -366,11 +367,23 @@ export function normalizeRunError(
    * Another model could have continued it, so the person is pointed to their backup list.
    */
   providerFailure?: true;
+  /** A routine reported why it could not finish, in the sentences the code owns. */
+  routineFailure?: { cause: "connection" | "service" | "data"; service?: string };
 } {
   if (details.trim() === LEGACY_HOSTED_MODEL_CREDITS_ERROR) {
     details = HOSTED_MODEL_CREDITS_REQUIRED_ERROR;
   }
   const trimmed = details.trim();
+  const routineFailure = parseRoutineFailureReason(trimmed);
+  if (routineFailure) {
+    const { cause, service } = routineFailure;
+    const template = {
+      connection: service ? ROUTINE_FAILURE_TEXT.connection : ROUTINE_FAILURE_TEXT.connectionAny,
+      service: service ? ROUTINE_FAILURE_TEXT.service : ROUTINE_FAILURE_TEXT.serviceAny,
+      data: service ? ROUTINE_FAILURE_TEXT.data : ROUTINE_FAILURE_TEXT.dataAny,
+    }[cause];
+    return { summary: translate(template, service ? { service } : undefined), details, routineFailure };
+  }
   if (/^Backend maintenance in progress\b/i.test(trimmed)) {
     return {
       summary: translate("Mycellios is updating. This turn was interrupted before it finished."),
