@@ -2139,7 +2139,7 @@ export const builtinAgentTools: ConnectorTool[] = [
     name: "list_agents",
     readOnly: true,
     description:
-      "List your teammates (the user's other bots in this space) with what each is doing now: working, queued or ready, queued messages, when its current turn started, whether it waits on the person, its last activity and its open waits. Call it before browsing for something or asking the person to sign in to a site, and before handing out work.",
+      "List your teammates (the user's other bots in this space) with what each is doing now: working, queued or ready, queued messages, when its current turn started, whether it waits on the person, its last activity, its open waits and its connectors (MCP server names with their last health check). Call it before browsing for something or asking the person to sign in to a site, and before handing out work.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {

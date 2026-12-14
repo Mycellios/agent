@@ -248,7 +248,7 @@ function unavailableTool(server: McpServer, reason: string): ConnectorTool {
   const brief = reason.length > 400 ? `${reason.slice(0, 400)}...` : reason;
   return {
     name: `mcp__${server.slug}__unavailable`,
-    description: `The MCP server "${server.name}" is assigned to you but is unavailable right now, so none of its tools can be used. Reason: ${brief}. Tell the user it failed to start rather than saying it is not assigned. Calling this tool returns the same error.`,
+    description: `The MCP server "${server.name}" is assigned to you but is unavailable right now, so none of its tools can be used. Reason: ${brief}. Tell the user it failed to start rather than saying it is not assigned, and name this server and the reason. Before asking the user for anything, call list_agents: a teammate may have a working connector of the same kind to hand the task to. Calling this tool returns the same error.`,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     readOnly: true,
     route: {
