@@ -384,6 +384,25 @@ it("shows a saved routine blocker once without suggesting a model change or repl
   expect(notice.querySelector("details, [data-testid=composer-error-retry]")).toBeNull();
 });
 
+it("explains a dropped connection in the routine's notice and reconnects from one button", () => {
+  const onOpenIntegrations = vi.fn();
+  renderComposer(async () => true, {
+    runError: "Google Calendar needs to be connected again. Open Integrations and reconnect it.",
+    runErrorId: "failed-routine-connection",
+    runErrorFromRoutine: true,
+    onOpenIntegrations,
+  });
+  const notice = container!.querySelector('[data-testid="composer-error"]')!;
+  expect(notice.getAttribute("data-tone")).toBe("neutral");
+  expect(notice.textContent).toContain("Routine incomplete");
+  expect(notice.textContent).toContain("Google Calendar needs to be connected again.");
+  expect(notice.textContent).not.toMatch(/composio|netbird|ssh/i);
+  const action = notice.querySelector<HTMLButtonElement>('[data-testid="composer-error-action"]')!;
+  expect(action.textContent).toBe("Reconnect Google Calendar");
+  act(() => action.click());
+  expect(onOpenIntegrations).toHaveBeenCalledTimes(1);
+});
+
 it("shows a readable run error with raw details, while preserving send errors", () => {
   const runError = '429: {"message":"Too many requests","metadata":{"provider":"OpenRouter"}}';
   renderComposer(async () => true, { runError, runErrorId: "failed-run" });

@@ -2058,18 +2058,26 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "routine_report_failure",
     description:
-      "Mark this routine run as failed when it could not do its job: a source it needs is down, a login expired, the data it checks is missing or wrong. The reason shows in the routine's run history and its failure notice. Use it only for a real failure, not for a run that simply has nothing new. Then end with a short reply saying what failed and what the person can do.",
+      "Mark this routine run as failed when it could not do its job. Say why with a cause: connection (a login or connection the person set up stopped working), service (a service it needs did not answer), data (the information it checks is missing or wrong) or other. For connection, service and data, give service as the name the person knows (for example Google Calendar or Gmail); the app writes the notice and offers the fix, so do not write a reason. Use other only when none fits, with a reason in plain words for someone who is not technical: never name servers, hosts, tools, protocols, vendors or error codes. Use it only for a real failure, not for a run that simply has nothing new. Then end with a short reply saying what failed and what the person can do.",
     inputSchema: {
       type: "object",
       properties: {
+        cause: {
+          type: "string",
+          enum: ["connection", "service", "data", "other"],
+          description: "Why the run failed. Defaults to other.",
+        },
+        service: {
+          type: "string",
+          maxLength: 60,
+          description: "The service or app as the person knows it, such as Google Calendar. Not a server, tool or vendor behind it.",
+        },
         reason: {
           type: "string",
-          minLength: 1,
           maxLength: 500,
-          description: "Why the run failed, in one or two sentences the person understands.",
+          description: "Only for cause other: one or two plain sentences the person understands.",
         },
       },
-      required: ["reason"],
       additionalProperties: false,
     },
   },

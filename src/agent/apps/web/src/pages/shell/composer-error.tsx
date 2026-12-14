@@ -18,6 +18,7 @@ export function ComposerError({
   onRunErrorPresented,
   onOpenModels,
   onOpenConnections,
+  onOpenIntegrations,
   onOpenComputerSettings,
   onOpenMicoPc,
   onDismissError,
@@ -36,6 +37,8 @@ export function ComposerError({
   onRunErrorPresented: (runId: string) => void;
   onOpenModels: () => void;
   onOpenConnections: () => void;
+  /** Opens the person's integrations, where a connection that stopped working is reconnected. */
+  onOpenIntegrations?: () => void;
   onOpenComputerSettings?: () => void;
   /** The Mico's own PC choice: where a Mico waiting for its PC is moved. */
   onOpenMicoPc?: () => void;
@@ -104,8 +107,9 @@ export function ComposerError({
   // reason is already the explanation, so show it once as a routine outcome.
   const readableReason = normalizedRunError !== null &&
     normalizedRunError.summary === normalizedRunError.details.trim();
-  const routineOutcome = !sendError && runErrorFromRoutine && readableReason &&
-    !normalizedRunError.kind && !recovery;
+  const routineFailure = !sendError && runErrorFromRoutine ? normalizedRunError?.routineFailure : undefined;
+  const routineOutcome = !sendError && runErrorFromRoutine && (Boolean(routineFailure) || (readableReason &&
+    !normalizedRunError.kind && !recovery));
   const neutral = maintenance || incomplete || routineOutcome;
   const modelAction = missingModel || recovery === "model" || (!sendError && normalizedRunError?.kind === "context")
     ? runErrorModelAction
@@ -114,7 +118,12 @@ export function ComposerError({
     ? t`Mycellios could not confirm what your PC completed.`
     : missingModel ? t`No model was available for this Mico.` : normalizedRunError?.summary;
   const recoveryAction =
-    !sendError && interrupted && onReviewRunMessage
+    routineFailure?.cause === "connection" && onOpenIntegrations
+      ? {
+          label: routineFailure.service ? t`Reconnect ${routineFailure.service}` : t`Open Integrations`,
+          onClick: onOpenIntegrations,
+        }
+      : !sendError && interrupted && onReviewRunMessage
       ? { label: t`View original message`, onClick: onReviewRunMessage }
       : recovery === "model" && !modelAction
       ? { label: t`Choose a model`, onClick: onOpenModels }
