@@ -755,6 +755,15 @@ describe("on-device speech", () => {
     expect(spoken.map((s) => s.text)).toEqual(["First sentence.", "Hi, this is how I'll sound."]);
   });
 
+  it("reads a device call aloud without saving a preference or contacting a provider", async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+    vi.mocked(Speech.speak).mockImplementation((_text, options) => options?.onDone?.());
+    await expect(speakText("Hola", { deviceOnly: true })).resolves.toBe(true);
+    expect(Speech.speak).toHaveBeenCalledWith("Hola", expect.any(Object));
+    expect(rpc).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("speaks locally and never touches the network when the device voice is on", async () => {
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue("1");
     vi.mocked(Speech.speak).mockImplementation((_text, options) => options?.onDone?.());

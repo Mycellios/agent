@@ -5615,7 +5615,7 @@ msgstr ""
 
 #: src/components/ModelCredits.tsx
 msgid "Use Mycellios credits"
-msgstr ""
+msgstr "Usar créditos de Mycellios"
 
 #: src/pages/model-settings/space-bots-model.tsx
 msgid "Use space default"
@@ -10993,7 +10993,7 @@ msgid "Hello, this is Mycellios voice."
 msgstr "Hola, esta es la voz de Mycellios."
 
 msgid "Preview uses your Mycellios credits."
-msgstr "La prueba usa tus créditos de Mycellios."
+msgstr "Escuchar la muestra consume créditos de Mycellios."
 
 #: src/pages/TailscaleConnections.tsx
 msgid "Could not update Tailscale. Try again."
@@ -12074,7 +12074,7 @@ msgstr "Parakeet detecta el idioma automáticamente. Para fijarlo, elige un serv
 
 #: src/pages/settings/DeviceVoiceSettings.tsx
 msgid "Device voices · no credits"
-msgstr "Voces del dispositivo · sin créditos"
+msgstr "Voz del dispositivo · sin créditos"
 
 #: src/pages/settings/DeviceVoiceSettings.tsx
 msgid "Configured provider voice"
@@ -19970,6 +19970,7 @@ msgstr "Abrir la tienda"
 #: src/pages/shell/command-palette.tsx
 msgid "Open schedule"
 msgstr "Abrir el calendario"
+
 #: src/pages/settings/ComputerUseSettings.tsx
 msgid "T3 Code on this PC"
 msgstr "T3 Code en este PC"
@@ -20333,3 +20334,21 @@ msgstr "Activado para {automaticCount} de {total}"
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr "Activado para {paidCount} de {total}"
+
+msgid "Voice source"
+msgstr "Modo de llamada"
+
+msgid "This device · recommended"
+msgstr "Este dispositivo · recomendado"
+
+msgid "Microphone"
+msgstr "Micrófono"
+
+msgid "Sound detected"
+msgstr "Se detecta sonido"
+
+msgid "Allow microphone access"
+msgstr "Permite el acceso al micrófono"
+
+msgid "Open a Mico chat to start a call."
+msgstr "Abre el chat de un Mico para llamarlo."

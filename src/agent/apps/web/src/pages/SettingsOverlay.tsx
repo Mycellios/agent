@@ -118,6 +118,7 @@ export function SettingsOverlay({
   onOpenMico,
   onWhatsNew,
   onOpenVoice,
+  voiceTarget,
   space,
   spaces = [],
   currentSpaceId,
@@ -151,6 +152,7 @@ export function SettingsOverlay({
   onOpenMico?: (id: string) => void;
   onWhatsNew?: () => void;
   onOpenVoice?: () => void;
+  voiceTarget?: { id: string; name: string; providerReady?: boolean; transcribe?: boolean };
   /** The space the per-space sections act on; it need not be the selected space. */
   space?: SettingsSpace | null;
   spaces?: { id: string; name: string }[];
@@ -784,11 +786,11 @@ export function SettingsOverlay({
                 ) : null}
                 {section === "voice" ? (
                   <>
-                    <VoiceEntryPanel onBusyChange={setLocalVoiceBusy} accountId={userId ?? undefined} previewBotId={shownBots[0]?.id}
+                    <VoiceEntryPanel onBusyChange={setLocalVoiceBusy} accountId={userId ?? undefined} previewBotId={voiceTarget?.id ?? shownBots[0]?.id} voiceTarget={voiceTarget}
                       onModels={() => leaveSettings(() => changeSection("models"))}
                       spaceId={space?.id ?? currentSpaceId}
                       onOpen={onOpenVoice ? () => leaveSettings(onOpenVoice) : undefined} />
-                    <Disclosure summary={t`Connected voice services`} className="rk-settings-details"
+                    <Disclosure collapsibleInSettings summary={t`Connected voice services`} className="rk-settings-details"
                       summaryClassName="w-full py-3 text-sm font-medium">
                     <VoiceSettingsOverlay
                       onFormStateChange={setFormState}

@@ -199,6 +199,7 @@ import { retainUnchangedBotRoster } from "../lib/bot-roster";
 import { findSwitchTarget, ringOnArrival, takeRingOnArrival } from "../lib/bot-switch";
 import { setCallProviderTranscribe, startCall, useCallSession } from "../lib/call-session";
 import { chatSettingsRoute } from "../lib/chat-settings-route";
+import { loadCallSpeech } from "../lib/call-speech";
 import { loadDeviceVoiceEnabled } from "../lib/device-voice";
 import { available as dictationAvailable } from "../lib/dictation";
 import { canDoubleTapReact } from "../lib/double-tap";
@@ -2019,27 +2020,28 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
         loadCallCallerName(() => rpc<MobileMe>("me")),
       ]);
       if (activeBotId.current !== targetBotId) return;
-      if (plan.kind === "settings") {
-        router.push("/voice");
-        return;
-      }
       if (plan.kind === "dictation") {
         Alert.alert(
           t("Calls need transcription"),
-          t("Allow speech recognition in Settings, or connect ElevenLabs, OpenAI, or Fish Audio."),
+          t("Allow microphone and speech recognition access in your phone settings."),
           [
             { text: t("Not now"), style: "cancel" },
             { text: t("Open Voice"), onPress: () => router.push("/voice") },
+            { text: t("Settings"), onPress: () => void Linking.openSettings().catch(() => router.push("/voice")) },
           ],
         );
         return;
       }
+      const deviceSpeech = plan.kind === "device" ? await loadCallSpeech() : undefined;
+      if (activeBotId.current !== targetBotId) return;
       const botName = displayName ?? t("Bot");
       const startedCallId = startCall({
         botId: targetBotId,
         botName,
         botColor: mentionBots.find((bot) => bot.id === targetBotId)?.color,
         transcribe: plan.transcribe,
+        deviceOnly: plan.kind === "device",
+        deviceSpeech,
         greeting: callGreeting(botName, callerName, switchedHere),
         switchBot: (text) => {
           const target = findSwitchTarget(text, mentionBotsRef.current);
@@ -2055,7 +2057,13 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
           .catch(() => undefined);
       }
     } catch {
-      if (activeBotId.current === targetBotId) router.push("/voice");
+      if (activeBotId.current !== targetBotId) return;
+      Alert.alert(t("Could not connect"), t("Something went wrong. Try again."), [
+        { text: t("Not now"), style: "cancel" },
+        { text: t("Try again"), onPress: () => {
+          if (activeBotId.current === targetBotId) void startVoiceCall(switchedHere);
+        } },
+      ]);
     } finally {
       voiceCallStarting.current = false;
     }

@@ -403,3 +403,19 @@ it.each([false, true])("prepares one saved AntSeed clip during playback (interru
   await expect(pending).resolves.toBeUndefined();
   expect(render).toHaveBeenCalledTimes(2);
 });
+
+it.each([false, true])("waits for installed voices on first use (hang up: %s)", async hangUp => {
+  const synth = Object.assign(new EventTarget(), {
+    getVoices: vi.fn().mockReturnValueOnce([]).mockReturnValue([{ localService: true, lang: "es" }]),
+    speak: vi.fn(utterance => utterance.onend()), cancel: vi.fn(),
+  });
+  vi.stubGlobal("navigator", { language: "es" });
+  vi.stubGlobal("SpeechSynthesisUtterance", class {});
+  vi.stubGlobal("window", { speechSynthesis: synth });
+  const speaker = new Speaker();
+  const pending = speaker.speak("Hola", { browser: true });
+  if (hangUp) speaker.stop();
+  synth.dispatchEvent(new Event("voiceschanged"));
+  await expect(pending).resolves.toBeUndefined();
+  expect(synth.speak).toHaveBeenCalledTimes(hangUp ? 0 : 1);
+});

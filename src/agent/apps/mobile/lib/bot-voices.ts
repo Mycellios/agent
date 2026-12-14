@@ -97,7 +97,7 @@ const PRIMARY_LOCALES: Readonly<Record<string, string>> = {
   ja: "ja-jp",
 };
 
-export async function deviceVoices(): Promise<Voice[]> {
+export async function deviceVoices(allLanguages = false): Promise<Voice[]> {
   const Speech = await loadSpeech();
   const locale = getLocales()[0]?.languageTag ?? getActiveUiLocale();
   const language = locale.split("-")[0]?.toLowerCase() ?? "en";
@@ -107,7 +107,7 @@ export async function deviceVoices(): Promise<Voice[]> {
         !isNetworkVoice(voice) &&
         (Platform.OS !== "android" || /-local$/i.test(voice.identifier)) &&
         !isNoveltyVoice(voice) &&
-        voice.language?.toLowerCase().split("-")[0] === language,
+        Boolean(voice.language) && (allLanguages || voice.language.toLowerCase().split("-")[0] === language),
     )
     .sort((a, b) => a.identifier.localeCompare(b.identifier));
 }
