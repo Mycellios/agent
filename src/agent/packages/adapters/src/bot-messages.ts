@@ -111,7 +111,7 @@ export async function messageBot(
     attachments?: readonly AttachmentBlock[];
     deliveryKey?: string;
   },
-  options?: { allowTerminalSource?: boolean; forceUnread?: boolean },
+  options?: { allowTerminalSource?: boolean; forceUnread?: boolean; wakePrompt?: string },
 ) {
   const message = String(input.message ?? "").trim();
   if (!message) return { ok: false as const, error: "message is required" };
@@ -203,7 +203,7 @@ export async function messageBot(
       note: `Already sent to ${names.join(", ")} in this turn; it was not sent again.`,
     }) as const;
 
-  const wakePrompt = buildBotMessageWakePrompt({ from: sender, text: message, intent });
+  const wakePrompt = options?.wakePrompt ?? buildBotMessageWakePrompt({ from: sender, text: message, intent });
   const outboundBlock: MessageBlock = {
     kind: "bot_message_sent",
     toBotId: targets[0]!.id,

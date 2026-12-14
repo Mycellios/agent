@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+const { messageBot } = vi.hoisted(() => ({ messageBot: vi.fn() }));
+vi.mock("./bot-messages.js", () => ({ messageBot }));
 import type { PrismaClient } from "@mycellios/db";
 import { escalateFailureToPrincipal, failureProposal, principalFailureNotice, PRINCIPAL_HELP_QUIET_MS } from "./principal-help.js";
 
@@ -29,28 +31,51 @@ function fake(options: { principal?: { id: string; thread: { id: string } } | nu
     bot: { findFirst: vi.fn(async () => options.principal === undefined ? { id: "principal", thread: { id: "thread-p" } } : options.principal) },
     $transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(tx)),
   };
-  return { prisma: prisma as unknown as PrismaClient, create, bot: prisma.bot };
+  return { deps: { prisma, events: {}, jobs: {} } as unknown as Parameters<typeof escalateFailureToPrincipal>[0], create, bot: prisma.bot };
 }
 
-const run = (trigger: string) => ({ id: "run-1", spaceId: "space", userId: "user", trigger });
+const run = (trigger: string) => ({ id: "run-1", spaceId: "space", threadId: "thread-b", userId: "user", trigger });
+const bruno = { id: "bruno", name: "Bruno" };
 
 describe("telling the principal Mico", () => {
-  it("never tells about helpers' turns, the principal itself or a person without a roster", async () => {
+  it("never tells about a message chain, the principal itself or a person without a roster", async () => {
+    messageBot.mockReset();
     const a = fake();
-    expect(await escalateFailureToPrincipal({ prisma: a.prisma }, run("delegated_task"), { id: "bruno", name: "Bruno" }, SIGN_IN)).toBe(false);
+    expect(await escalateFailureToPrincipal(a.deps, run("bot_message"), bruno, SIGN_IN)).toBe(false);
     expect(a.bot.findFirst).not.toHaveBeenCalled();
-    expect(await escalateFailureToPrincipal({ prisma: fake().prisma }, run("user"), { id: "principal", name: "Principal" }, SIGN_IN)).toBe(false);
-    expect(await escalateFailureToPrincipal({ prisma: fake({ principal: null }).prisma }, run("user"), { id: "bruno", name: "Bruno" }, SIGN_IN)).toBe(false);
+    expect(await escalateFailureToPrincipal(fake().deps, run("user"), { id: "principal", name: "Principal" }, SIGN_IN)).toBe(false);
+    expect(await escalateFailureToPrincipal(fake({ principal: null }).deps, run("user"), bruno, SIGN_IN)).toBe(false);
+    expect(messageBot).not.toHaveBeenCalled();
   });
 
-  it("posts one quiet system notice per failing Mico and quiet period", async () => {
+  it("wakes the principal with the failure, once per failing Mico and quiet period, expecting no reply", async () => {
+    messageBot.mockReset().mockResolvedValue({ ok: true });
     const now = 3 * PRINCIPAL_HELP_QUIET_MS + 5;
-    const posted = fake();
-    expect(await escalateFailureToPrincipal({ prisma: posted.prisma }, run("webhook"), { id: "bruno", name: "Bruno" }, SIGN_IN, now)).toBe(true);
-    expect(posted.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ threadId: "thread-p", role: "system", clientNonce: "failure-help:bruno:3" }),
+    expect(await escalateFailureToPrincipal(fake().deps, run("delegated_task"), bruno, SIGN_IN, now)).toBe(true);
+    const [, sentRun, sender, input, options] = messageBot.mock.calls[0]!;
+    expect(sentRun).toMatchObject({ id: "run-1", botId: "bruno", threadId: "thread-b" });
+    expect(sender).toEqual(bruno);
+    expect(input).toMatchObject({ bot_id: "principal", intent: "fyi", deliveryKey: "failure-help:bruno:3" });
+    expect(input.message).toContain("Bruno stopped and needs you.");
+    expect(options).toMatchObject({ allowTerminalSource: true, forceUnread: true });
+    expect(options.wakePrompt).toContain("<failure_report");
+    expect(options.wakePrompt).toContain("Sign in again");
+    expect(options.wakePrompt).toContain("Never repeat an action that may already have run");
+  });
+
+  it("does not count a delivery it already made in the quiet period", async () => {
+    messageBot.mockReset().mockResolvedValue({ ok: true, replayed: true });
+    expect(await escalateFailureToPrincipal(fake().deps, run("user"), bruno, SIGN_IN)).toBe(false);
+  });
+
+  it("posts the same facts as a plain notice when the message cannot be delivered", async () => {
+    messageBot.mockReset().mockResolvedValue({ ok: false, error: "limit" });
+    const f = fake();
+    expect(await escalateFailureToPrincipal(f.deps, run("user"), bruno, SIGN_IN, 3 * PRINCIPAL_HELP_QUIET_MS)).toBe(true);
+    expect(f.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ threadId: "thread-p", role: "system", clientNonce: "failure-help-notice:bruno:3" }),
     }));
-    const again = fake({ duplicate: true });
-    expect(await escalateFailureToPrincipal({ prisma: again.prisma }, run("webhook"), { id: "bruno", name: "Bruno" }, SIGN_IN, now)).toBe(false);
+    messageBot.mockReset().mockRejectedValue(new Error("db down"));
+    expect(await escalateFailureToPrincipal(fake().deps, run("user"), bruno, SIGN_IN)).toBe(false);
   });
 });

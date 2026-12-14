@@ -1,18 +1,21 @@
-import { normalizeRunError, runErrorNotice } from "@mycellios/core";
+import { buildFailureHelpWakePrompt, normalizeRunError, runErrorNotice } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { appendEventInTransaction, createThreadMessageInTransaction, withTransactionRetry } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { messageBot } from "./bot-messages.js";
+import type { ExecutorDeps } from "./executor.js";
 
 /**
  * When a Mico ends a turn failed and nothing recovers it, the person's principal Mico, the one at
- * the top of their roster, says so in its own chat with what happened and what to do, so one
- * place tells them what needs attention instead of a row of errors. It is a plain notice: it
- * starts no model turn, spends nothing and cannot loop, and it never repeats for the same Mico
- * inside the quiet period.
+ * the top of their roster, is woken with the failure: it looks into the cause, fixes what it
+ * safely can and tells the person what happened and what to do, so one place handles what needs
+ * attention instead of a row of errors. The alert is a message that expects no reply, so it
+ * cannot loop, and it never repeats for the same Mico inside the quiet period. When the message
+ * cannot be delivered, the same facts are posted as a plain notice that starts no turn.
  */
 
 /** Triggers whose failure belongs to the person; helpers' failures reach the Mico that asked. */
-const ESCALATING_TRIGGERS: ReadonlySet<string> = new Set(["user", "webhook", "routine"]);
+const ESCALATING_TRIGGERS: ReadonlySet<string> = new Set(["user", "webhook", "routine", "delegated_task"]);
 /** One notice per failing Mico in this period, however many of its turns fail. */
 export const PRINCIPAL_HELP_QUIET_MS = 6 * 60 * 60_000;
 const MAX_NOTICE_CHARS = 500;
@@ -59,23 +62,21 @@ export async function principalBot(
   return bot?.thread ? { id: bot.id, threadId: bot.thread.id } : null;
 }
 
-/** Best effort: telling the person must never change how the failed turn ends. Returns whether a notice was posted. */
-export async function escalateFailureToPrincipal(
+/** Posts the facts in the principal's chat without starting a turn. */
+async function postPrincipalNotice(
   deps: { prisma: PrismaClient },
-  run: { id: string; spaceId: string; userId: string; trigger: string },
+  run: { id: string; spaceId: string },
+  principal: { id: string; threadId: string },
   bot: { id: string; name: string },
   details: string,
-  now = Date.now(),
+  now: number,
 ): Promise<boolean> {
-  if (!ESCALATING_TRIGGERS.has(run.trigger)) return false;
+  const blocks = [{ kind: "meta" as const, text: principalFailureNotice(bot.name, details) }];
   try {
-    const principal = await principalBot(deps.prisma, run);
-    if (!principal || principal.id === bot.id) return false;
-    const blocks = [{ kind: "meta" as const, text: principalFailureNotice(bot.name, details) }];
     return await withTransactionRetry(() => deps.prisma.$transaction(async (tx) => {
       const message = await createThreadMessageInTransaction(tx, {
         threadId: principal.threadId, botId: principal.id, role: "system", blocks, markUnread: true,
-        clientNonce: `failure-help:${bot.id}:${Math.floor(now / PRINCIPAL_HELP_QUIET_MS)}`,
+        clientNonce: `failure-help-notice:${bot.id}:${Math.floor(now / PRINCIPAL_HELP_QUIET_MS)}`,
       });
       await appendEventInTransaction(tx, {
         spaceId: run.spaceId, threadId: principal.threadId, botId: principal.id, type: "thread.message.created",
@@ -87,6 +88,43 @@ export async function escalateFailureToPrincipal(
     // A second failure of the same Mico in the quiet period hits the unique nonce: already told.
     const code = typeof error === "object" && error && "code" in error ? (error as { code?: unknown }).code : undefined;
     if (code !== "P2002") getLogger().warn("principal.failure_notice_failed", { "run.id": run.id, error: error instanceof Error ? error.name : "unknown" });
+    return false;
+  }
+}
+
+/** Best effort: telling must never change how the failed turn ends. Returns whether the principal was told. */
+export async function escalateFailureToPrincipal(
+  deps: Pick<ExecutorDeps, "prisma" | "events" | "jobs">,
+  run: { id: string; spaceId: string; threadId: string; userId: string; trigger: string; sourceMessageId?: string | null },
+  bot: { id: string; name: string },
+  details: string,
+  now = Date.now(),
+): Promise<boolean> {
+  if (!ESCALATING_TRIGGERS.has(run.trigger)) return false;
+  try {
+    const principal = await principalBot(deps.prisma, run);
+    if (!principal || principal.id === bot.id) return false;
+    const report = principalFailureNotice(bot.name, details);
+    const delivered = await messageBot(
+      deps,
+      { ...run, botId: bot.id },
+      bot,
+      {
+        bot_id: principal.id,
+        message: report,
+        intent: "fyi",
+        deliveryKey: `failure-help:${bot.id}:${Math.floor(now / PRINCIPAL_HELP_QUIET_MS)}`,
+      },
+      {
+        allowTerminalSource: true,
+        forceUnread: true,
+        wakePrompt: buildFailureHelpWakePrompt({ from: { id: bot.id, name: bot.name }, report, proposal: failureProposal(details) }),
+      },
+    );
+    if (delivered.ok) return !("replayed" in delivered);
+    return await postPrincipalNotice(deps, run, principal, bot, details, now);
+  } catch (error) {
+    getLogger().warn("principal.failure_help_failed", { "run.id": run.id, error: error instanceof Error ? error.name : "unknown" });
     return false;
   }
 }

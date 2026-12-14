@@ -7,6 +7,7 @@
   itself (a model provider outage, a native agent that crashed on start, a sandbox host error).
   It waits 2 minutes, then 10, 30 and 120, and only shows an error if every try fails. Before,
   the turn stopped and waited for you.
-- When a Mico stops for good and nothing recovers it, your first Mico now leaves a notice in
-  its own chat saying what happened and what to do (sign in again, add backup models, turn on
-  the PC). It is one notice per Mico every 6 hours and does not start a model turn.
+- When a Mico stops for good and nothing recovers it, your first Mico now looks into it, fixes
+  what it safely can and tells you in its own chat what happened and what to do (sign in
+  again, add backup models, turn on the PC). It does this once per Mico every 6 hours and
+  never repeats an action that may already have run.
