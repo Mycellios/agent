@@ -3587,6 +3587,11 @@
   `node apps/desktop/scripts/verify-floating-chats.mjs <receipt-directory>` from
   `src/agent` for the isolated real-window/session qualification on Windows.
 
+- On supported phones, a call without a connected provider uses device dictation
+  and spoken replies without changing the saved voice choice. Keep the phone's
+  language and installed voice paired. Settings microphone tests must never
+  send chat messages or start paid transcription. Keep paid routes
+  opt-in. Check voice-call-entry, voice, VoiceConversation, tts and SettingsOverlay tests.
 - Continuous voice uses a flush 50px header, a scrollable body and fixed controls.
   An explicit dictation language also sets the response language for the call
   turn and the language of the local or device voice that reads it (a matching

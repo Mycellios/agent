@@ -54,15 +54,20 @@ describe("mobile voice call entry", () => {
     expect(fakes.dictationAvailable).not.toHaveBeenCalled();
   });
 
-  it("keeps provider setup when only on-device dictation is available", async () => {
+  it("calls with the phone when no provider is connected", async () => {
     const fakes = deps({
       deviceVoice: false,
       dictation: true,
       status: { ready: false, transcribe: false },
     });
 
-    await expect(resolveVoiceCallPlan(fakes)).resolves.toEqual({ kind: "settings" });
-    expect(fakes.dictationAvailable).not.toHaveBeenCalled();
+    await expect(resolveVoiceCallPlan(fakes)).resolves.toEqual({ kind: "device", transcribe: false });
+    expect(fakes.dictationAvailable).toHaveBeenCalledOnce();
+  });
+
+  it("guides a first call to permissions when recognition is unavailable", async () => {
+    const fakes = deps({ deviceVoice: false, dictation: false, status: { ready: false, transcribe: false } });
+    await expect(resolveVoiceCallPlan(fakes)).resolves.toEqual({ kind: "dictation" });
   });
 
   it("falls back to provider transcription when local dictation is unavailable", async () => {

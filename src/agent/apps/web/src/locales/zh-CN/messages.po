@@ -8486,3 +8486,21 @@ msgstr ""
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr ""
+
+msgid "Voice source"
+msgstr "通话语音"
+
+msgid "This device · recommended"
+msgstr "本设备 · 推荐"
+
+msgid "Microphone"
+msgstr "麦克风"
+
+msgid "Sound detected"
+msgstr "检测到声音"
+
+msgid "Allow microphone access"
+msgstr "请允许使用麦克风"
+
+msgid "Open a Mico chat to start a call."
+msgstr "打开与 Mico 的聊天即可通话。"

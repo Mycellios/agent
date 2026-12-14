@@ -137,6 +137,10 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       // A recording that could not become text is not worth ending the conversation over:
       // say so and keep listening.
       if (s.error === TRANSCRIPTION_FAILED || s.error === LIVE_TRANSCRIPTION_STOPPED || isTechnicalTranscriptionError(s.error)) { setHint(t`Could not catch that. Say it again.`); setTimeout(() => { if (alive.current && enabled.current) void listen(); }, 0); }
+      else if (s.error === "Dictation failed: not-allowed" || s.error === "Dictation failed: audio-capture" ||
+        s.error.startsWith("Microphone permission is required.")) {
+        stopWithError(t`Could not use the microphone. Check its permission and try again.`);
+      }
       else stopWithError(errorText(s.error, t`Could not use the microphone. Check its permission and try again.`));
     } });
     const stopSpeaker = speaker.subscribe(s => {
@@ -243,7 +247,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     setError(null);
     // Say "listening" only once the microphone records, so the first words are not lost.
     // A shorter pause ends a spoken turn than a dictated draft: replies should come soon.
-    try { await dictation.listen({ spaceId, botId: bot.id, mode: "endpoint", endpointMs: VOICE_TURN_SILENCE_MS, transcribe, preferServer: transcribe, liveTranscription: true,
+    try { await dictation.listen({ spaceId, botId: bot.id, mode: "endpoint", endpointMs: VOICE_TURN_SILENCE_MS, transcribe: Boolean(transcribe), preferServer: transcribe, liveTranscription: true,
       onReady: () => { if (!background && alive.current) setPhase("listening"); },
       onSpeechStart: () => { if (!background) return; generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setPhase("listening"); },
       onFinal: text => { setHint(null); if (background) { generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; } void send(text); } }); }

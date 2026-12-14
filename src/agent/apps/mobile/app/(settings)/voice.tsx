@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { CallSpeechSettings } from "../../components/call-speech-settings";
 import { NativeActionButton } from "../../components/native-action-button";
 import { NativeSwitch } from "../../components/native-switch";
 import { Checkmark } from "../../components/row-accessories";
@@ -127,6 +128,7 @@ export default function VoiceSettings() {
   // Every load and action bumps this, so an older refresh never lands over a newer choice.
   const loadRevision = useRef(0);
   const speechModelSave = useRef<string | null>(null);
+  const [providersOpened, setProvidersOpened] = useState(false);
   const [deviceVoice, setDeviceVoice] = useState(false);
   const [deviceVoiceReady, setDeviceVoiceReady] = useState(!deviceSettings);
   const [callSounds, setCallSounds] = useState<boolean | null>(null);
@@ -332,6 +334,7 @@ export default function VoiceSettings() {
     }
   }
 
+  const showProviders = !deviceSettings || providersOpened || credentials.length > 0 || status?.ready;
   const selected = catalog.find((entry) => entry.id === provider);
   const credential = credentials.find((entry) => entry.provider === provider);
   const hiddenSelfHosted =
@@ -481,7 +484,17 @@ export default function VoiceSettings() {
             </Pressable>
           </View>
         ) : null}
-        {catalog.length ? (
+        {deviceSettings && (deviceVoice || (status && !status.ready)) ? (
+          <CallSpeechSettings disabled={pending !== null} />
+        ) : null}
+        {catalog.length && !showProviders ? (
+          <NativeActionButton
+            label={t("Providers")}
+            prominence="quiet"
+            onPress={() => setProvidersOpened(true)}
+          />
+        ) : null}
+        {catalog.length && showProviders ? (
           <View style={styles.group}>
             {catalog.map((entry, index) => {
               const connected = credentials.some((cred) => cred.provider === entry.id);
@@ -524,7 +537,7 @@ export default function VoiceSettings() {
             onPress={() => void disconnect(OPENAI_COMPATIBLE_PROVIDER_ID)}
           />
         ) : null}
-        {selected && !deviceVoice ? (
+        {showProviders && selected && !deviceVoice ? (
           <>
             {selfHosted ? (
               <TextInput
@@ -649,7 +662,7 @@ export default function VoiceSettings() {
             ) : null}
           </>
         ) : null}
-        {deviceSettings && (deviceVoice || status?.ready) ? (
+        {deviceSettings && !deviceVoice && status?.ready ? (
           <NativeActionButton
             disabled={pending !== null}
             label={t("Hear a sample")}

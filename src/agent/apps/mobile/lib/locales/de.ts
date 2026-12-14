@@ -664,6 +664,7 @@ export const DE_MESSAGES: Record<string, string> = {
   "Disconnect Self-hosted": "Selbst gehostete Verbindung trennen",
   "This removes the connection from every space.": "Die Verbindung wird in jedem Space entfernt.",
   "Disconnecting…": "Verbindung wird getrennt…",
+  "Test microphone": "Mikrofon testen",
   "Hear a sample": "Beispiel anhören",
   "Hi, this is how I'll sound when I read replies out loud.":
     "Hallo, so klinge ich, wenn ich Antworten vorlese.",
@@ -909,6 +910,8 @@ export const DE_MESSAGES: Record<string, string> = {
   "Allow speech recognition in Settings, or connect ElevenLabs, OpenAI, or Fish Audio.":
     "Erlaube die Spracherkennung in den Einstellungen oder verbinde ElevenLabs, OpenAI oder Fish Audio.",
   Call: "Anrufen",
+  "Allow microphone and speech recognition access in your phone settings.":
+    "Erlaube in den Telefoneinstellungen den Zugriff auf Mikrofon und Spracherkennung.",
   "Calls need transcription": "Anrufe brauchen eine Transkription",
   "Could not hear that.": "Das war nicht zu verstehen.",
   "Could not speak that.": "Das konnte nicht vorgelesen werden.",

@@ -4,7 +4,6 @@ export type VoiceCallStatus = { ready: boolean; transcribe: boolean };
 export type VoiceCallPlan =
   | { kind: "device"; transcribe: false }
   | { kind: "provider"; transcribe: boolean }
-  | { kind: "settings" }
   | { kind: "dictation" };
 
 export type VoiceCallPlanDeps = {
@@ -33,7 +32,11 @@ export async function resolveVoiceCallPlan(deps: VoiceCallPlanDeps): Promise<Voi
 
   const status = await deps.loadVoiceStatus();
   if (!status.ready) {
-    return deviceVoiceEnabled ? { kind: "dictation" } : { kind: "settings" };
+    // Use the phone just for this call. Leave the saved read-aloud preference alone.
+    if (!deviceVoiceEnabled && await deps.dictationAvailable()) {
+      return { kind: "device", transcribe: false };
+    }
+    return { kind: "dictation" };
   }
 
   if (!status.transcribe) {

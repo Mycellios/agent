@@ -250,7 +250,26 @@ export class Speaker {
 
   private async speakBrowser(text: string, opts: SpeakOptions): Promise<string | undefined> {
     if (!browserSpeechAvailable()) return "Read aloud is not available on this device.";
-    const voices = window.speechSynthesis.getVoices().filter((voice) => voice.localService);
+    const mine = this.token;
+    const synth = window.speechSynthesis;
+    let available = synth.getVoices();
+    // On a cold browser the first read starts loading the installed voices.
+    if (!available.length && synth.addEventListener) {
+      await new Promise<void>(resolve => {
+        const finish = () => {
+          clearTimeout(timer);
+          synth.removeEventListener("voiceschanged", finish);
+          if (this.settleBrowser === finish) this.settleBrowser = null;
+          resolve();
+        };
+        const timer = setTimeout(finish, 1500);
+        this.settleBrowser = finish;
+        synth.addEventListener("voiceschanged", finish);
+      });
+      if (this.token !== mine) return;
+      available = synth.getVoices();
+    }
+    const voices = available.filter(voice => voice.localService);
     const language = (opts.language ?? navigator.language).split(/[-_]/)[0]?.toLowerCase();
     const matchesLanguage = (item: SpeechSynthesisVoice) => item.lang.split(/[-_]/)[0]?.toLowerCase() === language;
     const preferred = voices.find(item => item.voiceURI === getGeneralPreferences().deviceVoice);
@@ -258,7 +277,6 @@ export class Speaker {
     const voice = (preferred && (!opts.language || matchesLanguage(preferred)) ? preferred : undefined)
       ?? voices.find(matchesLanguage) ?? preferred ?? voices[0];
     if (!voice) return "No device voice is available. You can still read the reply.";
-    const mine = this.token;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.voice = voice;
     utterance.rate = opts.speed ?? getGeneralPreferences().speechSpeed;

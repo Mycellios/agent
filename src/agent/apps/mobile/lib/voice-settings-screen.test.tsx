@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   focused: true,
   t: (text: string) => text,
 }));
+vi.mock("../components/call-speech-settings", () => ({ CallSpeechSettings: () => <div>Phone sample</div> }));
 vi.mock("./side-insets", () => ({ useSideInsets: () => ({}) }));
 vi.mock("expo-router", () => ({
   useFocusEffect: (callback: () => void) => {
