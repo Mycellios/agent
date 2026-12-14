@@ -534,6 +534,8 @@ import { routineLimitChoice, settleRoutineAtLimit } from "./routine-limit.js";
 import { routineTaskInstructions, tickRoutineWatch } from "./routine-watch.js";
 import { renderRoutineHandoff } from "./routine-context.js";
 import { lazyRunComputer } from "./run-computer.js";
+import { escalateFailureToPrincipal } from "./principal-help.js";
+import { autoRecoveryDelayMs, mayAutoRecover } from "./run-auto-recovery.js";
 import {
   commitConsumedRunSecret,
   loadRunLocation,
@@ -12419,6 +12421,49 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return;
             }
           }
+          // A turn that has done nothing yet and failed for a reason that clears by itself (a provider
+          // outage, a crashed native agent, a sandbox host error) goes back to the queue and starts
+          // again later, so the person sees no failure unless every try fails (run-auto-recovery.ts).
+          const recoveryMessage = userRunError(error);
+          const recoveryDelay = !turnStarted && !desktopRunDispatched && !scripted && !memberRun && !messagingChannelRun &&
+            !thread.groupId && !takeoverResume && !heldForTakeover && !run.checkpoint && !checkpointLoadError &&
+            !turnCheckpoint && !runningHelpers.size && leaseValid && !deps.shutdownSignal?.aborted && !assembled.trim() &&
+            mayAutoRecover(run.trigger, error, recoveryMessage)
+            ? autoRecoveryDelayMs({
+                error, message: recoveryMessage, trigger: run.trigger,
+                // Without a count the failure stands, so a failing database never hides it.
+                attempts: await Promise.resolve().then(() => deps.prisma.attempt.count({ where: { runId } })).catch(() => 0),
+              })
+            : undefined;
+          if (recoveryDelay !== undefined && !await receivedOutsideMessage()) {
+            const wakeAt = new Date(Date.now() + recoveryDelay);
+            const released = await deps.prisma.$transaction(async (tx) => {
+              const updated = await tx.run.updateMany({
+                where: {
+                  id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
+                  task: { paused: false }, firstResponseAt: null, effects: { none: {} },
+                },
+                data: { status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null },
+              });
+              if (updated.count !== 1) return false;
+              await tx.attempt.update({
+                where: { id: attempt.id },
+                data: { status: "interrupted", finishedAt: new Date() },
+              });
+              return true;
+            });
+            if (released) {
+              getLogger().warn("run.auto_recovery", {
+                "run.failure": error instanceof Error ? error.name : "unknown",
+                reason: redactSecrets(recoveryMessage, runSecrets),
+                "run.retry_in_ms": recoveryDelay,
+                ...activeModel,
+              });
+              await deps.jobs.enqueue({ ...runContinueJob(runId), availableAt: wakeAt })
+                .catch((enqueueError) => getLogger().error("auto recovery enqueue failed", enqueueError));
+              return;
+            }
+          }
           const message = redactSecrets(userRunError(error), runSecrets);
           // Reply text the user watched stream in since the last saved message stays in the
           // thread, above the error, instead of vanishing with the live row.
@@ -12513,6 +12558,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               botId: bot.id,
               threadId: thread.id,
             });
+            await escalateFailureToPrincipal(deps, run, bot, message);
           }
         }
       } catch (setupError) {
@@ -12924,6 +12970,7 @@ async function failRunBeforeTurn(
       botId: run.botId,
       threadId: run.threadId,
     });
+    await escalateFailureToPrincipal(deps, run, { id: run.botId, name: botName }, message);
   }
   return true;
 }

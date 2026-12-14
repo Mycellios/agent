@@ -41,6 +41,10 @@ interface Scenario {
   switchToBackup?: { provider: string; modelId: string };
   personalKey?: boolean;
   pinnedTo?: { provider: string; modelId: string };
+  /** Tries already made, including the failed one; the default has used them all up. */
+  attempts?: number;
+  /** The run goes back to the queue instead of failing. */
+  recovers?: boolean;
 }
 
 async function failRun(scenario: Scenario) {
@@ -126,6 +130,7 @@ async function failRun(scenario: Scenario) {
       findMany: vi.fn(async () => []),
 
       create: vi.fn(async () => ({ id: "attempt-1" })),
+      count: vi.fn(async () => scenario.attempts ?? 5),
       update: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 })),
     },
@@ -145,6 +150,7 @@ async function failRun(scenario: Scenario) {
     },
     task: { findUniqueOrThrow: vi.fn(async () => ({ id: run.taskId, prompt: "Sweep the inbox" })) },
     computer: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    steeringMessage: { findFirst: vi.fn(async () => null) },
     connection: { findMany: vi.fn(async () => []) },
     userModelPreference: { findFirst: vi.fn(async () => null) },
     spaceSettingOverride: { findUnique: vi.fn(async () => null) },
@@ -197,7 +203,7 @@ async function failRun(scenario: Scenario) {
     scratchpadItem: { findMany: vi.fn(async () => []) },
     externalEffect: { findMany: vi.fn(async () => []) },
     artifact: { findMany: vi.fn(async () => []) },
-    $transaction: vi.fn(async () => null),
+    $transaction: vi.fn(async (work?: (tx: unknown) => unknown) => (scenario.recovers && work ? work(prisma) : null)),
   };
   const finalizeRun = vi.fn(async () => ({ continuationRunId: null }));
   const enqueue = vi.fn(async (job: { name: string }) => {
@@ -229,6 +235,7 @@ async function failRun(scenario: Scenario) {
   } as unknown as Parameters<typeof createRunExecutor>[0]);
 
   await executor.continueRun(run.id, "worker-1");
+  if (scenario.recovers) return { finalizeRun, enqueue, send, prisma, observe, retries: [] as Array<{ name: string }> };
   expect(finalizeRun).toHaveBeenCalledWith(
     expect.objectContaining({
       outcome: "failed",
@@ -362,6 +369,36 @@ describe("retrying a routine run after a transient model failure", () => {
     const { retries } = await failRun({ error: overloaded(), trigger: "user" });
 
     expect(retries).toEqual([]);
+  });
+});
+
+describe("recovering a chat turn that failed for a reason that clears by itself", () => {
+  const crash = () => new Error("Native agent exited before completion (1)");
+
+  it("puts the turn back in the queue for later instead of failing it or notifying anyone", async () => {
+    const { finalizeRun, enqueue, send, prisma } = await failRun({ error: crash(), trigger: "user", attempts: 1, recovers: true });
+
+    expect(finalizeRun).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    const wakeAt = new Date(NOW.getTime() + 2 * MINUTE);
+    expect(prisma.run.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: "queued", wakeAt, leaseOwner: null }),
+    }));
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "run.continue", availableAt: wakeAt }));
+  });
+
+  it("waits longer after each failed try", async () => {
+    const { enqueue } = await failRun({ error: crash(), trigger: "delegated_task", attempts: 3, recovers: true });
+
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ availableAt: new Date(NOW.getTime() + 30 * MINUTE) }));
+  });
+
+  it("fails and tells the person once every try has failed", async () => {
+    await failRun({ error: crash(), trigger: "user", attempts: 5 });
+  });
+
+  it("never recovers a failure that needs the person", async () => {
+    await failRun({ error: new Error("The native agent needs you to sign in again. Check its account connection."), trigger: "user", attempts: 1 });
   });
 });
 
