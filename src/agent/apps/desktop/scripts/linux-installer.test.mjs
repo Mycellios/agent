@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -14,7 +14,17 @@ test('Linux packages share the app identity and bundle only a verified runtime, 
     await writeFile(path.join(root, 'scripts/describe-runtime.sh'), '#!/bin/sh\nexit 0\n');
     await writeFile(runtimeDeb, bytes);
     const runtimeSha256 = createHash('sha256').update(bytes).digest('hex');
+    const scripts = ['install-runtime.sh', 'describe-runtime.sh'];
+    const originals = await Promise.all(scripts.map(name => stat(path.join(root, 'scripts', name))));
     const config = await prepareLinuxInstaller({ desktopRoot: root, runtimeDeb, runtimeSha256, output: path.join(root, 'out'), version: '0.3.9', development: {source: path.join(root,'source'),npm: path.join(root,'npm')} });
+    for (const [i, name] of scripts.entries()) {
+      const source = path.join(root, 'scripts', name);
+      const packaged = config.extraResources.find(file => file.to === 'contribution/' + name).from;
+      assert.equal((await stat(source)).mode, originals[i].mode, 'packaging must preserve the pinned source mode');
+      assert.notEqual(packaged, source);
+      assert.deepEqual(await readFile(packaged), await readFile(source));
+      if (process.platform === 'linux') assert.equal((await stat(packaged)).mode & 0o777, 0o755);
+    }
     assert.equal(config.appId, 'com.mycellios.agent.desktop');
     assert.deepEqual(config.linux.target.map(t => t.target), ['AppImage', 'deb']);
     assert.deepEqual(config.publish, []);

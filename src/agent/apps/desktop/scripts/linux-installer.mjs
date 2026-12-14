@@ -1,7 +1,7 @@
 import {stageContributionComponent} from './contribution-component.mjs';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { chmod, lstat, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /** Linux x64 pilot; the same hosted frontend and existing headless service, no second engine. */
@@ -15,8 +15,12 @@ export async function prepareLinuxInstaller({ desktopRoot, runtimeDeb, runtimeSh
   if (hash.digest('hex') !== runtimeSha256) throw new Error('Runtime payload hash mismatch');
   await mkdir(output, { recursive: true });
   let manifest = path.join(output, 'runtime.json');
-  if (process.platform === 'linux') {
-    for (const file of ['install-runtime.sh', 'describe-runtime.sh']) await chmod(path.join(desktopRoot, 'scripts', file), 0o755);
+  // The RPM source archive checks the original Git modes after Electron packaging.
+  const stagedScripts = await mkdtemp(path.resolve(output, 'runtime-scripts-'));
+  for (const name of ['install-runtime.sh', 'describe-runtime.sh']) {
+    const target = path.join(stagedScripts, name);
+    await copyFile(path.join(desktopRoot, 'scripts', name), target);
+    if (process.platform === 'linux') await chmod(target, 0o755);
   }
   await writeFile(manifest, JSON.stringify({ schema: 'mycellios-desktop-runtime/1', file: 'mycellios-runtime.deb', sha256: runtimeSha256 }, null, 2));
   if(separateRuntime)manifest=await stageContributionComponent({file:runtimeDeb,sha256:runtimeSha256,output,extension:'deb'});
@@ -36,8 +40,8 @@ export async function prepareLinuxInstaller({ desktopRoot, runtimeDeb, runtimeSh
       ...(development ? [{from:development.source,to:'development-source'}, {from:development.npm,to:'development-tools/npm'}] : []),
       ...(!separateRuntime ? [{ from: path.resolve(runtimeDeb), to: 'contribution/mycellios-runtime.deb' }] : []),
       { from: manifest, to: 'contribution/runtime.json' },
-      { from: path.join(desktopRoot, 'scripts/install-runtime.sh'), to: 'contribution/install-runtime.sh' },
-      { from: path.join(desktopRoot, 'scripts/describe-runtime.sh'), to: 'contribution/describe-runtime.sh' },
+      { from: path.join(stagedScripts, 'install-runtime.sh'), to: 'contribution/install-runtime.sh' },
+      { from: path.join(stagedScripts, 'describe-runtime.sh'), to: 'contribution/describe-runtime.sh' },
       { from: path.join(desktopRoot, 'scripts/runtime-public-status.cjs'), to: 'contribution/runtime-public-status.cjs' },
       { from: path.join(desktopRoot, '../web/dist'), to: 'web', filter: ['**/*', '!**/*.map'] },
       { from: path.join(agentRoot, 'infra/compose/docker-compose.images.yml'), to: 'stack/docker-compose.images.yml' },
