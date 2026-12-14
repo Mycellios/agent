@@ -40,12 +40,14 @@ message it answers came from you in the app.
 - `set_child_instructions`: replaces a child bot's instructions. The bot passes the version it read
   with `list_fleet`.
 - `set_child_bot_model`: sets or clears a child bot's model and thinking level.
+- `assign_child_connector`: gives a child bot one of the owner's enabled connectors (all its tools).
+  Memory and private-network connectors are never assignable.
 - `create_child_routine`: schedules a prompt for a child bot.
 
 ## Approval
 
-`create_group`, `update_group`, `set_child_instructions`, `set_child_bot_model` and
-`create_child_routine` always show an approval card. Auto-review and "Always allow" do not skip it,
+`create_group`, `update_group`, `set_child_instructions`, `set_child_bot_model`,
+`assign_child_connector` and `create_child_routine` always show an approval card. Auto-review and "Always allow" do not skip it,
 and the card offers allow or deny only. The card lists what will actually run, resolved before the
 pause:
 
@@ -54,6 +56,7 @@ pause:
 - Instructions: the whole new text, with the old and new lengths.
 - Model change: the current and the new model (From and To), and a Thinking line when the thinking
   level is set or reset.
+- Connector: the bot and the connector by name, and a warning when its last check failed.
 - Routine: the prompt and the resolved time.
 
 If the request cannot be shown whole on the card, it is refused instead of cut off. If the child's
