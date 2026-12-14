@@ -31,7 +31,28 @@ export type TeammateStatus = {
   waitingFor?: "answer_or_approval" | "takeover";
   lastActivityAt?: string;
   openWaits: number;
+  /**
+   * Enabled MCP connectors assigned to this teammate: the name and the last health check
+   * only, never endpoints, headers or secrets. A Mico looks here for who already holds the
+   * connector a task needs before asking the person to set one up.
+   */
+  connectors: TeammateConnector[];
 };
+
+export type TeammateConnector = {
+  name: string;
+  /** Last recorded check: ok, error or unknown (never checked). */
+  health: "ok" | "error" | "unknown";
+  /** Why the last check failed, in one bounded line (for example an expired sign-in). */
+  problem?: string;
+};
+
+const CONNECTOR_PROBLEM_MAX_LENGTH = 160;
+const CONNECTORS_PER_TEAMMATE_LIMIT = 30;
+
+function connectorHealth(status: string): TeammateConnector["health"] {
+  return status === "ok" || status === "error" ? status : "unknown";
+}
 
 /**
  * list_agents: every other Mico of the person in this Space with what it is doing now, so a
@@ -56,7 +77,7 @@ export async function listAgents(
   const listed = bots.slice(0, LIST_AGENTS_LIMIT);
   const ids = listed.map((bot) => bot.id);
   const scope = { spaceId: caller.spaceId, userId: caller.userId, botId: { in: ids } };
-  const [active, latest, waits] = ids.length
+  const [active, latest, waits, assignments] = ids.length
     ? await Promise.all([
         deps.prisma.run.findMany({
           where: { ...scope, status: { in: [...ACTIVE_RUN_STATUSES] } },
@@ -69,10 +90,32 @@ export async function listAgents(
           where: { ...scope, delegationState: "waiting_event" },
           _count: { _all: true },
         }),
+        deps.prisma.botMcpServer.findMany({
+          where: { ...scope, server: { enabled: true } },
+          select: {
+            botId: true,
+            server: { select: { name: true, healthStatus: true, healthMessage: true } },
+          },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          take: LIST_AGENTS_LIMIT * CONNECTORS_PER_TEAMMATE_LIMIT,
+        }),
       ])
-    : [[], [], []];
+    : [[], [], [], []];
   const lastBy = new Map(latest.map((row) => [row.botId, row._max.updatedAt]));
   const waitsBy = new Map(waits.map((row) => [row.botId, row._count._all]));
+  const connectorsBy = new Map<string, TeammateConnector[]>();
+  for (const row of assignments) {
+    const list = connectorsBy.get(row.botId) ?? [];
+    if (list.length >= CONNECTORS_PER_TEAMMATE_LIMIT) continue;
+    const health = connectorHealth(row.server.healthStatus);
+    const problem = health === "error" ? row.server.healthMessage?.trim() : "";
+    list.push({
+      name: row.server.name,
+      health,
+      ...(problem ? { problem: problem.slice(0, CONNECTOR_PROBLEM_MAX_LENGTH) } : {}),
+    });
+    connectorsBy.set(row.botId, list);
+  }
   const agents = listed.map((bot): TeammateStatus => {
     const runs = active.filter((run) => run.botId === bot.id);
     const working = runs.filter((run) => run.status !== "queued");
@@ -98,6 +141,7 @@ export async function listAgents(
       ...(waitingFor ? { waitingFor } : {}),
       ...(last ? { lastActivityAt: last.toISOString() } : {}),
       openWaits: waitsBy.get(bot.id) ?? 0,
+      connectors: connectorsBy.get(bot.id) ?? [],
     };
   });
   return { agents, truncated: bots.length > LIST_AGENTS_LIMIT };
