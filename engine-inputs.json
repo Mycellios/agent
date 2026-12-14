@@ -1,5 +1,5 @@
 {
-  "engine": "5c2f8d4f6438f09d460cf252f17ea1b79f91fbde",
+  "engine": "7c6bc5e40cb674467792750d54679752ff66747c",
   "paths": [
     ".gitattributes",
     "LICENSE",
@@ -32,7 +32,7 @@
     ".github/workflows/self-host-images.yml",
     ".github/workflows/ios-testflight.yml"
   ],
-  "sourceId": "sha256:9c552e30d02c8dcc6e5eded92cef36c290782a3691d43f2656f4105445d4914a",
+  "sourceId": "sha256:b9bffff7f2428e644f1facc06038e78476de2768df4bb9f0e20427df6b58fe2f",
   "renamed": {
     "scripts/native-build-provenance.mjs": "scripts/engine-provenance.mjs",
     ".github/workflows/desktop-windows-release.yml": "scripts/engine-inputs/desktop-windows-release.yml",
