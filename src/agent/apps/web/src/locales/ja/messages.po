@@ -8498,3 +8498,21 @@ msgstr ""
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr ""
+
+msgid "Voice source"
+msgstr "通話の音声"
+
+msgid "This device · recommended"
+msgstr "この端末 · おすすめ"
+
+msgid "Microphone"
+msgstr "マイク"
+
+msgid "Sound detected"
+msgstr "音を検出しました"
+
+msgid "Allow microphone access"
+msgstr "マイクの使用を許可してください"
+
+msgid "Open a Mico chat to start a call."
+msgstr "Mico のチャットを開いて通話を開始してください。"

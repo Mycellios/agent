@@ -186,6 +186,8 @@ export function startCall(
     botName: string;
     botColor?: string;
     transcribe?: boolean;
+    deviceOnly?: boolean;
+    deviceSpeech?: { language: string; voice?: string };
     /** Spoken as the call connects, before the caller's first turn. */
     greeting?: string;
     /** Called with each finished turn; a target means the caller asked for that bot instead. */
@@ -194,7 +196,7 @@ export function startCall(
   overrides: Partial<CallDeps> = {},
 ): string {
   endCall();
-  deps = { ...productionDeps(), ...overrides };
+  deps = { ...productionDeps(call.deviceOnly, call.deviceSpeech), ...overrides };
   switchBot = call.switchBot;
   callId = randomId();
   callRunId = null;
@@ -637,14 +639,14 @@ function onCallEnded(ended: CallEnded): void {
   speakAndListen(farewell);
 }
 
-function productionDeps(): CallDeps {
+function productionDeps(deviceOnly = false, deviceSpeech?: { language: string; voice?: string }): CallDeps {
   return {
-    dictate: dictateTurn,
+    dictate: (handlers, signal) => dictateTurn(handlers, signal, deviceSpeech?.language),
     record: recordClip,
     transcribe: transcribeClip,
     send: sendHeard,
     endCall: closeCall,
-    speak: speakReply,
+    speak: (botId, text) => speakReply(botId, text, deviceOnly, deviceSpeech?.voice),
     stopSpeaking,
     cue: playCallCue,
     waitSound: (action) => {
@@ -658,9 +660,9 @@ function productionDeps(): CallDeps {
 }
 
 /** The device's own speech recognition, which works with a speak-only voice provider. */
-async function dictateTurn(handlers: DictationHandlers, signal: AbortSignal): Promise<boolean> {
+async function dictateTurn(handlers: DictationHandlers, signal: AbortSignal, language?: string): Promise<boolean> {
   if (!(await dictation.available())) return false;
-  await dictation.listen({ ...handlers, signal, lang: speechLocaleTag(getActiveUiLocale()) });
+  await dictation.listen({ ...handlers, signal, lang: language ?? speechLocaleTag(getActiveUiLocale()) });
   return true;
 }
 
@@ -752,9 +754,9 @@ async function closeCall(botId: string, id: string): Promise<void> {
   await rpc("threads/endCall", { botId, callId: id });
 }
 
-async function speakReply(botId: string, text: string): Promise<void> {
-  if (!(await speakText(text, { botId }))) {
-    throw new Error(t("Add a voice provider in Voice settings."));
+async function speakReply(botId: string, text: string, deviceOnly: boolean, deviceVoice?: string): Promise<void> {
+  if (!(await speakText(text, { botId, deviceOnly, deviceVoice }))) {
+    throw new Error(deviceOnly ? t("Could not speak that.") : t("Add a voice provider in Voice settings."));
   }
 }
 

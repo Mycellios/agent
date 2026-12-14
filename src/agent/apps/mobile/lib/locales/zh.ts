@@ -307,6 +307,8 @@ export const ZH_MESSAGES: Record<string, string> = {
   Back: "返回",
   Bot: "Bot",
   "Bot actions": "Bot 操作",
+  "Allow microphone and speech recognition access in your phone settings.":
+    "请在手机设置中允许使用麦克风和语音识别。",
   "Calls need transcription": "通话需要语音转文字",
   "Booting live desktop…": "正在启动实时桌面…",
   Camera: "相机",
@@ -500,6 +502,7 @@ export const ZH_MESSAGES: Record<string, string> = {
   "Group name": "群组名称",
   "Group not found": "找不到群组",
   "Group settings": "群组设置",
+  "Test microphone": "测试麦克风",
   "Hear a sample": "试听示例",
   Hide: "隐藏",
   "Hide {label}": "隐藏 {label}",

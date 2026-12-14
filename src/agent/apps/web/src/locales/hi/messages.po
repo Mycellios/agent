@@ -8499,3 +8499,21 @@ msgstr ""
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr ""
+
+msgid "Voice source"
+msgstr "कॉल की आवाज़"
+
+msgid "This device · recommended"
+msgstr "यह डिवाइस · सुझाया गया"
+
+msgid "Microphone"
+msgstr "माइक्रोफ़ोन"
+
+msgid "Sound detected"
+msgstr "आवाज़ मिली"
+
+msgid "Allow microphone access"
+msgstr "माइक्रोफ़ोन की अनुमति दें"
+
+msgid "Open a Mico chat to start a call."
+msgstr "कॉल करने के लिए Mico की चैट खोलें।"

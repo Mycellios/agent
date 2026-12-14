@@ -507,8 +507,8 @@ export function ThreadComposer({
                 fallbackStyle={{ backgroundColor: tokens.primary }}
               >
                 <NativeSymbol
-                  ios="waveform"
-                  android="pulse-outline"
+                  ios="phone.fill"
+                  android="call"
                   size={15}
                   color={tokens.primaryForeground}
                 />

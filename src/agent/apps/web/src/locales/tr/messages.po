@@ -8498,3 +8498,21 @@ msgstr ""
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr ""
+
+msgid "Voice source"
+msgstr "Arama sesi"
+
+msgid "This device · recommended"
+msgstr "Bu cihaz · önerilen"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Sound detected"
+msgstr "Ses algılandı"
+
+msgid "Allow microphone access"
+msgstr "Mikrofon erişimine izin verin"
+
+msgid "Open a Mico chat to start a call."
+msgstr "Arama yapmak için bir Mico sohbeti açın."

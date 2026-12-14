@@ -8498,3 +8498,21 @@ msgstr ""
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {paidCount} of {total}"
 msgstr ""
+
+msgid "Voice source"
+msgstr "통화 음성"
+
+msgid "This device · recommended"
+msgstr "이 기기 · 권장"
+
+msgid "Microphone"
+msgstr "마이크"
+
+msgid "Sound detected"
+msgstr "소리 감지됨"
+
+msgid "Allow microphone access"
+msgstr "마이크 접근을 허용하세요"
+
+msgid "Open a Mico chat to start a call."
+msgstr "Mico 채팅을 열어 통화를 시작하세요."

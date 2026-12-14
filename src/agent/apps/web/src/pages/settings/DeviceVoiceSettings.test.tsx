@@ -64,7 +64,7 @@ it("locks the language hint to automatic for active Parakeet without overwriting
   nativeMock.bridge = { localVoice: { status: async () => ({ ready: true, models: { asr: { ready: true }, tts: { ready: true } } }), prepareModel: vi.fn() } };
   setGeneralPreferences({ networkTranscriptionAccount: "", dictationEngine: "local", dictationLanguage: "fr" });
   const { div } = await mount(preview);
-  const language = div.querySelector<HTMLSelectElement>('select[aria-label="Dictation language"]')!;
+  const language = div.querySelector<HTMLSelectElement>('select[aria-label="Language"]')!;
   expect(language.disabled).toBe(true); expect(language.value).toBe("auto");
   expect(JSON.parse(localStorage.getItem("mycellios.general.v1")!).dictationLanguage).toBe("fr");
 });
@@ -81,10 +81,65 @@ it("offers Cohere only on a native bridge that advertises it and saves its langu
   const model = div.querySelector<HTMLSelectElement>('select[aria-label="Dictation model"]')!;
   expect([...model.options].some(option => option.value === "cohere")).toBe(true);
   await act(async () => { model.value = "cohere"; model.dispatchEvent(new Event("change", { bubbles: true })); });
-  const language = div.querySelector<HTMLSelectElement>('select[aria-label="Dictation language"]')!;
+  const language = div.querySelector<HTMLSelectElement>('select[aria-label="Language"]')!;
   expect(language.disabled).toBe(false);
   expect(language.value).toBe("es");
   expect(JSON.parse(localStorage.getItem("mycellios.general.v1")!).dictationEngine).toBe("cohere");
   await act(async () => div.querySelector<HTMLButtonElement>('button[aria-label="Download Cohere Transcribe 2 Nano"]')!.click());
   expect(nativeMock.bridge.localVoice.prepareModel).toHaveBeenCalledWith("cohere");
+});
+
+it("requires consent for network input and output, then restores device voice in one step", async () => {
+  vi.stubGlobal("SpeechRecognition", class {});
+  setGeneralPreferences({ speechEngine: "device", dictationEngine: "device", networkSpeechAccount: "", networkTranscriptionAccount: "" });
+  const { div } = await mount(preview);
+  const source = div.querySelector<HTMLSelectElement>('select[aria-label="Voice source"]')!;
+  const choose = (v: string) => act(async () => {
+    source.value = v;
+    source.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const saved = () => JSON.parse(localStorage.getItem("mycellios.general.v1")!);
+  expect(source.value).toBe("device");
+  await choose("network");
+  expect(saved().networkSpeechAccount).toBe("");
+  expect(saved().networkTranscriptionAccount).toBe("");
+  await act(async () => [...div.querySelectorAll("button")].find(b => b.textContent === "Cancel")!.click());
+  expect(source.value).toBe("device");
+  await choose("network");
+  await act(async () => [...div.querySelectorAll("button")].find(b => b.textContent === "Use Mycellios credits")!.click());
+  expect(saved()).toMatchObject({ networkSpeechAccount: "owner", networkTranscriptionAccount: "owner", dictationLanguage: "es" });
+  await choose("device");
+  expect(saved()).toMatchObject({ networkSpeechAccount: "", networkTranscriptionAccount: "", dictationEngine: "device", speechEngine: "device", realtimeCalls: false });
+  expect(speech.speak).not.toHaveBeenCalled();
+});
+
+it("checks audio locally, releases the mic and never speaks or sends a message", async () => {
+  const stop = vi.fn();
+  const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] });
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+  const readiness = await import("../../lib/dictation-readiness");
+  const probe = vi.spyOn(readiness, "microphoneDeliversSignal").mockResolvedValue(true);
+  const { div } = await mount(preview);
+  expect(getUserMedia).not.toHaveBeenCalled();
+  await act(async () => [...div.querySelectorAll("button")].find(b => b.textContent === "Test")!.click());
+  expect(div.textContent).toContain("Sound detected");
+  expect(stop).toHaveBeenCalledOnce();
+  expect(speech.speak).not.toHaveBeenCalled();
+  probe.mockRestore();
+});
+
+it("stops a late microphone grant after the person cancels the test", async () => {
+  let grant!: (stream: unknown) => void;
+  const pending = new Promise(resolve => { grant = resolve; });
+  const stop = vi.fn();
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => pending } });
+  const { div } = await mount(preview);
+  const click = (label: string) => act(async () => {
+    [...div.querySelectorAll("button")].find(b => b.textContent === label)!.click();
+  });
+  await click("Test");
+  await click("Cancel");
+  await act(async () => grant({ getTracks: () => [{ stop }] }));
+  expect(stop).toHaveBeenCalledOnce();
+  expect(div.textContent).not.toContain("Sound detected");
 });

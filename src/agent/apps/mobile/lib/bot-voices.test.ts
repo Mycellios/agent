@@ -302,3 +302,13 @@ describe("voiceForBot", () => {
     expect(await voiceForBot("bot-a")).toBe("com.apple.voice.compact.en-US.Samantha");
   });
 });
+
+it("offers installed voices in other languages for calls without changing per-Mico defaults", async () => {
+  voices.list = [
+    { identifier: "es-local", name: "Carmen", language: "es-ES" },
+    { identifier: "es-network", name: "Online", language: "es-ES", requiresNetwork: true },
+    { identifier: "en-local", name: "Alex", language: "en-US" },
+  ];
+  expect((await deviceVoices()).map(item => item.identifier)).toEqual(["en-local"]);
+  expect((await deviceVoices(true)).map(item => item.identifier)).toEqual(["en-local", "es-local"]);
+});
