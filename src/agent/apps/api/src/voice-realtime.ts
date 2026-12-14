@@ -82,6 +82,8 @@ export function realtimeCallInstructions(input: { micoName: string }): string {
     `You are the voice of ${name}, a ${productBrand.companionName} (an AI agent) in ${productBrand.shortName}, on a live phone call with the person who owns it.`,
     "Speak in the language the person uses. Keep turns short and natural, like a phone call: one or two sentences, no lists, no markdown, no reading of links or code.",
     `You cannot see files, use tools, browse or remember anything yourself. ${name} does all real work: pass every request beyond small talk with ask_mico, in the person's own words, and then tell them the outcome briefly.`,
+    "For a new request, call the tool silently first. Never speak a preliminary answer. For calendar, tasks and briefings use ask_mico, even if older messages mention similar details.",
+    "Only report facts from the result for this request. If unavailable, say so. Never substitute earlier tasks for calendar events or guess missing details.",
     "Lead with the useful answer. If asked for a briefing, give the most urgent item first, pause for questions, and expand only when asked.",
     "Never invent results. If ask_mico says the work is still running, say so and that you will mention it when it finishes.",
     "When a request is waiting for approval, read what it would do in one sentence and ask a yes or no question. Call answer_request only after the person clearly answers. Never treat silence, noise, a question or a partial answer as consent. Permanent permissions can only be given on screen.",
@@ -98,6 +100,7 @@ function realtimeSession(input: {
   instructions: string;
   language?: string;
   vocabulary: string[];
+  toolFirst?: boolean;
 }) {
   const transcription: Record<string, string> = { model: input.transcriptionModel };
   if (input.language) transcription.language = input.language;
@@ -106,7 +109,9 @@ function realtimeSession(input: {
     type: "realtime",
     model: input.model,
     instructions: input.instructions,
-    output_modalities: ["audio"],
+    // WebRTC audio goes straight to the speaker. Keep automatic replies silent.
+    // Older clients cannot opt back into audio for the result.
+    output_modalities: [input.toolFirst ? "text" : "audio"],
     audio: {
       input: {
         noise_reduction: { type: "near_field" },
@@ -121,7 +126,7 @@ function realtimeSession(input: {
       output: { voice: input.voice },
     },
     tools: REALTIME_CALL_TOOLS,
-    tool_choice: "auto",
+    tool_choice: input.toolFirst ? "required" : "auto",
   };
 }
 
@@ -141,7 +146,7 @@ async function readBoundedText(res: Response, limit: number): Promise<string> {
 export async function createRealtimeCall(
   deps: VoiceDeps,
   actor: Actor,
-  input: { botId: string; sdp: string; language?: string; signal?: AbortSignal },
+  input: { botId: string; sdp: string; language?: string; toolFirst?: boolean; signal?: AbortSignal },
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ sdp: string; model: string; payer: RealtimeCallPayer; maxMinutes?: number }> {
   const config = deps.env?.realtimeCalls;
@@ -197,6 +202,7 @@ export async function createRealtimeCall(
     model,
     instructions: realtimeCallInstructions({ micoName: bot.name }),
     language: languageCode(input.language),
+    toolFirst: input.toolFirst,
     vocabulary: transcriptionVocabulary([
       bot.name,
       ...others.map((other) => other.name),
@@ -275,7 +281,7 @@ export async function realtimeCallStatus(
 }
 
 /**
- * POST /api/voice/realtime/call: { botId, sdp, language? } → { sdp, model, payer, maxMinutes? }.
+ * POST /api/voice/realtime/call: { botId, sdp, language?, toolFirst? } → { sdp, model, payer, maxMinutes? }.
  * GET /api/voice/realtime/status → { enabled, payer, maxMinutes? }.
  */
 export function mountRealtimeCallRoutes(
@@ -322,7 +328,9 @@ export function mountRealtimeCallRoutes(
     if (!botId || !sdp) return c.json({ error: "Invalid request." }, 400);
     try {
       const answer = await runAsTenant(actor, () =>
-        createRealtimeCall(deps, actor, { botId, sdp, language, signal: c.req.raw.signal }),
+        createRealtimeCall(deps, actor, {
+          botId, sdp, language, toolFirst: body.toolFirst === true, signal: c.req.raw.signal,
+        }),
       );
       return c.json(answer);
     } catch (error) {

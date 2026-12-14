@@ -1782,6 +1782,13 @@
   since the previous send, runs once per provider call id and is never retried when
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
   person's own last words. A failed realtime start continues on the turn-based call.
+  With toolFirst, automatic WebRTC responses require a tool and use text only.
+  Request audio only for the current turn after all tool outputs, or for a greeting
+  or notice. Interruptions discard pending speech without retrying the work.
+  For the separate paid Qwen probe only, set OPENROUTER_API_KEY and run
+  `node --conditions=development --import tsx scripts/verify-qwen-live.mjs <synthetic.pcm>`
+  with a synthetic Spanish calendar question (24 kHz mono PCM16). This verifies
+  the provider against fixture data, not an installed call transport.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
   read of saved replies, never speech from unconfirmed drafts. Live calls return
   a still-working notice after a three-second wait and watch for completion.
