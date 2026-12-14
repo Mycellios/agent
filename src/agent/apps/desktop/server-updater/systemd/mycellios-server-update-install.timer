@@ -1,0 +1,9 @@
+[Unit]
+Description=Every five minutes, install a staged Mycellios headless server release if the server is idle
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

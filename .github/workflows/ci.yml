@@ -43,6 +43,7 @@ jobs:
       - name: Package and boot the isolated Linux server
         working-directory: src/agent/apps/desktop
         run: |
+          node --test server-updater/mycellios-server-update.test.mjs
           node scripts/package-headless-server.mjs
           cd dist
           sha256sum --check mycellios-server-*-linux-x64.tar.gz.sha256

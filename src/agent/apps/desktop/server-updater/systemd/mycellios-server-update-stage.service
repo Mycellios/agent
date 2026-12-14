@@ -1,0 +1,24 @@
+[Unit]
+Description=Mycellios Agent headless server - prepare the next signed release
+Documentation=https://www.mycellios.com
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mycellios-server
+Group=mycellios-server
+Environment=HOME=/var/lib/mycellios-server
+ExecStart=/opt/mycellios-server/node/bin/node /opt/mycellios-server/bin/mycellios-server-update.mjs stage
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/mycellios-server
+StandardOutput=journal
+StandardError=journal

@@ -55,8 +55,24 @@ try {
   ].join("\n");
   await writeFile(path.join(stage, "bin/mycellios-server"), wrapper, { mode: 0o755 });
 
+  // The installed version, read by the running server (status file) and by the host updater.
+  const revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim();
+  await writeFile(path.join(stage, "lib/server-version.json"), `${JSON.stringify({ version, revision })}\n`, "utf8");
+  // The automatic updater (specs/headless-server-auto-update/spec.md): one script, two units each.
+  const updaterRoot = path.join(desktopRoot, "server-updater");
+  await copyFile(path.join(updaterRoot, "mycellios-server-update.mjs"), path.join(stage, "bin/mycellios-server-update.mjs"));
+  await chmod(path.join(stage, "bin/mycellios-server-update.mjs"), 0o755);
+
   for (const unit of ["mycellios-server.service", "mycellios-t3-bridge@.socket", "mycellios-t3-bridge@.service"]) {
     await copyFile(path.join(repoRoot, "deploy/systemd", unit), path.join(stage, "systemd", unit));
+  }
+  for (const unit of [
+    "mycellios-server-update-stage.service",
+    "mycellios-server-update-stage.timer",
+    "mycellios-server-update-install.service",
+    "mycellios-server-update-install.timer",
+  ]) {
+    await copyFile(path.join(updaterRoot, "systemd", unit), path.join(stage, "systemd", unit));
   }
 
   // Start the staged bundle in isolation: its own directory tree must satisfy every import,
