@@ -1,5 +1,5 @@
 /*
- * AudioWorklet processor "pcm16-capture": turns the microphone into 16 kHz mono signed
+ * AudioWorklet processor "pcm16-capture": turns the microphone into 16 kHz (24 kHz for voice calls) mono signed
  * 16-bit little-endian PCM for live transcription.
  *
  * Plain JavaScript with no imports: the file is served from this origin (script-src 'self'),
@@ -20,7 +20,7 @@ class Pcm16Capture extends AudioWorkletProcessor {
     const requested = options && options.processorOptions && options.processorOptions.chunkSamples;
     this.chunkSamples = Number.isInteger(requested) && requested > 0 ? requested : DEFAULT_CHUNK_SAMPLES;
     // Input samples that make one output sample.
-    this.ratio = sampleRate / TARGET_RATE;
+    this.ratio = sampleRate / (options?.processorOptions?.rate === 24000 ? 24000 : TARGET_RATE);
     this.sum = 0;
     this.remaining = this.ratio;
     this.out = new Int16Array(this.chunkSamples);

@@ -1,0 +1,312 @@
+import { upgradeWebSocket } from "@hono/node-server";
+import { openQwenVoice, QWEN_LIVE_MODEL } from "@mycellios/adapters";
+import type { Actor } from "@mycellios/contracts";
+import { recordModelCreditReceipt, recordUsage, runAsSystem, runAsTenant } from "@mycellios/db";
+import { getLogger } from "@mycellios/logging";
+import type { Hono } from "hono";
+import { liveUpgradeRefusal, withQuerySpace, type LiveTranscriptionRouteDeps } from "./voice-live-transcription.js";
+import { REALTIME_CALL_TOOLS, realtimeCallInstructions } from "./voice-realtime.js";
+import {
+  insufficientCredits, realtimeCreditsPayer, releaseRealtimeHold,
+  reserveRealtimeCall, type RealtimeCreditsHold,
+} from "./voice-realtime-credits.js";
+
+const provider = "openrouter-realtime";
+const lookup = { output_modalities: ["text"], tool_choice: "required" };
+const maxSessions = 64;
+const maxDuration = 15 * 60_000;
+type Peer = { send(data: string | ArrayBuffer): void; close(code?: number): void };
+type Socket = ReturnType<typeof openQwenVoice>;
+
+/** A client can send only paced PCM, an interruption, or the answer to an outstanding tool.
+ * Never proxy arbitrary provider events, prices, model choices or session settings. */
+export class QwenCall {
+  private ready = false;
+  private closed = false;
+  private mutedReply = true;
+  private interrupted = false;
+  private pending?: string;
+  private cost?: number;
+  private reports = 0;
+  private sessionId?: string;
+  private audioBytes = 0;
+  private started = Date.now();
+  private timer: NodeJS.Timeout;
+  private costTimer?: NodeJS.Timeout;
+  private draining = false;
+  private hasTurn = false;
+  private noticesDue = 0;
+  private busy = false;
+  private notice?: string;
+
+  constructor(
+    private socket: Socket,
+    private peer: Peer,
+    name: string,
+    limit: number,
+    private finish: (cost: number | undefined, reports: number, id?: string) => void,
+  ) {
+    this.timer = setTimeout(() => this.close(1011), 14_000);
+    socket.on("error", () => this.close(1011));
+    socket.on("close", () => this.close(1011));
+    socket.on("message", (raw) => {
+      if (this.closed) return;
+      try {
+        const event = JSON.parse(raw.toString());
+        if (this.draining && event.type !== "openrouter.session.cost") return;
+        switch (event.type) {
+          case "session.created":
+            if (typeof event.session?.id === "string") this.sessionId = event.session.id;
+            this.send("session.update", { session: {
+              ...lookup, tools: REALTIME_CALL_TOOLS,
+              instructions: realtimeCallInstructions({ micoName: name }),
+            } });
+            break;
+          case "session.updated":
+            if (this.ready) break;
+            this.ready = true;
+            this.started = Date.now();
+            clearTimeout(this.timer);
+            this.timer = setTimeout(() => this.close(4008), maxDuration);
+            this.emit({ type: "ready" });
+            break;
+          case "input_audio_buffer.speech_started":
+            this.interrupt();
+            this.interrupted = false;
+            this.busy = true;
+            this.emit({ type: "listening" });
+            break;
+          case "input_audio_buffer.committed":
+            this.hasTurn = true;
+            this.emit({ type: "committed", id: event.item_id });
+            break;
+          case "conversation.item.input_audio_transcription.completed":
+          case "conversation.item.input_audio_transcription.failed":
+            this.emit({ type: "user", id: event.item_id, text: event.transcript ?? "" });
+            break;
+          case "response.output_audio.delta":
+            if (!this.mutedReply && !this.interrupted) {
+              const pcm = Buffer.from(event.delta, "base64");
+              if (pcm.length % 2) return this.close(1011);
+              for (let i = 0; i < pcm.length; i += 48_000)
+                this.peer.send(Uint8Array.from(pcm.subarray(i, i + 48_000)).buffer);
+            }
+            break;
+          case "response.output_audio_transcript.done":
+            if (!this.mutedReply && !this.interrupted)
+              this.emit({ type: "bot", text: event.transcript });
+            break;
+          case "response.done": {
+            // Do not continue a paid conversation when metering stops.
+            this.costTimer ??= setTimeout(() => this.close(1011), 3000);
+            if (event.response?.status === "cancelled" || this.interrupted) break;
+            if (!this.mutedReply) {
+              this.silent();
+              this.busy = false;
+              this.flushNotice();
+              break;
+            }
+            const tool = event.response?.output?.find((item: { type: string }) => item.type === "function_call");
+            if (event.response?.status !== "completed" || !tool?.call_id ||
+                !REALTIME_CALL_TOOLS.some((t) => t.name === tool.name)) return this.close(1011);
+            this.pending = tool.call_id;
+            this.emit({ type: "tool", id: tool.call_id, name: tool.name, args: tool.arguments });
+            break;
+          }
+          case "openrouter.session.cost": {
+            // OpenRouter reports the running total, including earlier turns.
+            const amount = event.cost_dollars;
+            if (!Number.isFinite(amount) || amount < 0) return this.close(1011);
+            this.cost = Math.max(this.cost ?? 0, amount);
+            this.reports++;
+            clearTimeout(this.costTimer);
+            this.costTimer = undefined;
+            if (this.draining) return this.close();
+            if (this.cost >= limit) this.close(4008);
+            break;
+          }
+          case "error": this.close(1011);
+        }
+      } catch { this.close(1011); }
+    });
+  }
+
+  private send(type: string, payload: object = {}) {
+    if (this.socket.bufferedAmount > 192_000) throw new Error("Voice upstream stalled");
+    this.socket.send(JSON.stringify({ type, ...payload }));
+  }
+
+  private emit(message: object) { this.peer.send(JSON.stringify(message)); }
+
+  private silent() {
+    if (!this.mutedReply) this.send("session.update", { session: lookup });
+    this.mutedReply = true;
+  }
+
+  private interrupt() {
+    this.pending = undefined;
+    this.interrupted = true;
+    this.silent();
+  }
+
+  private speak() {
+    this.mutedReply = false;
+    // Qwen ignores response-only modality changes. Set audio for this answer only.
+    this.send("session.update", { session: { output_modalities: ["audio"], tool_choice: "none" } });
+    this.send("response.create");
+  }
+
+  private flushNotice() {
+    if (!this.notice || this.busy || this.interrupted) return;
+    this.send("conversation.item.create", { item: {
+      type: "message", role: "user", content: [{ type: "input_text", text: this.notice }],
+    } });
+    this.notice = undefined;
+    this.busy = true;
+    this.speak();
+  }
+
+  receive(data: string | ArrayBuffer) {
+    if (this.closed || this.draining || !this.ready) return;
+    try {
+      if (data instanceof ArrayBuffer) {
+        if (data.byteLength !== 1920 || this.audioBytes + data.byteLength > (Date.now() - this.started + 1500) * 48)
+          return this.close(1008);
+        this.audioBytes += data.byteLength;
+        this.send("input_audio_buffer.append", { audio: Buffer.from(data).toString("base64") });
+        return;
+      }
+      const message = JSON.parse(data);
+      if (message.type === "interrupt") return this.interrupt();
+      if (message.type === "notice" && this.noticesDue && typeof message.text === "string") {
+        this.noticesDue--;
+        this.notice = message.text.slice(0, 4000);
+        return this.flushNotice();
+      }
+      if (message.type !== "result" || !this.pending || message.id !== this.pending ||
+          typeof message.output !== "string") return;
+      this.send("conversation.item.create", { item: {
+        type: "function_call_output", call_id: this.pending, output: message.output.slice(0, 8000),
+      } });
+      this.pending = undefined;
+      if (message.output.startsWith("STILL WORKING:") || message.output.startsWith("ANSWERED: allowed"))
+        this.noticesDue++;
+      this.speak();
+    } catch { this.close(1008); }
+  }
+
+  close(code = 1000) {
+    if (this.closed) return;
+    if (code === 1000 && this.costTimer) {
+      this.draining = true;
+      return;
+    }
+    this.closed = true;
+    clearTimeout(this.costTimer);
+    clearTimeout(this.timer);
+    this.socket.terminate();
+    try { this.peer.close(code); } catch { /* already closed */ }
+    // An earlier cumulative total cannot settle a later unreported response.
+    const total = this.costTimer ? undefined : this.cost ?? (this.hasTurn ? undefined : 0);
+    this.finish(total, this.reports, this.sessionId);
+  }
+}
+
+export async function settleQwenCall(
+  deps: Pick<LiveTranscriptionRouteDeps, "prisma">, actor: Actor, botId: string,
+  hold: RealtimeCreditsHold, limit: number, cost: number | undefined, reports: number, sessionId?: string,
+) {
+
+  // Missing provider totals are never guessed from wall time or browser data.
+  if (cost === undefined) {
+    getLogger().warn("Voice cost pending review", { callId: hold.callId });
+    return;
+  }
+  const usage = {
+    providerRequestId: sessionId, inputTokens: null, outputTokens: null,
+    costUsd: Math.min(limit, cost),
+    costSource: reports ? "provider-reported" : "not-started",
+    usageSource: reports ? "openrouter.session.cost" : "not-started",
+    pricingSnapshot: { reports, reportedUsd: cost },
+  };
+  await runAsSystem("settle OpenRouter voice usage", async () => {
+    await recordModelCreditReceipt(deps.prisma, hold.reservationId, usage);
+    await recordUsage(deps.prisma, {
+      type: "usage", provider, model: QWEN_LIVE_MODEL, callId: hold.callId, ...usage,
+    }, { userId: actor.userId, spaceId: actor.spaceId, botId, operationId: hold.callId, operationKind: "answer" });
+  });
+}
+
+export function mountQwenCalls(
+  app: Hono, deps: LiveTranscriptionRouteDeps, authenticate: (request: Request) => Promise<Actor | null>,
+) {
+  const key = deps.env?.realtimeCalls?.qwenKey;
+  const sessions = new Map<string, () => void>();
+  let stopping = false;
+  if (key) app.get("/api/voice/realtime/qwen", async (c) => {
+    const refused = liveUpgradeRefusal(c.req.raw, deps.trustedOrigin);
+    if (refused) return c.json({ error: refused.error }, refused.status as 400);
+    const actor = await authenticate(withQuerySpace(c.req.raw));
+    if (!actor) return c.json({ error: "Unauthorized" }, 401);
+    const botId = c.req.query("bot")!;
+    const bot = await runAsTenant(actor, () => deps.prisma.bot.findFirst({
+      where: { id: botId, userId: actor.userId, spaceId: actor.spaceId, archivedAt: null },
+      select: { name: true },
+    }));
+    if (!bot) return c.json({ error: "Not found" }, 404);
+    let call: QwenCall | undefined;
+    let gone = false;
+    const close = () => {
+      gone = true;
+      call?.close();
+      if (sessions.get(actor.userId) === close) sessions.delete(actor.userId);
+    };
+    return upgradeWebSocket(c, {
+      onOpen: async (_, ws) => {
+        if (stopping || sessions.has(actor.userId) || sessions.size >= maxSessions) {
+          ws.close(1013);
+          return;
+        }
+        sessions.set(actor.userId, close);
+        let hold: RealtimeCreditsHold | undefined;
+        try {
+          const payer = await realtimeCreditsPayer(deps.prisma, actor);
+          if (gone) return;
+          if (!payer || payer.balanceMicros <= 0n) {
+            close();
+            ws.close(4002);
+            return;
+          }
+          // Leave balance for the Mico's ordinary inference during this call.
+          const holdUsd = Math.min(0.1, Number((payer.balanceMicros + 1n) / 2n) / 1_000_000);
+          const reservation = await reserveRealtimeCall(deps, actor, {
+            provider, model: QWEN_LIVE_MODEL, holdUsd,
+          }, payer);
+          hold = reservation;
+          if (gone) {
+            await releaseRealtimeHold(deps, reservation);
+            return;
+          }
+          call = new QwenCall(openQwenVoice(key), ws, bot.name, holdUsd, (cost, reports, id) => {
+            close();
+            void settleQwenCall(deps, actor, botId, reservation, holdUsd, cost, reports, id)
+              .catch(() => getLogger().error("Voice settlement pending", { callId: reservation.callId }));
+          });
+        } catch (error) {
+          if (hold) await releaseRealtimeHold(deps, hold);
+          close();
+          ws.close(insufficientCredits(error) ? 4002 : 1011);
+        }
+      },
+      onMessage: ({ data }) => {
+        if (typeof data === "string" || data instanceof ArrayBuffer) call?.receive(data);
+      },
+      onClose: close,
+      onError: close,
+    }, { onError: close });
+  });
+  return { closeAll() {
+    stopping = true;
+    for (const end of sessions.values()) end();
+  } };
+}

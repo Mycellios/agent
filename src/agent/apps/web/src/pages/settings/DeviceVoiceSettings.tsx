@@ -10,7 +10,7 @@ import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { desktopBridge } from "../../lib/desktop";
 import { setGeneralPreferences, useGeneralPreferences, type GeneralPreferences } from "../../lib/general-preferences";
 import { UI_LOCALES, UI_LOCALE_LABELS } from "../../lib/ui-locale";
-import { useRealtimeStatus } from "../../lib/realtime-status";
+import { liveVoiceSelected, useRealtimeStatus } from "../../lib/realtime-status";
 import { browserSpeechAvailable, speaker } from "../../lib/tts";
 import { errorText } from "../../lib/user-error";
 
@@ -19,8 +19,9 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   voiceTarget?: { name: string; providerReady?: boolean; transcribe?: boolean };
   accountId?: string; previewBotId?: string; spaceId?: string | null; onModels?: () => void; onBusyChange?: (busy: boolean) => void;
 }) {
-  const { t, i18n } = useLingui(); const id = useId(); const value = useGeneralPreferences();
+  const { t, i18n } = useLingui(); const id = useId(); const prefs = useGeneralPreferences();
   const realtime = useRealtimeStatus(spaceId);
+  const value = { ...prefs, realtimeCalls: liveVoiceSelected(prefs, realtime) };
   const native = desktopBridge()?.localVoice;
   const [status, setStatus] = useState<Awaited<ReturnType<NonNullable<typeof native>["status"]>>>();
   const [operation, setOperation] = useState<LocalVoiceModelKind | "both">();
@@ -157,13 +158,14 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
       <SettingsRow label={t`Voice source`} control={<OptionSelect aria-label={t`Voice source`} value={confirmNetwork ? "network" : mode}
         disabled={Boolean(operation)} className="w-60 max-w-full"
         options={[
-          ...(value.realtimeCalls ? [{ value: "live", label: t`Live voice` }] : []),
-          ...(deviceAvailable ? [{ value: "device", label: t`This device · recommended` }] : []),
+          ...(value.realtimeCalls || realtime?.qwen ? [{ value: "live", label: realtime?.qwen ? `Qwen · ${t`Credits`}` : t`Live voice` }] : []),
+          ...(deviceAvailable ? [{ value: "device", label: realtime?.qwen ? t`This device` : t`This device · recommended` }] : []),
           ...(accountId ? [{ value: "network", label: t`Mycellios network · uses credits` }] : []),
           ...(mode === "custom" ? [{ value: "custom", label: t`Manual` }] : []),
         ]}
         onValueChange={choice => {
           setConfirmNetwork(choice === "network" && mode !== "network");
+          if (choice === "live") save({ realtimeCalls: true });
           if (choice === "device" && deviceAvailable) save({
             speechEngine: "device", dictationEngine: "device", realtimeCalls: false,
             networkSpeechAccount: "", networkTranscriptionAccount: "", networkAntseedSpeechAccount: "",

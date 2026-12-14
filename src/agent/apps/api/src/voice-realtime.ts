@@ -271,9 +271,12 @@ const REALTIME_CREDITS_NEEDED = "Not enough Credits for a live call. Add Credits
 export async function realtimeCallStatus(
   deps: VoiceDeps,
   actor: Actor,
-): Promise<{ enabled: boolean; payer: RealtimeCallPayer | null; maxMinutes?: number }> {
+): Promise<{ enabled: boolean; payer: RealtimeCallPayer | null; maxMinutes?: number; qwen?: boolean }> {
   const config = deps.env?.realtimeCalls;
   if (!config) return { enabled: false, payer: null };
+  if (config.qwenKey && (await realtimeCreditsPayer(deps.prisma, actor))) {
+    return { enabled: true, payer: "credits", maxMinutes: 15, qwen: true };
+  }
   if (await loadVoiceCredential(deps, actor, "openai")) return { enabled: true, payer: "own_key" };
   if (config.credits && (await realtimeCreditsPayer(deps.prisma, actor)))
     return { enabled: true, payer: "credits", maxMinutes: config.credits.maxMinutes };
@@ -301,7 +304,7 @@ export function mountRealtimeCallRoutes(
     const actor = await authenticate(c);
     if (!actor) return c.json({ error: "Unauthorized" }, 401);
     try {
-      return c.json(await runAsTenant(actor, () => realtimeCallStatus(deps, actor)));
+      return c.json(await runAsTenant(actor, () => realtimeCallStatus(deps, actor)), 200, { "cache-control": "private, no-store" });
     } catch (error) {
       return voiceHttpError(c, error);
     }

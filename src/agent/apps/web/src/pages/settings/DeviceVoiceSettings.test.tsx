@@ -14,7 +14,7 @@ const nativeMock = vi.hoisted(() => ({ bridge: undefined as any }));
 vi.mock("../../lib/desktop", () => ({ desktopBridge: () => nativeMock.bridge }));
 const speech = vi.hoisted(() => ({ state: { messageId: "" }, speak: vi.fn(), stop: vi.fn() }));
 vi.mock("../../lib/tts", () => ({ speaker: speech, browserSpeechAvailable: () => true }));
-import { setGeneralPreferences } from "../../lib/general-preferences";
+import { getGeneralPreferences, setGeneralPreferences } from "../../lib/general-preferences";
 import { DeviceVoiceSettings } from "./DeviceVoiceSettings";
 let cleanup: () => Promise<void>;
 beforeEach(() => {
@@ -157,4 +157,17 @@ it("offers live voice with its cost outside advanced settings and waits for opt-
   expect(div.querySelector<HTMLSelectElement>('select[aria-label="Voice source"]')?.value).toBe("live");
   await act(async () => live.click());
   expect(live.checked).toBe(false);
+});
+
+it("shows Qwen and Credits as the default and keeps the opt-out", async () => {
+  localStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true, maxMinutes: 15 })));
+  const { div } = await mount(preview);
+  const live = div.querySelector<HTMLInputElement>('input[id$="-realtime"]')!;
+  expect(live.checked).toBe(true);
+  expect(div.textContent).toContain("Qwen · Credits");
+  expect(div.textContent).toContain("Uses your Credits at cost");
+  await act(async () => live.click());
+  expect(live.checked).toBe(false);
+  expect(getGeneralPreferences()).toMatchObject({ realtimeCallsChosen: true, realtimeCalls: false });
 });

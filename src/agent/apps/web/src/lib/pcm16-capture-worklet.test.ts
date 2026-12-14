@@ -13,7 +13,7 @@ type Processor = {
 };
 
 /** Loads the worklet file the way the browser does: globals only, no imports. */
-function load(rate: number, chunkSamples?: number): { processor: Processor; registered: string[] } {
+function load(rate: number, chunkSamples?: number, target = 16000): { processor: Processor; registered: string[] } {
   const registered: string[] = [];
   let ctor: (new (options?: unknown) => Processor) | undefined;
   class AudioWorkletProcessor {
@@ -34,7 +34,7 @@ function load(rate: number, chunkSamples?: number): { processor: Processor; regi
   );
   return {
     registered,
-    processor: new ctor!(chunkSamples ? { processorOptions: { chunkSamples } } : {}),
+    processor: new ctor!(chunkSamples ? { processorOptions: { chunkSamples, rate: target } } : {}),
   };
 }
 
@@ -75,6 +75,13 @@ describe("pcm16-capture worklet", () => {
       expect(message.transfer).toEqual([message.buffer]);
     }
     expect(samples(processor).every((value) => value === Math.round(0.25 * 0x7fff))).toBe(true);
+  });
+
+  it("sends 40 ms frames of 24 kHz PCM for Qwen", () => {
+    const { processor } = load(48_000, 960, 24000);
+    feed(processor, 48_000, 48_000, () => 0.5);
+    expect(processor.port.messages).toHaveLength(25);
+    expect(processor.port.messages[0]?.buffer.byteLength).toBe(1920);
   });
 
   it("resamples 44.1 kHz input to 16 kHz without drift", () => {

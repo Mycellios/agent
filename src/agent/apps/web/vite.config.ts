@@ -473,6 +473,7 @@ export default defineConfig(async ({ command, mode }) => {
   const apiProxy = Object.fromEntries(
     [
       // Live transcription WebSocket: listed before the generic /api entry, which has no `ws`.
+      "/api/voice/realtime/qwen",
       "/api/voice/live-transcription",
       "/api",
       "/rpc",
@@ -495,7 +496,7 @@ export default defineConfig(async ({ command, mode }) => {
             proxyReq.setHeader("x-forwarded-for", appendForwardedFor(req));
           });
         },
-        ...(path === "/api/voice/live-transcription" ? { ws: true } : {}),
+        ...(path === "/api/voice/live-transcription" || path === "/api/voice/realtime/qwen" ? { ws: true } : {}),
       } satisfies ProxyOptions,
     ]),
   );

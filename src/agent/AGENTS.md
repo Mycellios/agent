@@ -1769,13 +1769,17 @@
   stays unknown. Workflow condition branches retain the existing worker semantics.
   Verify scripts/verify-workspace-sync-db.ts and verify-workspace-sync-ui.mjs;
   the browser fixture uses synthetic RPCs and does not qualify real agent execution.
-- Realtime Mico calls follow specs/realtime-mico-calls/spec.md: off unless
-  MYCELLIOS_REALTIME_CALLS=true and the person's device switch (Settings or the pill's
-  Live switch). The server only relays the WebRTC offer with the person's own OpenAI voice
-  key, or, without one and with MYCELLIOS_REALTIME_CREDITS_API_KEY, the operator's key paid
-  by the person's Credits: a hold before the call, a server control socket that meters
-  OpenAI's usage at list price (no margin) and hangs up at 15 minutes, at the hold or when
-  the socket breaks, then settles; missing usage stays held, never free. Never another
+- Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
+  when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.
+  Respect explicit voice choices and MYCELLIOS_REALTIME_CALLS=false. Authenticate
+  /api/voice/realtime/qwen and check Origin and owned Mico before streaming
+  mono PCM16 at 24 kHz in 40 ms frames. Reserve up to half the balance or
+  0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
+  the cumulative openrouter.session.cost once, capped at the hold, without
+  margin. Never add cumulative reports. Missing totals stay pending.
+  The opt-in WebRTC route (specs/realtime-mico-calls/spec.md) uses the
+  person's OpenAI voice key or MYCELLIOS_REALTIME_CREDITS_API_KEY with a
+  server control socket metering OpenAI usage at list price. Never another
   person's payer, never a key in the browser; the speech model gets four tools (ask_mico, read_conversation,
   answer_request, end_call) that RealtimeCallTools runs in the person's client through the
   ordinary thread RPCs and the call's client nonce. A send needs new transcribed words
@@ -1793,7 +1797,7 @@
   read of saved replies, never speech from unconfirmed drafts. Live calls return
   a still-working notice after a three-second wait and watch for completion.
   Keep the paid live switch explicit and visible in the main Voice settings.
-  Verify voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
+  Verify voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
   fixtures do not qualify a real provider session, microphone or latency.
   While a voice conversation is open and the main window is unfocused, minimized or
   hidden, Desktop shows a focus-less always-on-top pill (voice-overlay.ts) mirroring

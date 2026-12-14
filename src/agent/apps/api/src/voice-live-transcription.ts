@@ -390,7 +390,7 @@ export type LiveTranscriptionRouteDeps = VoiceDeps & {
 };
 
 /** The person's Space, taken from the query as the socket cannot carry the Space header. */
-function withQuerySpace(request: Request): Request {
+export function withQuerySpace(request: Request): Request {
   const space = new URL(request.url).searchParams.get("space");
   if (space === null || !ID_PATTERN.test(space)) return request;
   const headers = new Headers(request.headers);

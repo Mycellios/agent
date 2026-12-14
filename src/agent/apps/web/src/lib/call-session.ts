@@ -22,6 +22,7 @@ import { dictation, transcriptionLanguage } from "./dictation.js";
 import { getGeneralPreferences } from "./general-preferences";
 import { LIVE_TRANSCRIPTION_STOPPED, primeLiveTranscription } from "./live-transcription.js";
 import { reportClientError } from "./monitoring";
+import { liveVoiceSelected, readRealtimeStatus } from "./realtime-status";
 import { connectRealtimeCall, type RealtimeCallController } from "./realtime-call.js";
 import { rpc, selectedSpaceId } from "./rpc.js";
 import { isThreadSnapshotEvent, reduceThreadSnapshot } from "./thread-events.js";
@@ -191,12 +192,13 @@ export function startCall(call: {
   pickup = ringing;
   const ringingCallId = callId;
   const opening = call.answered?.opening.trim() ?? "";
-  void pickUp(ringing.signal, { ring: !call.answered }).then(() => {
+  const status = opening ? null : readRealtimeStatus(selectedSpaceId(), ringing.signal);
+  void pickUp(ringing.signal, { ring: !call.answered }).then(async () => {
+    const voice = await status;
     if (ringing.signal.aborted || !state || callId !== ringingCallId) return;
-    pickup = null;
     watchNotices();
-    if (!opening && getGeneralPreferences().realtimeCalls) {
-      void startRealtime(call.botId, call.botName, ringingCallId);
+    if (!opening && liveVoiceSelected(getGeneralPreferences(), voice)) {
+      void startRealtime(call.botId, call.botName, ringingCallId, voice?.qwen, ringing.signal);
       return;
     }
     if (!opening) {
@@ -683,11 +685,12 @@ function announceNotices() {
  * Opens the realtime transport (specs/realtime-mico-calls). If the server, key or network
  * cannot provide it, the call continues on the turn-based pipeline and says why.
  */
-async function startRealtime(botId: string, botName: string, ringingCallId: string) {
+async function startRealtime(botId: string, botName: string, ringingCallId: string, qwen?: boolean, signal?: AbortSignal) {
   realtimeMode = true;
   set({ phase: "thinking", connectedAt: Date.now(), caption: t`Connecting…` });
   try {
     const controller = await connectRealtimeCall({
+      qwen, signal,
       botId,
       micoName: botName,
       callId: ringingCallId,

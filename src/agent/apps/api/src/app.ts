@@ -213,6 +213,7 @@ import {
 } from "./team-chat-startup.js";
 import { mountVoiceHttpRoutes, voiceAccountErrorStatus } from "./voice.js";
 import { mountRealtimeCallRoutes } from "./voice-realtime.js";
+import { mountQwenCalls } from "./voice-qwen.js";
 import { mountLiveTranscriptionRoutes } from "./voice-live-transcription.js";
 import { mountWebhookHttpRoutes } from "./webhook.js";
 import { mountMicoRoutinesHttp } from "./mico-routines-http.js";
@@ -1364,6 +1365,9 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     if (actor) enrichLogContext({ "user.id": actor.userId, "space.id": actor.spaceId });
     return actor;
   });
+  const qwenCalls = mountQwenCalls(app, {
+    prisma, secrets, env, trustedOrigin: (origin) => isTrustedOrigin(origin, env),
+  }, sessionActor);
   const liveTranscription = mountLiveTranscriptionRoutes(
     app,
     { prisma, secrets, env, trustedOrigin: (origin) => isTrustedOrigin(origin, env) },
@@ -1801,12 +1805,14 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       stopDesktopRelay();
       stopBrowserTabsRelay();
       stopDirectChannel();
+      qwenCalls.closeAll();
       liveTranscription.closeAll(1012);
     },
     stop: async () => {
       stopDesktopRelay();
       stopBrowserTabsRelay();
       stopDirectChannel();
+      qwenCalls.closeAll();
       liveTranscription.closeAll(1012);
       // Abort in-flight continueRun boot waits before draining jobs so stop() cannot sit
       // on waitForComputerReady for the full boot-wait window during shared Postgres journeys.

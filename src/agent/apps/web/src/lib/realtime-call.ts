@@ -73,7 +73,13 @@ export async function connectRealtimeCall(options: {
   rpc: RealtimeCallRpc;
   hooks: RealtimeCallHooks;
   environment?: RealtimeEnvironment;
+  qwen?: boolean;
+  signal?: AbortSignal;
 }): Promise<RealtimeCallController> {
+  if (options.qwen) {
+    const { connectQwenCall } = await import("./qwen-call");
+    return connectQwenCall(options);
+  }
   const env = options.environment ?? browserEnvironment();
   let stream: MediaStream;
   try {

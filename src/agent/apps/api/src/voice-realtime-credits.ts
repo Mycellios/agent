@@ -58,12 +58,12 @@ export type RealtimeCreditsHold = {
 export async function realtimeCreditsPayer(
   prisma: PrismaClient,
   actor: Actor,
-): Promise<{ organizationId: string } | null> {
+): Promise<{ organizationId: string; balanceMicros: bigint } | null> {
   return runAsSystem("realtime call: read the Credits account", async () => {
     const membership = await organizationForMember(prisma, actor);
     if (!membership) return null;
     const account = await creditAccount(prisma, membership.organizationId);
-    return account.mode === "credits" ? { organizationId: membership.organizationId } : null;
+    return account.mode === "credits" ? { organizationId: membership.organizationId, balanceMicros: account.balanceMicros } : null;
   });
 }
 
@@ -71,7 +71,7 @@ export async function realtimeCreditsPayer(
 export async function reserveRealtimeCall(
   deps: RealtimeCreditsDeps,
   actor: Actor,
-  config: RealtimeCreditsConfig,
+  config: Pick<RealtimeCreditsConfig, "holdUsd" | "model"> & { provider?: "openrouter-realtime" },
   payer: { organizationId: string },
 ): Promise<RealtimeCreditsHold> {
   const callId = REALTIME_CREDITS_CALL_PREFIX + randomUUID();
@@ -80,7 +80,7 @@ export async function reserveRealtimeCall(
       callId,
       userId: actor.userId,
       spaceId: actor.spaceId,
-      provider: REALTIME_CREDITS_PROVIDER,
+      provider: config.provider ?? REALTIME_CREDITS_PROVIDER,
       model: config.model,
     }),
   );

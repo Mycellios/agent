@@ -1,6 +1,6 @@
 import { desktopBridge } from "../../lib/desktop";
 import { getGeneralPreferences, setGeneralPreferences, useGeneralPreferences } from "../../lib/general-preferences";
-import { useRealtimeStatus } from "../../lib/realtime-status";
+import { liveVoiceSelected, useRealtimeStatus } from "../../lib/realtime-status";
 import type { DesktopVoiceOverlayState, GroupMember, LocalVoiceStatus } from "@mycellios/contracts";
 import { useLingui } from "@lingui/react/macro";
 import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, normalizeRunError, speakable, speechFromBlocks, toUtterances } from "@mycellios/core";
@@ -50,7 +50,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const [voice, setVoice] = useState<VoiceMico>(bot);
   const speakers = useRef(new Set(group ? group.members.map(member => member.botId) : [bot.id]));
   const showMember = (member: GroupMember | undefined) => { if (member) setVoice({ id: member.botId, name: member.name, color: member.color }); };
-  const [phase, setPhase] = useState("ready");
+  const [phase, setPhase] = useState(group ? "ready" : "starting");
   const [caption, setCaption] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [silentInput, setSilentInput] = useState(false);
@@ -76,9 +76,10 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const leaving = ending || closing;
   const releaseVoice = useRef<() => void>(() => {});
   // Live mode, as the reference app's live voice: with "Realtime calls" on, the pill streams audio
-  // both ways through the person's own OpenAI voice key and the Mico answers as they speak. Groups,
+  // both ways through the Space’s live transport. Groups,
   // and any failure to connect, keep the turn-based conversation below.
   const live = useRef<RealtimeCallController | null>(null);
+  const connecting = useRef<AbortController | null>(null);
   const [isLive, setIsLive] = useState(false);
   const [liveChosen, setLiveChosen] = useState(() => !group && getGeneralPreferences().realtimeCalls);
   // Who pays live voice here; the switch shows only when someone can.
@@ -135,8 +136,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     let mounted = true;
     // Ask once whether live transcription is on, before the first utterance needs it.
     primeLiveTranscription(spaceId);
-    if (wantsLive.current) void startLive();
-    else void startTurnBased();
+    if (group) void startTurnBased();
     const stop = dictation.subscribe(s => { if (!alive.current) return; setLevel(s.level ?? 0); setSilentInput(Boolean(s.silentInput)); if (s.status === "listening" && (s.level ?? 0) > HEARD_LEVEL) heardSound(); if (s.transcript) setCaption(s.transcript); if (s.error && enabled.current) {
       const transient = s.error === TRANSCRIPTION_FAILED || s.error === LIVE_TRANSCRIPTION_STOPPED ||
         s.error === "Dictation failed: network" || s.error === "Transcription request timed out." ||
@@ -172,6 +172,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       live.current?.close(); live.current = null;
       clearInterval(preparationTimer.current);
       clearTimeout(retryTimer.current);
+      connecting.current?.abort();
       alive.current = false; enabled.current = false; generation.current++; abort.current.abort(); openingFeed.current?.abort();
       clearLiveVoiceCall(sessionCallId.current);
       dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); void native?.stop().catch(() => {});
@@ -180,6 +181,14 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     const unregister = registerContinuousVoiceCloser(() => { release(); onClose(); });
     return () => { mounted = false; unregister(); release(); stop(); stopSpeaker(); };
   }, []);
+  useEffect(() => {
+    if (group || !realtime || !alive.current) return;
+    const chosen = liveVoiceSelected(getGeneralPreferences(), realtime);
+    wantsLive.current = chosen;
+    setLiveChosen(chosen);
+    if (chosen) void startLive();
+    else void startTurnBased();
+  }, [realtime]);
   async function startTurnBased() {
     try {
       if (native) { const status = await native.status(); if (!alive.current) return; setModel(status); if (modelsReady(status)) await start(); else setPhase("ready"); }
@@ -191,6 +200,8 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   function toggleLive() {
     const next = !liveChosen;
     setGeneralPreferences({ realtimeCalls: next });
+    generation.current++;
+    connecting.current?.abort();
     wantsLive.current = next;
     setLiveChosen(next);
     setHint(null); setError(null); setCaption("");
@@ -206,6 +217,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   function leaveLive(reason: string) {
     live.current?.close(); live.current = null;
     setIsLive(false); setLevel(0);
+    wantsLive.current = false; setLiveChosen(false);
     if (!alive.current) return;
     setHint(`${reason} ${t`Continuing with standard voice.`}`);
     void startTurnBased();
@@ -223,6 +235,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     setPhase("starting"); setError(null);
     const own = generation.current;
     // The call's tools act on this conversation (a side conversation keeps its thread).
+    connecting.current = new AbortController();
     const liveRpc: RealtimeCallRpc = {
       threads: {
         subscribe: (input, options) => rpc.threads.subscribe({ ...input, taskThreadId }, options),
@@ -235,6 +248,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     const explicitLanguage = preferences.dictationLanguage === "auto" ? undefined : preferences.dictationLanguage.split("-")[0];
     try {
       const controller = await connectRealtimeCall({
+        qwen: realtime?.qwen, signal: connecting.current.signal,
         botId: bot.id, micoName: bot.name, callId: sessionCallId.current,
         language: explicitLanguage ?? i18n.locale.split("-")[0], spaceId, rpc: liveRpc, greeting: false,
         hooks: {
@@ -250,7 +264,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       controller.setMuted(mute.current);
       setIsLive(true); setPhase("listening");
     } catch (failure) {
-      if (alive.current) leaveLive(liveFailure(failure));
+      if (alive.current && own === generation.current) leaveLive(liveFailure(failure));
     }
   }
   function silence() {
@@ -534,13 +548,14 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     finally { clearInterval(preparationTimer.current); preparationTimer.current = undefined; preparing.current = false; }
   }
   // While live (or connecting to it) nothing on this PC is needed.
-  const turnBased = !isLive && !(wantsLive.current && phase === "starting");
+  const waitingForStatus = !group && !realtime;
+  const turnBased = !waitingForStatus && !isLive && !(wantsLive.current && phase === "starting");
   const needsModels = turnBased && Boolean(native && !modelsReady(model));
   const canStart = native ? modelsReady(model) : canCapture;
   const download = localReplies ? model : model?.models?.asr ?? model;
   const listening = phase === "listening" && !muted;
   const audible = listening || phase === "speaking";
-  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } silence(); if (!mute.current) void listen(); }
+  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } if (waitingForStatus || (wantsLive.current && phase === "starting")) return; silence(); if (!mute.current) void listen(); }
   const status = phase === "listening" ? (muted ? t`Microphone off` : t`Listening`) : phase === "speaking" ? t`Speaking` : phase === "thinking" ? t`Thinking` : phase === "preparing" ? t`Preparing local voice…` : phase === "starting" ? t`Starting voice…` : t`Voice`;
   const downloaded = download?.total ? Math.min(1, (download.downloaded ?? 0) / download.total) : 0;
   const note = needsModels && phase !== "preparing"
@@ -593,7 +608,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       </span>
       {group ? <span data-testid="voice-member" className="max-w-24 shrink truncate text-xs font-medium">{voice.name}</span> : null}
       <span aria-live="polite" className="sr-only">{status}</span>
-      <div className="flex h-8 w-[136px] shrink-0 items-center justify-center px-1.5">
+      <div className={`flex h-8 items-center justify-center px-1.5 ${liveChosen && realtime?.qwen ? "w-[136px] min-w-0 overflow-hidden" : "w-[136px] shrink-0"}`}>
         {needsModels
           ? phase === "preparing"
             ? <div role="progressbar" aria-label={t`Preparing local voice…`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(downloaded * 100)}
@@ -613,10 +628,10 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
         : t`Live voice answers as you speak. Uses your OpenAI voice key.`}>
         <Button className={`h-8 gap-1 rounded-full px-2.5 text-xs font-medium ${liveChosen ? "bg-foreground text-background hover:bg-foreground/90 hover:text-background" : "text-muted-foreground hover:text-foreground"}`}
           variant="ghost" aria-label={t`Live voice`} aria-pressed={liveChosen} onClick={toggleLive}>
-          <Zap className="size-3.5"/>{t`Live`}
+          <Zap className="size-3.5"/>{t`Live`}{realtime.qwen && liveChosen ? ` · ${t`Credits`}` : ""}
         </Button>
       </IconTooltip> : null}
-      {isLive ? null :       <IconTooltip side="bottom" label={t`Playback speed`}><Button className="h-8 min-w-8 rounded-full px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground" variant="ghost" aria-label={t`Playback speed`} onClick={() => { rate.current = rate.current === 1 ? 1.25 : rate.current === 1.25 ? 1.5 : 1; setSpeed(rate.current); }}>{speed}×</Button></IconTooltip>}
+      {!turnBased ? null : <IconTooltip side="bottom" label={t`Playback speed`}><Button className="h-8 min-w-8 rounded-full px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground" variant="ghost" aria-label={t`Playback speed`} onClick={() => { rate.current = rate.current === 1 ? 1.25 : rate.current === 1.25 ? 1.5 : 1; setSpeed(rate.current); }}>{speed}×</Button></IconTooltip>}
       <IconTooltip side="bottom" label={t`Mute microphone`}><Button className={`size-8 rounded-full ${muted ? "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive" : "text-muted-foreground hover:text-foreground"}`} variant="ghost" size="icon" aria-label={t`Mute microphone`} aria-pressed={muted} onClick={toggleMute}>{muted ? <MicOff className="size-4"/> : <Mic className="size-4"/>}</Button></IconTooltip>
       <IconTooltip side="bottom" label={t`Interrupt reply`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`Interrupt reply`} disabled={phase !== "speaking" && phase !== "thinking"} onClick={() => { if (live.current) { live.current.interrupt(); return; } silence(); void listen(); }}><Square className="size-3.5 fill-current"/></Button></IconTooltip>
       <IconTooltip side="bottom" label={t`Voice settings`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`Voice settings`} onClick={onSettings}><Settings2 className="size-4"/></Button></IconTooltip>
