@@ -8,6 +8,7 @@ import { prepareWindowsInstaller, writeStandaloneWindowsConfig } from './windows
 import { writeBuildIdentity } from './desktop-release.mjs';
 import { writeWindowsPayloadBlockmap } from './windows-payload-blockmap.mjs';
 import { execFileSync } from 'node:child_process';
+import { verifySignedHelperPins } from './windows-signed-helpers.mjs';
 import { windowsSigningConfiguration } from './windows-signing.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,11 +30,13 @@ await withWindowsCopyRetry(async () => {
   const { Arch, build, Platform } = await import('electron-builder');
   await build({ targets: Platform.WINDOWS.createTarget('nsis', Arch.x64), projectDir: root, config:configFile, publish: 'never' });
 });
-// Only an explicitly enabled publisher release checks Authenticode and writes
-// windows-signature.json; the unsigned preview path is unchanged.
-if (signing.mode !== 'unsigned-preview')
+// Check all packaged executables before the installer runs. The installed
+// uninstaller is checked during qualification, before issuing the final receipt.
+if (signing.mode !== 'unsigned-preview') {
+  await verifySignedHelperPins(path.join(output,'win-unpacked/resources'), signing);
   execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', path.join(root, 'scripts/verify-windows-signature.ps1'),
     '-Directory', path.resolve(output), '-Version', version, '-Publisher', signing.publisher], {stdio: 'inherit', windowsHide: true, timeout: 300_000});
+}
 // Keep the release's standard blockmap without forcing a 7z payload. This writes
 // a sidecar only; the qualified installer bytes and manual-update policy stay intact.
 await writeWindowsPayloadBlockmap(path.join(output, `Mycellios-Desktop-${version}-windows-x64-pilot.exe`));

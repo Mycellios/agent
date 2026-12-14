@@ -4,6 +4,7 @@ import { desktopAnimationRenderer } from "./animation-renderer.js";
 import { LocalVoice, requireDictationOptions, requireVoiceModelKind } from "./local-voice.js";
 import { LocalModels } from "./local-models.js";
 import { AppBehavior } from "./app-behavior.js";
+import { controlDigest, installationPublisher, verifyStagedPublisher, windowsUpdatePolicy, type WindowsUpdatePolicy } from "./windows-update-policy.js";
 import { UpdatePreferences } from "./update-preferences.js";
 import { installedFonts, validDesktopIcon } from "./appearance-settings.js";
 import { installDesktopCompanions } from "./desktop-companions.js";
@@ -385,12 +386,14 @@ function requestDesktopQuit(window?: BrowserWindow) {
   if (deferQuitIfBusy(background) || deferQuitForRoutines(background)) return;
   quitAfterConfirmation();
 }
+let windowsPolicy: WindowsUpdatePolicy = { mode: "blocked" };
 const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
   ? new ManualUpdateController({
     version: app.getVersion(), directory: () => path.join(app.getPath("userData"), "updates", "manual"),
     backgroundDownloads: process.env.RAKAZO_DISABLE_AUTO_UPDATE !== "1",
     autoDownload: () => updatePreferences?.preferences().autoDownload ?? true,
     packageKind: catalogPackage,
+    verifyPublisher: catalogPackage === "windows-x64" ? file => verifyStagedPublisher(windowsPolicy, file) : undefined,
     catalogUrl: DESKTOP_CATALOG_ALL_URL,
     publishedRelease: () => publishedDesktopRelease(app.getVersion(), catalogPackage),
     ...(catalogPackage !== "windows-x64" && !macosSelfUpdate ? { installAction: "system-installer" as const } : {}),
@@ -445,6 +448,7 @@ const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
           win.show();
           win.focus();
           await launchManualUpdate({ profile, executable: process.execPath,
+            publisher: installationPublisher(windowsPolicy),
             oldPid: process.pid, ownerWindow: win.getNativeWindowHandle().readBigUInt64LE().toString(),
             installer: file, release, reopenUrl: expectedUrl,
             attempt, prepareToQuit,
@@ -1793,12 +1797,15 @@ app.whenReady().then(async () => {
     await serverDirectory.remove(url); return serverDirectory.list();
   });
 
+  if (manualDesktopUpdater && catalogPackage === "windows-x64" && app.isPackaged)
+    windowsPolicy = await windowsUpdatePolicy(app.getAppPath());
+  const idleWindows = windowsPolicy.mode === "authenticode" && windowsPolicy.idleUpdates;
   updatePreferences = new UpdatePreferences({
     packaged: app.isPackaged,
     allowed: process.env.RAKAZO_DISABLE_AUTO_UPDATE !== "1" && Boolean(manualDesktopUpdater || updaterSupport(updaterEnvironment).supported),
-    // Unsigned previews require an explicit install; saved preferences cannot enable unattended restarts.
-    installSupported: false,
-    autoInstallByDefault: false,
+    // Signing and the physical upgrade qualification are independent gates.
+    installSupported: idleWindows,
+    autoInstallByDefault: idleWindows,
     read: () => readPrivateFile(path.join(userDataDir, "update-preferences.json"), 4096).catch(error => {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;
@@ -3370,5 +3377,6 @@ function appControlComponent() {
   const binary = app.isPackaged
     ? path.join(process.resourcesPath, "app-control", pin.file)
     : path.join(app.getAppPath(), "../../node_modules/agent-desktop/bin", pin.file);
-  return existsSync(binary) ? { binary, sha256: pin.sha256 } : undefined;
+  const sha256 = app.isPackaged && process.platform === "win32" ? controlDigest(windowsPolicy, pin.sha256) : pin.sha256;
+  return sha256 && existsSync(binary) ? { binary, sha256 } : undefined;
 }

@@ -15,7 +15,7 @@ const catalog = { automaticUpdates: false, packages: [entry] };
 const folders: string[] = [];
 afterEach(async () => { for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true }); });
 async function fixture(overrides: { busy?: () => boolean; prepare?: () => Promise<boolean>; body?: Uint8Array;
-  autoDownload?: () => boolean; backgroundDownloads?: boolean; publishedRelease?: () => Promise<ManualRelease | null>; catalogUnavailable?: boolean;
+  verifyPublisher?(file: string): Promise<void>; autoDownload?: () => boolean; backgroundDownloads?: boolean; publishedRelease?: () => Promise<ManualRelease | null>; catalogUnavailable?: boolean;
   packageKind?: ManualPackageKind; installAction?: "restart" | "system-installer"; catalog?: unknown } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "manual-update-")); folders.push(directory);
   const handoff = vi.fn<(_file: string, _release: ManualRelease, _force: boolean, attempt: ManualUpdateHandoff) => Promise<void>>(async () => {});
@@ -24,10 +24,30 @@ async function fixture(overrides: { busy?: () => boolean; prepare?: () => Promis
   const controller = new ManualUpdateController({ version: "0.3.13", directory: () => directory,
     fetch: request, busy: overrides.busy ?? (() => false), prepare: overrides.prepare ?? (async () => true), handoff,
     autoDownload: overrides.autoDownload, backgroundDownloads: overrides.backgroundDownloads, publishedRelease: overrides.publishedRelease,
-    packageKind: overrides.packageKind, installAction: overrides.installAction });
+    verifyPublisher: overrides.verifyPublisher, packageKind: overrides.packageKind, installAction: overrides.installAction });
   return { controller, handoff, request, directory };
 }
 describe("official Windows manual releases", () => {
+  it("blocks unsigned and wrong-publisher downloads before ready, including cached bytes with the correct checksum", async () => {
+    const verifyPublisher = vi.fn(async (_file: string) => {})
+      .mockRejectedValueOnce(Error("unsigned")).mockRejectedValueOnce(Error("wrong publisher"));
+    const { controller, handoff, directory, request } = await fixture({ verifyPublisher });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await controller.check(true)).toMatchObject({ phase: "error", installerError: "verification" });
+      await controller.install(true);
+      expect(handoff).not.toHaveBeenCalled();
+    }
+    expect(await controller.check(true)).toMatchObject({ phase: "ready", installerError: undefined });
+    expect(verifyPublisher).toHaveBeenCalledTimes(3);
+    expect(verifyPublisher).toHaveBeenCalledWith(path.join(directory, entry.fileName));
+    expect(request).toHaveBeenCalledTimes(4); // Three metadata checks, one transfer.
+  });
+  it("rejects corrupt bytes before invoking Windows trust services", async () => {
+    const verifyPublisher = vi.fn(async () => {});
+    const { controller } = await fixture({ body: new Uint8Array(bytes.length), verifyPublisher });
+    expect(await controller.check(true)).toMatchObject({ phase: "error" });
+    expect(verifyPublisher).not.toHaveBeenCalled();
+  });
   it("automates a verified staged package only after native work, renderer approval and the grace period", async () => {
     let now = 0, busy = true;
     const prepare = vi.fn(async () => true);

@@ -5,6 +5,7 @@ import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {writeStandaloneInstallerConfig} from './standalone-installer-config.mjs';
 import {compactResourceLayout} from './compact-resource-layout.mjs';
+import {windowsPackageInputs} from './windows-signed-helpers.mjs';
 import {windowsSigningConfiguration} from './windows-signing.mjs';
 
 // electron-builder concatenates resource arrays from package.json and API
@@ -18,7 +19,7 @@ export async function writeStandaloneWindowsConfig(desktopRoot, overrides, outpu
 export async function verifyAppControlBinary(file) {
   const info = await lstat(file);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error('App control binary must be a regular file');
-  const expected = (await readFile(file + '.sha256', 'utf8')).trim().split(/s+/)[0];
+  const expected = (await readFile(file + '.sha256', 'utf8')).trim().split(/\s+/)[0];
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   if (!/^[a-f0-9]{64}$/.test(expected) || hash.digest('hex') !== expected) throw new Error('App control binary hash mismatch');
@@ -28,6 +29,7 @@ export async function verifyAppControlBinary(file) {
 export async function prepareWindowsInstaller({ desktopRoot, runtimeMsi, runtimeSha256, output, version, development, compact, buildIdentity, separateRuntime=false, appControlBinary }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Desktop version');
   const signing = windowsSigningConfiguration();
+  const inputs = windowsPackageInputs(signing,output);
   if (!/^[a-f0-9]{64}$/.test(runtimeSha256)) throw new Error('A pinned runtime hash is required');
   const info = await lstat(runtimeMsi);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error('Runtime payload must be a regular MSI');
@@ -48,8 +50,8 @@ export async function prepareWindowsInstaller({ desktopRoot, runtimeMsi, runtime
     productName: 'Mycellios Desktop',
     artifactName: 'Mycellios-Desktop-' + version + '-windows-x64-pilot.${ext}',
     directories: { output: path.resolve(output), buildResources: path.join(desktopRoot, 'assets') },
-    files: ['dist/**/*', '!dist/**/*.map', 'package.json'],
-    extraMetadata: { name: 'mycellios-desktop', version, main: 'dist/main.js' },
+    files: ['dist/**/*', '!dist/**/*.map', 'package.json', ...inputs.files],
+    extraMetadata: { name: 'mycellios-desktop', version, main: 'dist/main.js', mycelliosWindows: inputs.policy },
     extraResources: [
       { from: path.join(agentRoot, 'scripts/mycellios-cli.mjs'), to: 'cli/mycellios-cli.mjs' },
       ...(buildIdentity ? [{ from: buildIdentity, to: 'desktop-build.json' }] : []),
