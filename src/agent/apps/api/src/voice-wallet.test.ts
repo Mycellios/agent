@@ -1,0 +1,24 @@
+import { createHmac } from "node:crypto";
+import { expect, it, vi } from "vitest";
+import { reserveVoiceWallet } from "./voice-wallet.js";
+
+it("signs the account and cost, caps settlement and reuses the call id on retry", async () => {
+  const calls: {id:string;usd?:string}[] = [];
+  const transport = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    expect(headers.get("authorization")).toBe("Bearer fixture");
+    expect(headers.get("x-voice-signature")).toBe(createHmac("sha256","server")
+      .update("Bearer fixture\n" + init?.body).digest("hex"));
+    calls.push(JSON.parse(String(init?.body)));
+    if (calls.length === 2) throw new Error("disconnect");
+    return Response.json({micros: 10000});
+  });
+  const wallet = await reserveVoiceWallet("server","fixture",transport);
+  await expect(wallet!.settle(undefined)).rejects.toThrow();
+  await wallet!.settle(0.2);
+  expect(calls.map(c => c.usd)).toEqual([undefined,"0.01","0.01"]);
+  expect(new Set(calls.map(c => c.id)).size).toBe(1);
+});
+it("refuses an unfunded call without trying a different payer", async () => {
+  expect(await reserveVoiceWallet("server","fixture",async () => new Response(null,{status:402}))).toBeNull();
+});

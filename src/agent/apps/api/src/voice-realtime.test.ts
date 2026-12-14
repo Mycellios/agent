@@ -176,12 +176,12 @@ describe("createRealtimeCall", () => {
     ).rejects.toBeInstanceOf(ORPCError);
   });
 
-  it("sends the offer and a session with the call tools, keeping the key on the server", async () => {
+  it.each([true, false])("negotiates silent tool selection only for compatible clients (toolFirst=%s)", async (toolFirst) => {
     const fetchMock = vi.fn(async () => new Response(ANSWER, { status: 201 }));
     const answer = await createRealtimeCall(
       deps(),
       actor,
-      { botId: "bot-1", sdp: OFFER, language: "es-ES" },
+      { botId: "bot-1", sdp: OFFER, language: "es-ES", toolFirst },
       fetchMock as unknown as typeof fetch,
     );
 
@@ -193,6 +193,8 @@ describe("createRealtimeCall", () => {
     expect(form.get("sdp")).toBe(OFFER);
     const session = JSON.parse(String(form.get("session")));
     expect(session).toMatchObject({
+      output_modalities: [toolFirst ? "text" : "audio"],
+      tool_choice: toolFirst ? "required" : "auto",
       type: "realtime",
       model: "gpt-realtime",
       audio: {
@@ -202,7 +204,7 @@ describe("createRealtimeCall", () => {
             language: "es",
             prompt: "Ada, Bruno, Mycellios, Mico",
           },
-          turn_detection: { type: "semantic_vad" },
+          turn_detection: { type: "semantic_vad", eagerness: "high", interrupt_response: true },
         },
         output: { voice: "marin" },
       },

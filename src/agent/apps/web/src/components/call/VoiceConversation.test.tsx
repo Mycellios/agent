@@ -243,7 +243,7 @@ it("prepares local models once and never starts the microphone after the panel c
 });
 
 
-it("requests Spanish for an AntSeed call with English menus and reads only new text at completion", async () => {
+it.each([true, false])("reads confirmed text before completion without repeating it (AntSeed: %s)", async (antseed) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const run = { id: "voice-run", taskId: "voice-turn", status: "running" };
   const message = (id: string, text: string) => ({
@@ -262,7 +262,7 @@ it("requests Spanish for an AntSeed call with English menus and reads only new t
   audio.speak.mockImplementationOnce(() => new Promise<void>(resolve => {
     finishPlayback = resolve;
   }));
-  setGeneralPreferences({ networkSpeechAccount: "owner", networkAntseedSpeechAccount: "owner", dictationLanguage: "es" });
+  setGeneralPreferences({ networkSpeechAccount: antseed ? "owner" : "", networkAntseedSpeechAccount: antseed ? "owner" : "", dictationLanguage: "es" });
   root = createRoot(document.createElement("div"));
   try {
     await act(async () => root!.render(<VoiceConversation
@@ -276,7 +276,7 @@ it("requests Spanish for an AntSeed call with English menus and reads only new t
       context: { responseLocale: "es" },
     });
     expect(audio.speak).toHaveBeenCalledExactlyOnceWith("Voy a comprobar el saldo.", expect.objectContaining({
-      networkProvider: "antseed", networkLanguage: "es",
+      networkProvider: antseed ? "antseed" : undefined, networkLanguage: antseed ? "es" : undefined,
     }));
     await act(async () => {
       get.mockResolvedValue({
@@ -433,4 +433,32 @@ it("starts with device dictation while provider status loads and explains denied
   await act(async () => { for (const watch of dictationWatchers) watch(denied); });
   expect(host.querySelector("[role=alert]")?.textContent).toContain("permission");
   expect(host.querySelector("[data-phase=ready]")).toBeTruthy();
+});
+
+it("retries temporary recognition failures twice and cancels a pending retry on hangup", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const client = { threads: { get: vi.fn().mockResolvedValue({ messages: [] }) } } as unknown as RpcClient;
+  const fail = async () => act(async () => {
+    const failure = { status: "idle", error: "Dictation failed: network" };
+    for (const watch of dictationWatchers) watch(failure);
+  });
+  root = createRoot(host);
+  await act(async () => root!.render(<VoiceConversation rpc={client} bot={{ id: "mico", name: "Mico", color: "" }} onClose={() => {}} onSettings={() => {}} />));
+  vi.useFakeTimers();
+  try {
+    for (const delay of [300, 600, 1000]) {
+      await fail();
+      await act(async () => { await vi.advanceTimersByTimeAsync(delay); });
+    }
+    expect(audio.listen).toHaveBeenCalledTimes(3);
+    const start = [...host.querySelectorAll("button")].find(b => b.textContent === "Start talking");
+    expect(start).toBeDefined();
+    await act(async () => start!.click());
+    await fail();
+    await act(async () => root!.unmount());
+    root = undefined;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(audio.listen).toHaveBeenCalledTimes(4);
+  } finally { vi.useRealTimers(); }
 });

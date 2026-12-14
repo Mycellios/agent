@@ -1259,6 +1259,21 @@ describe("Dictation web speech", () => {
     },
   );
 
+  it("keeps listening when the browser retracts its last interim word", async () => {
+    vi.useFakeTimers();
+    const dictation = new Dictation();
+    const onFinal = vi.fn();
+    await dictation.listen({ mode: "endpoint", endpointMs: 800, onFinal });
+    said(instances[0], "qué");
+    said(instances[0], "");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(dictation.state.status).toBe("listening");
+    expect(onFinal).not.toHaveBeenCalled();
+    said(instances[0], done("qué tareas tengo"));
+    await vi.advanceTimersByTimeAsync(800);
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("qué tareas tengo");
+  });
+
   it("resets the count after an empty session lasting at least 400 ms", async () => {
     vi.useFakeTimers();
     const dictation = new Dictation();

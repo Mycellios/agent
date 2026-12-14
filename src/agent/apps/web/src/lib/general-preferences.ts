@@ -14,7 +14,8 @@ export const DEFAULT_GENERAL_PREFERENCES = {
   dictationEngine: "auto" as "auto" | "local" | "cohere" | "provider" | "device",
   networkSpeechAccount: "", networkAntseedSpeechAccount: "", networkTranscriptionAccount: "",
   dictationLanguage: "auto", speechSpeed: 1, deviceVoice: "default", readReplies: false,
-  /** Calls use the realtime voice on the person's OpenAI key when the server offers it. */
+  /** Older saves included false even when nobody picked a call mode. */
+  realtimeCallsChosen: false,
   realtimeCalls: false,
   taskSound: "classic", actionSound: "off",
   productAnalytics: false,
@@ -54,6 +55,7 @@ export function parseGeneralPreferences(raw: string | null): GeneralPreferences 
       deviceVoice: typeof value.deviceVoice === "string" && value.deviceVoice.length <= 200 ? value.deviceVoice : "default",
       readReplies: value.readReplies === true,
       realtimeCalls: value.realtimeCalls === true,
+      realtimeCallsChosen: value.realtimeCallsChosen === true,
       taskSound: ["off", "classic", "default", "mech", "bubble", "press"].includes(value.taskSound) ? value.taskSound : "classic",
       actionSound: ["off", "default", "mech", "bubble", "press"].includes(value.actionSound) ? value.actionSound : "off",
       productAnalytics: value.productAnalytics === true,
@@ -70,7 +72,10 @@ export function getGeneralPreferences(): GeneralPreferences {
   return previous;
 }
 export function setGeneralPreferences(patch: Partial<GeneralPreferences>) {
-  const chosen = patch.busyMessageMode ? { busyMessageModeChosen: true } : {};
+  const chosen = {
+    ...(patch.busyMessageMode ? { busyMessageModeChosen: true } : {}),
+    ...(patch.realtimeCalls !== undefined ? { realtimeCallsChosen: true } : {}),
+  };
   const value = parseGeneralPreferences(JSON.stringify({ ...getGeneralPreferences(), ...patch, ...chosen }));
   // A storage failure is an error, not a misleading saved switch.
   localStorage.setItem(GENERAL_PREFERENCES_KEY, JSON.stringify(value));

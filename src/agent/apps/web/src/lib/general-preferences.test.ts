@@ -59,3 +59,15 @@ it("keeps the manual chat order by default and accepts recent activity only on r
   expect(parseGeneralPreferences('{"sidebarChatOrder":"recent"}').sidebarChatOrder).toBe("recent");
   expect(parseGeneralPreferences('{"sidebarChatOrder":"newest"}').sidebarChatOrder).toBe("manual");
 });
+
+it("defaults to managed live voice only when offered and retains explicit choices", async () => {
+  const { liveVoiceSelected } = await import("./realtime-status");
+  const status = { enabled: true, payer: "credits" as const, qwen: true };
+  const old = parseGeneralPreferences('{"realtimeCalls":false}');
+  expect(liveVoiceSelected(old, status)).toBe(true);
+  expect(liveVoiceSelected(old, null)).toBe(false);
+  expect(liveVoiceSelected({ ...old, speechEngine: "device" }, status)).toBe(false);
+  setGeneralPreferences({ realtimeCalls: false });
+  setGeneralPreferences({ readReplies: true });
+  expect(liveVoiceSelected(getGeneralPreferences(), status)).toBe(false);
+});

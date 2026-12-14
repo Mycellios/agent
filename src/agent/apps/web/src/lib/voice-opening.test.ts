@@ -52,3 +52,15 @@ it("wakes the authoritative snapshot even when a matching run already prepared i
   expect(prepare).toHaveBeenCalledExactlyOnceWith("La respuesta empieza aquí.");
   expect(durable).toHaveBeenCalledOnce();
 });
+
+it("keeps the stream for committed messages and completion after a long or formatted draft", async () => {
+  const durable = vi.fn();
+  const prepare = vi.fn();
+  await followVoiceOpening(async () => events(
+    { payload: { streaming: true, text: "**No leas borradores.**" } },
+    { type: "thread.message.created", payload: { role: "bot" } },
+    { type: "run.completed", payload: {} },
+  )(), scope, prepare, durable);
+  expect(prepare).not.toHaveBeenCalled();
+  expect(durable).toHaveBeenCalledTimes(2);
+});

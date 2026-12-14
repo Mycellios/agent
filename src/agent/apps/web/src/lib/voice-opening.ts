@@ -23,7 +23,7 @@ export function firstVoiceSentence(text: string): string | undefined {
 export async function followVoiceOpening(
   subscribe: () => Promise<AsyncIterable<ProductEvent>>,
   scope: { runId: string; botId: string; after: number; signal: AbortSignal },
-  prepare: (sentence: string) => void,
+  prepare: ((sentence: string) => void) | undefined,
   onDurableReply?: () => void,
 ): Promise<void> {
   let text = "";
@@ -34,26 +34,32 @@ export async function followVoiceOpening(
       if (scope.signal.aborted) return;
       if (event.seq <= scope.after || event.runId !== scope.runId || event.botId !== scope.botId) continue;
       if (event.type === "run.completed" || event.type === "run.failed" || event.type === "run.cancelled" ||
-          event.type === "run.waiting_input" ||
-          (event.type === "thread.message.created" && event.payload.role === "bot")) {
+          event.type === "run.waiting_input") {
         onDurableReply?.();
         return;
       }
-      if (prepared || event.type !== "thread.progress" || event.payload.streaming !== true) continue;
+      if (event.type === "thread.message.created" && event.payload.role === "bot") {
+        onDurableReply?.();
+        // A committed message can precede run completion. Keep the completion
+        // signal even if the message is too long or unsuitable for early speech.
+        prepared = true;
+        continue;
+      }
+      if (!prepare || prepared || event.type !== "thread.progress" || event.payload.streaming !== true) continue;
       if (typeof event.payload.text === "string") {
         started = true;
         text = event.payload.text.slice(0, MAX_OPENING_CHARS + 4);
       } else if (started && typeof event.payload.delta === "string") {
         text += event.payload.delta.slice(0, MAX_OPENING_CHARS + 4 - text.length);
       }
-      if (/[<>{}\[\]`*_#\\@]/u.test(text)) return;
+      if (/[<>{}\[\]`*_#\\@]/u.test(text)) { prepared = true; continue; }
       const sentence = firstVoiceSentence(text);
       if (sentence) {
         prepare(sentence);
         if (!onDurableReply) return;
         prepared = true;
       }
-      if (text.length > MAX_OPENING_CHARS) return;
+      if (text.length > MAX_OPENING_CHARS) prepared = true;
     }
   } catch {
     // A dropped subscription leaves the normal finalized-reply path in charge.

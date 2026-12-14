@@ -222,3 +222,15 @@ export function openRealtimeSideband(input: {
     },
   };
 }
+
+export const QWEN_LIVE_MODEL = "qwen/qwen-audio-3.1-realtime-flash";
+
+/** Fixed upstream. Credentials and the cost stream stay on the API server. */
+export function openQwenVoice(apiKey: string) {
+  return new WebSocket("wss://openrouter.ai/api/alpha/realtime?model=" + QWEN_LIVE_MODEL, {
+    headers: { Authorization: "Bearer " + apiKey },
+    handshakeTimeout: 10_000,
+    maxPayload: 2_000_000,
+    perMessageDeflate: false,
+  });
+}

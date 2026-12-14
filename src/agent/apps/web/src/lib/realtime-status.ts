@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { GeneralPreferences } from "./general-preferences";
 import { appPath } from "./app-path";
 import { withSpaceHeaders } from "./rpc.js";
 
@@ -7,7 +8,17 @@ export type RealtimeStatus = {
   enabled: boolean;
   payer: "own_key" | "credits" | null;
   maxMinutes?: number;
+  qwen?: boolean;
 };
+
+export function liveVoiceSelected(
+  prefs: Pick<GeneralPreferences, "realtimeCalls" | "realtimeCallsChosen" | "speechEngine" | "networkSpeechAccount" | "networkTranscriptionAccount">,
+  status: RealtimeStatus | null,
+) {
+  if (prefs.realtimeCalls || prefs.realtimeCallsChosen) return prefs.realtimeCalls;
+  return Boolean(status?.qwen && prefs.speechEngine === "local" &&
+    !prefs.networkSpeechAccount && !prefs.networkTranscriptionAccount);
+}
 
 const UNAVAILABLE: RealtimeStatus = { enabled: false, payer: null };
 
@@ -20,7 +31,7 @@ export async function readRealtimeStatus(
     const res = await fetchImpl(appPath("/api/voice/realtime/status"), {
       credentials: "include",
       headers: withSpaceHeaders({}, spaceId ?? null),
-      signal,
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(3500)]) : AbortSignal.timeout(3500),
     });
     // An older server has no status route: it offers no live voice to pay for.
     if (!res.ok) return UNAVAILABLE;
@@ -28,7 +39,11 @@ export async function readRealtimeStatus(
     const payer = body.payer === "own_key" || body.payer === "credits" ? body.payer : null;
     const maxMinutes =
       typeof body.maxMinutes === "number" && Number.isFinite(body.maxMinutes) ? body.maxMinutes : undefined;
-    return { enabled: body.enabled === true, payer, ...(maxMinutes ? { maxMinutes } : {}) };
+    return {
+      enabled: body.enabled === true, payer,
+      ...(body.enabled === true && payer === "credits" && body.qwen === true ? { qwen: true } : {}),
+      ...(maxMinutes ? { maxMinutes } : {}),
+    };
   } catch {
     return UNAVAILABLE;
   }
