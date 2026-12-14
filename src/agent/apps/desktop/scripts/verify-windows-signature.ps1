@@ -16,13 +16,22 @@ $uninstaller='Uninstall Mycellios Desktop.exe'
 $app='Mycellios Desktop.exe'
 $control='resources/app-control/agent-desktop-win32-x64.exe'
 $voice='resources/app.asar.unpacked/dist/voice-node.exe'
+# Windows PowerShell can lack Get-FileHash when launched by pwsh. Hash the
+# already open stream so the receipt covers the file held during verification.
+function Get-ExecutableSha256([IO.Stream]$Stream) {
+ $algorithm=[Security.Cryptography.SHA256]::Create()
+ try {return ([BitConverter]::ToString($algorithm.ComputeHash($Stream))).Replace('-','').ToLowerInvariant()}
+ finally {$algorithm.Dispose()}
+}
 function Get-Executables([string]$Folder) {
  $base=(Resolve-Path -LiteralPath $Folder).Path.TrimEnd([char[]]'\/')
  $index=@{}
  foreach($file in (Get-ChildItem -LiteralPath $base -Recurse -Force -File -Filter '*.exe')){
   $relative=$file.FullName.Substring($base.Length+1).Replace('\','/')
   if($index.ContainsKey($relative) -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Ambiguous Windows executable'}
-  $index[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+  $stream=[IO.File]::OpenRead($file.FullName)
+  try {$index[$relative]=Get-ExecutableSha256 $stream}
+  finally {$stream.Dispose()}
  }
  foreach($required in @($app,$control,$voice)){
   if(!$index.ContainsKey($required)){throw "Missing packaged executable: $required"}
@@ -51,7 +60,7 @@ $files=@(foreach($name in @($installer)+@($expected.Keys|Sort-Object)){
  try{
   $signer=Get-VerifiedWindowsPublisher -File $file -Publisher $Publisher -ExpectedSubject $subject
   $subject=$signer.subject
-  $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+  $hash=Get-ExecutableSha256 $lock
   if($role -ne 'installer' -and $hash -cne $expected[$name]){throw 'Executable changed during qualification'}
   [pscustomobject]@{role=$role;path=$name;sha256=$hash;status='Valid';publisher=$signer.publisher;
     subject=$subject;thumbprint=$signer.thumbprint;timestampSubject=$signer.timestampSubject}

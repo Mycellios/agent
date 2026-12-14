@@ -87,6 +87,11 @@ test('installed file verification refuses absent, unsigned and modified helpers 
   const receipt=JSON.parse(await readFile(path.join(dir,'windows-signature.json'),'utf8'));
   const installer=await readFile(path.join(dir,'Mycellios-Desktop-1.2.3-windows-x64-pilot.exe'));
   assert.equal(receipt.files.length,7);
+  for (const file of receipt.files) {
+    const root=file.role==='installer'?dir:path.join(dir,'installed');
+    const bytes=await readFile(path.join(root,file.path));
+    assert.equal(file.sha256,createHash('sha256').update(bytes).digest('hex'),file.path);
+  }
   const sha=createHash('sha256').update(installer).digest('hex');
   assertWindowsSignatureReceipt(receipt,sha,'Fixture publisher','1.2.3');
 

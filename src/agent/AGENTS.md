@@ -1623,6 +1623,8 @@
   may offer idle restarts. Verify windows-update-policy, manual-update,
   update-preferences, windows-signing and windows-signed-helpers. The Windows
   release job must also check every installed executable and the uninstaller.
+  Hash the locked streams with .NET. The Windows PowerShell child may lack
+  Get-FileHash. The inventory fixture exercises that case and checks each digest.
   After fresh native/renderer readiness, expose a cancellable fifteen-second grace
   period. New work, unsaved state or a changed release restarts that grace period.
   Unreadable saved preferences disable automatic installation, never erase an opt-out.

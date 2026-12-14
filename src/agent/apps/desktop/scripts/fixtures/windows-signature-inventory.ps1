@@ -3,6 +3,8 @@ $ErrorActionPreference='Stop'
 # The file tree and digests are real. Only Windows' certificate response is a
 # fixture. The child process is isolated and cannot publish its temporary files.
 $env:OS='Windows_NT'
+# A Windows PowerShell child of pwsh may not have the Get-FileHash function.
+function Get-FileHash { throw 'Get-FileHash is unavailable in this release shell' }
 $publisher='Fixture publisher'
 $cert=[pscustomobject]@{Subject='CN=Fixture';Issuer='CA';SubjectName=@{RawData=[byte[]]@(1,2,3)};Thumbprint=('a'*40)}
 $cert|Add-Member -MemberType ScriptMethod -Name GetNameInfo -Value {return 'Fixture publisher'}
