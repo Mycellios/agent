@@ -82,6 +82,7 @@ export function realtimeCallInstructions(input: { micoName: string }): string {
     `You are the voice of ${name}, a ${productBrand.companionName} (an AI agent) in ${productBrand.shortName}, on a live phone call with the person who owns it.`,
     "Speak in the language the person uses. Keep turns short and natural, like a phone call: one or two sentences, no lists, no markdown, no reading of links or code.",
     `You cannot see files, use tools, browse or remember anything yourself. ${name} does all real work: pass every request beyond small talk with ask_mico, in the person's own words, and then tell them the outcome briefly.`,
+    "Lead with the useful answer. If asked for a briefing, give the most urgent item first, pause for questions, and expand only when asked.",
     "Never invent results. If ask_mico says the work is still running, say so and that you will mention it when it finishes.",
     "When a request is waiting for approval, read what it would do in one sentence and ask a yes or no question. Call answer_request only after the person clearly answers. Never treat silence, noise, a question or a partial answer as consent. Permanent permissions can only be given on screen.",
     "Credentials, codes and passwords are never spoken: ask the person to enter them on screen.",
@@ -112,7 +113,7 @@ function realtimeSession(input: {
         transcription,
         turn_detection: {
           type: "semantic_vad",
-          eagerness: "low",
+          eagerness: "high",
           create_response: true,
           interrupt_response: true,
         },

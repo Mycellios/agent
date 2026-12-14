@@ -1,4 +1,5 @@
-import type { ThreadSnapshot } from "@mycellios/contracts";
+import { followVoiceOpening } from "./voice-opening";
+import type { ProductEvent, ThreadSnapshot } from "@mycellios/contracts";
 import {
   callClientNonce,
   isApprovalAskBlock,
@@ -10,6 +11,7 @@ import {
 /** The RPCs a realtime call's tools use: the same ones the person's own taps use. */
 export interface RealtimeCallRpc {
   threads: {
+    subscribe?(input: { botId: string; cursor: number }, options: { signal: AbortSignal }): Promise<AsyncIterable<ProductEvent>>;
     get(input: { botId: string }): Promise<ThreadSnapshot | null>;
     send(input: { botId: string; text: string; clientNonce: string }): Promise<unknown>;
     followUp(input: { botId: string; text: string; clientNonce: string }): Promise<unknown>;
@@ -26,7 +28,7 @@ export interface RealtimeCallRpc {
 const RUN_ACTIVE = new Set(["running", "queued", "leased"]);
 const MAX_SPOKEN_REPLY = 3_000;
 /** How long ask_mico waits in the call before handing back a "still working" receipt. */
-export const ASK_REPLY_WAIT_MS = 40_000;
+export const ASK_REPLY_WAIT_MS = 3_000;
 /** A send whose authorizing words are still being transcribed waits this long for them. */
 export const TRANSCRIPT_WAIT_MS = 2_500;
 const POLL_MS = 1_500;
@@ -62,6 +64,7 @@ export class RealtimeCallTools {
   private pendingTranscripts = new Set<string>();
   private handled = new Set<string>();
   private closed = false;
+  private readonly feeds = new Set<AbortController>();
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly now: () => number;
 
@@ -84,6 +87,8 @@ export class RealtimeCallTools {
 
   close() {
     this.closed = true;
+    for (const feed of this.feeds) feed.abort();
+    this.feeds.clear();
   }
 
   /** The provider committed audio whose transcript has not arrived yet. */
@@ -166,40 +171,81 @@ export class RealtimeCallTools {
     const known = new Set(before?.messages.map((message) => message.id));
     const clientNonce = callClientNonce(this.options.callId);
     const { botId } = this.options;
+    let sent: unknown;
     try {
       if (before?.run && RUN_ACTIVE.has(before.run.status)) {
         await this.options.rpc.threads.followUp({ botId, text, clientNonce });
       } else {
-        await this.options.rpc.threads.send({ botId, text, clientNonce });
+        sent = await this.options.rpc.threads.send({ botId, text, clientNonce });
       }
     } catch {
       return "UNCERTAIN: the request may not have reached the Mico. Do not send it again; tell the person to check the chat.";
     }
+    const runId = sent && typeof sent === "object" && "runId" in sent && typeof sent.runId === "string"
+      ? sent.runId : undefined;
+    const feed = this.replyFeed(before?.cursor, runId);
     const deadline = this.now() + ASK_REPLY_WAIT_MS;
     while (this.now() < deadline && !this.closed) {
-      await this.sleep(POLL_MS);
-      const outcome = await this.outcome(known).catch(() => null);
-      if (outcome) return outcome;
+      await feed.wait(Math.min(POLL_MS, deadline - this.now()));
+      if (this.closed) break;
+      const outcome = await this.outcome(known, runId).catch(() => null);
+      if (outcome) { feed.close(); return outcome; }
     }
-    if (!this.closed) void this.watchInBackground(known);
+    if (!this.closed) void this.watchInBackground(known, feed, runId);
+    else feed.close();
     return `STILL WORKING: ${this.options.micoName} is still on it. Tell the person you will mention it when it finishes.`;
   }
 
+  /** Stream events only wake a read. Never speak a draft or run another send on reconnect. */
+  private replyFeed(cursor?: number, runId?: string) {
+    const { rpc, botId } = this.options;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let pending = false;
+    let wake: (() => void) | undefined;
+    const changed = () => {
+      if (wake) wake();
+      else pending = true;
+    };
+    if (!this.closed && rpc.threads.subscribe && cursor !== undefined && runId) {
+      this.feeds.add(controller);
+      signal.addEventListener("abort", changed, { once: true });
+      void followVoiceOpening(
+        () => rpc.threads.subscribe!({ botId, cursor }, { signal }),
+        { botId, runId, after: cursor, signal }, undefined, changed,
+      );
+    }
+    return {
+      wait: async (ms: number) => {
+        if (pending) { pending = false; return; }
+        if (!this.feeds.has(controller)) return this.sleep(ms);
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(() => wake?.(), ms);
+          wake = () => { clearTimeout(timer); wake = undefined; resolve(); };
+        });
+      },
+      close: () => { this.feeds.delete(controller); controller.abort(); },
+    };
+  }
+
   /** The reply to a request, once its turn settled or stopped for the person; null while running. */
-  private async outcome(known: ReadonlySet<string>): Promise<string | null> {
+  private async outcome(known: ReadonlySet<string>, runId?: string): Promise<string | null> {
     const snapshot = await this.snapshot();
     if (!snapshot) return null;
-    const run = snapshot.run;
+    const run = runId && snapshot.run?.id !== runId
+      ? snapshot.activeRuns?.find(item => item.id === runId) : snapshot.run;
     const settled = !run || !RUN_ACTIVE.has(run.status);
     if (!settled) return null;
     const replies = snapshot.messages.filter(
-      (message) => message.role === "bot" && !known.has(message.id),
+      (message) => message.role === "bot" && !known.has(message.id) && (!runId || message.runId === runId) &&
+        !message.id.startsWith("progress:") && !message.id.startsWith("subagent:"),
     );
+    if (runId && !run && !replies.length) return null;
     const text = replies
       .map((message) => speechFromBlocks(message.blocks))
       .filter(Boolean)
       .join("\n");
-    const ask = pendingAsk(snapshot);
+    const ask = !runId || snapshot.run?.id === runId ? pendingAsk(snapshot) : null;
     if (ask && isSecretAskBlock(ask.block)) {
       return `REPLY: ${clip(text)}\nWAITING: a code or credential must be entered on screen.`;
     }
@@ -212,19 +258,22 @@ export class RealtimeCallTools {
     return `REPLY: ${clip(text) || "done, with nothing to say."}`;
   }
 
-  private async watchInBackground(known: ReadonlySet<string>) {
+  private async watchInBackground(known: ReadonlySet<string>, feed = this.replyFeed(), runId?: string) {
     const deadline = this.now() + BACKGROUND_LIMIT_MS;
     while (this.now() < deadline && !this.closed) {
-      await this.sleep(BACKGROUND_POLL_MS);
+      await feed.wait(BACKGROUND_POLL_MS);
       if (this.closed) return;
-      const outcome = await this.outcome(known).catch(() => null);
+      const outcome = await this.outcome(known, runId).catch(() => null);
+      if (this.closed) return;
       if (outcome) {
+        feed.close();
         this.options.notify(
           `NOTICE: ${this.options.micoName} finished the earlier request. ${outcome}`,
         );
         return;
       }
     }
+    feed.close();
   }
 
   private async readConversation(): Promise<string> {

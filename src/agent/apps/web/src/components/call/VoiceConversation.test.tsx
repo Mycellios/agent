@@ -243,7 +243,7 @@ it("prepares local models once and never starts the microphone after the panel c
 });
 
 
-it("requests Spanish for an AntSeed call with English menus and reads only new text at completion", async () => {
+it.each([true, false])("reads confirmed text before completion without repeating it (AntSeed: %s)", async (antseed) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const run = { id: "voice-run", taskId: "voice-turn", status: "running" };
   const message = (id: string, text: string) => ({
@@ -262,7 +262,7 @@ it("requests Spanish for an AntSeed call with English menus and reads only new t
   audio.speak.mockImplementationOnce(() => new Promise<void>(resolve => {
     finishPlayback = resolve;
   }));
-  setGeneralPreferences({ networkSpeechAccount: "owner", networkAntseedSpeechAccount: "owner", dictationLanguage: "es" });
+  setGeneralPreferences({ networkSpeechAccount: antseed ? "owner" : "", networkAntseedSpeechAccount: antseed ? "owner" : "", dictationLanguage: "es" });
   root = createRoot(document.createElement("div"));
   try {
     await act(async () => root!.render(<VoiceConversation
@@ -276,7 +276,7 @@ it("requests Spanish for an AntSeed call with English menus and reads only new t
       context: { responseLocale: "es" },
     });
     expect(audio.speak).toHaveBeenCalledExactlyOnceWith("Voy a comprobar el saldo.", expect.objectContaining({
-      networkProvider: "antseed", networkLanguage: "es",
+      networkProvider: antseed ? "antseed" : undefined, networkLanguage: antseed ? "es" : undefined,
     }));
     await act(async () => {
       get.mockResolvedValue({

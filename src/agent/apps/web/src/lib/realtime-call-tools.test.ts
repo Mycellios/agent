@@ -161,7 +161,7 @@ describe("RealtimeCallTools", () => {
     await vi.waitFor(() =>
       expect(notify).toHaveBeenCalledWith(expect.stringContaining("The report is ready.")),
     );
-    expect(ASK_REPLY_WAIT_MS).toBeGreaterThan(0);
+    expect(ASK_REPLY_WAIT_MS).toBe(3000);
   });
 
   it("sends nothing while an approval waits, and says so", async () => {
@@ -242,4 +242,62 @@ describe("RealtimeCallTools", () => {
     await tools.run("c1", "end_call", "{}");
     expect(hangUp).toHaveBeenCalledOnce();
   });
+});
+
+it("uses a streamed completion immediately, reading only the matching saved reply", async () => {
+  vi.useFakeTimers();
+  const { rpc, notify, hangUp } = setup([
+    snapshot([]),
+    snapshot([
+      message("progress:1", "bot", "Borrador", { runId: "a" }),
+      message("other", "bot", "Otra tarea", { runId: "b" }),
+      message("saved", "bot", "Dos tareas.", { runId: "a" }),
+    ]),
+  ]);
+  rpc.threads.send.mockResolvedValue({ runId: "a" });
+  const subscribe = vi.fn(async () => (async function* () {
+    yield { type: "run.completed", botId: "bot-1", runId: "b", seq: 2 } as never;
+    yield { type: "thread.progress", botId: "bot-1", runId: "a", seq: 3, payload: { streaming: true, text: "Borrador." } } as never;
+    await new Promise(resolve => setTimeout(resolve, 80));
+    yield { type: "run.completed", botId: "bot-1", runId: "a", seq: 4 } as never;
+  })());
+  const tools = new RealtimeCallTools({ botId: "bot-1", callId: "call1", micoName: "Ada",
+    notify, hangUp, rpc: { threads: { ...rpc.threads, subscribe } } });
+  try {
+    tools.transcriptDone("item", "¿Qué tengo hoy?");
+    const done = vi.fn();
+    void tools.run("q", "ask_mico", '{"request":"¿Qué tengo hoy?"}').then(done);
+    await vi.advanceTimersByTimeAsync(79);
+    expect(rpc.threads.get).toHaveBeenCalledOnce();
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledExactlyOnceWith("REPLY: Dos tareas.");
+    expect(subscribe).toHaveBeenCalledWith({ botId: "bot-1", cursor: 1 }, { signal: expect.objectContaining({ aborted: true }) });
+    expect(rpc.threads.send).toHaveBeenCalledOnce();
+  } finally { tools.close(); vi.useRealTimers(); }
+});
+
+it("keeps the stream open for slow work, then announces its result once", async () => {
+  vi.useFakeTimers();
+  const running = snapshot([], { id: "a", status: "running" });
+  const { rpc, notify, hangUp } = setup([snapshot([]), running, running,
+    snapshot([message("saved", "bot", "Todo listo.", { runId: "a" })])]);
+  rpc.threads.send.mockResolvedValue({ runId: "a" });
+  const subscribe = async () => (async function* () {
+    await new Promise(resolve => setTimeout(resolve, 3100));
+    yield { type: "run.completed", botId: "bot-1", runId: "a", seq: 2 } as never;
+  })();
+  const tools = new RealtimeCallTools({ botId: "bot-1", callId: "call1", micoName: "Ada",
+    notify, hangUp, rpc: { threads: { ...rpc.threads, subscribe } } });
+  try {
+    tools.transcriptDone("item", "Prepara el resumen");
+    const done = vi.fn();
+    void tools.run("q", "ask_mico", '{"request":"Prepara el resumen"}').then(done);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(done).toHaveBeenCalledWith(expect.stringContaining("STILL WORKING"));
+    expect(notify).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(notify).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Todo listo."));
+    expect(rpc.threads.send).toHaveBeenCalledOnce();
+  } finally { tools.close(); vi.useRealTimers(); }
 });

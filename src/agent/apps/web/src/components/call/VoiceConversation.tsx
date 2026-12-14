@@ -36,7 +36,7 @@ export type VoiceGroup = { id: string; name: string; members: GroupMember[]; lea
 /** Loud enough to be someone speaking, not room noise: the call card appears from here. */
 const HEARD_LEVEL = 0.12;
 /** Silence that ends a spoken turn. */
-const VOICE_TURN_SILENCE_MS = 800;
+const VOICE_TURN_SILENCE_MS = 640;
 /** One local synthesis: about a sentence, so speech starts soon and parts stay natural. */
 const LOCAL_SPEECH_PART_CHARS = 220;
 
@@ -225,6 +225,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     // The call's tools act on this conversation (a side conversation keeps its thread).
     const liveRpc: RealtimeCallRpc = {
       threads: {
+        subscribe: (input, options) => rpc.threads.subscribe({ ...input, taskThreadId }, options),
         get: input => rpc.threads.get({ ...input, taskThreadId }),
         send: input => rpc.threads.send({ ...input, taskThreadId }),
         followUp: input => rpc.threads.followUp({ ...input, taskThreadId }),
@@ -350,7 +351,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     let wakeSnapshot: (() => void) | undefined;
     let opening: { text: string; confirm: (value: VoiceOpeningConfirmation) => void; playback: Promise<void> } | undefined;
     const readReply = async (text: string) => {
-      feed.abort();
+      if (antseedReplies) feed.abort();
       if (!opening) {
         if (text) await speak(text, own);
         return;
@@ -376,7 +377,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       const { busyMessageMode: defaultBusyMessageMode, dictationLanguage } = getGeneralPreferences();
       const busyMessageMode = bot.busyMessageMode ?? defaultBusyMessageMode;
       const alreadyWorking = workingRunIds([before.run, ...(before.activeRuns ?? [])]).size > 0;
-      const quickReply = antseedReplies && !group && !alreadyWorking;
+      const quickReply = !group && !alreadyWorking;
       const sent = await rpc.threads.send({
         ...target,
         text,
@@ -398,13 +399,13 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
         void followVoiceOpening(
           () => rpc.threads.subscribe({ ...target, cursor: before.cursor }, { signal: feed.signal }),
           { runId: sent.runId, botId: bot.id, after: before.cursor, signal: feed.signal },
-          (text) => {
+          antseedReplies ? (text) => {
             if (!alive.current || generation.current !== own || feed.signal.aborted) return;
             let confirm!: (value: VoiceOpeningConfirmation) => void;
             const confirmOpening = new Promise<VoiceOpeningConfirmation>(resolve => { confirm = resolve; });
             const playback = speak(text, own, bot.id, confirmOpening);
             opening = { text, confirm, playback };
-          },
+          } : undefined,
           () => {
             durableReply = true;
             wakeSnapshot?.();

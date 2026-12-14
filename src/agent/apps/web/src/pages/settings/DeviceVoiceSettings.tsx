@@ -93,7 +93,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   function save(patch: Partial<GeneralPreferences>) {
     try {
       setGeneralPreferences(patch);
-      if (Object.keys(patch).some(key => ["speechEngine", "networkSpeechAccount", "networkAntseedSpeechAccount", "dictationLanguage", "deviceVoice", "speechSpeed"].includes(key))) stopPreview();
+      if (Object.keys(patch).some(key => ["realtimeCalls", "speechEngine", "networkSpeechAccount", "networkAntseedSpeechAccount", "dictationLanguage", "deviceVoice", "speechSpeed"].includes(key))) stopPreview();
       setError("");
     } catch { setError(t`Could not save this preference.`); }
   }
@@ -137,7 +137,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   const deviceAvailable = browserSpeechAvailable() && (isAndroidHost() || webSpeechAvailable());
   const deviceInput = value.dictationEngine === "device" ||
     (value.dictationEngine === "auto" && !voiceTarget?.transcribe && !native);
-  const mode = value.realtimeCalls ? "custom"
+  const mode = value.realtimeCalls ? "live"
     : networkInput && conversationOutput === "network" ? "network"
     : deviceAvailable && !networkInput && deviceInput && conversationOutput === "device" ? "device" : "custom";
   const [confirmNetwork, setConfirmNetwork] = useState(false);
@@ -157,6 +157,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
       <SettingsRow label={t`Voice source`} control={<OptionSelect aria-label={t`Voice source`} value={confirmNetwork ? "network" : mode}
         disabled={Boolean(operation)} className="w-60 max-w-full"
         options={[
+          ...(value.realtimeCalls ? [{ value: "live", label: t`Live voice` }] : []),
           ...(deviceAvailable ? [{ value: "device", label: t`This device · recommended` }] : []),
           ...(accountId ? [{ value: "network", label: t`Mycellios network · uses credits` }] : []),
           ...(mode === "custom" ? [{ value: "custom", label: t`Manual` }] : []),
@@ -168,7 +169,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
             networkSpeechAccount: "", networkTranscriptionAccount: "", networkAntseedSpeechAccount: "",
           });
         }} />}
-        description={confirmNetwork ? undefined : mode === "device" ? t`Device voices · no credits` : networkInput || networkSelected ? t`Mycellios network · uses credits` : undefined}>
+        description={confirmNetwork || value.realtimeCalls ? undefined : mode === "device" ? t`Device voices · no credits` : networkInput || networkSelected ? t`Mycellios network · uses credits` : undefined}>
         {confirmNetwork && accountId && <div className="mt-2 space-y-3">
           <p className="text-sm">{t`Mycellios sends recordings of up to 30 seconds to the network and uses your credits. Spanish and English.`}</p>
           <p className="text-sm">{t`Preview uses your Mycellios credits.`}</p>
@@ -183,20 +184,31 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
           </div>
         </div>}
       </SettingsRow>
+      {!confirmNetwork && (value.realtimeCalls || (realtime?.enabled && realtime.payer)) && (
+      <SettingsRow label={<Label htmlFor={`${id}-realtime`}>{t`Live voice`}</Label>}
+        description={realtime?.payer === "credits"
+          ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your Credits at cost, up to ${realtime.maxMinutes ?? 15} minutes per call. You can also switch it from the voice conversation.`
+          : realtime?.payer === "own_key"
+            ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, charged by OpenAI. You can also switch it from the voice conversation.`
+            : realtime && !realtime.enabled
+              ? t`This server does not offer live voice yet; calls keep the standard voice.`
+              : t`Calls and voice conversations answer as you speak and you can interrupt. Add Credits or an OpenAI voice key to use it.`}
+        control={<Switch id={`${id}-realtime`} checked={value.realtimeCalls} onCheckedChange={realtimeCalls => save({ realtimeCalls })} />} />
+      )}
       {!confirmNetwork && <>
-      <SettingsRow label={t`Language`} description={cohereSelected ? t`Choose a language for Cohere or let it detect the language automatically.` : localDictation ? t`Parakeet detects the spoken language automatically. Choose a connected service to fix a language.` : undefined}
-        control={<OptionSelect aria-label={t`Language`} value={localDictation || (cohereSelected && !cohereLocaleAvailable) ? "auto" : value.dictationLanguage} disabled={localDictation} className="w-48 max-w-full"
-          options={[{ value: "auto", label: t`Automatic` }, ...UI_LOCALES.filter(locale => cohereSelected
+      <SettingsRow label={t`Language`} description={value.realtimeCalls ? undefined : cohereSelected ? t`Choose a language for Cohere or let it detect the language automatically.` : localDictation ? t`Parakeet detects the spoken language automatically. Choose a connected service to fix a language.` : undefined}
+        control={<OptionSelect aria-label={t`Language`} value={!value.realtimeCalls && (localDictation || (cohereSelected && !cohereLocaleAvailable)) ? "auto" : value.dictationLanguage} disabled={!value.realtimeCalls && localDictation} className="w-48 max-w-full"
+          options={[{ value: "auto", label: t`Automatic` }, ...UI_LOCALES.filter(locale => value.realtimeCalls || (cohereSelected
             ? COHERE_DICTATION_LANGUAGES.includes(locale.split("-")[0]!)
-            : (!networkInput && !networkSelected) || locale === "es" || locale === "en").map(locale => ({ value: locale, label: UI_LOCALE_LABELS[locale] }))]}
+            : (!networkInput && !networkSelected) || locale === "es" || locale === "en")).map(locale => ({ value: locale, label: UI_LOCALE_LABELS[locale] }))]}
           onValueChange={dictationLanguage => save({ dictationLanguage,
             ...(dictationLanguage !== "auto" && !voices.some(v => v.voiceURI === value.deviceVoice && v.lang.split(/[-_]/)[0] === dictationLanguage.split("-")[0]) ? { deviceVoice: "default" } : {}) })} />} />
-      <SettingsRow label={t`Voice`} control={<div className="flex w-full min-w-0 items-center gap-2 sm:w-60">
+      {!value.realtimeCalls && <SettingsRow label={t`Voice`} control={<div className="flex w-full min-w-0 items-center gap-2 sm:w-60">
         {conversationOutput === "device" ? <OptionSelect aria-label={t`Device voice`} value={listedVoices.some(v => v.voiceURI === value.deviceVoice) ? value.deviceVoice : "default"} className="min-w-0 max-w-full flex-1"
           options={[{ value: "default", label: t`Automatic` }, ...listedVoices.map(voice => ({ value: voice.voiceURI, label: `${voice.name} · ${voice.lang}` }))]}
           onValueChange={deviceVoice => save({ deviceVoice })} /> : <span className="max-w-32 truncate text-sm text-muted-foreground">{networkSelected ? "Kokoro" : conversationOutput === "local" ? "Supertonic 3" : t`Configured provider voice`}</span>}
         <Button variant="outline" size="sm" className="min-h-11 shrink-0" disabled={!canPreview || confirmNetwork} onClick={() => { if (previewRunning.current) stopPreview(); else void previewVoice(); }}>{previewing ? t`Stop` : t`Listen`}</Button>
-      </div>} description={networkSelected ? t`Preview uses your Mycellios credits.` : conversationOutput === "provider" ? t`Reply text is sent to your connected voice provider, which may charge your account.` : undefined} />
+      </div>} description={networkSelected ? t`Preview uses your Mycellios credits.` : conversationOutput === "provider" ? t`Reply text is sent to your connected voice provider, which may charge your account.` : undefined} />}
       </>}
       <MicrophoneTest key={JSON.stringify([accountId, spaceId])} />
       {onOpen ? <SettingsRow label={voiceTarget?.name ?? t`Talk with your Mico`}
@@ -262,15 +274,6 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
       {separateModels && modelRow("tts", "Supertonic 3", t`Reads replies aloud on this computer.`)}
       <SettingsRow label={<Label htmlFor={id}>{t`Read new replies aloud`}</Label>} description={t`Read new replies in the open chat on this device. Existing Mico voice preferences still apply.`}
         control={<Switch id={id} checked={value.readReplies} onCheckedChange={readReplies => save({ readReplies })} />} />
-      <SettingsRow label={<Label htmlFor={`${id}-realtime`}>{t`Live voice`}</Label>}
-        description={realtime?.payer === "credits"
-          ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your Credits at cost, up to ${realtime.maxMinutes ?? 15} minutes per call. You can also switch it from the voice conversation.`
-          : realtime?.payer === "own_key"
-            ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, charged by OpenAI. You can also switch it from the voice conversation.`
-            : realtime && !realtime.enabled
-              ? t`This server does not offer live voice yet; calls keep the standard voice.`
-              : t`Calls and voice conversations answer as you speak and you can interrupt. Add Credits or an OpenAI voice key to use it.`}
-        control={<Switch id={`${id}-realtime`} checked={value.realtimeCalls} onCheckedChange={realtimeCalls => save({ realtimeCalls })} />} />
       <SettingsRow label={t`Playback speed`} control={<OptionSelect aria-label={t`Playback speed`} value={String(value.speechSpeed)} className="w-48 max-w-full"
         options={[0.75, 1, 1.25, 1.5, 2].map(speed => ({ value: String(speed), label: `${speed}×` }))}
         onValueChange={speed => save({ speechSpeed: Number(speed) })} />} />

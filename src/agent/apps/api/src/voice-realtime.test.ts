@@ -202,7 +202,7 @@ describe("createRealtimeCall", () => {
             language: "es",
             prompt: "Ada, Bruno, Mycellios, Mico",
           },
-          turn_detection: { type: "semantic_vad" },
+          turn_detection: { type: "semantic_vad", eagerness: "high", interrupt_response: true },
         },
         output: { voice: "marin" },
       },

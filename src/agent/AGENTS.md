@@ -1782,6 +1782,10 @@
   since the previous send, runs once per provider call id and is never retried when
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
   person's own last words. A failed realtime start continues on the turn-based call.
+  Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
+  read of saved replies, never speech from unconfirmed drafts. Live calls return
+  a still-working notice after a three-second wait and watch for completion.
+  Keep the paid live switch explicit and visible in the main Voice settings.
   Verify voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
   fixtures do not qualify a real provider session, microphone or latency.
   While a voice conversation is open and the main window is unfocused, minimized or
