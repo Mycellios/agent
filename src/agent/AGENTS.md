@@ -2451,7 +2451,9 @@
   unmounting the contributor. Check contribution-account and ContributionUpdates.
 
 - Linux x64 unified packaging uses `apps/desktop/scripts/package-linux.mjs` with a
-  pinned headless runtime DEB. Reuse its service and identity; polkit elevation is
+  pinned headless runtime DEB. Stage executable copies of the runtime scripts
+  in the output directory. The RPM source archive checks source file modes after
+  packaging. Reuse the runtime service and identity; polkit elevation is
   only for explicit setup. The shared sidebar controls an account-owned native node
   through the linked SSO session. Pending commands are not confirmed contribution.
   Visible internal balances are Credits (CrÃ©ditos in Spanish), with 1 USD = 1 Credit on paid top-ups; Spore names the separate official token and Micos names the agents; retain historical ledger/API field names and never
