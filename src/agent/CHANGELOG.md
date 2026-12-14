@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.104.2] - 2026-12-14
+
+### Fixed
+
+- Fixed a problem that could make a contributing computer reinstall the same update or fall back to an older Python runtime after restarting.
+
 ## [0.104.1] - 2026-12-14
 
 ### Fixed
