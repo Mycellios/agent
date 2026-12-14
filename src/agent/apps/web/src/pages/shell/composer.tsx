@@ -76,6 +76,7 @@ export const Composer = memo(function Composer({
   sendError,
   onOpenModels,
   onOpenConnections,
+  onOpenIntegrations,
   onOpenComputerSettings,
   onOpenMicoPc,
   runError,
@@ -131,6 +132,7 @@ export const Composer = memo(function Composer({
   sendError: string | null;
   onOpenModels: () => void;
   onOpenConnections: () => void;
+  onOpenIntegrations?: () => void;
   onOpenComputerSettings?: () => void;
   /** Opens this Mico's own PC choice (its settings), for the home-offline and unresolved errors. */
   onOpenMicoPc?: () => void;
@@ -692,6 +694,7 @@ export const Composer = memo(function Composer({
         onRunErrorPresented={onRunErrorPresented}
         onOpenModels={onOpenModels}
         onOpenConnections={onOpenConnections}
+        onOpenIntegrations={onOpenIntegrations}
         onOpenComputerSettings={onOpenComputerSettings}
         onOpenMicoPc={onOpenMicoPc}
         onDismissError={onDismissError}

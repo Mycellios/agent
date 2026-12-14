@@ -16,7 +16,7 @@ import { readBoundedResponseBytes, speechLocaleTag } from "@mycellios/core";
 import { isAndroidHost, startAndroidDictation } from "./android-host";
 import { appPath } from "./app-path";
 import { getActiveUiLocale } from "./i18n.js";
-import { readUiLocalePreference } from "./ui-locale";
+import { readUiLocalePreference, UI_LOCALES } from "./ui-locale";
 import { selectedSpaceId, withSpaceHeaders } from "./rpc.js";
 import { errorText, voiceAccountErrorText } from "./user-error.js";
 import { MICROPHONE_SILENT, microphoneDeliversSignal, transcriptionProblem } from "./dictation-readiness";
@@ -40,6 +40,7 @@ export type DictationSnapshot = {
   error?: string;
   level?: number;
   transcriptAfterStop?: boolean;
+  silentInput?: boolean;
   /** Share of the local speech model downloaded so far, 0..1, while preparing. */
   progress?: number;
 };
@@ -56,6 +57,7 @@ interface SpeechRecognitionLike {
   onresult: ((event: { resultIndex: number; results: SpeechRecognitionResultList }) => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
+  onstart?: (() => void) | null;
   onspeechstart?: (() => void) | null;
   start(): void;
   stop(): void;
@@ -140,8 +142,12 @@ const RESTART_GIVE_UP_ERROR =
  */
 export function recognitionLanguage(): string {
   const explicit = getGeneralPreferences().dictationLanguage;
-  if (explicit !== "auto") return explicit;
   const browser = navigator.language || "en-US";
+  const selected = UI_LOCALES.find(locale => locale === explicit);
+  if (selected) {
+    // Keep the speaker's region (es-MX, en-GB) when it matches the chosen language.
+    return browser.toLowerCase().startsWith(selected.toLowerCase() + "-") ? browser : speechLocaleTag(selected);
+  }
   if (readUiLocalePreference() === "system") return browser;
   const tag = speechLocaleTag(getActiveUiLocale());
   return tag && tag !== "en-US" ? tag : browser;
@@ -305,6 +311,7 @@ export class Dictation {
     const rec = this.recognition;
     this.recognition = null;
     if (rec) {
+      rec.onstart = null;
       rec.onresult = null;
       rec.onerror = null;
       rec.onend = null;
@@ -415,12 +422,38 @@ export class Dictation {
       return;
     }
     if (isAndroidHost() && engine !== "local" && engine !== "cohere") {
-      this.ready(mine);
-      this.nativeCapture = startAndroidDictation({
-        transcript: text => { if (this.token === mine) this.set({ status: "listening", transcript: text }); },
-        final: text => this.finish(text, mine),
-        error: message => { if (this.token === mine) { this.stop(); this.set({ ...IDLE, error: message }); } },
-      });
+      const language = recognitionLanguage();
+      let shortSessions = 0;
+      const capture = () => {
+        if (this.token !== mine) return;
+        const started = Date.now();
+        this.nativeCapture = startAndroidDictation({
+          language,
+          ready: () => this.ready(mine),
+          speech: () => { if (this.token === mine) this.onSpeechStart?.(); },
+          transcript: text => {
+            if (this.token !== mine) return;
+            this.ready(mine);
+            this.set({ status: "listening", transcript: text });
+          },
+          // Only an explicit native silence event can rearm a call. A lifecycle
+          // stop, a cancelled draft or a permission failure must never do so.
+          silence: opts.mode === "endpoint" ? () => {
+            if (this.token !== mine) return;
+            this.nativeCapture = null;
+            this.set({ status: "listening", transcript: "" });
+            shortSessions = Date.now() - started < RESTART_SHORT_SESSION_MS ? shortSessions + 1 : 0;
+            if (shortSessions >= RESTART_GIVE_UP_AFTER) {
+              this.failListening(mine, RESTART_GIVE_UP_ERROR);
+              return;
+            }
+            this.restartTimer = setTimeout(capture, shortSessions >= RESTART_BACKOFF_AFTER ? RESTART_BACKOFF_MS : 250);
+          } : undefined,
+          final: text => this.finish(text, mine, !text.trim() && opts.mode === "endpoint" ? RESTART_GIVE_UP_ERROR : undefined),
+          error: message => { if (this.token === mine) { this.stop(); this.set({ ...IDLE, error: message }); } },
+        });
+      };
+      capture();
       return;
     }
     const native = desktopBridge()?.localVoice;
@@ -498,12 +531,12 @@ export class Dictation {
   ) {
     const Ctor = speechRecognitionCtor();
     if (!Ctor) return;
-    this.ready(mine);
     const rec = new Ctor();
     let live = true;
     rec.continuous = true;
     rec.interimResults = true;
     rec.lang = recognitionLanguage();
+    rec.onstart = () => { if (live) this.ready(mine); };
     rec.onspeechstart = () => { if (live && this.token === mine) this.onSpeechStart?.(); };
     // Chrome numbers results per session, so a restart starts over: keep the earlier text.
     let carried = "";
@@ -512,6 +545,7 @@ export class Dictation {
     let sessionHeardSpeech = false;
     rec.onresult = (event) => {
       if (!live || this.token !== mine) return;
+      this.ready(mine);
       // Each result index is a separate phrase. Matching text within this session
       // may be a real repetition; only deduplicate against a previous session.
       const session = normalizedTranscript(
@@ -528,8 +562,10 @@ export class Dictation {
       // here. That includes Chrome finalising a phrase it already reported: its phrase
       // boundary is a breath, and the words repeat, so a window tied to new text alone
       // expires before Chrome opens its first interim for the rest of the sentence.
-      if (!transcript) return;
+      // An empty correction withdraws the interim words. Its old timer
+      // must not finish an empty turn and strand the call without a recorder.
       clearTimeout(this.silenceTimer);
+      if (!transcript) return;
       this.silenceTimer = setTimeout(() => {
         if (!live || this.token !== mine) return;
         this.finish(this.snapshot.transcript, mine);
@@ -632,6 +668,7 @@ export class Dictation {
   }
 
   private releaseRecognition(rec: SpeechRecognitionLike) {
+    rec.onstart = null;
     rec.onspeechstart = null;
     rec.onresult = null;
     rec.onerror = null;
@@ -734,7 +771,7 @@ export class Dictation {
       this.ready(mine);
       if (this.liveTarget && mode === "endpoint") this.startLive(stream, mine);
       if (mode === "hold" && (this.onRecording || this.onSpeechStart)) this.armSilence(stream, mine, null);
-      if (!this.skipRecordingTranscription) this.checkReadiness(stream, mine, spaceId);
+      if (!this.skipRecordingTranscription) this.checkReadiness(stream, mine, spaceId, mode);
       const limitMs = this.networkTarget ? 29_000 : 60_000;
       // A manual recording warns with two pips before its limit and chimes when the limit stops
       // it. Endpoint listening ends on silence by itself and keeps listening past the limit.
@@ -770,14 +807,20 @@ export class Dictation {
    * microphone delivers signal and the transcription path answers. A failure cancels the
    * recording at once with its reason, instead of after the person has said everything.
    */
-  private checkReadiness(stream: MediaStream, mine: number, spaceId: string | null) {
+  private checkReadiness(stream: MediaStream, mine: number, spaceId: string | null, mode: DictationMode) {
     const cancel = (message: string) => {
       if (this.token !== mine) return;
       this.stop();
       this.set({ ...IDLE, error: message });
     };
-    void microphoneDeliversSignal(stream).then(delivers => {
-      if (delivers === false) cancel(MICROPHONE_SILENT);
+    // A noise-suppressing phone can send exact zeros while the Mico is
+    // speaking. Give the caller time to answer before diagnosing a dead input.
+    const recorder = this.media;
+    void microphoneDeliversSignal(stream, mode === "endpoint" ? 15_000 : undefined).then(delivers => {
+      if (delivers !== false || this.token !== mine || this.media !== recorder || recorder?.state !== "recording") return;
+      if (mode === "endpoint" && stream.getAudioTracks().some(track => track.readyState === "live" && track.enabled && !track.muted)) {
+        this.set({ ...this.snapshot, silentInput: true });
+      } else cancel(MICROPHONE_SILENT);
     });
     // Live words come from the person's own transcription key, not the default voice provider
     // this check would ask: a Gemini-only account would be cancelled for nothing.
@@ -975,7 +1018,7 @@ export class Dictation {
           sum += n * n;
         }
         const rms = Math.sqrt(sum / data.length);
-        this.set({ ...this.snapshot, level: Math.min(1, rms * 8) });
+        this.set({ ...this.snapshot, level: Math.min(1, rms * 8), silentInput: this.snapshot.silentInput && rms === 0 });
         if (endpointMs === null) return;
         if (rms > SILENCE_RMS) {
           if (++speechTicks === 4) this.onSpeechStart?.();
@@ -1162,6 +1205,12 @@ export class Dictation {
         (error instanceof Error && error.message === "Transcription request timed out.");
       if (timedOut || (error instanceof Error && error.name === "AbortError")) {
         this.failListening(mine, "Transcription request timed out.");
+        return;
+      }
+      // A failed fetch must never replay the upload. Let continuous voice
+      // invite a fresh utterance, keeping explicit provider refusals intact.
+      if (relisten && error instanceof TypeError && /failed to fetch|load failed|networkerror/i.test(error.message)) {
+        this.failListening(mine, TRANSCRIPTION_FAILED);
         return;
       }
       const message = errorText(error, TRANSCRIPTION_FAILED);

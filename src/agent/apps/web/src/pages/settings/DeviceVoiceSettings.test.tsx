@@ -6,14 +6,15 @@ vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ i18n: { locale: "es"
 vi.mock("@mycellios/ui-web", () => ({
   Button: ({ variant: _variant, size: _size, ...p }: React.ComponentProps<"button"> & { variant?: string; size?: string }) => <button {...p} />,
   Label: (p: React.ComponentProps<"label">) => <label {...p} />,
-  Switch: () => <span />,
+  Switch: ({ id, checked, onCheckedChange }: { id: string; checked: boolean; onCheckedChange: (on: boolean) => void }) =>
+    <input id={id} type="checkbox" checked={checked} onChange={e => onCheckedChange(e.target.checked)} />,
   OptionSelect: ({ value, options, onValueChange, ...p }: { value: string; options: { value: string; label: string }[]; onValueChange: (v: string) => void }) => <select {...p} value={value} onChange={e => onValueChange(e.target.value)}>{options.map(v => <option key={v.value} value={v.value}>{v.label}</option>)}</select>,
 }));
 const nativeMock = vi.hoisted(() => ({ bridge: undefined as any }));
 vi.mock("../../lib/desktop", () => ({ desktopBridge: () => nativeMock.bridge }));
 const speech = vi.hoisted(() => ({ state: { messageId: "" }, speak: vi.fn(), stop: vi.fn() }));
 vi.mock("../../lib/tts", () => ({ speaker: speech, browserSpeechAvailable: () => true }));
-import { setGeneralPreferences } from "../../lib/general-preferences";
+import { getGeneralPreferences, setGeneralPreferences } from "../../lib/general-preferences";
 import { DeviceVoiceSettings } from "./DeviceVoiceSettings";
 let cleanup: () => Promise<void>;
 beforeEach(() => {
@@ -142,4 +143,31 @@ it("stops a late microphone grant after the person cancels the test", async () =
   await act(async () => grant({ getTracks: () => [{ stop }] }));
   expect(stop).toHaveBeenCalledOnce();
   expect(div.textContent).not.toContain("Sound detected");
+});
+
+it("offers live voice with its cost outside advanced settings and waits for opt-in", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", maxMinutes: 15 })));
+  const { div } = await mount(preview);
+  const live = div.querySelector<HTMLInputElement>('input[id$="-realtime"]')!;
+  expect(live.closest("details")).toBeNull();
+  expect(live.checked).toBe(false);
+  expect(div.textContent).toContain("Uses your Credits at cost");
+  await act(async () => live.click());
+  expect(live.checked).toBe(true);
+  expect(div.querySelector<HTMLSelectElement>('select[aria-label="Voice source"]')?.value).toBe("live");
+  await act(async () => live.click());
+  expect(live.checked).toBe(false);
+});
+
+it("shows Qwen and Credits as the default and keeps the opt-out", async () => {
+  localStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true, maxMinutes: 15 })));
+  const { div } = await mount(preview);
+  const live = div.querySelector<HTMLInputElement>('input[id$="-realtime"]')!;
+  expect(live.checked).toBe(true);
+  expect(div.textContent).toContain("Qwen · Credits");
+  expect(div.textContent).toContain("Uses your Credits at cost");
+  await act(async () => live.click());
+  expect(live.checked).toBe(false);
+  expect(getGeneralPreferences()).toMatchObject({ realtimeCallsChosen: true, realtimeCalls: false });
 });

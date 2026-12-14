@@ -485,6 +485,8 @@ export function liveTranscriptionFromEnv(
 }
 
 export type RealtimeCallsConfig = {
+  qwenKey?: string;
+  walletSecret?: string;
   model: string;
   voice: string;
   transcriptionModel: string;
@@ -498,7 +500,8 @@ export type RealtimeCallsConfig = {
  * at OpenAI's list price (MYCELLIOS_REALTIME_CREDITS_PRICES overrides figures) and no margin.
  */
 export function realtimeCallsFromEnv(source: Record<string, string | undefined>): RealtimeCallsConfig | undefined {
-  if (source.MYCELLIOS_REALTIME_CALLS !== "true") return undefined;
+  const qwenKey = source.MYCELLIOS_QWEN_VOICE_API_KEY?.trim();
+  if (source.MYCELLIOS_REALTIME_CALLS !== "true" && (!qwenKey || source.MYCELLIOS_REALTIME_CALLS?.trim())) return undefined;
   const pick = (name: string, fallback: string) => {
     const value = source[name]?.trim();
     if (!value) return fallback;
@@ -506,6 +509,9 @@ export function realtimeCallsFromEnv(source: Record<string, string | undefined>)
     return value;
   };
   return {
+    ...(qwenKey ? { qwenKey } : {}),
+    ...(qwenKey && (source.MYCELLIOS_VOICE_WALLET_SECRET?.length ?? 0) >= 32
+      ? { walletSecret: source.MYCELLIOS_VOICE_WALLET_SECRET } : {}),
     model: pick("MYCELLIOS_REALTIME_MODEL", "gpt-realtime-2.1"),
     voice: pick("MYCELLIOS_REALTIME_VOICE", "marin"),
     transcriptionModel: pick("MYCELLIOS_REALTIME_TRANSCRIPTION_MODEL", "gpt-4o-mini-transcribe"),

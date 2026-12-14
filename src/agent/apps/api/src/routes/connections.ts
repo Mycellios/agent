@@ -20,6 +20,7 @@ import {
 import { getLogger } from "@mycellios/logging";
 import { isRetiredSharedXToolkit, SHARED_X_RETIRED_MESSAGE } from "../../../../../contracts/browser-x.js";
 import { connectionAccountDetails } from "../connection-account-details.js";
+import { rerunRoutinesAfterReconnect } from "../routine-rerun.js";
 import { connectionCreatedEvent } from "../security-audit.js";
 import type { RouterContext } from "./context.js";
 
@@ -208,6 +209,14 @@ function connectionContext(
 
 export function connectionsRoutes(ctx: RouterContext) {
   const { deps, authed } = ctx;
+  /** A routine that failed for want of this connection runs again now; never a reason to fail the connect. */
+  const rerunRoutinesWaitingFor = (
+    actor: Actor,
+    connection: { connectorId: string; provider: string; displayName: string },
+  ) =>
+    rerunRoutinesAfterReconnect(ctx, actor, connection).catch((error: unknown) => {
+      getLogger().error("routine rerun after reconnect failed", error);
+    });
   return {
     connections: {
       catalog: authed.connections.catalog.handler(async ({ context, input }) => {
@@ -386,6 +395,7 @@ export function connectionsRoutes(ctx: RouterContext) {
             await recordSecurityEvent(
               connectionCreatedEvent("connections.begin", row.id, context.actor),
             );
+            await rerunRoutinesWaitingFor(context.actor, row);
           }
           if (!applied) {
             // Revoke won the race, or the result could not be saved in time. Clean up the
@@ -850,6 +860,7 @@ export function connectionsRoutes(ctx: RouterContext) {
           await recordSecurityEvent(
             connectionCreatedEvent("connections.complete", row.id, context.actor),
           );
+          await rerunRoutinesWaitingFor(context.actor, row);
         }
         return {
           id: row.id,

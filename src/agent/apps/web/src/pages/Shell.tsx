@@ -5696,6 +5696,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 } else openSettings("models");
               }}
               onOpenConnections={() => openSettings("models")}
+              onOpenIntegrations={() => setOverlay({ kind: "integrations" })}
               onOpenComputerSettings={() => openSettings("computer")}
               onOpenMicoPc={active && !inGroup ? () => { setPanel("settings"); setPcFocusRequest(Date.now()); } : undefined}
               runError={newConversation ? null : displayedRunError}

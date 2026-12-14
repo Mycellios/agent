@@ -83,6 +83,10 @@ export function installAndroidHost() {
   installed!.postMessage(JSON.stringify({ type: "ready" }));
 }
 export function startAndroidDictation(callbacks: {
+  language?: string;
+  ready?: () => void;
+  speech?: () => void;
+  silence?: () => void;
   transcript: (text: string) => void; final: (text: string) => void; error: (message: string) => void;
 }) {
   installAndroidHost();
@@ -92,11 +96,18 @@ export function startAndroidDictation(callbacks: {
   sessions.set(id, message => {
     if (disposed) return;
     const text = typeof message.text === "string" ? message.text.slice(0, 32000) : "";
+    if (message.type === "listening") callbacks.ready?.();
+    if (message.type === "speech") callbacks.speech?.();
+    if (message.type === "silence") {
+      sessions.delete(id);
+      if (callbacks.silence) callbacks.silence();
+      else callbacks.final("");
+    }
     if (message.type === "partial") callbacks.transcript(text);
     if (message.type === "final") { sessions.delete(id); callbacks.final(text); }
     if (message.type === "error") { sessions.delete(id); callbacks.error(message.error || "Could not start dictation. Try again."); }
   });
-  port.postMessage(JSON.stringify({ type: "start", id, language: navigator.language }));
+  port.postMessage(JSON.stringify({ type: "start", id, language: callbacks.language ?? navigator.language, endpoint: Boolean(callbacks.silence) }));
   return {
     finish() { if (!disposed) port.postMessage(JSON.stringify({ type: "finish", id })); },
     cancel() {

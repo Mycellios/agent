@@ -8515,3 +8515,35 @@ msgstr "יש לאפשר גישה למיקרופון"
 
 msgid "Open a Mico chat to start a call."
 msgstr "כדי להתקשר יש לפתוח צ׳אט עם Mico."
+
+#: src/lib/run-error.ts
+msgid "{service} needs to be connected again. Open Integrations and reconnect it."
+msgstr ""
+
+#: src/lib/run-error.ts
+msgid "A connection this routine uses needs to be connected again. Open Integrations and reconnect it."
+msgstr ""
+
+#: src/lib/run-error.ts
+msgid "{service} did not respond, so the routine could not finish."
+msgstr ""
+
+#: src/lib/run-error.ts
+msgid "A service this routine uses did not respond, so the routine could not finish."
+msgstr ""
+
+#: src/lib/run-error.ts
+msgid "The routine could not find the information it needs in {service}."
+msgstr ""
+
+#: src/lib/run-error.ts
+msgid "The routine could not find the information it needs."
+msgstr ""
+
+#: src/pages/shell/composer-error.tsx
+msgid "Reconnect {service}"
+msgstr ""
+
+#: src/pages/shell/composer-error.tsx
+msgid "Open Integrations"
+msgstr ""

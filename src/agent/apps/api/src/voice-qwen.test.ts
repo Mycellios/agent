@@ -1,0 +1,120 @@
+import { EventEmitter } from "node:events";
+import { Hono } from "hono";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { realtimeCallsFromEnv } from "./env.js";
+import { mountQwenCalls, QwenCall } from "./voice-qwen.js";
+
+function fixture() {
+  const upstream = Object.assign(new EventEmitter(), {
+    bufferedAmount: 0, terminate: vi.fn(), send: vi.fn(),
+  });
+  const peer = { send: vi.fn(), close: vi.fn() };
+  const finish = vi.fn();
+  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish);
+  const emit = (type: string, data: object = {}) => upstream.emit("message", JSON.stringify({ type, ...data }));
+  emit("session.created", { session: { id: "origin" } });
+  emit("session.updated");
+  call.receive(new ArrayBuffer(1920));
+  const tool = () => {
+    emit("input_audio_buffer.speech_started");
+    emit("input_audio_buffer.committed", { item_id: "turn" });
+    emit("response.done", { response: { status: "completed", output: [
+      { type: "function_call", name: "ask_mico", call_id: "ask", arguments: "{}" },
+    ] } });
+  };
+  const cost = (cost_dollars: number) => emit("openrouter.session.cost", { cost_dollars });
+  return { call, emit, finish, upstream, peer, cost, tool };
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe("Qwen voice", () => {
+  it("needs a dedicated key and respects the server kill switch", () => {
+    const source = { MYCELLIOS_QWEN_VOICE_API_KEY: "test" };
+    expect(realtimeCallsFromEnv({ OPENROUTER_API_KEY: "other" })).toBeUndefined();
+    expect(realtimeCallsFromEnv(source)?.qwenKey).toBe("test");
+    expect(realtimeCallsFromEnv({ ...source, MYCELLIOS_REALTIME_CALLS: "false" })).toBeUndefined();
+  });
+
+  it("rejects cross-origin and unauthenticated upgrades before reserving anything", async () => {
+    const app = new Hono();
+    const auth = vi.fn(async () => null);
+    mountQwenCalls(app, {
+      env: { realtimeCalls: realtimeCallsFromEnv({ MYCELLIOS_QWEN_VOICE_API_KEY: "test" }) },
+      prisma: {} as never, secrets: {} as never, trustedOrigin: origin => origin === "https://app.example",
+    }, auth);
+    const request = (origin: string) => app.request("/api/voice/realtime/qwen?v=1&bot=ada", {
+      headers: { origin, upgrade: "websocket", connection: "Upgrade" },
+    });
+    expect((await request("https://elsewhere.example")).status).toBe(403);
+    expect(auth).not.toHaveBeenCalled();
+    expect((await request("https://app.example")).status).toBe(401);
+  });
+
+  it("silences speculative output and accepts only the matching tool result once", () => {
+    const { call, emit, upstream, peer, tool, cost } = fixture();
+    tool();
+    cost(0.001);
+    const delta = () => emit("response.output_audio.delta", { delta: "AQI=" });
+    delta();
+    expect(peer.send).not.toHaveBeenCalledWith(expect.any(ArrayBuffer));
+    upstream.send.mockClear();
+    const answer = (id: string) => call.receive(JSON.stringify({ type: "result", id, output: "REPLY: Laura" }));
+    answer("wrong");
+    expect(upstream.send).not.toHaveBeenCalled();
+    answer("ask");
+    answer("ask");
+    expect(upstream.send).toHaveBeenCalledTimes(3);
+    delta();
+    expect(peer.send).toHaveBeenCalledWith(expect.any(ArrayBuffer));
+    emit("input_audio_buffer.speech_started");
+    peer.send.mockClear();
+    delta();
+    expect(peer.send).not.toHaveBeenCalled();
+    call.close();
+  });
+
+  it("uses the cumulative provider total, never the browser's or a sum of reports", () => {
+    const { call, cost, finish, tool } = fixture();
+    tool();
+    cost(0.002);
+    cost(0.006);
+    cost(0.006);
+    call.receive(JSON.stringify({ type: "openrouter.session.cost", cost_dollars: 1 }));
+    expect(finish).not.toHaveBeenCalled();
+    call.close();
+    call.close();
+    expect(finish).toHaveBeenCalledExactlyOnceWith(0.006, 3, "origin");
+  });
+
+  it("drains the last report on hangup and stops at the cap", () => {
+    const first = fixture();
+    first.tool();
+    first.call.close();
+    expect(first.finish).not.toHaveBeenCalled();
+    first.cost(0.012);
+    expect(first.finish).toHaveBeenCalledExactlyOnceWith(0.012, 1, "origin");
+    const second = fixture();
+    second.cost(0.11);
+    expect(second.peer.close).toHaveBeenCalledWith(4008);
+    expect(second.upstream.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps missing usage pending, refunds silence and enforces time limits", () => {
+    vi.useFakeTimers();
+    const first = fixture();
+    first.tool();
+    vi.advanceTimersByTime(3001);
+    expect(first.finish).toHaveBeenCalledExactlyOnceWith(undefined, 0, "origin");
+    const partial = fixture();
+    partial.tool();
+    partial.cost(0.001);
+    partial.tool();
+    partial.call.close();
+    vi.advanceTimersByTime(3001);
+    expect(partial.finish).toHaveBeenCalledExactlyOnceWith(undefined, 1, "origin");
+    const second = fixture();
+    vi.advanceTimersByTime(900_000);
+    expect(second.finish).toHaveBeenCalledExactlyOnceWith(0, 0, "origin");
+  });
+});

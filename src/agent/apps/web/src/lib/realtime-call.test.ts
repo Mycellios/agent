@@ -103,7 +103,7 @@ describe("connectRealtimeCall", () => {
       "/api/voice/realtime/call",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ botId: "bot-1", sdp: "v=0 offer", language: "es" }),
+        body: JSON.stringify({ botId: "bot-1", sdp: "v=0 offer", language: "es", toolFirst: true }),
       }),
     );
     expect(peer.setRemoteDescription).toHaveBeenCalledWith({ type: "answer", sdp: "v=0 answer" });
@@ -180,6 +180,45 @@ describe("connectRealtimeCall", () => {
     });
     expect(calls.threads.send).not.toHaveBeenCalled();
   });
+
+  it.each(["answer", "speech", "manual", "cancelled"])(
+    "waits for the lookup and drops interrupted replies (%s)",
+    async (mode) => {
+      const { channel, calls, controller } = await connected();
+      channel.emit({ type: "response.done" });
+      channel.sent.length = 0;
+      let finish!: (value: ThreadSnapshot) => void;
+      calls.threads.get.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+      channel.emit({ type: "input_audio_buffer.committed", item_id: "calendar" });
+      if (mode === "answer") controller.notify("Other work finished.");
+      channel.emit({ type: "response.created" });
+      channel.emit({
+        type: "response.output_item.done",
+        item: { type: "function_call", call_id: "fc", name: "read_conversation" },
+      });
+      channel.emit({
+        type: "response.done",
+        response: { status: mode === "cancelled" ? "cancelled" : "completed" },
+      });
+      if (mode !== "cancelled") expect(channel.sent).toEqual([]);
+      if (mode === "speech") channel.emit({ type: "input_audio_buffer.speech_started" });
+      if (mode === "manual") controller.interrupt();
+      finish(emptyThread);
+      await vi.waitFor(() => expect(channel.sent.some((event) =>
+        (event.item as { call_id?: string })?.call_id === "fc",
+      )).toBe(true));
+      const reply = channel.sent.findIndex((event) => event.type === "response.create");
+      if (mode === "answer") {
+        expect(reply).toBe(1);
+        expect(channel.sent[reply]).toMatchObject({
+          response: { output_modalities: ["audio"], tool_choice: "none" },
+        });
+      } else {
+        expect(reply).toBe(-1);
+        expect(JSON.stringify(channel.sent)).not.toContain("The conversation is empty.");
+      }
+    },
+  );
 
   it("holds notices until nobody is talking", async () => {
     const { channel, controller } = await connected();

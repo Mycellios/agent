@@ -40,3 +40,53 @@ it("ignores malformed or oversized messages",()=>{
  expect(module.takeAndroidShortcut()).toBe(false);
 });
 it("has no native capabilities in an ordinary browser",()=>{delete window.MycelliosNative;expect(module.isAndroidHost()).toBe(false);module.installAndroidHost();expect(port.postMessage).not.toHaveBeenCalled();});
+
+it("waits for Android, recovers from silence, and sends only the confirmed utterance", async () => {
+  const { Dictation } = await import("./dictation");
+  const { setGeneralPreferences, GENERAL_PREFERENCES_KEY } = await import("./general-preferences");
+  setGeneralPreferences({ dictationLanguage: "es" });
+  const dictation = new Dictation();
+  const onReady = vi.fn(), onFinal = vi.fn(), onSpeechStart = vi.fn();
+  const request = () => JSON.parse(port.postMessage.mock.lastCall![0]);
+  vi.useFakeTimers();
+  try {
+    await dictation.listen({ mode: "endpoint", onReady, onFinal, onSpeechStart });
+    const first = request();
+    expect(first.language).toBe("es-ES");
+    expect(onReady).not.toHaveBeenCalled();
+    reply({ type: "listening", id: first.id });
+    expect(onReady).toHaveBeenCalledOnce();
+    reply({ type: "silence", id: first.id });
+    vi.advanceTimersByTime(1000);
+    const next = request();
+    expect(next.type).toBe("start");
+    expect(next.id).not.toBe(first.id);
+    reply({ type: "final", id: first.id, text: "ignorar" });
+    reply({ type: "speech", id: next.id });
+    expect(onSpeechStart).toHaveBeenCalledOnce();
+    reply({ type: "partial", id: next.id, text: "qué tengo" });
+    expect(onFinal).not.toHaveBeenCalled();
+    reply({ type: "final", id: next.id, text: "qué tengo hoy" });
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("qué tengo hoy");
+  } finally { dictation.stop(); localStorage.removeItem(GENERAL_PREFERENCES_KEY); vi.useRealTimers(); }
+});
+
+it("never reopens Android capture after cancellation or repeated immediate failures", async () => {
+  const { Dictation } = await import("./dictation");
+  const dictation = new Dictation();
+  const onFinal = vi.fn();
+  vi.useFakeTimers();
+  try {
+    const silence = () => reply({ type: "silence", id: JSON.parse(port.postMessage.mock.lastCall![0]).id });
+    await dictation.listen({ mode: "endpoint", onFinal });
+    silence();
+    dictation.stop();
+    const count = port.postMessage.mock.calls.length;
+    vi.advanceTimersByTime(2000);
+    expect(port.postMessage).toHaveBeenCalledTimes(count);
+    await dictation.listen({ mode: "endpoint", onFinal });
+    for (const delay of [250, 900, 900, 1000]) { silence(); vi.advanceTimersByTime(delay); }
+    expect(dictation.state.error).toBeTruthy();
+    expect(onFinal).not.toHaveBeenCalled();
+  } finally { dictation.stop(); vi.useRealTimers(); }
+});
