@@ -1947,6 +1947,20 @@ export const builtinAgentTools: ConnectorTool[] = [
     },
   },
   {
+    name: "assign_child_connector",
+    description:
+      "Give another bot in this space access to one of the owner's enabled connectors (MCP servers), by exact connector_name. Identify the bot by bot_id or bot_name (exact). Use it when a task needs a connector that list_agents shows no teammate has working: propose the teammate that fits the work. The bot gets all of that connector's tools. Needs the owner's approval; nothing is shared until they accept.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...fleetBotTargetProperties,
+        connector_name: { type: "string", description: "Exact name of the connector to assign." },
+      },
+      required: ["connector_name"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "create_child_routine",
     description:
       "Schedule a routine that wakes a bot in this space in its own thread. Identify it by bot_id or bot_name (exact). Repeats: cron or every/unit (min 1 minute). One-shot: runAt, delayMinutes, or delaySeconds. Needs the owner's approval.",

@@ -72,6 +72,7 @@ describe("toolRequiresApproval", () => {
       "update_group",
       "set_child_instructions",
       "set_child_bot_model",
+      "assign_child_connector",
       "create_child_routine",
     ]) {
       expect(toolRequiresApproval(name, false)).toBe(true);
