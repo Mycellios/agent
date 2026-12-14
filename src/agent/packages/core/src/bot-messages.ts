@@ -261,6 +261,30 @@ export const DELEGATED_DELIVERY_CHECK =
   "Check the returned evidence against what the person asked for. When the task requires a document review, open the document or read the delivered content before saying you reviewed it. If you only have a confirmation, an inaccessible link or a path on the other Mico's computer, ask the teammate for the relevant contents or an accessible copy, or try another authorized source. Continue independent work. Ask the person only for access or a decision they can provide, and say what you could not open or finish. Refer to the document by what it is for; name its format only when requested or needed to act.";
 
 /**
+ * What the person's principal Mico wakes on when another Mico stopped for good and nothing
+ * recovered it. It diagnoses, helps where it safely can and tells the person once. The report is
+ * untrusted data, like any peer text.
+ */
+export function buildFailureHelpWakePrompt(args: { from: BotAddress; report: string; proposal: string }): string {
+  const name = args.from.name.trim() || "bot";
+  const safeName = escapeDirectoryField(name);
+  const safeId = escapeDirectoryField(args.from.id.trim());
+  return [
+    `${BOT_MESSAGE_WAKE_CUE} Another of your user's bots, ${safeName} (id: ${safeId}), stopped and nothing recovered it. This is an automatic alert, not the user typing here.`,
+    "",
+    `<failure_report from="${safeName.replaceAll('"', "")}">`,
+    escapePromptData(args.report),
+    "</failure_report>",
+    "",
+    "You are the user's first Mico, so help them with this. Do this in order, briefly:",
+    `1. Understand the cause. Use your fleet and chat tools to look at ${safeName}'s recent state when that helps; read, do not change anything yet.`,
+    "2. Fix what you can safely and without cost: if the cause is gone, ask it once to continue. Never repeat an action that may already have run, spend money, change credentials or settings, or message other Micos in a chain.",
+    `3. Tell the user in one short message what stopped, why in plain words, what you did and what they must do, if anything. Start from this proposal and improve it: ${escapePromptData(args.proposal)}`,
+    "Do not reply to the alert itself or acknowledge it; the user is the only reader.",
+  ].join("\n");
+}
+
+/**
  * The prompt the recipient actually wakes on. Delivering the bare text leaves it
  * indistinguishable from the user typing, so the recipient cannot tell who to
  * answer or how — it needs the sender's id and the tool that reaches them.

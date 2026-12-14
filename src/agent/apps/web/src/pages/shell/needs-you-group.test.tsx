@@ -70,3 +70,22 @@ it("shows one row per PC away for a day and opens its first Mico's PC choice, ne
     expect(el.querySelector("[data-testid=sidebar-needs-you]")).toBeNull();
   } finally { await act(async () => root.unmount()); }
 });
+
+it("clears the failed turns of several Micos with one row instead of listing each error", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const openSpaceChat = vi.fn();
+  const dismissRunErrors = vi.fn();
+  const chat = (id: string, runErrorId: string) => ({ kind: "bot" as const, chat: { id, spaceId: "space", name: id, status: "idle", runErrorId } });
+  const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+  try {
+    await act(async () => root.render(<NeedsYouGroup openSpaceChat={openSpaceChat} dismissRunErrors={dismissRunErrors}
+      groups={[{ bots: [chat("Jarvis", "run-1"), chat("Bruno", "run-2"), chat("Elena", "run-3")] }]} />));
+    const rows = [...el.querySelectorAll("button[data-needs-you]")];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toContain("3 Micos had failed turns");
+    expect(rows[0]?.textContent).toContain("Clear all");
+    await act(async () => (rows[0] as HTMLButtonElement).click());
+    expect(dismissRunErrors).toHaveBeenCalledWith(["run-1", "run-2", "run-3"]);
+    expect(openSpaceChat).not.toHaveBeenCalled();
+  } finally { await act(async () => root.unmount()); }
+});

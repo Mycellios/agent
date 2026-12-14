@@ -38,6 +38,10 @@ export type NeedsYouEntry = Readonly<{
   providerFailure?: boolean;
   /** One row standing for several Micos stopped by provider failures; `count` is how many. */
   providerGroup?: boolean;
+  /** The failed run this error entry stands for; a failure group lists all of them. */
+  runIds?: readonly string[];
+  /** One row standing for several Micos with failed turns; `count` is how many, `runIds` what it clears. */
+  failureGroup?: boolean;
 }>;
 
 /**
@@ -102,11 +106,11 @@ export function needsYouEntries(
       // so it is listed until the person dismisses its error or a later turn replaces it.
       const failed = bot.failedWork;
       if (failed && !dismissedRunErrorIds.has(failed.latestRunId))
-        entries.push({ ...base, key: `${bot.id}:error`, action: "error", count: failed.count,
+        entries.push({ ...base, key: `${bot.id}:error`, action: "error", count: failed.count, runIds: [failed.latestRunId],
           ...(failed.providerFailure ? { providerFailure: true } : {}),
           ...(failed.latestThreadId ? { waitingTaskThreadId: failed.latestThreadId } : {}) });
       else if (bot.runErrorId && !dismissedRunErrorIds.has(bot.runErrorId))
-        entries.push({ ...base, key: `${bot.id}:error`, action: "error", count: 1 });
+        entries.push({ ...base, key: `${bot.id}:error`, action: "error", count: 1, runIds: [bot.runErrorId] });
       const waiting = bot.conversations?.waiting ?? 0;
       if (waiting > 0) entries.push({ ...base, key: `${bot.id}:review`, action: "review", count: waiting });
       // One row per away PC, however many Micos live there: its first Mico opens the PC choice,
@@ -119,7 +123,7 @@ export function needsYouEntries(
         home: home.home, homeName: home.name, ...(home.lastSeenAt ? { since: home.lastSeenAt } : {}) });
     }
   }
-  return [...groupProviderFailures(entries), ...pcs.values()];
+  return [...groupFailures(groupProviderFailures(entries)), ...pcs.values()];
 }
 
 /**
@@ -133,6 +137,22 @@ function groupProviderFailures(entries: NeedsYouEntry[]): NeedsYouEntry[] {
   const group: NeedsYouEntry = { ...first, key: "provider-failures", count: stopped.length, providerGroup: true };
   delete (group as { waitingTaskThreadId?: string }).waitingTaskThreadId;
   const rest = entries.filter(entry => !stopped.includes(entry));
+  return [group, ...rest];
+}
+
+/**
+ * Failed turns that no backup model explains still need no row each: from two Micos up they become
+ * one row that clears them all, so a long list of errors is never left for the person to dismiss
+ * one by one. A single failure keeps its own row, which opens the error.
+ */
+function groupFailures(entries: NeedsYouEntry[]): NeedsYouEntry[] {
+  const failed = entries.filter(entry => entry.action === "error" && !entry.providerGroup);
+  const first = failed[0];
+  if (!first || failed.length < 2) return entries;
+  const group: NeedsYouEntry = { ...first, key: "failed-turns", count: failed.length, failureGroup: true,
+    runIds: failed.flatMap(entry => entry.runIds ?? []) };
+  delete (group as { waitingTaskThreadId?: string }).waitingTaskThreadId;
+  const rest = entries.filter(entry => !failed.includes(entry));
   return [group, ...rest];
 }
 
