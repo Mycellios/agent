@@ -1,28 +1,43 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { buildNativeSourceProvenance, NATIVE_BUILD_PROVENANCE_FILE } from "./engine-provenance.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { prepareInputs } from "./engine-files.mjs";
 
-const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }).trim();
 
 export function verifySnapshot(engine, agent, pin, release = false) {
-  // Compare both the mode and object ID, including complete directory trees.
+  // Licensing and attribution ship in both repositories, even before setup.
   const entry = (cwd, name) => git(cwd, "ls-tree", "HEAD", "--", name).split("\t")[0];
-  const verify = (path, target) => {
-    const expected = entry(engine, path);
-    if (!expected || entry(agent, target) !== expected) throw Error("Engine snapshot mismatch: " + path);
-    if (git(agent, "status", "--porcelain", "--untracked-files=all", "--", target))
-      throw Error("Uncommitted files in Engine input: " + target);
+  const clean = name => {
+    if (git(agent, "status", "--porcelain", "--untracked-files=all", "--", name))
+      throw Error("Uncommitted files in release input: " + name);
   };
-  for (const path of pin.paths) verify(path, pin.renamed[path] ?? path);
-  // Feature branches normally differ from the last release. Only a release
-  // mirror must match the entire published application.
-  if (release) verify("src/agent", "src/agent");
+  for (const path of ["LICENSE", "THIRD_PARTY.md"]) {
+    const expected = entry(engine, path);
+    if (!expected || entry(agent, path) !== expected) throw Error("Engine snapshot mismatch: " + path);
+    clean(path);
+  }
+  if (git(engine, "rev-parse", "HEAD") !== pin.engine) throw Error("Expected the exact Engine commit");
+  if (!release) return;
+  clean("src/agent");
+  const releaseFile = "config/agent-release.json";
+  const legacy = !entry(engine, releaseFile);
+  const expected = legacy ? { tree: git(engine, "rev-parse", "HEAD:src/agent") }
+    : JSON.parse(git(engine, "show", "HEAD:" + releaseFile));
+  if (git(agent, "rev-parse", "HEAD:src/agent") !== expected.tree)
+    throw Error("Engine snapshot mismatch: src/agent");
+  if (!legacy) {
+    const desktop = JSON.parse(git(agent, "show", "HEAD:src/agent/apps/desktop/package.json"));
+    const lock = JSON.parse(git(agent, "show", "HEAD:src/agent/package-lock.json"));
+    if (!/^\d+\.\d+\.\d+$/.test(expected.version) || expected.version !== desktop.version ||
+        expected.version !== lock.packages["apps/desktop"].version)
+      throw Error("Desktop and lockfile must match the sealed release version");
+  }
 }
 
-function prepare(args) {
+async function prepare(args) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const pin = JSON.parse(readFileSync(join(root, "engine-inputs.json"), "utf8"));
   const release = args[0] === "--release";
@@ -41,9 +56,15 @@ function prepare(args) {
     git(scratch, "fetch", "--quiet", "--no-tags", "--depth=1", ...filter, source, pin.engine);
     git(scratch, "checkout", "--quiet", "--detach", pin.engine);
     verifySnapshot(scratch, root, pin, release);
-    const document = buildNativeSourceProvenance(scratch);
+    const module = await import(pathToFileURL(join(scratch, "scripts/native-build-provenance.mjs")).href);
+    const document = module.buildNativeSourceProvenance(scratch);
     if (document.sourceId !== pin.sourceId) throw Error("Engine source identity mismatch");
-    writeFileSync(join(root, NATIVE_BUILD_PROVENANCE_FILE), JSON.stringify(document));
+    const count = prepareInputs(scratch, root, pin);
+    const receipt = join(root, "mycellios-native-build-provenance.json");
+    const next = receipt + "." + process.pid + ".tmp";
+    writeFileSync(next, JSON.stringify(document), { flag: "wx" });
+    renameSync(next, receipt);
+    console.log("Prepared", count, "verified Engine files outside Agent Git");
     if (release) console.log("Verified release tree", git(root, "rev-parse", "HEAD:src/agent"));
     console.log("Verified Engine", pin.engine, document.sourceId);
   } finally {
@@ -51,4 +72,4 @@ function prepare(args) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) prepare(process.argv.slice(2));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await prepare(process.argv.slice(2));
