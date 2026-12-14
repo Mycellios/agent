@@ -107,3 +107,22 @@ export function parseRoutineFailureReason(
   if (data) return { cause: "data", service: data[1] };
   return null;
 }
+
+const alphanumeric = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Whether a connection the person just made is the service a routine said it needed. The notice holds the
+ * name the person knows ("Google Calendar"); the connection holds its provider slug and a display name.
+ * A notice with no service stands for any connection.
+ */
+export function connectionMatchesRoutineService(
+  connection: { provider: string; displayName: string },
+  service: string | undefined,
+): boolean {
+  if (!service) return true;
+  const wanted = alphanumeric(service);
+  if (wanted.length < 3) return false;
+  return [connection.provider, connection.displayName]
+    .map(alphanumeric)
+    .some((name) => name.length >= 3 && (name.includes(wanted) || wanted.includes(name)));
+}

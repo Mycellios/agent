@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeRunError } from "./run-error.js";
 import {
+  connectionMatchesRoutineService,
   parseRoutineFailureReason,
   ROUTINE_FAILURE_REWRITE_ERROR,
   routineFailureReason,
@@ -83,5 +84,21 @@ describe("parseRoutineFailureReason", () => {
     );
     expect(result.routineFailure).toEqual({ cause: "connection", service: "Gmail" });
     expect(result.summary).toBe("es:Gmail needs to be connected again. Open Integrations and reconnect it.");
+  });
+});
+
+describe("connectionMatchesRoutineService", () => {
+  const calendar = { connectorId: "composio", provider: "googlecalendar", displayName: "Google Calendar" };
+
+  it("matches the name the person knows against the provider and display name", () => {
+    expect(connectionMatchesRoutineService(calendar, "Google Calendar")).toBe(true);
+    expect(connectionMatchesRoutineService(calendar, "google-calendar")).toBe(true);
+    expect(connectionMatchesRoutineService({ ...calendar, provider: "gmail", displayName: "Work account" }, "Gmail")).toBe(true);
+  });
+
+  it("does not match another service, and a notice with no service matches any", () => {
+    expect(connectionMatchesRoutineService(calendar, "Gmail")).toBe(false);
+    expect(connectionMatchesRoutineService(calendar, "X")).toBe(false);
+    expect(connectionMatchesRoutineService(calendar, undefined)).toBe(true);
   });
 });
