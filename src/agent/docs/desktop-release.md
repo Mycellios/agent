@@ -32,21 +32,25 @@ a published release, file or tag with different content.
 
 ## Signing and updates
 
-No identity that operating systems trust signs the current previews, and no
-repository secret holds a signing certificate, password or notarization key:
+The default Windows preview is unsigned. Windows can show an unknown publisher
+or a SmartScreen prompt. Mac previews use ad-hoc signatures without notarization.
+Linux packages are unsigned. The original signing host signs the Android input
+before the download page links it.
 
-- Windows installers are unsigned (`signExecutable: false`). Windows names an
-  unknown publisher, and SmartScreen may warn before the first run.
-- Mac apps and DMGs are signed ad hoc (`identity: '-'`) and not notarized.
-  Release qualification runs a strict `codesign --verify` and records Gatekeeper's
-  assessment separately; macOS still asks before opening the app.
-- Linux packages are not signed. The Android build input is signed on the
-  original signing host before the download page links it.
+Desktop checks the official catalog and package SHA-256. Previews require
+Restart or the system installer. The first move from an unsigned Windows build
+to a signed one still requires Restart. Never bypass a Windows security prompt.
 
-Updates are verified but never installed unattended. Desktop downloads a newer
-package from the official catalog in the background and checks its SHA-256. It
-installs only when the person chooses Restart (the Windows update helper, or a
-writable Mac app that replaces itself) or opens the system installer.
+For signed builds the Engine release workflow uses Azure Artifact Signing.
+The installer, app, helpers and installed uninstaller must all have trusted
+timestamped signatures from the same publisher. Desktop checks the running
+app and the staged file independently of the feed. The helper checks again
+under the file lock before and after Windows attachment checks and before
+reopening. A failed check leaves the manual download path available.
 
-`specs/trusted-distribution/spec.md` plans signed Windows installers and
-notarized Mac builds; until those phases ship, this page describes the release.
+The independent idle installation setting stays off until the signed release
+and physical upgrade qualify. On that channel, fresh installations can restart
+after a cancellable fifteen-second countdown when local work is idle and the
+window confirms it is safe. Existing opt-outs or unreadable preferences keep
+automatic installation off. See the [Engine release procedure](https://github.com/Mycellios/mycellios/blob/main/specs/trusted-distribution/spec.md)
+for activation and recovery.

@@ -133,6 +133,7 @@ export class ManualUpdateController {
     handoff(file: string, release: ManualRelease, force: boolean, attempt: ManualUpdateHandoff): Promise<void>;
     /** Defaults to the Windows installer; the RPM/DEB entries use their own catalog and handoff. */
     packageKind?: ManualPackageKind;
+    verifyPublisher?(file: string): Promise<void>;
     catalogUrl?: string;
     installAction?: "restart" | "system-installer";
     pause?: (ms: number) => Promise<void>;
@@ -266,7 +267,15 @@ export class ManualUpdateController {
       try { await writeFile(destination + ":Zone.Identifier", `[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=${origin}\r\n`, { mode: 0o600 }); }
       catch { this.file = null; this.fail(); return; }
     }
-    this.current = { ...this.current, phase: "ready", percent: 100, message: null };
+    if (this.options.verifyPublisher) {
+      try { await this.options.verifyPublisher(destination); }
+      catch {
+        this.file = null;
+        this.fail(new ManualUpdatePreflightError("verification", "Windows could not verify the installer publisher"));
+        return;
+      }
+    }
+    this.current = { ...this.current, phase: "ready", percent: 100, installerError: undefined, message: null };
   }
   /**
    * Stream one source into `temporary`, verifying size and SHA-256. A large installer on a slow

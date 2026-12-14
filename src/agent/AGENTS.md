@@ -1616,6 +1616,13 @@
 - Windows updates check the official HTTPS catalog and stage verified packages in
   the background. Keep unsigned, development and system-installer channels
   manual and preserve saved opt-outs for channels that support idle updates.
+  Signed Windows builds pin the publisher and helper hashes in the packaged app.
+  Check the running signature and the staged installer before reporting ready.
+  The worker independently rechecks the subject, timestamp and trust under both
+  file locks and before reopening. Only the separately qualified signed channel
+  may offer idle restarts. Verify windows-update-policy, manual-update,
+  update-preferences, windows-signing and windows-signed-helpers. The Windows
+  release job must also check every installed executable and the uninstaller.
   After fresh native/renderer readiness, expose a cancellable fifteen-second grace
   period. New work, unsaved state or a changed release restarts that grace period.
   Unreadable saved preferences disable automatic installation, never erase an opt-out.

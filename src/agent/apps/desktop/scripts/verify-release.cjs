@@ -9,4 +9,8 @@ module.exports = async context => {
     throw new Error('Release builds must not include dist/whatsapp-runtime.js (GPL WhatsApp runtime).');
   const { verifyDesktopRelease } = await import('./release-continuity.mjs');
   await verifyDesktopRelease(appDir);
+  if (context.electronPlatformName === 'win32' && context.packager.config.extraMetadata?.mycelliosWindows?.mode === 'authenticode') {
+    const { stageSignedHelpers } = await import('./windows-signed-helpers.mjs');
+    await stageSignedHelpers(context);
+  }
 };

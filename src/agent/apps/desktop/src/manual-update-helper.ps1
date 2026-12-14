@@ -176,6 +176,8 @@ function Get-Sha256([IO.Stream]$stream) {
  try {return ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-','').ToLowerInvariant()}
  finally {$algorithm.Dispose()}
 }
+$pinnedPublisher=$null
+$installedSubject=$null
 function Installer-Valid {
  $file=Get-Item -LiteralPath $installer
  if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -ne $config.bytes){throw 'Installer size or location changed'}
@@ -183,6 +185,9 @@ function Installer-Valid {
  $digest=Get-Sha256 $installerLock
  $installerLock.Position=0
  if($digest -ne $config.sha256){throw 'Installer checksum changed'}
+ if($pinnedPublisher){
+  $null=Get-VerifiedWindowsPublisher -File $installer -Publisher $pinnedPublisher -ExpectedSubject $installedSubject
+ }
 }
 function Installed-Process {
  return ,@(Get-CimInstance Win32_Process -Filter "name='Mycellios Desktop.exe'"|Where-Object {$_.ExecutablePath -and ([MycelliosUpdatePath]::Canonical($_.ExecutablePath)).Equals($executable,[StringComparison]::OrdinalIgnoreCase)})
@@ -190,6 +195,9 @@ function Installed-Process {
 function Reopen([switch]$Confirm) {
  if($config.reopen -eq $false){return}
  if($config.reopenUrl){$url=[Uri]$config.reopenUrl;if($url.Scheme -notin @('http','https') -or $url.UserInfo){throw 'Invalid saved app location'};$env:RAKAZO_WEB_URL=$url.AbsoluteUri}
+ if($pinnedPublisher){
+  $null=Get-VerifiedWindowsPublisher -File $executable -Publisher $pinnedPublisher -ExpectedSubject $installedSubject
+ }
  if(!$Confirm){Start-Process -FilePath $executable -WindowStyle Normal | Out-Null;return}
  $app=Start-Process -FilePath $executable -ArgumentList ('--manual-update-job='+[IO.Path]::GetFileName($job)) -WindowStyle Normal -PassThru
  $null=$app.Handle
@@ -219,6 +227,9 @@ try {
  # waiting for Windows, backing up or replacing this profile's installation.
  $updateLock=[IO.File]::Open((Join-Path (Split-Path $job -Parent) 'active-install.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
  $installerLock=[IO.File]::Open($installer,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ if($pinnedPublisher){
+  $installedSubject=(Get-VerifiedWindowsPublisher -File $executable -Publisher $pinnedPublisher).subject
+ }
  Installer-Valid
  $old=Get-Process -Id $config.oldPid -ErrorAction SilentlyContinue
  $owner=[IntPtr]::Zero
