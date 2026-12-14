@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const readiness = vi.hoisted(() => ({
-  microphoneDeliversSignal: vi.fn(async () => undefined),
+  microphoneDeliversSignal: vi.fn(async (): Promise<boolean | undefined> => undefined),
   transcriptionProblem: vi.fn(async () => null),
 }));
 vi.mock("./dictation-readiness", () => ({
@@ -108,7 +108,7 @@ class FakeRecorder {
 const level = { current: 0.6 };
 const mediaSources: Array<{ connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; connectedTo: unknown[] }> = [];
 const addModule = vi.fn(async (_url: string) => undefined);
-const track = { stop: vi.fn() };
+const track = { stop: vi.fn(), readyState: "live", enabled: true, muted: false };
 const getUserMedia = vi.fn(async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }));
 
 class FakeContext {
@@ -256,12 +256,28 @@ describe("Dictation live transcription", () => {
     expect(socket.closedWith).toBe(1000);
   });
 
+  it("keeps a live noise-suppressed input open until the caller starts speaking", async () => {
+    stubBrowser();
+    await primed();
+    level.current = 0;
+    readiness.microphoneDeliversSignal.mockResolvedValueOnce(false);
+    const dictation = new Dictation();
+    const onFinal = vi.fn();
+    await startLive(dictation, onFinal);
+    expect(dictation.state).toMatchObject({ status: "listening", silentInput: true });
+    level.current = 0.6;
+    await vi.advanceTimersByTimeAsync(120);
+    expect(dictation.state.silentInput).toBe(false);
+    expect(onFinal).not.toHaveBeenCalled();
+    dictation.stop();
+  });
+
   it("only checks the microphone in live mode, never the default voice provider", async () => {
     stubBrowser();
     await primed();
     const dictation = new Dictation();
     await startLive(dictation, vi.fn());
-    expect(readiness.microphoneDeliversSignal).toHaveBeenCalledOnce();
+    expect(readiness.microphoneDeliversSignal).toHaveBeenCalledWith(expect.anything(), 15_000);
     expect(readiness.transcriptionProblem).not.toHaveBeenCalled();
     dictation.stop("cancel");
   });
@@ -363,6 +379,19 @@ describe("Dictation live transcription", () => {
     socket.say({ type: "final", turn: 0, text: "" });
     await vi.waitFor(() => expect(onFinal).toHaveBeenCalledExactlyOnceWith("from the clip"));
     expect(transcribeCalls(fetchMock)).toHaveLength(1);
+  });
+
+  it("requests a fresh turn after a dropped upload without resending the clip", async () => {
+    const fetchMock = stubBrowser();
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const dictation = new Dictation();
+    const onFinal = vi.fn();
+    await dictation.listen({ mode: "endpoint", endpointMs: 240, transcribe: true, preferServer: true, onFinal });
+    await speakAndPause();
+    await vi.waitFor(() => expect(dictation.state.error).toBe("Could not turn that recording into text. Record again."));
+    expect(onFinal).not.toHaveBeenCalled();
+    expect(transcribeCalls(fetchMock)).toHaveLength(1);
+    dictation.stop();
   });
 
   it("blocks live transcription when the AudioWorklet cannot load and still records", async () => {

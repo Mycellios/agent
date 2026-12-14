@@ -39,7 +39,8 @@ public class MainActivity extends Activity {
   private boolean bootstrapped;
   private JavaScriptReplyProxy page;
   private SpeechRecognizer speech;
-  private String captureId, partial="";
+  private String captureId, partial="", captureLanguage;
+  private boolean endpoint;
   private long shortcutUntil, captureDeadline;
   private boolean foreground, awaitingPermission, permissionReady, chatReady;
   private ValueCallback<Uri[]> files;
@@ -123,8 +124,12 @@ public class MainActivity extends Activity {
         }
         if(!NavigationPolicy.mayRecord(web.getUrl()) || !id.matches("[a-zA-Z0-9-]{1,64}"))return;
         page=reply;
+        if(type.equals("start") && !foreground){emit("error",id,null,"Return to the app to resume dictation.");return;}
         if(type.equals("start") && foreground){
           if(captureId!=null)return;
+          endpoint=msg.optBoolean("endpoint",false);
+          captureLanguage=SpeechCapture.language(msg.optString("language",""),
+              getResources().getConfiguration().getLocales().get(0).toLanguageTag());
           captureId=id;partial="";captureDeadline=android.os.SystemClock.elapsedRealtime()+30000;
           if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){awaitingPermission=true;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);String owner=id;handler.postDelayed(()->{if(awaitingPermission && owner.equals(captureId))finishSpeech();},30000);}
           else startSpeech();
@@ -340,18 +345,34 @@ public class MainActivity extends Activity {
     speech=SpeechRecognizer.createSpeechRecognizer(this);
     speech.setRecognitionListener(new RecognitionListener(){
       boolean current(){return owner.equals(captureId);}
-      public void onReadyForSpeech(Bundle b){if(current())web.setKeepScreenOn(true);}
-      public void onBeginningOfSpeech(){} public void onRmsChanged(float value){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){}
-      public void onError(int error){if(current()){if(error==SpeechRecognizer.ERROR_NO_MATCH || error==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)finishSpeech();else speechError(error==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Microphone permission is required. Enable it in Android Settings.":"Speech recognition stopped. Check your connection and try again.");}}
+      public void onReadyForSpeech(Bundle b){if(current()){web.setKeepScreenOn(true);emit("listening",owner,null,null);}}
+      public void onBeginningOfSpeech(){if(current())emit("speech",owner,null,null);} public void onRmsChanged(float value){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){}
+      public void onError(int error){if(current()){if(error==SpeechRecognizer.ERROR_NO_MATCH || error==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)recognitionEnded(false);else speechError(error==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Microphone permission is required. Enable it in Android Settings.":"Speech recognition stopped. Check your connection and try again.");}}
       public void onPartialResults(Bundle b){if(current()){readTranscript(b);emit("partial",captureId,partial,null);}}
-      public void onResults(Bundle b){if(current()){readTranscript(b);finishSpeech();}}
+      public void onResults(Bundle b){if(current()){if(endpoint)partial="";readTranscript(b);recognitionEnded(true);}}
       public void onEvent(int event,Bundle b){}
     });
-    Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true).putExtra(RecognizerIntent.EXTRA_LANGUAGE,getResources().getConfiguration().getLocales().get(0).toLanguageTag()).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
+    Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true).putExtra(RecognizerIntent.EXTRA_LANGUAGE,captureLanguage).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
     try{speech.startListening(intent);}catch(Exception e){speechError("Could not start the microphone. Try again.");}
   }
   private void readTranscript(Bundle b){ArrayList<String> values=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(values!=null && !values.isEmpty())partial=values.get(0).substring(0,Math.min(32000,values.get(0).length()));}
-  private void finishSpeech(){if(captureId==null)return;String id=captureId,text=partial;stopSpeech();emit("final",id,text,null);}
+  private void recognitionEnded(boolean confirmed){
+    if(SpeechCapture.shouldRelisten(endpoint,confirmed,partial)){
+      String owner=captureId;
+      stopSpeech();
+      emit("silence",owner,null,null);
+    } else completeSpeech();
+  }
+  private void finishSpeech(){
+    if(captureId==null)return;
+    if(endpoint){speechError("Voice interrupted. Start talking again.");return;}
+    completeSpeech();
+  }
+  private void completeSpeech(){
+    String id=captureId,text=partial;
+    stopSpeech();
+    emit("final",id,text,null);
+  }
   private void speechError(String message){String id=captureId;stopSpeech();emit("error",id,null,message);}
   private void stopSpeech(){captureId=null;partial="";permissionReady=false;awaitingPermission=false;if(web!=null)web.setKeepScreenOn(false);if(speech!=null){speech.cancel();speech.destroy();speech=null;}}
   @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);consumeIntent(intent);}

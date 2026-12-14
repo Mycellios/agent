@@ -53,12 +53,16 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const [phase, setPhase] = useState("ready");
   const [caption, setCaption] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [hint, setHint] = useState<string | null>(null);
+  const [silentInput, setSilentInput] = useState(false);
+  const [notice, setHint] = useState<string | null>(null);
+  const hint = notice ?? (silentInput && phase === "listening" ? t`Speak now` : null);
   const [muted, setMuted] = useState(false);
   const [level, setLevel] = useState(0);
   const [speed, setSpeed] = useState(() => getGeneralPreferences().speechSpeed);
   const [model, setModel] = useState<LocalVoiceStatus | null>(null);
   const alive = useRef(true), generation = useRef(0), enabled = useRef(false), mute = useRef(false), rate = useRef(getGeneralPreferences().speechSpeed);
+  const retries = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const output = useRef<AudioContext | null>(null);
   const abort = useRef(new AbortController());
   const openingFeed = useRef<AbortController | null>(null);
@@ -133,10 +137,24 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     primeLiveTranscription(spaceId);
     if (wantsLive.current) void startLive();
     else void startTurnBased();
-    const stop = dictation.subscribe(s => { if (!alive.current) return; setLevel(s.level ?? 0); if (s.status === "listening" && (s.level ?? 0) > HEARD_LEVEL) heardSound(); if (s.transcript) setCaption(s.transcript); if (s.error && enabled.current) {
-      // A recording that could not become text is not worth ending the conversation over:
-      // say so and keep listening.
-      if (s.error === TRANSCRIPTION_FAILED || s.error === LIVE_TRANSCRIPTION_STOPPED || isTechnicalTranscriptionError(s.error)) { setHint(t`Could not catch that. Say it again.`); setTimeout(() => { if (alive.current && enabled.current) void listen(); }, 0); }
+    const stop = dictation.subscribe(s => { if (!alive.current) return; setLevel(s.level ?? 0); setSilentInput(Boolean(s.silentInput)); if (s.status === "listening" && (s.level ?? 0) > HEARD_LEVEL) heardSound(); if (s.transcript) setCaption(s.transcript); if (s.error && enabled.current) {
+      const transient = s.error === TRANSCRIPTION_FAILED || s.error === LIVE_TRANSCRIPTION_STOPPED ||
+        s.error === "Dictation failed: network" || s.error === "Transcription request timed out." ||
+        s.error === "Speech recognition stopped. Check your connection and try again." || isTechnicalTranscriptionError(s.error);
+      if (transient) {
+        if (retries.current >= 2) {
+          stopWithError(t`Could not catch that. Say it again.`);
+          return;
+        }
+        const own = generation.current;
+        setCaption("");
+        setHint(t`Could not catch that. Say it again.`);
+        setPhase("starting");
+        clearTimeout(retryTimer.current);
+        retryTimer.current = setTimeout(() => {
+          if (alive.current && enabled.current && own === generation.current) void listen();
+        }, ++retries.current * 300);
+      }
       else if (s.error === "Dictation failed: not-allowed" || s.error === "Dictation failed: audio-capture" ||
         s.error.startsWith("Microphone permission is required.")) {
         stopWithError(t`Could not use the microphone. Check its permission and try again.`);
@@ -153,6 +171,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       if (!alive.current) return;
       live.current?.close(); live.current = null;
       clearInterval(preparationTimer.current);
+      clearTimeout(retryTimer.current);
       alive.current = false; enabled.current = false; generation.current++; abort.current.abort(); openingFeed.current?.abort();
       clearLiveVoiceCall(sessionCallId.current);
       dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); void native?.stop().catch(() => {});
@@ -234,23 +253,26 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     }
   }
   function silence() {
+    clearTimeout(retryTimer.current);
     generation.current++; openingFeed.current?.abort(); dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setLevel(0);
   }
   function stopWithError(message: string) {
     enabled.current = false;
     silence();
+    setHint(null);
     setError(message);
     setPhase("ready");
   }
   async function listen(background = false) {
     if (!alive.current || !enabled.current || mute.current) return;
+    clearTimeout(retryTimer.current);
     setError(null);
     // Say "listening" only once the microphone records, so the first words are not lost.
     // A shorter pause ends a spoken turn than a dictated draft: replies should come soon.
     try { await dictation.listen({ spaceId, botId: bot.id, mode: "endpoint", endpointMs: VOICE_TURN_SILENCE_MS, transcribe: Boolean(transcribe), preferServer: transcribe, liveTranscription: true,
       onReady: () => { if (!background && alive.current) setPhase("listening"); },
       onSpeechStart: () => { if (!background) return; generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; void native?.stop().catch(() => {}); setPhase("listening"); },
-      onFinal: text => { setHint(null); if (background) { generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; } void send(text); } }); }
+      onFinal: text => { retries.current = 0; setHint(null); if (background) { generation.current++; openingFeed.current?.abort(); speaker.stop(); void output.current?.close().catch(() => {}); output.current = null; } void send(text); } }); }
     catch { if (alive.current && enabled.current) stopWithError(t`Could not use the microphone. Check its permission and try again.`); }
   }
   async function speak(text: string, own: number, speakerId = bot.id,
@@ -484,6 +506,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   async function start() {
     if (!alive.current) return;
     const own = ++generation.current;
+    retries.current = 0;
     setError(null); setPhase("starting"); endCall();
     try {
       enabled.current = true;

@@ -3592,6 +3592,11 @@
   language and installed voice paired. Settings microphone tests must never
   send chat messages or start paid transcription. Keep paid routes
   opt-in. Check voice-call-entry, voice, VoiceConversation, tts and SettingsOverlay tests.
+- Android call capture uses the chosen regional speech tag and waits for native
+  readiness. Only a recognizer silence event may rearm an empty turn. Never
+  send partial words on interruption or rearm a cancelled capture. A live,
+  enabled call track can carry exact silence during noise suppression. Verify
+  SpeechCaptureTest, android-host, dictation, dictation-live and VoiceConversation.
 - Continuous voice uses a flush 50px header, a scrollable body and fixed controls.
   An explicit dictation language also sets the response language for the call
   turn and the language of the local or device voice that reads it (a matching
