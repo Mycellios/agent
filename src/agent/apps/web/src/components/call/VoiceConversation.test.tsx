@@ -421,3 +421,16 @@ it("listens again, without ending the conversation, when live transcription stop
   await act(async () => { await vi.waitFor(() => expect(audio.listen).toHaveBeenCalledTimes(2)); });
   expect(host.textContent).toContain("Could not catch that. Say it again.");
 });
+
+it("starts with device dictation while provider status loads and explains denied access", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const client = { threads: { get: vi.fn().mockResolvedValue({ messages: [] }) } } as unknown as RpcClient;
+  root = createRoot(host);
+  await act(async () => root!.render(<VoiceConversation rpc={client} spaceId="space" bot={{ id: "mico", name: "Mico", color: "" }} onClose={() => {}} onSettings={() => {}} />));
+  expect(audio.listen.mock.calls[0]![0].transcribe).toBe(false);
+  const denied = { status: "idle", error: "Dictation failed: not-allowed" };
+  await act(async () => { for (const watch of dictationWatchers) watch(denied); });
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("permission");
+  expect(host.querySelector("[data-phase=ready]")).toBeTruthy();
+});

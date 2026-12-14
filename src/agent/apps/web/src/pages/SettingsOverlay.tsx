@@ -788,7 +788,7 @@ export function SettingsOverlay({
                       onModels={() => leaveSettings(() => changeSection("models"))}
                       spaceId={space?.id ?? currentSpaceId}
                       onOpen={onOpenVoice ? () => leaveSettings(onOpenVoice) : undefined} />
-                    <Disclosure summary={t`Connected voice services`} className="rk-settings-details"
+                    <Disclosure collapsibleInSettings summary={t`Connected voice services`} className="rk-settings-details"
                       summaryClassName="w-full py-3 text-sm font-medium">
                     <VoiceSettingsOverlay
                       onFormStateChange={setFormState}

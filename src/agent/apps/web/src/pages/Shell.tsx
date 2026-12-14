@@ -812,12 +812,13 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         ? null
         : undefined;
   const call = useCallSession();
-  /** Calls a bot, or opens voice settings first when no voice is connected. */
+  /** A phone without a connected voice can still use the chat’s device conversation. */
   const callBot = (bot: Bot) => {
     if (taskScope) return;
     if (!bootstrapMe?.phoneCallsEnabled) return;
     if (!voiceStatus?.ready) {
-      openSettings("voice");
+      if (active?.id === bot.id && !inGroup && !newConversation) chatTools.onVoice?.();
+      else openSettings("voice");
       return;
     }
     startCall({

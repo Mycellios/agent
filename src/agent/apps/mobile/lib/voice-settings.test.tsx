@@ -441,3 +441,20 @@ it("keeps a saved speech model when an opening read started before the save land
   await act(async () => releaseCatalog());
   await vi.waitFor(() => expect(input().value).toBe("saved-model"));
 });
+
+it("keeps provider setup optional on a phone without connections", async () => {
+  state.load.mockResolvedValue(false);
+  state.rpc.mockImplementation(async (proc: string) => {
+    if (proc === "voice/catalog") return catalog;
+    if (proc === "voice/status") return { configured: false, ready: false, provider: null };
+    return [];
+  });
+  await render();
+  expect(button("This device")).toBeDefined();
+  expect(container.textContent).not.toContain("Fish Audio");
+  expect(container.querySelector('input[aria-label="API key"]')).toBeNull();
+  await click("Providers");
+  expect(button("Fish Audio")).toBeDefined();
+  expect(container.querySelector('input[aria-label="API key"]')).not.toBeNull();
+  expect(state.save).not.toHaveBeenCalled();
+});

@@ -726,3 +726,23 @@ it("opens channels and members of a Space someone else owns, without the Space p
     await view.cleanup();
   }
 });
+
+it("starts talking before opening either advanced voice section", async () => {
+  const onOpenVoice = vi.fn();
+  const { container, cleanup } = await render({ section: "voice", onOpenVoice });
+  try {
+    const buttons = Array.from(container.querySelectorAll("button"));
+    const start = buttons.find(button => button.textContent === "Start talking");
+    const advanced = buttons.find(button => button.textContent === "Advanced settings");
+    const services = buttons.find(button => button.textContent === "Connected voice services");
+    expect(start).toBeDefined();
+    for (const button of [advanced, services]) {
+      expect(button?.getAttribute("aria-expanded")).toBe("false");
+      expect(buttons.indexOf(start!)).toBeLessThan(buttons.indexOf(button!));
+    }
+    await act(async () => start!.click());
+    expect(onOpenVoice).toHaveBeenCalledOnce();
+  } finally {
+    await cleanup();
+  }
+});

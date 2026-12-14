@@ -14,6 +14,7 @@ import { errorText, voiceAccountErrorText } from "./user-error";
 /** Who is speaking, for the dock: it is mounted outside any one thread's bot list. */
 export type PlaybackSpeaker = { name?: string; color?: string };
 type SpeechOptions = {
+  deviceOnly?: boolean;
   /** Which copy of the voice settings to use; omitted means whichever applies in the space. */
   scope?: SettingsScope;
   voiceId?: string;
@@ -174,7 +175,7 @@ async function speakPrepared(text: string, opts: SpeechOptions, epoch: number): 
   try {
     let useDeviceVoice = false;
     try {
-      useDeviceVoice = await loadDeviceVoiceEnabled();
+      useDeviceVoice = opts.deviceOnly || (await loadDeviceVoiceEnabled());
     } catch {
       // A read failure must not be treated as "off": that would send reply text
       // through hosted voice after the user opted for on-device only.

@@ -116,17 +116,20 @@ export function VoiceEntryPanel({ onOpen, accountId, previewBotId, spaceId, onMo
   onOpen?: () => void; accountId?: string; previewBotId?: string; spaceId?: string | null; onModels?: () => void; onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useLingui();
+  const preferences = useGeneralPreferences();
+  const usesNetwork = accountId && (preferences.networkSpeechAccount === accountId ||
+    preferences.networkTranscriptionAccount === accountId);
   return (
     <div className="rk-general-settings mb-6">
-      <DeviceVoiceSettings onBusyChange={onBusyChange} accountId={accountId} previewBotId={previewBotId} spaceId={spaceId} onModels={onModels} />
-      {<SettingsGroup title={t`Live voice`}>
-        <SettingsRow
-          label={t`Talk with your Mico`} description={onOpen ? t`Uses the dictation and spoken-reply models selected above. Start speaking to interrupt a reply.` : t`Open a Mico and configure dictation and spoken replies to start a voice conversation.`}
-          control={
-            <Button variant="outline" disabled={!onOpen} onClick={onOpen}>{t`Open voice`}</Button>
-          }
-        />
-      </SettingsGroup>}
+      <SettingsGroup>
+        <SettingsRow label={t`Talk with your Mico`}
+          description={!onOpen ? t`Open a Mico and configure dictation and spoken replies to start a voice conversation.`
+            : usesNetwork ? t`Mycellios network · uses credits` : undefined}
+          control={onOpen ? <Button onClick={onOpen}>{t`Start talking`}</Button> : null} />
+      </SettingsGroup>
+      <Disclosure collapsibleInSettings summary={t`Advanced settings`} className="rk-settings-details" summaryClassName="w-full py-3 text-sm font-medium">
+        <DeviceVoiceSettings onBusyChange={onBusyChange} accountId={accountId} previewBotId={previewBotId} spaceId={spaceId} onModels={onModels} />
+      </Disclosure>
     </div>
   );
 }

@@ -332,6 +332,8 @@ export const RU_MESSAGES: Record<string, string> = {
   Back: "Назад",
   Bot: "Бот",
   "Bot actions": "Действия бота",
+  "Allow microphone and speech recognition access in your phone settings.":
+    "Разрешите доступ к микрофону и распознаванию речи в настройках телефона.",
   "Calls need transcription": "Для звонков нужна транскрипция",
   "Booting live desktop…": "Запуск рабочего стола…",
   Camera: "Камера",

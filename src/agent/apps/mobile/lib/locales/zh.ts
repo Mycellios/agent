@@ -307,6 +307,8 @@ export const ZH_MESSAGES: Record<string, string> = {
   Back: "返回",
   Bot: "Bot",
   "Bot actions": "Bot 操作",
+  "Allow microphone and speech recognition access in your phone settings.":
+    "请在手机设置中允许使用麦克风和语音识别。",
   "Calls need transcription": "通话需要语音转文字",
   "Booting live desktop…": "正在启动实时桌面…",
   Camera: "相机",
