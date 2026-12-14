@@ -2,10 +2,13 @@
 
 ## Mycellios Agent
 
-The Agent under `src/agent` incorporates Rakazo, originally published at
+[Mycellios Agent](https://github.com/Mycellios/agent) incorporates Rakazo, originally published at
 https://github.com/elie222/rakazo, based on revision
 `2150350db0c90a99871884c1ad8ebdf6ee6156d5`, with Mycellios adaptations.
-Its Apache-2.0 license and upstream copyright notices remain in that directory.
+The [Apache-2.0 license](https://github.com/Mycellios/agent/blob/main/src/agent/LICENSE)
+and [upstream notices](https://github.com/Mycellios/agent/blob/main/src/agent/NOTICE)
+ship in `src/agent` in the combined release source archive. Paths under
+`src/agent` below refer to that archive and the application repository.
 Its internal npm packages use the `@mycellios` scope; they are not published to a
 registry. The npm migration is not yet release-qualified.
 
