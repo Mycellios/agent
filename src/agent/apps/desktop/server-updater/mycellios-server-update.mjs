@@ -21,6 +21,8 @@ export const MAX_TARBALL_BYTES = 200 * 1024 * 1024;
 export const IDLE_GRACE_MS = 120_000;
 export const STATUS_FRESH_MS = 60_000;
 export const HEALTH_TIMEOUT_MS = 90_000;
+/** A verified release that stays uninstalled this long is reported once as a failure of the unit. */
+export const STUCK_AFTER_MS = 48 * 60 * 60 * 1000;
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -122,13 +124,15 @@ export function parseConfig(text) {
 }
 
 /** Which release the stage step should fetch, if any. */
-export function chooseStageTarget({ config, installed, staged, releases }) {
+export function chooseStageTarget({ config, installed, staged, releases, rejected = null }) {
   if (!config.auto) return { action: "skip", reason: "auto_off" };
   const candidates = releases.filter((release) => (config.pin ? release.version === config.pin : true));
   const newest = candidates.reduce((best, release) => (!best || isNewer(release.version, best.version) ? release : best), null);
   if (!newest) return { action: "skip", reason: config.pin ? "pin_not_published" : "no_release" };
   if (!isNewer(newest.version, installed)) return { action: "skip", reason: "up_to_date" };
   if (staged && staged.version === newest.version) return { action: "skip", reason: "already_staged" };
+  // A release that failed its health gate here is not retried every hour; a newer one is.
+  if (rejected && rejected.version === newest.version) return { action: "skip", reason: "rejected_version" };
   return { action: "stage", release: newest };
 }
 
@@ -276,7 +280,8 @@ export async function stage({ env = process.env, fetchImpl = fetch, log = consol
   if (!publicKey) return log("update-stage: skipped (no_trust_key)");
   const installed = await installedVersion(p);
   const staged = await readJson(path.join(p.stagingDir, "staged.json"));
-  const decision = chooseStageTarget({ config, installed, staged, releases: await listReleases(fetchImpl) });
+  const rejected = await readJson(path.join(p.stagingDir, "rejected.json"));
+  const decision = chooseStageTarget({ config, installed, staged, rejected, releases: await listReleases(fetchImpl) });
   if (decision.action === "skip") return log(`update-stage: skipped (${decision.reason})`);
 
   const release = decision.release;
@@ -319,6 +324,20 @@ function defaultSystemctl(p, ...args) {
   return spawnSync("systemctl", args.concat(p.unit), { encoding: "utf8" });
 }
 
+const STUCK_REASONS = new Set(["busy", "idle_grace", "status_stale"]);
+
+/** Fails the unit once per staged version when an installable release has waited too long. */
+async function reportIfStuck({ p, staged, decision, now, log }) {
+  if (!staged || !STUCK_REASONS.has(decision.reason)) return;
+  const stagedAt = Date.parse(staged.stagedAt ?? "");
+  if (!Number.isFinite(stagedAt) || now - stagedAt < STUCK_AFTER_MS) return;
+  const marker = path.join(p.stagingDir, "stuck-reported.json");
+  if ((await readJson(marker))?.version === staged.version) return;
+  await fsp.writeFile(marker, `${JSON.stringify({ version: staged.version, at: new Date(now).toISOString() })}\n`, { mode: 0o600 });
+  log(`update-install: stuck (${staged.version} staged since ${staged.stagedAt}, ${decision.reason})`);
+  process.exitCode = 1;
+}
+
 export async function install({
   env = process.env,
   log = console.log,
@@ -335,7 +354,10 @@ export async function install({
 
   const first = await readStatus();
   const decision = decideInstall({ staged, installed, status: first, serviceActive: serviceActive(), now: now(), config });
-  if (decision.action === "wait") return log(`update-install: waiting (${decision.reason})`);
+  if (decision.action === "wait") {
+    log(`update-install: waiting (${decision.reason})`);
+    return reportIfStuck({ p, staged, decision, now: now(), log });
+  }
 
   // Recheck right before the stop: any run that started since the first read changes the generation.
   const second = await readStatus();
@@ -379,6 +401,11 @@ export async function install({
   await rollbackLib(p.installDir);
   systemctl(p, "restart");
   await fsp.rm(path.join(p.stagingDir, "staged.json"), { force: true });
+  await fsp.writeFile(
+    path.join(p.stagingDir, "rejected.json"),
+    `${JSON.stringify({ version: staged.version, reason: "health_gate_failed", at: new Date(now()).toISOString() })}\n`,
+    { mode: 0o600 },
+  );
   log(`update-install: rolled back (health_gate_failed) ${staged.version}`);
   process.exitCode = 1;
 }

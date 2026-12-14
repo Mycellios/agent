@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  STUCK_AFTER_MS,
   checkArchiveListing,
   chooseStageTarget,
   decideInstall,
@@ -102,6 +103,8 @@ test("stage target choice", () => {
   assert.equal(chooseStageTarget({ ...base, config: { auto: true, pin: "0.104.6" } }).release.version, "0.104.6");
   assert.equal(chooseStageTarget({ ...base, config: { auto: true, pin: "0.104.9" } }).reason, "pin_not_published");
   assert.equal(chooseStageTarget({ ...base, releases: [] }).reason, "no_release");
+  assert.equal(chooseStageTarget({ ...base, rejected: { version: "0.104.7" } }).reason, "rejected_version");
+  assert.equal(chooseStageTarget({ ...base, rejected: { version: "0.104.6" } }).release.version, "0.104.7");
 });
 
 test("install decision waits for a fresh, idle status and never downgrades", () => {
@@ -311,6 +314,31 @@ test("install rolls back when the new version never comes online", async () => {
   assert.match(lines.join("\n"), /rolled back/);
   assert.equal(JSON.parse(await fsp.readFile(path.join(h.root, "opt", "lib", "server-version.json"), "utf8")).version, "0.104.5");
   assert.equal(sys.calls.filter((c) => c === "restart").length, 2);
+  const rejected = JSON.parse(await fsp.readFile(path.join(h.root, "state", "update", "rejected.json"), "utf8"));
+  assert.equal(rejected.version, "0.104.6");
+});
+
+test("install reports a release that waited too long once, and stays quiet before that", async () => {
+  const h = await stagedHost();
+  const sys = fakeSystem(h, { becomesHealthy: true });
+  await sys.writeStatus({ activeRuns: 1, safeToRestart: false });
+  const previousExitCode = process.exitCode;
+  const stagedFile = path.join(h.root, "state", "update", "staged.json");
+  const staged = JSON.parse(await fsp.readFile(stagedFile, "utf8"));
+  const lines = [];
+  process.exitCode = 0;
+  await install({ env: h.env, log: (l) => lines.push(l), systemctl: sys.systemctl, now: () => Date.parse(staged.stagedAt) + 60_000 });
+  assert.equal(process.exitCode, 0);
+  const late = () => Date.parse(staged.stagedAt) + STUCK_AFTER_MS + 1000;
+  // The status must look fresh at the later clock for the busy branch to be the one reached.
+  await sys.writeStatus({ activeRuns: 1, safeToRestart: false, updatedAt: new Date(late()).toISOString() });
+  await install({ env: h.env, log: (l) => lines.push(l), systemctl: sys.systemctl, now: late });
+  assert.equal(process.exitCode, 1);
+  assert.match(lines.join("\n"), /stuck/);
+  process.exitCode = 0;
+  await install({ env: h.env, log: (l) => lines.push(l), systemctl: sys.systemctl, now: late });
+  assert.equal(process.exitCode, 0);
+  process.exitCode = previousExitCode;
 });
 
 test("install does nothing while a run is active or activity changed", async () => {

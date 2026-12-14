@@ -536,7 +536,18 @@ const isDirectEntry =
     path.basename(process.argv[1]!) === "mycellios-server");
 
 if (isDirectEntry) {
-  void runCli(process.argv.slice(2)).then((code) => {
+  const argv = process.argv.slice(2);
+  // Last resort if the orderly stop itself never finishes: leave before systemd's stop timeout.
+  if (argv[0] === "run") {
+    const forceExit = () => setTimeout(() => process.exit(0), 10_000).unref();
+    process.once("SIGTERM", forceExit);
+    process.once("SIGINT", forceExit);
+  }
+  void runCli(argv).then((code) => {
     process.exitCode = code;
+    // The service has already stopped its connection and written its final status. Child agent
+    // processes and sockets can keep the loop alive, which made systemd wait out its stop timeout
+    // and kill the unit as failed. Leave after a short grace instead.
+    if (argv[0] === "run") setTimeout(() => process.exit(code), 3_000).unref();
   });
 }
