@@ -1366,6 +1366,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     return actor;
   });
   const qwenCalls = mountQwenCalls(app, {
+    accountToken: (headers, userId) => auth.oidcAccessToken(headers, userId),
     prisma, secrets, env, trustedOrigin: (origin) => isTrustedOrigin(origin, env),
   }, sessionActor);
   const liveTranscription = mountLiveTranscriptionRoutes(

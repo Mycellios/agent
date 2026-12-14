@@ -486,6 +486,7 @@ export function liveTranscriptionFromEnv(
 
 export type RealtimeCallsConfig = {
   qwenKey?: string;
+  walletSecret?: string;
   model: string;
   voice: string;
   transcriptionModel: string;
@@ -509,6 +510,8 @@ export function realtimeCallsFromEnv(source: Record<string, string | undefined>)
   };
   return {
     ...(qwenKey ? { qwenKey } : {}),
+    ...(qwenKey && (source.MYCELLIOS_VOICE_WALLET_SECRET?.length ?? 0) >= 32
+      ? { walletSecret: source.MYCELLIOS_VOICE_WALLET_SECRET } : {}),
     model: pick("MYCELLIOS_REALTIME_MODEL", "gpt-realtime-2.1"),
     voice: pick("MYCELLIOS_REALTIME_VOICE", "marin"),
     transcriptionModel: pick("MYCELLIOS_REALTIME_TRANSCRIPTION_MODEL", "gpt-4o-mini-transcribe"),

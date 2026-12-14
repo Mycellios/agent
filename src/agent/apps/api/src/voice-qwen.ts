@@ -1,3 +1,5 @@
+import { reserveVoiceWallet } from "./voice-wallet.js";
+import { ownedMycelliosConnection } from "./mycellios-owned-connection.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { openQwenVoice, QWEN_LIVE_MODEL } from "@mycellios/adapters";
 import type { Actor } from "@mycellios/contracts";
@@ -238,7 +240,9 @@ export async function settleQwenCall(
 }
 
 export function mountQwenCalls(
-  app: Hono, deps: LiveTranscriptionRouteDeps, authenticate: (request: Request) => Promise<Actor | null>,
+  app: Hono, deps: LiveTranscriptionRouteDeps & {
+    accountToken?: (headers: Headers, userId: string) => Promise<string | null>;
+  }, authenticate: (request: Request) => Promise<Actor | null>,
 ) {
   const key = deps.env?.realtimeCalls?.qwenKey;
   const sessions = new Map<string, () => void>();
@@ -268,8 +272,31 @@ export function mountQwenCalls(
           return;
         }
         sessions.set(actor.userId, close);
+        const secret = deps.env?.realtimeCalls?.walletSecret;
+        let wallet: Awaited<ReturnType<typeof reserveVoiceWallet>> = null;
         let hold: RealtimeCreditsHold | undefined;
         try {
+          if (secret) {
+            const token = await deps.accountToken?.(c.req.raw.headers, actor.userId) ??
+              await runAsTenant(actor, async () => (await ownedMycelliosConnection(deps, actor.userId))?.saved.apiKey);
+            if (gone) return;
+            if (!token) throw new Error("No Mycellios wallet");
+            const reservation = await reserveVoiceWallet(secret, token);
+            if (!reservation) {
+              close();
+              ws.close(4002);
+              return;
+            }
+            const finish = (cost: number | undefined) => {
+              close();
+              void reservation.settle(cost).catch(() =>
+                getLogger().error("Voice wallet settlement pending", { callId: reservation.id }));
+            };
+            if (gone) return finish(0);
+            wallet = reservation;
+            call = new QwenCall(openQwenVoice(key), ws, bot.name, reservation.limit, finish);
+            return;
+          }
           const payer = await realtimeCreditsPayer(deps.prisma, actor);
           if (gone) return;
           if (!payer || payer.balanceMicros <= 0n) {
@@ -293,6 +320,7 @@ export function mountQwenCalls(
               .catch(() => getLogger().error("Voice settlement pending", { callId: reservation.callId }));
           });
         } catch (error) {
+          if (wallet) await wallet.settle(0).catch(() => getLogger().error("Voice wallet release pending", { callId: wallet?.id }));
           if (hold) await releaseRealtimeHold(deps, hold);
           close();
           ws.close(insufficientCredits(error) ? 4002 : 1011);

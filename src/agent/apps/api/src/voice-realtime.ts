@@ -274,7 +274,7 @@ export async function realtimeCallStatus(
 ): Promise<{ enabled: boolean; payer: RealtimeCallPayer | null; maxMinutes?: number; qwen?: boolean }> {
   const config = deps.env?.realtimeCalls;
   if (!config) return { enabled: false, payer: null };
-  if (config.qwenKey && (await realtimeCreditsPayer(deps.prisma, actor))) {
+  if (config.qwenKey && (config.walletSecret || await realtimeCreditsPayer(deps.prisma, actor))) {
     return { enabled: true, payer: "credits", maxMinutes: 15, qwen: true };
   }
   if (await loadVoiceCredential(deps, actor, "openai")) return { enabled: true, payer: "own_key" };
