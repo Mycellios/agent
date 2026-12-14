@@ -39,6 +39,7 @@ import {
   sendRoutineTestEvent,
 } from "../routine-events.js";
 import { listRoutineRuns } from "../routine-runs.js";
+import { queueRoutineRun } from "../routine-rerun.js";
 import {
   assertRoutineSchedule,
   firstWatchCheck,
@@ -444,79 +445,15 @@ export function routinesRoutes(ctx: RouterContext) {
           runId: row.id,
           ...(row.thread.groupId ? { groupId: row.thread.groupId } : row.thread.taskBotId === bot.id ? { taskThreadId: row.threadId } : {}),
         });
-        // Every run started here carries the test prefix, so it is never mistaken for a scheduled
-        // run (and never ends quiet). Only a client nonce makes a retry replay the same run.
-        const requested = input.clientNonce ? routineTestRunNonce(input.clientNonce) : undefined;
-        const nonce = requested ?? routineTestRunNonce(`once:${randomUUID()}`);
-        const replayWhere = { routineId: routine.id, botId: bot.id,
-          spaceId: context.actor.spaceId, userId: context.actor.userId, clientNonce: nonce };
-        if (requested) {
-          const existing = await deps.prisma.run.findFirst({
-            where: replayWhere,
-            select: { id: true, threadId: true, thread: { select: { taskBotId: true, groupId: true } } },
-          });
-          if (existing) return runReply(existing);
-        }
-        const { id: threadId } = await ensureRoutineThread(deps.prisma, context.actor, routine.id);
-        const skillRecords = await agentSkills.listWithContent(context.actor);
-        const prompt = expandSkillReferencesInPrompt(routine.prompt, skillRecords);
-        let run: { id: string; threadId: string; thread: { taskBotId: string | null; groupId: string | null } };
-        try {
-          // Task + run must commit together so a nonce collision cannot leave an orphan queued Task.
-          run = await deps.prisma.$transaction(async (tx) => {
-            if (requested) {
-              const existing = await tx.run.findFirst({
-                where: replayWhere,
-                select: { id: true, threadId: true, thread: { select: { taskBotId: true, groupId: true } } },
-              });
-              if (existing) return existing;
-            }
-            const task = await tx.task.create({
-              data: {
-                spaceId: context.actor.spaceId,
-                botId: bot.id,
-                threadId,
-                userId: context.actor.userId,
-                prompt,
-                status: "queued",
-              },
-            });
-            const currentModel = await tx.routine.findUnique({
-              where: { id: routine.id },
-              select: { modelProvider: true, modelId: true, thinkingLevel: true },
-            });
-            if (!currentModel) throw new IsolationError();
-            return tx.run.create({
-              data: {
-                spaceId: context.actor.spaceId,
-                botId: bot.id,
-                threadId,
-                taskId: task.id,
-                userId: context.actor.userId,
-                status: "queued",
-                trigger: "routine",
-                routineId: routine.id,
-                ...routineRunModelPin(currentModel),
-                clientNonce: nonce,
-              },
-              select: { id: true, threadId: true, thread: { select: { taskBotId: true, groupId: true } } },
-            });
-          });
-        } catch (error) {
-          if (requested) {
-            const existing = await deps.prisma.run.findFirst({
-              where: replayWhere,
-              select: { id: true, threadId: true, thread: { select: { taskBotId: true, groupId: true } } },
-            });
-            if (existing) return runReply(existing);
-          }
-          throw error;
-        }
+        // Only a client nonce makes a retry replay the same run (see queueRoutineRun).
+        const { run, created } = await queueRoutineRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt }, input.clientNonce);
         // Keep enqueue outside the nonce-collision catch. The queued run is durable;
         // log enqueue failures and still return success — the reconciler repairs a missed wake.
-        await deps.jobs.enqueue(runContinueJob(run.id)).catch((error) => {
-          getLogger().error("routine testRun enqueue", error);
-        });
+        if (created) {
+          await deps.jobs.enqueue(runContinueJob(run.id)).catch((error) => {
+            getLogger().error("routine testRun enqueue", error);
+          });
+        }
         return runReply(run);
       }),
       rotateWebhookSecret: authed.routines.rotateWebhookSecret.handler(async ({ context, input }) => {

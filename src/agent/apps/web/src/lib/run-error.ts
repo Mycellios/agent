@@ -259,6 +259,18 @@ export const translateRunError: RunErrorTranslator = (message, values) => {
         message: "{summary} Backup models failed or were unavailable for this request.",
         values,
       });
+    case "{service} needs to be connected again. Open Integrations and reconnect it.":
+      return i18n._({ id: "{service} needs to be connected again. Open Integrations and reconnect it.", message: "{service} needs to be connected again. Open Integrations and reconnect it.", values });
+    case "A connection this routine uses needs to be connected again. Open Integrations and reconnect it.":
+      return i18n._({ id: "A connection this routine uses needs to be connected again. Open Integrations and reconnect it.", message: "A connection this routine uses needs to be connected again. Open Integrations and reconnect it.", values });
+    case "{service} did not respond, so the routine could not finish.":
+      return i18n._({ id: "{service} did not respond, so the routine could not finish.", message: "{service} did not respond, so the routine could not finish.", values });
+    case "A service this routine uses did not respond, so the routine could not finish.":
+      return i18n._({ id: "A service this routine uses did not respond, so the routine could not finish.", message: "A service this routine uses did not respond, so the routine could not finish.", values });
+    case "The routine could not find the information it needs in {service}.":
+      return i18n._({ id: "The routine could not find the information it needs in {service}.", message: "The routine could not find the information it needs in {service}.", values });
+    case "The routine could not find the information it needs.":
+      return i18n._({ id: "The routine could not find the information it needs.", message: "The routine could not find the information it needs.", values });
     default:
       return message;
   }

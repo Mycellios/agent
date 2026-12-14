@@ -281,6 +281,37 @@ describe("routine runs in their own conversation", () => {
     expect((finalized(finalizeRun).blocks as unknown[]).length).toBeGreaterThan(0);
   });
 
+  it("writes the failure notice itself for a dropped connection, so no tool or vendor name reaches the person", async () => {
+    const { results, finalizeRun } = await turn(ROUTINE, {
+      trigger: "routine",
+      clientNonce: "routine-timer:routine-1:2026-11-22T08:00:00.000Z",
+      calls: [
+        {
+          name: "routine_report_failure",
+          args: { cause: "connection", service: "Google Calendar", reason: "Composio retired the shared connection" },
+        },
+      ],
+      reply: "I could not read your calendar today.",
+    });
+    expect(results[0]).toEqual(expect.objectContaining({ ok: true }));
+    expect(finalized(finalizeRun)).toEqual(
+      expect.objectContaining({
+        reportedFailure: "Google Calendar needs to be connected again. Open Integrations and reconnect it.",
+      }),
+    );
+  });
+
+  it("sends the model back to rewrite a reason that names servers or error codes", async () => {
+    const { results, finalizeRun } = await turn(ROUTINE, {
+      trigger: "routine",
+      calls: [
+        { name: "routine_report_failure", args: { reason: "SSH to nc-agents-01 timed out (code 124)." } },
+      ],
+    });
+    expect(results[0]).toEqual(expect.objectContaining({ error: expect.stringContaining("not technical") }));
+    expect(finalized(finalizeRun)).not.toHaveProperty("reportedFailure");
+  });
+
   it("refuses an empty or over-long failure reason", async () => {
     const { results, finalizeRun } = await turn(ROUTINE, {
       trigger: "routine",
