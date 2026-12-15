@@ -31,6 +31,11 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
   let reconnecting = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let retries = 0;
+  let micMuted = false;
+  let startingRetry = false;
+  let answerStarted = false;
+  // Only frames that never reached a socket. Never replay a sent utterance.
+  const unsent: ArrayBuffer[] = [];
   const resumeAudio = () => {
     if (!closed && ctx.state !== "running") void ctx.resume().catch(() => {});
   };
@@ -56,6 +61,7 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
     signal?.removeEventListener("abort", abort);
     clearTimeout(timer);
     clearTimeout(retry);
+    unsent.length = 0;
     document.removeEventListener("visibilitychange", resumeAudio);
     navigator.mediaDevices?.removeEventListener?.("devicechange", resumeAudio);
     stopAudio();
@@ -86,7 +92,13 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
     });
     ctx.createMediaStreamSource(stream).connect(capture);
     capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
-      if (closed || !ready || reconnecting || socket?.readyState !== WebSocket.OPEN) return;
+      if (closed || !ready) return;
+      if (reconnecting || socket?.readyState !== WebSocket.OPEN) {
+        if (micMuted) return;
+        if (unsent.length >= 25) unsent.shift();
+        unsent.push(data);
+        return;
+      }
       if (socket.bufferedAmount > 96_000) return close("lost");
       socket.send(data);
       if (!playing.size && hooks.level) {
@@ -105,9 +117,18 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
         let ws: WebSocket;
         try { ws = socket = new WebSocket(url); } catch { close("lost"); return; }
         ws.binaryType = "arraybuffer";
+        let opened = false;
+        ws.onopen = () => { opened = true; };
         ws.onclose = event => {
           if (closed || ws !== socket) return;
-          if (event.code !== 1006 || !ready || !link || retries >= 3) return close("lost", event.code);
+          // A failed upgrade cannot have sent any audio or started a turn.
+          if (!ready && !opened && !startingRetry && event.code === 1006) {
+            startingRetry = true;
+            retry = setTimeout(open, 250);
+            return;
+          }
+          const retryable = event.code === 1006 || (reconnecting && event.code === 1013);
+          if (!retryable || !ready || !link || retries >= 5) return close("lost", event.code);
           if (!reconnecting) {
             reconnecting = true;
             hangingUp = false;
@@ -116,10 +137,10 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
             timer = setTimeout(() => close("lost"), 9000);
           }
           url.searchParams.set("resume", link);
-          retry = setTimeout(open, 500 * 2 ** retries++);
+          retry = setTimeout(open, Math.min(2000, 200 * 2 ** retries++));
         };
         ws.onmessage = ({ data }) => {
-          if (closed) return;
+          if (closed || ws !== socket) return;
           if (data instanceof ArrayBuffer) {
             const samples = new Int16Array(data);
             if (!samples.length) return;
@@ -132,6 +153,7 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
             const source = ctx.createBufferSource();
             source.buffer = buffer;
             source.connect(volume);
+            answerStarted = true;
             if (!playing.size) hooks.phase("speaking");
             playing.add(source);
             source.onended = () => {
@@ -152,6 +174,8 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
               reconnecting = false;
               retries = 0;
               clearTimeout(timer);
+              for (const frame of unsent) ws.send(frame);
+              unsent.length = 0;
               resumeAudio();
               hooks.reconnecting?.(false);
               hooks.phase("listening");
@@ -168,12 +192,12 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
               if (!playing.size) close("hang_up");
               break;
             case "listening": hangingUp = false; stopAudio(); hooks.phase("listening"); break;
-            case "committed": tools.transcriptPending(event.id); hooks.phase("thinking"); break;
+            case "committed": answerStarted = false; tools.transcriptPending(event.id); hooks.phase("thinking"); break;
             case "user":
               tools.transcriptDone(event.id, event.text);
-              if (event.text) hooks.user(event.text);
+              if (event.text) hooks.user(event.text, answerStarted);
               break;
-            case "bot": hooks.bot(event.text); break;
+            case "bot": answerStarted = true; hooks.bot(event.text); break;
             case "tool":
               void tools.run(event.id, event.name, event.args).then(output => {
                 if (output !== null) send({ type: "result", id: event.id, output });
@@ -192,8 +216,12 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
         const device = await devices.selectAudioOutput!();
         if (!closed) await audio.setSinkId!(device.deviceId);
       } : undefined,
-      setMuted(muted) { stream?.getAudioTracks().forEach(track => { track.enabled = !muted; }); },
-      interrupt() { hangingUp = false; stopAudio(); send({ type: "interrupt" }); hooks.phase("listening"); },
+      setMuted(muted) {
+        micMuted = muted;
+        unsent.length = 0;
+        stream?.getAudioTracks().forEach(track => { track.enabled = !muted; });
+      },
+      interrupt() { unsent.length = 0; hangingUp = false; stopAudio(); send({ type: "interrupt" }); hooks.phase("listening"); },
       notify,
       close: abort,
     };

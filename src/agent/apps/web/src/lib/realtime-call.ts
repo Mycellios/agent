@@ -13,7 +13,7 @@ export type RealtimePhase = "listening" | "thinking" | "speaking";
 
 export interface RealtimeCallHooks {
   phase(phase: RealtimePhase): void;
-  user(text: string): void;
+  user(text: string, late?: boolean): void;
   bot(text: string): void;
   /** The model hung up (end_call) or the connection ended on its own. */
   ended(reason: "hang_up" | "lost"): void;

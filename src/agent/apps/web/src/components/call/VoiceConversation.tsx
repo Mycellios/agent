@@ -258,7 +258,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
           reconnecting: active => { if (live.current) { setReconnecting(active); setCaption(""); setLevel(0); } },
           outputLevel: value => { if (live.current) setLevel(value); },
           phase: next => { if (live.current) setPhase(next); },
-          user: text => { if (live.current) { heardSound(); setHint(null); setCaption(text); } },
+          user: (text, late) => { if (live.current) { heardSound(); setHint(null); if (!late) setCaption(text); } },
           bot: text => { if (live.current) setCaption(text); },
           level: value => { if (live.current) { if (!mute.current && value > HEARD_LEVEL) heardSound(); setLevel(mute.current ? 0 : value); } },
           ended: reason => { if (!live.current) return; if (reason === "hang_up") { live.current = null; setEnding(true); } else leaveLive(t`The live call was lost.`); },
