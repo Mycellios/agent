@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import { BotAvatar, Button, Input, Switch } from "@mycellios/ui-web";
-import { ArrowUp, ChevronDown, Keyboard, Info, LoaderCircle, Mic, MicOff, MonitorUp, MousePointer2, RotateCcw, MonitorPause, MonitorPlay, ScanEye, Square, X } from "lucide-react";
+import { BotAvatar, Button, Input, Switch, ToggleGroup, ToggleGroupItem } from "@mycellios/ui-web";
+import { PictureInPicture2, ArrowUp, ChevronDown, Keyboard, Info, LoaderCircle, Mic, MicOff, MonitorUp, MousePointer2, RotateCcw, MonitorPause, MonitorPlay, ScanEye, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./lens.css";
@@ -11,10 +11,16 @@ export function Dive({ bot, space }: {
   bot: { id: string; name: string; color: string }; space: string;
 }) {
   const { t } = useLingui();
+  const [floating, setFloating] = useState<Window | null>(null);
+  const [floatFailed, setFloatFailed] = useState(false);
+  const pip = (window as Window & { documentPictureInPicture?: {
+    requestWindow(options: {width:number; height:number}): Promise<Window>;
+  } }).documentPictureInPicture;
   const [keyboard, setKeyboard] = useState(false);
   const [draft, setDraft] = useState("");
   const [inputState, setInputState] = useState<"reading" | "ready" | "error">("ready");
   const [compact, setCompact] = useState(false);
+  const [speed, setSpeed] = useState("normal");
   const [dock, setDock] = useState<"left" | "center" | "right">("right");
   const drag = useRef<number | null>(null);
   const [enabled, setEnabled] = useState(false);
@@ -72,6 +78,45 @@ export function Dive({ bot, space }: {
     if (phase === "checking") panel.current?.focus();
   }, [phase]);
 
+  useEffect(() => {
+    if (!live && floating) { floating.close(); setFloating(null); }
+    return () => { if (floating && !floating.closed) floating.close(); };
+  }, [live, floating]);
+
+  async function togglePanel() {
+    if (floating) { floating.close(); setFloating(null); return; }
+    if (!pip) return;
+    setFloatFailed(false);
+    let popup: Window | undefined;
+    try {
+      popup = await pip.requestWindow({width:360,height:textMode?302:250});
+      if (!panel.current || !session.current) { popup.close(); return; }
+      const doc = popup.document;
+      doc.title = "Mycellios Lens";
+      for (const attr of document.documentElement.attributes)
+        if (["lang","dir","class","data-theme","style"].includes(attr.name)) doc.documentElement.setAttribute(attr.name,attr.value);
+      for (const sheet of document.styleSheets) {
+        try {
+          const style = doc.createElement("style");
+          style.textContent = Array.from(sheet.cssRules, rule => rule.cssText).join("\n");
+          doc.head.append(style);
+        } catch {
+          if (sheet.href) {
+            const link = doc.createElement("link");
+            link.rel = "stylesheet";
+            link.href = sheet.href;
+            doc.head.append(link);
+          }
+        }
+      }
+      doc.body.className = document.body.className;
+      popup.addEventListener("pagehide", () => {
+        setFloating(prev => prev === popup ? null : prev);
+      }, {once:true});
+      setFloating(popup);
+    } catch { popup?.close(); setFloatFailed(true); }
+  }
+
   if (!enabled) return null;
   const actions = {
     retry: t`Action skipped. Hold the screen steady and repeat your request.`,
@@ -105,10 +150,11 @@ export function Dive({ bot, space }: {
     setPhase("connecting");
     setDetails(false);
     setCompact(false);
+    setFloatFailed(false);
     setInputState("ready");
     setStatus("off");
     session.current = startDive(bot.id, space, setPhase, setUsd, available && control ? setStatus : undefined,
-      available && keyboard ? setInputState : undefined);
+      available && keyboard ? setInputState : undefined, speed);
   }
   function begin() {
     setDraft("");
@@ -142,11 +188,11 @@ export function Dive({ bot, space }: {
         onKeyDown={event => {
           if (event.key !== "Escape") return;
           event.stopPropagation();
-          if (live) session.current?.revoke();
+          if (live) { session.current?.interrupt(); session.current?.revoke(); }
           else if (details) setDetails(false);
           else dismiss();
         }}
-        className={`lens-panel fixed top-16 z-50 ${position} ${compact && live ? "w-[min(260px,calc(100vw-24px))] p-2" : "w-[min(340px,calc(100vw-24px))] p-4"} overflow-y-auto rounded-2xl border border-border bg-card text-sm text-foreground shadow-lg outline-none`}>
+        className={`lens-panel fixed z-50 ${floating ? "lens-floating" : "top-16 "+position} ${compact && live ? "w-[min(260px,calc(100vw-24px))] p-2" : "w-[min(340px,calc(100vw-24px))] p-4"} overflow-y-auto rounded-2xl border border-border bg-card text-sm text-foreground shadow-lg outline-none`}>
         <div className="flex items-center gap-2.5">
           <BotAvatar color={bot.color} identity={bot.id} size={40} />
           <div className="min-w-0 flex-1 cursor-grab touch-none select-none active:cursor-grabbing"
@@ -180,8 +226,15 @@ export function Dive({ bot, space }: {
         {intro ? <>
           {textMode && <p className="mt-2 text-xs text-muted-foreground">{t`Text mode · Microphone off`}</p>}
           {details && <p className="lens-reveal mt-2 text-xs leading-5 text-muted-foreground">
-            {textMode ? t`Your device reads typed requests privately into the session. Audio and screenshots are processed online. Hide sensitive data. Charges may be delayed.` : t`Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed.`}
+            {textMode ? t`Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed.` : t`Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed.`}
           </p>}
+          {details && available && <ToggleGroup aria-label={t`Cursor speed`} value={[speed]}
+            onValueChange={([value]) => { if (value) setSpeed(value); }}
+            className="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-background p-1">
+            <ToggleGroupItem value="slow">{t`Slow`}</ToggleGroupItem>
+            <ToggleGroupItem value="normal">{t`Normal`}</ToggleGroupItem>
+            <ToggleGroupItem value="fast">{t`Fast cursor`}</ToggleGroupItem>
+          </ToggleGroup>}
           {available && <>
             <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 font-medium">
               <MousePointer2 aria-hidden size={16} />
@@ -189,7 +242,7 @@ export function Dive({ bot, space }: {
               <Switch checked={control} onCheckedChange={setControl} aria-label={t`Automatic control`} />
             </label>
             {control && <p className="lens-reveal mb-2 text-xs leading-5 text-muted-foreground">
-              {t`Share your entire screen. Lens can navigate and edit text automatically.`}
+              {t`Share your entire screen. Lens can navigate, edit, copy and move windows. Ctrl + Alt + L stops control.`}
             </p>}
           </>}
           <Button className="mt-3 h-11 w-full rounded-xl" onClick={start}>
@@ -213,14 +266,14 @@ export function Dive({ bot, space }: {
         </div>}
         {live && textMode && <form className="mt-2 flex items-center gap-2" onSubmit={event => {
           event.preventDefault();
-          if (inputState !== "reading" && session.current?.submit(draft)) {
+          if (session.current?.submit(draft)) {
             setDraft("");
             setInputState("reading");
           }
         }}>
           <Input aria-label={t`Ask Lens`} placeholder={t`Ask Lens`} value={draft} maxLength={300}
             onChange={event => setDraft(event.target.value)} />
-          <Button type="submit" size="icon" aria-label={t`Send`} disabled={!draft.trim() || paused || inputState === "reading"}><ArrowUp /></Button>
+          <Button type="submit" size="icon" aria-label={t`Send`} disabled={!draft.trim() || paused}><ArrowUp /></Button>
         </form>}
         {live && <div className="mt-4 flex flex-wrap items-center gap-2">
           {!textMode && <Button size="icon" className="size-11 rounded-full" variant={muted ? "destructive" : "secondary"} title={mic} aria-label={mic} aria-pressed={muted}
@@ -231,11 +284,16 @@ export function Dive({ bot, space }: {
             onClick={() => { session.current?.pause(!paused); setPaused(!paused); }}>
             {paused ? <MonitorPlay /> : <MonitorPause />}
           </Button>
+          {pip && <Button size="icon" className="size-11 rounded-full" variant="secondary"
+            aria-label={t`Floating panel`} title={t`Floating panel`} aria-pressed={!!floating} onClick={togglePanel}>
+            <PictureInPicture2 />
+          </Button>}
           <Button variant="destructive" className="ms-auto h-11 rounded-full px-4" onClick={() => session.current?.stop()}>
             <Square className="fill-current"/>{t`End Lens`}
           </Button>
         </div>}
+        {live && floatFailed && <p role="status" className="mt-2 text-xs">{t`Could not open the floating panel.`}</p>}
         </>}
-      </section>, document.body)}
+      </section>, floating?.document.body ?? document.body)}
   </>;
 }

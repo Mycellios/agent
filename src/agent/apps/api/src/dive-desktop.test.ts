@@ -163,6 +163,10 @@ it("points without issuing mouse or press events", () => {
 });
 
 it.each([
+  ["copy","Hola","Hola"],
+  ["select","Hola","Hola"],
+  ["select","Hola Hola",null],
+  ["copy","otro",null],
   ["append","Hola","Hola Daniel"],
   ["replace","Hola mundo","Hola Daniel"],
   ["replace","mundo mundo",null],
@@ -175,9 +179,10 @@ it.each([
   const search = mode === "search";
   const field = {AXRole:search?"AXTextField":"AXTextArea", AXEnabled:true, AXValue:old,
     AXSubrole:search?"AXSearchField":mode==="secure"?"AXSecureTextField":null};
-  const request = describeAction({action:"type", text:mode==="replace"?"Daniel":" Daniel",
+  const request = describeAction(mode==="copy" || mode==="select" ? {action:mode,text:"Hola"} : {action:"type", text:mode==="replace"?"Daniel":" Daniel",
     replace:mode==="replace"?"mundo":undefined});
-  const write = vi.fn((_field:unknown,_key:string,value:string) => { field.AXValue=value; return 0; });
+  const copied = vi.fn(()=>true);
+  const write = vi.fn((_field:unknown,key:string,value:string) => { if (key==="AXValue") field.AXValue=value; return 0; });
   let focused = false;
   const api = Object.assign((v:string)=>v, {
     NSString:{alloc:{initWithDataEncoding:()=>JSON.stringify(request)}},
@@ -196,11 +201,20 @@ it.each([
       out[0]=el[key]; return 0;
     },
     AXUIElementSetAttributeValue:write, CFEqual:Object.is,
+    CFRangeMake:vi.fn(), AXValueCreate:()=>42, NSPasteboard:{generalPasteboard:{setStringForType:copied}},
   });
   const result = runInNewContext(macPrompt+"\nrun()", {
     $:api, ObjC:{import:()=>{},unwrap:(x:unknown)=>x}, Ref:()=>[],
   });
   expect(result==="approved").toBe(expected!==null);
-  expect(write).toHaveBeenCalledTimes(expected===null?0:1);
+  expect(copied).toHaveBeenCalledTimes(mode==="copy" && expected!==null?1:0);
+  expect(write).toHaveBeenCalledTimes(expected===null || mode==="copy"?0:1);
+  if (mode==="select" && expected!==null) expect(write).toHaveBeenCalledWith(field,"AXSelectedTextRange",42);
   expect(field.AXValue).toBe(expected??old);
+});
+
+it("keeps pointer timing bounded and independent of model arguments", () => {
+  const req = {action:"point",x:100,y:200,note:"Aquí"} as const;
+  expect(["slow","normal","fast","invalid"].map(speed=>describeAction(req,speed).interval)).toEqual([30,16,9,16]);
+  expect(describeAction(req).cursor?.frames.at(-1)?.radius).toBeGreaterThan(0);
 });

@@ -1,3 +1,4 @@
+import { watchLensStop } from "./dive-stop.js";
 import { renderInstruction } from "./dive-speech.js";
 import { observeDesktop } from "./dive-observe.js";
 import { hasDiveTrial, reserveDiveTrial, trialLimit } from "./dive-trials.js";
@@ -37,20 +38,27 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
     }));
     if (!bot) return c.notFound();
     let session: DiveSession | undefined;
+    let unwatch: (() => void) | undefined;
     const end = () => session?.close();
     return upgradeWebSocket(c, {
       onOpen: (_, ws) => {
         if (!enabled() || trials >= trialLimit || current || (previewDir && !reserveDiveTrial(previewDir))) return ws.close(4001);
         trials++;
         try {
-          const sequence = local && c.req.query("control") === "assist";
-          session = new DiveSession(openDive(key), ws, bot.name, () => { current = undefined; },
-            sequence ? controlDesktop : undefined, sequence ? observeDesktop : undefined,
-            local && c.req.query("input") === "text" ? renderInstruction : undefined);
+          const sequence = local && c.req.query("control") === "guided";
+          session = new DiveSession(openDive(key), ws, bot.name, () => { unwatch?.(); current = undefined; },
+            sequence ? (request, signal) => controlDesktop(request, signal, c.req.query("speed")) : undefined, sequence ? observeDesktop : undefined,
+            local && c.req.query("input") === "text" ? renderInstruction : undefined,
+            local && c.req.query("input") === "direct");
           current = session;
+          if (sequence) unwatch = watchLensStop(() => {
+            session?.receive("task:stop");
+            session?.receive("control:off");
+          });
         } catch { ws.close(4003); }
       },
       onMessage: ({ data }) => {
+        if (data === "control:off") unwatch?.();
         if (typeof data === "string" || data instanceof ArrayBuffer) session?.receive(data);
       },
       onClose: end,

@@ -77,7 +77,7 @@ it("sends only requested frames, respects pause and mute, and releases tracks wh
 it.each(["browser", "window", "monitor"])("requires full screen and revokes control once on pause for %s", async surface => {
   const { ws, session } = setup(surface);
   await vi.waitFor(() => expect(WebSocket).toHaveBeenCalled());
-  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=assist")).toBe(surface === "monitor");
+  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=guided")).toBe(surface === "monitor");
   ws.onmessage({ data: "ready" });
   session.pause(true);
   session.pause(false);
@@ -160,7 +160,7 @@ it("sends typed tasks without requesting mic permission and can interrupt withou
   const status = vi.fn();
   const { session, devices, ws } = setup(undefined, status);
   await vi.waitFor(() => expect(WebSocket).toHaveBeenCalledOnce());
-  expect(String(vi.mocked(WebSocket).mock.calls[0]![0])).toContain("input=text");
+  expect(String(vi.mocked(WebSocket).mock.calls[0]![0])).toContain("input=direct");
   expect(devices.getUserMedia).not.toHaveBeenCalled();
   ws.onmessage({data:"ready"});
   expect(session.submit("  Buscar cafés  ")).toBe(true);

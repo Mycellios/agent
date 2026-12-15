@@ -5,7 +5,7 @@ export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" |
 export type DiveActionStatus = "active" | "checking" | "retry" | "revoking" | "off" | "pending" | "sent" | "denied" | "failed";
 export function startDive(bot: string, space: string | undefined, state: (value: DiveState) => void,
   cost: (usd: number) => void, control?: (status: DiveActionStatus) => void,
-  textStatus?: (value: "reading" | "ready" | "error") => void) {
+  textStatus?: (value: "reading" | "ready" | "error") => void, speed = "normal") {
   let display: MediaStream | undefined;
   let mic: MediaStream | undefined;
   let context: AudioContext | undefined;
@@ -95,8 +95,9 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     url.searchParams.set("v", "1");
     url.searchParams.set("bot", bot);
     if (controlling && !sameDisplay()) revoke();
-    if (controlling) url.searchParams.set("control", "assist");
-    if (textStatus) url.searchParams.set("input","text");
+    if (controlling) url.searchParams.set("control", "guided");
+    if (controlling && speed !== "normal") url.searchParams.set("speed",speed);
+    if (textStatus) url.searchParams.set("input","direct");
     if (space) url.searchParams.set("space", space);
     const ws = socket = new WebSocket(url);
     handshake = setTimeout(() => stop("failed"), 20_000);

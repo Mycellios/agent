@@ -20538,11 +20538,26 @@ msgstr "Pídele algo a Lens"
 msgid "Text mode · Microphone off"
 msgstr "Modo texto · Micrófono apagado"
 
-msgid "Share your entire screen. Lens can navigate and edit text automatically."
-msgstr "Comparte toda la pantalla. Lens podrá navegar y editar texto automáticamente."
+msgid "Share your entire screen. Lens can navigate, edit, copy and move windows. Ctrl + Alt + L stops control."
+msgstr "Comparte toda la pantalla. Lens podrá navegar, editar, copiar y mover ventanas. Ctrl + Alt + L detiene el control."
 
 msgid "Allow screen sharing to start Lens."
 msgstr "Permite compartir la pantalla para iniciar Lens."
 
-msgid "Your device reads typed requests privately into the session. Audio and screenshots are processed online. Hide sensitive data. Charges may be delayed."
-msgstr "Tu equipo convierte el texto en voz sin reproducirla. El audio y las capturas se procesan en línea. Oculta los datos sensibles. Los cargos pueden tardar en aparecer."
+msgid "Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed."
+msgstr "El texto y las capturas se procesan en línea. Oculta los datos sensibles. Los cargos pueden tardar en aparecer."
+
+msgid "Floating panel"
+msgstr "Panel flotante"
+
+msgid "Could not open the floating panel."
+msgstr "No se pudo abrir el panel flotante."
+
+msgid "Cursor speed"
+msgstr "Velocidad del cursor"
+
+msgid "Slow"
+msgstr "Lenta"
+
+msgid "Fast cursor"
+msgstr "Rápida"

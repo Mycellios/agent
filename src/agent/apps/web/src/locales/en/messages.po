@@ -20200,11 +20200,26 @@ msgstr "Ask Lens"
 msgid "Text mode · Microphone off"
 msgstr "Text mode · Microphone off"
 
-msgid "Share your entire screen. Lens can navigate and edit text automatically."
-msgstr "Share your entire screen. Lens can navigate and edit text automatically."
+msgid "Share your entire screen. Lens can navigate, edit, copy and move windows. Ctrl + Alt + L stops control."
+msgstr "Share your entire screen. Lens can navigate, edit, copy and move windows. Ctrl + Alt + L stops control."
 
 msgid "Allow screen sharing to start Lens."
 msgstr "Allow screen sharing to start Lens."
 
-msgid "Your device reads typed requests privately into the session. Audio and screenshots are processed online. Hide sensitive data. Charges may be delayed."
-msgstr "Your device reads typed requests privately into the session. Audio and screenshots are processed online. Hide sensitive data. Charges may be delayed."
+msgid "Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed."
+msgstr "Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed."
+
+msgid "Floating panel"
+msgstr "Floating panel"
+
+msgid "Could not open the floating panel."
+msgstr "Could not open the floating panel."
+
+msgid "Cursor speed"
+msgstr "Cursor speed"
+
+msgid "Slow"
+msgstr "Slow"
+
+msgid "Fast cursor"
+msgstr "Fast"

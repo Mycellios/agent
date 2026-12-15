@@ -112,9 +112,25 @@ function run() {
         panel.setFrameOrigin($.NSMakePoint(start.x+(end.x-start.x)*f.progress-32,start.y+(end.y-start.y)*f.progress-32));
         if (!i || reduced) panel.orderFrontRegardless;
         panel.displayIfNeeded;
-        delay(reduced ? 0.15 : 0.016);
+        delay(reduced ? 0.15 : req.interval/1000);
         if (req.action === "point" && i === frames.length-1) {
-          for (let hold=0; hold<30; hold++) { if (interrupted()) return false; delay(0.05); }
+          if (req.note) {
+            const label = $.NSTextField.labelWithString($("Lens · " + req.note));
+            label.drawsBackground = true;
+            label.backgroundColor = $.NSColor.blackColor;
+            label.textColor = $.NSColor.whiteColor;
+            label.sizeToFit;
+            const w = Math.max(64,Number(label.frame.size.width)+10);
+            const container = $.NSView.alloc.initWithFrame($.NSMakeRect(0,0,w,96));
+            panel.contentView = container;
+            container.addSubview(view);
+            panel.setFrameDisplay($.NSMakeRect(Math.max(0,Math.min(end.x-32,size.width-w)),end.y > 75 ? end.y-64 : end.y-32,w,96),false);
+            view.setFrame($.NSMakeRect(Math.min(end.x-32,size.width-w)<0 ? end.x-32 : Math.max(0,end.x-32-(size.width-w)),end.y>75 ? 32 : 0,64,64));
+            label.setFrame($.NSMakeRect(0,end.y>75 ? 0 : 66,w,24));
+            container.addSubview(label);
+            panel.displayIfNeeded;
+          }
+          for (let hold=0; hold<(req.note ? 70 : 30); hold++) { if (interrupted()) return false; delay(0.05); }
         }
       }
       return !interrupted();
@@ -137,7 +153,21 @@ function run() {
     if (!window || !title || !ObjC.unwrap(attribute(element,"AXEnabled"))) return null;
     return {element,window,role,name:ObjC.unwrap(title)};
   }
-  if (req.action === "type") {
+  if (req.action === "drag_window") {
+    const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (!front || ["com.apple.TextEdit","com.apple.Safari","com.google.Chrome","com.apple.finder","com.microsoft.edgemac"].indexOf(ObjC.unwrap(front.bundleIdentifier)) < 0) return "denied";
+    const app = $.AXUIElementCreateApplication(front.processIdentifier);
+    const win = attribute(app,"AXFocusedWindow");
+    if (!win || ObjC.unwrap(attribute(win,"AXSubrole")) !== "AXStandardWindow") return "denied";
+    const bounds = Ref($.CGSizeMake(0,0));
+    if (!$.AXValueGetValue(attribute(win,"AXSize"),2,bounds)) return "failed";
+    const dest = Ref($.CGPointMake(Math.max(0,Math.min(point.x,size.width-bounds[0].width)),
+      Math.max(26,Math.min(point.y,size.height-bounds[0].height))));
+    if (!showCursor() || interrupted() || front.processIdentifier !== $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier ||
+        !$.CFEqual(win,attribute(app,"AXFocusedWindow"))) return "interrupted";
+    return $.AXUIElementSetAttributeValue(win,$("AXPosition"),$.AXValueCreate(1,dest)) === 0 ? "approved" : "failed";
+  }
+  if (req.action === "type" || req.action === "select" || req.action === "copy") {
     const sys = $.AXUIElementCreateSystemWide();
     const field = attribute(sys,"AXFocusedUIElement");
     const app = $.NSWorkspace.sharedWorkspace.frontmostApplication;
@@ -152,6 +182,19 @@ function run() {
     if ((!editor && !search) || sub === "AXSecureTextField") return "denied";
     const old = ObjC.unwrap(attribute(field,"AXValue"));
     if (typeof old !== "string" || old.length > 32000 || (search && (old || req.replace))) return "denied";
+    if (req.action !== "type") {
+      const start = old.indexOf(req.text);
+      if (!editor || start < 0 || start !== old.lastIndexOf(req.text)) return "denied";
+      if (interrupted() || !$.CFEqual(field,attribute(sys,"AXFocusedUIElement")) ||
+          ObjC.unwrap(attribute(field,"AXValue")) !== old) return "interrupted";
+      if (req.action === "copy") {
+        const board = $.NSPasteboard.generalPasteboard;
+        board.clearContents;
+        return board.setStringForType($(req.text),$.NSPasteboardTypeString) ? "approved" : "failed";
+      }
+      const range = Ref($.CFRangeMake(start,req.text.length));
+      return $.AXUIElementSetAttributeValue(field,$("AXSelectedTextRange"),$.AXValueCreate(4,range)) === 0 ? "approved" : "failed";
+    }
     let next = old + req.text;
     if (req.replace) {
       const index = old.indexOf(req.replace);
@@ -239,6 +282,7 @@ public sealed class LensPointer : Form {
 }
 public static class DiveMouse {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
   public static bool Interrupted(Point start) {
     var p = Cursor.Position;
@@ -254,7 +298,7 @@ public static class DiveMouse {
   $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   function Point-Dive { if(![DiveMouse]::SetCursorPos(($bounds.Width-1)*$r.x/1000,($bounds.Height-1)*$r.y/1000)){throw 'cursor'} }
   $start = [Windows.Forms.Cursor]::Position
-  if ($r.action -eq 'type') {
+  if ($r.action -in @('select','copy','type')) {
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
     $field = [Windows.Automation.AutomationElement]::FocusedElement
     if (!$field) { return 'denied' }
@@ -266,6 +310,19 @@ public static class DiveMouse {
     $search = $app -in @('msedge','chrome','firefox','explorer') -and $kind -eq 'ControlType.Edit' -and
       $info.Name -in @('Search','Buscar','Search box','Cuadro de búsqueda','Buscar en Google','Google Search')
     if (!$editor -and !$search) { return 'denied' }
+    if ($r.action -ne 'type') {
+      if (!$editor) { return 'denied' }
+      $doc = $field.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange
+      $value = $doc.GetText(32001)
+      $pos = $value.IndexOf($r.text,[StringComparison]::Ordinal)
+      if ($value.Length -gt 32000 -or $pos -lt 0 -or $pos -ne $value.LastIndexOf($r.text,[StringComparison]::Ordinal)) { return 'denied' }
+      $range = $doc.FindText($r.text,$false,$false)
+      if (!$range -or [DiveMouse]::Interrupted($start) -or
+        ![Windows.Automation.Automation]::Compare($field,[Windows.Automation.AutomationElement]::FocusedElement) -or
+        $range.GetText(-1) -cne $r.text) { return 'interrupted' }
+      if ($r.action -eq 'copy') { [Windows.Forms.Clipboard]::SetText($r.text) } else { $range.Select() }
+      return 'approved'
+    }
     $pattern = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
     if ($pattern.Current.IsReadOnly) { return 'denied' }
     $old = $pattern.Current.Value
@@ -305,15 +362,44 @@ public static class DiveMouse {
         $overlay.Factor = $f.scale
         if (!$overlay.Visible) { $overlay.Show() }
         $overlay.Refresh()
-        if ($motion) { [Threading.Thread]::Sleep(16) } else { [Threading.Thread]::Sleep(150) }
+        if ($motion) { [Threading.Thread]::Sleep($r.interval) } else { [Threading.Thread]::Sleep(150) }
       }
       if ($r.action -eq 'point') {
-        for ($hold=0; $hold -lt 30; $hold++) {
+        $ticks = 30
+        if ($r.note) {
+          $ticks = 70
+          $label = [Windows.Forms.Label]::new()
+          $label.Text = 'Lens - '+$r.note
+          $label.BackColor = [Drawing.Color]::Black
+          $label.ForeColor = [Drawing.Color]::White
+          $label.AutoSize = $true
+          $label.Padding = [Windows.Forms.Padding]::new(5)
+          $label.Top = 64
+          $overlay.Controls.Add($label)
+          $overlay.ClientSize = [Drawing.Size]::new([math]::Max(64,$label.Width),94)
+          $overlay.Refresh()
+        }
+        for ($hold=0; $hold -lt $ticks; $hold++) {
           if ([DiveMouse]::Interrupted($start)) { return 'interrupted' }
           [Threading.Thread]::Sleep(50)
         }
       }
     } finally { $overlay.Dispose() }
+  }
+  if ($r.action -eq 'drag_window') {
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
+    $focus = [Windows.Automation.AutomationElement]::FocusedElement
+    $proc = Get-Process -Id $focus.Current.ProcessId
+    if ($proc.ProcessName -notin @('notepad','chrome','msedge','firefox','explorer') -or !$proc.MainWindowHandle) { return 'denied' }
+    $win = [Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
+    $rect = $win.Current.BoundingRectangle
+    $move = $win.GetCurrentPattern([Windows.Automation.TransformPattern]::Pattern)
+    if (!$move.Current.CanMove -or [DiveMouse]::GetForegroundWindow() -ne $proc.MainWindowHandle) { return 'denied' }
+    if ((Show-LensCursor) -or [DiveMouse]::Interrupted($start) -or
+        [DiveMouse]::GetForegroundWindow() -ne $proc.MainWindowHandle) { return 'interrupted' }
+    $move.Move([math]::Max(0.0,[math]::Min($bounds.Width-$rect.Width,$bounds.Width*$r.x/1000.0)),
+      [math]::Max(0.0,[math]::Min($bounds.Height-$rect.Height,$bounds.Height*$r.y/1000.0)))
+    return 'approved'
   }
   if ($r.action -eq 'click') {
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
@@ -355,18 +441,18 @@ public static class DiveMouse {
 'approved'
 `;
 
-export function describeAction(request: DiveAction) {
+export function describeAction(request: DiveAction, speed = "normal") {
   const { action } = request;
   const scroll = action.startsWith("scroll_");
-  const pointer = "x" in request || scroll || action === "type";
-  return { action, ...("text" in request ? {text:request.text, replace:request.replace} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && action !== "type" ? lensCursor(scroll, action === "click") : undefined,
+  const pointer = "x" in request || scroll || "text" in request;
+  return { action, interval:speed==="fast"?9:speed==="slow"?30:16, note:"note" in request ? request.note : undefined, ...("text" in request ? {text:request.text, replace:"replace" in request ? request.replace : undefined} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && !("text" in request) ? lensCursor(scroll, action === "click" || action === "point") : undefined,
     x: "x" in request ? request.x : 0, y: "y" in request ? request.y : 0 };
 }
 
-export const controlDesktop: DiveControl = async (request, signal) => {
+export const controlDesktop = async (request: DiveAction, signal: AbortSignal, speed = "normal"): ReturnType<DiveControl> => {
   if (signal.aborted || !["darwin","win32"].includes(process.platform)) return "denied";
   const mac = process.platform === "darwin";
-  const details = describeAction(request);
+  const details = describeAction(request, speed);
   try {
     if (details.pointer) {
       const prompt = mac

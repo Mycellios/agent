@@ -1775,7 +1775,8 @@
   MYCELLIOS_DIVE_USER_ID can open /api/dive/live with an owned Mico and
   MYCELLIOS_DIVE_API_KEY on the server. Use a free-quota-only Singapore key.
   Separate from calls, Credits, chat history and human-only PC sharing. Use
-  browser-selected display capture, 16 kHz PCM and one JPEG per speech start
+  browser-selected display capture and 16 kHz PCM. Request a JPEG at speech
+  start and refresh during active voice control at most once every 1.1 seconds
   (256,000 base64 characters max, in messages below 64 KiB). Stop at 10 minutes, 40 turns or USD 0.10 reported
   list cost. Reserve ten attempts per local Dev data directory across restarts
   (per API process elsewhere). These checks are not an account billing guarantee.
@@ -1784,14 +1785,16 @@
   can use Mycellios Lens. Never inherit provider keys into the development environment.
   Full-screen control is opt-in only for the local seeded Mac/Windows preview.
   Keep the desktop tool absent from hosted and view-only sessions. With explicit
-  control=assist opt-in, allow up to eight steps per task. Local input=text
-  uses native speech without microphone capture (discard the temporary Mac WAV).
-  Stop cancels a task without closing Lens. Only write literal text to a checked
-  focused editor or blank search field, rechecking focus and value before writing.
-  Point without moving the system mouse. Between steps
-  require a fresh local frame and one-use continuation token. Return only listed
-  navigation labels and opaque indices to the model, never post-turn images or
-  arbitrary UI text. Revalidate target names locally before every follow-up click.
+  control=guided opt-in, stop on repeated states or cycles instead of a fixed
+  task step count. Keep session receipt, duration, turn and spend limits. Require
+  a fresh frame and single-use continuation per action. In voice mode, post-turn
+  frames stay local. In local input=direct mode, use the exact typed objective
+  with manual turns (silent PCM before each JPEG), including updated screen
+  images after actions. Drain and bill the previous reply before a correction.
+  Never include arbitrary UI text or clipboard contents in tool output. Recheck
+  focus and use unique editor literals for select/copy. Only move supported
+  foreground windows, never drag arbitrary content. The optional Document PiP
+  panel shares the live session. Ctrl+Alt+L stops local control while available.
   No per-action prompts. Revoke on pointer takeover during animation. Abort on
   interrupt, pause, mute, revoke or disconnect. No shell, arbitrary URLs or keys.
   Bind each action and its arguments to a single response ID. Late captures

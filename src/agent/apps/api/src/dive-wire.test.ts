@@ -16,9 +16,10 @@ vi.mock("@mycellios/adapters", async original => ({
 }));
 vi.mock("./dive-desktop.js", () => ({controlDesktop:fake.control, navigation:[]}));
 
+vi.mock("./dive-stop.js", () => ({watchLensStop:()=>()=>{}}));
 vi.mock("./dive-observe.js", () => ({observeDesktop:async()=>[{name:"buscar",x:250,y:300}]}));
 
-it.each(["assist","sequence","auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
+it.each(["guided","assist","sequence","auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
   fake.open.mockClear();
   fake.control.mockReset();
   const dir = mkdtempSync(join(tmpdir(),"dive-wire-"));
@@ -52,7 +53,7 @@ it.each(["assist","sequence","auto","1","off"])("requires explicit automatic con
   try {
     await once(ws,"open");
     expect(fake.open).toHaveBeenCalledOnce();
-    if (mode !== "assist") {
+    if (mode !== "guided") {
       upstream("session.created", {session:{model:"qwen3.8-omni-flash-realtime"}});
       expect(JSON.parse(provider.send.mock.calls[0]![0]).session.tools).toBeUndefined();
       expect(fake.control).not.toHaveBeenCalled();
@@ -74,7 +75,7 @@ it.each(["assist","sequence","auto","1","off"])("requires explicit automatic con
       output_tokens_details:{text_tokens:3},
     }}});
     await vi.waitFor(()=>expect(messages).toContain("frame:41"), {timeout:3000});
-    expect(fake.control).toHaveBeenCalledExactlyOnceWith({action:"browser"},expect.any(AbortSignal));
+    expect(fake.control).toHaveBeenCalledExactlyOnceWith({action:"browser"},expect.any(AbortSignal),undefined);
     ws.send("41:./9j/BBBB");
     await vi.waitFor(()=>expect(provider.send.mock.calls.at(-1)![0]).toContain("response.create"));
     const {next} = JSON.parse(JSON.parse(provider.send.mock.calls.at(-2)![0]).item.output);
@@ -87,7 +88,7 @@ it.each(["assist","sequence","auto","1","off"])("requires explicit automatic con
       output_tokens_details:{text_tokens:3},
     }}});
     await vi.waitFor(()=>expect(messages).toContain("action:denied"));
-    expect(fake.control).toHaveBeenLastCalledWith({action:"click",x:250,y:300,expectedName:"buscar"},expect.any(AbortSignal));
+    expect(fake.control).toHaveBeenLastCalledWith({action:"click",x:250,y:300,expectedName:"buscar"},expect.any(AbortSignal),undefined);
     ws.send("control:off");
     await vi.waitFor(()=>expect(messages).toContain("control:off"));
     expect(ws.readyState).toBe(WebSocket.OPEN);

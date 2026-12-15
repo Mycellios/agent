@@ -15,13 +15,13 @@ const usage = {
   output_tokens_details: { text_tokens: 11, audio_tokens: 33 },
 };
 
-function fixture(control?: DiveControl, observe?: DiveObserve, speech?: (text: string, signal: AbortSignal) => Promise<Buffer>) {
+function fixture(control?: DiveControl, observe?: DiveObserve, speech?: (text: string, signal: AbortSignal) => Promise<Buffer>, direct = false) {
   const socket = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, readyState: 1, send: vi.fn(), terminate: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const release = vi.fn();
-  const session = new DiveSession(socket as never, peer, "Mico", release, control, observe, speech);
+  const session = new DiveSession(socket as never, peer, "Mico", release, control, observe, speech, direct);
   const emit = (type: string, response?: object) => socket.emit("message", JSON.stringify({ type, response }));
   emit("session.updated");
   return { socket, session, emit, peer, release };
@@ -445,16 +445,16 @@ it.each(["repeated","token","coordinate","unknown","stale","unchanged","revoked"
     } finally { vi.useRealTimers(); }
   });
 
-it("stops after eight steps even when the display keeps changing", async () => {
+it("continues through 100 fresh screens without asking for another order", async () => {
   vi.useFakeTimers();
   try {
     const f = sequence();
-    for(let i=1;i<=8;i++) {
-      const result = await f.capture(i,"AAA"+i);
-      if(i===8) expect(result.next).toBeUndefined();
+    for(let i=1;i<100;i++) {
+      const result = await f.capture(i,String(i).padStart(4,"0"));
+      expect(result.next).toBeTruthy();
       f.next(i+1,{action:"scroll_down",resume:result.next});
     }
-    expect(f.run).toHaveBeenCalledTimes(8);
+    expect(f.run).toHaveBeenCalledTimes(100);
     f.session.close();
   } finally { vi.useRealTimers(); }
 });
@@ -516,5 +516,93 @@ it("drops queued writes on stop even if the model completes later", () => {
   expect(control).not.toHaveBeenCalled();
   expect(f.peer.send).toHaveBeenCalledWith("task:stopped");
   expect(f.peer.send).toHaveBeenCalledWith(expect.stringMatching(/^cost:/));
+  f.session.close();
+});
+
+it("stops oscillating actions on changing screens", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = sequence();
+    for (let i=1;i<=6;i++) {
+      const step = await f.capture(i,"AAA"+i);
+      f.next(i+1,{action:i%2?"scroll_down":"scroll_up",resume:step.next});
+    }
+    expect(f.run).toHaveBeenCalledTimes(6);
+    expect(f.peer.send).toHaveBeenCalledWith("action:retry");
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
+
+it("refreshes the screen during speech and never appends after the turn", async () => {
+  vi.useFakeTimers();
+  try {
+    const f=fixture(vi.fn());
+    f.emit("input_audio_buffer.speech_started");
+    f.session.receive("1:./9j/AAAA");
+    await vi.advanceTimersByTimeAsync(1100);
+    f.session.receive("41:./9j/BBBB");
+    await vi.advanceTimersByTimeAsync(1100);
+    f.emit("input_audio_buffer.speech_stopped");
+    f.session.receive("42:./9j/CCCC");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(f.socket.send.mock.calls.filter(([m])=>m.includes("input_image_buffer"))).toHaveLength(2);
+    expect(f.peer.send).not.toHaveBeenCalledWith("frame:43");
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
+
+it("sends exact typed requests and fresh manual images without speech recognition", async () => {
+  vi.useFakeTimers();
+  try {
+    const run=vi.fn<DiveControl>().mockResolvedValue("sent");
+    const f=fixture(run,async()=>[],undefined,true);
+    f.socket.emit("message",JSON.stringify({type:"session.created",session:{model:"qwen3.8-omni-flash-realtime"}}));
+    const events=()=>f.socket.send.mock.calls.map(([s])=>JSON.parse(s));
+    expect(events()[0].session.turn_detection).toBeNull();
+    f.session.receive("text:Escribe «mañana 08:02»");
+    expect(events().at(-1).session.instructions).toContain("mañana 08:02");
+    f.session.receive("1:./9j/AAAA");
+    expect(events().slice(-4).map(e=>e.type)).toEqual(["input_audio_buffer.append","input_image_buffer.append","input_audio_buffer.commit","response.create"]);
+    f.emit("response.created",{id:"one"});
+    f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+      response_id:"one",call_id:"a",arguments:'{"action":"editor"}'}));
+    f.emit("response.done",{id:"one",status:"completed",usage});
+    await vi.advanceTimersByTimeAsync(600);
+    f.session.receive("41:./9j/BBBB");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events().at(-3).image).toBe("/9j/BBBB");
+    expect(events().at(-1).type).toBe("response.create");
+    f.session.receive("text:primera corrección");
+    f.session.receive("text:Otra petición");
+    expect(f.peer.send).not.toHaveBeenCalledWith("frame:2");
+    f.emit("response.created",{id:"two"});
+    f.emit("response.created",{id:"foreign"});
+    f.emit("response.done",{id:"foreign",status:"completed",usage});
+    expect(f.peer.send).not.toHaveBeenCalledWith("frame:2");
+    f.emit("response.done",{id:"two",status:"completed",usage});
+    expect(events().at(-1).session.instructions).toContain("Otra petición");
+    expect(f.peer.send).toHaveBeenCalledWith("frame:2");
+    f.session.receive("task:stop");
+    const count=events().length;
+    f.session.receive("2:./9j/CCCC");
+    expect(events()).toHaveLength(count);
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([
+  [{action:"select",text:"Daniel"},true],
+  [{action:"copy",text:"Daniel"},true],
+  [{action:"copy",text:"Daniel",keys:"enter"},false],
+  [{action:"copy",text:""},false],
+  [{action:"point",x:10,y:200,note:"Pulsa aquí"},true],
+  [{action:"point",x:10,y:200,note:"a\nb"},false],
+  [{action:"drag_window",x:250,y:300},true],
+  [{action:"drag_window",x:1250,y:300},false],
+] as const)("validates exact desktop tool arguments %j", (args,allowed) => {
+  const control=vi.fn();
+  const f=desktop(control);
+  f.speech(); f.request(args); f.done();
+  expect(control).toHaveBeenCalledTimes(allowed?1:0);
   f.session.close();
 });

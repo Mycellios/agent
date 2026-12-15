@@ -1,8 +1,7 @@
 ### Added
 
-- Lens in Mycellios Dev accepts typed requests without a microphone using the computer’s speech engine. Move or minimize the panel and stop a task without ending the session. Lens can point and edit text in compatible fields.
-
-- Lens can now follow a spoken request through up to eight steps, checking the screen between actions. Speak again to interrupt.
+- Lens in Mycellios Dev accepts typed requests and corrections without a microphone. In compatible browsers, float the panel over your apps. Adjust pointer speed, show a short note, move supported windows or select and copy a passage in a compatible editor.
+- Lens can follow longer requests while it makes progress. It checks for loops and stops when the session reaches its time or usage limit. Speak again to interrupt a voice task or press Stop without ending the session.
 
 - Lens shows an animated pointer and marks the destination before moving or activating a control.
 
