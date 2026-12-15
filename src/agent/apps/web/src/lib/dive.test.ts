@@ -119,3 +119,27 @@ it("prefers the specific close reason over the generic websocket error",async ()
   events.onclose({code:4004});
   expect(state).toHaveBeenLastCalledWith("receipt");
 });
+
+it("releases both devices when the server never becomes ready", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ws, screen, audio, state } = setup("monitor");
+    await vi.advanceTimersByTimeAsync(21000);
+    ws.onmessage({ data: "ready" });
+    expect(state.mock.calls).toEqual([["failed"]]);
+    expect(screen.stop).toHaveBeenCalledOnce();
+    expect(audio.stop).toHaveBeenCalledOnce();
+    expect(ws.close).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); }
+});
+
+it("revokes control before sending a frame from a changed surface", async () => {
+  const { ws, screen, session, encode } = setup("monitor");
+  await vi.waitFor(() => expect(WebSocket).toHaveBeenCalled());
+  ws.onmessage({ data: "ready" });
+  screen.getSettings = () => ({ displaySurface: "window" });
+  ws.onmessage({ data: "frame:1" });
+  expect(ws.send.mock.calls).toEqual([["control:off"]]);
+  expect(encode).not.toHaveBeenCalled();
+  session.stop();
+});

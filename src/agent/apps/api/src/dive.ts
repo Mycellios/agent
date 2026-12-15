@@ -1,4 +1,4 @@
-import { reserveDiveTrial } from "./dive-trials.js";
+import { hasDiveTrial, reserveDiveTrial, trialLimit } from "./dive-trials.js";
 import { controlDesktop } from "./dive-desktop.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { DiveSession, openDive } from "@mycellios/adapters";
@@ -15,11 +15,13 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
   let current: DiveSession | undefined;
   let stopped = false;
   let trials = 0;
-  const enabled = () => Boolean(key && owner && !stopped && trials < 10);
+  const enabled = () => Boolean(key && owner && !stopped);
   app.get("/api/dive/status", async c => {
     c.header("Cache-Control", "private, no-store");
     const allowed = enabled() && (await authenticate(withQuerySpace(c.req.raw)))?.userId === owner;
-    return c.json({ enabled: allowed, ...(allowed && local ? { control: true } : {}) });
+    if (!allowed) return c.json({ enabled: false });
+    const limited = current || trials >= trialLimit || (previewDir && !hasDiveTrial(previewDir));
+    return c.json({ enabled: true, ...(local ? { control: true } : {}), ...(limited ? { limited: true } : {}) });
   });
   app.get("/api/dive/live", async c => {
     if (!key || !enabled()) return c.notFound();
@@ -36,7 +38,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
     const end = () => session?.close();
     return upgradeWebSocket(c, {
       onOpen: (_, ws) => {
-        if (!enabled() || current || (previewDir && !reserveDiveTrial(previewDir))) return ws.close(4001);
+        if (!enabled() || trials >= trialLimit || current || (previewDir && !reserveDiveTrial(previewDir))) return ws.close(4001);
         trials++;
         try {
           session = new DiveSession(openDive(key), ws, bot.name, () => { current = undefined; },

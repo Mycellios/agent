@@ -1771,7 +1771,7 @@
   stays unknown. Workflow condition branches retain the existing worker semantics.
   Verify scripts/verify-workspace-sync-db.ts and verify-workspace-sync-ui.mjs;
   the browser fixture uses synthetic RPCs and does not qualify real agent execution.
-- Mycellios Dive is an independent web pilot. Only the configured
+- Mico Guía is an independent web pilot. Only the configured
   MYCELLIOS_DIVE_USER_ID can open /api/dive/live with an owned Mico and
   MYCELLIOS_DIVE_API_KEY on the server. Use a free-quota-only Singapore key.
   Separate from calls, Credits, chat history and human-only PC sharing. Use
@@ -1781,7 +1781,7 @@
   (per API process elsewhere). These checks are not an account billing guarantee.
   In a seeded, stopped Mycellios Dev profile, pipe the key on stdin to
   `npm run dev:desktop -- --headless --dive-stdin`. Only that preview owner
-  can use Dive. Never inherit provider keys into the development environment.
+  can use Mico Guía. Never inherit provider keys into the development environment.
   Full-screen control is opt-in only for the local seeded Mac/Windows preview.
   Keep the desktop tool absent from hosted and view-only sessions. Validate one
   action per fresh spoken frame, require a native confirmation, and abort on

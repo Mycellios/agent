@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { reserveDiveTrial } from "./dive-trials.js";
 import { EventEmitter } from "node:events";
 import { DiveSession, diveCost, type DiveControl } from "@mycellios/adapters";
 import { Hono } from "hono";
@@ -321,4 +325,39 @@ it("does not bind a delayed response creation to speech still in progress", () =
   f.call(3); f.done(3);
   expect(f.run).not.toHaveBeenCalled();
   f.session.close();
+});
+
+it.each([false, true])("drops interrupted audio while billing once, control=%s", control => {
+  const { socket, session, emit, peer } = fixture(control ? vi.fn() : undefined);
+  const audio = (id: string) => socket.emit("message", JSON.stringify({
+    type: "response.audio.delta", response_id: id, delta: "AAA=",
+  }));
+  emit("response.created", { id: "old" });
+  audio("old");
+  emit("input_audio_buffer.speech_started");
+  audio("old");
+  emit("input_audio_buffer.speech_stopped");
+  emit("response.created", { id: "new" });
+  audio("old");
+  emit("response.done", { id: "old", usage });
+  audio("new");
+  audio("old");
+  expect(peer.send.mock.calls.map(([msg]) => typeof msg === "string" ? msg : "audio"))
+    .toEqual(["ready", "audio", "frame:1", "cost:" + diveCost(usage), "audio"]);
+  session.close();
+});
+
+it("reports an exhausted preview before asking for screen and microphone again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dive-status-"));
+  try {
+    const app = new Hono();
+    mountDive(app, { prisma: {} as never, trustedOrigin: () => true },
+      async () => ({ userId: "owner" } as never),
+      { MYCELLIOS_DIVE_API_KEY: "test", MYCELLIOS_DIVE_USER_ID: "owner" }, dir);
+    const status = async () => (await app.request("/api/dive/status")).json();
+    for (let n = 0; n < 9; n++) expect(reserveDiveTrial(dir)).toBe(true);
+    expect(await status()).not.toHaveProperty("limited");
+    expect(reserveDiveTrial(dir)).toBe(true);
+    expect(await status()).toMatchObject({ enabled: true, limited: true });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

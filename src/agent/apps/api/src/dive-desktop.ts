@@ -45,7 +45,7 @@ function run() {
   if (click && (!before || typeof before.name !== "string" || !before.name.trim() ||
       before.name.length > 100 || /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(before.name))) return "failed";
   if (click) req.label += "\nElemento: «" + before.name + "»";
-  const result = app.displayDialog(req.label, {withTitle:"Mycellios Dive · Una acción", buttons:["Cancelar","Permitir"],
+  const result = app.displayDialog(req.label, {withTitle:"Mico Guía · Una acción", buttons:["Cancelar","Permitir"],
     defaultButton:"Cancelar", cancelButton:"Cancelar", givingUpAfter:22});
   if (result.gaveUp || result.buttonReturned !== "Permitir") return "denied";
   if (req.pointer) {
@@ -99,7 +99,7 @@ public static class DiveMouse {
     $r.label += [Environment]::NewLine + 'Elemento: ' + $before.Name
   }
 }
-$answer = [Windows.Forms.MessageBox]::Show($r.label,'Mycellios Dive', 'YesNo','Question','Button2','DefaultDesktopOnly')
+$answer = [Windows.Forms.MessageBox]::Show($r.label,'Mico Guía', 'YesNo','Question','Button2','DefaultDesktopOnly')
 if ($answer -ne 'Yes') { return 'denied' }
 if ($r.pointer) {
   Start-Sleep -Milliseconds 250

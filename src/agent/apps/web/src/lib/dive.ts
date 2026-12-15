@@ -13,6 +13,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
   let ready = false, closed = false, paused = false, muted = false, next = 0;
   let controlling = false;
   let revoking: ReturnType<typeof setTimeout> | undefined;
+  let handshake: ReturnType<typeof setTimeout> | undefined;
   let errorTimer: ReturnType<typeof setTimeout> | undefined;
   const revoke = () => {
     if (!controlling) return;
@@ -37,6 +38,9 @@ export function startDive(bot: string, space: string | undefined, state: (value:
   const stop = (result: DiveState = "ended") => {
     if (closed) return;
     closed = true;
+    controlling = false;
+    clearTimeout(handshake);
+    video.onresize = null;
     clearTimeout(revoking);
     clearTimeout(errorTimer);
     window.removeEventListener("pagehide", leave);
@@ -61,10 +65,11 @@ export function startDive(bot: string, space: string | undefined, state: (value:
   async function open() {
     const ctx = context = new AudioContext();
     void ctx.resume().catch(leave);
-    display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    const options = { video: true, audio: false, ...(control && { surfaceSwitching: "exclude" as const }) };
+    display = await navigator.mediaDevices.getDisplayMedia(options);
     if (!watch(display)) return;
     const track = display.getVideoTracks()[0];
-    if (control && track?.getSettings?.().displaySurface === "monitor") {
+    if (control && !track?.muted && track?.getSettings?.().displaySurface === "monitor") {
       controlling = true;
       track.onmute = revoke;
       window.addEventListener("keydown", escape);
@@ -72,6 +77,10 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     video.srcObject = display;
     await video.play();
     if (closed) return;
+    const { videoWidth, videoHeight } = video;
+    const sameDisplay = () => track?.getSettings?.().displaySurface === "monitor" &&
+      !track.muted && video.videoWidth === videoWidth && video.videoHeight === videoHeight;
+    video.onresize = () => { if (controlling && !sameDisplay()) revoke(); };
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     if (!watch(mic)) return;
     await ctx.audioWorklet.addModule(appPath("/audio/pcm16-capture-v1.js"));
@@ -82,9 +91,11 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("v", "1");
     url.searchParams.set("bot", bot);
+    if (controlling && !sameDisplay()) revoke();
     if (controlling) url.searchParams.set("control", "1");
     if (space) url.searchParams.set("space", space);
     const ws = socket = new WebSocket(url);
+    handshake = setTimeout(() => stop("failed"), 20_000);
     ws.binaryType = "arraybuffer";
     capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
       if (!ready || closed || ws.readyState !== WebSocket.OPEN) return;
@@ -94,6 +105,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     const reasons: Record<number, DiveState> = { 4001: "limit", 4004: "receipt", 4005: "tool", 4006: "provider" };
     ws.onclose = event => stop(reasons[event.code] ?? "failed");
     ws.onerror = () => {
+      if (closed) return;
       // The subsequent close frame can carry a more specific reason.
       errorTimer ??= setTimeout(() => stop("failed"), 500);
     };
@@ -101,6 +113,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
       if (closed) return;
       try {
         if (data === "ready") {
+          clearTimeout(handshake);
           ready = true;
           if (controlling) control?.("active");
           state("live");
@@ -119,6 +132,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
           source.start(next);
           next += buffer.duration;
         } else if (data === "control:off") {
+          controlling = false;
           clearTimeout(revoking);
           control?.("off");
         } else if (data.startsWith("action:")) {
@@ -127,6 +141,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
           cost(Number(data.slice(5)) / 1e8);
         } else if (data.startsWith("frame:")) {
           stopAudio();
+          if (controlling && !sameDisplay()) return revoke();
           if (controlling) control?.("active");
           state("live");
           const track = display?.getVideoTracks()[0];

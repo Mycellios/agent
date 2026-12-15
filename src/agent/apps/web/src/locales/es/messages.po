@@ -20397,11 +20397,11 @@ msgstr "Reconectar {service}"
 msgid "Open Integrations"
 msgstr "Abrir Integraciones"
 
-msgid "Choose a window or tab. Dive sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
-msgstr "Elige una ventana o pestaña. Dive envía tu voz a Alibaba Cloud y una captura cada vez que hablas. Oculta antes los datos sensibles."
+msgid "Choose a window or tab. Mico Guía sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
+msgstr "Elige una ventana o pestaña. Mico Guía envía tu voz a Alibaba Cloud y una captura cada vez que hablas. Oculta antes los datos sensibles."
 
-msgid "Connecting to Dive…"
-msgstr "Conectando con Dive…"
+msgid "Connecting to Mico Guía…"
+msgstr "Conectando con Mico Guía…"
 
 msgid "Screen paused"
 msgstr "Pantalla en pausa"
@@ -20415,17 +20415,17 @@ msgstr "Escuchando · Pantalla compartida"
 msgid "Speaking · Screen shared"
 msgstr "Hablando · Pantalla compartida"
 
-msgid "Allow screen sharing and microphone access to start Dive."
-msgstr "Permite compartir pantalla y acceder al micrófono para iniciar Dive."
+msgid "Allow screen sharing and microphone access to start Mico Guía."
+msgstr "Permite compartir pantalla y acceder al micrófono para iniciar Mico Guía."
 
-msgid "Dive disconnected. Check your connection and try again."
-msgstr "Se ha desconectado Dive. Comprueba la conexión y vuelve a intentarlo."
+msgid "Mico Guía disconnected. Check your connection and try again."
+msgstr "Se ha desconectado Mico Guía. Comprueba la conexión y vuelve a intentarlo."
 
-msgid "Dive ended"
-msgstr "Dive ha finalizado"
+msgid "Mico Guía ended"
+msgstr "Mico Guía ha finalizado"
 
-msgid "Dive is busy or a trial limit was reached."
-msgstr "Dive está ocupado o has alcanzado un límite de la prueba."
+msgid "Mico Guía is busy or a trial limit was reached."
+msgstr "Mico Guía está ocupado o has alcanzado un límite de la prueba."
 
 msgid "Unmute microphone"
 msgstr "Activar micrófono"
@@ -20442,8 +20442,8 @@ msgstr "Prueba · 10 min · Corte al registrar 0,10 USD"
 msgid "Choose what to share"
 msgstr "Elegir qué compartir"
 
-msgid "End Dive"
-msgstr "Finalizar Dive"
+msgid "End Mico Guía"
+msgstr "Finalizar Mico Guía"
 
 msgid "Control on · Confirm each action on your computer"
 msgstr "Control activo · Confirma cada acción en tu ordenador"
@@ -20460,8 +20460,8 @@ msgstr "Acción cancelada"
 msgid "Action blocked. Check the target, use one screen and allow Accessibility on Mac."
 msgstr "Acción bloqueada. Revisa el elemento, usa una sola pantalla y comprueba Accesibilidad en Mac."
 
-msgid "View only · Restart Dive and share your entire screen to enable control."
-msgstr "Solo lectura · Reinicia Dive y comparte la pantalla completa para activar el control."
+msgid "View only · Restart Mico Guía and share your entire screen to enable control."
+msgstr "Solo lectura · Reinicia Mico Guía y comparte la pantalla completa para activar el control."
 
 msgid "Computer control on"
 msgstr "Control del ordenador activado"
@@ -20469,23 +20469,23 @@ msgstr "Control del ordenador activado"
 msgid "Enable computer control"
 msgstr "Activar control del ordenador"
 
-msgid "Share your entire screen. Dive can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally."
-msgstr "Comparte la pantalla completa. Dive puede abrir apps, buscar en Google y usar el ratón. Solo puede pulsar botones y enlaces con nombre. Confirma cada acción en el ordenador."
+msgid "Share your entire screen. Mico Guía can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally."
+msgstr "Comparte la pantalla completa. Mico Guía puede abrir apps, buscar en Google y usar el ratón. Solo puede pulsar botones y enlaces con nombre. Confirma cada acción en el ordenador."
 
 msgid "Turn off control"
 msgstr "Desactivar control"
 
-msgid "Dive sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
-msgstr "Al hablar, Dive envía el audio del micrófono y una captura a Alibaba Cloud. Oculta primero la información sensible."
+msgid "Mico Guía sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
+msgstr "Al hablar, Mico Guía envía el audio del micrófono y una captura a Alibaba Cloud. Oculta primero la información sensible."
 
-msgid "Dive stopped because the cost could not be verified."
-msgstr "Dive se detuvo porque no se pudo verificar el coste."
+msgid "Mico Guía stopped because the cost could not be verified."
+msgstr "Mico Guía se detuvo porque no se pudo verificar el coste."
 
-msgid "Dive could not verify the requested action."
-msgstr "Dive no pudo verificar la acción solicitada."
+msgid "Mico Guía could not verify the requested action."
+msgstr "Mico Guía no pudo verificar la acción solicitada."
 
-msgid "Qwen reported an error and Dive stopped."
-msgstr "Qwen devolvió un error y Dive se detuvo."
+msgid "Qwen reported an error and Mico Guía stopped."
+msgstr "Qwen devolvió un error y Mico Guía se detuvo."
 
 msgid "Action skipped. Hold the screen steady and repeat your request."
 msgstr "Acción omitida. Mantén la pantalla estable y repite la petición."
