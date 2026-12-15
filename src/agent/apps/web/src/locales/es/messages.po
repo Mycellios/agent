@@ -20397,9 +20397,6 @@ msgstr "Reconectar {service}"
 msgid "Open Integrations"
 msgstr "Abrir Integraciones"
 
-msgid "Choose a window or tab. Lens sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
-msgstr "Elige una ventana o pestaña. Lens envía tu voz a Alibaba Cloud y una captura cada vez que hablas. Oculta antes los datos sensibles."
-
 msgid "Connecting to Lens…"
 msgstr "Conectando con Lens…"
 
@@ -20440,13 +20437,13 @@ msgid "Trial · 10 min · Stop at $0.10 reported usage"
 msgstr "Prueba · 10 min · Corte al registrar 0,10 USD"
 
 msgid "Choose what to share"
-msgstr "Elegir qué compartir"
+msgstr "Compartir pantalla"
 
 msgid "End Lens"
 msgstr "Finalizar Lens"
 
-msgid "Control on · Confirm each action on your computer"
-msgstr "Control activo · Confirma cada acción en tu ordenador"
+msgid "Control on"
+msgstr "Control activo"
 
 msgid "Check the action on your computer. Cancel if the target changed."
 msgstr "Revisa la acción en tu ordenador. Cancela si ha cambiado el objetivo."
@@ -20475,20 +20472,35 @@ msgstr "Comparte la pantalla completa. Lens puede abrir apps, buscar en Google y
 msgid "Turn off control"
 msgstr "Desactivar control"
 
-msgid "Lens sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
-msgstr "Al hablar, Lens envía el audio del micrófono y una captura a Alibaba Cloud. Oculta primero la información sensible."
-
 msgid "Lens stopped because the cost could not be verified."
 msgstr "Lens se detuvo porque no se pudo verificar el coste."
 
 msgid "Lens could not verify the requested action."
 msgstr "Lens no pudo verificar la acción solicitada."
 
-msgid "Qwen reported an error and Lens stopped."
-msgstr "Qwen devolvió un error y Lens se detuvo."
+msgid "Lens could not continue. Try again."
+msgstr "Lens no pudo continuar. Vuelve a intentarlo."
 
 msgid "Action skipped. Hold the screen steady and repeat your request."
 msgstr "Acción omitida. Mantén la pantalla estable y repite la petición."
 
 msgid "Turning off control…"
 msgstr "Desactivando control…"
+
+msgid "10 min · $0.10 limit"
+msgstr "10 min · Límite 0,10 $"
+
+msgid "More information"
+msgstr "Más información"
+
+msgid "Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed."
+msgstr "El audio y las capturas se procesan en línea. Oculta los datos sensibles. El coste puede actualizarse con retraso."
+
+msgid "Computer control"
+msgstr "Control del ordenador"
+
+msgid "Share your entire screen. Confirm each app launch, search or mouse action."
+msgstr "Comparte toda la pantalla. Confirma cada apertura de app, búsqueda o acción del ratón."
+
+msgid "Microphone muted · Screen paused"
+msgstr "Micro silenciado · Pantalla en pausa"

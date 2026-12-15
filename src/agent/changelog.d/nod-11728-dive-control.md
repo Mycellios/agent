@@ -5,3 +5,5 @@
 ### Fixed
 
 - Mycellios Lens now cancels interrupted requests and checks that the same button or link is present after confirmation. Local trial attempts carry over when you restart Dev.
+
+- Lens uses a compact screen sharing panel with optional computer control, a speaking indicator and a retry action.

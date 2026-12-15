@@ -19541,8 +19541,6 @@ msgstr "Leave phone view"
 msgid "Phone view"
 msgstr "Phone view"
 
-
-
 #: src/pages/marketplace/hosted-app-consent.tsx
 msgid "Includes the {feePercent}% Mycellios service fee. Processed by an external recorder. You pay for the seconds actually recorded, never more than this price."
 msgstr "Includes the {feePercent}% Mycellios service fee. Processed by an external recorder. You pay for the seconds actually recorded, never more than this price."
@@ -20061,9 +20059,6 @@ msgstr "Reconnect {service}"
 msgid "Open Integrations"
 msgstr "Open Integrations"
 
-msgid "Choose a window or tab. Lens sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
-msgstr "Choose a window or tab. Lens sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
-
 msgid "Connecting to Lens…"
 msgstr "Connecting to Lens…"
 
@@ -20109,8 +20104,8 @@ msgstr "Choose what to share"
 msgid "End Lens"
 msgstr "End Lens"
 
-msgid "Control on · Confirm each action on your computer"
-msgstr "Control on · Confirm each action on your computer"
+msgid "Control on"
+msgstr "Control on"
 
 msgid "Check the action on your computer. Cancel if the target changed."
 msgstr "Check the action on your computer. Cancel if the target changed."
@@ -20139,20 +20134,35 @@ msgstr "Share your entire screen. Lens can open apps, search Google and use the 
 msgid "Turn off control"
 msgstr "Turn off control"
 
-msgid "Lens sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
-msgstr "Lens sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
-
 msgid "Lens stopped because the cost could not be verified."
 msgstr "Lens stopped because the cost could not be verified."
 
 msgid "Lens could not verify the requested action."
 msgstr "Lens could not verify the requested action."
 
-msgid "Qwen reported an error and Lens stopped."
-msgstr "Qwen reported an error and Lens stopped."
+msgid "Lens could not continue. Try again."
+msgstr "Lens could not continue. Try again."
 
 msgid "Action skipped. Hold the screen steady and repeat your request."
 msgstr "Action skipped. Hold the screen steady and repeat your request."
 
 msgid "Turning off control…"
 msgstr "Turning off control…"
+
+msgid "10 min · $0.10 limit"
+msgstr "10 min · $0.10 limit"
+
+msgid "More information"
+msgstr "More information"
+
+msgid "Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed."
+msgstr "Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed."
+
+msgid "Computer control"
+msgstr "Computer control"
+
+msgid "Share your entire screen. Confirm each app launch, search or mouse action."
+msgstr "Share your entire screen. Confirm each app launch, search or mouse action."
+
+msgid "Microphone muted · Screen paused"
+msgstr "Microphone muted · Screen paused"
