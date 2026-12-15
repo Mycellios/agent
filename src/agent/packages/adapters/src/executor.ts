@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isPersonRequestedRoutineRun, missedRoutineOccurrences, pendingReviewEnabled, routineFailureReason } from "@mycellios/core";
+import { isPersonRequestedRoutineRun, missedRoutineOccurrences, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -579,7 +579,7 @@ import {
   removeScratchpadItemFromTool,
   updateScratchpadItemFromTool,
 } from "./scratchpad-tools.js";
-import { ensurePendingReviewRoutine } from "./pending-review.js";
+import { ensurePendingReviewRoutine, isPendingReviewRun } from "./pending-review.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
   finishedShellToolResult,
@@ -4515,6 +4515,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // connected accounts, secrets, computer, schedules, routines, workflows or other Micos.
         const memberRun = Boolean(memberUserId);
         const restrictedRun = messagingChannelRun || memberRun;
+        // The daily pending review only tidies the Mico's own list: no other tool or account.
+        const reviewRun = run.trigger === "routine" && await isPendingReviewRun(deps.prisma, run);
         // How the history was read, logged with run.prepared: state:reused/read rows.
         let warmHistory = "off";
         const [
@@ -4839,7 +4841,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         observeLiveActivity(deps, { userId: run.userId, threadId: thread.id, runId });
 
         // A member's turn reaches none of the owner's connected accounts or tool servers.
-        const discoveredPromise = deps.connector && !memberRun
+        const discoveredPromise = deps.connector && !memberRun && !reviewRun
           ? deps.connector.discoverTools(context)
           : Promise.resolve([]);
         // Taken in the recall stage below; a setup step that fails first must not leave its
@@ -5717,6 +5719,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             cloudAgentEnabled: cloudAgentsEnabled(cloudAgent, run.spaceId),
             messagingChannelRun,
             memberRun,
+            reviewRun,
             voiceCall,
             disabledBuiltinTools: [...disabledBuiltinTools],
             fleetManagement: bot.fleetManagement,
@@ -6317,6 +6320,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // Whatever the model asks for, a member's turn runs only the tools offered to it.
           if (memberRun && !MEMBER_RUN_TOOL_NAMES.has(name))
             return { error: "This tool is not available in a conversation shared with you." };
+          if (reviewRun && !PENDING_REVIEW_TOOL_NAMES.has(name))
+            return { error: "This tool is not available in the daily review of your open work." };
           if (name === "generate_video" || name === "make_demo_video" || name === "generate_image") {
             const studio = studioMediaRequest(
               await latestStudioCard(deps.prisma, { threadId: run.threadId, runId }),
@@ -8722,7 +8727,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               status: args.status ? String(args.status) : undefined,
               notes: args.notes !== undefined ? String(args.notes) : undefined,
             });
-            if ("item" in created)
+            if ("item" in created && ownerStartedRun)
               await ensurePendingReviewRoutine(deps, {
                 spaceId: run.spaceId,
                 botId: bot.id,
@@ -13254,6 +13259,8 @@ export function selectBuiltinToolsForRun(options: {
   messagingChannelRun: boolean;
   /** A Space member's turn on a shared Mico: only MEMBER_RUN_TOOL_NAMES. */
   memberRun?: boolean;
+  /** The daily pending review: only PENDING_REVIEW_TOOL_NAMES. */
+  reviewRun?: boolean;
   /** Hanging up is only offered to a turn the caller spoke on a live call. */
   voiceCall?: boolean;
   /** Built-in names this bot turned off. Unknown names are ignored. */
@@ -13286,6 +13293,7 @@ export function selectBuiltinToolsForRun(options: {
   ).filter(
     (tool) =>
       (!options.memberRun || MEMBER_RUN_TOOL_NAMES.has(tool.name)) &&
+      (!options.reviewRun || PENDING_REVIEW_TOOL_NAMES.has(tool.name)) &&
       (options.quickReactionEnabled || tool.name !== QUICK_CHAT_REACTION_TOOL) &&
       !disabled.has(tool.name) &&
       (options.computerAvailable !== false || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool.name)) &&

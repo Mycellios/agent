@@ -6,7 +6,7 @@ import {
   cloudflareModelConfigMessage,
   FLEET_TOOL_NAMES,
 } from "@mycellios/contracts";
-import { HISTORY_ACROSS_GUIDANCE, ONCE_ROUTINE_CRON, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
+import { HISTORY_ACROSS_GUIDANCE, ONCE_ROUTINE_CRON, PENDING_REVIEW_TOOL_NAMES, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { RunHistoryWriteError } from "@mycellios/db";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
@@ -93,6 +93,27 @@ describe("bot tool permissions", () => {
     ).toEqual(
       baseline.filter((name) => !["search_history", "read_history", "connect_app"].includes(name)),
     );
+  });
+});
+
+describe("pending review turn tools", () => {
+  it("offers only the bookkeeping tools, whatever the Mico is allowed otherwise", () => {
+    const names = selectBuiltinToolsForRun({
+      historyRetrievalEnabled: true,
+      graphicalToolsAllowed: true,
+      groupId: null,
+      trigger: "routine",
+      semanticMemoryEnabled: true,
+      messagingChannelRun: false,
+      reviewRun: true,
+      ticketBoardEnabled: true,
+      fleetManagement: true,
+    }).map((tool) => tool.name);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(PENDING_REVIEW_TOOL_NAMES.has(name)).toBe(true);
+    for (const name of ["shell", "message_bot", "send_to_group", "ticket_create", "request_secret", "web_fetch", "write_file"])
+      expect(names).not.toContain(name);
+    expect(names).toContain("scratchpad_complete");
   });
 });
 
@@ -1201,6 +1222,7 @@ function pinnedRoutineRunPrisma(modelId: string) {
     agentSecret: { findMany: vi.fn(async () => []) },
     agentSkill: { findMany: vi.fn(async () => []) },
     scratchpadItem: { findMany: vi.fn(async () => []) },
+    routine: { findUnique: vi.fn(async () => null) },
   };
 }
 
@@ -3288,6 +3310,7 @@ description: Prepare standup notes
       agentSecret: { findMany: vi.fn(async () => []) },
       agentSkill: { findMany: vi.fn(async () => []) },
       scratchpadItem: { findMany: vi.fn(async () => []) },
+      routine: { findUnique: vi.fn(async () => null) },
     } as unknown as PrismaClient;
     withSpaceMain(prisma, "openrouter", "deepseek/deepseek-v4-flash-0731");
     const executor = createRunExecutor({

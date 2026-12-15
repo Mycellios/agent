@@ -204,6 +204,7 @@ export function watchFromDraft(
     if (!draft.command.trim()) return { error: t`Add a command to run` };
     return { watch: { ...base, command: draft.command.trim(), ...track } };
   }
+  if (draft.kind === "pending") return { watch: { kind: "pending", everyMinutes: draft.everyMinutes, loud: false } };
   if (!draft.tool.trim()) return { error: t`Pick a tool to check` };
   let args: unknown;
   try {

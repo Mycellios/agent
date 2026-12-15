@@ -14,7 +14,9 @@ import type { ActionApprovalRule } from "@mycellios/core";
 import {
   connectorKindFromToolName,
   forgottenScratchpadItems,
+  PENDING_REVIEW_MIN_GAP_MS,
   pendingReviewDetail,
+  pendingReviewEnabled,
   watchToolRefusal,
 } from "@mycellios/core";
 import type { ComputerMode, PrismaClient, ThreadEvents } from "@mycellios/db";
@@ -114,15 +116,7 @@ export async function checkRoutineWatch(
   const watch = parseRoutineWatch(routine.watch);
   if (!watch) throw new RoutineWatchError("The change trigger's settings are not valid.");
   const previous = parseRoutineWatchState(routine.watchState);
-  if (watch.kind === "pending") {
-    const reading = await readPending(deps, routine, now);
-    const outcome = compareReading(previous, reading, now);
-    // Finishing the last forgotten item is good news, not something to run a review about.
-    if (outcome.changed && reading.fingerprint === PENDING_NONE) {
-      return { changed: false, state: { ...outcome.state, outcome: "unchanged", detail: null } };
-    }
-    return outcome;
-  }
+  if (watch.kind === "pending") return checkPending(deps, routine, previous, now);
   const reading =
     watch.kind === "tool"
       ? await readTool(deps, routine, watch)
@@ -134,32 +128,61 @@ export async function checkRoutineWatch(
 const PENDING_NONE = "pending:none";
 
 /**
- * The Mico's open scratchpad items that nobody touched for a day. The fingerprint carries the UTC
- * date, so while any exist it changes once per daily check and the routine runs once a day;
- * once none are left it settles on PENDING_NONE and stays quiet. Database only: no computer
- * and no model.
+ * The Mico's open scratchpad items that nobody touched for a day. Database only: no computer and
+ * no model. It reports a change, which runs the review, when items are forgotten and either none
+ * were before or the UTC date moved on, but never within PENDING_REVIEW_MIN_GAP_MS of the last
+ * review, so a short check interval or a new item cannot start a second review the same day.
+ * Finishing the last forgotten item settles on PENDING_NONE without a review. While the operator
+ * switch is off an existing routine just stays quiet.
  */
-async function readPending(
+async function checkPending(
   deps: Pick<RoutineWatchDeps, "prisma">,
   routine: RoutineWatchTarget,
+  previous: RoutineWatchState | null,
   now: Date,
-): Promise<Reading> {
-  const rows = await deps.prisma.scratchpadItem.findMany({
-    where: {
-      spaceId: routine.spaceId,
-      botId: routine.botId,
-      userId: routine.userId,
-      status: { in: ["open", "parked"] },
-    },
-    select: { id: true, title: true, updatedAt: true },
+): Promise<RoutineWatchOutcome> {
+  const lastReview = previous?.entries?.lastReview;
+  const carried = lastReview ? { entries: { lastReview } } : {};
+  const settle = (fingerprint: string, outcome: "baseline" | "unchanged"): RoutineWatchOutcome => ({
+    changed: false,
+    state: { checkedAt: now.toISOString(), outcome, fingerprint, detail: null, ...carried },
   });
+  if (!pendingReviewEnabled()) return settle(previous?.fingerprint ?? PENDING_NONE, "unchanged");
+  let rows: { id: string; title: string; updatedAt: Date }[];
+  try {
+    rows = await deps.prisma.scratchpadItem.findMany({
+      where: {
+        spaceId: routine.spaceId,
+        botId: routine.botId,
+        userId: routine.userId,
+        status: { in: ["open", "parked"] },
+      },
+      select: { id: true, title: true, updatedAt: true },
+    });
+  } catch {
+    // A busy or briefly unreachable database must not switch the review off for good.
+    throw new RoutineWatchRetry("The open work could not be read just now.");
+  }
   const forgotten = forgottenScratchpadItems(rows, now);
-  if (forgotten.length === 0) return { fingerprint: PENDING_NONE, detail: null };
-  const day = now.toISOString().slice(0, 10);
+  if (forgotten.length === 0) return settle(PENDING_NONE, previous ? "unchanged" : "baseline");
   const fingerprint = createHash("sha256")
-    .update(`${day}\n${forgotten.map((item) => item.id).join(",")}`)
+    .update(now.toISOString().slice(0, 10))
     .digest("hex");
-  return { fingerprint, detail: pendingReviewDetail(forgotten, now) };
+  const reviewedAt = lastReview ? Date.parse(lastReview) : Number.NaN;
+  const tooSoon = Number.isFinite(reviewedAt) && now.getTime() - reviewedAt < PENDING_REVIEW_MIN_GAP_MS;
+  if (tooSoon || previous?.fingerprint === fingerprint) {
+    return settle(tooSoon ? (previous?.fingerprint ?? fingerprint) : fingerprint, "unchanged");
+  }
+  return {
+    changed: true,
+    state: {
+      checkedAt: now.toISOString(),
+      outcome: "changed",
+      fingerprint,
+      detail: pendingReviewDetail(forgotten, now),
+      entries: { lastReview: now.toISOString() },
+    },
+  };
 }
 
 type Reading = {
@@ -784,6 +807,9 @@ export async function validateRoutineWatch(
   target: { spaceId: string; userId: string; botId: string },
   computer?: { scope: string } | null,
 ): Promise<void> {
+  if (watch.kind === "pending" && !pendingReviewEnabled()) {
+    throw new RoutineWatchError("The pending review is turned off on this server.");
+  }
   if (watch.kind === "files" && computer) {
     for (const path of watch.paths ?? [])
       resolveWatchPath(parseComputerMode(computer.scope), target.botId, path);
