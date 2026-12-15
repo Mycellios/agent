@@ -3,16 +3,16 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { realtimeCallsFromEnv } from "./env.js";
 import { callRecap, CallTranscript } from "./voice-call-history.js";
-import { mountQwenCalls, QwenCall } from "./voice-qwen.js";
+import { CallLink, mountQwenCalls, QwenCall } from "./voice-qwen.js";
 
-function fixture() {
+function fixture(voice?: "default" | "brisa" | "albor") {
   const upstream = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, terminate: vi.fn(), send: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const finish = vi.fn();
   const transcript = new CallTranscript();
-  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript);
+  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript, voice);
   const emit = (type: string, data: object = {}) => upstream.emit("message", JSON.stringify({ type, ...data }));
   emit("session.created", { session: { id: "origin" } });
   emit("session.updated");
@@ -32,6 +32,24 @@ function fixture() {
 afterEach(() => vi.useRealTimers());
 
 describe("Qwen voice", () => {
+  it.each([
+    ["brisa", "qwen-audio-3.1-tts-flash-brisa_es_mx"],
+    ["albor", "qwen-audio-3.1-tts-flash-albor_es"],
+    ["default", undefined],
+    ["arbitrary-provider-id", undefined],
+    ["__proto__", undefined],
+  ] as const)("limits %s to an approved voice in the initial update", (alias, expected) => {
+    const { upstream, call, tool, cost } = fixture(alias as "brisa");
+    const sessions = () => upstream.send.mock.calls.map(([json]) => JSON.parse(json))
+      .filter(event => event.type === "session.update").map(event => event.session);
+    expect(sessions()[0].voice).toBe(expected);
+    tool();
+    cost(0.001);
+    call.receive(JSON.stringify({ type: "result", id: "ask", output: "REPLY: Hola" }));
+    expect(sessions()[1]).not.toHaveProperty("voice");
+    call.close();
+  });
+
   it("keeps late transcripts in order without speculative, interrupted or duplicate speech", () => {
     const { call, emit, transcript, tool, cost } = fixture();
     tool();
@@ -242,4 +260,68 @@ describe("Qwen voice", () => {
     vi.advanceTimersByTime(900_000);
     expect(second.finish).toHaveBeenCalledExactlyOnceWith(0, 0, "origin");
   });
+});
+
+it("resumes only the same detached call, never buffers audio and expires after ten seconds", () => {
+  vi.useFakeTimers();
+  const first = { send: vi.fn(), close: vi.fn() }, next = { send: vi.fn(), close: vi.fn() };
+  const end = vi.fn();
+  const link = new CallLink(first, "owned", end);
+  expect(link.resume(next, "owned", link.id)).toBe(false);
+  link.detach(first, 1006);
+  link.send("stale");
+  expect(link.resume(next, "other", link.id)).toBe(false);
+  expect(link.resume(next, "owned", "wrong")).toBe(false);
+  expect(link.resume(next, "owned", link.id)).toBe(true);
+  link.send("fresh");
+  expect(next.send.mock.calls).toEqual([["fresh"]]);
+  link.detach(first, 1000);
+  vi.advanceTimersByTime(11000);
+  expect(end).not.toHaveBeenCalled();
+  link.detach(next, 1006);
+  vi.advanceTimersByTime(10000);
+  expect(end).toHaveBeenCalledOnce();
+});
+
+it("greets once without tools or a spurious chat summary", () => {
+  const { call, upstream, transcript, emit, cost } = fixture();
+  const greet = () => call.receive(JSON.stringify({ type: "greet", language: "es" }));
+  greet();
+  emit("response.output_audio_transcript.done", { item_id: "g", transcript: "Hola" });
+  emit("response.done", { response: { status: "completed" } });
+  cost(0.001);
+  greet();
+  const events = upstream.send.mock.calls.map(([raw]) => JSON.parse(raw));
+  expect(events.filter(e => e.type === "response.create")).toHaveLength(1);
+  expect(events.filter(e => e.session)[1].session.tool_choice).toBe("none");
+  expect(transcript.lines()).toEqual([]);
+  call.close();
+});
+
+it("separates explicit commitments and pending items from questions and bot suggestions", () => {
+  const summary = callRecap([
+    { role: "user", text: "¿Acordamos algo?" }, { role: "bot", text: "Voy a proponer una idea." },
+    { role: "user", text: "Acordamos salir el jueves." }, { role: "user", text: "Tengo que revisar el informe." },
+  ], true);
+  expect(summary).toContain("Acuerdos\nTú · Acordamos salir el jueves.\n\nPendientes\nTú · Tengo que revisar el informe.");
+  expect(summary).toContain("¿Acordamos algo?");
+});
+
+it("finishes the spoken wrap-up before hanging up and lets fresh speech cancel it", () => {
+  for (const interrupt of [true, false]) {
+    const { call, emit, peer, cost } = fixture();
+    emit("input_audio_buffer.speech_started");
+    emit("input_audio_buffer.committed", { item_id: "last" });
+    emit("conversation.item.input_audio_transcription.completed", { item_id: "last", transcript: "Adiós" });
+    emit("response.done", { response: { status: "completed", output: [
+      { type: "function_call", name: "end_call", call_id: "bye", arguments: "{}" },
+    ] } });
+    cost(0.001);
+    expect(peer.send).not.toHaveBeenCalledWith('{"type":"hang_up"}');
+    if (interrupt) emit("input_audio_buffer.speech_started");
+    emit("response.done", { response: { status: "completed" } });
+    cost(0.002);
+    expect(peer.send.mock.calls.some(([data]) => data === '{"type":"hang_up"}')).toBe(!interrupt);
+    call.close();
+  }
 });

@@ -20081,3 +20081,23 @@ msgstr "All Micos can use {accountName}"
 
 msgid "All Micos can use {name}"
 msgstr "All Micos can use {name}"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "Connect with Composio"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "Credits at cost · up to {0} min per call"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Walk mode · keep screen on"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Mute audio"

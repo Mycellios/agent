@@ -90,13 +90,17 @@ describe("native computer image generation", () => {
     [{ error: "authentication" }, 1, "ChatGPT"],
     [{ error: "not_installed" }, 1, "Install Codex"],
     [{ error: "usage_limit" }, 1, "reached its usage limit"],
-    [{ nonce: "another-call", mimeType: "image/png", data: png }, 0, "did not complete"],
+    [{ error: "overloaded" }, 1, "was busy"],
+    [{ error: "connection" }, 1, "lost its connection"],
+    [{ error: "timeout" }, 1, "longer than 8 minutes"],
+    [{ error: "generation_failed" }, 1, "not a sign-in or usage-limit problem"],
+    [{ nonce: "another-call", mimeType: "image/png", data: png }, 0, "did not report why"],
     [
       { mimeType: "image/png", data: Buffer.from("not an image").toString("base64") },
       0,
-      "did not complete",
+      "did not report why",
     ],
-    [{ mimeType: "image/png", data: png }, 1, "did not complete"],
+    [{ mimeType: "image/png", data: png }, 1, "did not report why"],
   ] as const)(
     "does not publish or retry failed, mismatched or invalid output",
     async (result, code, message) => {

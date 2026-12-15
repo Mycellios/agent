@@ -1,17 +1,41 @@
+import { getGeneralPreferences } from "./general-preferences";
 import { appPath } from "./app-path";
 import type { connectRealtimeCall, RealtimeCallController } from "./realtime-call";
 import { RealtimeCallTools } from "./realtime-call-tools";
 
 type Options = Parameters<typeof connectRealtimeCall>[0];
 
+export function qwenCallUrl(botId: string, spaceId?: string | null) {
+  const url = new URL(appPath("/api/voice/realtime/qwen"), location.href);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("v", "1");
+  url.searchParams.set("bot", botId);
+  const voice = getGeneralPreferences().qwenVoice;
+  if (voice !== "default") url.searchParams.set("voice", voice);
+  if (spaceId) url.searchParams.set("space", spaceId);
+  return url;
+}
+
 /** 24 kHz PCM to our authenticated relay. The browser never handles the operator key. */
 export async function connectQwenCall(options: Options): Promise<RealtimeCallController> {
   const { hooks, signal } = options;
   const ctx = new AudioContext();
+  const volume = ctx.createGain();
+  volume.connect(ctx.destination);
   const playing = new Set<AudioBufferSourceNode>();
   let closed = false;
+  let hangingUp = false;
   let ready = false;
   let next = 0;
+  let link: string | undefined;
+  let reconnecting = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let retries = 0;
+  const resumeAudio = () => {
+    if (!closed && ctx.state !== "running") void ctx.resume().catch(() => {});
+  };
+  document.addEventListener("visibilitychange", resumeAudio);
+  navigator.mediaDevices?.addEventListener?.("devicechange", resumeAudio);
   let socket: WebSocket | undefined;
   let stream: MediaStream | undefined;
   let capture: AudioWorkletNode | undefined;
@@ -31,6 +55,9 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
     closed = true;
     signal?.removeEventListener("abort", abort);
     clearTimeout(timer);
+    clearTimeout(retry);
+    document.removeEventListener("visibilitychange", resumeAudio);
+    navigator.mediaDevices?.removeEventListener?.("devicechange", resumeAudio);
     stopAudio();
     tools.close();
     capture?.disconnect();
@@ -59,7 +86,7 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
     });
     ctx.createMediaStreamSource(stream).connect(capture);
     capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
-      if (closed || !ready || socket?.readyState !== WebSocket.OPEN) return;
+      if (closed || !ready || reconnecting || socket?.readyState !== WebSocket.OPEN) return;
       if (socket.bufferedAmount > 96_000) return close("lost");
       socket.send(data);
       if (!playing.size && hooks.level) {
@@ -68,64 +95,105 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
         hooks.level(Math.min(1, peak / 12000));
       }
     };
-    const url = new URL(appPath("/api/voice/realtime/qwen"), location.href);
-    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    url.searchParams.set("v", "1");
-    url.searchParams.set("bot", options.botId);
-    if (options.spaceId) url.searchParams.set("space", options.spaceId);
-    const ws = socket = new WebSocket(url);
-    ws.binaryType = "arraybuffer";
+    const url = qwenCallUrl(options.botId, options.spaceId);
+
     await new Promise<void>((resolve, reject) => {
       rejectStart = reject;
       timer = setTimeout(() => close("lost"), 16_000);
-      ws.onclose = event => close("lost", event.code);
-      ws.onerror = () => close("lost");
-      ws.onmessage = ({ data }) => {
+      function open() {
         if (closed) return;
-        if (data instanceof ArrayBuffer) {
-          const samples = new Int16Array(data);
-          if (!samples.length) return;
-          const buffer = ctx.createBuffer(1, samples.length, 24000);
-          const pcm = buffer.getChannelData(0);
-          for (let i = 0; i < samples.length; i++) pcm[i] = samples[i]! / 32768;
-          const source = ctx.createBufferSource();
-          source.buffer = buffer;
-          source.connect(ctx.destination);
-          if (!playing.size) hooks.phase("speaking");
-          playing.add(source);
-          source.onended = () => {
-            if (playing.delete(source) && !playing.size && !closed) hooks.phase("listening");
-          };
-          next = Math.max(next, ctx.currentTime);
-          source.start(next);
-          next += buffer.duration;
-          return;
-        }
-        const event = JSON.parse(data);
-        switch (event.type) {
-          case "ready":
-            ready = true;
-            clearTimeout(timer);
-            resolve();
-            break;
-          case "listening": stopAudio(); hooks.phase("listening"); break;
-          case "committed": tools.transcriptPending(event.id); hooks.phase("thinking"); break;
-          case "user":
-            tools.transcriptDone(event.id, event.text);
-            if (event.text) hooks.user(event.text);
-            break;
-          case "bot": hooks.bot(event.text); break;
-          case "tool":
-            void tools.run(event.id, event.name, event.args).then(output => {
-              if (output !== null) send({ type: "result", id: event.id, output });
-            }).catch(() => close("lost"));
-            break;
-        }
-      };
+        let ws: WebSocket;
+        try { ws = socket = new WebSocket(url); } catch { close("lost"); return; }
+        ws.binaryType = "arraybuffer";
+        ws.onclose = event => {
+          if (closed || ws !== socket) return;
+          if (event.code !== 1006 || !ready || !link || retries >= 3) return close("lost", event.code);
+          if (!reconnecting) {
+            reconnecting = true;
+            hangingUp = false;
+            stopAudio();
+            hooks.reconnecting?.(true);
+            timer = setTimeout(() => close("lost"), 9000);
+          }
+          url.searchParams.set("resume", link);
+          retry = setTimeout(open, 500 * 2 ** retries++);
+        };
+        ws.onmessage = ({ data }) => {
+          if (closed) return;
+          if (data instanceof ArrayBuffer) {
+            const samples = new Int16Array(data);
+            if (!samples.length) return;
+            let peak = 0;
+            for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+            hooks.outputLevel?.(Math.min(1, peak / 16000));
+            const buffer = ctx.createBuffer(1, samples.length, 24000);
+            const pcm = buffer.getChannelData(0);
+            for (let i = 0; i < samples.length; i++) pcm[i] = samples[i]! / 32768;
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(volume);
+            if (!playing.size) hooks.phase("speaking");
+            playing.add(source);
+            source.onended = () => {
+              if (playing.delete(source) && !playing.size && !closed) {
+                if (hangingUp) close("hang_up");
+                else hooks.phase("listening");
+              }
+            };
+            next = Math.max(next, ctx.currentTime);
+            source.start(next);
+            next += buffer.duration;
+            return;
+          }
+          const event = JSON.parse(data);
+          switch (event.type) {
+            case "resumed":
+              if (!reconnecting) break;
+              reconnecting = false;
+              retries = 0;
+              clearTimeout(timer);
+              resumeAudio();
+              hooks.reconnecting?.(false);
+              hooks.phase("listening");
+              break;
+            case "ready":
+              link = event.link;
+              if (options.greeting !== false) send({ type: "greet", language: options.language });
+              ready = true;
+              clearTimeout(timer);
+              resolve();
+              break;
+            case "hang_up":
+              hangingUp = true;
+              if (!playing.size) close("hang_up");
+              break;
+            case "listening": hangingUp = false; stopAudio(); hooks.phase("listening"); break;
+            case "committed": tools.transcriptPending(event.id); hooks.phase("thinking"); break;
+            case "user":
+              tools.transcriptDone(event.id, event.text);
+              if (event.text) hooks.user(event.text);
+              break;
+            case "bot": hooks.bot(event.text); break;
+            case "tool":
+              void tools.run(event.id, event.name, event.args).then(output => {
+                if (output !== null) send({ type: "result", id: event.id, output });
+              }).catch(() => close("lost"));
+              break;
+          }
+        };
+      }
+      open();
     });
+    const devices = navigator.mediaDevices as MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
+    const audio = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
     return {
+      silenceOutput(quiet) { volume.gain.value = quiet ? 0 : 1; },
+      selectOutput: devices.selectAudioOutput && audio.setSinkId ? async () => {
+        const device = await devices.selectAudioOutput!();
+        if (!closed) await audio.setSinkId!(device.deviceId);
+      } : undefined,
       setMuted(muted) { stream?.getAudioTracks().forEach(track => { track.enabled = !muted; }); },
-      interrupt() { stopAudio(); send({ type: "interrupt" }); hooks.phase("listening"); },
+      interrupt() { hangingUp = false; stopAudio(); send({ type: "interrupt" }); hooks.phase("listening"); },
       notify,
       close: abort,
     };

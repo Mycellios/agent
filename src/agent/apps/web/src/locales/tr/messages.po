@@ -8569,3 +8569,23 @@ msgstr ""
 
 msgid "All Micos can use {name}"
 msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint}, kendi Composio hesabın üzerinden bağlanır. Composio ile bir kez oturum aç, Mico'ların onu kullanabilsin."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "Composio ile bağlan"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "Maliyetine kredi · arama başına en fazla {0} dk."
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Yürüyüş · ekran açık kalsın"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Sesi kapat"

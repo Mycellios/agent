@@ -22,16 +22,23 @@ function nativeFailure(code: unknown): MediaGenerationError {
           ? "rate_limit"
           : "provider_failure",
   );
+  const retry = "do not resubmit automatically";
   error.message =
     code === "authentication"
       ? "Image generation needs Codex signed in with your ChatGPT account on the connected computer."
       : code === "usage_limit"
-        ? "The ChatGPT plan used by Codex on the connected computer reached its usage limit. Images work again when the limit resets; do not resubmit automatically."
-      : code === "not_installed"
-        ? "Install Codex on your connected computer and sign in with ChatGPT to generate images."
-        : code === "output_limit"
-          ? "The generated image exceeded the local transfer limit. Do not repeat this submission automatically."
-          : "Image generation on the connected computer did not complete. Check Codex access or limits before making a new request; do not resubmit automatically.";
+        ? `The ChatGPT plan used by Codex on the connected computer reached its usage limit. Images work again when the limit resets; ${retry}.`
+        : code === "not_installed"
+          ? "Install Codex on your connected computer and sign in with ChatGPT to generate images."
+          : code === "output_limit"
+            ? "The generated image exceeded the local transfer limit. Do not repeat this submission automatically."
+            : code === "overloaded"
+              ? `Codex's image service was busy and did not make the picture. It is not a sign-in or limit problem; trying again in a few minutes usually works; ${retry}.`
+              : code === "connection"
+                ? `The connected computer lost its connection to Codex while making the image. Check its internet connection and try again; ${retry}.`
+                : code === "timeout"
+                  ? `Making the image took longer than 8 minutes and was stopped. Try again; ${retry}.`
+                  : `Image generation on the connected computer failed and Codex did not report why. It is not a sign-in or usage-limit problem, so another try can work; ${retry}.`;
   return error;
 }
 

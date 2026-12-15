@@ -28,11 +28,11 @@ export interface RealtimeCallRpc {
 const RUN_ACTIVE = new Set(["running", "queued", "leased"]);
 const MAX_SPOKEN_REPLY = 3_000;
 /** How long ask_mico waits in the call before handing back a "still working" receipt. */
-export const ASK_REPLY_WAIT_MS = 3_000;
+export const ASK_REPLY_WAIT_MS = 900;
 /** A send whose authorizing words are still being transcribed waits this long for them. */
 export const TRANSCRIPT_WAIT_MS = 2_500;
 const POLL_MS = 1_500;
-const BACKGROUND_POLL_MS = 5_000;
+const BACKGROUND_POLL_MS = 2_000;
 const BACKGROUND_LIMIT_MS = 10 * 60_000;
 
 type Snapshot = ThreadSnapshot;

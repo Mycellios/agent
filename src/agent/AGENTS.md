@@ -688,7 +688,7 @@
   say so. A checker's ask, rules, mandatory approval and existing cards or
   approvals keep asking. Verify the executor-readonly-approval Auto Review tests.
 
-- MCP servers are shared the way OpenBot shares them: `McpServer.allMicos` lets every
+- MCP servers can be shared with one switch: `McpServer.allMicos` lets every
   Mico of the owner use the enabled server with all its tools, without a `BotMcpServer`
   row; an assignment of a Mico still wins and can limit its tools. New servers from the
   MCP form start shared, existing ones and marketplace apps start private. Never share a
@@ -1790,6 +1790,14 @@
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
+  Keep the Qwen voice preference on the device. Validate aliases against the
+  shared allowlist and apply the voice only in the first session update.
+  Play bundled previews without opening a billable session.
+  Qwen can greet once with tools disabled. Reattach only an authenticated,
+  detached connection to the same user, Space, Mico and link within ten
+  seconds. Never reopen a hold, replay audio or retry a send on resume.
+  Walk mode uses a foreground wake lock where available. Keep Android capture
+  foreground-only. Let farewell audio finish unless interrupted.
   Qwen streams ordinary conversation directly with automatic tool selection.
   Route private data, live lookups and actions through the existing tools only
   with fresh speech from the same turn. Disable tools while voicing a result
@@ -1819,7 +1827,7 @@
   the provider against fixture data, not an installed call transport.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
   read of saved replies, never speech from unconfirmed drafts. Live calls return
-  a still-working notice after a three-second wait and watch for completion.
+  a still-working notice after a 900 ms wait and watch for completion.
   Keep the paid live switch explicit and visible in the main Voice settings.
   Verify voice-wallet, voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
   fixtures do not qualify a real provider session, microphone or latency.
