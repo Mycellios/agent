@@ -10,7 +10,9 @@ import { NEEDS_YOU_HELD_MAX } from "@mycellios/contracts";
  * kind. An item that comes back later (a run that asks again, a new oldest forgotten item) has a new
  * `since`, so it is new and shows again; an item whose kind changed (an approval that could not be
  * opened for a while lists as a question) is another item too, so a choice made on one never hides
- * or rates the other. A "done" holds only while the item stands for no more things than when marked.
+ * or rates the other. A forgotten item's key carries a fingerprint of its exact set of items, so a
+ * set that changes (one gone, another arrived, even at the same count) is a new item that shows
+ * again. A "done" holds only while the item stands for no more things than when marked.
  */
 
 /** Only these kinds can be held back; approvals, questions, takeovers and failures never are. */
@@ -39,6 +41,15 @@ export type NeedsYouStateRow = {
   feedbackAt: Date | null;
   updatedAt: Date;
 };
+
+/**
+ * An item's key without its set fingerprint: a forgotten item's key names the exact set of items it
+ * stands for (`forgotten:<Mico>.<fingerprint>`), so any change to that set makes it another item; the
+ * family is what stays the same, and a click on an older version of it is refused as changed.
+ */
+export function needsYouItemFamily(key: string): string {
+  return key.replace(/\.[0-9a-f]{16}$/, "");
+}
 
 /** Where the row of an item is stored (one row per key and `since`, whatever its kind). */
 const slot = (key: string, since: number) => `${since}|${key}`;
@@ -193,6 +204,22 @@ export function nextNeedsYouState(
 /** Whether an item is held back now, from the rows (the same rule the list applies). */
 export function isNeedsYouItemHeld(item: Pick<NeedsYouItem, "kind" | "botId">, rows: readonly NeedsYouStateRow[], now: Date): boolean {
   return NEEDS_YOU_HOLDABLE_KINDS.has(item.kind) && heldNeedsYouGroups(rows, now).has(holdGroup(item.kind, item.botId));
+}
+
+/**
+ * The rows a write may judge as gone: only those it read, unchanged, before it read the list. A row
+ * written or changed since then (by another write that saw an item this one's list may lack) is
+ * newer than that list, so it is kept.
+ */
+export function needsYouRowsUnchangedSince(rows: readonly NeedsYouStateRow[], before: readonly NeedsYouStateRow[]): NeedsYouStateRow[] {
+  const earlier = new Map(before.map((row) => [row.id, row]));
+  return rows.filter((row) => {
+    const seen = earlier.get(row.id);
+    return !!seen && seen.updatedAt.getTime() === row.updatedAt.getTime() && seen.itemKey === row.itemKey
+      && seen.itemSince.getTime() === row.itemSince.getTime() && seen.kind === row.kind && seen.itemCount === row.itemCount
+      && seen.state === row.state && seen.stateAt?.getTime() === row.stateAt?.getTime()
+      && seen.feedback === row.feedback && seen.feedbackAt?.getTime() === row.feedbackAt?.getTime();
+  });
 }
 
 /**

@@ -319,6 +319,25 @@ describe("the person's own actions", () => {
     expect(el.querySelector('[data-needs-you-item="approval"]')).not.toBeNull();
   });
 
+  // Review round 2, finding 4: the refresh after "changed" fails.
+  it("shows only the refresh error, never \"the list was updated\", when the read after a change fails", async () => {
+    const handled = (error: Error) => {
+      const call = Promise.reject(error);
+      call.catch(() => undefined);
+      return call;
+    };
+    const rpc = await renderActions(withActions({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 } }),
+      () => handled(Object.assign(new Error("changed"), { code: "CONFLICT" })));
+    rpc.needsYou.list.mockImplementationOnce(() => handled(Object.assign(new Error("offline"), { code: "INTERNAL_SERVER_ERROR" })));
+    const reads = rpc.needsYou.list.mock.calls.length;
+    await act(async () => actionButton("run:a", "Mark as done")!.click());
+    expect(rpc.needsYou.list.mock.calls.length).toBe(reads + 1);
+    expect(el.querySelector("[data-testid=needs-you-overview-changed]")).toBeNull();
+    expect([...el.querySelectorAll("[role=alert]")].map((node) => node.textContent)).toEqual(["Could not refresh this list."]);
+    // The screen still shows what it had, and the next click starts clean.
+    expect(actionButton("run:a", "Mark as done")?.disabled).toBe(false);
+  });
+
   it("lists held-back items apart and raises one anyway", async () => {
     const held = item({ key: "look:h", kind: "raised_look", level: "today" });
     const rpc = await renderActions(withActions({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 }, held: [held] }));

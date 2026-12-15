@@ -47,7 +47,10 @@ export const NeedsYouFeedback = z.enum(["useful", "not_useful"]);
 export type NeedsYouFeedback = z.infer<typeof NeedsYouFeedback>;
 
 export const NeedsYouItem = z.object({
-  /** Stable while the item stands for the same thing. */
+  /**
+   * Stable while the item stands for the same thing. A forgotten item's key ends in a fingerprint of
+   * its exact set of items (a hash of their ids, no content), so a changed set is another item.
+   */
   key: z.string().min(1).max(200),
   kind: NeedsYouKind,
   level: NeedsYouLevel,
@@ -117,8 +120,11 @@ export const NeedsYouAction = z.enum(["done", "useful", "not_useful", "raise_any
 export type NeedsYouAction = z.infer<typeof NeedsYouAction>;
 
 export const NeedsYouUpdateInput = z.object({
-  /** The item's key, exactly as the list gave it. */
-  key: z.string().min(1).max(NEEDS_YOU_KEY_MAX).regex(/^(run|failed|look|forgotten):[A-Za-z0-9_-]{1,190}$/),
+  /**
+   * The item's key, exactly as the list gave it. A forgotten key from an older screen (no
+   * fingerprint, or another one) is refused as changed, so the screen reads the list again.
+   */
+  key: z.string().min(1).max(NEEDS_YOU_KEY_MAX).regex(/^(?:(?:run|failed|look):[A-Za-z0-9_-]{1,190}|forgotten:[A-Za-z0-9_-]{1,170}(?:\.[0-9a-f]{16})?)$/),
   /** The item's `since`, exactly as the list gave it: the change applies to that occurrence only. */
   since: z.string().datetime({ offset: false }).max(40),
   action: NeedsYouAction,

@@ -117,9 +117,12 @@ describe("needsYou.update", () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
     const prisma = emptyDatabase();
     await expect(fixture(prisma).needsYou.update(input)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    // The caller's own list was read; no saved choice was read, locked or written.
+    // The caller's own list was read, after the caller's own saved choices (read first, so the cleanup only
+    // judges rows older than that list); nothing was locked, written or deleted.
     expect(prisma.$queryRaw).toHaveBeenCalled();
-    expect(prisma.needsYouItemState.findMany).not.toHaveBeenCalled();
+    expect(prisma.needsYouItemState.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.needsYouItemState.findMany.mock.invocationCallOrder[0]).toBeLessThan(prisma.$queryRaw.mock.invocationCallOrder[0]!);
+    expect(prisma.$queryRaw.mock.calls.flat().join(" ")).not.toContain("pg_advisory_xact_lock");
     expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(prisma.needsYouItemState.deleteMany).not.toHaveBeenCalled();
   });

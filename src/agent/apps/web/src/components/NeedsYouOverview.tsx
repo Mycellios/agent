@@ -88,8 +88,12 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
   const generation = useRef(0);
   /** How many items the person asked to see: the first page, plus one more page per "Show more". */
   const extent = useRef(0);
-  /** Reads the list again from the first page up to `extent`; the same read serves "Show more". */
-  const reload = useRef<(() => Promise<void>) | null>(null);
+  /**
+   * Reads the list again from the first page up to `extent`; the same read serves "Show more".
+   * True only when this read brought a list (false when it failed, was superseded or the list is no
+   * longer offered).
+   */
+  const reload = useRef<(() => Promise<boolean>) | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -102,24 +106,25 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
       if (live) timer = window.setTimeout(() => void poll(), ms);
     };
     /** Not offered (switched off, or no longer allowed): hide the list and stop asking until the page opens again. */
-    const unavailable = () => {
+    const unavailable = (): false => {
       window.clearTimeout(timer);
       setView({ client: rpc, available: false, counts: { now: 0, today: 0 }, items: [], nextCursor: null, truncated: false, actions: false, held: [] });
       setError(false);
+      return false;
     };
     const poll = () => (document.visibilityState === "visible" ? read() : schedule(NEEDS_YOU_POLL_MS));
     /**
      * Rebuilds the list from the first page, so an item that moved between two pages is back in its
      * place; every page gets the same treatment of "not offered" and lost authorization.
      */
-    const read = async () => {
+    const read = async (): Promise<boolean> => {
       window.clearTimeout(timer);
       const mine = ++generation.current;
       const newest = () => live && mine === generation.current;
       const want = Math.min(extent.current, NEEDS_YOU_EXTENT_MAX);
       try {
         const first: unknown = await rpc.needsYou.list(want > NEEDS_YOU_PAGE_DEFAULT ? { limit: Math.min(want, NEEDS_YOU_PAGE_MAX) } : {});
-        if (!newest()) return;
+        if (!newest()) return false;
         if (!isList(first)) throw new Error("needs_you_invalid_answer");
         if (!first.available) return unavailable();
         let { items, nextCursor, counts } = first;
@@ -128,7 +133,7 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
         const held = actions && Array.isArray(first.held) ? first.held : [];
         for (let pages = 0; nextCursor && items.length < want && pages < NEEDS_YOU_REFRESH_PAGES; pages += 1) {
           const page: unknown = await rpc.needsYou.list({ cursor: nextCursor, limit: Math.min(want - items.length, NEEDS_YOU_PAGE_MAX) });
-          if (!newest()) return;
+          if (!newest()) return false;
           if (!isList(page)) throw new Error("needs_you_invalid_answer");
           if (!page.available) return unavailable();
           items = appendItems(items, page.items);
@@ -140,13 +145,15 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
         setView({ client: rpc, available: true, counts, items, nextCursor, truncated, actions, held });
         setError(false);
         schedule(NEEDS_YOU_POLL_MS);
+        return true;
       } catch (cause) {
-        if (!newest()) return;
+        if (!newest()) return false;
         if (needsYouUnavailable(cause)) return unavailable();
         failures += 1;
         // Shown only once the list was there; before that it simply has not appeared yet.
         if (loaded) setError(true);
         schedule(Math.min(NEEDS_YOU_POLL_MS, NEEDS_YOU_RETRY_MS * 2 ** (failures - 1)));
+        return false;
       }
     };
     reload.current = read;
@@ -184,7 +191,8 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
    * The person's own action on one item, sent with the kind and count the screen shows, so it
    * applies only to what they saw. On success the list is read again (a done item leaves it, a
    * raised one comes back); an item that is gone, a list no longer offered or an item that changed
-   * since (another kind, more things, already done) is read again too, and a change says so.
+   * since (another kind, more things, already done) is read again too, and a change says so only
+   * once that read brought the new list; if it failed, only the refresh error shows.
    */
   async function act(item: NeedsYouItem, action: NeedsYouAction) {
     const update = rpc.needsYou.update;
@@ -198,8 +206,8 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
     } catch (cause) {
       const code = cause && typeof cause === "object" && "code" in cause ? (cause as { code: unknown }).code : null;
       if (code === "CONFLICT") {
-        setChanged(true);
-        await reload.current?.();
+        const refreshed = await reload.current?.();
+        setChanged(refreshed === true);
       } else if (needsYouUnavailable(cause)) await reload.current?.();
       else setActionError(item.key);
     } finally {

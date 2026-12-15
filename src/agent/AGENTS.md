@@ -343,12 +343,15 @@
   Space, item key and `since`, with kind, Mico, `done|raised`, `useful|not_useful` and times, never content.
   No Mico, routine or model tool reaches it. The key and `since` must name an item of the caller's own
   freshly collected list (Mico comes from that item); the caller also sends the kind and count it was shown,
-  and another kind, a larger count or an item hidden by done is refused as changed (CONFLICT; the web reads
-  the list again and says so). Repeating what the row already says changes nothing and is no error. A row
+  and another kind, a larger count, another version of a listed key (forgotten keys end in a 16-hex hash of
+  the set's sorted ids, computed in the list query, so {A,B} to {A,C} is another item; another `since`) or an
+  item hidden by done is refused as changed (CONFLICT; the web reads the list again and says so only after
+  that read succeeds). Repeating what the row already says changes nothing and is no error. A row
   applies only to the item of its own kind (a done on an unreadable approval shown as a question never hides
   the approval). Writes run in one transaction under a per-person-and-Space advisory lock: delete rows older
-  than 60 days, then rows of items gone, then count the cap, then upsert the whole row; done stores the exact
-  count now. The 30 per minute limit is per API process (not shared between instances; accepted). `applyNeedsYouStates`
+  than 60 days, then rows of items gone (only rows this write read, unchanged, before collecting its list:
+  a row another write made meanwhile is kept), then count the cap, then upsert the whole row; done stores the
+  exact count now. Rows untouched for 60 days are filtered out of every read before any decision. The 30 per minute limit is per API process (not shared between instances; accepted). `applyNeedsYouStates`
   (core) leaves out a done item while `since` and kind match and its count has not grown (a done that no
   longer holds can be raised anyway again), never hides for feedback,
   and holds back only `raised_look`/`forgotten` (NEEDS_YOU_HOLDABLE_KINDS) of one Mico after 2 Not useful

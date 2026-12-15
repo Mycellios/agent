@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { NeedsYouAction, NeedsYouItem } from "@mycellios/contracts";
-import { NEEDS_YOU_STATE_MAX, NEEDS_YOU_STATE_RETENTION_MS } from "@mycellios/core";
+import { NEEDS_YOU_STATE_MAX, NEEDS_YOU_STATE_RETENTION_MS, needsYouItemFamily } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import {
   asSystem, createDb, drainUnscopedDatabaseAccess, LocalKeyProvider, masterKeysFromEnv, provisionMessagingIdentity, runAsSystem, runAsTenant,
 } from "@mycellios/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { collectNeedsYou } from "./needs-you.js";
 import { NeedsYouItemNotFoundError, NeedsYouStateLimitError, needsYouView, updateNeedsYouItem } from "./needs-you-state.js";
 
 const url = process.env.DATABASE_URL;
@@ -263,19 +264,20 @@ describePostgres("Needs you choices (PostgreSQL)", () => {
     const again = (await view(owner)).items[0]!;
     expect(await act(owner, again, "not_useful")).toEqual({ changed: true });
     const held = (await view(owner)).held[0]!;
-    expect(held.key).toBe(`forgotten:${owner.botId}`);
+    expect(held.key).toMatch(new RegExp(`^forgotten:${owner.botId}\\.[0-9a-f]{16}$`));
     expect(await act(owner, held, "raise_anyway")).toEqual({ changed: true });
     const raised = (await view(owner)).items[0]!;
     expect(await act(owner, raised, "done")).toEqual({ changed: true });
     expect(await view(owner)).toMatchObject({ items: [], held: [] });
 
-    // One more forgotten thing (newer than the oldest, so the same occurrence): held again, and raisable.
+    // One more forgotten thing (newer than the oldest): another set, so held again, and raisable.
     await pad(owner, ago(30 * HOUR), "Pay the rent");
     const grown = await view(owner);
     expect(grown.items).toEqual([]);
-    expect(grown.held.map((item) => [item.key, item.count])).toEqual([[held.key, 2]]);
+    const family = needsYouItemFamily(held.key);
+    expect(grown.held.map((item) => [needsYouItemFamily(item.key), item.count, item.since])).toEqual([[family, 2, held.since]]);
     expect(await act(owner, grown.held[0]!, "raise_anyway")).toEqual({ changed: true });
-    expect((await view(owner)).items.map((item) => [item.key, item.count])).toEqual([[held.key, 2]]);
+    expect((await view(owner)).items.map((item) => [item.key, item.count])).toEqual([[grown.held[0]!.key, 2]]);
   });
 
   // Review finding 4: done stores the exact count; a stale count is refused.
@@ -314,5 +316,94 @@ describePostgres("Needs you choices (PostgreSQL)", () => {
     expect(await act(owner, question!, "useful")).toEqual({ changed: false });
     expect(await system.needsYouItemState.findFirst({ where: { userId: owner.userId }, select: { state: true, feedback: true } }))
       .toEqual({ state: "done", feedback: "useful" });
+  });
+  // Review round 2, finding 1: the set changes at the same count and oldest time ({A, B} to {A, C}).
+  it("never lets a done on a forgotten set hide another set of the same size, nor a click from a screen that showed the old set", async () => {
+    const owner = await provision();
+    await pad(owner, ago(48 * HOUR), "A");
+    const b = await pad(owner, ago(40 * HOUR), "B");
+    const shown = (await view(owner)).items[0]!;
+    expect(shown.count).toBe(2);
+    // Reading again with nothing changed gives the same key.
+    expect((await view(owner)).items[0]!.key).toBe(shown.key);
+
+    // B is closed and C arrives before the click: "done" from the screen that showed {A, B} is refused.
+    await system.scratchpadItem.delete({ where: { id: b.id } });
+    const c = await pad(owner, ago(36 * HOUR), "C");
+    const swapped = (await view(owner)).items[0]!;
+    expect([swapped.count, swapped.since, swapped.detail]).toEqual([2, shown.since, "A"]);
+    expect(swapped.key).not.toBe(shown.key);
+    expect(needsYouItemFamily(swapped.key)).toBe(needsYouItemFamily(shown.key));
+    await expect(act(owner, shown, "done")).rejects.toMatchObject({ name: "NeedsYouItemChangedError" });
+    expect(await system.needsYouItemState.count({ where: { userId: owner.userId } })).toBe(0);
+
+    // Done on {A, C}; then C is closed and D arrives: the new set shows again.
+    expect(await act(owner, swapped, "done")).toEqual({ changed: true });
+    expect((await view(owner)).items).toEqual([]);
+    await system.scratchpadItem.delete({ where: { id: c.id } });
+    await pad(owner, ago(30 * HOUR), "D");
+    const again = (await view(owner)).items;
+    expect(again.map((item) => [item.count, item.since])).toEqual([[2, shown.since]]);
+  });
+
+  // Review round 2, finding 2: a slow write must not delete a "done" another write made meanwhile.
+  it("keeps a done another write saved while a slower write was reading its list (separate connections)", async () => {
+    const owner = await provision();
+    await waiting(owner, ago(2 * HOUR));
+    const slowClient = createDb(url!);
+    const fastClient = createDb(url!);
+    try {
+      const [question] = (await view(owner)).items;
+      let listed!: () => void;
+      let release!: () => void;
+      const collectedOnce = new Promise<void>((resolve) => { listed = resolve; });
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      // The slow write reads its list, then waits: everything below happens after its list was read.
+      const slowCollect: typeof collectNeedsYou = async (prisma, scope, at) => {
+        const collected = await collectNeedsYou(prisma, scope, at);
+        listed();
+        await gate;
+        return collected;
+      };
+      const slow = runAsTenant(scopeOf(owner), () => updateNeedsYouItem(slowClient.prisma, scopeOf(owner),
+        { key: question!.key, since: question!.since, kind: question!.kind, count: question!.count, action: "useful" }, now, slowCollect));
+      await collectedOnce;
+
+      // A new item arrives and the person marks it done from another connection; that write commits first.
+      const arrived = await waiting(owner, ago(HOUR));
+      const fresh = (await view(owner, fastClient.prisma)).items.find((item) => item.key === `run:${arrived.id}`)!;
+      expect(await act(owner, fresh, "done", fastClient.prisma)).toEqual({ changed: true });
+
+      release();
+      expect(await slow).toEqual({ changed: true });
+      // The slow write's list lacked the new item, yet the done it never read is still there and holds.
+      expect(await system.needsYouItemState.findFirst({ where: { userId: owner.userId, itemKey: fresh.key }, select: { state: true } }))
+        .toEqual({ state: "done" });
+      expect(keysOf((await view(owner)).items)).toEqual([question!.key]);
+    } finally {
+      await Promise.all([slowClient, fastClient].map(async (client) => {
+        await client.prisma.$disconnect();
+        await client.pool.end();
+      }));
+    }
+  });
+
+  // Review round 2, finding 3: a row untouched for 60 days decides nothing, before any cleanup.
+  it("never hides an item by a done untouched for 60 days, nor carries that done into a new choice", async () => {
+    const owner = await provision();
+    await waiting(owner, ago(HOUR));
+    const [question] = (await view(owner)).items;
+    const old = ago(NEEDS_YOU_STATE_RETENTION_MS + DAY);
+    await system.needsYouItemState.create({ data: {
+      spaceId: owner.spaceId, userId: owner.userId, botId: owner.botId, itemKey: question!.key, itemSince: new Date(question!.since),
+      itemCount: 1, kind: question!.kind, state: "done", stateAt: old, createdAt: old, updatedAt: old,
+    } });
+    // Still listed while the expired row waits for the next write to delete it.
+    expect(keysOf((await view(owner)).items)).toEqual([question!.key]);
+    // Rating it stores only the rating: the old done does not come back with a fresh time.
+    expect(await act(owner, question!, "useful")).toEqual({ changed: true });
+    expect(await system.needsYouItemState.findMany({ where: { userId: owner.userId }, select: { state: true, stateAt: true, feedback: true } }))
+      .toEqual([{ state: null, stateAt: null, feedback: "useful" }]);
+    expect((await view(owner)).items.map((item) => [item.key, item.feedback])).toEqual([[question!.key, "useful"]]);
   });
 });

@@ -4,6 +4,9 @@ import {
   isNeedsYouItemHeld,
   NEEDS_YOU_STATE_MAX,
   NEEDS_YOU_STATE_RETENTION_MS,
+  NeedsYouItemChangedError,
+  needsYouItemFamily,
+  needsYouRowsUnchangedSince,
   nextNeedsYouState,
   staleNeedsYouStateIds,
   type NeedsYouStateChange,
@@ -40,10 +43,19 @@ export class NeedsYouStateLimitError extends Error {
 const STATE_VALUES = new Set(["done", "raised"]);
 const FEEDBACK_VALUES = new Set(["useful", "not_useful"]);
 
-/** The person's rows in this Space, newest first, at most NEEDS_YOU_STATE_MAX (older ones are ignored). */
-export async function readNeedsYouStates(prisma: Pick<Prisma.TransactionClient, "needsYouItemState">, scope: Scope): Promise<{ rows: NeedsYouStateRow[]; full: boolean }> {
+/**
+ * The person's rows in this Space, newest first, at most NEEDS_YOU_STATE_MAX (older ones are
+ * ignored). Rows untouched for 60 days are left out here, before anything is decided from them: they
+ * neither hide nor hold back an item, and a write never carries their old state into a new row (the
+ * write then deletes them).
+ */
+export async function readNeedsYouStates(
+  prisma: Pick<Prisma.TransactionClient, "needsYouItemState">,
+  scope: Scope,
+  now: Date,
+): Promise<{ rows: NeedsYouStateRow[]; full: boolean }> {
   const found = await prisma.needsYouItemState.findMany({
-    where: { spaceId: scope.spaceId, userId: scope.userId },
+    where: { spaceId: scope.spaceId, userId: scope.userId, updatedAt: { gte: new Date(now.getTime() - NEEDS_YOU_STATE_RETENTION_MS) } },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     take: NEEDS_YOU_STATE_MAX + 1,
     select: {
@@ -64,7 +76,7 @@ export type NeedsYouViewResult = { items: NeedsYouItem[]; held: NeedsYouItem[]; 
 
 /** The list as the person sees it: done items left out, held-back items apart, feedback shown. */
 export async function needsYouView(prisma: PrismaClient, scope: Scope, now: Date = new Date(), collect: Collect = collectNeedsYou): Promise<NeedsYouViewResult> {
-  const [collected, states] = await Promise.all([collect(prisma, scope, now), readNeedsYouStates(prisma, scope)]);
+  const [collected, states] = await Promise.all([collect(prisma, scope, now), readNeedsYouStates(prisma, scope, now)]);
   const view = applyNeedsYouStates(collected.items, states.rows, now);
   return { items: view.items, held: view.held, truncated: collected.truncated || view.heldTruncated };
 }
@@ -85,10 +97,13 @@ function upsertSql(scope: Scope, item: NeedsYouItem, change: NeedsYouStateChange
 /**
  * The person's action on one item they see now. The key and `since` must name an item of their own
  * list (held-back items included) in this Space, still of the kind and with no more things than
- * they were shown; its Mico comes from that item, never from the caller. Idempotent: a repeat
- * changes nothing. Under one lock per person and Space, in one transaction: rows untouched for 60
- * days go first, then rows of items gone, then the cap is counted and the row written, so two
- * writes at once never pass the cap or decide on a row the other is changing.
+ * they were shown; its Mico comes from that item, never from the caller. A key whose item is still
+ * listed in another version (a forgotten item whose set changed, an item with another `since`) is
+ * refused as changed, so the screen reads the list again. Idempotent: a repeat changes nothing.
+ * Under one lock per person and Space, in one transaction: rows untouched for 60 days go first, then
+ * rows of items gone, then the cap is counted and the row written, so two writes at once never pass
+ * the cap or decide on a row the other is changing. A row counts as gone only if this write read it,
+ * unchanged, before reading the list: a row another write made or changed meanwhile is kept.
  */
 export async function updateNeedsYouItem(
   prisma: PrismaClient,
@@ -98,23 +113,29 @@ export async function updateNeedsYouItem(
   collect: Collect = collectNeedsYou,
 ): Promise<{ changed: boolean }> {
   const since = Date.parse(input.since);
+  // Read before the list (never at the same time): the rows the cleanup may judge against it.
+  const before = await readNeedsYouStates(prisma, scope, now);
   const collected = await collect(prisma, scope, now);
   const item = collected.items.find((entry) => entry.key === input.key && Date.parse(entry.since) === since);
-  if (!item || !Number.isFinite(since)) throw new NeedsYouItemNotFoundError();
+  if (!item || !Number.isFinite(since)) {
+    const family = needsYouItemFamily(input.key);
+    if (collected.items.some((entry) => needsYouItemFamily(entry.key) === family)) throw new NeedsYouItemChangedError();
+    throw new NeedsYouItemNotFoundError();
+  }
   const owned = { spaceId: scope.spaceId, userId: scope.userId };
   return withTransactionRetry(() => prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`needs-you:${scope.spaceId}:${scope.userId}`}, 0))::text`;
-    const states = await readNeedsYouStates(tx, scope);
+    const states = await readNeedsYouStates(tx, scope, now);
     const stored = states.rows.find((row) => row.itemKey === item.key && row.itemSince.getTime() === since) ?? null;
     const change = nextNeedsYouState(stored?.kind === item.kind ? stored : null, item,
       { action: input.action, kind: input.kind, count: input.count }, isNeedsYouItemHeld(item, states.rows, now), now);
     if (!change) return { changed: false };
     const expired = new Date(now.getTime() - NEEDS_YOU_STATE_RETENTION_MS);
     await tx.needsYouItemState.deleteMany({ where: { ...owned, updatedAt: { lt: expired } } });
-    const gone = staleNeedsYouStateIds(states.rows, collected.items, collected.truncated, now).filter((id) => id !== stored?.id);
+    const judged = needsYouRowsUnchangedSince(states.rows, before.rows);
+    const gone = staleNeedsYouStateIds(judged, collected.items, collected.truncated, now).filter((id) => id !== stored?.id);
     if (gone.length) await tx.needsYouItemState.deleteMany({ where: { ...owned, id: { in: gone } } });
-    const kept = stored && stored.updatedAt.getTime() >= expired.getTime();
-    if (!kept && await tx.needsYouItemState.count({ where: owned }) >= NEEDS_YOU_STATE_MAX) throw new NeedsYouStateLimitError();
+    if (!stored && await tx.needsYouItemState.count({ where: owned }) >= NEEDS_YOU_STATE_MAX) throw new NeedsYouStateLimitError();
     await tx.$executeRaw(upsertSql(scope, item, change, now));
     return { changed: true };
   }));

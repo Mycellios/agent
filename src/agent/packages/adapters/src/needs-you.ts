@@ -249,20 +249,27 @@ async function failedItems(prisma: PrismaClient, scope: Scope, now: Date): Promi
   return { found, truncated };
 }
 
-type ForgottenRow = { botId: string; count: number | bigint; oldest: Date };
+type ForgottenRow = { botId: string; count: number | bigint; oldest: Date; fingerprint: string };
+
+/** A forgotten item's set fingerprint: 16 hex characters of a hash of its items' ids, never content. */
+const FINGERPRINT = /^[0-9a-f]{16}$/;
 
 /**
  * Phase 1: open items nobody touched for a day, one item per Mico, titled by its oldest. Counted per
  * Mico in the query, the Micos with the oldest items first, so one Mico's long list never hides
  * another's or caps its count. The title is one row per Mico (DISTINCT ON, ties broken by id), so
- * many items sharing one Mico's oldest time never take another Mico's title.
+ * many items sharing one Mico's oldest time never take another Mico's title. The key carries a
+ * fingerprint of the exact set (a hash of its items' sorted ids, computed in the same query), so a
+ * set that changed at the same count and oldest time ({A, B} to {A, C}) is another item: a "done" on
+ * the old set never hides the new one, and a click from a screen that showed the old set is refused.
  */
 async function forgottenItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
   const staleBefore = new Date(now.getTime() - PENDING_REVIEW_STALE_MS);
   const stale = Prisma.sql`s."spaceId" = ${scope.spaceId} AND s."userId" = ${scope.userId}
     AND s.status IN ('open', 'parked') AND s."updatedAt" <= ${staleBefore}`;
   const { rows, truncated } = bounded<ForgottenRow>(await prisma.$queryRaw<ForgottenRow[]>`
-    SELECT s."botId", COUNT(*)::int AS count, MIN(s."updatedAt") AS oldest
+    SELECT s."botId", COUNT(*)::int AS count, MIN(s."updatedAt") AS oldest,
+      left(md5(string_agg(s.id, ',' ORDER BY s.id)), 16) AS fingerprint
     FROM scratchpad_items s
     ${ownBotSql("b", Prisma.sql`s."botId"`, scope)}
     WHERE ${stale}
@@ -279,8 +286,9 @@ async function forgottenItems(prisma: PrismaClient, scope: Scope, now: Date): Pr
   const titleOf = new Map((Array.isArray(titles) ? titles : []).map((row) => [row.botId, row.title]));
   const found = rows.flatMap((row): Found[] => {
     const count = Number(row.count);
-    if (!(count >= 1)) return [];
-    return [{ key: `forgotten:${row.botId}`, kind: "forgotten", botId: row.botId, count, since: row.oldest, threadId: null,
+    // Without a fingerprint the set could not be told apart: the item is not listed, never keyed loosely.
+    if (!(count >= 1) || typeof row.fingerprint !== "string" || !FINGERPRINT.test(row.fingerprint)) return [];
+    return [{ key: `forgotten:${row.botId}.${row.fingerprint}`, kind: "forgotten", botId: row.botId, count, since: row.oldest, threadId: null,
       detail: titleOf.get(row.botId) ?? null }];
   });
   return { found, truncated };

@@ -37,8 +37,8 @@ describe("updateNeedsYouItem", () => {
     const collect = collectOf([item("run:mine", "question")]);
     const asked = { kind: "question" as const, count: 1 };
     await expect(updateNeedsYouItem(fake.prisma, scope, { key: "run:theirs", since, action: "done", ...asked }, now, collect)).rejects.toBeInstanceOf(NeedsYouItemNotFoundError);
-    // The same key at another time is another occurrence: refused too.
-    await expect(updateNeedsYouItem(fake.prisma, scope, { key: "run:mine", since: "2026-12-14T08:00:00.000Z", action: "done", ...asked }, now, collect)).rejects.toBeInstanceOf(NeedsYouItemNotFoundError);
+    // The same key at another time is another occurrence of a listed item: refused as changed.
+    await expect(updateNeedsYouItem(fake.prisma, scope, { key: "run:mine", since: "2026-12-14T08:00:00.000Z", action: "done", ...asked }, now, collect)).rejects.toBeInstanceOf(NeedsYouItemChangedError);
     expect(collect).toHaveBeenCalledWith(fake.prisma, scope, now);
     expect(fake.transaction).not.toHaveBeenCalled();
     expect(fake.executeRaw).not.toHaveBeenCalled();
@@ -54,8 +54,10 @@ describe("updateNeedsYouItem", () => {
     const [strings, ...lockValues] = fake.queryRaw.mock.calls[0]! as unknown as [readonly string[], ...unknown[]];
     expect(strings.join("?")).toContain("pg_advisory_xact_lock");
     expect(lockValues).toEqual(["needs-you:space:owner"]);
-    expect(fake.queryRaw.mock.invocationCallOrder[0]).toBeLessThan(fake.findMany.mock.invocationCallOrder[0]!);
-    expect(fake.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { spaceId: "space", userId: "owner" } }));
+    expect(fake.queryRaw.mock.invocationCallOrder[0]).toBeLessThan(fake.findMany.mock.invocationCallOrder.at(-1)!);
+    // Rows untouched for 60 days are never read, so they decide nothing.
+    expect(fake.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { spaceId: "space", userId: "owner",
+      updatedAt: { gte: new Date(now.getTime() - NEEDS_YOU_STATE_RETENTION_MS) } } }));
     const { text, values } = sqlText(fake.executeRaw.mock.calls[0]!);
     expect(text).toContain("ON CONFLICT (\"spaceId\", \"userId\", \"itemKey\", \"itemSince\")");
     expect(text).not.toContain("GREATEST");
@@ -90,6 +92,37 @@ describe("updateNeedsYouItem", () => {
     // Rows untouched for 60 days go first, then rows of items that are gone; both only the caller's own.
     expect(fake.deleteMany).toHaveBeenNthCalledWith(1, { where: { spaceId: "space", userId: "owner", updatedAt: { lt: new Date(now.getTime() - NEEDS_YOU_STATE_RETENTION_MS) } } });
     expect(fake.deleteMany).toHaveBeenNthCalledWith(2, { where: { spaceId: "space", userId: "owner", id: { in: ["old"] } } });
+  });
+
+  // Review round 2, finding 1: a forgotten item whose set changed at the same count.
+  it("refuses a click on a forgotten item whose set changed, even at the same count and time", async () => {
+    const fake = fakePrisma();
+    const now2 = { ...item("forgotten:bot1.bbbbbbbbbbbbbbbb", "forgotten"), count: 2 };
+    for (const key of ["forgotten:bot1.aaaaaaaaaaaaaaaa", "forgotten:bot1"]) {
+      await expect(updateNeedsYouItem(fake.prisma, scope, { key, since, action: "done", kind: "forgotten", count: 2 }, now, collectOf([now2])))
+        .rejects.toBeInstanceOf(NeedsYouItemChangedError);
+    }
+    // Another Mico's forgotten item is not in the list at all.
+    await expect(updateNeedsYouItem(fake.prisma, scope, { key: "forgotten:bot2.aaaaaaaaaaaaaaaa", since, action: "done", kind: "forgotten", count: 2 }, now, collectOf([now2])))
+      .rejects.toBeInstanceOf(NeedsYouItemNotFoundError);
+    expect(fake.executeRaw).not.toHaveBeenCalled();
+  });
+
+  // Review round 2, finding 2: a row another write made after this one read its list is kept.
+  it("never deletes a row that was written after this write read the rows and the list", async () => {
+    const later = { id: "later", itemKey: "run:new", itemSince: new Date(since), itemCount: 1, kind: "question", botId: "bot1",
+      state: "done", stateAt: now, feedback: null, feedbackAt: null, updatedAt: now };
+    const fake = fakePrisma([later]);
+    // Before the list was read the row did not exist yet; under the lock it does, and its item is absent from this list.
+    fake.findMany.mockResolvedValueOnce([]);
+    await updateNeedsYouItem(fake.prisma, scope, { key: "run:a", since, action: "done", kind: "question", count: 1 }, now, collectOf([item("run:a", "question")]));
+    expect(fake.deleteMany).toHaveBeenCalledTimes(1);
+    expect((fake.deleteMany.mock.calls[0] as unknown[])[0]).toMatchObject({ where: { updatedAt: expect.anything() } });
+    // The row was read before the list and changed since: kept too.
+    const fake2 = fakePrisma([later]);
+    fake2.findMany.mockResolvedValueOnce([{ ...later, state: null, stateAt: null, updatedAt: new Date(now.getTime() - 1000) }]);
+    await updateNeedsYouItem(fake2.prisma, scope, { key: "run:a", since, action: "done", kind: "question", count: 1 }, now, collectOf([item("run:a", "question")]));
+    expect(fake2.deleteMany).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a new row past the per-person cap", async () => {

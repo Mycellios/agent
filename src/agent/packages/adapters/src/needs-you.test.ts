@@ -17,6 +17,8 @@ const scope = { spaceId: "s1", userId: "u1" };
 const NOW = new Date("2026-12-15T12:00:00.000Z");
 const HOUR = 3_600_000;
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
+/** A forgotten set's fingerprint as the query returns it. */
+const FP = "0123456789abcdef";
 const collectNeedsYou = async (...args: Parameters<typeof collect>) => (await collect(...args)).items;
 
 type Raw = { id: string; botId: string; threadId: string; updatedAt: Date; createdAt?: Date; routineId?: string | null; trigger?: string;
@@ -42,7 +44,7 @@ function fake(data: {
   messages?: Array<{ runId: string; blocks: unknown }>;
   failed?: Raw[];
   looks?: Raw[];
-  forgotten?: Array<{ botId: string; count: number; oldest: Date; title?: string }>;
+  forgotten?: Array<{ botId: string; count: number; oldest: Date; title?: string; fingerprint?: string | null }>;
 }) {
   const bots = data.bots ?? [{ id: "b1", name: "Ana", color: "green" }];
   const limited = <T,>(rows: T[], values: unknown[]) => rows.slice(0, Number(values.at(-1)));
@@ -59,7 +61,7 @@ function fake(data: {
       if (text.includes("r.status = 'failed'")) return limited(data.failed ?? [], values);
       if (text.includes("r.status = 'completed'")) return limited(data.looks ?? [], values);
       if (text.includes("GROUP BY s.\"botId\"")) {
-        return limited((data.forgotten ?? []).map((row) => ({ botId: row.botId, count: row.count, oldest: row.oldest })), values);
+        return limited((data.forgotten ?? []).map((row) => ({ botId: row.botId, count: row.count, oldest: row.oldest, fingerprint: row.fingerprint === undefined ? FP : row.fingerprint })), values);
       }
       if (text.includes("SELECT DISTINCT ON (s.\"botId\")")) return (data.forgotten ?? []).flatMap((row) => (row.title ? [{ botId: row.botId, title: row.title }] : []));
       throw new Error(`unexpected query: ${text}`);
@@ -105,7 +107,7 @@ describe("merged Needs you list", () => {
       ["now", "failed_work", "failed:f1", "side2", null],
       ["today", "failed_routine", "failed:f2", "routine-thread", "Morning digest"],
       ["today", "raised_look", "look:l1", null, null],
-      ["today", "forgotten", "forgotten:b1", null, "Send the invoice"],
+      ["today", "forgotten", `forgotten:b1.${FP}`, null, "Send the invoice"],
     ]);
     expect(items[0]).toMatchObject({ botId: "b1", botName: "Ana", botColor: "green", count: 1 });
     expect(items.at(-1)).toMatchObject({ count: 2, since: ago(72 * HOUR).toISOString() });
@@ -286,8 +288,8 @@ describe("merged Needs you list", () => {
     });
     const items = await collectNeedsYou(f.client, scope, NOW);
     expect(items.map((item) => [item.key, item.count, item.detail])).toEqual([
-      ["forgotten:b1", 500, "Old one"],
-      ["forgotten:b2", 1, "Renew domain"],
+      [`forgotten:b1.${FP}`, 500, "Old one"],
+      [`forgotten:b2.${FP}`, 1, "Renew domain"],
     ]);
     const [groups] = f.raw("GROUP BY s.\"botId\"");
     expect(groups!.text).toContain(`s.status IN ('open', 'parked') AND s."updatedAt" <= ?`);
@@ -296,6 +298,22 @@ describe("merged Needs you list", () => {
     const [titles] = f.raw("SELECT DISTINCT ON (s.\"botId\")");
     expect(titles!.text).toContain(`ORDER BY s."botId", s."updatedAt" ASC, s.id ASC LIMIT ?`);
     expect(titles!.values.at(-1)).toBe(2);
+  });
+
+  // Review round 2, finding 1: the key names the exact set of forgotten items.
+  it("keys a forgotten item by a fingerprint of its set computed in the query, and leaves out a row without one", async () => {
+    const f = fake({
+      bots: [{ id: "b1", name: "Ana", color: "green" }, { id: "b2", name: "Leo", color: "blue" }, { id: "b3", name: "Eva", color: "red" }],
+      forgotten: [
+        { botId: "b1", count: 2, oldest: ago(90 * HOUR), title: "Old one", fingerprint: "fedcba9876543210" },
+        { botId: "b2", count: 2, oldest: ago(80 * HOUR), title: "No print", fingerprint: null },
+        { botId: "b3", count: 2, oldest: ago(70 * HOUR), title: "Bad print", fingerprint: "NOT-HEX-AT-ALL!!" },
+      ],
+    });
+    const items = await collectNeedsYou(f.client, scope, NOW);
+    expect(items.map((item) => item.key)).toEqual(["forgotten:b1.fedcba9876543210"]);
+    const [groups] = f.raw("GROUP BY s.\"botId\"");
+    expect(groups!.text).toContain(`left(md5(string_agg(s.id, ',' ORDER BY s.id)), 16) AS fingerprint`);
   });
 
   it("reads one ask per waiting run, in that run's own thread, with a stable tie-break", async () => {

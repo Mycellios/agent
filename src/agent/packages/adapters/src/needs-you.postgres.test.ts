@@ -195,7 +195,7 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
     expect(truncated).toBe(false);
     expect(items.map((item) => [item.key, item.kind, item.level, item.count, item.detail])).toEqual([
       [`look:${raised.id}`, "raised_look", "today", 1, null],
-      [`forgotten:${me.botId}`, "forgotten", "today", 2, "Send the invoice"],
+      [expect.stringMatching(new RegExp(`^forgotten:${me.botId}\\.[0-9a-f]{16}$`)), "forgotten", "today", 2, "Send the invoice"],
     ]);
   });
 
@@ -227,7 +227,8 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
 
     const second = await list(me);
     expect(second.truncated).toBe(false);
-    const byKey = Object.fromEntries(second.items.map((item) => [item.key, item]));
+    // A forgotten key ends in its set's fingerprint; look it up by the part before it.
+    const byKey = Object.fromEntries(second.items.map((item) => [item.key.replace(/\.[0-9a-f]{16}$/, ""), item]));
     expect(byKey[`failed:${lastFailed.id}`]).toMatchObject({ kind: "failed_work", botName: "Mico 200" });
     expect(byKey[`forgotten:${bots[0]!.id}`]).toMatchObject({ count: 201, detail: "Tied 0" });
     expect(byKey[`forgotten:${bots[1]!.id}`]).toMatchObject({ count: 1, detail: "Only one" });

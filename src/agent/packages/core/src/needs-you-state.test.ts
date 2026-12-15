@@ -11,6 +11,8 @@ import {
   NEEDS_YOU_STATE_RETENTION_MS,
   NeedsYouItemChangedError,
   NeedsYouNotHeldError,
+  needsYouItemFamily,
+  needsYouRowsUnchangedSince,
   nextNeedsYouState,
   staleNeedsYouStateIds,
   type NeedsYouStateRow,
@@ -188,5 +190,26 @@ describe("staleNeedsYouStateIds", () => {
       .toEqual([old.id, gone.id, oldVote.id].sort());
     // A cut list may hide items that still exist: only the age rule applies.
     expect(staleNeedsYouStateIds([old, gone, recentVote, oldVote, present], items, true, now)).toEqual([old.id]);
+  });
+});
+
+describe("needsYouItemFamily", () => {
+  it("drops only a forgotten set's fingerprint", () => {
+    expect(needsYouItemFamily("forgotten:bot1.0123456789abcdef")).toBe("forgotten:bot1");
+    expect(needsYouItemFamily("forgotten:bot1")).toBe("forgotten:bot1");
+    expect(needsYouItemFamily("run:abc-def")).toBe("run:abc-def");
+    expect(needsYouItemFamily("forgotten:bot1.0123")).toBe("forgotten:bot1.0123");
+  });
+});
+
+describe("needsYouRowsUnchangedSince", () => {
+  it("keeps for judging only the rows read, unchanged, before the list", () => {
+    const same = row({ itemKey: "run:a", state: "done", stateAt: ago(1000) });
+    const changed = row({ itemKey: "run:b", feedback: "useful", feedbackAt: ago(1000) });
+    const added = row({ itemKey: "run:c", state: "done", stateAt: ago(10) });
+    const before = [{ ...same }, { ...changed, feedback: null, feedbackAt: null }];
+    expect(needsYouRowsUnchangedSince([same, changed, added], before).map((entry) => entry.id)).toEqual([same.id]);
+    // The same row written again at another time is a change too.
+    expect(needsYouRowsUnchangedSince([{ ...same, updatedAt: now }], [same])).toEqual([]);
   });
 });
