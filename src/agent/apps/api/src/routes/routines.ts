@@ -16,6 +16,8 @@ import {
   isManagedRoutineSource,
   isOneShotRoutineCrons,
   PROACTIVE_LOOK_SOURCE,
+  MORNING_BRIEF_SOURCE,
+  morningBriefEnabled,
   pendingReviewEnabled,
   proactiveLooksEnabled,
   routineTestRunNonce,
@@ -463,6 +465,10 @@ export function routinesRoutes(ctx: RouterContext) {
         // Likewise a test run of a proactive look: not while the operator has looks off.
         if (routine.createdByTokenName === PROACTIVE_LOOK_SOURCE && !proactiveLooksEnabled()) {
           throw new ORPCError("BAD_REQUEST", { message: "Proactive looks are turned off on this server." });
+        }
+        // And of the morning brief: not while either of its switches is off.
+        if (routine.createdByTokenName === MORNING_BRIEF_SOURCE && !morningBriefEnabled()) {
+          throw new ORPCError("BAD_REQUEST", { message: "The morning brief is turned off on this server." });
         }
         const bot = await repos.getBot(context.actor, routine.botId);
         if (!bot.thread) throw new IsolationError();

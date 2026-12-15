@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import type { ReactNode } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Bot, MorningBriefState } from "@mycellios/contracts";
+import type { RpcClient } from "../../lib/rpc";
+const mocked = vi.hoisted(() => ({ client: {} as RpcClient }));
+vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => mocked.client }));
+vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, i) => out + text + (values[i] ?? ""), "") }) }));
+vi.mock("@mycellios/ui-web", () => ({
+  Switch: ({ checked, onCheckedChange, ...props }: Record<string, unknown> & { checked: boolean; onCheckedChange: (value: boolean) => void }) => <button {...props} role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)} />,
+  OptionSelect: ({ options, value, onValueChange, ...props }: Record<string, unknown> & { options: { value: string; label: string }[]; value: string; onValueChange: (value: string) => void }) => <select {...props} value={value} onChange={event => onValueChange(event.target.value)}>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>,
+}));
+vi.mock("../../components/SettingsRows", () => ({ SettingsGroup: ({ title, children }: { title?: ReactNode; children: ReactNode }) => <section>{title}{children}</section>, SettingsRow: ({ label, description, control }: { label: ReactNode; description: ReactNode; control: ReactNode }) => <div>{label}{description}{control}</div> }));
+import { MorningBriefSettings } from "./MorningBriefSettings";
+let root: Root, el: HTMLDivElement;
+const bots = [{ id: "one", name: "Mico One", color: "green" }, { id: "two", name: "Mico Two", color: "purple" }] as Bot[];
+const state = (patch: Partial<MorningBriefState> = {}): MorningBriefState => ({
+  available: true, enabled: false, botId: null, hour: 8, days: "weekdays", timezone: "Europe/Madrid", pausedReason: null, nextRunAt: null, lastBriefAt: null, unreadable: false, ...patch,
+});
+beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); el = document.createElement("div"); document.body.append(el); root = createRoot(el); });
+afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
+async function render() { await act(async () => root.render(<MorningBriefSettings bots={bots} />)); }
+const control = (label: string) => el.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
+async function choose(label: string, value: string) {
+  const select = control(label) as HTMLSelectElement;
+  await act(async () => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
+}
+
+it("keeps the choices on screen until the brief is turned on, then sends them together", async () => {
+  const update = vi.fn(async (input: Record<string, unknown>) => state({ enabled: true, botId: String(input.botId), hour: Number(input.hour), days: input.days as "every_day" }));
+  mocked.client = { morningBrief: { status: vi.fn(async () => state()), update } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("Time zone: Europe/Madrid");
+  await choose("Sent by", "two");
+  await choose("Time", "9");
+  await choose("Days", "every_day");
+  expect(update).not.toHaveBeenCalled();
+  await act(async () => control("Send a morning brief").click());
+  expect(update).toHaveBeenCalledWith({ botId: "two", hour: 9, days: "every_day", enabled: true });
+  expect(control("Send a morning brief").getAttribute("aria-checked")).toBe("true");
+});
+
+it("sends each change at once once the brief exists, including moving it to another Mico", async () => {
+  let current = state({ enabled: true, botId: "one" });
+  const update = vi.fn(async (input: Record<string, unknown>) => (current = { ...current, ...input } as MorningBriefState));
+  mocked.client = { morningBrief: { status: vi.fn(async () => current), update } } as unknown as RpcClient;
+  await render();
+  await choose("Time", "7");
+  expect(update).toHaveBeenLastCalledWith({ hour: 7 });
+  await choose("Sent by", "two");
+  expect(update).toHaveBeenLastCalledWith({ botId: "two" });
+  expect((control("Sent by") as HTMLSelectElement).value).toBe("two");
+});
+
+it("cannot be turned on without a time zone and says how to fix it", async () => {
+  mocked.client = { morningBrief: { status: vi.fn(async () => state({ timezone: null })), update: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("Save your time zone in your profile");
+  expect((control("Send a morning brief") as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("explains a pause for inactivity and stays as it is", async () => {
+  const update = vi.fn();
+  mocked.client = { morningBrief: { status: vi.fn(async () => state({ enabled: true, botId: "one", pausedReason: "inactive" })), update } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("It starts again after your next message.");
+  expect(update).not.toHaveBeenCalled();
+});
+
+it("disables everything and says why while the server has it off", async () => {
+  mocked.client = { morningBrief: { status: vi.fn(async () => state({ available: false })), update: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("The morning brief is turned off on this server.");
+  expect((control("Send a morning brief") as HTMLButtonElement).disabled).toBe(true);
+  expect((control("Time") as HTMLSelectElement).disabled).toBe(true);
+});
+
+it("keeps the screen and shows an error when saving fails", async () => {
+  mocked.client = { morningBrief: { status: vi.fn(async () => state({ enabled: true, botId: "one" })), update: vi.fn(() => Promise.reject(new Error("x"))) } } as unknown as RpcClient;
+  await render();
+  await choose("Days", "every_day");
+  expect(el.textContent).toContain("Could not save the morning brief. Try again.");
+});
+
+it("shows nothing for an older server without the procedures", async () => {
+  mocked.client = {} as RpcClient;
+  await render();
+  expect(el.textContent).toBe("");
+});

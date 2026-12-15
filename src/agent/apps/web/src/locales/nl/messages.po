@@ -8733,3 +8733,59 @@ msgstr "Achtergehouden"
 #: src/components/NeedsYouOverview.tsx
 msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
 msgstr "Soorten items van die Mico die je twee keer niet nuttig vond. Goedkeuringen en vragen worden nooit achtergehouden."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "De ochtendbriefing kon niet worden geladen."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "De ochtendbriefing kon niet worden opgeslagen. Probeer het opnieuw."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "Maandag tot en met vrijdag"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "Ochtendbriefing"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "’s Ochtends stuurt een Mico je één kort bericht met wat jou nodig heeft en schrijft waar mogelijk een eerste stap uit. Er wordt niets naar anderen gestuurd, en het blijft stil als niets jou nodig heeft of er niets is veranderd."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "De ochtendbriefing staat uit op deze server."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "Sla je tijdzone op in je profiel zodat de briefing in jouw ochtend aankomt."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "Gepauzeerd: je hebt Mycellios twee weken niet gebruikt. Het start weer na je volgende bericht."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "Ochtendbriefing sturen"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "Tijdzone: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "Geen tijdzone opgeslagen"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "Verstuurd door"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "Tijd"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "Dagen"

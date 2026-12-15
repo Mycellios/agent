@@ -8733,3 +8733,59 @@ msgstr "保留中"
 #: src/components/NeedsYouOverview.tsx
 msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
 msgstr "そのMicoからの項目のうち、2回「役に立たなかった」と答えた種類です。承認と質問は保留されません。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "朝のブリーフィングを読み込めませんでした。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "朝のブリーフィングを保存できませんでした。もう一度お試しください。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "月曜日から金曜日"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "朝のブリーフィング"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "朝、Mico が対応が必要なことを短いメッセージで知らせ、可能な場合は最初の一歩を下書きします。ほかの人には何も送られません。対応が必要なことがない場合や何も変わっていない場合は何も送りません。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "このサーバーでは朝のブリーフィングがオフになっています。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "ブリーフィングがあなたの朝に届くよう、プロフィールにタイムゾーンを保存してください。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "一時停止中：2 週間 Mycellios を使用していません。次のメッセージの後に再開します。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "朝のブリーフィングを送る"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "タイムゾーン：{timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "タイムゾーンが保存されていません"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "送信する Mico"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "時刻"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "曜日"

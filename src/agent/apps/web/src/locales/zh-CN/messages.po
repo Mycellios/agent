@@ -8733,3 +8733,59 @@ msgstr "已暂缓"
 #: src/components/NeedsYouOverview.tsx
 msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
 msgstr "你两次标记为没用的、来自该 Mico 的事项类型。审批和提问永远不会被暂缓。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "无法加载晨间简报。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "无法保存晨间简报。请重试。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "周一至周五"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "晨间简报"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "每天早上，一个 Mico 会给你发一条简短消息，说明哪些事需要你处理，并在可能时起草第一步。不会向其他任何人发送内容；没有需要你处理的事或没有变化时，它不会发消息。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "此服务器已关闭晨间简报。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "请在个人资料中保存你的时区，以便简报在你的早上送达。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "已暂停：你已有两周没有使用 Mycellios。在你发送下一条消息后会重新开始。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "发送晨间简报"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "时区：{timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "未保存时区"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "发送者"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "时间"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "日期"

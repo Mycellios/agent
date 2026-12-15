@@ -20233,3 +20233,59 @@ msgstr "Held back"
 #: src/components/NeedsYouOverview.tsx
 msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
 msgstr "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "Could not load the morning brief."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "Could not save the morning brief. Try again."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "Monday to Friday"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "Morning brief"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "The morning brief is turned off on this server."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "Save your time zone in your profile so the brief arrives in your morning."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "Send a morning brief"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "Time zone: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "No time zone saved"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "Sent by"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "Time"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "Days"

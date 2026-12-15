@@ -27,6 +27,30 @@ export const ProactiveSetting = z.object({
   creatingAt: z.string().optional(),
 }).strict();
 export type ProactiveSetting = z.infer<typeof ProactiveSetting>;
+/** Local hours the morning brief may be set to (specs/proactive-micos, phase 3). */
+export const MORNING_BRIEF_HOUR_MIN = 6;
+export const MORNING_BRIEF_HOUR_MAX = 11;
+export const MORNING_BRIEF_DEFAULT_HOUR = 8;
+/** Monday to Friday (the default), or every day. */
+export const MorningBriefDays = z.enum(["weekdays", "every_day"]);
+export type MorningBriefDays = z.infer<typeof MorningBriefDays>;
+/**
+ * The person's morning brief, stored on the Mico that sends it. Written only by the server: the
+ * owner's switch, local hour and days; `since` is when the person last turned it on, `creatingAt`
+ * a short-lived claim while its routine is being made, and `lastDate`/`lastFingerprint`/`lastAt`
+ * the local day and the list of the last brief started (one a day, silent when nothing changed).
+ */
+export const MorningBriefSetting = z.object({
+  enabled: z.boolean(),
+  hour: z.number().int().min(MORNING_BRIEF_HOUR_MIN).max(MORNING_BRIEF_HOUR_MAX),
+  days: MorningBriefDays,
+  since: z.string().optional(),
+  creatingAt: z.string().optional(),
+  lastDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  lastFingerprint: z.string().regex(/^[0-9a-f]{16}$/).optional(),
+  lastAt: z.string().optional(),
+}).strict();
+export type MorningBriefSetting = z.infer<typeof MorningBriefSetting>;
 export const MicoOverrides = z.object({
   localScripts: z.boolean().optional(),
   agentNewChat: z.boolean().optional(),
@@ -40,6 +64,8 @@ export const MicoOverrides = z.object({
   pendingReview: z.object({ state: z.enum(["creating", "created"]), at: z.string() }).strict().optional(),
   /** Written only by the proactive-look procedures, never by the generic settings update. */
   proactive: ProactiveSetting.optional(),
+  /** Written only by the morning-brief procedures and its routine's checks, never by the generic settings update. */
+  morningBrief: MorningBriefSetting.optional(),
 }).strict();
 export type MicoOverrides = z.infer<typeof MicoOverrides>;
 export const ResponseStyle = z.enum(["natural", "classic"]);
@@ -103,7 +129,7 @@ export const MicoSettingsState = z.object({
 });
 export type MicoSettingsState = z.infer<typeof MicoSettingsState>;
 export const MicoSettingsUpdate = z.object({ revision: z.number().int().nonnegative() }).and(z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ pendingReview: true, proactive: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
+  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ pendingReview: true, proactive: true, morningBrief: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
   z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
   z.object({ kind: z.literal("all"), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
 ]));
@@ -135,3 +161,36 @@ export const ProactiveLookUpdate = z.object({
   message: "Nothing to update",
 });
 export type ProactiveLookUpdate = z.infer<typeof ProactiveLookUpdate>;
+
+/** Why the morning brief is not sending right now, although it is on. */
+export const MorningBriefPausedReason = z.enum(["inactive", "no_timezone"]);
+export type MorningBriefPausedReason = z.infer<typeof MorningBriefPausedReason>;
+/** What the settings screen shows about the person's morning brief in this Space. */
+export const MorningBriefState = z.object({
+  /** False while either operator switch is off: nothing can be turned on. */
+  available: z.boolean(),
+  enabled: z.boolean(),
+  /** The Mico that sends it; null while none was chosen. */
+  botId: z.string().nullable(),
+  hour: z.number().int().min(MORNING_BRIEF_HOUR_MIN).max(MORNING_BRIEF_HOUR_MAX),
+  days: MorningBriefDays,
+  /** The time zone it follows: the one saved in the person's profile, or null when none is. */
+  timezone: z.string().nullable(),
+  /** Stopped by itself: two weeks without the person, or no time zone. It resumes on its own. */
+  pausedReason: MorningBriefPausedReason.nullable(),
+  nextRunAt: z.string().nullable(),
+  /** When the last brief was started, if any. */
+  lastBriefAt: z.string().nullable(),
+  /** The sending Mico's saved preferences could not be read, so nothing is changed. */
+  unreadable: z.boolean(),
+});
+export type MorningBriefState = z.infer<typeof MorningBriefState>;
+export const MorningBriefUpdate = z.object({
+  botId: z.string().min(1).max(200).optional(),
+  enabled: z.boolean().optional(),
+  hour: z.number().int().min(MORNING_BRIEF_HOUR_MIN).max(MORNING_BRIEF_HOUR_MAX).optional(),
+  days: MorningBriefDays.optional(),
+}).strict().refine((value) => value.botId !== undefined || value.enabled !== undefined || value.hour !== undefined || value.days !== undefined, {
+  message: "Nothing to update",
+});
+export type MorningBriefUpdate = z.infer<typeof MorningBriefUpdate>;

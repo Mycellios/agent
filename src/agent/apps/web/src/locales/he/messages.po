@@ -8732,3 +8732,59 @@ msgstr "מעוכבים"
 #: src/components/NeedsYouOverview.tsx
 msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
 msgstr "סוגי פריטים מה-Mico הזה שציינת פעמיים שאינם מועילים. אישורים ושאלות לעולם אינם מעוכבים."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "לא ניתן היה לטעון את סיכום הבוקר."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "לא ניתן היה לשמור את סיכום הבוקר. נסו שוב."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "שני עד שישי"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "סיכום בוקר"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "בבוקר, Mico אחד שולח לך הודעה קצרה על מה שמחכה לך ומנסח צעד ראשון כשאפשר. שום דבר לא נשלח לאף אחד אחר, והוא שותק כשאין דבר שמחכה לך או ששום דבר לא השתנה."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "סיכום הבוקר כבוי בשרת הזה."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "שמרו את אזור הזמן בפרופיל כדי שהסיכום יגיע בבוקר שלכם."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "מושהה: לא השתמשת ב-Mycellios במשך שבועיים. הוא יתחדש אחרי ההודעה הבאה שלך."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "שליחת סיכום בוקר"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "אזור זמן: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "לא נשמר אזור זמן"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "נשלח על ידי"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "שעה"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "ימים"

@@ -8733,3 +8733,59 @@ msgstr "Bekletilenler"
 #: src/components/NeedsYouOverview.tsx
 msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
 msgstr "O Mico'dan iki kez faydalı değil dediğin öğe türleri. Onaylar ve sorular asla bekletilmez."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "Sabah özeti yüklenemedi."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "Sabah özeti kaydedilemedi. Tekrar deneyin."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "Pazartesiden cumaya"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "Sabah özeti"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "Sabahları bir Mico, sana ihtiyaç duyan şeyleri kısa bir mesajla bildirir ve mümkünse ilk adımı taslak olarak hazırlar. Başka kimseye bir şey gönderilmez; sana ihtiyaç duyan bir şey yoksa veya hiçbir şey değişmediyse sessiz kalır."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "Sabah özeti bu sunucuda kapalı."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "Özetin senin sabahında gelmesi için profilinde saat dilimini kaydet."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "Duraklatıldı: Mycellios'u iki haftadır kullanmadın. Bir sonraki mesajından sonra yeniden başlar."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "Sabah özeti gönder"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "Saat dilimi: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "Kayıtlı saat dilimi yok"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "Gönderen"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "Saat"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "Günler"

@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isPersonRequestedRoutineRun, missedRoutineOccurrences, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isPersonRequestedRoutineRun, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -581,6 +581,7 @@ import {
 } from "./scratchpad-tools.js";
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
+import { evaluateMorningBrief, loadMorningBriefContext } from "./morning-brief.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
   finishedShellToolResult,
@@ -3719,6 +3720,25 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return;
         }
       }
+      // The morning brief starts only when its checks allow it (local weekday morning, one a day,
+      // something new needs the person). A skipped brief makes no model turn: the schedule moves on.
+      if (routine.createdByTokenName === MORNING_BRIEF_SOURCE) {
+        const gate = await evaluateMorningBrief(deps.prisma, routine, bot.micoPreferences);
+        if (!gate.run) {
+          getLogger().info("morning_brief.skipped", { "routine.id": routine.id, reason: gate.reason });
+          // The person's time zone changed: the routine follows it from the next occurrence.
+          const zone = gate.realignTimezone ?? routine.timezone;
+          const next = gate.realignTimezone
+            ? (isOneShotRoutineCrons(routine.crons) ? null : nextRoutineRunDateAcross(routine.crons, new Date(Date.now()), new Date(Date.now()), zone))
+            : nextRunAt;
+          const moved = await deps.prisma.routine.updateMany({
+            where: { id: routine.id, active: true, nextRunAt: scheduledAt },
+            data: { nextRunAt: next, ...(gate.realignTimezone ? { timezone: zone } : {}), ...(next ? {} : { active: false }) },
+          });
+          if (moved.count === 1 && next) await deps.jobs.enqueue(routineWakeupJob(routine.id, next));
+          return;
+        }
+      }
       const skillRecords = await listAgentSkillRecords(deps.prisma, {
         botId: routine.botId,
         spaceId: routine.spaceId,
@@ -3945,7 +3965,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       }
       // A look is never retried on its own: a retry would skip the switch and the budget, and
       // lose a manual run's identity. The next scheduled look comes soon enough.
-      if (routine?.createdByTokenName === PROACTIVE_LOOK_SOURCE) {
+      if (routine?.createdByTokenName === PROACTIVE_LOOK_SOURCE || routine?.createdByTokenName === MORNING_BRIEF_SOURCE) {
         await notifyAbandonedRetry();
         return;
       }
@@ -4548,6 +4568,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const reviewRun = managedRoutineRun === "review";
         // A proactive look only reads: its own list plus connector tools that declare themselves read-only.
         const lookRun = managedRoutineRun === "look";
+        // The morning brief only words the merged list it is given as data: no connector, no effect.
+        const briefRun = managedRoutineRun === "brief";
         // How the history was read, logged with run.prepared: state:reused/read rows.
         let warmHistory = "off";
         const [
@@ -4872,7 +4894,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         observeLiveActivity(deps, { userId: run.userId, threadId: thread.id, runId });
 
         // A member's turn reaches none of the owner's connected accounts or tool servers.
-        const discoveredPromise = deps.connector && !memberRun && !reviewRun
+        const discoveredPromise = deps.connector && !memberRun && !reviewRun && !briefRun
           ? deps.connector.discoverTools(context)
           : Promise.resolve([]);
         // Taken in the recall stage below; a setup step that fails first must not leave its
@@ -5114,7 +5136,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           markRecallRead("memory", restrictedRun
             ? Promise.resolve("")
             : loadAgentMemoryContext(deps.memory, bot.id, context, undefined, {query:task.prompt, taskThreadId:thread.id, includeGeneral:localMemoryScope==="shared", onIncluded:(ids)=>{memoryRecallIds=ids;}, ...(previousUserMessage?{previousQuery:previousUserMessage}:{}), onShadow:(ids)=>{memoryShadow.candidate=ids;}})),
-          markRecallRead("scratchpad", restrictedRun
+          // The brief reads the person's merged list instead of its own scratchpad: data, never a tool.
+          markRecallRead("scratchpad", briefRun
+            ? loadMorningBriefContext(deps.prisma, run)
+            : restrictedRun
             ? Promise.resolve("")
             : loadAgentScratchpadContext(deps, {
                 spaceId: run.spaceId,
@@ -5752,6 +5777,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             memberRun,
             reviewRun,
             lookRun,
+            briefRun,
             voiceCall,
             disabledBuiltinTools: [...disabledBuiltinTools],
             fleetManagement: bot.fleetManagement,
@@ -5768,6 +5794,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             : []),
         ].filter((tool) => !reviewRun || PENDING_REVIEW_TOOL_NAMES.has(tool.name))
           .filter((tool) => !lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name))
+          .filter((tool) => !briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name))
           .map(tool => tool.name === "shell" && (desktopToolGrant || nativeNodeStdin) ? {
           ...tool,
           description: tool.description +
@@ -5782,7 +5809,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             },
           },
         } : tool);
-        const exposedConnectorTools = memberRun
+        const exposedConnectorTools = memberRun || briefRun
           ? []
           : discovered.filter(
               (tool) => !builtinAgentTools.some((builtin) => builtin.name === tool.name) &&
@@ -6360,6 +6387,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // A look reads only: its own few tools, or a connector tool offered to it (declared read-only).
           if (lookRun && !PROACTIVE_LOOK_TOOL_NAMES.has(name) && !connectorTools.has(name))
             return { error: "This tool is not available in a proactive look." };
+          if (briefRun && !MORNING_BRIEF_TOOL_NAMES.has(name))
+            return { error: "This tool is not available in the morning brief." };
           if (name === "generate_video" || name === "make_demo_video" || name === "generate_image") {
             const studio = studioMediaRequest(
               await latestStudioCard(deps.prisma, { threadId: run.threadId, runId }),
@@ -11150,7 +11179,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 contextWindow: resolved.contextWindow,
 
                 reasoning: resolved.reasoning,
-                maxTokens: resolved.maxTokens,
+                // The brief is one short message: its output has a ceiling of its own.
+                maxTokens: briefRun
+                  ? Math.min(resolved.maxTokens ?? MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_MAX_OUTPUT_TOKENS)
+                  : resolved.maxTokens,
                 acceptsImages: resolved.acceptsImages,
                 maxImagesPerPrompt: resolved.maxImagesPerPrompt,
                 thinkingLevel: voiceCall ? voiceCallThinkingLevel(effectiveThinkingLevel, resolved.reasoning) : effectiveThinkingLevel,
@@ -13305,6 +13337,8 @@ export function selectBuiltinToolsForRun(options: {
   reviewRun?: boolean;
   /** A proactive look: only PROACTIVE_LOOK_TOOL_NAMES (read-only connector tools are added elsewhere). */
   lookRun?: boolean;
+  /** The morning brief: only MORNING_BRIEF_TOOL_NAMES, no connector tools. */
+  briefRun?: boolean;
   /** Hanging up is only offered to a turn the caller spoke on a live call. */
   voiceCall?: boolean;
   /** Built-in names this bot turned off. Unknown names are ignored. */
@@ -13339,6 +13373,7 @@ export function selectBuiltinToolsForRun(options: {
       (!options.memberRun || MEMBER_RUN_TOOL_NAMES.has(tool.name)) &&
       (!options.reviewRun || PENDING_REVIEW_TOOL_NAMES.has(tool.name)) &&
       (!options.lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name)) &&
+      (!options.briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name)) &&
       (options.quickReactionEnabled || tool.name !== QUICK_CHAT_REACTION_TOOL) &&
       !disabled.has(tool.name) &&
       (options.computerAvailable !== false || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool.name)) &&

@@ -137,5 +137,9 @@ export function proactiveLookGate(input: ProactiveLookGateInput): ProactiveLookG
 
 /** Routines the product manages itself: the model's schedule tools never edit or delete them. */
 export function isManagedRoutineSource(createdByTokenName: string | null | undefined): boolean {
-  return createdByTokenName === PROACTIVE_LOOK_SOURCE || createdByTokenName === "mycellios:pending-review";
+  return (
+    createdByTokenName === PROACTIVE_LOOK_SOURCE ||
+    createdByTokenName === "mycellios:pending-review" ||
+    createdByTokenName === "mycellios:morning-brief"
+  );
 }

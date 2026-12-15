@@ -305,7 +305,7 @@
   budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
   two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
   only logged, and the two safety stops pause the routine with the reason. Check
-  Managed routines (look and pending review) are classified once by provenance for every trigger
+  Managed routines (look, pending review and morning brief) are classified once by provenance for every trigger
   (a webhook wired to one gets the same limits; a vanished routine fails closed), are never edited
   or deleted by the model's schedule tools, never auto-retried and never given a webhook, GitHub or
   messaging trigger (the API refuses it, so no outside turn can outlive its routine unrestricted). The person's activity is
@@ -363,6 +363,25 @@
   API `needs-you`/`needs-you-state` and web `NeedsYouOverview` tests; `needs-you.postgres.test.ts` and
   `needs-you-state.postgres.test.ts` need `VERIFY_DATABASE=1` on isolated PostgreSQL (run them also as a role
   without superuser or BYPASSRLS, where the second asserts the policy itself).
+- The morning brief (`specs/proactive-micos/spec.md`, phase 3, third slice) is off unless both
+  `MYCELLIOS_MORNING_BRIEF` and `MYCELLIOS_CHIEF_OF_STAFF` are set. One managed routine per person and Space,
+  identified by `MORNING_BRIEF_SOURCE` in its provenance (never by name), runs in the main chat of the Mico the
+  person picked; its settings are the `morningBrief` record in that Mico's `Bot.micoPreferences` (no schema change),
+  written only by the owner's `morningBrief.update` (under a per-person-and-Space advisory lock plus the bot row lock,
+  creation claim like phase 2, a race keeps only the newest routine; changing the Mico deletes the old routine and
+  record) and by the wake-up gate. The cron is the chosen local hour (6..11, default 8) plus a fixed 1..14 minute
+  per person, weekdays by default, in the person's saved `User.timezone`; without one it cannot be turned on and
+  never sends (no UTC guess); a changed zone realigns the routine. `evaluateMorningBrief` (in `wakeRoutine`, no
+  model turn) skips outside [hour, hour+3h) local or on a skipped day, a second brief the same local day (re-checked
+  under the row lock, where `lastDate`/`lastFingerprint`/`lastAt` are written before the run), 14 days without the
+  owner's own turn (quiet, nothing written; resumes by itself), a non-owner of the Space, an empty merged list, or
+  the same list (fingerprint of key/kind/since/count) as the last brief that completed. The turn (`briefRun`, any
+  trigger, a vanished routine fails closed as a review) gets only `MORNING_BRIEF_TOOL_NAMES`, no connector tools,
+  enforced on the built-in selection, the final list and at dispatch, a 4,096-token output ceiling, and the merged
+  list as escaped data (`loadMorningBriefContext`, the same `needsYouView` as the API: done and held items left out;
+  never a tool, never `needs_you_item_states` or a write). Never auto-retried; test runs need both switches. Check
+  core/adapters `morning-brief`, `routine-scheduling`, `executor-readonly-approval` (brief turns), API
+  `morning-brief` and web `MorningBriefSettings` tests; `morning-brief.postgres.test.ts` needs `VERIFY_DATABASE=1`.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.

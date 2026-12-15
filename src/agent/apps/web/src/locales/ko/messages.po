@@ -8733,3 +8733,59 @@ msgstr "보류됨"
 #: src/components/NeedsYouOverview.tsx
 msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
 msgstr "그 Mico에서 두 번 유용하지 않다고 표시한 항목 유형입니다. 승인과 질문은 보류되지 않습니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "아침 브리핑을 불러오지 못했습니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "아침 브리핑을 저장하지 못했습니다. 다시 시도하세요."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "월요일부터 금요일"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "아침 브리핑"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "아침에 Mico 하나가 당신이 필요한 일을 짧은 메시지로 보내고, 가능하면 첫 단계를 초안으로 작성합니다. 다른 사람에게는 아무것도 보내지 않으며, 필요한 일이 없거나 바뀐 것이 없으면 조용히 있습니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "이 서버에서는 아침 브리핑이 꺼져 있습니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "브리핑이 당신의 아침에 도착하도록 프로필에 시간대를 저장하세요."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "일시 중지됨: 2주 동안 Mycellios를 사용하지 않았습니다. 다음 메시지를 보내면 다시 시작됩니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "아침 브리핑 보내기"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "시간대: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "저장된 시간대 없음"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "보내는 Mico"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "시간"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "요일"

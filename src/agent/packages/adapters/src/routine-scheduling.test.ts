@@ -1,7 +1,13 @@
 import type { BackgroundJob, JobPublisher } from "@mycellios/adapter-kit";
-import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
+import { MORNING_BRIEF_SOURCE, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRunExecutor, deferFutureRoutine } from "./executor.js";
+import { needsYouView } from "./needs-you-state.js";
+
+vi.mock("./needs-you-state.js", async (original) => ({
+  ...(await original<typeof import("./needs-you-state.js")>()),
+  needsYouView: vi.fn(async () => ({ items: [], held: [], truncated: false })),
+}));
 
 describe("routine scheduling", () => {
   it("never fires a future occurrence early", async () => {
@@ -334,5 +340,116 @@ describe("a proactive look's scheduled wake-up", () => {
     await wake(f);
     expect(f.tx.run.create).not.toHaveBeenCalled();
     expect(f.state.prefs).toMatchObject({ proactive: { enabled: false, pausedReason: "unanswered" } });
+  });
+});
+
+describe("the morning brief's scheduled wake-up", () => {
+  // Monday 2026-12-14 08:07 in Madrid.
+  const scheduledAt = new Date("2026-12-14T07:07:00.000Z");
+  const question = {
+    key: "run:r1", kind: "question", level: "now", botId: "bot-1", botName: "Ana", botColor: "green",
+    detail: "Which one?", count: 1, since: "2026-12-13T07:00:00.000Z", threadId: null,
+  } as const;
+
+  function briefFixture(options: { timezone?: string } = {}) {
+    const routine = {
+      id: "routine-1", spaceId: "space-1", botId: "bot-1", userId: "user-1", name: "Morning brief", threadId: "thread-1",
+      prompt: "brief", crons: ["7 8 * * 1-5"], timezone: "Europe/Madrid", active: true, nextRunAt: scheduledAt, watch: null,
+      createdByTokenName: MORNING_BRIEF_SOURCE,
+    };
+    const state = { prefs: { morningBrief: { enabled: true, hour: 8, days: "weekdays" } } as unknown };
+    const tx = {
+      $queryRaw: vi.fn(async () => []),
+      thread: { findFirst: vi.fn(async () => ({ id: routine.threadId })) },
+      botSkillPin: { findMany: vi.fn(async () => []) },
+      agentSkill: { findMany: vi.fn(async () => []) },
+      secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+      computerExecutionLease: { findMany: vi.fn(async () => []) },
+      computer: { findMany: vi.fn(async () => []) },
+      bot: {
+        findFirst: vi.fn(async () => ({ micoPreferences: structuredClone(state.prefs) })),
+        update: vi.fn(async ({ data }: { data: { micoPreferences: unknown } }) => { state.prefs = data.micoPreferences; }),
+      },
+      routine: {
+        findFirst: vi.fn(async () => routine),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+        findUnique: vi.fn(async () => ({ modelProvider: null, modelId: null, thinkingLevel: null })),
+      },
+      run: {
+        findMany: vi.fn(async () => []),
+        findFirst: vi.fn(async () => null),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+        create: vi.fn(async () => ({ id: "new-1", taskId: "task-1" })),
+      },
+      task: { create: vi.fn(async () => ({ id: "task-1" })) },
+    };
+    const prisma = {
+      botSkillPin: { findMany: vi.fn(async () => []) },
+      secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+      routine: { findUnique: vi.fn(async () => routine), updateMany: vi.fn(async () => ({ count: 1 })) },
+      bot: { findUnique: vi.fn(async () => ({ id: "bot-1", thread: { id: "thread-1" }, micoPreferences: structuredClone(state.prefs) })) },
+      user: { findUnique: vi.fn(async () => ({ timezone: options.timezone ?? "Europe/Madrid" })) },
+      spaceMember: { findUnique: vi.fn(async () => ({ role: "owner" })) },
+      agentSkill: { findMany: vi.fn(async () => []) },
+      run: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => ({ createdAt: new Date(scheduledAt.getTime() - 3_600_000) })) },
+      $transaction: vi.fn(async (callback: (client: unknown) => Promise<unknown>) => callback(tx)),
+    };
+    const enqueue = vi.fn(async (_job: BackgroundJob) => undefined);
+    const executor = createRunExecutor({
+      prisma,
+      jobs: { enqueue, cancel: vi.fn(async () => undefined), close: vi.fn() },
+      events: { append: vi.fn() },
+    } as unknown as Parameters<typeof createRunExecutor>[0]);
+    return { executor, tx, prisma, enqueue, state };
+  }
+  const wake = async (f: ReturnType<typeof briefFixture>) => {
+    vi.useFakeTimers({ now: new Date(scheduledAt.getTime() + 1_000), toFake: ["Date"] });
+    try {
+      await f.executor.wakeRoutine("routine-1", scheduledAt.toISOString());
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const bothOn = () => {
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
+    vi.stubEnv("MYCELLIOS_MORNING_BRIEF", "true");
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("makes no model turn while either switch is off, and the schedule moves on", async () => {
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
+    vi.mocked(needsYouView).mockResolvedValue({ items: [question], held: [], truncated: false });
+    const f = briefFixture();
+    await wake(f);
+    expect(f.tx.run.create).not.toHaveBeenCalled();
+    expect(f.prisma.routine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "routine-1", nextRunAt: scheduledAt }) }));
+    expect(f.enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "routine.wakeup" }));
+  });
+
+  it("starts one run on a weekday morning when something needs the person, recording the day first", async () => {
+    bothOn();
+    vi.mocked(needsYouView).mockResolvedValue({ items: [question], held: [], truncated: false });
+    const f = briefFixture();
+    await wake(f);
+    expect(f.tx.run.create).toHaveBeenCalledTimes(1);
+    expect(f.state.prefs).toMatchObject({ morningBrief: { lastDate: "2026-12-14" } });
+  });
+
+  it("stays quiet with no model turn when nothing needs the person", async () => {
+    bothOn();
+    vi.mocked(needsYouView).mockResolvedValue({ items: [], held: [], truncated: false });
+    const f = briefFixture();
+    await wake(f);
+    expect(f.tx.run.create).not.toHaveBeenCalled();
+    expect(f.state.prefs).toEqual({ morningBrief: { enabled: true, hour: 8, days: "weekdays" } });
+  });
+
+  it("follows a changed time zone from the next occurrence instead of running at the wrong hour", async () => {
+    bothOn();
+    vi.mocked(needsYouView).mockResolvedValue({ items: [question], held: [], truncated: false });
+    const f = briefFixture({ timezone: "America/New_York" });
+    await wake(f);
+    expect(f.tx.run.create).not.toHaveBeenCalled();
+    expect(f.prisma.routine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ timezone: "America/New_York" }) }));
   });
 });

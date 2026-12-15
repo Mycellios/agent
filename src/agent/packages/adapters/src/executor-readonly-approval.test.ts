@@ -8,7 +8,7 @@ import type {
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
 import type { ModelRoleSettings } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { inboundRoutineBlock, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
+import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
 import type { PrismaClient } from "@mycellios/db";
 import { createPendingSteeringRun, sendUserMessage } from "@mycellios/db";
@@ -471,7 +471,9 @@ function fixture({
     fetchedUrls.push(request.url);
     return fakeFetch(request, context);
   };
+  let lastRequest: AgentRunRequest | undefined;
   const runtimeRun = vi.fn(async function* (request: AgentRunRequest) {
+    lastRequest = request;
     offeredTools = request.tools.map((tool) => tool.name);
     const executeCall = async (call: (typeof calls)[number]) => {
       const result = call.name
@@ -593,6 +595,7 @@ function fixture({
       outsideSteering = value;
     },
     offeredTools: () => offeredTools,
+    lastRequest: () => lastRequest,
     appControl,
     passwordManager,
     t3Code,
@@ -2912,6 +2915,51 @@ describe("password manager on the owner's PC", () => {
       expect.anything(),
     );
     expect(f.results.some(isApprovalPausedResult)).toBe(false);
+  });
+});
+
+describe("morning brief turns", () => {
+  const brief = { createdByTokenName: MORNING_BRIEF_SOURCE };
+
+  it("offers only its few reading tools: no connector tool, even a read-only one, and nothing that writes", async () => {
+    const f = fixture({ trigger: "routine", routineRow: brief });
+    await f.run();
+    const offered = f.offeredTools();
+    expect(offered.length).toBeGreaterThan(0);
+    for (const name of offered) expect(MORNING_BRIEF_TOOL_NAMES.has(name)).toBe(true);
+    for (const name of ["demo_get_item", "shell", "message_bot", "ask_user", "request_secret", "schedule_create", "schedule_cancel", "scratchpad_add", "scratchpad_complete", "web_fetch", "routine_report_failure"])
+      expect(offered).not.toContain(name);
+  });
+
+  it("refuses any other call before anything runs, whatever the model asks for", async () => {
+    for (const call of [
+      { args: { id: "item-1" }, executionId: "call-1" },
+      { name: "shell", args: { command: "ls" }, executionId: "call-1" },
+      { name: "scratchpad_add", args: { title: "x" }, executionId: "call-1" },
+      { name: "message_bot", args: { bot_id: "bot-2", message: "hi" }, executionId: "call-1" },
+    ]) {
+      const f = fixture({ trigger: "routine", routineRow: brief });
+      f.setCalls([call]);
+      await f.run();
+      expect(f.results).toEqual([{ error: "This tool is not available in the morning brief." }]);
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.effects).toEqual([]);
+    }
+  });
+
+  it("gets the merged list as data in its instructions (unavailable while the switches are off) and a short output ceiling", async () => {
+    const f = fixture({ trigger: "routine", routineRow: brief });
+    await f.run();
+    const request = f.lastRequest()!;
+    expect(request.instructions).toContain("<needs_you>\nThe list is unavailable right now.\n</needs_you>");
+    expect(request.model.maxTokens ?? 0).toBeLessThanOrEqual(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
+    expect(request.model.maxTokens).toBeDefined();
+  });
+
+  it("restricts a webhook-triggered turn of the brief routine the same way", async () => {
+    const f = fixture({ trigger: "webhook", routineRow: brief });
+    await f.run();
+    for (const name of f.offeredTools()) expect(MORNING_BRIEF_TOOL_NAMES.has(name)).toBe(true);
   });
 });
 

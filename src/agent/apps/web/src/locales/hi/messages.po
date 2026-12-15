@@ -8734,3 +8734,59 @@ msgstr "रोके गए"
 #: src/components/NeedsYouOverview.tsx
 msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
 msgstr "उस Mico के ऐसे आइटम प्रकार जिन्हें आपने दो बार उपयोगी नहीं बताया। अनुमोदन और प्रश्न कभी नहीं रोके जाते।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "सुबह का सारांश लोड नहीं हो सका।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "सुबह का सारांश सहेजा नहीं जा सका। फिर से कोशिश करें।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "सोमवार से शुक्रवार"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "सुबह का सारांश"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "सुबह एक Mico आपको एक छोटा संदेश भेजता है कि किन बातों को आपकी ज़रूरत है, और जहाँ हो सके पहला कदम तैयार करता है। किसी और को कुछ नहीं भेजा जाता, और जब किसी चीज़ को आपकी ज़रूरत न हो या कुछ न बदला हो तो वह चुप रहता है।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "इस सर्वर पर सुबह का सारांश बंद है।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "अपनी प्रोफ़ाइल में अपना समय क्षेत्र सहेजें ताकि सारांश आपकी सुबह पहुँचे।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "रुका हुआ: आपने दो हफ़्तों से Mycellios का उपयोग नहीं किया है। आपके अगले संदेश के बाद यह फिर शुरू होगा।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "सुबह का सारांश भेजें"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "समय क्षेत्र: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "कोई समय क्षेत्र सहेजा नहीं गया"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "भेजने वाला"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "समय"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "दिन"

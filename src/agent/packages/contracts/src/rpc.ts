@@ -52,7 +52,7 @@ import {
   HostedWebDbUpdateInput,
   HostedWebDbWriteResult,
 } from "./hosted-web-db.js";
-import { MicoSettingsState, MicoSettingsUpdate, ProactiveLookState, ProactiveLookUpdate } from "./mico-settings.js";
+import { MicoSettingsState, MicoSettingsUpdate, MorningBriefState, MorningBriefUpdate, ProactiveLookState, ProactiveLookUpdate } from "./mico-settings.js";
 import { NeedsYouList, NeedsYouListInput, NeedsYouUpdateInput, NeedsYouUpdateResult } from "./needs-you.js";
 import {
   TransferExportInputSchema,
@@ -634,6 +634,15 @@ export const appContract = {
      * Owner role only; the key must name an item the caller sees now. No Mico or tool calls it.
      */
     update: oc.input(NeedsYouUpdateInput).output(NeedsYouUpdateResult),
+  },
+  /**
+   * The person's morning brief (specs/proactive-micos, phase 3): one short message on weekday
+   * mornings from one of their Micos, built on the merged list. Owner only; off unless both
+   * MYCELLIOS_CHIEF_OF_STAFF and MYCELLIOS_MORNING_BRIEF are set.
+   */
+  morningBrief: {
+    status: oc.output(MorningBriefState),
+    update: oc.input(MorningBriefUpdate).output(MorningBriefState),
   },
   preferences: {
     micos: oc.output(MicoSettingsState),

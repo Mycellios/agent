@@ -178,6 +178,7 @@ export * from "./routine-watch.js";
 export * from "./proactive-look.js";
 export * from "./needs-you.js";
 export * from "./needs-you-state.js";
+export * from "./morning-brief.js";
 export * from "./run-secret.js";
 export * from "./run-wakeup.js";
 export * from "./run-auto-recovery.js";

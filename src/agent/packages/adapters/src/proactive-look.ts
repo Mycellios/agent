@@ -15,6 +15,7 @@ import {
   ROUTINE_TEST_NONCE_PREFIX,
   type ProactiveLookGate,
   PENDING_REVIEW_SOURCE,
+  MORNING_BRIEF_SOURCE,
 } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -335,13 +336,14 @@ export async function pauseProactiveLook(
  * Classifies a run against the managed routines in ONE read, so a deletion between two reads can
  * never leave a run unrestricted. "review" = the pending review (also the answer for a run whose
  * routine is gone or never linked while it was a routine run: fail closed, narrowest tools);
- * "look" = the read-only proactive look; null = an ordinary run. Any trigger counts: a webhook
- * wired to the managed routine runs with the routine's restrictions too.
+ * "look" = the read-only proactive look; "brief" = the morning brief (no connector, no tool with an
+ * effect, the merged list as data); null = an ordinary run. Any trigger counts: a webhook wired to
+ * the managed routine runs with the routine's restrictions too.
  */
 export async function classifyManagedRoutineRun(
   prisma: PrismaClient,
   run: { routineId: string | null; trigger: string; spaceId: string; userId: string; botId: string },
-): Promise<"review" | "look" | null> {
+): Promise<"review" | "look" | "brief" | null> {
   if (!run.routineId) return run.trigger === "routine" ? "review" : null;
   const routine = await prisma.routine.findUnique({
     where: { id: run.routineId },
@@ -353,6 +355,7 @@ export async function classifyManagedRoutineRun(
   }
   if (routine.createdByTokenName === PENDING_REVIEW_SOURCE) return "review";
   if (routine.createdByTokenName === PROACTIVE_LOOK_SOURCE) return "look";
+  if (routine.createdByTokenName === MORNING_BRIEF_SOURCE) return "brief";
   return null;
 }
 
