@@ -2,7 +2,14 @@ import type { NeedsYouItem } from "@mycellios/contracts";
 import { describe, expect, it } from "vitest";
 import {
   isManagedRoutineSource,
+  isMorningBriefRun,
   localClock,
+  managedRoutineSource,
+  MORNING_BRIEF_RUN_NONCE_PREFIX,
+  morningBriefDelivery,
+  morningBriefRunNonce,
+  morningBriefSameDay,
+  morningBriefTurnInWindow,
   MORNING_BRIEF_IDLE_MS,
   MORNING_BRIEF_MAX_ITEMS,
   MORNING_BRIEF_PROMPT,
@@ -103,6 +110,53 @@ describe("one brief a day", () => {
     expect(morningBriefScheduleGate(input({ lastDate: "2026-12-14" }))).toEqual({ run: false, reason: "same_day" });
     expect(morningBriefScheduleGate(input({ lastDate: "2026-12-11" }))).toMatchObject({ run: true });
   });
+
+  it("judges an earlier brief's instant in the zone in force, so a zone change never gives a second one the same local day", () => {
+    // 08:05 in Honolulu (Monday 18:05 UTC) was a brief; the person moves to Bangkok, where it was
+    // already Tuesday 01:05. At 08:05 Tuesday in Bangkok that earlier brief is on the same local day.
+    const honolulu = new Date("2026-12-14T18:05:00Z");
+    const bangkokMorning = new Date("2026-12-15T01:05:00Z");
+    const moved = { timezone: "Asia/Bangkok", routineTimezone: "Asia/Bangkok", now: bangkokMorning };
+    // Before: only the record's local date ("2026-12-14", Honolulu's) was compared, and it differs.
+    expect(morningBriefScheduleGate(input({ ...moved, lastDate: "2026-12-14", lastAt: honolulu }))).toEqual({ run: false, reason: "same_day" });
+    expect(morningBriefScheduleGate(input({ ...moved, lastDate: null, briefRunsAt: [honolulu] }))).toEqual({ run: false, reason: "same_day" });
+    // The day before in Bangkok is another day.
+    expect(morningBriefScheduleGate(input({ ...moved, lastAt: new Date(honolulu.getTime() - DAY) }))).toMatchObject({ run: true });
+  });
+
+  it("counts the person's brief runs of every Space, asked for or scheduled", () => {
+    expect(morningBriefSameDay({ timezone: "Europe/Madrid", date: "2026-12-14", lastDate: null, lastAt: null, briefRunsAt: [new Date("2026-12-14T05:30:00Z")] })).toBe(true);
+    expect(morningBriefSameDay({ timezone: "Europe/Madrid", date: "2026-12-14", lastDate: null, lastAt: null, briefRunsAt: [new Date("2026-12-13T22:30:00Z")] })).toBe(false);
+  });
+});
+
+describe("the brief run's own provenance", () => {
+  it("is the server's nonce on a routine run, never a person's message", () => {
+    const nonce = morningBriefRunNonce("user-1", "2026-12-14");
+    expect(nonce.startsWith(MORNING_BRIEF_RUN_NONCE_PREFIX)).toBe(true);
+    expect(isMorningBriefRun({ trigger: "routine", clientNonce: nonce })).toBe(true);
+    expect(isMorningBriefRun({ trigger: "user", clientNonce: nonce })).toBe(false);
+    expect(isMorningBriefRun({ trigger: "routine", clientNonce: "routine-timer:r1:2026-12-14T07:05:00.000Z" })).toBe(false);
+    expect(isMorningBriefRun({ trigger: "routine", clientNonce: null })).toBe(false);
+  });
+});
+
+describe("a turn that waited", () => {
+  const base = { manual: false, admittedDate: "2026-12-14", createdAt: mondayMorning, timezone: "Europe/Madrid", hour: 8, days: "weekdays" as const };
+  it("reaches the model only inside its morning window on the day it was admitted", () => {
+    expect(morningBriefTurnInWindow({ ...base, now: new Date(mondayMorning.getTime() + 60 * 60_000) })).toBe(true);
+    // A usage-limit wait that ends at noon, or the next day: quiet.
+    expect(morningBriefTurnInWindow({ ...base, now: new Date("2026-12-14T11:00:00Z") })).toBe(false);
+    expect(morningBriefTurnInWindow({ ...base, now: new Date(mondayMorning.getTime() + DAY) })).toBe(false);
+  });
+
+  it("gives one the person asked for the window's length from when they asked, on the same day", () => {
+    const asked = new Date("2026-12-14T15:00:00Z");
+    const manual = { ...base, manual: true, createdAt: asked };
+    expect(morningBriefTurnInWindow({ ...manual, now: new Date(asked.getTime() + 60_000) })).toBe(true);
+    expect(morningBriefTurnInWindow({ ...manual, now: new Date(asked.getTime() + 3 * 60 * 60_000) })).toBe(false);
+    expect(morningBriefTurnInWindow({ ...manual, admittedDate: "2026-12-13", now: new Date(asked.getTime() + 60_000) })).toBe(false);
+  });
 });
 
 describe("two weeks without the person", () => {
@@ -116,13 +170,29 @@ describe("two weeks without the person", () => {
 });
 
 describe("silence", () => {
-  it("is quiet with nothing to say or the same list as the last completed brief", () => {
+  it("is quiet with nothing to say or the same list as the last delivered brief", () => {
     const fingerprint = morningBriefFingerprint([item()]);
-    expect(morningBriefContentGate({ itemCount: 0, fingerprint, lastFingerprint: null, lastCompleted: false })).toEqual({ run: false, reason: "nothing" });
-    expect(morningBriefContentGate({ itemCount: 1, fingerprint, lastFingerprint: fingerprint, lastCompleted: true })).toEqual({ run: false, reason: "unchanged" });
-    // The last one failed: the same list is told again.
-    expect(morningBriefContentGate({ itemCount: 1, fingerprint, lastFingerprint: fingerprint, lastCompleted: false })).toEqual({ run: true });
-    expect(morningBriefContentGate({ itemCount: 1, fingerprint, lastFingerprint: "0".repeat(16), lastCompleted: true })).toEqual({ run: true });
+    expect(morningBriefContentGate({ itemCount: 0, fingerprint, deliveredFingerprint: null })).toEqual({ run: false, reason: "nothing" });
+    expect(morningBriefContentGate({ itemCount: 1, fingerprint, deliveredFingerprint: fingerprint })).toEqual({ run: false, reason: "unchanged" });
+    expect(morningBriefContentGate({ itemCount: 1, fingerprint, deliveredFingerprint: null })).toEqual({ run: true });
+    expect(morningBriefContentGate({ itemCount: 1, fingerprint, deliveredFingerprint: "0".repeat(16) })).toEqual({ run: true });
+  });
+
+  it("counts as delivered only the attempt whose own run completed with a message, else the earlier delivery", () => {
+    const attempt = { attemptRunId: "run-2", attemptFingerprint: "b".repeat(16), lastAt: "2026-12-14T07:05:00.000Z" };
+    const delivered = { deliveredRunId: "run-1", deliveredFingerprint: "a".repeat(16), deliveredAt: "2026-12-11T07:05:00.000Z" };
+    const record = { ...attempt, ...delivered };
+    expect(morningBriefDelivery(record, { id: "run-2", status: "completed", quiet: false }))
+      .toEqual({ runId: "run-2", fingerprint: "b".repeat(16), at: "2026-12-14T07:05:00.000Z" });
+    // Still running, failed, ended quiet (no message), or another run: the attempt is no delivery.
+    for (const run of [
+      { id: "run-2", status: "running", quiet: false },
+      { id: "run-2", status: "failed", quiet: false },
+      { id: "run-2", status: "completed", quiet: true },
+      { id: "run-9", status: "completed", quiet: false },
+      null,
+    ]) expect(morningBriefDelivery(record, run)).toEqual({ runId: "run-1", fingerprint: "a".repeat(16), at: "2026-12-11T07:05:00.000Z" });
+    expect(morningBriefDelivery(attempt, null)).toBeNull();
   });
 
   it("fingerprints the list without its order and changes with a count or a new occurrence", () => {
@@ -159,6 +229,12 @@ describe("the turn", () => {
   it("is a managed routine the model's schedule tools never touch", () => {
     expect(isManagedRoutineSource(MORNING_BRIEF_SOURCE)).toBe(true);
     expect(isManagedRoutineSource("Morning brief")).toBe(false);
+  });
+
+  it("is managed only without a credential behind it, so an outside token's routine is never taken for one", () => {
+    expect(managedRoutineSource({ createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: null })).toBe(MORNING_BRIEF_SOURCE);
+    expect(managedRoutineSource({ createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: "tok-1" })).toBeNull();
+    expect(managedRoutineSource({ createdByTokenName: "Morning brief", createdByTokenId: null })).toBeNull();
   });
 
   it("lists items as escaped data with the chat to open, at most 12, and says when nothing is there", () => {

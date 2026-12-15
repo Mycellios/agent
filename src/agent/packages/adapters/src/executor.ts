@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isPersonRequestedRoutineRun, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isPersonRequestedRoutineRun, managedRoutineSource, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -581,7 +581,7 @@ import {
 } from "./scratchpad-tools.js";
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
-import { evaluateMorningBrief, loadMorningBriefContext } from "./morning-brief.js";
+import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
   finishedShellToolResult,
@@ -3720,24 +3720,30 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return;
         }
       }
-      // The morning brief starts only when its checks allow it (local weekday morning, one a day,
-      // something new needs the person). A skipped brief makes no model turn: the schedule moves on.
-      if (routine.createdByTokenName === MORNING_BRIEF_SOURCE) {
+      // The morning brief starts only when its checks allow it (local weekday morning, one a day
+      // per person, something new needs the person). A skipped brief makes no model turn: the
+      // schedule moves on. An admitted one is claimed below in one transaction with its run.
+      let briefFingerprint: string | undefined;
+      const skipBrief = async (reason: string, realignTimezone?: string) => {
+        getLogger().info("morning_brief.skipped", { "routine.id": routine.id, reason });
+        // The person's time zone changed: the routine follows it from the next occurrence.
+        const zone = realignTimezone ?? routine.timezone;
+        const next = realignTimezone
+          ? (isOneShotRoutineCrons(routine.crons) ? null : nextRoutineRunDateAcross(routine.crons, new Date(Date.now()), new Date(Date.now()), zone))
+          : nextRunAt;
+        const moved = await deps.prisma.routine.updateMany({
+          where: { id: routine.id, active: true, nextRunAt: scheduledAt },
+          data: { nextRunAt: next, ...(realignTimezone ? { timezone: zone } : {}), ...(next ? {} : { active: false }) },
+        });
+        if (moved.count === 1 && next) await deps.jobs.enqueue(routineWakeupJob(routine.id, next));
+      };
+      if (managedRoutineSource(routine) === MORNING_BRIEF_SOURCE) {
         const gate = await evaluateMorningBrief(deps.prisma, routine, bot.micoPreferences);
         if (!gate.run) {
-          getLogger().info("morning_brief.skipped", { "routine.id": routine.id, reason: gate.reason });
-          // The person's time zone changed: the routine follows it from the next occurrence.
-          const zone = gate.realignTimezone ?? routine.timezone;
-          const next = gate.realignTimezone
-            ? (isOneShotRoutineCrons(routine.crons) ? null : nextRoutineRunDateAcross(routine.crons, new Date(Date.now()), new Date(Date.now()), zone))
-            : nextRunAt;
-          const moved = await deps.prisma.routine.updateMany({
-            where: { id: routine.id, active: true, nextRunAt: scheduledAt },
-            data: { nextRunAt: next, ...(gate.realignTimezone ? { timezone: zone } : {}), ...(next ? {} : { active: false }) },
-          });
-          if (moved.count === 1 && next) await deps.jobs.enqueue(routineWakeupJob(routine.id, next));
+          await skipBrief(gate.reason, gate.realignTimezone);
           return;
         }
+        briefFingerprint = gate.fingerprint;
       }
       const skillRecords = await listAgentSkillRecords(deps.prisma, {
         botId: routine.botId,
@@ -3747,7 +3753,25 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const routinePrompt =
         expandSkillReferencesInPrompt(routine.prompt, skillRecords) +
         (watchTick?.run ? watchTick.note : "");
-      const claimed = await deps.prisma.$transaction(async (tx) => {
+      // The brief: the day, the schedule and the run in ONE transaction under the person's lock, so a
+      // second wake-up never moves the schedule before the first one's run exists.
+      let admittedBriefRun: Extract<Awaited<ReturnType<typeof claimMorningBriefRun>>, { run: unknown }>["run"] | undefined;
+      if (briefFingerprint !== undefined) {
+        const brief = await claimMorningBriefRun(deps.prisma, {
+          routine, scheduledAt, nextRunAt, threadId: thread.id, prompt: routinePrompt, fingerprint: briefFingerprint,
+        });
+        if (!brief) return;
+        if ("skipped" in brief) {
+          if (!brief.advanced) await skipBrief(brief.skipped);
+          else {
+            getLogger().info("morning_brief.skipped", { "routine.id": routine.id, reason: brief.skipped });
+            if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+          }
+          return;
+        }
+        admittedBriefRun = brief.run;
+      }
+      const claimGeneric = () => deps.prisma.$transaction(async (tx) => {
         const updated = await tx.routine.updateMany({
           where: {
             id: routine.id,
@@ -3857,9 +3881,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         });
         return { ...run, coalesced: false };
       });
+      const claimed: Awaited<ReturnType<typeof claimGeneric>> = admittedBriefRun
+        ? { ...admittedBriefRun, coalesced: false }
+        : await claimGeneric();
       if (!claimed) return;
-      if ("cancelledEvents" in claimed && claimed.cancelledEvents) {
-        for (const event of claimed.cancelledEvents) {
+      // Runs that an earlier wait folded away (routine-coalescing); a brief claim has none.
+      const cancelledEvents = (claimed as { cancelledEvents?: { threadId: string; seq: number }[] }).cancelledEvents;
+      if (cancelledEvents) {
+        for (const event of cancelledEvents) {
           await deps.events.notify(event.threadId, event.seq).catch(() => undefined);
         }
       }
@@ -5123,6 +5152,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           .filter((message) => message.role === "user" && message.id !== currentTurnMessage?.id && message.content !== task.prompt)
           .at(-1)
           ?.content.slice(0, 2_000);
+        // The brief is checked again before any model call: switches, its admitted attempt and
+        // routine, time zone, morning window and a list that still has something. Otherwise quiet.
+        const briefTurnPromise = briefRun ? prepareMorningBriefTurn(deps.prisma, run) : null;
         const [
           discovered,
           currentTurnImages,
@@ -5137,8 +5169,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ? Promise.resolve("")
             : loadAgentMemoryContext(deps.memory, bot.id, context, undefined, {query:task.prompt, taskThreadId:thread.id, includeGeneral:localMemoryScope==="shared", onIncluded:(ids)=>{memoryRecallIds=ids;}, ...(previousUserMessage?{previousQuery:previousUserMessage}:{}), onShadow:(ids)=>{memoryShadow.candidate=ids;}})),
           // The brief reads the person's merged list instead of its own scratchpad: data, never a tool.
-          markRecallRead("scratchpad", briefRun
-            ? loadMorningBriefContext(deps.prisma, run)
+          markRecallRead("scratchpad", briefTurnPromise
+            ? briefTurnPromise.then((turn) => (turn.ok ? turn.note : ""))
             : restrictedRun
             ? Promise.resolve("")
             : loadAgentScratchpadContext(deps, {
@@ -5157,6 +5189,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           })),
         ]);
         markPrepared("recall");
+        if (briefTurnPromise) {
+          const briefTurn = await briefTurnPromise;
+          if (!briefTurn.ok) {
+            getLogger().info("morning_brief.quiet_before_model", { "run.id": runId, reason: briefTurn.reason });
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            return;
+          }
+        }
         recordRunMemoryRecall(deps.prisma, { runId: run.id, spaceId: run.spaceId, userId: run.userId }, memoryRecallIds);
         // Set when the prompt is built (personalRecall above).
         let personalMemoryContext = "";
@@ -11179,10 +11219,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 contextWindow: resolved.contextWindow,
 
                 reasoning: resolved.reasoning,
-                // The brief is one short message: its output has a ceiling of its own.
-                maxTokens: briefRun
-                  ? Math.min(resolved.maxTokens ?? MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_MAX_OUTPUT_TOKENS)
-                  : resolved.maxTokens,
+                // The brief is one short message: its output has a ceiling of its own (backups too).
+                maxTokens: briefOutputCeiling(resolved.maxTokens, briefRun),
                 acceptsImages: resolved.acceptsImages,
                 maxImagesPerPrompt: resolved.maxImagesPerPrompt,
                 thinkingLevel: voiceCall ? voiceCallThinkingLevel(effectiveThinkingLevel, resolved.reasoning) : effectiveThinkingLevel,
@@ -11198,6 +11236,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 provider,
                 id: modelId,
                 ...(credentialId ? { connectionId: credentialId } : {}),
+                ...(briefRun ? { maxTokens: MORNING_BRIEF_MAX_OUTPUT_TOKENS } : {}),
               })),
               requireBackupApproval: !nativeEngine,
               approvedBackup: approvedBackup && {
@@ -11210,7 +11249,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     const key = fallbackKey(provider, modelId, connectionId);
                     if (!fallbackModelKeys.has(key))
                       throw new Error("Backup model is not selected");
-                    return resolveConnectedModel(
+                    return capBriefModel(await resolveConnectedModel(
                       { userId: run.userId, spaceId: run.spaceId },
                       provider,
                       modelId,
@@ -11233,7 +11272,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         authKind: route.oauth ? "oauth" : "api_key",
                         managed: !route.ownCredential,
                       })),
-                    );
+                    ), briefRun);
                   }
                 : undefined,
               onModelChange: async (provider, modelId, connectionId, checkpoint, primaryQuotaResetAt) => {
@@ -13007,6 +13046,47 @@ async function afterAgentTaskTurn(
     await settleTaskReportTeammate(deps, { clientNonce: run.clientNonce ?? null, spaceId: run.spaceId, userId: run.userId })
       .catch((error) => getLogger().error("task report teammate reply", error));
   }
+}
+
+/** The brief's output ceiling: never above MORNING_BRIEF_MAX_OUTPUT_TOKENS on any model of its turn. */
+export function briefOutputCeiling(maxTokens: number | undefined, briefRun: boolean): number | undefined {
+  return briefRun ? Math.min(maxTokens ?? MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_MAX_OUTPUT_TOKENS) : maxTokens;
+}
+
+/** A backup model of a brief's turn keeps the brief's output ceiling, like its primary model. */
+export function capBriefModel<T extends { maxTokens?: number }>(model: T, briefRun: boolean): T {
+  return briefRun ? { ...model, maxTokens: briefOutputCeiling(model.maxTokens, true) } : model;
+}
+
+/**
+ * Ends a run that never reached the model, quietly: nothing posted, nobody notified, no failure.
+ * Used when a morning brief no longer applies at the moment its turn would call the model.
+ */
+async function quietRunBeforeTurn(
+  deps: ExecutorDeps,
+  run: { id: string; spaceId: string; botId: string; threadId: string; taskId: string },
+  lease: { attemptId: string; workerId: string; fence: number },
+): Promise<boolean> {
+  const completed = await deps.events.finalizeRun({
+    spaceId: run.spaceId,
+    threadId: run.threadId,
+    botId: run.botId,
+    runId: run.id,
+    taskId: run.taskId,
+    attemptId: lease.attemptId,
+    leaseOwner: lease.workerId,
+    leaseFence: lease.fence,
+    outcome: "completed",
+    blocks: [],
+    quiet: true,
+  });
+  if (!completed) return false;
+  if (completed.continuationRunId) {
+    await deps.jobs
+      .enqueue(runContinueJob(completed.continuationRunId))
+      .catch((error) => getLogger().error("steering continuation enqueue", error));
+  }
+  return true;
 }
 
 /** Fails a run that never reached the model and tells the people waiting on it. */

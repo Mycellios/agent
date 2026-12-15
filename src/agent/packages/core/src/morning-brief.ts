@@ -18,6 +18,12 @@ export const MORNING_BRIEF_ENV = "MYCELLIOS_MORNING_BRIEF";
 
 /** Stored in the routine's provenance (createdByTokenName), so a rename changes nothing. */
 export const MORNING_BRIEF_SOURCE = "mycellios:morning-brief";
+/**
+ * Every brief run (scheduled or asked for) carries this nonce prefix, set only by the server: its
+ * provenance stays on the run itself, so a run whose routine was deleted (routineId set null) or
+ * moved still has the brief's read-only limits and is never taken for a review or an ordinary run.
+ */
+export const MORNING_BRIEF_RUN_NONCE_PREFIX = "mycellios:morning-brief:";
 export const MORNING_BRIEF_ROUTINE_NAME = "Morning brief";
 
 /** Two weeks without the person: the brief stays quiet until their next action (no write, no pause). */
@@ -48,6 +54,20 @@ export const MORNING_BRIEF_TOOL_NAMES: ReadonlySet<string> = new Set([
 export function morningBriefEnabled(env: Record<string, string | undefined> = process.env): boolean {
   const value = env[MORNING_BRIEF_ENV]?.trim().toLowerCase();
   return (value === "1" || value === "true") && chiefOfStaffEnabled(env);
+}
+
+/**
+ * The nonce of the person's brief run of one local day. Unique per Space (runs' own constraint), so
+ * a second brief of the same day in the same Space cannot even be written; across Spaces the
+ * person's lock and the check of their brief runs keep it to one.
+ */
+export function morningBriefRunNonce(userId: string, localDate: string): string {
+  return `${MORNING_BRIEF_RUN_NONCE_PREFIX}${userId}:${localDate}`;
+}
+
+/** A run the brief admitted: a routine run with the brief's nonce (never a person's own message). */
+export function isMorningBriefRun(run: { trigger: string; clientNonce?: string | null }): boolean {
+  return run.trigger === "routine" && (run.clientNonce ?? "").startsWith(MORNING_BRIEF_RUN_NONCE_PREFIX);
 }
 
 /** 1..14 minutes after the hour, the same every day for one person in one Space. */
@@ -110,6 +130,13 @@ export type MorningBriefScheduleInput = {
   days: MorningBriefDays;
   /** Local date of the last brief started, from the record. */
   lastDate: string | null;
+  /**
+   * When the last brief started (the record), and when each of the person's brief runs in any
+   * Space was made: a day is judged in the zone in force now, so a brief made under another zone
+   * still counts for today.
+   */
+  lastAt?: Date | null;
+  briefRunsAt?: readonly Date[];
   /** The latest turn the person started, or null when none is known. */
   lastActivityAt: Date | null;
   /** When the person last turned the brief on; that counts as activity too. */
@@ -149,9 +176,27 @@ export function morningBriefScheduleGate(input: MorningBriefScheduleInput): Morn
   if (clock.minutes < start || clock.minutes >= start + MORNING_BRIEF_WINDOW_MS / 60_000) {
     return { run: false, reason: "outside_window" };
   }
-  if (input.lastDate === clock.date) return { run: false, reason: "same_day" };
+  if (morningBriefSameDay({ timezone: input.timezone, date: clock.date, lastDate: input.lastDate, lastAt: input.lastAt ?? null, briefRunsAt: input.briefRunsAt ?? [] })) {
+    return { run: false, reason: "same_day" };
+  }
   if (morningBriefIdle(input.lastActivityAt, input.since, input.now)) return { run: false, reason: "inactive" };
   return { run: true, clock };
+}
+
+/**
+ * A brief already started on this local day: the record's day, or the record's instant or any of
+ * the person's brief runs (all Spaces, asked for or scheduled) on this date in the zone in force.
+ */
+export function morningBriefSameDay(input: {
+  timezone: string;
+  date: string;
+  lastDate: string | null;
+  lastAt: Date | null;
+  briefRunsAt: readonly Date[];
+}): boolean {
+  if (input.lastDate === input.date) return true;
+  const instants = [input.lastAt, ...input.briefRunsAt].filter((value): value is Date => value instanceof Date && Number.isFinite(value.getTime()));
+  return instants.some((instant) => localClock(instant, input.timezone)?.date === input.date);
 }
 
 /** Two weeks since the later of the person's last turn and turning the brief on. */
@@ -164,18 +209,66 @@ export function morningBriefIdle(lastActivityAt: Date | null, since: Date | null
 
 /**
  * The checks on the list itself: nothing needs the person, or the list is exactly the one of the
- * last brief the Mico completed (nothing new): quiet, no model turn.
+ * last brief that was delivered (nothing new): quiet, no model turn.
  */
 export function morningBriefContentGate(input: {
   itemCount: number;
   fingerprint: string;
-  lastFingerprint: string | null;
-  /** The last brief started with `lastFingerprint` completed (quiet or not). */
-  lastCompleted: boolean;
+  /** The list of the last brief whose run completed with a message; null when none is known. */
+  deliveredFingerprint: string | null;
 }): { run: true } | { run: false; reason: "nothing" | "unchanged" } {
   if (input.itemCount === 0) return { run: false, reason: "nothing" };
-  if (input.lastCompleted && input.lastFingerprint === input.fingerprint) return { run: false, reason: "unchanged" };
+  if (input.deliveredFingerprint === input.fingerprint) return { run: false, reason: "unchanged" };
   return { run: true };
+}
+
+export type MorningBriefDelivery = { runId: string; fingerprint: string; at: string };
+
+/**
+ * The last delivered brief: the attempt, once its own run completed with a message (not a quiet
+ * end, not a failure, not still running), else the delivery already recorded. An attempt never
+ * counts by its date or routine, only by its run, so moving the brief to another Mico keeps it.
+ */
+export function morningBriefDelivery(
+  record: {
+    attemptRunId?: string; attemptFingerprint?: string; lastAt?: string;
+    deliveredRunId?: string; deliveredFingerprint?: string; deliveredAt?: string;
+  },
+  attemptRun: { id: string; status: string; quiet: boolean } | null,
+): MorningBriefDelivery | null {
+  if (record.attemptRunId && record.attemptFingerprint && attemptRun?.id === record.attemptRunId
+    && attemptRun.status === "completed" && !attemptRun.quiet) {
+    return { runId: record.attemptRunId, fingerprint: record.attemptFingerprint, at: record.lastAt ?? "" };
+  }
+  return record.deliveredRunId && record.deliveredFingerprint
+    ? { runId: record.deliveredRunId, fingerprint: record.deliveredFingerprint, at: record.deliveredAt ?? "" }
+    : null;
+}
+
+/**
+ * Whether an admitted brief may still reach the model when its turn starts (a queued turn, one that
+ * waited for a usage limit, a retry of its attempt): a scheduled brief only inside its local
+ * morning window on the day it was admitted, one the person asked for only within the window's
+ * length after they asked and on the same local day. Anything else ends quiet, without a model.
+ */
+export function morningBriefTurnInWindow(input: {
+  manual: boolean;
+  admittedDate: string | null;
+  createdAt: Date;
+  now: Date;
+  timezone: string;
+  hour: number;
+  days: MorningBriefDays;
+}): boolean {
+  const clock = localClock(input.now, input.timezone);
+  if (!clock || !input.admittedDate || clock.date !== input.admittedDate) return false;
+  if (input.manual) {
+    const age = input.now.getTime() - input.createdAt.getTime();
+    return age >= 0 && age < MORNING_BRIEF_WINDOW_MS;
+  }
+  if (input.days === "weekdays" && clock.weekday > 5) return false;
+  const start = input.hour * 60;
+  return clock.minutes >= start && clock.minutes < start + MORNING_BRIEF_WINDOW_MS / 60_000;
 }
 
 /** What the brief's turn is told; the list follows in its instructions as data. */

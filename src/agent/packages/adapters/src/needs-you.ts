@@ -3,6 +3,7 @@ import {
   isApprovalAskBlock,
   isSecretAskBlock,
   mergeNeedsYou,
+  MORNING_BRIEF_RUN_NONCE_PREFIX,
   plainTextFromMarkdown,
   PENDING_REVIEW_STALE_MS,
   PROACTIVE_LOOK_SOURCE,
@@ -46,6 +47,16 @@ export const NEEDS_YOU_RAISED_LOOK_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A person's "Run now" of a routine, as a LIKE pattern (the prefix escaped). */
 const TEST_NONCE_PATTERN = `${ROUTINE_TEST_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+
+/**
+ * A morning brief run (its provenance is its nonce). It never replaces a failure: the brief runs in
+ * the main chat and only words this list, so a failure it follows still needs the person (and the
+ * brief that reports it must not make it disappear from the next read).
+ */
+const MORNING_BRIEF_RUN_PATTERN = `${MORNING_BRIEF_RUN_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+function morningBriefRunSql(alias: string) {
+  return Prisma.sql`(${Prisma.raw(alias)}.trigger = 'routine' AND ${Prisma.raw(alias)}."clientNonce" LIKE ${MORNING_BRIEF_RUN_PATTERN})`;
+}
 
 /** The Mico `alias` of a row is the caller's own, in this Space, and not archived. */
 function ownBotSql(alias: string, botColumn: Prisma.Sql, scope: Scope) {
@@ -212,7 +223,7 @@ type FailedRow = ThreadRow & { id: string; botId: string; routineId: string | nu
 
 /**
  * Turns that failed in the last day and that nothing replaced, as the sidebar counts them
- * (failedWorkByBot): the newest run of its thread, not retried, and no later completed run of the
+ * (failedWorkByBot): the newest run of its thread (a morning brief run never counts as newer), not retried, and no later completed run of the
  * same routine. The query excludes the replaced ones before its bound, so resolved failures never
  * hide a standing one; the person's own work comes first, then the longest standing. One item per
  * conversation. A routine run stays a routine failure even when its routine was deleted
@@ -232,7 +243,8 @@ async function failedItems(prisma: PrismaClient, scope: Scope, now: Date): Promi
       AND ${notMemberTurnSql(scope.userId)}
       AND ${ownThreadSql(scope.userId)}
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = r."threadId"
-        AND (n."createdAt" > r."createdAt" OR (n."createdAt" = r."createdAt" AND n.id > r.id)))
+        AND (n."createdAt" > r."createdAt" OR (n."createdAt" = r."createdAt" AND n.id > r.id))
+        AND NOT ${morningBriefRunSql("n")})
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = r.id)
       AND NOT (r."routineId" IS NOT NULL AND EXISTS (SELECT 1 FROM runs n WHERE n."routineId" = r."routineId"
         AND n.status = 'completed' AND n."createdAt" > r."createdAt"))
@@ -319,7 +331,7 @@ async function raisedLookItems(prisma: PrismaClient, scope: Scope, now: Date): P
         AND r.status = 'completed' AND r.quiet = false AND r."createdAt" >= ${since}
         AND ${notMemberTurnSql(scope.userId)}
         AND (r."clientNonce" IS NULL OR r."clientNonce" NOT LIKE ${TEST_NONCE_PATTERN})
-        AND ro."createdByTokenName" = ${PROACTIVE_LOOK_SOURCE} AND ro."spaceId" = ${scope.spaceId}
+        AND ro."createdByTokenName" = ${PROACTIVE_LOOK_SOURCE} AND ro."createdByTokenId" IS NULL AND ro."spaceId" = ${scope.spaceId}
         AND ro."userId" = ${scope.userId} AND ro."botId" = r."botId"
         AND ${ownThreadSql(scope.userId)}
       ORDER BY r."botId", r."createdAt" DESC, r.id DESC

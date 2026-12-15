@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRouter, type RouterDeps } from "./router.js";
 import { assertSpaceRoleAllows } from "./routes/context.js";
 
-const queued = vi.hoisted(() => ({ queueRoutineRun: vi.fn() }));
+const queued = vi.hoisted(() => ({ queueRoutineRun: vi.fn(), queueMorningBriefRun: vi.fn() }));
 vi.mock("./routine-rerun.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./routine-rerun.js")>()),
   queueRoutineRun: queued.queueRoutineRun,
+  queueMorningBriefRun: queued.queueMorningBriefRun,
 }));
 const adapters = vi.hoisted(() => ({ updateMorningBrief: vi.fn() }));
 vi.mock("@mycellios/adapters", async (importOriginal) => ({
@@ -20,9 +21,9 @@ const actor = { userId: "owner", spaceId: "space", email: "owner@example.test" }
 function fixture(options: { routine?: object | null; timezone?: string | null } = {}) {
   const prisma = {
     user: { findUnique: vi.fn(async () => ({ timezone: options.timezone === undefined ? "Europe/Madrid" : options.timezone })) },
-    bot: { findFirst: vi.fn(async () => ({ micoPreferences: { morningBrief: { enabled: true, hour: 8, days: "weekdays" } } })) },
+    bot: { findFirst: vi.fn(async () => ({ id: "bot1", thread: { id: "main" }, micoPreferences: { morningBrief: { enabled: true, hour: 8, days: "weekdays" } } })) },
     routine: {
-      findFirst: vi.fn(async () => ({ id: "r1", botId: "bot1", prompt: "brief", spaceId: "space", userId: "owner", watch: null, createdByTokenName: MORNING_BRIEF_SOURCE })),
+      findFirst: vi.fn(async () => ({ id: "r1", botId: "bot1", prompt: "brief", active: true, spaceId: "space", userId: "owner", watch: null, createdByTokenName: MORNING_BRIEF_SOURCE })),
       findMany: vi.fn(async () => (options.routine === null ? [] : [options.routine ?? { id: "r1", botId: "bot1", active: true, nextRunAt: null, timezone: "Europe/Madrid", crons: [] }])),
     },
     run: { findFirst: vi.fn(async () => ({ createdAt: new Date() })) },
@@ -32,7 +33,11 @@ function fixture(options: { routine?: object | null; timezone?: string | null } 
   return { client, prisma };
 }
 
-beforeEach(() => adapters.updateMorningBrief.mockReset());
+beforeEach(() => {
+  adapters.updateMorningBrief.mockReset();
+  queued.queueRoutineRun.mockReset();
+  queued.queueMorningBriefRun.mockReset();
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("morning brief API", () => {
@@ -44,7 +49,7 @@ describe("morning brief API", () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
     expect(await f.client.morningBrief.status()).toMatchObject({ available: true });
     expect(f.prisma.routine.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { spaceId: "space", userId: "owner", createdByTokenName: MORNING_BRIEF_SOURCE },
+      where: { spaceId: "space", userId: "owner", createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: null },
     }));
   });
 
@@ -70,6 +75,23 @@ describe("morning brief API", () => {
     vi.stubEnv("MYCELLIOS_MORNING_BRIEF", "true");
     const f = fixture();
     await expect(f.client.routines.testRun({ routineId: "r1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(queued.queueRoutineRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["same_day", "CONFLICT"],
+    ["nothing", "BAD_REQUEST"],
+    ["no_timezone", "BAD_REQUEST"],
+    ["paused", "BAD_REQUEST"],
+    ["not_owner", "FORBIDDEN"],
+  ])("sends a test run of the brief through the person's daily admission, refusing %s with %s", async (code, expected) => {
+    // Before: with both switches on, a test run went straight to an ordinary routine run, any number of times a day.
+    vi.stubEnv("MYCELLIOS_MORNING_BRIEF", "true");
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
+    queued.queueMorningBriefRun.mockResolvedValueOnce({ ok: false, code });
+    const f = fixture();
+    await expect(f.client.routines.testRun({ routineId: "r1" })).rejects.toMatchObject({ code: expected });
+    expect(queued.queueMorningBriefRun).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: "owner", spaceId: "space" }), expect.objectContaining({ id: "r1", botId: "bot1" }));
     expect(queued.queueRoutineRun).not.toHaveBeenCalled();
   });
 

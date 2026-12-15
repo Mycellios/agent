@@ -364,24 +364,35 @@
   `needs-you-state.postgres.test.ts` need `VERIFY_DATABASE=1` on isolated PostgreSQL (run them also as a role
   without superuser or BYPASSRLS, where the second asserts the policy itself).
 - The morning brief (`specs/proactive-micos/spec.md`, phase 3, third slice) is off unless both
-  `MYCELLIOS_MORNING_BRIEF` and `MYCELLIOS_CHIEF_OF_STAFF` are set. One managed routine per person and Space,
-  identified by `MORNING_BRIEF_SOURCE` in its provenance (never by name), runs in the main chat of the Mico the
-  person picked; its settings are the `morningBrief` record in that Mico's `Bot.micoPreferences` (no schema change),
-  written only by the owner's `morningBrief.update` (under a per-person-and-Space advisory lock plus the bot row lock,
-  creation claim like phase 2, a race keeps only the newest routine; changing the Mico deletes the old routine and
-  record) and by the wake-up gate. The cron is the chosen local hour (6..11, default 8) plus a fixed 1..14 minute
-  per person, weekdays by default, in the person's saved `User.timezone`; without one it cannot be turned on and
-  never sends (no UTC guess); a changed zone realigns the routine. `evaluateMorningBrief` (in `wakeRoutine`, no
-  model turn) skips outside [hour, hour+3h) local or on a skipped day, a second brief the same local day (re-checked
-  under the row lock, where `lastDate`/`lastFingerprint`/`lastAt` are written before the run), 14 days without the
-  owner's own turn (quiet, nothing written; resumes by itself), a non-owner of the Space, an empty merged list, or
-  the same list (fingerprint of key/kind/since/count) as the last brief that completed. The turn (`briefRun`, any
-  trigger, a vanished routine fails closed as a review) gets only `MORNING_BRIEF_TOOL_NAMES`, no connector tools,
-  enforced on the built-in selection, the final list and at dispatch, a 4,096-token output ceiling, and the merged
-  list as escaped data (`loadMorningBriefContext`, the same `needsYouView` as the API: done and held items left out;
-  never a tool, never `needs_you_item_states` or a write). Never auto-retried; test runs need both switches. Check
+  `MYCELLIOS_MORNING_BRIEF` and `MYCELLIOS_CHIEF_OF_STAFF` are set; while off it can only be turned off.
+  One managed routine per person and Space, identified by `MORNING_BRIEF_SOURCE` in its provenance with
+  `createdByTokenId = null` (never by name; credential names starting with `mycellios:` are refused at issue and
+  by the routine API), runs in the main chat of the Mico the person picked; its settings are the `morningBrief`
+  record in that Mico's `Bot.micoPreferences` (no schema change), written only by the owner's `morningBrief.update`
+  and the brief's own admission and turn. Locks, always in this order: the person's advisory lock (across Spaces),
+  the Mico rows in id order, then routine rows. Changing the Mico makes the destination's routine first (with the
+  origin's record: day, attempt and delivery) and removes the origin's routine and record only afterwards; a
+  refusal leaves the brief where it was, and a change during a move in flight answers busy. The cron is the chosen
+  local hour (6..11, default 8) plus a fixed 1..14 minute per person, weekdays by default, in the person's saved
+  `User.timezone`; without one it is neither made nor sent (no UTC guess); a changed zone realigns the routine and
+  the day is judged by instants in the zone in force. Runs carry their provenance in `Run.clientNonce`
+  (`mycellios:morning-brief:<userId>:<local date>`, unique per Space): a run whose routine was deleted stays a brief
+  (`isMorningBriefRun`), never a review. One model turn a day per person across all Spaces and Micos, scheduled or
+  asked for: `evaluateMorningBrief` (pure, in `wakeRoutine`) skips without writing; `claimMorningBriefRun` claims the
+  occurrence, re-checks and writes the run and the day in one transaction (of two wake-ups only one claims), and Run
+  now goes through `queueManualMorningBrief` under the same admission (switches, setting, zone, owner, non-empty
+  list, the person's briefs of every Space). The record keeps the day's attempt (`attemptRunId`,
+  `attemptFingerprint`) apart from the last delivery (`delivered*`, an attempt whose run completed and was not
+  quiet); "unchanged" compares with the delivery only. `prepareMorningBriefTurn` runs before the model on every
+  start or resume: switches, the admitted attempt, the routine still managed and on, owner, zone, the [hour, hour+3h)
+  window of the admitted day (Run now: 3 h from its creation) and a non-empty list; otherwise the run ends quiet with
+  no model call. The turn gets only `MORNING_BRIEF_TOOL_NAMES`, no connector tools, enforced on the built-in
+  selection, the final list and at dispatch, a 4,096-token output ceiling on the primary and every backup model, and
+  the merged list as escaped data (the same `needsYouView` as the API). A brief run never counts as the later run
+  that replaces a failure in the list or the sidebar. Never auto-retried or rerun after a reconnect. Check
   core/adapters `morning-brief`, `routine-scheduling`, `executor-readonly-approval` (brief turns), API
-  `morning-brief` and web `MorningBriefSettings` tests; `morning-brief.postgres.test.ts` needs `VERIFY_DATABASE=1`.
+  `morning-brief` and `mico-routines-http`, contracts `mico-credential-name` and web `MorningBriefSettings` tests;
+  `morning-brief.postgres.test.ts` (real concurrency) needs `VERIFY_DATABASE=1`, also as a role without BYPASSRLS.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.

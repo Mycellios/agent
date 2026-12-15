@@ -1,5 +1,5 @@
 import type { BackgroundJob, JobPublisher } from "@mycellios/adapter-kit";
-import { MORNING_BRIEF_SOURCE, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
+import { MORNING_BRIEF_SOURCE, morningBriefRunNonce, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRunExecutor, deferFutureRoutine } from "./executor.js";
 import { needsYouView } from "./needs-you-state.js";
@@ -382,6 +382,7 @@ describe("the morning brief's scheduled wake-up", () => {
         create: vi.fn(async () => ({ id: "new-1", taskId: "task-1" })),
       },
       task: { create: vi.fn(async () => ({ id: "task-1" })) },
+      user: { findUnique: vi.fn(async () => ({ timezone: options.timezone ?? "Europe/Madrid" })) },
     };
     const prisma = {
       botSkillPin: { findMany: vi.fn(async () => []) },
@@ -426,13 +427,32 @@ describe("the morning brief's scheduled wake-up", () => {
     expect(f.enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "routine.wakeup" }));
   });
 
-  it("starts one run on a weekday morning when something needs the person, recording the day first", async () => {
+  it("starts one run on a weekday morning when something needs the person, recording the day with it", async () => {
     bothOn();
     vi.mocked(needsYouView).mockResolvedValue({ items: [question], held: [], truncated: false });
     const f = briefFixture();
     await wake(f);
     expect(f.tx.run.create).toHaveBeenCalledTimes(1);
-    expect(f.state.prefs).toMatchObject({ morningBrief: { lastDate: "2026-12-14" } });
+    expect(f.tx.run.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ trigger: "routine", routineId: "routine-1", clientNonce: morningBriefRunNonce("user-1", "2026-12-14") }),
+    }));
+    expect(f.state.prefs).toMatchObject({ morningBrief: { lastDate: "2026-12-14", attemptRunId: "new-1" } });
+    // Claimed in the same transaction as the run: the skip path never moved the schedule.
+    expect(f.prisma.routine.updateMany).not.toHaveBeenCalled();
+    expect(f.tx.routine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "routine-1", nextRunAt: scheduledAt }) }));
+  });
+
+  it("leaves the occurrence to the wake-up that claimed it: no run, no record, no schedule move", async () => {
+    bothOn();
+    vi.mocked(needsYouView).mockResolvedValue({ items: [question], held: [], truncated: false });
+    const f = briefFixture();
+    // The other wake-up committed first: this claim finds the occurrence already moved on.
+    f.tx.routine.updateMany.mockResolvedValue({ count: 0 });
+    await wake(f);
+    expect(f.tx.run.create).not.toHaveBeenCalled();
+    expect(f.prisma.routine.updateMany).not.toHaveBeenCalled();
+    expect(f.state.prefs).toEqual({ morningBrief: { enabled: true, hour: 8, days: "weekdays" } });
+    expect(f.enqueue).not.toHaveBeenCalled();
   });
 
   it("stays quiet with no model turn when nothing needs the person", async () => {

@@ -7,6 +7,7 @@ import type { Bot, MorningBriefState } from "@mycellios/contracts";
 import type { RpcClient } from "../../lib/rpc";
 const mocked = vi.hoisted(() => ({ client: {} as RpcClient }));
 vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => mocked.client }));
+vi.mock("../../lib/auth", () => ({ authClient: { $store: { notify: vi.fn() } } }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, i) => out + text + (values[i] ?? ""), "") }) }));
 vi.mock("@mycellios/ui-web", () => ({
   Switch: ({ checked, onCheckedChange, ...props }: Record<string, unknown> & { checked: boolean; onCheckedChange: (value: boolean) => void }) => <button {...props} role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)} />,
@@ -84,8 +85,43 @@ it("keeps the screen and shows an error when saving fails", async () => {
   expect(el.textContent).toContain("Could not save the morning brief. Try again.");
 });
 
-it("shows nothing for an older server without the procedures", async () => {
+it("shows nothing for a client without the procedures", async () => {
   mocked.client = {} as RpcClient;
   await render();
   expect(el.textContent).toBe("");
+});
+
+it("hides itself, with the real client, when an older server answers NOT_FOUND (no lasting error)", async () => {
+  // The real oRPC client always has `morningBrief`; an older server answers its unknown procedure 404.
+  const fetch = vi.fn(async () => Response.json(
+    { json: { defined: false, code: "NOT_FOUND", status: 404, message: "Not found" } },
+    { status: 404 },
+  ));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    const { createSpaceRpc } = await import("../../lib/rpc");
+    mocked.client = createSpaceRpc("space-a");
+    expect(typeof mocked.client.morningBrief.status).toBe("function");
+    await render();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(el.textContent).not.toContain("Could not load the morning brief.");
+    expect(el.textContent).toBe("");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("can still be turned off (never on) while the server has it off", async () => {
+  const update = vi.fn(async () => state({ available: false, enabled: false, botId: "one" }));
+  mocked.client = { morningBrief: { status: vi.fn(async () => state({ available: false, enabled: true, botId: "one" })), update } } as unknown as RpcClient;
+  await render();
+  const toggle = control("Send a morning brief") as HTMLButtonElement;
+  expect(toggle.disabled).toBe(false);
+  await act(async () => toggle.click());
+  expect(update).toHaveBeenCalledWith({ enabled: false });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  // Off now, and the server still has it off: it cannot be turned back on.
+  expect((control("Send a morning brief") as HTMLButtonElement).disabled).toBe(true);
+  expect((control("Time") as HTMLSelectElement).disabled).toBe(true);
 });

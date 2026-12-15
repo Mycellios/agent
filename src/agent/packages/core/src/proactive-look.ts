@@ -135,6 +135,22 @@ export function proactiveLookGate(input: ProactiveLookGateInput): ProactiveLookG
   return { run: true };
 }
 
+/**
+ * The managed routine a row is, by provenance: its source name AND no credential behind it. A
+ * routine an outside credential (routine token or API key) made carries that credential's id, so
+ * even a credential name that collides with a source (refused since, kept by older rows) never
+ * makes it managed, and a cleanup of managed duplicates can never remove it.
+ */
+export function managedRoutineSource(
+  row: { createdByTokenName: string | null | undefined; createdByTokenId?: string | null | undefined },
+): "mycellios:pending-review" | typeof PROACTIVE_LOOK_SOURCE | "mycellios:morning-brief" | null {
+  if (row.createdByTokenId != null) return null;
+  const source = row.createdByTokenName;
+  return source === PROACTIVE_LOOK_SOURCE || source === "mycellios:pending-review" || source === "mycellios:morning-brief"
+    ? source
+    : null;
+}
+
 /** Routines the product manages itself: the model's schedule tools never edit or delete them. */
 export function isManagedRoutineSource(createdByTokenName: string | null | undefined): boolean {
   return (

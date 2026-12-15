@@ -197,7 +197,8 @@ describe("merged Needs you list", () => {
     const failed = f.raw("r.status = 'failed'")[0]!.text;
     const bound = failed.indexOf("LIMIT");
     for (const clause of [
-      `NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = r."threadId" AND (n."createdAt" > r."createdAt" OR (n."createdAt" = r."createdAt" AND n.id > r.id)))`,
+      // A morning brief run in the same chat never counts as replacing the failure.
+      `NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = r."threadId" AND (n."createdAt" > r."createdAt" OR (n."createdAt" = r."createdAt" AND n.id > r.id)) AND NOT (n.trigger = 'routine' AND n."clientNonce" LIKE ?))`,
       `NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = r.id)`,
       `n.status = 'completed' AND n."createdAt" > r."createdAt"`,
       `ORDER BY (r."routineId" IS NOT NULL OR r.trigger = 'routine') ASC, r."updatedAt" ASC, r.id ASC`,

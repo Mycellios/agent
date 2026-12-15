@@ -17,6 +17,7 @@ import {
   isOneShotRoutineCrons,
   PROACTIVE_LOOK_SOURCE,
   MORNING_BRIEF_SOURCE,
+  managedRoutineSource,
   morningBriefEnabled,
   pendingReviewEnabled,
   proactiveLooksEnabled,
@@ -45,7 +46,18 @@ import {
   sendRoutineTestEvent,
 } from "../routine-events.js";
 import { listRoutineRuns } from "../routine-runs.js";
-import { queueRoutineRun } from "../routine-rerun.js";
+import { queueMorningBriefRun, queueRoutineRun } from "../routine-rerun.js";
+
+/** Why the morning brief's Run now did not start a turn (nothing reached the model). */
+const MORNING_BRIEF_RUN_REFUSALS = {
+  off: ["BAD_REQUEST", "The morning brief is turned off on this server."],
+  no_timezone: ["BAD_REQUEST", "Save your time zone in your profile first."],
+  not_owner: ["FORBIDDEN", "Only the Space's owner gets a morning brief."],
+  paused: ["BAD_REQUEST", "Turn the morning brief on first."],
+  nothing: ["BAD_REQUEST", "Nothing needs you right now, so there is no brief to send."],
+  same_day: ["CONFLICT", "Today's morning brief was already sent."],
+  unreadable: ["CONFLICT", "This Mico's saved preferences could not be read."],
+} as const;
 import {
   assertRoutineSchedule,
   firstWatchCheck,
@@ -466,8 +478,9 @@ export function routinesRoutes(ctx: RouterContext) {
         if (routine.createdByTokenName === PROACTIVE_LOOK_SOURCE && !proactiveLooksEnabled()) {
           throw new ORPCError("BAD_REQUEST", { message: "Proactive looks are turned off on this server." });
         }
+        const brief = managedRoutineSource(routine) === MORNING_BRIEF_SOURCE;
         // And of the morning brief: not while either of its switches is off.
-        if (routine.createdByTokenName === MORNING_BRIEF_SOURCE && !morningBriefEnabled()) {
+        if (brief && !morningBriefEnabled()) {
           throw new ORPCError("BAD_REQUEST", { message: "The morning brief is turned off on this server." });
         }
         const bot = await repos.getBot(context.actor, routine.botId);
@@ -476,8 +489,17 @@ export function routinesRoutes(ctx: RouterContext) {
           runId: row.id,
           ...(row.thread.groupId ? { groupId: row.thread.groupId } : row.thread.taskBotId === bot.id ? { taskThreadId: row.threadId } : {}),
         });
+        // The brief's Run now obeys its own daily admission (one model turn a day per person, a time
+        // zone, something in the list); nothing that fails it reaches the model.
+        const queued = brief
+          ? await queueMorningBriefRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt, active: routine.active })
+          : await queueRoutineRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt }, input.clientNonce);
+        if ("code" in queued) {
+          const [code, message] = MORNING_BRIEF_RUN_REFUSALS[queued.code];
+          throw new ORPCError(code, { message });
+        }
         // Only a client nonce makes a retry replay the same run (see queueRoutineRun).
-        const { run, created } = await queueRoutineRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt }, input.clientNonce);
+        const { run, created } = queued;
         // Keep enqueue outside the nonce-collision catch. The queued run is durable;
         // log enqueue failures and still return success — the reconciler repairs a missed wake.
         if (created) {

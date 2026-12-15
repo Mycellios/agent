@@ -14,6 +14,11 @@ import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import type { RpcClient } from "../../lib/rpc";
 
+/** The server has no morning brief procedures (an older release). */
+export function morningBriefMissing(cause: unknown): boolean {
+  return Boolean(cause && typeof cause === "object" && "code" in cause && (cause as { code?: unknown }).code === "NOT_FOUND");
+}
+
 const HOURS = Array.from({ length: MORNING_BRIEF_HOUR_MAX - MORNING_BRIEF_HOUR_MIN + 1 }, (_, index) => MORNING_BRIEF_HOUR_MIN + index);
 
 /**
@@ -27,16 +32,24 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
   const [loaded, setLoaded] = useState<{ client: RpcClient; state: MorningBriefState } | null>(null);
   const [draft, setDraft] = useState<{ botId?: string; hour?: number; days?: MorningBriefDays }>({});
   const [error, setError] = useState(""), [saving, setSaving] = useState(false), lock = useRef(false);
+  // An older server has no such procedure: the real client still has the property and answers
+  // NOT_FOUND, so that answer hides the section instead of showing a lasting error.
+  const [missing, setMissing] = useState<RpcClient | null>(null);
   const state = loaded?.client === client ? loaded.state : null;
   useEffect(() => {
     if (!brief) return;
     let gone = false; setError(""); setDraft({});
     void brief.status().then(
       (next) => { if (!gone) setLoaded({ client, state: next }); },
-      () => { if (!gone) setError(t`Could not load the morning brief.`); });
+      (cause: unknown) => {
+        if (gone) return;
+        // The client is a callable proxy: store it through an updater, never call it as one.
+        if (morningBriefMissing(cause)) setMissing(() => client);
+        else setError(t`Could not load the morning brief.`);
+      });
     return () => { gone = true; };
   }, [client]);
-  if (!brief || bots.length === 0) return null;
+  if (!brief || bots.length === 0 || missing === client) return null;
   // The routine exists once the brief was turned on; before that the choices are kept here.
   const exists = state?.botId != null && bots.some((bot) => bot.id === state.botId);
   const botId = (exists ? state!.botId! : draft.botId && bots.some((bot) => bot.id === draft.botId) ? draft.botId : bots[0]!.id);
@@ -44,6 +57,8 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
   const days = exists ? state!.days : draft.days ?? state?.days ?? "weekdays";
   async function change(patch: Omit<MorningBriefUpdate, "botId"> & { botId?: string }) {
     if (lock.current || !state || !brief) return;
+    // While the server has it off, the only change is turning an existing brief off (never on).
+    if (!state.available && !(exists && patch.enabled === false)) return;
     if (!exists && patch.enabled !== true) { setDraft((current) => ({ ...current, ...patch })); return; }
     lock.current = true; setSaving(true); setError("");
     try {
@@ -57,6 +72,10 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
   const available = state?.available ?? false;
   const locked = !state || saving || !available || state.unreadable;
   const timezone = state?.timezone ?? null;
+  // Turning on needs the server's switches and a time zone; turning an existing brief off is always
+  // possible, also while the server has it off, so it cannot start again unexpectedly later.
+  const canSwitch = Boolean(state) && !saving && !state!.unreadable &&
+    (state!.enabled ? available || exists : available && Boolean(timezone));
   const dayOptions: { value: MorningBriefDays; label: string }[] = [
     { value: "weekdays", label: t`Monday to Friday` },
     { value: "every_day", label: t`Every day` },
@@ -72,7 +91,7 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
     <SettingsRow label={t`Send a morning brief`}
       description={state ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
       control={<Switch aria-label={t`Send a morning brief`} checked={state?.enabled ?? false}
-        disabled={locked || (!state?.enabled && !timezone)} onCheckedChange={(enabled) => void change({ enabled })} />} />
+        disabled={!canSwitch} onCheckedChange={(enabled) => void change({ enabled })} />} />
     {bots.length > 1 && <SettingsRow label={t`Sent by`}
       control={<OptionSelect aria-label={t`Sent by`} value={botId} disabled={locked}
         options={bots.map((bot) => ({ value: bot.id, label: bot.name }))} onValueChange={(value) => void change({ botId: value })} />} />}

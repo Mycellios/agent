@@ -10,6 +10,7 @@ import {
   BACKGROUND_RUN_TRIGGERS,
   isApprovalAskBlock,
   isSecretAskBlock,
+  MORNING_BRIEF_RUN_NONCE_PREFIX,
   normalizeRunError,
   USER_PROGRESS_CLIENT_NONCE_PREFIX,
   WAITING_ON_USER_RUN_STATUSES,
@@ -235,6 +236,9 @@ export async function listSideThreadRequests(
   });
 }
 
+/** A morning brief run's nonce as a LIKE pattern (its prefix escaped). */
+const MORNING_BRIEF_RUN_PATTERN = `${MORNING_BRIEF_RUN_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+
 /** How long a failed turn keeps asking for the person's attention. */
 export const FAILED_WORK_WINDOW_DAYS = 1;
 
@@ -250,7 +254,8 @@ export type RosterFailedWork = {
 /**
  * Per Mico, the turns that failed in the last days and that nothing has replaced: the newest run
  * of its thread is the failed one, it was not retried, and a later run of the same routine did
- * not complete. This covers every chat of the Mico (main, side conversations, routines and
+ * not complete. A morning brief run (by its nonce) never counts as replacing a failure: it only
+ * words the person's list, failures included. This covers every chat of the Mico (main, side conversations, routines and
  * messages from other Micos), so a stopped agent is never silent. Cancelled turns are not failures.
  */
 export async function failedWorkByBot(
@@ -270,7 +275,8 @@ export async function failedWorkByBot(
     FROM runs f
     WHERE f."userId" = ${userId} AND f."botId" IN (${Prisma.join([...botIds])})
       AND f.status = 'failed' AND f."createdAt" > now() - (${Prisma.raw(String(FAILED_WORK_WINDOW_DAYS))} * interval '1 day')
-      AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = f."threadId" AND n."createdAt" > f."createdAt")
+      AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = f."threadId" AND n."createdAt" > f."createdAt"
+        AND NOT (n.trigger = 'routine' AND n."clientNonce" LIKE ${MORNING_BRIEF_RUN_PATTERN}))
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = f.id)
       AND NOT (f."routineId" IS NOT NULL AND EXISTS (
         SELECT 1 FROM runs n WHERE n."routineId" = f."routineId" AND n."createdAt" > f."createdAt" AND n.status = 'completed'))

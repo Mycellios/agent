@@ -34,11 +34,16 @@ export const MORNING_BRIEF_DEFAULT_HOUR = 8;
 /** Monday to Friday (the default), or every day. */
 export const MorningBriefDays = z.enum(["weekdays", "every_day"]);
 export type MorningBriefDays = z.infer<typeof MorningBriefDays>;
+const BriefFingerprint = z.string().regex(/^[0-9a-f]{16}$/);
 /**
  * The person's morning brief, stored on the Mico that sends it. Written only by the server: the
  * owner's switch, local hour and days; `since` is when the person last turned it on, `creatingAt`
- * a short-lived claim while its routine is being made, and `lastDate`/`lastFingerprint`/`lastAt`
- * the local day and the list of the last brief started (one a day, silent when nothing changed).
+ * a short-lived claim while its routine is being made. The last ATTEMPT (a brief admitted to run):
+ * `lastDate`/`lastAt` its local day and instant, `attemptRunId` its run, `attemptFingerprint` the
+ * list it was given and `attemptManual` whether the person asked for it. The last DELIVERY (an
+ * attempt whose run completed with a message): `deliveredRunId`, `deliveredFingerprint` and
+ * `deliveredAt`, promoted from the attempt only after its run completed. `lastFingerprint` is the
+ * earlier single field, read as nothing and dropped on the next write.
  */
 export const MorningBriefSetting = z.object({
   enabled: z.boolean(),
@@ -47,8 +52,14 @@ export const MorningBriefSetting = z.object({
   since: z.string().optional(),
   creatingAt: z.string().optional(),
   lastDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  lastFingerprint: z.string().regex(/^[0-9a-f]{16}$/).optional(),
   lastAt: z.string().optional(),
+  attemptRunId: z.string().min(1).max(200).optional(),
+  attemptFingerprint: BriefFingerprint.optional(),
+  attemptManual: z.boolean().optional(),
+  deliveredRunId: z.string().min(1).max(200).optional(),
+  deliveredFingerprint: BriefFingerprint.optional(),
+  deliveredAt: z.string().optional(),
+  lastFingerprint: BriefFingerprint.optional(),
 }).strict();
 export type MorningBriefSetting = z.infer<typeof MorningBriefSetting>;
 export const MicoOverrides = z.object({

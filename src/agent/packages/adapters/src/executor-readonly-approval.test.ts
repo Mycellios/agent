@@ -17,7 +17,7 @@ import { isApprovalPausedResult } from "./approval-effect.js";
 import { MAX_SHARED_MEMORY_CHARS } from "./builtin-tools.js";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
 import { FakeComposioClient } from "./composio-fake.js";
-import { createRunExecutor } from "./executor.js";
+import { capBriefModel, createRunExecutor } from "./executor.js";
 import { FakeWebProvider } from "./fake-web.js";
 import type * as FleetToolsModule from "./fleet-tools.js";
 import { catalogEntries, resolveCatalogCall } from "./lazy-tool-catalog.js";
@@ -40,6 +40,15 @@ const createScheduleMock = vi.hoisted(() =>
 vi.mock("./schedule-tools.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./schedule-tools.js")>()),
   createScheduleFromTool: createScheduleMock,
+}));
+// The brief's own checks (switches, admission, window, list) are tested in morning-brief.test.ts;
+// here a brief turn either gets its list or is told to end quiet.
+const briefTurnMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ok: true; note: string } | { ok: false; reason: "outside_window" }> => ({ ok: true, note: "<needs_you>\n- [now] question; Mico: Ana\n</needs_you>" })),
+);
+vi.mock("./morning-brief.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./morning-brief.js")>()),
+  prepareMorningBriefTurn: briefTurnMock,
 }));
 vi.mock("./fleet-tools.js", async (importOriginal) => ({
   ...(await importOriginal<typeof FleetToolsModule>()),
@@ -596,6 +605,8 @@ function fixture({
     },
     offeredTools: () => offeredTools,
     lastRequest: () => lastRequest,
+    runtimeRun,
+    finalizeRun,
     appControl,
     passwordManager,
     t3Code,
@@ -679,10 +690,10 @@ function fixture({
     setCalls(next: typeof calls) {
       calls = next;
     },
-    async run(allowFailure = false) {
+    async run(allowFailure = false, expectModel = true) {
       run.status = "queued";
       await executor.continueRun(run.id, "worker-1");
-      expect(runtimeRun).toHaveBeenCalled();
+      if (expectModel) expect(runtimeRun).toHaveBeenCalled();
       expect(prisma.attempt.update).not.toHaveBeenCalled();
       if (!allowFailure)
         expect(finalizeRun).not.toHaveBeenCalledWith(
@@ -2947,13 +2958,41 @@ describe("morning brief turns", () => {
     }
   });
 
-  it("gets the merged list as data in its instructions (unavailable while the switches are off) and a short output ceiling", async () => {
+  it("gets the merged list as data in its instructions and a short output ceiling", async () => {
     const f = fixture({ trigger: "routine", routineRow: brief });
     await f.run();
     const request = f.lastRequest()!;
-    expect(request.instructions).toContain("<needs_you>\nThe list is unavailable right now.\n</needs_you>");
+    expect(request.instructions).toContain("<needs_you>\n- [now] question; Mico: Ana\n</needs_you>");
     expect(request.model.maxTokens ?? 0).toBeLessThanOrEqual(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
     expect(request.model.maxTokens).toBeDefined();
+  });
+
+  it("ends quiet without any model call when the brief no longer applies as its turn starts", async () => {
+    briefTurnMock.mockResolvedValueOnce({ ok: false, reason: "outside_window" });
+    const f = fixture({ trigger: "routine", routineRow: brief });
+    await f.run(false, false);
+    // Before: the turn still called the model, only telling it the list was unavailable.
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("keeps the same output ceiling on its backup models, not only on the primary", async () => {
+    const f = fixture({
+      trigger: "routine",
+      routineRow: brief,
+      approvalRole: {
+        primary: { provider: "openrouter", modelId: "openai/gpt-4o", thinkingLevel: null },
+        backups: [{ provider: "openrouter", modelId: "anthropic/claude-haiku-4.5", thinkingLevel: null }],
+      } as never,
+    });
+    await f.run();
+    const request = f.lastRequest()!;
+    expect(request.fallbackModels?.length).toBeGreaterThan(0);
+    for (const backup of request.fallbackModels ?? []) expect((backup as { maxTokens?: number }).maxTokens).toBe(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
+    // The resolver the runtime calls for a backup caps what it resolves, whatever the model card says.
+    expect(capBriefModel({ provider: "openrouter", id: "x", maxTokens: 32_000 }, true).maxTokens).toBe(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
+    expect(capBriefModel<{ provider: string; id: string; maxTokens?: number }>({ provider: "openrouter", id: "x" }, true).maxTokens).toBe(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
+    expect(capBriefModel({ provider: "openrouter", id: "x", maxTokens: 32_000 }, false).maxTokens).toBe(32_000);
   });
 
   it("restricts a webhook-triggered turn of the brief routine the same way", async () => {

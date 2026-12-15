@@ -76,7 +76,7 @@ export async function ensurePendingReviewRoutine(
     }
     // A routine from an abandoned attempt (or made before the record existed) counts as made.
     const made = await tx.routine.findFirst({
-      where: { spaceId: input.spaceId, botId: input.botId, createdByTokenName: PENDING_REVIEW_SOURCE },
+      where: { spaceId: input.spaceId, botId: input.botId, createdByTokenName: PENDING_REVIEW_SOURCE, createdByTokenId: null },
       select: { id: true },
     });
     if (made) return { next: { state: "created", at: now.toISOString() }, result: "exists" };
@@ -106,6 +106,7 @@ export async function ensurePendingReviewRoutine(
           spaceId: input.spaceId,
           botId: input.botId,
           createdByTokenName: PENDING_REVIEW_SOURCE,
+          createdByTokenId: null,
           active: false,
           createdAt: { gte: new Date(now.getTime() - 60_000) },
         },

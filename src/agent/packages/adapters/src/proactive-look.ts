@@ -16,6 +16,8 @@ import {
   type ProactiveLookGate,
   PENDING_REVIEW_SOURCE,
   MORNING_BRIEF_SOURCE,
+  isMorningBriefRun,
+  managedRoutineSource,
 } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -103,7 +105,7 @@ export async function updateProactiveLook(
       delete setting.pausedReason;
     }
     const routine = await tx.routine.findFirst({
-      where: { spaceId: scope.spaceId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE },
+      where: { spaceId: scope.spaceId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
       select: { id: true, active: true },
     });
     if (patch.enabled === true && !routine) {
@@ -158,6 +160,7 @@ export async function updateProactiveLook(
             spaceId: scope.spaceId,
             botId: scope.botId,
             createdByTokenName: PROACTIVE_LOOK_SOURCE,
+            createdByTokenId: null,
             active: false,
             createdAt: { gte: new Date(now.getTime() - 60_000) },
           },
@@ -233,7 +236,7 @@ export async function proactiveLookStatus(
   const parsed = bot.micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(bot.micoPreferences);
   const setting = parsed.success ? parsed.data.proactive : undefined;
   const routine = await prisma.routine.findFirst({
-    where: { spaceId: scope.spaceId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE },
+    where: { spaceId: scope.spaceId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
     select: { id: true, active: true, nextRunAt: true },
   });
   const looksToday = routine ? await countScheduledLooks(prisma, routine.id, now) : 0;
@@ -342,20 +345,25 @@ export async function pauseProactiveLook(
  */
 export async function classifyManagedRoutineRun(
   prisma: PrismaClient,
-  run: { routineId: string | null; trigger: string; spaceId: string; userId: string; botId: string },
+  run: { routineId: string | null; trigger: string; spaceId: string; userId: string; botId: string; clientNonce?: string | null },
 ): Promise<"review" | "look" | "brief" | null> {
+  // A brief run keeps its provenance on itself (its nonce, set only by the server): read-only even
+  // after its routine was deleted (routineId set null) or replaced, never widened to a review.
+  if (isMorningBriefRun(run)) return "brief";
   if (!run.routineId) return run.trigger === "routine" ? "review" : null;
   const routine = await prisma.routine.findUnique({
     where: { id: run.routineId },
-    select: { spaceId: true, userId: true, botId: true, createdByTokenName: true },
+    select: { spaceId: true, userId: true, botId: true, createdByTokenName: true, createdByTokenId: true },
   });
   if (!routine) return "review";
   if (routine.spaceId !== run.spaceId || routine.userId !== run.userId || routine.botId !== run.botId) {
     return null;
   }
-  if (routine.createdByTokenName === PENDING_REVIEW_SOURCE) return "review";
-  if (routine.createdByTokenName === PROACTIVE_LOOK_SOURCE) return "look";
-  if (routine.createdByTokenName === MORNING_BRIEF_SOURCE) return "brief";
+  // Managed by provenance AND no credential behind it: a token's routine is always ordinary.
+  const source = managedRoutineSource(routine);
+  if (source === PENDING_REVIEW_SOURCE) return "review";
+  if (source === PROACTIVE_LOOK_SOURCE) return "look";
+  if (source === MORNING_BRIEF_SOURCE) return "brief";
   return null;
 }
 
