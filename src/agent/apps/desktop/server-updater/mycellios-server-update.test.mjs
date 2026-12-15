@@ -6,9 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  FAILURES_BEFORE_ALERT,
   STUCK_AFTER_MS,
   checkArchiveListing,
   chooseStageTarget,
+  fetchWithRetry,
   decideInstall,
   hashTree,
   install,
@@ -227,6 +229,44 @@ test("stage downloads, verifies and records a newer signed release", async () =>
   assert.match(lines.join("\n"), /staged 0\.104\.6/);
   // Nothing in the install directory changed.
   assert.equal(JSON.parse(await fsp.readFile(path.join(root, "opt", "lib", "server-version.json"), "utf8")).version, "0.104.5");
+});
+
+test("fetch retries rate limits and network errors, but not a missing release", async () => {
+  const sleep = async () => {};
+  let calls = 0;
+  const flaky = async () => (++calls < 3 ? new Response("limit", { status: 403 }) : new Response("ok"));
+  assert.equal((await fetchWithRetry(flaky, "https://x", { timeoutMs: 1000 }, { sleep })).status, 200);
+  assert.equal(calls, 3);
+  calls = 0;
+  const down = async () => {
+    calls += 1;
+    throw new TypeError("fetch failed");
+  };
+  await assert.rejects(() => fetchWithRetry(down, "https://x", { timeoutMs: 1000 }, { sleep, label: "t" }), (e) => e.transient && e.message === "t_network");
+  assert.equal(calls, 3);
+  calls = 0;
+  const missing = async () => (calls++, new Response("no", { status: 404 }));
+  assert.equal((await fetchWithRetry(missing, "https://x", { timeoutMs: 1000 }, { sleep })).status, 404);
+  assert.equal(calls, 1);
+});
+
+test("stage only fails the unit after repeated transient failures and resets on success", async () => {
+  const { root, env } = await host();
+  const limited = async () => new Response("limit", { status: 403 });
+  const sleep = async () => {};
+  const counter = path.join(root, "state", "update", "stage-failures.json");
+  const lines = [];
+  for (let run = 1; run < FAILURES_BEFORE_ALERT; run += 1) {
+    await stage({ env, fetchImpl: limited, sleep, log: (l) => lines.push(l) });
+  }
+  assert.match(lines.join("\n"), /transient failure 2\/3/);
+  await assert.rejects(() => stage({ env, fetchImpl: limited, sleep, log: () => {} }), /release_list_http_403/);
+  await stage({ env, fetchImpl: await fakeRelease("0.104.6"), sleep, log: () => {} });
+  await assert.rejects(() => fsp.stat(counter));
+  // A bad signature is not transient: it fails at once.
+  const bad = await host();
+  const wrongKey = await fakeRelease("0.104.6", { wrongKey: true });
+  await assert.rejects(() => stage({ env: bad.env, fetchImpl: wrongKey, sleep, log: () => {} }), /signature_invalid/);
 });
 
 test("stage refuses a bad signature, a tampered tarball and an archive with links", async () => {
