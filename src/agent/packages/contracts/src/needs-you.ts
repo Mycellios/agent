@@ -37,6 +37,14 @@ export const NEEDS_YOU_PAGE_DEFAULT = 50;
 export const NEEDS_YOU_CURSOR_MAX = 256;
 /** The longest `detail` an item carries. */
 export const NEEDS_YOU_DETAIL_MAX = 240;
+/** The longest item key. */
+export const NEEDS_YOU_KEY_MAX = 200;
+/** At most this many held-back items in one answer. */
+export const NEEDS_YOU_HELD_MAX = 50;
+
+/** What the person said about an item: Useful / Not useful. It never hides the item by itself. */
+export const NeedsYouFeedback = z.enum(["useful", "not_useful"]);
+export type NeedsYouFeedback = z.infer<typeof NeedsYouFeedback>;
 
 export const NeedsYouItem = z.object({
   /** Stable while the item stands for the same thing. */
@@ -59,6 +67,8 @@ export const NeedsYouItem = z.object({
   since: z.string(),
   /** The conversation to open; null for the Mico's main chat. */
   threadId: Id.nullable(),
+  /** The person's own Useful / Not useful on this item; absent from servers without feedback. */
+  feedback: NeedsYouFeedback.nullable().optional(),
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
@@ -84,5 +94,41 @@ export const NeedsYouList = z.object({
    * recent of each source are cut first). The screen says so instead of looking complete.
    */
   truncated: z.boolean(),
+  /**
+   * True when the server takes `needsYou.update` (done, feedback, raise anyway). Absent from older
+   * servers, whose list is read-only.
+   */
+  actions: z.boolean().optional(),
+  /**
+   * Held back: items of a kind the person said twice were not useful from that Mico (only raised
+   * looks and forgotten items; approvals, questions, takeovers and failures are never held). Not
+   * counted or paged with the list; the same on every page. "Raise anyway" moves one back.
+   */
+  held: z.array(NeedsYouItem).max(NEEDS_YOU_HELD_MAX).optional(),
 });
 export type NeedsYouList = z.infer<typeof NeedsYouList>;
+
+/**
+ * What the person does with one item. `done` hides it while it stands for the same thing; `useful`
+ * and `not_useful` only record (they never hide it, and repeated Not useful holds back only raised
+ * looks and forgotten items); `raise_anyway` brings a held-back item back into the list.
+ */
+export const NeedsYouAction = z.enum(["done", "useful", "not_useful", "raise_anyway"]);
+export type NeedsYouAction = z.infer<typeof NeedsYouAction>;
+
+export const NeedsYouUpdateInput = z.object({
+  /** The item's key, exactly as the list gave it. */
+  key: z.string().min(1).max(NEEDS_YOU_KEY_MAX).regex(/^(run|failed|look|forgotten):[A-Za-z0-9_-]{1,190}$/),
+  /** The item's `since`, exactly as the list gave it: the change applies to that occurrence only. */
+  since: z.string().datetime({ offset: false }).max(40),
+  action: NeedsYouAction,
+});
+export type NeedsYouUpdateInput = z.infer<typeof NeedsYouUpdateInput>;
+
+export const NeedsYouUpdateResult = z.object({
+  /** False while the operator switch is off: nothing was read or written. */
+  available: z.boolean(),
+  /** False when the item already had this state (the call is idempotent). */
+  changed: z.boolean(),
+});
+export type NeedsYouUpdateResult = z.infer<typeof NeedsYouUpdateResult>;

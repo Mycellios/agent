@@ -8697,3 +8697,35 @@ msgstr "1日以上手つかずの未完了項目: {title}"
 #: src/components/NeedsYouOverview.tsx
 msgid "Waiting for your approval"
 msgstr "あなたの承認を待っています"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "{text} の操作"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "それでも表示する"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "役に立った"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "役に立たなかった"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "完了にする"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "この変更を保存できませんでした。もう一度お試しください。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "保留中"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "そのMicoからの項目のうち、2回「役に立たなかった」と答えた種類です。承認と質問は保留されません。"

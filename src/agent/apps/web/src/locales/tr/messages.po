@@ -8697,3 +8697,35 @@ msgstr "Bir gündür dokunulmayan açık öğe: {title}"
 #: src/components/NeedsYouOverview.tsx
 msgid "Waiting for your approval"
 msgstr "Onayını bekliyor"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "{text} için işlemler"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Yine de göster"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Faydalı"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Faydalı değil"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Tamamlandı olarak işaretle"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Bu değişiklik kaydedilemedi. Tekrar dene."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Bekletilenler"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "O Mico'dan iki kez faydalı değil dediğin öğe türleri. Onaylar ve sorular asla bekletilmez."

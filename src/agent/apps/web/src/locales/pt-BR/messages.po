@@ -8697,3 +8697,35 @@ msgstr "Item aberto sem mudanças há um dia: {title}"
 #: src/components/NeedsYouOverview.tsx
 msgid "Waiting for your approval"
 msgstr "Aguardando sua aprovação"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "Ações para {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Mostrar mesmo assim"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Útil"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Não útil"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Marcar como concluído"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Não foi possível salvar esta alteração. Tente novamente."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Retidos"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "Tipos de itens desse Mico que você disse duas vezes que não eram úteis. Aprovações e perguntas nunca são retidas."

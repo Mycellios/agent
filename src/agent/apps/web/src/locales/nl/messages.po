@@ -8697,3 +8697,35 @@ msgstr "Open item al een dag niet aangeraakt: {title}"
 #: src/components/NeedsYouOverview.tsx
 msgid "Waiting for your approval"
 msgstr "Wacht op je goedkeuring"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "Acties voor {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Toch melden"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Nuttig"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Niet nuttig"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Markeren als klaar"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Deze wijziging kon niet worden opgeslagen. Probeer het opnieuw."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Achtergehouden"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "Soorten items van die Mico die je twee keer niet nuttig vond. Goedkeuringen en vragen worden nooit achtergehouden."

@@ -1,8 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
-import { NEEDS_YOU_PAGE_DEFAULT, NEEDS_YOU_PAGE_MAX, type NeedsYouItem, type NeedsYouList, type NeedsYouLevel } from "@mycellios/contracts";
-import { BotAvatar, Button } from "@mycellios/ui-web";
+import {
+  NEEDS_YOU_PAGE_DEFAULT, NEEDS_YOU_PAGE_MAX, type NeedsYouAction, type NeedsYouItem, type NeedsYouList, type NeedsYouLevel,
+} from "@mycellios/contracts";
+import { BotAvatar, Button, Disclosure } from "@mycellios/ui-web";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@mycellios/ui-web/components/ui/sheet";
-import { ListTodo, X } from "lucide-react";
+import { Check, ListTodo, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { formatRelativeTime } from "../lib/relative-time";
 import type { RpcClient } from "../lib/rpc";
@@ -16,7 +18,8 @@ const NEEDS_YOU_REFRESH_PAGES = 5;
 /** The most items a read rebuilds: the first page and the pages after it, each at most a full page. */
 const NEEDS_YOU_EXTENT_MAX = NEEDS_YOU_PAGE_MAX * (NEEDS_YOU_REFRESH_PAGES + 1);
 
-type NeedsYouClient = { needsYou: Pick<RpcClient["needsYou"], "list"> };
+/** `update` is used only when the server says it takes it (`actions`). */
+type NeedsYouClient = { needsYou: Pick<RpcClient["needsYou"], "list"> & Partial<Pick<RpcClient["needsYou"], "update">> };
 
 /**
  * An explicit "not offered" answer: an older server without the list, or a caller who may not read
@@ -50,6 +53,10 @@ type View = {
   client: NeedsYouClient; available: boolean; counts: NeedsYouList["counts"]; items: NeedsYouItem[]; nextCursor: string | null;
   /** Some items did not fit in the server's bounded reads; the list says so. */
   truncated: boolean;
+  /** The server takes done, Useful / Not useful and raise anyway; older servers are read-only. */
+  actions: boolean;
+  /** Held back: items of a kind the person said twice were not useful from that Mico. */
+  held: NeedsYouItem[];
 };
 
 /**
@@ -69,6 +76,9 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
   const [open, setOpen] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
+  /** The item being changed (one at a time) and the item whose last change failed. */
+  const [pending, setPending] = useState<{ key: string; action: NeedsYouAction } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   /**
    * Each read takes a new number. Only the newest read may change anything: its answer, its
    * failure, a "not offered" answer and the next timer. An older read's outcome is dropped whole.
@@ -92,7 +102,7 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
     /** Not offered (switched off, or no longer allowed): hide the list and stop asking until the page opens again. */
     const unavailable = () => {
       window.clearTimeout(timer);
-      setView({ client: rpc, available: false, counts: { now: 0, today: 0 }, items: [], nextCursor: null, truncated: false });
+      setView({ client: rpc, available: false, counts: { now: 0, today: 0 }, items: [], nextCursor: null, truncated: false, actions: false, held: [] });
       setError(false);
     };
     const poll = () => (document.visibilityState === "visible" ? read() : schedule(NEEDS_YOU_POLL_MS));
@@ -112,6 +122,8 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
         if (!first.available) return unavailable();
         let { items, nextCursor, counts } = first;
         let truncated = first.truncated === true;
+        const actions = first.actions === true && typeof rpc.needsYou.update === "function";
+        const held = actions && Array.isArray(first.held) ? first.held : [];
         for (let pages = 0; nextCursor && items.length < want && pages < NEEDS_YOU_REFRESH_PAGES; pages += 1) {
           const page: unknown = await rpc.needsYou.list({ cursor: nextCursor, limit: Math.min(want - items.length, NEEDS_YOU_PAGE_MAX) });
           if (!newest()) return;
@@ -123,7 +135,7 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
         }
         loaded = true;
         failures = 0;
-        setView({ client: rpc, available: true, counts, items, nextCursor, truncated });
+        setView({ client: rpc, available: true, counts, items, nextCursor, truncated, actions, held });
         setError(false);
         schedule(NEEDS_YOU_POLL_MS);
       } catch (cause) {
@@ -166,6 +178,26 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
     }
   }
 
+  /**
+   * The person's own action on one item. On success the list is read again (a done item leaves it,
+   * a raised one comes back); an item that is gone, or a list no longer offered, is read again too.
+   */
+  async function act(item: NeedsYouItem, action: NeedsYouAction) {
+    const update = rpc.needsYou.update;
+    if (!update || pending) return;
+    setPending({ key: item.key, action });
+    setActionError(null);
+    try {
+      await update({ key: item.key, since: item.since, action });
+      await reload.current?.();
+    } catch (cause) {
+      if (needsYouUnavailable(cause)) await reload.current?.();
+      else setActionError(item.key);
+    } finally {
+      setPending(null);
+    }
+  }
+
   const describe = (item: NeedsYouItem) => {
     switch (item.kind) {
       case "approval":
@@ -188,6 +220,56 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
       }
     }
   };
+  const renderItem = (item: NeedsYouItem, held: boolean) => {
+    const text = describe(item);
+    const busy = pending?.key === item.key;
+    const disabled = pending !== null;
+    return <li key={item.key} className="flex flex-col">
+      <div className="flex items-start gap-1">
+        <button type="button" data-needs-you-item={item.kind}
+          aria-label={`${item.botName}: ${text}`}
+          className="flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg px-2 py-1.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => {
+            setOpen(false);
+            openChat(needsYouItemPath(item));
+          }}>
+          <BotAvatar color={item.botColor} identity={item.botId} size={28} />
+          <span className="grid min-w-0 flex-1">
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className="truncate text-body2 font-medium" dir="auto">{item.botName}</span>
+              <time dateTime={item.since} className="shrink-0 text-[10.5px] text-muted-foreground">{formatRelativeTime(item.since)}</time>
+            </span>
+            <span className="line-clamp-2 break-words text-xs leading-4 text-muted-foreground" dir="auto">{text}</span>
+          </span>
+        </button>
+        {data.actions ? <fieldset aria-label={t`Actions for ${text}`} aria-busy={busy || undefined}
+          data-needs-you-actions={item.key} className="m-0 flex min-w-0 shrink-0 items-center border-0 p-0 pt-1">
+          {held
+            ? <Button variant="ghost" size="sm" className={mobile ? "min-h-11" : ""} disabled={disabled}
+              onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
+            : <>
+              <Button variant="ghost" size={mobile ? "icon-lg" : "icon-sm"} disabled={disabled} aria-pressed={item.feedback === "useful"}
+                aria-label={t`Useful`} title={t`Useful`} onClick={() => void act(item, "useful")}>
+                <ThumbsUp aria-hidden="true" className={item.feedback === "useful" ? "fill-current" : ""} />
+              </Button>
+              <Button variant="ghost" size={mobile ? "icon-lg" : "icon-sm"} disabled={disabled} aria-pressed={item.feedback === "not_useful"}
+                aria-label={t`Not useful`} title={t`Not useful`} onClick={() => void act(item, "not_useful")}>
+                <ThumbsDown aria-hidden="true" className={item.feedback === "not_useful" ? "fill-current" : ""} />
+              </Button>
+              <Button variant="ghost" size={mobile ? "icon-lg" : "icon-sm"} disabled={disabled}
+                aria-label={t`Mark as done`} title={t`Mark as done`} onClick={() => void act(item, "done")}>
+                <Check aria-hidden="true" />
+              </Button>
+            </>}
+        </fieldset> : null}
+      </div>
+      {busy ? <p role="status" className="px-2 text-[10.5px] text-muted-foreground">{t`Saving…`}</p> : null}
+      {actionError === item.key && !busy
+        ? <p role="alert" className="px-2 text-[10.5px] text-destructive">{t`Could not save this change. Try again.`}</p>
+        : null}
+    </li>;
+  };
+
   const levels: { level: NeedsYouLevel; title: string; hint: string }[] = [
     { level: "now", title: t`Now`, hint: t`Decisions and problems that cannot wait.` },
     { level: "today", title: t`Today`, hint: t`Can wait until you next look at this list.` },
@@ -233,31 +315,20 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
                 </h3>
                 <p className="mb-1 text-xs text-muted-foreground">{hint}</p>
                 <ul className="flex flex-col gap-0.5">
-                  {inLevel.map((item) => {
-                    const text = describe(item);
-                    return <li key={item.key}>
-                      <button type="button" data-needs-you-item={item.kind}
-                        aria-label={`${item.botName}: ${text}`}
-                        className="flex min-h-11 w-full items-start gap-2 rounded-lg px-2 py-1.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => {
-                          setOpen(false);
-                          openChat(needsYouItemPath(item));
-                        }}>
-                        <BotAvatar color={item.botColor} identity={item.botId} size={28} />
-                        <span className="grid min-w-0 flex-1">
-                          <span className="flex min-w-0 items-baseline gap-1.5">
-                            <span className="truncate text-body2 font-medium" dir="auto">{item.botName}</span>
-                            <time dateTime={item.since} className="shrink-0 text-[10.5px] text-muted-foreground">{formatRelativeTime(item.since)}</time>
-                          </span>
-                          <span className="line-clamp-2 break-words text-xs leading-4 text-muted-foreground" dir="auto">{text}</span>
-                        </span>
-                      </button>
-                    </li>;
-                  })}
+                  {inLevel.map((item) => renderItem(item, false))}
                 </ul>
               </section>;
             })}
           {cursor ? <Button variant="ghost" disabled={loadingMore} onClick={() => void loadMore()}>{t`Show more`}</Button> : null}
+          {data.actions && data.held.length > 0
+            ? <Disclosure data-testid="needs-you-overview-held" className="border-t border-border pt-3"
+              summary={<span className="text-sm font-semibold">{t`Held back`} <span className="text-xs font-normal text-muted-foreground tabular-nums">{data.held.length}</span></span>}>
+              <p className="mb-1 mt-1 text-xs text-muted-foreground">
+                {t`Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back.`}
+              </p>
+              <ul className="flex flex-col gap-0.5">{data.held.map((item) => renderItem(item, true))}</ul>
+            </Disclosure>
+            : null}
         </div>
       </SheetContent>
     </Sheet>

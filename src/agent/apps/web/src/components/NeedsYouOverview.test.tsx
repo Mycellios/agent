@@ -2,13 +2,15 @@
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NeedsYouItem, NeedsYouList } from "@mycellios/contracts";
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, i) => out + text + (values[i] ?? ""), "") }) }));
 vi.mock("../lib/relative-time", () => ({ formatRelativeTime: () => "1h ago" }));
 vi.mock("@mycellios/ui-web", () => ({
   Button: ({ children, variant: _, size: __, ...props }: Record<string, unknown> & { children: ReactNode }) => <button type="button" {...props}>{children}</button>,
   BotAvatar: () => <span data-avatar />,
+  Disclosure: ({ summary, children, className: _, ...props }: Record<string, unknown> & { summary: ReactNode; children: ReactNode }) =>
+    <section {...props}><h3>{summary}</h3>{children}</section>,
 }));
 vi.mock("@mycellios/ui-web/components/ui/sheet", () => ({
   Sheet: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div role="dialog">{children}</div> : null),
@@ -247,4 +249,69 @@ it("leads to the main chat for items without a conversation", () => {
   expect(needsYouItemPath({ botId: "b 1", kind: "failed_work", threadId: null })).toBe("/app/b%201");
   expect(needsYouItemPath({ botId: "b1", kind: "failed_routine", threadId: "t1" })).toBe("/app/b1?task=t1");
   expect(needsYouItemPath({ botId: "b1", kind: "approval", threadId: null })).toBe("/app/b1?respond=1");
+});
+
+describe("the person's own actions", () => {
+  const withActions = (patch: Partial<NeedsYouList>) => list({ actions: true, held: [], ...patch });
+  async function renderActions(answer: NeedsYouList, update: (input: unknown) => unknown = vi.fn(async () => ({ available: true, changed: true }))) {
+    const rpc = { needsYou: { list: vi.fn(async (_input?: unknown): Promise<NeedsYouList | null> => answer), update: vi.fn(update) } };
+    await act(async () => root.render(<NeedsYouOverview rpc={rpc as never} openChat={vi.fn()} />));
+    await act(async () => openButton()!.click());
+    return rpc;
+  }
+  const actionButton = (key: string, label: string) =>
+    el.querySelector(`[data-needs-you-actions="${key}"]`)?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
+
+  it("offers no action on a server that does not take them", async () => {
+    const rpc = { needsYou: { list: vi.fn(async () => list({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 } })), update: vi.fn() } };
+    await act(async () => root.render(<NeedsYouOverview rpc={rpc as never} openChat={vi.fn()} />));
+    await act(async () => openButton()!.click());
+    expect(el.querySelector("[data-needs-you-actions]")).toBeNull();
+  });
+
+  it("marks an item done with its key and time, then reads the list again without it", async () => {
+    const rpc = await renderActions(withActions({ items: [item({ key: "run:a" }), item({ key: "run:b", kind: "approval" })], counts: { now: 2, today: 0 } }));
+    rpc.needsYou.list.mockResolvedValueOnce(withActions({ items: [item({ key: "run:b", kind: "approval" })], counts: { now: 1, today: 0 } }));
+    await act(async () => actionButton("run:a", "Mark as done")!.click());
+    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "run:a", since: "2026-12-15T08:00:00.000Z", action: "done" });
+    expect(el.querySelector('[data-needs-you-actions="run:a"]')).toBeNull();
+    expect(el.querySelector('[data-needs-you-actions="run:b"]')).not.toBeNull();
+  });
+
+  it("shows Useful / Not useful as pressed and keeps the item listed", async () => {
+    const rpc = await renderActions(withActions({ items: [item({ key: "run:a", feedback: "useful" })], counts: { now: 1, today: 0 } }));
+    expect(actionButton("run:a", "Useful")?.getAttribute("aria-pressed")).toBe("true");
+    expect(actionButton("run:a", "Not useful")?.getAttribute("aria-pressed")).toBe("false");
+    rpc.needsYou.list.mockResolvedValueOnce(withActions({ items: [item({ key: "run:a", feedback: "not_useful" })], counts: { now: 1, today: 0 } }));
+    await act(async () => actionButton("run:a", "Not useful")!.click());
+    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "run:a", since: "2026-12-15T08:00:00.000Z", action: "not_useful" });
+    expect(actionButton("run:a", "Not useful")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("says when a change could not be saved and keeps the item", async () => {
+    // A failed call whose rejection is already handled, so the fixture leaves no unhandled rejection behind.
+    const failing = () => {
+      const call = Promise.reject(Object.assign(new Error("offline"), { code: "INTERNAL_SERVER_ERROR" }));
+      call.catch(() => undefined);
+      return call;
+    };
+    await renderActions(withActions({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 } }), failing);
+    await act(async () => actionButton("run:a", "Mark as done")!.click());
+    expect(el.querySelector("[role=alert]")?.textContent).toBe("Could not save this change. Try again.");
+    expect(actionButton("run:a", "Mark as done")?.disabled).toBe(false);
+  });
+
+  it("lists held-back items apart and raises one anyway", async () => {
+    const held = item({ key: "look:h", kind: "raised_look", level: "today" });
+    const rpc = await renderActions(withActions({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 }, held: [held] }));
+    const section = el.querySelector("[data-testid=needs-you-overview-held]")!;
+    expect(section.textContent).toContain("Held back");
+    expect(section.querySelector('[data-needs-you-actions="look:h"] button[aria-label="Mark as done"]')).toBeNull();
+    rpc.needsYou.list.mockResolvedValueOnce(withActions({ items: [item({ key: "run:a" }), held], counts: { now: 1, today: 1 } }));
+    const raise = [...section.querySelectorAll("button")].find((button) => button.textContent === "Raise anyway")!;
+    await act(async () => raise.click());
+    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "look:h", since: "2026-12-15T08:00:00.000Z", action: "raise_anyway" });
+    expect(el.querySelector("[data-testid=needs-you-overview-held]")).toBeNull();
+    expect(el.querySelector('[data-needs-you-level=today] [data-needs-you-actions="look:h"]')).not.toBeNull();
+  });
 });

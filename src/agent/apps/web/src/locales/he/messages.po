@@ -8696,3 +8696,35 @@ msgstr "פריט פתוח שלא נגעו בו יום: {title}"
 #: src/components/NeedsYouOverview.tsx
 msgid "Waiting for your approval"
 msgstr "ממתין לאישור שלך"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "פעולות עבור {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "להציג בכל זאת"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "מועיל"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "לא מועיל"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "סימון כבוצע"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "לא ניתן היה לשמור את השינוי. נסו שוב."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "מעוכבים"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "סוגי פריטים מה-Mico הזה שציינת פעמיים שאינם מועילים. אישורים ושאלות לעולם אינם מעוכבים."

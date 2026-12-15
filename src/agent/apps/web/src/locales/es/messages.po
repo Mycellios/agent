@@ -20533,3 +20533,35 @@ msgstr "Abrir Integraciones"
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "Pendiente sin tocar desde hace un día: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "Acciones para {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Plantear de todos modos"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Útil"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "No útil"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Marcar como hecho"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "No se pudo guardar este cambio. Inténtalo de nuevo."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Retenidos"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "Tipos de elementos de ese Mico que marcaste dos veces como no útiles. Las aprobaciones y las preguntas nunca se retienen."

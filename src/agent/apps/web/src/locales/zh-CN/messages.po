@@ -8697,3 +8697,35 @@ msgstr "待办事项已一天未处理:{title}"
 #: src/components/NeedsYouOverview.tsx
 msgid "Waiting for your approval"
 msgstr "等待你的批准"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "{text} 的操作"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "仍然显示"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "有用"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "没用"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "标记为完成"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "无法保存此更改。请重试。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "已暂缓"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "你两次标记为没用的、来自该 Mico 的事项类型。审批和提问永远不会被暂缓。"

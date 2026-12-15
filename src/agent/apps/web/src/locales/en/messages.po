@@ -20197,3 +20197,35 @@ msgstr "Open Integrations"
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "Open item untouched for a day: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "Actions for {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Raise anyway"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Useful"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Not useful"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Mark as done"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Could not save this change. Try again."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Held back"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."

@@ -8698,3 +8698,35 @@ msgstr "Offener Punkt seit einem Tag unberührt: {title}"
 #: src/components/NeedsYouOverview.tsx
 msgid "Waiting for your approval"
 msgstr "Wartet auf deine Freigabe"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "Aktionen für {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Trotzdem melden"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Nützlich"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Nicht nützlich"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Als erledigt markieren"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Diese Änderung konnte nicht gespeichert werden. Versuche es erneut."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Zurückgehalten"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "Arten von Einträgen dieses Micos, die du zweimal als nicht nützlich markiert hast. Freigaben und Fragen werden nie zurückgehalten."

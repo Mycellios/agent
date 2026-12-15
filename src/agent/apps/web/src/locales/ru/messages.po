@@ -8698,3 +8698,35 @@ msgstr "Открытый пункт без изменений больше су�
 #: src/components/NeedsYouOverview.tsx
 msgid "Waiting for your approval"
 msgstr "Ждёт вашего одобрения"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "Действия для {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Всё равно показать"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Полезно"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Бесполезно"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Отметить как выполненное"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Не удалось сохранить это изменение. Попробуйте ещё раз."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Отложенные"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "Типы пунктов от этого Mico, которые вы дважды отметили как бесполезные. Одобрения и вопросы никогда не откладываются."

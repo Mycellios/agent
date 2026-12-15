@@ -312,9 +312,9 @@
   counted from turns they started (`user`, `call_end`, or a follow-up from a user message; never a
   Space member's or an outside chat's), never from stored webhook or messaging messages. Check `proactive-look`, `routine-scheduling`, `executor-readonly-approval` (look turns), API
   `proactive-look` and web `ProactiveLooksSettings` tests.
-- The merged "Needs you" list (`specs/proactive-micos/spec.md`, phase 3, first slice) is off unless
+- The merged "Needs you" list (`specs/proactive-micos/spec.md`, phase 3, first two slices) is off unless
   `MYCELLIOS_CHIEF_OF_STAFF` is set; while off, `needsYou.list` answers `available: false` without
-  reading and the web hides it. Read-only and deterministic (no model, no writes): `collectNeedsYou`
+  reading and the web hides it. The list read is deterministic (no model, no writes): `collectNeedsYou`
   reads the caller's own Micos in the request's Space (owner role only), never a Space member's turn
   (looks included), a member's conversation, an outside chat, a group chat (archived on the group and
   not openable from the list) or anything archived, only in a Mico's main chat or its conversations.
@@ -337,9 +337,21 @@
   failed person work; Today = failed routine run (also when the routine was deleted), unanswered
   raised look, forgotten scratchpad items. `detail` carries only text the person already sees
   elsewhere (an ordinary question, a routine name, a scratchpad title), never approvals, secrets,
-  the Leadflow card, errors or model output. Marking items done or feedback needs storage and is not built. Check core,
-  adapters and API `needs-you` and web `NeedsYouOverview` tests; `needs-you.postgres.test.ts` needs
-  `VERIFY_DATABASE=1` on isolated PostgreSQL (run it also as a role without superuser or BYPASSRLS).
+  the Leadflow card, errors or model output. Second slice: `needsYou.update` (same switch, owner role, checked
+  before anything is read; 30 per minute per person and Space) is the only writer of `needs_you_item_states`
+  (one additive migration, tenant RLS, listed in ROW_SECURITY_MODELS, bot FK cascade): one row per person,
+  Space, item key and `since`, with kind, Mico, `done|raised`, `useful|not_useful` and times, never content.
+  No Mico, routine or model tool reaches it. The key and `since` must name an item of the caller's own
+  freshly collected list (kind and Mico come from that item); repeats change nothing. `applyNeedsYouStates`
+  (core) leaves out a done item while `since` matches and its count has not grown, never hides for feedback,
+  and holds back only `raised_look`/`forgotten` (NEEDS_YOU_HOLDABLE_KINDS) of one Mico after 2 Not useful
+  in 14 days unless the newest is Useful; held items come apart in `held` (max 50) and `raise_anyway` (only
+  on a held item) shows that occurrence again. Each write deletes rows untouched for 60 days and rows of items
+  gone from an untruncated list unless their feedback is under 14 days; a person keeps at most 2,000 rows.
+  `list` says `actions: true`; older servers omit it and the web stays read-only. Check core, adapters and
+  API `needs-you`/`needs-you-state` and web `NeedsYouOverview` tests; `needs-you.postgres.test.ts` and
+  `needs-you-state.postgres.test.ts` need `VERIFY_DATABASE=1` on isolated PostgreSQL (run them also as a role
+  without superuser or BYPASSRLS, where the second asserts the policy itself).
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.

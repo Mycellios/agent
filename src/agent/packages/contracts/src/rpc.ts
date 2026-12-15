@@ -53,7 +53,7 @@ import {
   HostedWebDbWriteResult,
 } from "./hosted-web-db.js";
 import { MicoSettingsState, MicoSettingsUpdate, ProactiveLookState, ProactiveLookUpdate } from "./mico-settings.js";
-import { NeedsYouList, NeedsYouListInput } from "./needs-you.js";
+import { NeedsYouList, NeedsYouListInput, NeedsYouUpdateInput, NeedsYouUpdateResult } from "./needs-you.js";
 import {
   TransferExportInputSchema,
   TransferExportOutputSchema,
@@ -629,6 +629,11 @@ export const appContract = {
    */
   needsYou: {
     list: oc.input(NeedsYouListInput).output(NeedsYouList),
+    /**
+     * The person marks an item done, says Useful / Not useful or raises a held-back item anyway.
+     * Owner role only; the key must name an item the caller sees now. No Mico or tool calls it.
+     */
+    update: oc.input(NeedsYouUpdateInput).output(NeedsYouUpdateResult),
   },
   preferences: {
     micos: oc.output(MicoSettingsState),
