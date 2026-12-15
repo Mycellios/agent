@@ -20141,3 +20141,12 @@ msgstr "Turn off control"
 
 msgid "Dive sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
 msgstr "Dive sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
+
+msgid "Dive stopped because the cost could not be verified."
+msgstr "Dive stopped because the cost could not be verified."
+
+msgid "Dive could not verify the requested action."
+msgstr "Dive could not verify the requested action."
+
+msgid "Qwen reported an error and Dive stopped."
+msgstr "Qwen reported an error and Dive stopped."

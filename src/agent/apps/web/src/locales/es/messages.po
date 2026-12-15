@@ -20477,3 +20477,12 @@ msgstr "Desactivar control"
 
 msgid "Dive sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
 msgstr "Al hablar, Dive envía el audio del micrófono y una captura a Alibaba Cloud. Oculta primero la información sensible."
+
+msgid "Dive stopped because the cost could not be verified."
+msgstr "Dive se detuvo porque no se pudo verificar el coste."
+
+msgid "Dive could not verify the requested action."
+msgstr "Dive no pudo verificar la acción solicitada."
+
+msgid "Qwen reported an error and Dive stopped."
+msgstr "Qwen devolvió un error y Dive se detuvo."

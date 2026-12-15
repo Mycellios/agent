@@ -64,7 +64,7 @@ it("prices completed turns including history and fails closed on missing usage",
   emit("response.done", { usage });
   expect(peer.send).toHaveBeenCalledWith("cost:70440");
   emit("response.done", {});
-  expect(peer.close).toHaveBeenCalledWith(4003);
+  expect(peer.close).toHaveBeenCalledWith(4004);
   session.close();
   expect(release).toHaveBeenCalledOnce();
 });
@@ -176,4 +176,24 @@ it("does not act on a stale screen or after revocation", () => {
       f.session.close();
     }
   } finally { vi.useRealTimers(); }
+});
+
+it("accepts a text-only tool receipt only when every output token is accounted for", () => {
+  expect(diveCost({ ...usage, output_tokens_details: { text_tokens: 44 } })).toBe(31359);
+  expect(() => diveCost({ ...usage, output_tokens_details: { text_tokens: 43 } })).toThrow();
+});
+
+it("binds a missing tool name to its own output item only", async () => {
+  for (const call_id of ["same", "different"]) {
+    const control = vi.fn<DiveControl>().mockResolvedValue("denied");
+    const f = desktop(control);
+    f.speech();
+    f.socket.emit("message", JSON.stringify({type:"response.output_item.added",
+      item:{type:"function_call", name:"desktop", call_id:"same"}}));
+    f.socket.emit("message", JSON.stringify({type:"response.function_call_arguments.done",
+      call_id, arguments: JSON.stringify({action:"browser"})}));
+    f.done();
+    expect(control).toHaveBeenCalledTimes(call_id === "same" ? 1 : 0);
+    f.session.close();
+  }
 });

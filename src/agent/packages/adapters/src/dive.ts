@@ -16,14 +16,18 @@ export function diveCost(usage: any): number {
   const input = usage?.input_tokens_details;
   const output = usage?.output_tokens_details;
   const video = input?.video_tokens ?? 0;
-  const tokens = [input?.text_tokens, input?.audio_tokens, video, output?.text_tokens, output?.audio_tokens];
+  // A text-only tool call can omit audio. Accept zero only if the
+  // independently reported text count already accounts for every output token.
+  const audio = output?.audio_tokens === undefined && output?.text_tokens === usage?.output_tokens
+    ? 0 : output?.audio_tokens;
+  const tokens = [input?.text_tokens, input?.audio_tokens, video, output?.text_tokens, audio];
   if (!tokens.every(n => Number.isSafeInteger(n) && n >= 0 && n < 1_000_000) ||
     input.text_tokens + input.audio_tokens + video !== usage.input_tokens ||
-    output.text_tokens + output.audio_tokens !== usage.output_tokens ||
+    output.text_tokens + audio !== usage.output_tokens ||
     usage.input_tokens + usage.output_tokens !== usage.total_tokens || !usage.total_tokens)
     throw new Error("Invalid Dive usage");
   return 23 * (input.text_tokens + video) + 93 * input.audio_tokens +
-    70 * output.text_tokens + 187 * output.audio_tokens;
+    70 * output.text_tokens + 187 * audio;
 }
 
 type Peer = { send(data: string | ArrayBuffer): void; close(code?: number): void };
@@ -50,6 +54,7 @@ export class DiveSession {
   private approval?: AbortController;
   private calls = new Map<string, string>();
   private responseTurn = 0;
+  private namedCalls = new Set<string>();
 
   constructor(private socket: WebSocket, private peer: Peer, name: string, private release: () => void, private control?: DiveControl) {
     socket.on("error", () => this.close(4003));
@@ -59,7 +64,7 @@ export class DiveSession {
       try {
         const event = JSON.parse(data.toString());
         switch (event.type) {
-          case "error": return this.close(4003);
+          case "error": return this.close(4006);
           case "session.created":
             if (!event.session?.model?.startsWith(model)) return this.close(4003);
             return this.send("session.update", { session: {
@@ -86,9 +91,15 @@ export class DiveSession {
           case "response.created":
             this.responseTurn = this.turn;
             return;
+          case "response.output_item.added":
+            if (event.item?.type === "function_call" && event.item.name === "desktop" &&
+                typeof event.item.call_id === "string" && this.namedCalls.size < 4)
+              this.namedCalls.add(event.item.call_id);
+            return;
           case "response.function_call_arguments.done":
-            if (!this.control || event.name !== "desktop" || typeof event.call_id !== "string" ||
-              !event.call_id || event.call_id.length > 200 || this.calls.size >= 4) return this.close(4003);
+            if (!this.control || (event.name !== "desktop" && !(event.name == null && this.namedCalls.has(event.call_id))) ||
+              typeof event.call_id !== "string" ||
+              !event.call_id || event.call_id.length > 200 || this.calls.size >= 4) return this.close(4005);
             this.calls.set(event.call_id, event.arguments);
             return;
           case "input_audio_buffer.speech_started":
@@ -109,7 +120,9 @@ export class DiveSession {
             return peer.send(Uint8Array.from(pcm).buffer);
           }
           case "response.done":
-            this.cost += diveCost(event.response?.usage);
+            this.namedCalls.clear();
+            try { this.cost += diveCost(event.response?.usage); }
+            catch { return this.close(4004); }
             peer.send("cost:" + this.cost);
             if (this.cost >= 10_000_000) return this.close(4001);
             if (this.calls.size) {
