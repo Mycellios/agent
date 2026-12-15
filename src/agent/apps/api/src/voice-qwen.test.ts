@@ -17,9 +17,10 @@ function fixture() {
   emit("session.created", { session: { id: "origin" } });
   emit("session.updated");
   call.receive(new ArrayBuffer(1920));
-  const tool = () => {
+  const tool = (words = "¿Con quién?") => {
     emit("input_audio_buffer.speech_started");
     emit("input_audio_buffer.committed", { item_id: "turn" });
+    if (words) emit("conversation.item.input_audio_transcription.completed", { item_id: "turn", transcript: words });
     emit("response.done", { response: { status: "completed", output: [
       { type: "function_call", name: "ask_mico", call_id: "ask", arguments: "{}" },
     ] } });
@@ -52,9 +53,87 @@ describe("Qwen voice", () => {
     ]);
   });
 
-  it("drops cancelled answers and accepts final user speech while settling", () => {
+  it("streams a general answer before transcription and saves it in order", () => {
+    const { call, peer, emit, upstream, transcript, cost, finish } = fixture();
+    const session = JSON.parse(upstream.send.mock.calls[0]![0]).session;
+    expect(session).toMatchObject({ tool_choice: "auto", output_modalities: ["audio"] });
+    expect(session.instructions).toContain("Answer directly");
+    expect(JSON.stringify(session)).not.toContain("beyond small talk");
+    emit("input_audio_buffer.speech_started");
+    emit("input_audio_buffer.committed", { item_id: "capital" });
+    emit("response.output_audio.delta", { delta: "AQI=" });
+    expect(peer.send).toHaveBeenCalledWith(expect.any(ArrayBuffer));
+    emit("response.output_audio_transcript.done", { item_id: "reply", transcript: "París" });
+    emit("response.done", { response: { status: "completed" } });
+    expect(peer.send).not.toHaveBeenCalledWith(expect.stringContaining('"tool"'));
+    call.close();
+    emit("conversation.item.input_audio_transcription.completed", { item_id: "capital", transcript: "¿Capital de Francia?" });
+    cost(0.002);
+    expect(finish).toHaveBeenCalledExactlyOnceWith(0.002, 1, "origin");
+    expect(transcript.lines()).toEqual([
+      { role: "user", text: "¿Capital de Francia?" }, { role: "bot", text: "París" },
+    ]);
+  });
+
+  it("ignores late audio and tool calls from the interrupted response", () => {
+    const { call, emit, peer, cost } = fixture();
+    for (const id of ["old", "new"]) {
+      emit("input_audio_buffer.speech_started");
+      emit("input_audio_buffer.committed", { item_id: id });
+      emit("response.created", { response: { id } });
+    }
+    expect(peer.send).toHaveBeenCalledWith(JSON.stringify({ type: "user", id: "old", text: "" }));
+    emit("conversation.item.input_audio_transcription.completed", { item_id: "new", transcript: "Hola" });
+    emit("response.output_audio.delta", { response_id: "old", delta: "AQI=" });
+    emit("response.done", { response: { id: "old", status: "completed", output: [
+      { type: "function_call", name: "ask_mico", call_id: "stale", arguments: "{}" },
+    ] } });
+    cost(0.001);
+    expect(peer.send).not.toHaveBeenCalledWith(expect.any(ArrayBuffer));
+    expect(peer.send).not.toHaveBeenCalledWith(expect.stringContaining('"tool"'));
+    emit("response.output_audio.delta", { response_id: "new", delta: "AQI=" });
+    expect(peer.send).toHaveBeenCalledWith(expect.any(ArrayBuffer));
+    call.close();
+  });
+
+  it("cannot authorize a tool with words from a previous direct turn", () => {
+    vi.useFakeTimers();
+    const { call, peer, emit, tool, cost, upstream } = fixture();
+    emit("input_audio_buffer.speech_started");
+    emit("input_audio_buffer.committed", { item_id: "old" });
+    emit("conversation.item.input_audio_transcription.completed", { item_id: "old", transcript: "Sí" });
+    emit("response.done", { response: { status: "completed" } });
+    cost(0.001);
+    tool("");
+    cost(0.002);
+    emit("conversation.item.input_audio_transcription.completed", { item_id: "old", transcript: "Sí" });
+    vi.advanceTimersByTime(1501);
+    expect(peer.send).not.toHaveBeenCalledWith(expect.stringContaining('"tool"'));
+    expect(upstream.send).toHaveBeenCalledWith(expect.stringContaining("NOT SENT"));
+    call.close();
+  });
+
+  it("waits for current words, then restores direct mode after a lookup", () => {
+    const { call, emit, tool, cost, peer, upstream } = fixture();
+    tool("");
+    cost(0.001);
+    expect(peer.send).not.toHaveBeenCalledWith(expect.stringContaining('"tool"'));
+    emit("conversation.item.input_audio_transcription.completed", { item_id: "turn", transcript: "Mi agenda" });
+    expect(peer.send).toHaveBeenCalledWith(expect.stringContaining("ask_mico"));
+    call.receive(JSON.stringify({ type: "result", id: "ask", output: "REPLY: Laura" }));
+    emit("response.done", { response: { status: "completed" } });
+    cost(0.002);
+    expect(upstream.send).toHaveBeenLastCalledWith(expect.stringContaining('"tool_choice":"auto"'));
+    emit("input_audio_buffer.speech_started");
+    emit("input_audio_buffer.committed", { item_id: "next" });
+    emit("response.output_audio.delta", { delta: "AQI=" });
+    expect(peer.send).toHaveBeenCalledWith(expect.any(ArrayBuffer));
+    call.close();
+  });
+
+  it("drops cancelled answers", () => {
     const { call, emit, transcript, tool, cost } = fixture();
-    tool();
+    tool("Hola");
     cost(0.001);
     call.receive(JSON.stringify({ type: "result", id: "ask", output: "REPLY: Laura" }));
     emit("response.output_audio_transcript.done", { item_id: "reply", transcript: "Laura" });
