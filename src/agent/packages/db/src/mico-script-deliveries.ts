@@ -21,7 +21,8 @@ export type MicoScriptRunInput =
   | ({ kind: "message" } & MicoScriptMessageInput)
   | { kind: "routine"; routineId: string; clientRunId?: string; payload?: unknown };
 
-function isOrdinaryMicoScriptQuestion(ask: Extract<MessageBlock, { kind: "ask" }>): boolean {
+/** An ordinary question: no approval, secret, plan, location, instruction update or site card. */
+export function isOrdinaryMicoScriptQuestion(ask: Extract<MessageBlock, { kind: "ask" }>): boolean {
   return !isApprovalAskBlock(ask) && !isSecretAskBlock(ask) && !ask.approvalEffectId &&
     !ask.credential && !ask.purpose && !ask.plan && !ask.location && !ask.instructionUpdate && !ask.site;
 }

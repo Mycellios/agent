@@ -198,7 +198,7 @@ export async function updateProactiveLook(
  * follow-up whose source is a user message. Never a Space member's turn (requestedByUserId is
  * someone else) and never an outside messaging chat.
  */
-function ownerStartedTurns(userId: string) {
+export function ownerStartedTurns(userId: string) {
   return {
     AND: [
       { OR: [{ trigger: { in: ["user", "call_end"] } }, { trigger: "follow_up", sourceMessage: { is: { role: "user" } } }] },

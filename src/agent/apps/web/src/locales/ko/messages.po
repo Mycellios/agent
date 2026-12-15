@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "하루 동안 손대지 않은 열린 항목 {count}개, 예: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -331,6 +335,10 @@ msgstr "{title}, {savedAs}(으)로 저장"
 #: src/pages/PluginsOverlay.tsx
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, other {도구 #개}}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "항목 {total}개"
 
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
@@ -1848,6 +1856,10 @@ msgstr "서버에 연결할 수 없습니다"
 msgid "Could not read these files"
 msgstr "이 파일을 읽지 못했습니다"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "이 목록을 새로 고치지 못했습니다."
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"
@@ -2157,6 +2169,10 @@ msgstr ""
 #: src/pages/RoutineSchedule.tsx
 msgid "days"
 msgstr "일"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "기다릴 수 없는 결정과 문제입니다."
 
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -3053,6 +3069,10 @@ msgstr "가져온 뒤 모델이 바뀌었으므로 그대로 유지됩니다."
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "모델이 가져오기 전 상태로 돌아갑니다."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "선제적 확인에서 확인할 내용을 찾았습니다"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -4510,6 +4530,11 @@ msgstr "key 교체"
 msgid "Routine"
 msgstr "자동 실행"
 
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "루틴 실패: {0}"
+
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
 msgstr "자동 실행"
@@ -5733,6 +5758,10 @@ msgstr "감시 대상"
 msgid "What to watch (optional)"
 msgstr "확인할 대상(선택)"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "각 채팅을 열지 않아도 Micos가 무엇을 필요로 하는지 보여 줍니다. 각 항목에는 어느 Mico가 올렸는지 표시됩니다."
+
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
 msgstr "웹훅이 실행될 때"
@@ -6913,6 +6942,10 @@ msgstr "제어를 넘겨받기를 기다리는 중"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "턴이 오류로 중단되었습니다"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7265,6 +7298,10 @@ msgstr "목적"
 msgid "What is this group for?"
 msgstr "이 그룹은 무엇을 위한 것인가요?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "확인이 필요한 일"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "리더"
@@ -7297,6 +7334,10 @@ msgstr "현재 차례가 답변을 기다리고 있습니다."
 msgid "Nothing is running here now."
 msgstr "지금 여기에서 실행 중인 것이 없습니다."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "지금은 확인이 필요한 일이 없습니다."
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "이 메시지는 이미 시작되었거나 삭제되었습니다."
@@ -7316,6 +7357,10 @@ msgstr "그사이 대기열이 바뀌었습니다. 새로 고쳤으니 다시 �
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "대기 중인 메시지에는 텍스트나 파일이 있어야 합니다."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "루틴이 실패했습니다"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7576,6 +7621,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "다음에 이 목록을 볼 때까지 기다릴 수 있습니다."
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8147,6 +8196,10 @@ msgstr "내 계정 안에서 이루어집니다"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "모든 작업이 본인의 {name} 계정에서 이루어지므로 채널, 한도, 승인 설정이 그대로 적용됩니다."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "확인이 필요한 모든 일"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Mico가 알아서 게시하나요?"
@@ -8632,3 +8685,7 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "하루 동안 손대지 않은 열린 항목: {title}"

@@ -53,6 +53,7 @@ import {
   HostedWebDbWriteResult,
 } from "./hosted-web-db.js";
 import { MicoSettingsState, MicoSettingsUpdate, ProactiveLookState, ProactiveLookUpdate } from "./mico-settings.js";
+import { NeedsYouList, NeedsYouListInput } from "./needs-you.js";
 import {
   TransferExportInputSchema,
   TransferExportOutputSchema,
@@ -621,6 +622,13 @@ export const appContract = {
     runNow: oc
       .input(z.object({ botId: Id, clientNonce: z.string().min(1).max(200).optional() }))
       .output(z.object({ runId: Id })),
+  },
+  /**
+   * The merged "Needs you" list (specs/proactive-micos, phase 3): read-only, the caller's own Micos
+   * only, ranked Now and Today. `available` is false while MYCELLIOS_CHIEF_OF_STAFF is off.
+   */
+  needsYou: {
+    list: oc.input(NeedsYouListInput).output(NeedsYouList),
   },
   preferences: {
     micos: oc.output(MicoSettingsState),

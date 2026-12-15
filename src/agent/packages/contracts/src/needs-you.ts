@@ -1,0 +1,78 @@
+import { z } from "zod";
+import { Id } from "./ids.js";
+
+/**
+ * The merged "Needs you" list (specs/proactive-micos, phase 3, first slice): one read-only list of
+ * what needs the person across their own Micos, without opening each chat. Merging and ranking are
+ * deterministic; no model writes any of it.
+ */
+
+/** What an item is about. */
+export const NeedsYouKind = z.enum([
+  /** An approval card (or a plan to approve) waits for the person's decision. */
+  "approval",
+  /** The Mico asked the person something and waits for the answer. */
+  "question",
+  /** The Mico waits for the person to take over its screen. */
+  "takeover",
+  /** A turn stopped with an error and nothing replaced it. */
+  "failed_work",
+  /** A routine's latest run failed and nothing replaced it. */
+  "failed_routine",
+  /** A proactive look (phase 2) raised something and the person has not answered yet. */
+  "raised_look",
+  /** Open scratchpad items nobody touched for a day (phase 1). */
+  "forgotten",
+]);
+export type NeedsYouKind = z.infer<typeof NeedsYouKind>;
+
+/** Now: a decision or a risk that cannot wait. Today: it can wait for the next pass over the list. */
+export const NeedsYouLevel = z.enum(["now", "today"]);
+export type NeedsYouLevel = z.infer<typeof NeedsYouLevel>;
+
+/** At most this many items in one page. */
+export const NEEDS_YOU_PAGE_MAX = 100;
+export const NEEDS_YOU_PAGE_DEFAULT = 50;
+/** The longest `detail` an item carries. */
+export const NEEDS_YOU_DETAIL_MAX = 240;
+
+export const NeedsYouItem = z.object({
+  /** Stable while the item stands for the same thing. */
+  key: z.string().min(1).max(200),
+  kind: NeedsYouKind,
+  level: NeedsYouLevel,
+  /** The Mico that raised it. */
+  botId: Id,
+  botName: z.string().max(200),
+  botColor: z.string().max(64),
+  /**
+   * Plain text the person already sees elsewhere, never model output or tool results: the
+   * ordinary question asked, a routine's name, or the oldest forgotten item's title. Null for
+   * approvals, takeovers, failures and raised looks, whose content stays in the chat.
+   */
+  detail: z.string().max(NEEDS_YOU_DETAIL_MAX).nullable(),
+  /** How many things the item stands for (forgotten items of one Mico); 1 otherwise. */
+  count: z.number().int().positive(),
+  /** Since when it waits (ISO time). */
+  since: z.string(),
+  /** The conversation to open; null for the Mico's main chat. */
+  threadId: Id.nullable(),
+});
+export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
+
+export const NeedsYouListInput = z.object({
+  limit: z.number().int().min(1).max(NEEDS_YOU_PAGE_MAX).optional(),
+  /** Opaque: the `nextCursor` of the previous page. */
+  cursor: z.string().max(16).optional(),
+});
+export type NeedsYouListInput = z.infer<typeof NeedsYouListInput>;
+
+export const NeedsYouList = z.object({
+  /** False while the operator switch is off: the list is not offered and nothing was read. */
+  available: z.boolean(),
+  items: z.array(NeedsYouItem).max(NEEDS_YOU_PAGE_MAX),
+  /** Items in each level across all pages. */
+  counts: z.object({ now: z.number().int().nonnegative(), today: z.number().int().nonnegative() }),
+  nextCursor: z.string().nullable(),
+});
+export type NeedsYouList = z.infer<typeof NeedsYouList>;

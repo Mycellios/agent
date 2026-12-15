@@ -312,6 +312,17 @@
   counted from turns they started (`user`, `call_end`, or a follow-up from a user message; never a
   Space member's or an outside chat's), never from stored webhook or messaging messages. Check `proactive-look`, `routine-scheduling`, `executor-readonly-approval` (look turns), API
   `proactive-look` and web `ProactiveLooksSettings` tests.
+- The merged "Needs you" list (`specs/proactive-micos/spec.md`, phase 3, first slice) is off unless
+  `MYCELLIOS_CHIEF_OF_STAFF` is set; while off, `needsYou.list` answers `available: false` without
+  reading and the web hides it. Read-only and deterministic (no model, no writes): `collectNeedsYou`
+  reads the caller's own Micos in the request's Space (owner role only), never a Space member's turn,
+  a member's conversation, an outside chat or anything archived, with every read bounded; the
+  core's `mergeNeedsYou` ranks it. The level comes only from the kind (`NEEDS_YOU_LEVELS`): Now =
+  approval, question, takeover, failed person work; Today = failed routine run, unanswered raised
+  look, forgotten scratchpad items. `detail` carries only text the person already sees elsewhere
+  (an ordinary question, a routine name, a scratchpad title), never approvals, secrets, errors or
+  model output. Marking items done or feedback needs storage and is not built. Check core, adapters
+  and API `needs-you` and web `NeedsYouOverview` tests.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.

@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} खुले आइटम एक दिन से अछूते हैं, जैसे: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -331,6 +335,10 @@ msgstr "{title}, {savedAs} नाम से सेव होगा"
 #: src/pages/PluginsOverlay.tsx
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {# टूल} other {# टूल}}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} आइटम"
 
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
@@ -1849,6 +1857,10 @@ msgstr "सर्वर से संपर्क नहीं हो सका"
 msgid "Could not read these files"
 msgstr "ये फ़ाइलें पढ़ी नहीं जा सकीं"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "यह सूची रीफ़्रेश नहीं हो सकी।"
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"
@@ -2158,6 +2170,10 @@ msgstr ""
 #: src/pages/RoutineSchedule.tsx
 msgid "days"
 msgstr "दिन"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "फ़ैसले और समस्याएँ जो इंतज़ार नहीं कर सकतीं।"
 
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -3054,6 +3070,10 @@ msgstr "इंपोर्ट के बाद इसका मॉडल बद�
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "इसका मॉडल इंपोर्ट से पहले जैसा हो जाएगा।"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "इसकी प्रोएक्टिव नज़र को आपके लिए कुछ मिला"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -4511,6 +4531,11 @@ msgstr ""
 msgid "Routine"
 msgstr "रूटीन"
 
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "रूटीन विफल रहा: {0}"
+
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
 msgstr "रूटीन्स"
@@ -5734,6 +5759,10 @@ msgstr "किसकी निगरानी करें"
 msgid "What to watch (optional)"
 msgstr "क्या देखना है (वैकल्पिक)"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "आपके Micos को आपसे क्या चाहिए, हर चैट खोले बिना। हर आइटम बताता है कि उसे किस Mico ने उठाया।"
+
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
 msgstr ""
@@ -6914,6 +6943,10 @@ msgstr "आपके नियंत्रण लेने की प्रत�
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "एक टर्न त्रुटि के साथ रुक गया"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7266,6 +7299,10 @@ msgstr "उद्देश्य"
 msgid "What is this group for?"
 msgstr "यह समूह किसलिए है?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "जिसे आपकी ज़रूरत है"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "प्रमुख"
@@ -7298,6 +7335,10 @@ msgstr "मौजूदा बारी आपके जवाब की प्�
 msgid "Nothing is running here now."
 msgstr "अभी यहाँ कुछ नहीं चल रहा है।"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "अभी किसी चीज़ को आपकी ज़रूरत नहीं है।"
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "यह संदेश पहले ही शुरू हो चुका है या हटा दिया गया।"
@@ -7317,6 +7358,10 @@ msgstr "इस बीच कतार बदल गई। उसे ताज़
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "कतार के संदेश में टेक्स्ट या फ़ाइल होनी चाहिए।"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "एक रूटीन विफल रहा"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7577,6 +7622,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "अगली बार यह सूची देखने तक इंतज़ार कर सकता है।"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8148,6 +8197,10 @@ msgstr "आपके खाते में ही रहता है"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "सब कुछ आपके अपने {name} खाते में होता है, इसलिए उसके चैनल, सीमाएँ और अनुमोदन पहले की तरह लागू रहते हैं।"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "वह सब जिसे आपकी ज़रूरत है"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "क्या Mico अपने-आप पोस्ट करता है?"
@@ -8633,3 +8686,7 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "एक दिन से अछूता खुला आइटम: {title}"

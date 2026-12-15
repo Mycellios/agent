@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} 个待办事项已一天未处理,例如:{title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -331,6 +335,10 @@ msgstr "{title}，保存为 {savedAs}"
 #: src/pages/PluginsOverlay.tsx
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, other {# 个工具}}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} 项"
 
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
@@ -1848,6 +1856,10 @@ msgstr "无法连接服务器"
 msgid "Could not read these files"
 msgstr "无法读取这些文件"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "无法刷新此列表。"
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"
@@ -2157,6 +2169,10 @@ msgstr "日常工作"
 #: src/pages/RoutineSchedule.tsx
 msgid "days"
 msgstr "天"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "不能等待的决定和问题。"
 
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -3053,6 +3069,10 @@ msgstr "导入后模型已被修改，因此保持不变。"
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "模型将恢复到导入之前。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "它的主动查看发现了需要你关注的事"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -4510,6 +4530,11 @@ msgstr "轮换密钥"
 msgid "Routine"
 msgstr "例行任务"
 
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "例行任务失败:{0}"
+
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
 msgstr "例行任务"
@@ -5733,6 +5758,10 @@ msgstr "监视内容"
 msgid "What to watch (optional)"
 msgstr "要关注的内容（可选）"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "无需打开每个聊天,即可看到你的 Micos 需要你做什么。每一项都会注明是哪个 Mico 提出的。"
+
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
 msgstr "当 Webhook 触发时"
@@ -6913,6 +6942,10 @@ msgstr "等待你接管"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "一轮运行因错误而停止"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7265,6 +7298,10 @@ msgstr "用途"
 msgid "What is this group for?"
 msgstr "这个群组用来做什么？"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "需要你处理的事"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "负责人"
@@ -7297,6 +7334,10 @@ msgstr "当前回合正在等待你的回答。"
 msgid "Nothing is running here now."
 msgstr "这里现在没有正在运行的内容。"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "目前没有需要你处理的事。"
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "这条消息已经开始或已被移除。"
@@ -7316,6 +7357,10 @@ msgstr "队列在此期间已更改并已刷新，请重试。"
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "排队的消息需要包含文字或文件。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "有一个例行任务失败"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7576,6 +7621,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "可以等到你下次查看此列表时再处理。"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8147,6 +8196,10 @@ msgstr "始终在你的账户内"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "一切都在你自己的 {name} 账户中进行，因此其频道、限额和审批仍然适用。"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "所有需要你处理的事"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Mico 会自己发帖吗？"
@@ -8632,3 +8685,7 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "待办事项已一天未处理:{title}"

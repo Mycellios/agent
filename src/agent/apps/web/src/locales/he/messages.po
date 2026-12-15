@@ -134,6 +134,10 @@ msgstr "{count} ימים"
 msgid "{count} months"
 msgstr "{count} חודשים"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} פריטים פתוחים שלא נגעו בהם יום, למשל: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr "{count} שבועות"
@@ -331,6 +335,10 @@ msgstr "{title}, יישמר בשם {savedAs}"
 #: src/pages/PluginsOverlay.tsx
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {# כלי} other {# כלים}}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} פריטים"
 
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
@@ -1847,6 +1855,10 @@ msgstr "אין גישה לשרת"
 msgid "Could not read these files"
 msgstr "לא ניתן לקרוא את הקבצים האלה"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "לא ניתן לרענן את הרשימה."
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"
@@ -2156,6 +2168,10 @@ msgstr "עבודה יומיומית"
 #: src/pages/RoutineSchedule.tsx
 msgid "days"
 msgstr "ימים"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "החלטות ובעיות שאינן יכולות לחכות."
 
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -3052,6 +3068,10 @@ msgstr "המודל שלו השתנה מאז הייבוא, ולכן הוא נשא
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "המודל שלו יחזור לזה שלפני הייבוא."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "ההתבוננות הפרואקטיבית שלו מצאה משהו בשבילך"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -4509,6 +4529,11 @@ msgstr "החלפת מפתח"
 msgid "Routine"
 msgstr "רוטינה"
 
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "השגרה נכשלה: {0}"
+
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
 msgstr "רוטינות"
@@ -5732,6 +5757,10 @@ msgstr ""
 msgid "What to watch (optional)"
 msgstr "מה לעקוב אחריו (לא חובה)"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "מה שה-Micos שלך צריכים ממך, בלי לפתוח כל צ׳אט. כל פריט מציין איזה Mico העלה אותו."
+
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
 msgstr "כש-webhook מופעל"
@@ -6912,6 +6941,10 @@ msgstr "ממתין שתשתלטו"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "תור נעצר עם שגיאה"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7264,6 +7297,10 @@ msgstr "מטרה"
 msgid "What is this group for?"
 msgstr "למה משמשת הקבוצה הזו?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "מה שדורש אותך"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "מוביל"
@@ -7296,6 +7333,10 @@ msgstr "התור הנוכחי ממתין לתשובה שלך."
 msgid "Nothing is running here now."
 msgstr "שום דבר לא פועל כאן עכשיו."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "כרגע אין שום דבר שדורש אותך."
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "ההודעה הזו כבר התחילה או הוסרה."
@@ -7315,6 +7356,10 @@ msgstr "התור השתנה בינתיים. הוא רוענן; נסו שוב."
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "הודעה בתור צריכה טקסט או קובץ."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "שגרה נכשלה"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7575,6 +7620,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "יכול לחכות לפעם הבאה שתעבור על הרשימה."
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8146,6 +8195,10 @@ msgstr "נשאר בחשבון שלכם"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "הכול קורה בחשבון {name} שלכם, ולכן הערוצים, המגבלות והאישורים שלו ממשיכים לחול."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "כל מה שדורש אותך"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "האם Mico מפרסם בעצמו?"
@@ -8631,3 +8684,7 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "פריט פתוח שלא נגעו בו יום: {title}"

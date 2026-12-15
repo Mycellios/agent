@@ -134,6 +134,10 @@ msgstr "{count}日"
 msgid "{count} months"
 msgstr "{count}か月"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "1日以上手つかずの未完了項目が{count}件あります(例: {title})"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr "{count}週間"
@@ -331,6 +335,10 @@ msgstr "{title}（{savedAs} として保存）"
 #: src/pages/PluginsOverlay.tsx
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {#個のツール} other {#個のツール}}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total}件"
 
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
@@ -1848,6 +1856,10 @@ msgstr "サーバーに接続できませんでした"
 msgid "Could not read these files"
 msgstr "これらのファイルを読み込めませんでした"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "このリストを更新できませんでした。"
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"
@@ -2157,6 +2169,10 @@ msgstr "日々の業務"
 #: src/pages/RoutineSchedule.tsx
 msgid "days"
 msgstr "日"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "待てない判断や問題。"
 
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -3053,6 +3069,10 @@ msgstr "インポート後にモデルが変更されたため、そのまま残
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "モデルはインポート前の状態に戻ります。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "プロアクティブな確認で、あなたに伝えることが見つかりました"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -4510,6 +4530,11 @@ msgstr "キーをローテーション"
 msgid "Routine"
 msgstr "ルーティン"
 
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "ルーティンが失敗しました: {0}"
+
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
 msgstr "ルーティン"
@@ -5733,6 +5758,10 @@ msgstr "監視する対象"
 msgid "What to watch (optional)"
 msgstr "見守る対象（任意）"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "各チャットを開かなくても、Micoがあなたに求めていることがわかります。各項目には、どのMicoが挙げたかが表示されます。"
+
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
 msgstr "Webhookが呼び出されたとき"
@@ -6913,6 +6942,10 @@ msgstr "操作の引き継ぎを待っています"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "ターンがエラーで停止しました"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7265,6 +7298,10 @@ msgstr "目的"
 msgid "What is this group for?"
 msgstr "このグループの目的は？"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "対応が必要なこと"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "リーダー"
@@ -7297,6 +7334,10 @@ msgstr "現在のターンはあなたの回答を待っています。"
 msgid "Nothing is running here now."
 msgstr "現在ここでは何も実行されていません。"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "今、対応が必要なことはありません。"
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "このメッセージはすでに開始されたか、削除されました。"
@@ -7316,6 +7357,10 @@ msgstr "その間にキューが変わりました。更新したので、もう
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "キュー内のメッセージにはテキストかファイルが必要です。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "ルーティンが失敗しました"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7576,6 +7621,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "次にこのリストを見るときまで待てます。"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8147,6 +8196,10 @@ msgstr "アカウントの中で完結します"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "すべてご自身の {name} アカウント内で行われるため、チャンネル、上限、承認の設定がそのまま適用されます。"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "対応が必要なことすべて"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Mico は勝手に投稿しますか？"
@@ -8632,3 +8685,7 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "1日以上手つかずの未完了項目: {title}"

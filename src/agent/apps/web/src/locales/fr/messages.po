@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} éléments ouverts non modifiés depuis un jour, par exemple : {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -331,6 +335,10 @@ msgstr "{title}, enregistré sous {savedAs}"
 #: src/pages/PluginsOverlay.tsx
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {# outil} other {# outils}}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} éléments"
 
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
@@ -1849,6 +1857,10 @@ msgstr "Impossible d'atteindre le serveur"
 msgid "Could not read these files"
 msgstr "Impossible de lire ces fichiers"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "Impossible d'actualiser cette liste."
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"
@@ -2158,6 +2170,10 @@ msgstr "Travail quotidien"
 #: src/pages/RoutineSchedule.tsx
 msgid "days"
 msgstr "jours"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "Décisions et problèmes qui ne peuvent pas attendre."
 
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -3054,6 +3070,10 @@ msgstr "Son modèle a changé depuis l’import ; il reste donc."
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "Son modèle revient à celui d’avant l’import."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "Son regard proactif a trouvé quelque chose pour vous"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -4511,6 +4531,11 @@ msgstr "Tourner la clé"
 msgid "Routine"
 msgstr "Routine"
 
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "Échec de la routine : {0}"
+
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
 msgstr "Routines"
@@ -5734,6 +5759,10 @@ msgstr "Élément à surveiller"
 msgid "What to watch (optional)"
 msgstr "Quoi surveiller (facultatif)"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "Ce dont vos Micos ont besoin de vous, sans ouvrir chaque discussion. Chaque élément indique quel Mico l'a signalé."
+
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
 msgstr "Lorsqu'un webhook se déclenche"
@@ -6914,6 +6943,10 @@ msgstr "Attend que vous preniez le contrôle"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "Un tour s'est arrêté sur une erreur"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7266,6 +7299,10 @@ msgstr "Objectif"
 msgid "What is this group for?"
 msgstr "À quoi sert ce groupe ?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "Ce qui a besoin de vous"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "Responsable"
@@ -7298,6 +7335,10 @@ msgstr "Le tour en cours attend votre réponse."
 msgid "Nothing is running here now."
 msgstr "Rien n’est en cours ici pour le moment."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "Rien n'a besoin de vous pour le moment."
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "Ce message a déjà démarré ou a été supprimé."
@@ -7317,6 +7358,10 @@ msgstr "La file d’attente a changé entre-temps. Elle a été actualisée ; r�
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "Un message en file d’attente doit contenir du texte ou un fichier."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "Une routine a échoué"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7577,6 +7622,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "Peut attendre votre prochain passage sur cette liste."
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8148,6 +8197,10 @@ msgstr "Reste dans votre compte"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "Tout se passe dans votre propre compte {name} : ses canaux, ses limites et ses validations s'appliquent donc toujours."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "Tout ce qui a besoin de vous"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Un Mico publie-t-il tout seul ?"
@@ -8633,3 +8686,7 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "Élément ouvert non modifié depuis un jour : {title}"

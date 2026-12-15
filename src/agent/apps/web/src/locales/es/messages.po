@@ -380,6 +380,10 @@ msgstr "{title}, guardado como {savedAs}"
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {# herramienta} other {# herramientas}}"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} elementos"
+
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
 msgid "@{0}"
@@ -8187,6 +8191,10 @@ msgstr "Pregunta aparte"
 msgid "What would you like to know?"
 msgstr "¿Qué quieres saber?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "Lo que tus Micos necesitan de ti, sin abrir cada chat. Cada elemento indica qué Mico lo levanta."
+
 msgid "Answering…"
 msgstr "Respondiendo…"
 
@@ -8501,6 +8509,11 @@ msgstr "Reanudar rutina"
 
 msgid "Routine diagram"
 msgstr "Diagrama de rutinas"
+
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "Falló la rutina: {0}"
 
 msgid "Select routine"
 msgstr "Seleccionar rutina"
@@ -9256,6 +9269,10 @@ msgstr "Consultando cuota…"
 #: src/components/ProviderQuota.tsx
 msgid "Could not refresh quota. Try again."
 msgstr "No se ha podido actualizar la cuota. Vuelve a intentarlo."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "No se pudo actualizar esta lista."
 
 #: src/components/ProviderQuota.tsx
 msgid "Connect a model account to see its subscription quota."
@@ -13661,6 +13678,10 @@ msgstr "Copiar enlace de depuración"
 msgid "Debug link copied"
 msgstr "Enlace de depuración copiado"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "Decisiones y problemas que no pueden esperar."
+
 msgid "Could not copy the link. Try again."
 msgstr "No se ha podido copiar el enlace. Inténtalo de nuevo."
 
@@ -14573,6 +14594,10 @@ msgstr "Espera a que tomes el control"
 msgid "A turn failed"
 msgstr "Un turno falló"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "Un turno se detuvo con un error"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr "{0} turnos fallaron"
@@ -14956,6 +14981,10 @@ msgstr "El turno actual espera tu respuesta."
 #: src/pages/shell/queue-panel.tsx
 msgid "Nothing is running here now."
 msgstr "Ahora no hay nada en marcha aquí."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "Ahora no hay nada que te necesite."
 
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
@@ -15957,6 +15986,10 @@ msgstr "Escribe un campo de datos como /status."
 msgid "A routine can check up to {ROUTINE_EVENT_FILTER_MAX} filters."
 msgstr "Una rutina puede comprobar hasta {ROUTINE_EVENT_FILTER_MAX} filtros."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "Falló una rutina"
+
 #: src/pages/shell/use-routine-editor.ts
 msgid "Could not create the secret"
 msgstr "No se pudo crear el secreto"
@@ -16177,6 +16210,10 @@ msgstr "No se ha podido importar este archivo de workflow."
 
 msgid "What needs approval?"
 msgstr "¿Qué hay que aprobar?"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "Lo que te necesita"
 
 msgid "Workflow approval"
 msgstr "Aprobación del workflow"
@@ -16628,6 +16665,10 @@ msgstr "1 nota en contexto"
 
 msgid "{count} notes in context"
 msgstr "{count} notas en contexto"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} pendientes sin tocar desde hace un día, como: {title}"
 
 msgid "Learned in"
 msgstr "Aprendido en"
@@ -17223,6 +17264,10 @@ msgstr "Se importaron {fresh} Micos."
 #: src/pages/settings/TransferSettings.tsx
 msgid "Everything in this file was already here."
 msgstr "Todo lo de este archivo ya estaba aquí."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "Todo lo que te necesita"
 
 #: src/pages/settings/TransferSettings.tsx
 msgid "{skipped} credentials could not be saved; add them again in each Mico."
@@ -18071,6 +18116,10 @@ msgstr "Cada llamada al modelo se paga con tus Créditos y pasa por la nube de M
 msgid "Can view"
 msgstr "Puede ver"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "Puede esperar a la próxima vez que mires esta lista."
+
 #: src/pages/marketplace/HostedWebShareDialog.tsx
 msgid "Can use"
 msgstr "Puede usarla"
@@ -18810,6 +18859,10 @@ msgstr "{pcName} no está conectado. {mico} contestará cuando vuelva."
 #: src/components/PcAwayNotice.tsx
 msgid "Its PC is away. {mico} will answer when it is back."
 msgstr "Su PC no está conectado. {mico} contestará cuando vuelva."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "Su mirada proactiva encontró algo para ti"
 
 #: src/components/PcAwayNotice.tsx
 msgid "Answer with {backupLabel} this time"
@@ -20472,3 +20525,7 @@ msgstr "Reconectar {service}"
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr "Abrir Integraciones"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "Pendiente sin tocar desde hace un día: {title}"

@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "Bir gündür dokunulmayan {count} açık öğe, örneğin: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -331,6 +335,10 @@ msgstr "{title}, {savedAs} olarak kaydedilir"
 #: src/pages/PluginsOverlay.tsx
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, other {# araç}}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} öğe"
 
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
@@ -1848,6 +1856,10 @@ msgstr "Sunucuya ulaşılamadı"
 msgid "Could not read these files"
 msgstr "Bu dosyalar okunamadı"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "Bu liste yenilenemedi."
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"
@@ -2157,6 +2169,10 @@ msgstr ""
 #: src/pages/RoutineSchedule.tsx
 msgid "days"
 msgstr "gün"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "Bekleyemeyecek kararlar ve sorunlar."
 
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -3053,6 +3069,10 @@ msgstr "Modeli içe aktarmadan sonra değişti, bu yüzden kalıyor."
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "Modeli içe aktarmadan önceki haline döner."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "Proaktif bakışı senin için bir şey buldu"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -4510,6 +4530,11 @@ msgstr ""
 msgid "Routine"
 msgstr "Rutin"
 
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "Rutin başarısız oldu: {0}"
+
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
 msgstr "Rutinler"
@@ -5733,6 +5758,10 @@ msgstr "İzlenecek öğe"
 msgid "What to watch (optional)"
 msgstr "Neyin izleneceği (isteğe bağlı)"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "Her sohbeti açmadan Micos'larının senden neye ihtiyaç duyduğu. Her öğe onu hangi Mico'nun bildirdiğini gösterir."
+
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
 msgstr ""
@@ -6913,6 +6942,10 @@ msgstr "Kontrolü devralmanı bekliyor"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "Bir tur hatayla durdu"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7265,6 +7298,10 @@ msgstr "Amaç"
 msgid "What is this group for?"
 msgstr "Bu grup ne için?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "Sana ihtiyaç duyanlar"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "Lider"
@@ -7297,6 +7334,10 @@ msgstr "Geçerli tur yanıtınızı bekliyor."
 msgid "Nothing is running here now."
 msgstr "Şu anda burada çalışan bir şey yok."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "Şu anda sana ihtiyaç duyan bir şey yok."
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "Bu mesaj zaten başladı ya da kaldırıldı."
@@ -7316,6 +7357,10 @@ msgstr "Bu arada kuyruk değişti. Yenilendi; tekrar deneyin."
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "Kuyruktaki bir mesajın metni ya da dosyası olmalı."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "Bir rutin başarısız oldu"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7576,6 +7621,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "Bu listeye bir sonraki bakışına kadar bekleyebilir."
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8147,6 +8196,10 @@ msgstr "Hesabınızda kalır"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "Her şey kendi {name} hesabınızda gerçekleşir; bu yüzden kanalları, sınırları ve onayları geçerli olmaya devam eder."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "Sana ihtiyaç duyan her şey"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Bir Mico kendi kendine gönderi paylaşır mı?"
@@ -8632,3 +8685,7 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "Bir gündür dokunulmayan açık öğe: {title}"
