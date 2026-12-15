@@ -154,6 +154,10 @@ msgstr "{hidden, plural, one {+# eerdere stap} other {+# eerdere stappen}}"
 msgid "{hours}h ago"
 msgstr "{hours}u geleden"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "{looksToday} van {dailyLimit} blikken gebruikt in de afgelopen 24 uur. 'Nu uitvoeren' telt niet mee."
+
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
 msgstr "{minutes}m geleden"
@@ -350,6 +354,10 @@ msgstr "Van alles een beetje"
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "De uitvoer van een commando"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Een Mico kan bekijken wat hij mag lezen en schrijft je alleen als iets jouw aandacht nodig heeft. Tijdens het kijken kan hij niets wijzigen buiten zijn eigen notities."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1151,6 +1159,10 @@ msgstr "Kies een bot"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "Kies een botvorm, kleur of upload een afbeelding"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "Kies een Mico"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1784,6 +1796,10 @@ msgstr "Aanmeldopties laden mislukt"
 msgid "Could not load skill"
 msgstr "Skill laden mislukt"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "De proactieve blik kon niet worden geladen."
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr "Dit artefact laden mislukt."
@@ -1924,6 +1940,10 @@ msgstr "Die stem opslaan mislukt"
 msgid "Could not save the credential"
 msgstr "De gegevens opslaan mislukt"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "De proactieve blik kon niet worden opgeslagen. Probeer het opnieuw."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Deze keuze opslaan mislukt"
@@ -1948,6 +1968,10 @@ msgstr "OAuth starten mislukt"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr "Onderwijs starten mislukt"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "De blik kon niet worden gestart."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2263,6 +2287,10 @@ msgstr "Een tool uitschakelen"
 msgid "Disabled"
 msgstr "Uitgeschakeld"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "Verwerpen"
+
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
 msgstr "Opname weggooien"
@@ -2490,6 +2518,10 @@ msgstr "Elke"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "elke {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "Elke 4 uur"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2829,6 +2861,42 @@ msgstr "Importeren"
 #: src/pages/shell/message-cards.tsx
 msgid "Import an agent"
 msgstr "Een agent importeren"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "Uit zichzelf kijken"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "Blik gestart. Het resultaat verschijnt in de chat als iets jouw aandacht nodig heeft."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "Mijn inbox, klanten die op antwoord wachten"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "Eén keer per dag (8:00)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "Gepauzeerd: de laatste twee berichten kregen geen antwoord. Zet het weer aan wanneer je het terug wilt."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "Gepauzeerd: je hebt Mycellios twee weken niet gebruikt. Zet het weer aan wanneer je het terug wilt."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "Proactieve blik"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "Proactieve blikken zijn uitgeschakeld op deze server."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "Nu uitvoeren"
 
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
@@ -5185,6 +5253,10 @@ msgstr "Deze import is al gebruikt. Kies de bestanden opnieuw."
 msgid "this Mac"
 msgstr "deze Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "De opgeslagen voorkeuren van deze Mico konden niet worden gelezen en zijn daarom niet gewijzigd."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5346,6 +5418,10 @@ msgstr "Opnieuw proberen"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "Probeer de test opnieuw."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "Twee keer per dag (8:00 en 18:00)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5652,6 +5728,10 @@ msgstr "Wat teruggeven"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "Wat volgen"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "Wat te volgen (optioneel)"
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"

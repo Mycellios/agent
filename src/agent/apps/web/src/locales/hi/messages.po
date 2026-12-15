@@ -154,6 +154,10 @@ msgstr ""
 msgid "{hours}h ago"
 msgstr "{hours} घंटे पहले"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "पिछले 24 घंटों में {dailyLimit} में से {looksToday} नज़रें इस्तेमाल हुईं। \"अभी चलाएँ\" गिना नहीं जाता।"
+
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
 msgstr "{minutes} मिनट पहले"
@@ -350,6 +354,10 @@ msgstr ""
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "कमांड का आउटपुट"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Mico वह सब देख सकता है जिसे पढ़ने की उसे अनुमति है और केवल तभी आपको लिखता है जब किसी चीज़ को आपकी ज़रूरत हो। देखते समय वह अपने नोट्स के बाहर कुछ भी नहीं बदल सकता।"
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1152,6 +1160,10 @@ msgstr "बॉट चुनें"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "बॉट का आकार और रंग चुनें, या छवि अपलोड करें"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "कोई Mico चुनें"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1785,6 +1797,10 @@ msgstr "साइन इन के विकल्प लोड नहीं ह
 msgid "Could not load skill"
 msgstr "स्किल लोड नहीं हो सकी"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "प्रोएक्टिव नज़र लोड नहीं हो सकी।"
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr ""
@@ -1925,6 +1941,10 @@ msgstr "वह आवाज़ सहेजी नहीं जा सकी"
 msgid "Could not save the credential"
 msgstr ""
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "प्रोएक्टिव नज़र सहेजी नहीं जा सकी। फिर से कोशिश करें।"
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "यह विकल्प सहेजा नहीं जा सका"
@@ -1949,6 +1969,10 @@ msgstr "OAuth शुरू नहीं हो सका"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "नज़र शुरू नहीं हो सकी।"
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2264,6 +2288,10 @@ msgstr "टूल अक्षम करें"
 msgid "Disabled"
 msgstr "अक्षम"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "रद्द करें"
+
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
 msgstr "रिकॉर्डिंग हटाएँ"
@@ -2491,6 +2519,10 @@ msgstr "हर"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "हर {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "हर 4 घंटे"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2830,6 +2862,42 @@ msgstr "इंपोर्ट करें"
 #: src/pages/shell/message-cards.tsx
 msgid "Import an agent"
 msgstr "एजेंट इंपोर्ट करें"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "अपने आप देखें"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "नज़र शुरू हो गई। अगर किसी चीज़ को आपकी ज़रूरत होगी तो नतीजा चैट में दिखेगा।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "मेरा इनबॉक्स, जवाब का इंतज़ार करते ग्राहक"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "दिन में एक बार (8:00)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "रुका हुआ: पिछले दो संदेशों का कोई जवाब नहीं मिला। जब चाहें इसे फिर चालू करें।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "रुका हुआ: आपने दो हफ़्तों से Mycellios का उपयोग नहीं किया है। जब चाहें इसे फिर चालू करें।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "प्रोएक्टिव नज़र"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "इस सर्वर पर प्रोएक्टिव नज़र बंद है।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "अभी चलाएँ"
 
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
@@ -5186,6 +5254,10 @@ msgstr "यह इंपोर्ट पहले ही इस्तेमा�
 msgid "this Mac"
 msgstr "यह Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "इस Mico की सहेजी गई प्राथमिकताएँ पढ़ी नहीं जा सकीं, इसलिए उन्हें बदला नहीं गया।"
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5347,6 +5419,10 @@ msgstr "फिर से कोशिश करें"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "परीक्षण फिर से आज़माएँ।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "दिन में दो बार (8:00 और 18:00)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5653,6 +5729,10 @@ msgstr "क्या लौटाना है"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "किसकी निगरानी करें"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "क्या देखना है (वैकल्पिक)"
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"

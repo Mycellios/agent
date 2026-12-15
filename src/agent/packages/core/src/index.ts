@@ -106,6 +106,7 @@ export * from "./thread-lifecycle.js";
 export * from "./agent-tasks.js";
 export * from "./event-waits.js";
 export * from "./pending-review.js";
+export * from "./proactive-look.js";
 export * from "./conversation-branch.js";
 export * from "./routine-runs.js";
 export * from "./routine-failure-reason.js";

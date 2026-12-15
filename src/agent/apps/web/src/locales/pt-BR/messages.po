@@ -154,6 +154,10 @@ msgstr ""
 msgid "{hours}h ago"
 msgstr "{hours}h atrás"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "{looksToday} de {dailyLimit} olhares usados nas últimas 24 horas. \"Executar agora\" não conta."
+
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
 msgstr "{minutes}m atrás"
@@ -350,6 +354,10 @@ msgstr ""
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "A saída de um comando"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Um Mico pode olhar o que tem permissão para ler e escreve para você apenas quando algo precisar de você. Enquanto olha, ele não pode alterar nada fora das próprias anotações."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1151,6 +1159,10 @@ msgstr "Escolha um bot"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "Escolha uma forma e cor do bot, ou envie uma imagem"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "Escolher um Mico"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1784,6 +1796,10 @@ msgstr "Não foi possível carregar as opções de login"
 msgid "Could not load skill"
 msgstr "Não foi possível carregar a habilidade"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "Não foi possível carregar o olhar proativo."
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr ""
@@ -1924,6 +1940,10 @@ msgstr "Não foi possível salvar essa voz"
 msgid "Could not save the credential"
 msgstr ""
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "Não foi possível salvar o olhar proativo. Tente novamente."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Não foi possível salvar esta opção"
@@ -1948,6 +1968,10 @@ msgstr "Não foi possível iniciar o OAuth"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "Não foi possível iniciar o olhar."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2263,6 +2287,10 @@ msgstr "Desativar uma ferramenta"
 msgid "Disabled"
 msgstr "Desativado"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "Descartar"
+
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
 msgstr ""
@@ -2490,6 +2518,10 @@ msgstr "A cada"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "cada {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "A cada 4 horas"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2829,6 +2861,42 @@ msgstr "Importar"
 #: src/pages/shell/message-cards.tsx
 msgid "Import an agent"
 msgstr "Importar um agente"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "Olhar por conta própria"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "Olhar iniciado. O resultado aparece no chat se algo precisar de você."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "Minha caixa de entrada, clientes aguardando resposta"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "Uma vez por dia (8h)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "Pausado: as duas últimas mensagens ficaram sem resposta. Ative novamente quando quiser retomar."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "Pausado: você não usa o Mycellios há duas semanas. Ative novamente quando quiser retomar."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "Olhar proativo"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "Os olhares proativos estão desativados neste servidor."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "Executar agora"
 
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
@@ -5185,6 +5253,10 @@ msgstr "Esta importação já foi usada. Escolha os arquivos de novo."
 msgid "this Mac"
 msgstr "esse Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "As preferências salvas deste Mico não puderam ser lidas, por isso não foram alteradas."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5346,6 +5418,10 @@ msgstr "Tentar novamente"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "Tente o teste novamente."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "Duas vezes por dia (8h e 18h)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5652,6 +5728,10 @@ msgstr "O que devolver"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "O que monitorar"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "O que acompanhar (opcional)"
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"

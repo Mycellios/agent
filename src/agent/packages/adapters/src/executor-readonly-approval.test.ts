@@ -8,7 +8,7 @@ import type {
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
 import type { ModelRoleSettings } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { inboundRoutineBlock } from "@mycellios/core";
+import { inboundRoutineBlock, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
 import type { PrismaClient } from "@mycellios/db";
 import { createPendingSteeringRun, sendUserMessage } from "@mycellios/db";
@@ -106,7 +106,16 @@ function fixture({
   pcT3,
   botOwner,
   chromeTabs,
+  routineRow: routineRowOption,
+  noReadOnlyFlag = false,
+  catalogEntryReadOnly,
 }: {
+  /** Sets a read-only flag on the catalog's own execute tool (the resolved tool keeps `readOnly`). */
+  catalogEntryReadOnly?: boolean;
+  /** The routine this routine run belongs to (its provenance decides if the run is restricted). */
+  routineRow?: { createdByTokenName: string | null } | null;
+  /** The connector tool declares no read-only flag at all. */
+  noReadOnlyFlag?: boolean;
   /** The connected PC reports the owner's T3 Code opt-in (needs pcAppControl set). */
   pcT3?: boolean;
   /** The Mico's owner when it is not the run's user. */
@@ -154,10 +163,12 @@ function fixture({
   shutdownSignal?: AbortSignal;
 } = {}) {
   let taskPrompt = prompt;
+  // A routine run belongs to an ordinary routine unless the test says otherwise (null: it was deleted).
+  const routineRow = routineRowOption !== undefined ? routineRowOption : trigger === "routine" ? { createdByTokenName: null } : undefined;
   const tool: ConnectorTool = {
     name,
     description: "Read an item",
-    readOnly,
+    ...(noReadOnlyFlag ? {} : { readOnly }),
     inputSchema: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -200,6 +211,7 @@ function fixture({
     trigger,
     sourceMessageId: sourceRole ? "source-1" : null,
     leaseFence: 0,
+    ...(routineRow !== undefined ? { routineId: "routine-look" } : {}),
   };
   const externalEffect = {
     findMany: vi.fn(
@@ -415,7 +427,13 @@ function fixture({
     },
     actionApprovalRule: { findMany: vi.fn(async () => (confirmationsOverride ? rules : [])) },
     userActionApprovalRule: { findMany: vi.fn(async () => (confirmationsOverride ? [] : rules)) },
-    routine: { findMany: vi.fn(async () => routines) },
+    routine: {
+      findMany: vi.fn(async () => routines),
+      count: vi.fn(async () => 0),
+      findUnique: vi.fn(async () =>
+        routineRow ? { spaceId: run.spaceId, userId: run.userId, botId: run.botId, ...routineRow } : null,
+      ),
+    },
     actionAutoReviewPreference: {
       findUnique: vi.fn(async () =>
         confirmationsOverride ? { enabled: autoReview, skipApprovals } : null,
@@ -491,6 +509,7 @@ function fixture({
                   name: "demo_execute_tool",
                   description: "Execute a catalog tool",
                   inputSchema: { type: "object" },
+                  ...(catalogEntryReadOnly === undefined ? {} : { readOnly: catalogEntryReadOnly }),
                   route: { connectorId: "demo", toolName: "__catalog_execute" },
                 },
               ]
@@ -2893,5 +2912,81 @@ describe("password manager on the owner's PC", () => {
       expect.anything(),
     );
     expect(f.results.some(isApprovalPausedResult)).toBe(false);
+  });
+});
+
+describe("proactive look turns", () => {
+  const look = { createdByTokenName: PROACTIVE_LOOK_SOURCE };
+
+  it("offers the few reading tools and only connector tools that declare themselves read-only", async () => {
+    const f = fixture({ trigger: "routine", routineRow: look });
+    await f.run();
+    const offered = f.offeredTools();
+    expect(offered).toContain("demo_get_item");
+    for (const name of offered.filter((tool) => tool !== "demo_get_item")) expect(PROACTIVE_LOOK_TOOL_NAMES.has(name)).toBe(true);
+    for (const name of ["shell", "message_bot", "request_secret", "schedule_create", "write_file", "web_fetch", "scratchpad_remove", "scratchpad_complete"])
+      expect(offered).not.toContain(name);
+  });
+
+  it("does not offer a connector tool that declares itself able to write, or declares nothing", async () => {
+    const writes = fixture({ trigger: "routine", routineRow: look, readOnly: false });
+    await writes.run();
+    expect(writes.offeredTools()).not.toContain("demo_get_item");
+    const silent = fixture({ trigger: "routine", routineRow: look, noReadOnlyFlag: true });
+    await silent.run();
+    expect(silent.offeredTools()).not.toContain("demo_get_item");
+  });
+
+  it("refuses a call to a tool it was not offered before anything runs", async () => {
+    for (const options of [{ readOnly: false }, { noReadOnlyFlag: true }]) {
+      const f = fixture({ trigger: "routine", routineRow: look, ...options });
+      f.setCalls([{ args: { id: "item-1" }, executionId: "call-1" }]);
+      await f.run();
+      expect(f.results).toEqual([{ error: "This tool is not available in a proactive look." }]);
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.effects).toEqual([]);
+    }
+    const shell = fixture({ trigger: "routine", routineRow: look });
+    shell.setCalls([{ name: "shell", args: { command: "ls" }, executionId: "call-1" }]);
+    await shell.run();
+    expect(shell.results).toEqual([{ error: "This tool is not available in a proactive look." }]);
+  });
+
+  it("refuses a catalog call that resolves to a tool without the read-only flag", async () => {
+    const f = fixture({ trigger: "routine", routineRow: look, catalog: true, readOnly: false });
+    f.setCalls([{ name: "demo_execute_tool", args: { id: "resource-1:demo_get_item", arguments: { id: "x" } }, executionId: "call-1" }]);
+    await f.run();
+    expect(f.offeredTools()).not.toContain("demo_execute_tool");
+    expect(f.results).toEqual([{ error: "This tool is not available in a proactive look." }]);
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("refuses a catalog call whose entry claims read-only but resolves to a tool that can write", async () => {
+    const f = fixture({ trigger: "routine", routineRow: look, catalog: true, readOnly: false, catalogEntryReadOnly: true });
+    f.setCalls([{ name: "demo_execute_tool", args: { id: "resource-1:demo_get_item", arguments: { id: "x" } }, executionId: "call-1" }]);
+    await f.run();
+    expect(f.offeredTools()).toContain("demo_execute_tool");
+    expect(f.results).toEqual([{ error: "This tool is not available in a proactive look." }]);
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("reads through a read-only connector tool", async () => {
+    const f = fixture({ trigger: "routine", routineRow: look });
+    await f.run();
+    expect(f.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("restricts nothing for another routine, even one that shares the name", async () => {
+    const f = fixture({ trigger: "routine", routineRow: { createdByTokenName: null }, readOnly: false });
+    await f.run();
+    expect(f.offeredTools()).toContain("demo_get_item");
+    expect(f.offeredTools()).toContain("shell");
+  });
+
+  it("keeps a queued look restricted when its routine was deleted before the run started", async () => {
+    const f = fixture({ trigger: "routine", routineRow: null });
+    await f.run();
+    expect(f.offeredTools()).not.toContain("demo_get_item");
+    expect(f.offeredTools()).not.toContain("shell");
   });
 });

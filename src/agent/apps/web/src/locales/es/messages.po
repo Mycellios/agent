@@ -202,6 +202,10 @@ msgstr ""
 msgid "{hours}h ago"
 msgstr "hace {hours} h"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "{looksToday} de {dailyLimit} miradas usadas en las últimas 24 horas. «Ejecutar ahora» no cuenta."
+
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
 msgstr "hace {minutes} min"
@@ -398,6 +402,10 @@ msgstr ""
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "La salida de un comando"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Un Mico puede revisar lo que tiene permitido leer y escribirte solo cuando algo te necesite. Mientras revisa, no puede cambiar nada fuera de sus propias notas."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1467,6 +1475,34 @@ msgstr "Conectar un modelo"
 #: src/lib/run-error.ts
 msgid "Connect a model in Settings before running bots."
 msgstr "Conecta un modelo en Configuración antes de ejecutar Micos."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "No se pudo cargar la mirada proactiva."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "No se pudo guardar la mirada proactiva. Inténtalo de nuevo."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "No se pudo iniciar la mirada."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "Cada 4 horas"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "Revisar por su cuenta"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "Mirada iniciada. El resultado aparece en el chat si algo te necesita."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "Mi bandeja de entrada, clientes esperando respuesta"
 
 #: src/pages/shell/composer-error.tsx
 msgid "No model was available for this Mico."
@@ -3807,6 +3843,10 @@ msgstr "Con un horario"
 msgid "on the 1st at {0}"
 msgstr "el día 1 a las {0}"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "Una vez al día (8:00)"
+
 #: src/components/ModelCredits.tsx
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
@@ -3904,6 +3944,22 @@ msgstr "Colores originales"
 
 msgid "Context"
 msgstr "Contexto"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "En pausa: los dos últimos mensajes no recibieron respuesta. Actívala de nuevo cuando quieras recuperarla."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "En pausa: llevas dos semanas sin usar Mycellios. Actívala de nuevo cuando quieras recuperarla."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "Mirada proactiva"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "Las miradas proactivas están desactivadas en este servidor."
 
 msgid "Rules"
 msgstr "Reglas"
@@ -4118,6 +4174,18 @@ msgstr "Solicitud de incorporación"
 #: src/pages/ActivityList.tsx
 msgid "Queued"
 msgstr "En cola"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "Ejecutar ahora"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "No se pudieron leer las preferencias guardadas de este Mico, así que no se han modificado."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "Dos veces al día (8:00 y 18:00)"
 
 #: src/components/RunActivityStatus.tsx
 msgid "Waiting for “{conversation}” to finish"
@@ -5753,6 +5821,10 @@ msgstr "Qué devolver"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "Qué observar"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "Qué vigilar (opcional)"
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"

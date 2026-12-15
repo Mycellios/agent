@@ -154,6 +154,10 @@ msgstr ""
 msgid "{hours}h ago"
 msgstr "{hours} sa önce"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "Son 24 saatte {dailyLimit} bakıştan {looksToday} tanesi kullanıldı. \"Şimdi çalıştır\" sayılmaz."
+
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
 msgstr "{minutes} dk önce"
@@ -350,6 +354,10 @@ msgstr ""
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "Bir komutun çıktısı"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Bir Mico okumasına izin verilen şeylere bakabilir ve yalnızca bir şey sizin ilginizi gerektirdiğinde size yazar. Bakarken kendi notları dışında hiçbir şeyi değiştiremez."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1151,6 +1159,10 @@ msgstr "Bir bot seç"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "Bir bot şekli ve rengi seçin veya görüntü yükleyin"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "Bir Mico seçin"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1784,6 +1796,10 @@ msgstr "Giriş seçenekleri yüklenemedi"
 msgid "Could not load skill"
 msgstr "Beceri yüklenemedi"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "Proaktif bakış yüklenemedi."
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr ""
@@ -1924,6 +1940,10 @@ msgstr "Bu ses kaydedilemedi"
 msgid "Could not save the credential"
 msgstr ""
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "Proaktif bakış kaydedilemedi. Tekrar deneyin."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Bu seçim kaydedilemedi"
@@ -1948,6 +1968,10 @@ msgstr "OAuth başlatılamadı"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "Bakış başlatılamadı."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2263,6 +2287,10 @@ msgstr "Bir aracı devre dışı bırak"
 msgid "Disabled"
 msgstr "Devre dışı"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "Vazgeç"
+
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
 msgstr ""
@@ -2490,6 +2518,10 @@ msgstr "Her"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "her {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "4 saatte bir"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2829,6 +2861,42 @@ msgstr "İçe aktar"
 #: src/pages/shell/message-cards.tsx
 msgid "Import an agent"
 msgstr "Bir agent içe aktar"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "Kendiliğinden bak"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "Bakış başladı. Bir şey sizin ilginizi gerektiriyorsa sonuç sohbette görünür."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "Gelen kutum, yanıt bekleyen müşteriler"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "Günde bir kez (08:00)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "Duraklatıldı: son iki mesaj yanıtsız kaldı. Geri istediğinizde yeniden açın."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "Duraklatıldı: iki haftadır Mycellios'u kullanmadınız. Geri istediğinizde yeniden açın."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "Proaktif bakış"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "Proaktif bakışlar bu sunucuda kapalı."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "Şimdi çalıştır"
 
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
@@ -5185,6 +5253,10 @@ msgstr "Bu içe aktarma zaten kullanıldı. Dosyaları yeniden seç."
 msgid "this Mac"
 msgstr "bu Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "Bu Mico'nun kayıtlı tercihleri okunamadı, bu yüzden değiştirilmedi."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5346,6 +5418,10 @@ msgstr "Tekrar dene"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "Testi yeniden dene."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "Günde iki kez (08:00 ve 18:00)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5652,6 +5728,10 @@ msgstr "Ne döndürülecek"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "İzlenecek öğe"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "Neyin izleneceği (isteğe bağlı)"
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"

@@ -175,6 +175,7 @@ export * from "./release-watch.js";
 export * from "./remote-mcp.js";
 export * from "./resend-email.js";
 export * from "./routine-watch.js";
+export * from "./proactive-look.js";
 export * from "./run-secret.js";
 export * from "./run-wakeup.js";
 export * from "./run-auto-recovery.js";

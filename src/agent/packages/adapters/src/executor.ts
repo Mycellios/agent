@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isPersonRequestedRoutineRun, missedRoutineOccurrences, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, routineFailureReason } from "@mycellios/core";
+import { isPersonRequestedRoutineRun, missedRoutineOccurrences, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -580,6 +580,7 @@ import {
   updateScratchpadItemFromTool,
 } from "./scratchpad-tools.js";
 import { ensurePendingReviewRoutine, isPendingReviewRun } from "./pending-review.js";
+import { evaluateScheduledLook, isProactiveLookRun, pauseProactiveLook } from "./proactive-look.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
   finishedShellToolResult,
@@ -3699,6 +3700,25 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               new Date(Date.now()),
               routine.timezone,
             );
+      // A proactive look starts only when its checks allow it. A skipped look makes no model turn
+      // and costs nothing: the schedule just moves on, and the reason is logged.
+      if (routine.createdByTokenName === PROACTIVE_LOOK_SOURCE) {
+        const gate = await evaluateScheduledLook(deps.prisma, routine, bot.micoPreferences);
+        if (!gate.run) {
+          getLogger().info("proactive_look.skipped", { "routine.id": routine.id, reason: gate.reason });
+          if ("pause" in gate) {
+            await pauseProactiveLook(deps, routine, gate.reason).catch((error) =>
+              getLogger().warn("proactive_look.pause_failed", { "routine.id": routine.id, error: sanitizedError(error) }));
+          } else {
+            const moved = await deps.prisma.routine.updateMany({
+              where: { id: routine.id, active: true, nextRunAt: scheduledAt },
+              data: { nextRunAt, ...(nextRunAt ? {} : { active: false }) },
+            });
+            if (moved.count === 1 && nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+          }
+          return;
+        }
+      }
       const skillRecords = await listAgentSkillRecords(deps.prisma, {
         botId: routine.botId,
         spaceId: routine.spaceId,
@@ -4517,6 +4537,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const restrictedRun = messagingChannelRun || memberRun;
         // The daily pending review only tidies the Mico's own list: no other tool or account.
         const reviewRun = run.trigger === "routine" && await isPendingReviewRun(deps.prisma, run);
+        // A proactive look only reads: its own list plus connector tools that declare themselves read-only.
+        const lookRun = run.trigger === "routine" && !reviewRun && await isProactiveLookRun(deps.prisma, run);
         // How the history was read, logged with run.prepared: state:reused/read rows.
         let warmHistory = "off";
         const [
@@ -5720,6 +5742,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             messagingChannelRun,
             memberRun,
             reviewRun,
+            lookRun,
             voiceCall,
             disabledBuiltinTools: [...disabledBuiltinTools],
             fleetManagement: bot.fleetManagement,
@@ -5735,6 +5758,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ? agentConnectionTools.filter((tool) => !disabledBuiltinTools.has(tool.name))
             : []),
         ].filter((tool) => !reviewRun || PENDING_REVIEW_TOOL_NAMES.has(tool.name))
+          .filter((tool) => !lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name))
           .map(tool => tool.name === "shell" && (desktopToolGrant || nativeNodeStdin) ? {
           ...tool,
           description: tool.description +
@@ -5752,7 +5776,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const exposedConnectorTools = memberRun
           ? []
           : discovered.filter(
-              (tool) => !builtinAgentTools.some((builtin) => builtin.name === tool.name),
+              (tool) => !builtinAgentTools.some((builtin) => builtin.name === tool.name) &&
+                (!lookRun || proactiveLookAllowsConnectorTool(tool)),
             );
         const connectorTools = new Map(
           exposedConnectorTools.map((tool) => [tool.name, tool] as const),
@@ -6323,6 +6348,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             return { error: "This tool is not available in a conversation shared with you." };
           if (reviewRun && !PENDING_REVIEW_TOOL_NAMES.has(name))
             return { error: "This tool is not available in the daily review of your open work." };
+          // A look reads only: its own few tools, or a connector tool offered to it (declared read-only).
+          if (lookRun && !PROACTIVE_LOOK_TOOL_NAMES.has(name) && !connectorTools.has(name))
+            return { error: "This tool is not available in a proactive look." };
           if (name === "generate_video" || name === "make_demo_video" || name === "generate_image") {
             const studio = studioMediaRequest(
               await latestStudioCard(deps.prisma, { threadId: run.threadId, runId }),
@@ -6657,6 +6685,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // check look at each action, never the batch tool. An entry naming no action asks.
           const composioBatch = composioBatchActions(name, args);
           const unidentifiedAction = Boolean(composioBatch && !composioBatch.complete);
+          // After a catalog call is resolved to its real tool, a look still needs a declared read-only
+          // flag; a batch of actions is never one.
+          if (lookRun && viaConnector && (declaredReadOnly !== true || composioBatch))
+            return { error: "This tool is not available in a proactive look." };
           const approvalToolNames = composioBatch?.slugs.length
             ? composioBatch.slugs
             : name === "apply_project_patch" ? [name, "shell"] : [name];
@@ -13262,6 +13294,8 @@ export function selectBuiltinToolsForRun(options: {
   memberRun?: boolean;
   /** The daily pending review: only PENDING_REVIEW_TOOL_NAMES. */
   reviewRun?: boolean;
+  /** A proactive look: only PROACTIVE_LOOK_TOOL_NAMES (read-only connector tools are added elsewhere). */
+  lookRun?: boolean;
   /** Hanging up is only offered to a turn the caller spoke on a live call. */
   voiceCall?: boolean;
   /** Built-in names this bot turned off. Unknown names are ignored. */
@@ -13295,6 +13329,7 @@ export function selectBuiltinToolsForRun(options: {
     (tool) =>
       (!options.memberRun || MEMBER_RUN_TOOL_NAMES.has(tool.name)) &&
       (!options.reviewRun || PENDING_REVIEW_TOOL_NAMES.has(tool.name)) &&
+      (!options.lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name)) &&
       (options.quickReactionEnabled || tool.name !== QUICK_CHAT_REACTION_TOOL) &&
       !disabled.has(tool.name) &&
       (options.computerAvailable !== false || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool.name)) &&

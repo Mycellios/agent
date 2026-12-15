@@ -8,6 +8,7 @@ import { useSpaceRpc } from "../../lib/space-rpc";
 import { desktopBridge } from "../../lib/desktop";
 import type { RpcClient } from "../../lib/rpc";
 import { announceResponseStyle } from "../../lib/response-style";
+import { ProactiveLooksSettings } from "./ProactiveLooksSettings";
 
 export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bots: Bot[]; onBusyChange: (value: boolean) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const { t } = useLingui(), client = useSpaceRpc();
@@ -175,6 +176,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
         return <SettingsRow key={setting.key} label={setting.title} description={state.defaults[setting.key] ? t`Default: Enabled` : t`Default: Disabled`}
           control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView(setting.key)}>{t`Enabled for ${count} of ${total}`}<span aria-hidden="true" className="ml-2">›</span></Button>} />;
       })}</SettingsGroup>
+      <ProactiveLooksSettings bots={rows} />
       <SettingsGroup title={t`Git commits`}><SettingsRow label={t`Mention Mycellios in commits`} description={t`When you authorize a commit, ask the Mico to add Mycellios as a co-author. You remain the author.`}
         control={<Switch aria-label={t`Mention Mycellios in commits`} checked={state.defaults.gitCoauthor} disabled={saving} onCheckedChange={gitCoauthor => void save({ kind: "defaults", patch: { gitCoauthor } })} />} /></SettingsGroup>
     </>}

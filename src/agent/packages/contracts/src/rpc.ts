@@ -52,7 +52,7 @@ import {
   HostedWebDbUpdateInput,
   HostedWebDbWriteResult,
 } from "./hosted-web-db.js";
-import { MicoSettingsState, MicoSettingsUpdate } from "./mico-settings.js";
+import { MicoSettingsState, MicoSettingsUpdate, ProactiveLookState, ProactiveLookUpdate } from "./mico-settings.js";
 import {
   TransferExportInputSchema,
   TransferExportOutputSchema,
@@ -612,6 +612,15 @@ export const appContract = {
       .output(z.object({ ok: z.literal(true) })),
     checkout: oc.output(z.object({ url: z.string().url() })),
     portal: oc.output(z.object({ url: z.string().url() })),
+  },
+  /** A Mico's proactive look (specs/proactive-micos, phase 2): the owner's switch, frequency and focus. */
+  proactive: {
+    status: oc.input(z.object({ botId: Id })).output(ProactiveLookState),
+    update: oc.input(ProactiveLookUpdate).output(ProactiveLookState),
+    /** Runs one look now. It never counts toward the daily limit and is not held back by it. */
+    runNow: oc
+      .input(z.object({ botId: Id, clientNonce: z.string().min(1).max(200).optional() }))
+      .output(z.object({ runId: Id })),
   },
   preferences: {
     micos: oc.output(MicoSettingsState),

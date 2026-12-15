@@ -14,7 +14,9 @@ import {
   expandSkillReferencesInPrompt,
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
+  PROACTIVE_LOOK_SOURCE,
   pendingReviewEnabled,
+  proactiveLooksEnabled,
   routineTestRunNonce,
 } from "@mycellios/core";
 import {
@@ -448,6 +450,10 @@ export function routinesRoutes(ctx: RouterContext) {
         // A test run of the pending review is still a review: not while the operator has it off.
         if (parseRoutineWatch(routine.watch)?.kind === "pending" && !pendingReviewEnabled()) {
           throw new ORPCError("BAD_REQUEST", { message: "The pending review is turned off on this server." });
+        }
+        // Likewise a test run of a proactive look: not while the operator has looks off.
+        if (routine.createdByTokenName === PROACTIVE_LOOK_SOURCE && !proactiveLooksEnabled()) {
+          throw new ORPCError("BAD_REQUEST", { message: "Proactive looks are turned off on this server." });
         }
         const bot = await repos.getBot(context.actor, routine.botId);
         if (!bot.thread) throw new IsolationError();

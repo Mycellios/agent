@@ -292,6 +292,21 @@
   restricted; preferences the server cannot read are never rewritten, and the Mico settings
   update takes the same row lock. Check
   `pending-review`, `routine-watch` and `executor` tests.
+- Proactive looks (`specs/proactive-micos/spec.md`, phase 2) are off unless `MYCELLIOS_PROACTIVE_LOOKS`
+  is set (`MYCELLIOS_PROACTIVE_LOOKS_PER_DAY`, default 24). One routine per Mico, identified by
+  `PROACTIVE_LOOK_SOURCE` in its provenance and run in its main chat, is made, edited, paused and
+  removed only by the `proactive.*` procedures (owner only) under the bot row lock, with the
+  `proactive` record in `Bot.micoPreferences`; no routine, tool or model creates it or turns it back
+  on, and a routine the owner deleted stays deleted until they turn it on again. Preferences the
+  server cannot read are never rewritten. Its turn is read-only: `PROACTIVE_LOOK_TOOL_NAMES` plus
+  connector tools that declare `readOnly: true`, enforced on the final list and at dispatch (also
+  after a catalog call is resolved); a look whose routine vanished stays under the review limits.
+  `wakeRoutine` checks `evaluateScheduledLook` before any run: switch, setting, the rolling 24 h
+  budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
+  two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
+  only logged, and the two safety stops pause the routine with the reason. Check
+  `proactive-look`, `routine-scheduling`, `executor-readonly-approval` (look turns), API
+  `proactive-look` and web `ProactiveLooksSettings` tests.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.
