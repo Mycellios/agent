@@ -18,6 +18,8 @@ async function fixture(
     stale?: boolean;
     savedPath?: string;
     usageLimit?: boolean;
+    turnError?: string | Record<string, unknown>;
+    itemFailure?: Record<string, unknown>;
   } = {},
 ) {
   const methods: string[] = [],
@@ -56,6 +58,21 @@ async function fixture(
               params: { threadId: "thread", turn: { id: "turn" } },
             }) + "\n",
           );
+          if (options.turnError) {
+            child.stdout.emit(
+              "data",
+              JSON.stringify({
+                method: "error",
+                params: {
+                  threadId: "thread",
+                  turnId: "turn",
+                  willRetry: false,
+                  error: { message: "private provider text", codexErrorInfo: options.turnError },
+                },
+              }) + "\n",
+            );
+            return;
+          }
           if (options.usageLimit) {
             child.stdout.emit(
               "data",
@@ -77,6 +94,7 @@ async function fixture(
             status: "completed",
             result: options.image ?? png,
             savedPath: options.savedPath,
+            ...(options.itemFailure ? { status: "failed", failure: options.itemFailure } : {}),
           };
           if (options.stale)
             child.stdout.emit(
@@ -188,6 +206,19 @@ describe("native image protocol", () => {
     const f = await fixture({ usageLimit: true });
     expect(f.result).toEqual({ nonce: "a".repeat(32), error: "usage_limit" });
     expect(f.methods.filter((m) => m === "turn/start")).toHaveLength(1);
+  });
+  it.each([
+    [{ turnError: "serverOverloaded" }, "overloaded"],
+    [{ turnError: "unauthorized" }, "authentication"],
+    [{ turnError: "httpConnectionFailed" }, "connection"],
+    [{ turnError: { responseStreamDisconnected: { httpStatusCode: null } } }, "connection"],
+    [{ itemFailure: { type: "usageLimitExceeded", message: "private provider text" } }, "usage_limit"],
+    [{ itemFailure: { type: "serverOverloaded" } }, "overloaded"],
+    [{ itemFailure: { message: "private provider text" } }, "generation_failed"],
+  ] as const)("names a known Codex failure with a fixed reason only", async (options, reason) => {
+    const f = await fixture(options);
+    expect(f.result).toEqual({ nonce: "a".repeat(32), error: reason ?? "generation_failed" });
+    expect(JSON.stringify(f.result)).not.toContain("private provider text");
   });
   it("never reads an arbitrary provider-supplied path", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "image-path-fixture-"));
