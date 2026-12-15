@@ -1,3 +1,4 @@
+import { qwenVoice } from "@mycellios/contracts";
 import { UI_LOCALES } from "./ui-locale";
 import { useSyncExternalStore } from "react";
 
@@ -13,7 +14,7 @@ export const DEFAULT_GENERAL_PREFERENCES = {
   speechEngine: "local" as "local" | "provider" | "device",
   dictationEngine: "auto" as "auto" | "local" | "cohere" | "provider" | "device",
   networkSpeechAccount: "", networkAntseedSpeechAccount: "", networkTranscriptionAccount: "",
-  dictationLanguage: "auto", speechSpeed: 1, deviceVoice: "default", readReplies: false,
+  dictationLanguage: "auto", speechSpeed: 1, qwenVoice: qwenVoice("default"), deviceVoice: "default", readReplies: false,
   /** Older saves included false even when nobody picked a call mode. */
   realtimeCallsChosen: false,
   realtimeCalls: false,
@@ -52,6 +53,7 @@ export function parseGeneralPreferences(raw: string | null): GeneralPreferences 
       networkAntseedSpeechAccount: typeof value.networkAntseedSpeechAccount === "string" && value.networkAntseedSpeechAccount.length <= 128
         ? value.networkAntseedSpeechAccount : "",
       networkTranscriptionAccount: typeof value.networkTranscriptionAccount === "string" && value.networkTranscriptionAccount.length <= 128 ? value.networkTranscriptionAccount : "",
+      qwenVoice: qwenVoice(value.qwenVoice),
       deviceVoice: typeof value.deviceVoice === "string" && value.deviceVoice.length <= 200 ? value.deviceVoice : "default",
       readReplies: value.readReplies === true,
       realtimeCalls: value.realtimeCalls === true,

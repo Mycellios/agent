@@ -5,14 +5,14 @@ import { realtimeCallsFromEnv } from "./env.js";
 import { callRecap, CallTranscript } from "./voice-call-history.js";
 import { mountQwenCalls, QwenCall } from "./voice-qwen.js";
 
-function fixture() {
+function fixture(voice?: "default" | "brisa" | "albor") {
   const upstream = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, terminate: vi.fn(), send: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const finish = vi.fn();
   const transcript = new CallTranscript();
-  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript);
+  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript, voice);
   const emit = (type: string, data: object = {}) => upstream.emit("message", JSON.stringify({ type, ...data }));
   emit("session.created", { session: { id: "origin" } });
   emit("session.updated");
@@ -32,6 +32,24 @@ function fixture() {
 afterEach(() => vi.useRealTimers());
 
 describe("Qwen voice", () => {
+  it.each([
+    ["brisa", "qwen-audio-3.1-tts-flash-brisa_es_mx"],
+    ["albor", "qwen-audio-3.1-tts-flash-albor_es"],
+    ["default", undefined],
+    ["arbitrary-provider-id", undefined],
+    ["__proto__", undefined],
+  ] as const)("limits %s to an approved voice in the initial update", (alias, expected) => {
+    const { upstream, call, tool, cost } = fixture(alias as "brisa");
+    const sessions = () => upstream.send.mock.calls.map(([json]) => JSON.parse(json))
+      .filter(event => event.type === "session.update").map(event => event.session);
+    expect(sessions()[0].voice).toBe(expected);
+    tool();
+    cost(0.001);
+    call.receive(JSON.stringify({ type: "result", id: "ask", output: "REPLY: Hola" }));
+    expect(sessions()[1]).not.toHaveProperty("voice");
+    call.close();
+  });
+
   it("keeps late transcripts in order without speculative, interrupted or duplicate speech", () => {
     const { call, emit, transcript, tool, cost } = fixture();
     tool();

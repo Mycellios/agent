@@ -1790,6 +1790,9 @@
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
+  Keep the Qwen voice preference on the device. Validate aliases against the
+  shared allowlist and apply the voice only in the first session update.
+  Play bundled previews without opening a billable session.
   Qwen streams ordinary conversation directly with automatic tool selection.
   Route private data, live lookups and actions through the existing tools only
   with fresh speech from the same turn. Disable tools while voicing a result

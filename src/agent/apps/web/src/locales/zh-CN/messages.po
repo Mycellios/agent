@@ -8577,3 +8577,7 @@ msgstr "{composioHint} 通过你自己的 Composio 账户连接。登录一次 C
 #: src/pages/PluginsOverlay.tsx
 msgid "Connect with Composio"
 msgstr "使用 Composio 连接"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "按成本价扣除点数 · 每次通话最长 {0} 分钟"

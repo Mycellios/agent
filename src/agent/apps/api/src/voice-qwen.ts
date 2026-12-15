@@ -4,7 +4,7 @@ import { reserveVoiceWallet } from "./voice-wallet.js";
 import { ownedMycelliosConnection } from "./mycellios-owned-connection.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { openQwenVoice, QWEN_LIVE_MODEL } from "@mycellios/adapters";
-import type { Actor } from "@mycellios/contracts";
+import { qwenVoice, type QwenVoice, type Actor } from "@mycellios/contracts";
 import { recordModelCreditReceipt, recordUsage, runAsSystem, runAsTenant } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import type { Hono } from "hono";
@@ -17,9 +17,17 @@ import {
 
 const provider = "openrouter-realtime";
 const conversation = { output_modalities: ["audio"], tool_choice: "auto" };
-export function qwenSession(micoName: string) {
+const providerVoice: Record<QwenVoice, string | undefined> = {
+  default: undefined,
+  brisa: "qwen-audio-3.1-tts-flash-brisa_es_mx",
+  albor: "qwen-audio-3.1-tts-flash-albor_es",
+};
+
+export function qwenSession(micoName: string, selected: QwenVoice = "default") {
+  const voice = providerVoice[qwenVoice(selected)];
   return {
     ...conversation,
+    ...(voice ? { voice } : {}),
     instructions: realtimeCallInstructions({ micoName, direct: true }),
     tools: REALTIME_CALL_TOOLS.map(tool => tool.name === "ask_mico" ? {
       ...tool,
@@ -68,6 +76,7 @@ export class QwenCall {
     limit: number,
     private finish: (cost: number | undefined, reports: number, id?: string) => void,
     private transcript = new CallTranscript(),
+    selectedVoice: QwenVoice = "default",
   ) {
     this.timer = setTimeout(() => this.close(1011), 14_000);
     socket.on("error", () => this.close(1011));
@@ -90,7 +99,7 @@ export class QwenCall {
             break;
           case "session.created":
             if (typeof event.session?.id === "string") this.sessionId = event.session.id;
-            this.send("session.update", { session: qwenSession(name) });
+            this.send("session.update", { session: qwenSession(name, selectedVoice) });
             break;
           case "session.updated":
             if (this.ready) break;
@@ -338,6 +347,7 @@ export function mountQwenCalls(
     const actor = await authenticate(withQuerySpace(c.req.raw));
     if (!actor) return c.json({ error: "Unauthorized" }, 401);
     const botId = c.req.query("bot")!;
+    const selectedVoice = qwenVoice(c.req.query("voice"));
     const bot = await runAsTenant(actor, () => deps.prisma.bot.findFirst({
       where: { id: botId, userId: actor.userId, spaceId: actor.spaceId, archivedAt: null },
       select: { name: true },
@@ -354,7 +364,7 @@ export function mountQwenCalls(
           .catch(() => getLogger().error("Failed to save voice history"))
           .finally(() => { histories.delete(history); saved(); });
         finish(...args);
-      }, transcript);
+      }, transcript, selectedVoice);
       histories.add(history);
       return live;
     };

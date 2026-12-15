@@ -8578,3 +8578,7 @@ msgstr "{composioHint} आपके अपने Composio खाते से �
 #: src/pages/PluginsOverlay.tsx
 msgid "Connect with Composio"
 msgstr "Composio से कनेक्ट करें"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "लागत मूल्य पर क्रेडिट · हर कॉल में अधिकतम {0} मिनट"

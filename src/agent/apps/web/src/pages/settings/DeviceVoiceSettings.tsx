@@ -1,3 +1,4 @@
+import { QwenVoicePicker } from "./QwenVoicePicker";
 import { useLingui } from "@lingui/react/macro";
 import { canAutomaticallyUseCohere, COHERE_DICTATION_LANGUAGES, type LocalVoiceModelKind } from "@mycellios/contracts";
 import { Button, Label, OptionSelect, Switch } from "@mycellios/ui-web";
@@ -22,6 +23,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   const { t, i18n } = useLingui(); const id = useId(); const prefs = useGeneralPreferences();
   const realtime = useRealtimeStatus(spaceId);
   const value = { ...prefs, realtimeCalls: liveVoiceSelected(prefs, realtime) };
+  const qwenLive = value.realtimeCalls && realtime?.qwen;
   const native = desktopBridge()?.localVoice;
   const [status, setStatus] = useState<Awaited<ReturnType<NonNullable<typeof native>["status"]>>>();
   const [operation, setOperation] = useState<LocalVoiceModelKind | "both">();
@@ -30,6 +32,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   const [error, setError] = useState("");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [sampling, setSampling] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const previewGeneration = useRef(0);
   const previewRunning = useRef(false);
@@ -155,7 +158,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
   const listedVoices = value.dictationLanguage === "auto" || !matchingVoices.length ? voices : matchingVoices;
   return <div className="rk-general-settings mb-6 space-y-4">
     <SettingsGroup title={t`Talk with your Mico`}>
-      <SettingsRow label={t`Voice source`} control={<OptionSelect aria-label={t`Voice source`} value={confirmNetwork ? "network" : mode}
+      <SettingsRow layout={qwenLive ? "inline" : undefined} label={t`Voice source`} control={<OptionSelect aria-label={t`Voice source`} value={confirmNetwork ? "network" : mode}
         disabled={Boolean(operation)} className="w-60 max-w-full"
         options={[
           ...(value.realtimeCalls || realtime?.qwen ? [{ value: "live", label: realtime?.qwen ? `Qwen · ${t`Credits`}` : t`Live voice` }] : []),
@@ -187,8 +190,10 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
         </div>}
       </SettingsRow>
       {!confirmNetwork && (value.realtimeCalls || (realtime?.enabled && realtime.payer)) && (
-      <SettingsRow label={<Label htmlFor={`${id}-realtime`}>{t`Live voice`}</Label>}
-        description={realtime?.payer === "credits"
+      <SettingsRow layout="inline" label={<Label htmlFor={`${id}-realtime`}>{t`Live voice`}</Label>}
+        description={qwenLive && realtime?.payer === "credits"
+          ? t`Credits at cost · up to ${realtime.maxMinutes ?? 15} min per call`
+          : realtime?.payer === "credits"
           ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your Credits at cost, up to ${realtime.maxMinutes ?? 15} minutes per call. You can also switch it from the voice conversation.`
           : realtime?.payer === "own_key"
             ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your OpenAI voice key, charged by OpenAI. You can also switch it from the voice conversation.`
@@ -198,13 +203,15 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
         control={<Switch id={`${id}-realtime`} checked={value.realtimeCalls} onCheckedChange={realtimeCalls => save({ realtimeCalls })} />} />
       )}
       {!confirmNetwork && <>
+      {qwenLive ? <QwenVoicePicker key={JSON.stringify([accountId, spaceId])} value={value.qwenVoice}
+        onChange={qwenVoice => save({ qwenVoice })} onPlaying={setSampling} /> :
       <SettingsRow label={t`Language`} description={value.realtimeCalls ? undefined : cohereSelected ? t`Choose a language for Cohere or let it detect the language automatically.` : localDictation ? t`Parakeet detects the spoken language automatically. Choose a connected service to fix a language.` : undefined}
         control={<OptionSelect aria-label={t`Language`} value={!value.realtimeCalls && (localDictation || (cohereSelected && !cohereLocaleAvailable)) ? "auto" : value.dictationLanguage} disabled={!value.realtimeCalls && localDictation} className="w-48 max-w-full"
           options={[{ value: "auto", label: t`Automatic` }, ...UI_LOCALES.filter(locale => value.realtimeCalls || (cohereSelected
             ? COHERE_DICTATION_LANGUAGES.includes(locale.split("-")[0]!)
             : (!networkInput && !networkSelected) || locale === "es" || locale === "en")).map(locale => ({ value: locale, label: UI_LOCALE_LABELS[locale] }))]}
           onValueChange={dictationLanguage => save({ dictationLanguage,
-            ...(dictationLanguage !== "auto" && !voices.some(v => v.voiceURI === value.deviceVoice && v.lang.split(/[-_]/)[0] === dictationLanguage.split("-")[0]) ? { deviceVoice: "default" } : {}) })} />} />
+            ...(dictationLanguage !== "auto" && !voices.some(v => v.voiceURI === value.deviceVoice && v.lang.split(/[-_]/)[0] === dictationLanguage.split("-")[0]) ? { deviceVoice: "default" } : {}) })} />} />}
       {!value.realtimeCalls && <SettingsRow label={t`Voice`} control={<div className="flex w-full min-w-0 items-center gap-2 sm:w-60">
         {conversationOutput === "device" ? <OptionSelect aria-label={t`Device voice`} value={listedVoices.some(v => v.voiceURI === value.deviceVoice) ? value.deviceVoice : "default"} className="min-w-0 max-w-full flex-1"
           options={[{ value: "default", label: t`Automatic` }, ...listedVoices.map(voice => ({ value: voice.voiceURI, label: `${voice.name} · ${voice.lang}` }))]}
@@ -213,8 +220,12 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
       </div>} description={networkSelected ? t`Preview uses your Mycellios credits.` : conversationOutput === "provider" ? t`Reply text is sent to your connected voice provider, which may charge your account.` : undefined} />}
       </>}
       <MicrophoneTest key={JSON.stringify([accountId, spaceId])} />
-      {onOpen ? <SettingsRow label={voiceTarget?.name ?? t`Talk with your Mico`}
-        control={<Button className="min-h-11 w-full sm:w-auto" disabled={previewing || confirmNetwork || Boolean(operation)} onClick={onOpen}>{t`Start talking`}</Button>} />
+      {onOpen && qwenLive && !confirmNetwork ? <div className="p-3">
+        <Button className="min-h-11 w-full" disabled={sampling || Boolean(operation)} onClick={onOpen}>
+          {t`Start talking`}{voiceTarget?.name ? ` · ${voiceTarget.name}` : ""}
+        </Button>
+      </div> : onOpen ? <SettingsRow label={voiceTarget?.name ?? t`Talk with your Mico`}
+        control={<Button className="min-h-11 w-full sm:w-auto" disabled={sampling || previewing || confirmNetwork || Boolean(operation)} onClick={onOpen}>{t`Start talking`}</Button>} />
         : <p className="px-4 py-3 text-sm text-muted-foreground">{t`Open a Mico chat to start a call.`}</p>}
     </SettingsGroup>
     <Disclosure collapsibleInSettings summary={t`Advanced settings`} className="rk-settings-details" summaryClassName="w-full py-3 text-sm font-medium">

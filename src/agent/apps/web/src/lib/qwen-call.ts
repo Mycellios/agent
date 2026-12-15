@@ -1,8 +1,20 @@
+import { getGeneralPreferences } from "./general-preferences";
 import { appPath } from "./app-path";
 import type { connectRealtimeCall, RealtimeCallController } from "./realtime-call";
 import { RealtimeCallTools } from "./realtime-call-tools";
 
 type Options = Parameters<typeof connectRealtimeCall>[0];
+
+export function qwenCallUrl(botId: string, spaceId?: string | null) {
+  const url = new URL(appPath("/api/voice/realtime/qwen"), location.href);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("v", "1");
+  url.searchParams.set("bot", botId);
+  const voice = getGeneralPreferences().qwenVoice;
+  if (voice !== "default") url.searchParams.set("voice", voice);
+  if (spaceId) url.searchParams.set("space", spaceId);
+  return url;
+}
 
 /** 24 kHz PCM to our authenticated relay. The browser never handles the operator key. */
 export async function connectQwenCall(options: Options): Promise<RealtimeCallController> {
@@ -68,11 +80,7 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
         hooks.level(Math.min(1, peak / 12000));
       }
     };
-    const url = new URL(appPath("/api/voice/realtime/qwen"), location.href);
-    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    url.searchParams.set("v", "1");
-    url.searchParams.set("bot", options.botId);
-    if (options.spaceId) url.searchParams.set("space", options.spaceId);
+    const url = qwenCallUrl(options.botId, options.spaceId);
     const ws = socket = new WebSocket(url);
     ws.binaryType = "arraybuffer";
     await new Promise<void>((resolve, reject) => {
