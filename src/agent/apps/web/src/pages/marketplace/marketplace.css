@@ -351,6 +351,15 @@
   color: var(--muted-foreground);
   font-size: 13px;
 }
+.rk-market-hint {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.rk-market-hint p {
+  flex: 1 1 260px;
+  margin: 0;
+}
 .rk-market-error {
   color: var(--destructive);
   font-size: 14px;

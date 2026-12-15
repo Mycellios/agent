@@ -102,10 +102,28 @@ const APP_DESCRIPTIONS: Record<string, string> = {
   whatsapp: "Conversaciones de WhatsApp",
   firecrawl: "Extracción de contenido web",
   composio: "Catálogo de herramientas y conexiones",
+  composioconnect: "Más de 1.000 apps con tu propia cuenta de Composio",
 };
 export function appDescription(slug: string) {
   const key = slug.toLowerCase().replace(/[^a-z0-9]/g, "");
   return Object.hasOwn(APP_DESCRIPTIONS, key) ? APP_DESCRIPTIONS[key]! : "";
+}
+/** Apps people search for by name that Composio Connect reaches once they connect their own Composio account. */
+const COMPOSIO_APPS = [
+  "Gmail", "Google Calendar", "Google Drive", "Google Docs", "Google Sheets", "Slack", "GitHub", "Outlook",
+  "Notion", "HubSpot", "Airtable", "Trello", "Asana", "Jira", "Discord", "Telegram", "Dropbox", "Stripe",
+  "Salesforce", "Zoom", "Linear", "Shopify", "Twitter", "LinkedIn", "Instagram", "Calendly",
+] as const;
+/** Extra words that make an app's entry findable without being shown on it. */
+export function appSearchTerms(slug: string) {
+  return slug === "composio-connect" ? COMPOSIO_APPS.join(" ") : "";
+}
+/** The app a search names when Composio is the way to reach it ("gmail" -> "Gmail"), else null. */
+export function composioAppForQuery(query: string) {
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const wanted = normalize(query);
+  if (wanted.length < 3) return null;
+  return COMPOSIO_APPS.find((app) => normalize(app).includes(wanted)) ?? null;
 }
 export function groupByCategory<T>(items: readonly T[], category: (item: T) => Category) {
   return CATEGORIES.map((id) => ({

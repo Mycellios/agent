@@ -8570,3 +8570,11 @@ msgstr ""
 
 msgid "All Micos can use {name}"
 msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint} подключается через ваш собственный аккаунт Composio. Войдите в Composio один раз, и ваши Mico смогут этим пользоваться."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "Подключить через Composio"
