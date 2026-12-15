@@ -1860,6 +1860,10 @@ msgstr "이 파일을 읽지 못했습니다"
 msgid "Could not refresh this list."
 msgstr "이 목록을 새로 고치지 못했습니다."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "이 목록은 완전하지 않습니다. 일부 항목은 각 Mico의 채팅에만 표시됩니다."
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"

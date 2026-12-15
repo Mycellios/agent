@@ -8307,6 +8307,10 @@ msgstr "Could not refresh quota. Try again."
 msgid "Could not refresh this list."
 msgstr "Could not refresh this list."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "This list is incomplete: some items only appear in each Mico's chat."
+
 #: pages/marketplace/AgentsMarketplace.tsx
 msgid "Could not save pin"
 msgstr "Could not save pin"

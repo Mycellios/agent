@@ -1,45 +1,58 @@
 import { randomUUID } from "node:crypto";
+import { PROACTIVE_LOOK_SOURCE, ROUTINE_TEST_NONCE_PREFIX } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { asSystem, createDb, createSpaceForMember, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { collectNeedsYou } from "./needs-you.js";
+import { collectNeedsYou, NEEDS_YOU_WAITING_LIMIT } from "./needs-you.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe.sequential : describe.skip;
 
 type Identity = { userId: string; spaceId: string; botId: string; threadId: string };
+type Who = { userId: string; spaceId: string; botId: string };
 
 /**
  * The merged "Needs you" list against real PostgreSQL and its tenant policies: two owners, a second
- * Space, a Space member's turn and conversation, an outside chat, a group chat and archived chats.
+ * Space, a Space member's turn and conversation, an outside chat, a group chat, archived chats and
+ * chats being deleted, proactive looks, forgotten items, and every bound at or past its row count.
  * Only the caller's own items in the request's Space may appear.
  */
 describePostgres("merged Needs you list (PostgreSQL)", () => {
   let db: ReturnType<typeof createDb>;
   let system: PrismaClient;
-  let owner: Identity;
-  let other: Identity;
-  let secondSpace = "";
-  const addresses = [`needs-you-a-${randomUUID()}@mycellios.test`, `needs-you-b-${randomUUID()}@mycellios.test`];
+  const identities: Identity[] = [];
+  const addresses: string[] = [];
+  const spaces: string[] = [];
   const now = new Date();
   const ago = (ms: number) => new Date(now.getTime() - ms);
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
 
-  beforeAll(async () => {
+  async function provision(): Promise<Identity> {
+    const address = `needs-you-${randomUUID()}@mycellios.test`;
+    addresses.push(address);
+    const identity = await runAsSystem("needs-you fixture", () =>
+      provisionMessagingIdentity(db.prisma, { provider: "email", address }, { signupsEnabled: undefined, signupAllowlist: undefined }));
+    identities.push(identity);
+    spaces.push(identity.spaceId);
+    return identity;
+  }
+
+  const list = (who: { userId: string; spaceId: string }) => {
+    const scope = { spaceId: who.spaceId, userId: who.userId };
+    return runAsTenant(scope, () => collectNeedsYou(db.prisma, scope, now));
+  };
+
+  beforeAll(() => {
     db = createDb(url!);
     system = asSystem(db.prisma);
-    const provision = (address: string) => runAsSystem("needs-you fixture", () =>
-      provisionMessagingIdentity(db.prisma, { provider: "email", address }, { signupsEnabled: undefined, signupAllowlist: undefined }));
-    owner = await provision(addresses[0]!);
-    other = await provision(addresses[1]!);
-    secondSpace = (await runAsSystem("needs-you fixture", () =>
-      createSpaceForMember(db.prisma, { currentSpaceId: owner.spaceId, userId: owner.userId, name: "Second" }))).id;
   });
 
   afterAll(async () => {
     if (system) {
       await system.messagingIdentity.deleteMany({ where: { address: { in: addresses } } });
-      await system.organization.deleteMany({ where: { id: { in: [owner?.spaceId, other?.spaceId, secondSpace].filter(Boolean) } } });
-      await system.user.deleteMany({ where: { id: { in: [owner?.userId, other?.userId].filter(Boolean) } } });
+      await system.organization.deleteMany({ where: { id: { in: spaces } } });
+      await system.user.deleteMany({ where: { id: { in: identities.map((identity) => identity.userId) } } });
     }
     if (db) {
       await db.prisma.$disconnect();
@@ -53,54 +66,167 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
     return system.thread.create({ data: { userId: who.userId, spaceId: who.spaceId, ...sideKeys, ...data } });
   }
 
-  async function run(who: { userId: string; spaceId: string; botId: string }, threadId: string, data: Record<string, unknown>) {
+  async function run(who: Who, threadId: string, data: Record<string, unknown>) {
     const task = await system.task.create({ data: { userId: who.userId, spaceId: who.spaceId, botId: who.botId, threadId, prompt: "fixture", status: "queued" } });
     return system.run.create({ data: { userId: who.userId, spaceId: who.spaceId, botId: who.botId, threadId, taskId: task.id, trigger: "user", status: "queued", ...data } });
+  }
+
+  /** Many runs at once, each with its own task; ids are generated so their order is known. */
+  async function runs(who: Who, threadId: string, rows: Array<Record<string, unknown>>) {
+    const ids = rows.map(() => randomUUID());
+    await system.task.createMany({ data: ids.map((id) => ({ id: `task-${id}`, userId: who.userId, spaceId: who.spaceId, botId: who.botId, threadId, prompt: "fixture", status: "queued" })) });
+    await system.run.createMany({ data: rows.map((data, index) => ({ id: ids[index]!, userId: who.userId, spaceId: who.spaceId, botId: who.botId, threadId,
+      taskId: `task-${ids[index]}`, trigger: "user", status: "queued", ...data })) });
+    return ids;
   }
 
   async function ask(threadId: string, runId: string, seq: number, blocks: unknown[]) {
     await system.message.create({ data: { threadId, runId, seq, role: "bot", blocks: blocks as never } });
   }
 
-  it("lists only the caller's own items in this Space, and keeps paid backups and groups out of view", async () => {
+  const backupCard = [{ kind: "ask", status: "pending", text: "Continue with Big Model on OpenRouter for $3?",
+    actions: [{ id: "allow-backup", label: "Continue and pay per use" }] }];
+
+  it("lists only the caller's own items in this Space, and each owner gets exactly their own", async () => {
+    const owner = await provision();
+    const other = await provision();
+    const secondSpace = (await runAsSystem("needs-you fixture", () =>
+      createSpaceForMember(db.prisma, { currentSpaceId: owner.spaceId, userId: owner.userId, name: "Second" }))).id;
+    spaces.push(secondSpace);
+
     const side = await thread(owner, { taskBotId: owner.botId, title: "Side" });
-    const question = await run(owner, owner.threadId, { status: "waiting_input", updatedAt: ago(60_000) });
+    const question = await run(owner, owner.threadId, { status: "waiting_input", updatedAt: ago(MINUTE) });
     await ask(owner.threadId, question.id, 1, [{ kind: "ask", text: "Which date works?", status: "pending" }]);
     const backup = await run(owner, side.id, { status: "waiting_input" });
-    await ask(side.id, backup.id, 1, [{ kind: "ask", status: "pending", text: "Continue with Big Model on OpenRouter for $3?",
-      actions: [{ id: "allow-backup", label: "Continue and pay per use" }] }]);
+    await ask(side.id, backup.id, 1, backupCard);
+    const leadflow = await run(owner, (await thread(owner, { taskBotId: owner.botId })).id, { status: "waiting_input", checkpoint: "leadflow-wait:m1" });
+    await ask(leadflow.threadId, leadflow.id, 1, [{ kind: "ask", status: "pending", text: "Leadflow · LinkedIn\nHola Ana, ¿hablamos el jueves?",
+      actions: [{ id: "auto", label: "Continuar con Ana" }, { id: "manual", label: "Responder yo" }, { id: "paused", label: "Pausar automatización" }] }]);
+    const takeover = await run(owner, owner.threadId, { status: "waiting_takeover" });
     const failed = await run(owner, (await thread(owner, { taskBotId: owner.botId })).id, { status: "failed" });
     const orphan = await run(owner, (await thread(owner, { taskBotId: owner.botId })).id, { status: "failed", trigger: "routine", routineId: null });
 
-    // None of these may appear.
+    // None of these may appear in the owner's list.
     await run(owner, (await thread(owner, { taskBotId: owner.botId })).id, { status: "waiting_input", requestedByUserId: other.userId });
     await run(owner, (await thread(owner, { taskBotId: owner.botId, memberUserId: other.userId })).id, { status: "waiting_input" });
     await run(owner, (await thread(owner, { taskBotId: owner.botId, archivedAt: now })).id, { status: "waiting_input" });
+    await run(owner, (await thread(owner, { taskBotId: owner.botId, deleteAfter: new Date(now.getTime() + HOUR) })).id, { status: "failed" });
+    await run(owner, (await thread(owner, { taskBotId: owner.botId, deleteAfter: new Date(now.getTime() + HOUR) })).id, { status: "waiting_input" });
     const external = await system.externalConversation.create({ data: { provider: "slack", workspaceId: "w", externalKey: randomUUID(),
       conversationId: "c", spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId } });
     await run(owner, (await thread(owner, { externalConversationId: external.id })).id, { status: "waiting_input" });
     const group = await system.chatGroup.create({ data: { spaceId: owner.spaceId, userId: owner.userId, name: "Group", archivedAt: now } });
     await run(owner, (await thread(owner, { groupId: group.id })).id, { status: "waiting_input" });
     const resolvedThread = await thread(owner, { taskBotId: owner.botId });
-    await run(owner, resolvedThread.id, { status: "failed", createdAt: ago(120_000) });
-    await run(owner, resolvedThread.id, { status: "completed", createdAt: ago(60_000) });
-    await run(other, other.threadId, { status: "waiting_input" });
+    await run(owner, resolvedThread.id, { status: "failed", createdAt: ago(2 * MINUTE) });
+    await run(owner, resolvedThread.id, { status: "completed", createdAt: ago(MINUTE) });
+    const archivedBot = await system.bot.create({ data: { userId: owner.userId, spaceId: owner.spaceId, name: "Retired", color: "ink", archivedAt: now } });
+    const archivedThread = await thread(owner, { botId: archivedBot.id });
+    await run({ ...owner, botId: archivedBot.id }, archivedThread.id, { status: "failed" });
     const secondBot = await system.bot.create({ data: { userId: owner.userId, spaceId: secondSpace, name: "Elsewhere", color: "ink" } });
     const secondThread = await thread({ userId: owner.userId, spaceId: secondSpace }, { botId: secondBot.id });
-    await run({ userId: owner.userId, spaceId: secondSpace, botId: secondBot.id }, secondThread.id, { status: "waiting_input" });
+    const elsewhere = { userId: owner.userId, spaceId: secondSpace, botId: secondBot.id };
+    const elsewhereWait = await run(elsewhere, secondThread.id, { status: "waiting_input" });
+    const elsewhereFailed = await run(elsewhere, (await thread(elsewhere, { taskBotId: secondBot.id })).id, { status: "failed" });
 
-    const scope = { spaceId: owner.spaceId, userId: owner.userId };
-    const items = await runAsTenant(scope, () => collectNeedsYou(db.prisma, scope, now));
-    expect(Object.fromEntries(items.map((item) => [item.key, [item.kind, item.threadId, item.detail]]))).toEqual({
+    // The other owner's own items.
+    const theirQuestion = await run(other, other.threadId, { status: "waiting_input" });
+    await ask(other.threadId, theirQuestion.id, 1, [{ kind: "ask", text: "Ship on Friday?", status: "pending" }]);
+    const theirFailed = await run(other, (await thread(other, { taskBotId: other.botId })).id, { status: "failed" });
+
+    const mine = await list(owner);
+    expect(mine.truncated).toBe(false);
+    expect(Object.fromEntries(mine.items.map((item) => [item.key, [item.kind, item.threadId, item.detail]]))).toEqual({
       [`run:${backup.id}`]: ["approval", side.id, null],
       [`run:${question.id}`]: ["question", null, "Which date works?"],
+      [`run:${leadflow.id}`]: ["question", leadflow.threadId, null],
+      [`run:${takeover.id}`]: ["takeover", null, null],
       [`failed:${failed.id}`]: ["failed_work", failed.threadId, null],
       [`failed:${orphan.id}`]: ["failed_routine", orphan.threadId, null],
     });
-    expect(JSON.stringify(items)).not.toMatch(/OpenRouter|Big Model/);
+    expect(JSON.stringify(mine)).not.toMatch(/OpenRouter|Big Model|LinkedIn|jueves/);
 
-    const otherScope = { spaceId: other.spaceId, userId: other.userId };
-    const theirs = await runAsTenant(otherScope, () => collectNeedsYou(db.prisma, otherScope, now));
-    expect(theirs.every((item) => item.botId === other.botId)).toBe(true);
+    const theirs = await list(other);
+    expect(theirs.items.map((item) => [item.key, item.botId, item.detail])).toEqual([
+      [`run:${theirQuestion.id}`, other.botId, "Ship on Friday?"],
+      [`failed:${theirFailed.id}`, other.botId, null],
+    ]);
+
+    const second = await list({ userId: owner.userId, spaceId: secondSpace });
+    expect(second.items.map((item) => item.key).sort()).toEqual([`failed:${elsewhereFailed.id}`, `run:${elsewhereWait.id}`].sort());
+  });
+
+  it("lists unanswered proactive looks and forgotten items, and nothing a person already handled", async () => {
+    const me = await provision();
+    const leo = { ...me, botId: (await system.bot.create({ data: { userId: me.userId, spaceId: me.spaceId, name: "Leo", color: "blue" } })).id };
+    const leoMain = await thread(me, { botId: leo.botId });
+    const routine = async (who: Who, source: string | null) => (await system.routine.create({ data: {
+      spaceId: who.spaceId, botId: who.botId, userId: who.userId, name: "Look", prompt: "look", crons: [], createdByTokenName: source,
+    } })).id;
+    const myLook = await routine(me, PROACTIVE_LOOK_SOURCE);
+    const raised = await run(me, me.threadId, { status: "completed", trigger: "routine", routineId: myLook, createdAt: ago(3 * HOUR), updatedAt: ago(3 * HOUR) });
+    // A newer "Run now" of the same look and a quiet look do not replace it; a plain routine is no look.
+    await run(me, me.threadId, { status: "completed", trigger: "routine", routineId: myLook, createdAt: ago(2 * HOUR), clientNonce: `${ROUTINE_TEST_NONCE_PREFIX}x` });
+    await run(me, me.threadId, { status: "completed", trigger: "routine", routineId: myLook, createdAt: ago(HOUR), quiet: true });
+    await run(me, me.threadId, { status: "completed", trigger: "routine", routineId: await routine(me, null), createdAt: ago(30 * MINUTE) });
+    // Leo's look was answered: the person started a turn in that chat after it.
+    const leoLook = await routine(leo, PROACTIVE_LOOK_SOURCE);
+    await run(leo, leoMain.id, { status: "completed", trigger: "routine", routineId: leoLook, createdAt: ago(3 * HOUR) });
+    await run(leo, leoMain.id, { status: "completed", trigger: "user", createdAt: ago(HOUR) });
+
+    const stale = ago(30 * HOUR);
+    await system.scratchpadItem.createMany({ data: [
+      { spaceId: me.spaceId, botId: me.botId, userId: me.userId, title: "Send the invoice", status: "open", updatedAt: ago(50 * HOUR) },
+      { spaceId: me.spaceId, botId: me.botId, userId: me.userId, title: "Renew domain", status: "parked", updatedAt: stale },
+      { spaceId: me.spaceId, botId: me.botId, userId: me.userId, title: "Done already", status: "done", updatedAt: ago(90 * HOUR) },
+      { spaceId: me.spaceId, botId: me.botId, userId: me.userId, title: "Touched today", status: "open", updatedAt: ago(HOUR) },
+    ] });
+
+    const { items, truncated } = await list(me);
+    expect(truncated).toBe(false);
+    expect(items.map((item) => [item.key, item.kind, item.level, item.count, item.detail])).toEqual([
+      [`look:${raised.id}`, "raised_look", "today", 1, null],
+      [`forgotten:${me.botId}`, "forgotten", "today", 2, "Send the invoice"],
+    ]);
+  });
+
+  it("keeps every bound honest: approvals before old questions, the 201st Mico, one title per Mico, and a flag when cut", async () => {
+    const me = await provision();
+    // 1. Fifty old questions (the previous bound) and one newer approval: the approval is listed.
+    await runs(me, me.threadId, Array.from({ length: 50 }, (_, index) => ({ status: "waiting_input", updatedAt: ago((100 - index) * HOUR) })));
+    const approval = await run(me, me.threadId, { status: "waiting_input", updatedAt: ago(MINUTE) });
+    await ask(me.threadId, approval.id, 1, backupCard);
+    const first = await list(me);
+    expect(first.truncated).toBe(false);
+    expect(first.items).toHaveLength(51);
+    expect(first.items[0]).toMatchObject({ key: `run:${approval.id}`, kind: "approval" });
+
+    // 2. Two hundred Micos made before the one that needs the person: it is still listed.
+    const bots = Array.from({ length: 201 }, (_, index) => ({ id: `bot-${randomUUID()}`, userId: me.userId, spaceId: me.spaceId,
+      name: `Mico ${index}`, color: "green", createdAt: new Date(now.getTime() - (300 - index) * MINUTE) }));
+    await system.bot.createMany({ data: bots });
+    const last = bots.at(-1)!;
+    const lastWho = { ...me, botId: last.id };
+    const lastFailed = await run(lastWho, (await thread(me, { taskBotId: last.id })).id, { status: "failed" });
+
+    // 7. Two hundred and one forgotten items share one Mico's oldest time; another Mico keeps its title.
+    const tied = ago(40 * HOUR);
+    await system.scratchpadItem.createMany({ data: Array.from({ length: 201 }, (_, index) => ({
+      id: `item-${String(index).padStart(4, "0")}-${randomUUID()}`, spaceId: me.spaceId, botId: bots[0]!.id, userId: me.userId,
+      title: `Tied ${index}`, status: "open", updatedAt: tied })) });
+    await system.scratchpadItem.create({ data: { spaceId: me.spaceId, botId: bots[1]!.id, userId: me.userId, title: "Only one", status: "open", updatedAt: ago(30 * HOUR) } });
+
+    const second = await list(me);
+    expect(second.truncated).toBe(false);
+    const byKey = Object.fromEntries(second.items.map((item) => [item.key, item]));
+    expect(byKey[`failed:${lastFailed.id}`]).toMatchObject({ kind: "failed_work", botName: "Mico 200" });
+    expect(byKey[`forgotten:${bots[0]!.id}`]).toMatchObject({ count: 201, detail: "Tied 0" });
+    expect(byKey[`forgotten:${bots[1]!.id}`]).toMatchObject({ count: 1, detail: "Only one" });
+
+    // Past the bound of waiting answers, the list says it is incomplete.
+    await runs(me, me.threadId, Array.from({ length: NEEDS_YOU_WAITING_LIMIT - 50 }, (_, index) => ({ status: "waiting_input", updatedAt: ago((90 - index / 10) * HOUR) })));
+    const third = await list(me);
+    expect(third.truncated).toBe(true);
+    expect(third.items.filter((item) => item.kind === "question" || item.kind === "approval")).toHaveLength(NEEDS_YOU_WAITING_LIMIT);
   });
 });

@@ -12,9 +12,9 @@ export function needsYouRoutes(ctx: RouterContext) {
   return {
     needsYou: {
       list: authed.needsYou.list.handler(async ({ context, input }) => {
-        if (!chiefOfStaffEnabled()) return { available: false, items: [], counts: { now: 0, today: 0 }, nextCursor: null };
-        const items = await collectNeedsYou(deps.prisma, { spaceId: context.actor.spaceId, userId: context.actor.userId });
-        return { available: true, ...pageNeedsYou(items, input) };
+        if (!chiefOfStaffEnabled()) return { available: false, items: [], counts: { now: 0, today: 0 }, nextCursor: null, truncated: false };
+        const { items, truncated } = await collectNeedsYou(deps.prisma, { spaceId: context.actor.spaceId, userId: context.actor.userId });
+        return { available: true, ...pageNeedsYou(items, input), truncated };
       }),
     },
   };

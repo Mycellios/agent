@@ -20,7 +20,7 @@ import { AttachmentValidationError, messageBlockForArtifact, validateAttachmentM
 import type { MicoScriptRunInput, PrismaClient, ThreadEvents } from "@mycellios/db";
 import {
   findMicoApiKeyScriptCredential, findMicoScriptCredential, findMicoScriptDelivery, findMicoScriptQuestionDelivery, lockMicoScriptCredential,
-  currentMicoScriptQuestion, listWaitingMicoScripts, MicoScriptAdmission,
+  currentMicoScriptQuestion, isLeadflowDecisionWait, listWaitingMicoScripts, MicoScriptAdmission,
   runAsSystem, runAsTenant,
 } from "@mycellios/db";
 import { getLogger, redactSensitiveText } from "@mycellios/logging";
@@ -174,7 +174,7 @@ async function deliveryStatus(prisma: PrismaClient, credential: Credential, deli
     });
     if (usage) view.usage = usage;
   }
-  if (run.checkpoint?.startsWith("leadflow-wait:")) return view;
+  if (isLeadflowDecisionWait(run.checkpoint)) return view;
   if (run.status === "completed" && run.checkpoint?.startsWith("leadflow-chosen:")) {
     const choice = run.checkpoint.slice("leadflow-chosen:".length);
     if (choice === "auto" || choice === "manual" || choice === "paused") view.ownerDecision = choice;

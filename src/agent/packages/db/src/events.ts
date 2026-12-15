@@ -59,6 +59,7 @@ import {
   partialReplyClientNonce,
   RunHistoryWriteError,
 } from "./messages.js";
+import { isLeadflowDecisionWait, LEADFLOW_WAIT_CHECKPOINT_PREFIX } from "./mico-script-deliveries.js";
 import { deleteRunSecretsInTransaction } from "./run-secrets.js";
 import { isRunResponse, readRunTimingFields } from "./run-timing.js";
 import { RUN_TURN_CHECKPOINT_KIND } from "./run-turn-checkpoint.js";
@@ -695,7 +696,7 @@ export async function sendUserMessage(
           threadId, botId: run.botId, role: "bot", runId: run.id, blocks: [card],
         });
         await tx.run.update({ where: { id: run.id }, data: {
-          status: "waiting_input", checkpoint: "leadflow-wait:" + question.id,
+          status: "waiting_input", checkpoint: LEADFLOW_WAIT_CHECKPOINT_PREFIX + question.id,
         } });
         const target = { spaceId: run.spaceId, threadId, botId: run.botId, runId: run.id };
         await appendEventInTransaction(tx, { ...target, type: "thread.message.created",
@@ -911,9 +912,9 @@ async function commitAnswerRunInput(
     `${entry.question}\n${entry.values.join("; ") || QUESTION_SKIPPED}`).join("\n\n");
   const choiceAsk = !approvalAsk && !secretAsk && Boolean(pendingAsk.actions?.length);
   const selectedChoice = choiceAsk ? resolveAskChoice(input.answer, pendingAsk.actions) : undefined;
-  if (run.checkpoint?.startsWith("leadflow-wait:")) {
+  if (isLeadflowDecisionWait(run.checkpoint)) {
     if (input.script || input.autoStart || input.dismiss || run.userId !== input.answeredByUserId ||
-        run.checkpoint !== "leadflow-wait:" + message.id || !selectedChoice ||
+        run.checkpoint !== LEADFLOW_WAIT_CHECKPOINT_PREFIX + message.id || !selectedChoice ||
         !["auto", "manual", "paused"].includes(selectedChoice.id)) return null;
     const blocks = [{ ...pendingAsk, status: "answered" as const, answer: selectedChoice.id }];
     await tx.message.update({ where: { id: message.id }, data: { blocks } });

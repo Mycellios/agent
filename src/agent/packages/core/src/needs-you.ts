@@ -127,8 +127,11 @@ function parseCursor(cursor: string): NeedsYouPosition | null {
 /**
  * One bounded page of the ranked list. The cursor is the sort position of the last item shown, so
  * the next page starts strictly after it even when the list was read again in between: items that
- * came or went before it never shift the next page, and nothing is shown twice in one walk unless
- * the item itself moved. An invalid cursor gives an empty page rather than an error.
+ * came or went before it never shift the next page. An item whose kind changes between two pages
+ * moves: one that moves ahead of the cursor is not on the next page, one that moves behind it can
+ * come again. The web therefore never shows a key twice and rebuilds its whole visible extent from
+ * the first page on every refresh and every "Show more", so a moved item is back in its place at
+ * the next read. An invalid cursor gives an empty page rather than an error.
  */
 export function pageNeedsYou(items: readonly NeedsYouItem[], input: { limit?: number; cursor?: string } = {}): NeedsYouPage {
   const limit = Math.min(Math.max(1, Math.floor(input.limit ?? NEEDS_YOU_PAGE_DEFAULT)), NEEDS_YOU_PAGE_MAX);

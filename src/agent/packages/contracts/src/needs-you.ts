@@ -79,5 +79,10 @@ export const NeedsYouList = z.object({
   /** Items in each level across all pages. */
   counts: z.object({ now: z.number().int().nonnegative(), today: z.number().int().nonnegative() }),
   nextCursor: z.string().nullable(),
+  /**
+   * True when a source had more than its bound, so some items are not in the list (the most
+   * recent of each source are cut first). The screen says so instead of looking complete.
+   */
+  truncated: z.boolean(),
 });
 export type NeedsYouList = z.infer<typeof NeedsYouList>;

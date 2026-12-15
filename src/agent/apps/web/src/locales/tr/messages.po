@@ -1860,6 +1860,10 @@ msgstr "Bu dosyalar okunamadı"
 msgid "Could not refresh this list."
 msgstr "Bu liste yenilenemedi."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "Bu liste eksik: bazı öğeler yalnızca her Mico'nun sohbetinde görünür."
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"

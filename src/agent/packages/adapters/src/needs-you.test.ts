@@ -1,16 +1,24 @@
 import { PROACTIVE_LOOK_SOURCE, ROUTINE_TEST_NONCE_PREFIX } from "@mycellios/core";
 import { Prisma, type PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
-import { classifyNeedsYouAsk, collectNeedsYou, NEEDS_YOU_FAILED_LIMIT, NEEDS_YOU_WAITING_LIMIT } from "./needs-you.js";
+import {
+  classifyNeedsYouAsk,
+  collectNeedsYou as collect,
+  NEEDS_YOU_FAILED_LIMIT,
+  NEEDS_YOU_FORGOTTEN_LIMIT,
+  NEEDS_YOU_LOOK_LIMIT,
+  NEEDS_YOU_TAKEOVER_LIMIT,
+  NEEDS_YOU_WAITING_LIMIT,
+} from "./needs-you.js";
 
 const scope = { spaceId: "s1", userId: "u1" };
 const NOW = new Date("2026-12-15T12:00:00.000Z");
 const HOUR = 3_600_000;
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
+const collectNeedsYou = async (...args: Parameters<typeof collect>) => (await collect(...args)).items;
 
-type Waiting = { id: string; botId: string; threadId: string; status: string; updatedAt: Date; thread: { botId: string | null; taskBotId: string | null } };
 type Raw = { id: string; botId: string; threadId: string; updatedAt: Date; createdAt?: Date; routineId?: string | null; trigger?: string;
-  routineName?: string | null; threadBotId: string | null; threadTaskBotId: string | null };
+  routineName?: string | null; threadBotId: string | null; threadTaskBotId: string | null; status?: string; checkpoint?: string | null };
 
 /** The SQL text and parameters of a $queryRaw call, as Prisma would send them. */
 function sqlOf(args: unknown[]): { text: string; values: unknown[] } {
@@ -18,13 +26,16 @@ function sqlOf(args: unknown[]): { text: string; values: unknown[] } {
   return { text: query.sql.replace(/\s+/g, " "), values: query.values };
 }
 
+type BotRow = { id: string; name: string; color: string };
+
 /**
  * Answers each read with the rows given for it. The in-memory rows stand for what PostgreSQL would
- * return once the query's own filters ran; the tests check those filters on the recorded calls.
+ * return once the query's own filters and order ran (the PostgreSQL test checks those); the fake
+ * only applies the query's own LIMIT, so the bound and its "one more" are exercised here.
  */
 function fake(data: {
-  bots?: Array<{ id: string; name: string; color: string; thread: { id: string } | null }>;
-  waiting?: Waiting[];
+  bots?: BotRow[];
+  waiting?: Raw[];
   picked?: Array<{ id: string; runId: string }>;
   messages?: Array<{ runId: string; blocks: unknown }>;
   failed?: Raw[];
@@ -32,34 +43,37 @@ function fake(data: {
   replies?: Array<{ threadId: string; at: Date }>;
   forgotten?: Array<{ botId: string; count: number; oldest: Date; title?: string }>;
 }) {
-  const bots = data.bots ?? [{ id: "b1", name: "Ana", color: "green", thread: { id: "main1" } }];
+  const bots = data.bots ?? [{ id: "b1", name: "Ana", color: "green" }];
+  const limited = <T,>(rows: T[], values: unknown[]) => rows.slice(0, Number(values.at(-1)));
   const prisma = {
-    bot: { findMany: vi.fn(async () => bots) },
+    bot: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => bots.filter((bot) => where.id.in.includes(bot.id))) },
     run: {
-      findMany: vi.fn(async () => data.waiting ?? []),
       groupBy: vi.fn(async () => (data.replies ?? []).map((row) => ({ threadId: row.threadId, _max: { createdAt: row.at } }))),
     },
     $queryRaw: vi.fn(async (...args: unknown[]) => {
-      const { text } = sqlOf(args);
+      const { text, values } = sqlOf(args);
       if (text.includes("FROM messages")) return data.picked ?? (data.messages ?? []).map((message, index) => ({ id: `m${index}`, runId: message.runId }));
-      if (text.includes("r.status = 'failed'")) return data.failed ?? [];
-      if (text.includes("r.status = 'completed'")) return data.looks ?? [];
+      if (text.includes("r.status = ?")) {
+        const status = values.find((value) => value === "waiting_input" || value === "waiting_takeover");
+        return limited((data.waiting ?? []).filter((run) => (run.status ?? "waiting_input") === status), values);
+      }
+      if (text.includes("r.status = 'failed'")) return limited(data.failed ?? [], values);
+      if (text.includes("r.status = 'completed'")) return limited(data.looks ?? [], values);
+      if (text.includes("GROUP BY s.\"botId\"")) {
+        return limited((data.forgotten ?? []).map((row) => ({ botId: row.botId, count: row.count, oldest: row.oldest })), values);
+      }
+      if (text.includes("SELECT DISTINCT ON (s.\"botId\")")) return (data.forgotten ?? []).flatMap((row) => (row.title ? [{ botId: row.botId, title: row.title }] : []));
       throw new Error(`unexpected query: ${text}`);
     }),
     message: { findMany: vi.fn(async () => data.messages ?? []) },
-    scratchpadItem: {
-      groupBy: vi.fn(async () => (data.forgotten ?? []).map((row) => ({ botId: row.botId, _count: { _all: row.count }, _min: { updatedAt: row.oldest } }))),
-      findMany: vi.fn(async () => (data.forgotten ?? []).flatMap((row) => (row.title ? [{ botId: row.botId, title: row.title }] : []))),
-    },
   };
   const raw = (needle: string) => prisma.$queryRaw.mock.calls.map((args) => sqlOf(args)).filter((query) => query.text.includes(needle));
   return { prisma, raw, client: prisma as unknown as PrismaClient };
 }
 
-const main = { botId: "b1", taskBotId: null };
-const side = { botId: null, taskBotId: "b1" };
-const waiting = (id: string, patch: Partial<Waiting> = {}): Waiting =>
-  ({ id, botId: "b1", threadId: "main1", status: "waiting_input", updatedAt: ago(HOUR), thread: main, ...patch });
+const waiting = (id: string, patch: Partial<Raw> = {}): Raw =>
+  ({ id, botId: "b1", threadId: "main1", status: "waiting_input", updatedAt: ago(HOUR), threadBotId: "b1", threadTaskBotId: null, checkpoint: null, ...patch });
+const sideThread = { threadBotId: null, threadTaskBotId: "b1" };
 const row = (id: string, patch: Partial<Raw> = {}): Raw =>
   ({ id, botId: "b1", threadId: "main1", updatedAt: ago(HOUR), createdAt: ago(HOUR), routineId: null, trigger: "user",
     routineName: null, threadBotId: "b1", threadTaskBotId: null, ...patch });
@@ -68,7 +82,7 @@ describe("merged Needs you list", () => {
   it("merges every source into one ranked list that names the Mico and the chat", async () => {
     const f = fake({
       waiting: [
-        waiting("q1", { threadId: "side1", thread: side, updatedAt: ago(2 * HOUR) }),
+        waiting("q1", { threadId: "side1", ...sideThread, updatedAt: ago(2 * HOUR) }),
         waiting("a1", { updatedAt: ago(HOUR) }),
         waiting("t1", { status: "waiting_takeover", updatedAt: ago(3 * HOUR) }),
       ],
@@ -125,42 +139,41 @@ describe("merged Needs you list", () => {
     expect(JSON.stringify(item)).not.toMatch(/OpenRouter|Big Model|\$3/);
   });
 
-  it("scopes every read to the owner, the Space, the owner's own chats and the owner's turns", async () => {
-    const f = fake({ waiting: [waiting("q1")], failed: [row("f1")], looks: [row("l1")], forgotten: [{ botId: "b1", count: 1, oldest: ago(30 * HOUR) }] });
+  it("scopes every read to the owner, the Space, the owner's own Micos and chats, and the owner's turns", async () => {
+    const f = fake({ waiting: [waiting("q1"), waiting("t1", { status: "waiting_takeover" })], failed: [row("f1")], looks: [row("l1")],
+      forgotten: [{ botId: "b1", count: 1, oldest: ago(30 * HOUR) }] });
     await collectNeedsYou(f.client, scope, NOW);
-    expect(f.prisma.bot.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { spaceId: "s1", userId: "u1", archivedAt: null } }));
-    const [waitingRead] = f.prisma.run.findMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }];
-    expect(waitingRead.where).toMatchObject({
-      spaceId: "s1", userId: "u1", botId: { in: ["b1"] },
-      OR: [{ requestedByUserId: null }, { requestedByUserId: "u1" }],
-      thread: { userId: "u1", externalConversationId: null, memberUserId: null, archivedAt: null, deleteAfter: null, groupId: null,
-        OR: [{ botId: { in: ["b1"] } }, { taskBotId: { in: ["b1"] } }] },
-    });
-    for (const needle of ["r.status = 'failed'", "r.status = 'completed'"]) {
-      const [query] = f.raw(needle);
-      expect(query, needle).toBeDefined();
+    // The Micos named in the list are read afterwards, only the caller's own, here and not archived.
+    expect(f.prisma.bot.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ["b1"] }, spaceId: "s1", userId: "u1", archivedAt: null } }));
+    const ownBot = `JOIN bots b ON b.id = r."botId" AND b."spaceId" = ? AND b."userId" = ? AND b."archivedAt" IS NULL`;
+    const runReads = [...f.raw("r.status = ?"), ...f.raw("r.status = 'failed'"), ...f.raw("r.status = 'completed'")];
+    expect(runReads).toHaveLength(4);
+    for (const query of runReads) {
       for (const clause of [
-        `r."spaceId" = ? AND r."userId" = ? AND r."botId" IN (?)`,
+        ownBot,
+        `r."spaceId" = ? AND r."userId" = ?`,
         `(r."requestedByUserId" IS NULL OR r."requestedByUserId" = ?)`,
         `t."userId" = ? AND t."externalConversationId" IS NULL`,
         `t."externalConversationId" IS NULL AND t."memberUserId" IS NULL`,
         `t."archivedAt" IS NULL AND t."deleteAfter" IS NULL AND t."groupId" IS NULL`,
         `(t."botId" = r."botId" OR t."taskBotId" = r."botId")`,
-      ]) expect(query!.text, `${needle}: ${clause}`).toContain(clause);
-      expect(query!.values.slice(0, 3)).toEqual(["s1", "u1", "b1"]);
-      // The run's owner, the turn's requester and the thread's owner are all the caller.
-      expect(query!.values.filter((value) => value === "u1").length).toBeGreaterThanOrEqual(3);
+      ]) expect(query.text, clause).toContain(clause);
+      expect(query.values.slice(0, 2)).toEqual(["s1", "u1"]);
+      // The Mico's owner, the run's owner, the turn's requester and the thread's owner are all the caller.
+      expect(query.values.filter((value) => value === "u1").length).toBeGreaterThanOrEqual(4);
     }
     const [look] = f.raw("r.status = 'completed'");
     expect(look!.text).toContain(`ro."createdByTokenName" = `);
     expect(look!.values).toContain(PROACTIVE_LOOK_SOURCE);
-    expect(f.prisma.scratchpadItem.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ spaceId: "s1", userId: "u1", botId: { in: ["b1"] } }) }));
+    const [forgotten] = f.raw("FROM scratchpad_items");
+    expect(forgotten!.text).toContain(`JOIN bots b ON b.id = s."botId" AND b."spaceId" = ? AND b."userId" = ? AND b."archivedAt" IS NULL`);
+    expect(forgotten!.text).toContain(`s."spaceId" = ? AND s."userId" = ?`);
     expect(f.prisma.run.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: "u1" }) }));
   });
 
   it("never lists a group chat, nor a thread that is not the Mico's main chat or one of its conversations", async () => {
     const f = fake({
-      waiting: [waiting("own"), waiting("other-mico", { threadId: "x", thread: { botId: "b9", taskBotId: null } })],
+      waiting: [waiting("own"), waiting("other-mico", { threadId: "x", threadBotId: "b9" })],
       failed: [row("in-group", { threadId: "g1", threadBotId: null, threadTaskBotId: null })],
       looks: [row("other-main", { threadId: "main9", threadBotId: "b9" })],
     });
@@ -169,11 +182,14 @@ describe("merged Needs you list", () => {
   });
 
   it("excludes and orders before bounding: resolved failures, manual runs and newer waits cannot hide what stands", async () => {
-    const f = fake({ failed: [row("f1")], looks: [row("l1")] });
+    const f = fake({ waiting: [waiting("q1")], failed: [row("f1")], looks: [row("l1")] });
     await collectNeedsYou(f.client, scope, NOW);
-    const [waitingRead] = f.prisma.run.findMany.mock.calls[0] as unknown as [{ orderBy: unknown; take: number }];
-    // The longest waiting answer box first; takeovers ("waiting_takeover") sort after it.
-    expect(waitingRead).toMatchObject({ orderBy: [{ status: "asc" }, { updatedAt: "asc" }, { id: "asc" }], take: NEEDS_YOU_WAITING_LIMIT });
+    const waits = f.raw("r.status = ?");
+    expect(waits.map((query) => [query.values[4], query.values.at(-1)])).toEqual([
+      ["waiting_input", NEEDS_YOU_WAITING_LIMIT + 1],
+      ["waiting_takeover", NEEDS_YOU_TAKEOVER_LIMIT + 1],
+    ]);
+    for (const query of waits) expect(query.text).toContain(`ORDER BY r."updatedAt" ASC, r.id ASC LIMIT ?`);
     const failed = f.raw("r.status = 'failed'")[0]!.text;
     const bound = failed.indexOf("LIMIT");
     for (const clause of [
@@ -185,19 +201,80 @@ describe("merged Needs you list", () => {
       expect(failed).toContain(clause);
       expect(failed.indexOf(clause)).toBeLessThan(bound);
     }
-    expect(f.raw("r.status = 'failed'")[0]!.values.at(-1)).toBe(NEEDS_YOU_FAILED_LIMIT);
+    expect(f.raw("r.status = 'failed'")[0]!.values.at(-1)).toBe(NEEDS_YOU_FAILED_LIMIT + 1);
     const look = f.raw("r.status = 'completed'")[0]!;
     expect(look.text).toContain(`SELECT DISTINCT ON (r."botId")`);
     expect(look.text).toContain(`(r."clientNonce" IS NULL OR r."clientNonce" NOT LIKE `);
     expect(look.values).toContain(`${ROUTINE_TEST_NONCE_PREFIX}%`);
-    expect(look.text).toContain(`ORDER BY r."botId", r."createdAt" DESC, r.id DESC`);
+    expect(look.text).toContain(`ORDER BY r."botId", r."createdAt" DESC, r.id DESC ) l ORDER BY l."updatedAt" ASC, l.id ASC LIMIT ?`);
+    expect(look.values.at(-1)).toBe(NEEDS_YOU_LOOK_LIMIT + 1);
   });
 
-  it("counts forgotten items per Mico in the query, so one long list hides nobody else's", async () => {
+  it("opens and classifies every waiting ask before any cut: old questions never hide a newer approval", async () => {
+    const questions = Array.from({ length: 50 }, (_, index) => waiting(`q${index}`, { updatedAt: ago((100 - index) * HOUR) }));
+    const f = fake({
+      waiting: [...questions, waiting("approval", { updatedAt: ago(1000) })],
+      messages: [
+        ...questions.map((run) => ({ runId: run.id, blocks: [{ kind: "ask", text: "Which date?", status: "pending" }] })),
+        { runId: "approval", blocks: [{ kind: "ask", text: "Pay 30 €?", status: "pending", approvalEffectId: "e1" }] },
+      ],
+    });
+    const { items, truncated } = await collect(f.client, scope, NOW);
+    expect(items).toHaveLength(51);
+    expect(items[0]).toMatchObject({ key: "run:approval", kind: "approval" });
+    expect(truncated).toBe(false);
+  });
+
+  it("says the list is incomplete when any source had more than its bound", async () => {
+    const many = (count: number, make: (index: number) => Raw) => Array.from({ length: count }, (_, index) => make(index));
+    const cases: Array<[string, Parameters<typeof fake>[0]]> = [
+      ["answers", { waiting: many(NEEDS_YOU_WAITING_LIMIT + 1, (index) => waiting(`q${index}`)) }],
+      ["takeovers", { waiting: many(NEEDS_YOU_TAKEOVER_LIMIT + 1, (index) => waiting(`t${index}`, { status: "waiting_takeover" })) }],
+      ["failures", { failed: many(NEEDS_YOU_FAILED_LIMIT + 1, (index) => row(`f${index}`)) }],
+      ["looks", { looks: many(NEEDS_YOU_LOOK_LIMIT + 1, (index) => row(`l${index}`)) }],
+      ["forgotten", { forgotten: Array.from({ length: NEEDS_YOU_FORGOTTEN_LIMIT + 1 }, (_, index) => ({ botId: "b1", count: 1, oldest: ago((30 + index) * HOUR) })) }],
+    ];
+    for (const [name, data] of cases) {
+      const result = await collect(fake(data).client, scope, NOW);
+      expect(result.truncated, name).toBe(true);
+    }
+    const exact = await collect(fake({ failed: many(NEEDS_YOU_FAILED_LIMIT, (index) => row(`f${index}`)) }).client, scope, NOW);
+    expect(exact).toMatchObject({ truncated: false });
+    expect(exact.items).toHaveLength(NEEDS_YOU_FAILED_LIMIT);
+  });
+
+  it("starts from what needs the person, so the 201st Mico is never hidden by a list of Micos", async () => {
+    const bots = Array.from({ length: 300 }, (_, index) => ({ id: `b${index}`, name: `Mico ${index}`, color: "green" }));
+    const f = fake({ bots, failed: [row("late", { botId: "b250", threadBotId: "b250" })] });
+    const { items, truncated } = await collect(f.client, scope, NOW);
+    expect(items.map((item) => [item.key, item.botName])).toEqual([["failed:late", "Mico 250"]]);
+    expect(truncated).toBe(false);
+    expect(f.prisma.bot.findMany).toHaveBeenCalledTimes(1);
+    expect(f.prisma.bot.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ["b250"] } }), take: 1 }));
+  });
+
+  it("drops an item whose Mico is no longer the caller's own when the names are read", async () => {
+    const f = fake({ bots: [], failed: [row("gone")] });
+    expect(await collect(f.client, scope, NOW)).toEqual({ items: [], truncated: false });
+  });
+
+  it("keeps the private Leadflow decision card in the chat: a question without text, its message not even opened", async () => {
+    const f = fake({
+      waiting: [waiting("lead", { checkpoint: "leadflow-wait:m1" })],
+      messages: [{ runId: "lead", blocks: [{ kind: "ask", status: "pending", text: "Leadflow · LinkedIn\nHola Ana, ¿hablamos?",
+        actions: [{ id: "auto", label: "Continuar con Ana" }, { id: "manual", label: "Responder yo" }, { id: "paused", label: "Pausar automatización" }] }] }],
+    });
+    const items = await collectNeedsYou(f.client, scope, NOW);
+    expect(items).toEqual([expect.objectContaining({ key: "run:lead", kind: "question", detail: null })]);
+    expect(JSON.stringify(items)).not.toMatch(/LinkedIn|Hola/);
+    expect(f.raw("FROM messages")).toHaveLength(0);
+  });
+
+  it("counts forgotten items per Mico in the query and titles each Mico by one row of its own", async () => {
     const f = fake({
       bots: [
-        { id: "b1", name: "Ana", color: "green", thread: { id: "main1" } },
-        { id: "b2", name: "Leo", color: "blue", thread: { id: "main2" } },
+        { id: "b1", name: "Ana", color: "green" },
+        { id: "b2", name: "Leo", color: "blue" },
       ],
       forgotten: [
         { botId: "b1", count: 500, oldest: ago(90 * HOUR), title: "Old one" },
@@ -209,14 +286,18 @@ describe("merged Needs you list", () => {
       ["forgotten:b1", 500, "Old one"],
       ["forgotten:b2", 1, "Renew domain"],
     ]);
-    expect(f.prisma.scratchpadItem.groupBy).toHaveBeenCalledWith(expect.objectContaining({
-      by: ["botId"], where: expect.objectContaining({ updatedAt: { lte: ago(24 * HOUR) } }),
-    }));
+    const [groups] = f.raw("GROUP BY s.\"botId\"");
+    expect(groups!.text).toContain(`s.status IN ('open', 'parked') AND s."updatedAt" <= ?`);
+    expect(groups!.values).toContainEqual(ago(24 * HOUR));
+    expect(groups!.text).toContain(`ORDER BY MIN(s."updatedAt") ASC, s."botId" ASC LIMIT ?`);
+    const [titles] = f.raw("SELECT DISTINCT ON (s.\"botId\")");
+    expect(titles!.text).toContain(`ORDER BY s."botId", s."updatedAt" ASC, s.id ASC LIMIT ?`);
+    expect(titles!.values.at(-1)).toBe(2);
   });
 
   it("reads one ask per waiting run, in that run's own thread, with a stable tie-break", async () => {
     const f = fake({
-      waiting: [waiting("a1"), waiting("q2", { threadId: "side1", thread: side })],
+      waiting: [waiting("a1"), waiting("q2", { threadId: "side1", ...sideThread })],
       picked: [{ id: "m-a1", runId: "a1" }],
       messages: [{ runId: "a1", blocks: [{ kind: "ask", text: "Allow?", status: "pending", approvalEffectId: "e1" }] }],
     });
@@ -237,12 +318,11 @@ describe("merged Needs you list", () => {
     expect(item).toMatchObject({ key: "failed:orphan", kind: "failed_routine", level: "today", detail: null });
   });
 
-  it("reads nothing else when the person has no Micos here", async () => {
-    const f = fake({ bots: [] });
-    expect(await collectNeedsYou(f.client, scope, NOW)).toEqual([]);
-    expect(f.prisma.run.findMany).not.toHaveBeenCalled();
-    expect(f.prisma.$queryRaw).not.toHaveBeenCalled();
-    expect(f.prisma.scratchpadItem.groupBy).not.toHaveBeenCalled();
+  it("reads no Mico when nothing needs the person", async () => {
+    const f = fake({});
+    expect(await collect(f.client, scope, NOW)).toEqual({ items: [], truncated: false });
+    expect(f.prisma.bot.findMany).not.toHaveBeenCalled();
+    expect(f.prisma.message.findMany).not.toHaveBeenCalled();
   });
 
   it("lists a raised look until the person starts a turn in that chat", async () => {

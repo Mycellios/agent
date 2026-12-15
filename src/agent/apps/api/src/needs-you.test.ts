@@ -26,17 +26,17 @@ afterEach(() => vi.unstubAllEnvs());
 describe("needsYou.list", () => {
   it("answers not available and reads nothing while the operator switch is off", async () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "");
-    expect(await fixture().needsYou.list({})).toEqual({ available: false, items: [], counts: { now: 0, today: 0 }, nextCursor: null });
+    expect(await fixture().needsYou.list({})).toEqual({ available: false, items: [], counts: { now: 0, today: 0 }, nextCursor: null, truncated: false });
     expect(adapters.collectNeedsYou).not.toHaveBeenCalled();
   });
 
   it("reads the caller's own scope and pages the ranked list", async () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
-    adapters.collectNeedsYou.mockResolvedValue([item("a", "now"), item("b", "now"), item("c", "today")]);
+    adapters.collectNeedsYou.mockResolvedValue({ items: [item("a", "now"), item("b", "now"), item("c", "today")], truncated: false });
     const client = fixture();
     const first = await client.needsYou.list({ limit: 2 });
     expect(adapters.collectNeedsYou).toHaveBeenCalledWith(expect.anything(), { spaceId: "space", userId: "owner" });
-    expect(first).toMatchObject({ available: true, counts: { now: 2, today: 1 }, nextCursor: "question|1797321600000|b" });
+    expect(first).toMatchObject({ available: true, counts: { now: 2, today: 1 }, nextCursor: "question|1797321600000|b", truncated: false });
     expect(first.items.map((entry) => entry.key)).toEqual(["a", "b"]);
     const second = await client.needsYou.list({ limit: 2, cursor: first.nextCursor! });
     expect(second.items.map((entry) => entry.key)).toEqual(["c"]);
@@ -45,18 +45,27 @@ describe("needsYou.list", () => {
 
   it("continues after the last item shown when the list changed between pages", async () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
-    adapters.collectNeedsYou.mockResolvedValue([item("a", "now"), item("b", "now"), item("c", "today")]);
+    adapters.collectNeedsYou.mockResolvedValue({ items: [item("a", "now"), item("b", "now"), item("c", "today")], truncated: false });
     const client = fixture();
     const first = await client.needsYou.list({ limit: 2 });
     // "a" was answered meanwhile: an index cursor would skip "c".
-    adapters.collectNeedsYou.mockResolvedValue([item("b", "now"), item("c", "today")]);
+    adapters.collectNeedsYou.mockResolvedValue({ items: [item("b", "now"), item("c", "today")], truncated: false });
     const second = await client.needsYou.list({ limit: 2, cursor: first.nextCursor! });
     expect(second.items.map((entry) => entry.key)).toEqual(["c"]);
   });
 
+  it("says on every page when a source was cut", async () => {
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
+    adapters.collectNeedsYou.mockResolvedValue({ items: [item("a", "now"), item("b", "today")], truncated: true });
+    const client = fixture();
+    const first = await client.needsYou.list({ limit: 1 });
+    expect(first).toMatchObject({ truncated: true });
+    expect(await client.needsYou.list({ limit: 1, cursor: first.nextCursor! })).toMatchObject({ truncated: true });
+  });
+
   it("refuses an unbounded page or cursor", async () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "1");
-    adapters.collectNeedsYou.mockResolvedValue([]);
+    adapters.collectNeedsYou.mockResolvedValue({ items: [], truncated: false });
     const client = fixture();
     const outcomes = await Promise.allSettled([client.needsYou.list({ limit: 1000 }), client.needsYou.list({ cursor: "x".repeat(300) })]);
     expect(outcomes.map((outcome) => outcome.status)).toEqual(["rejected", "rejected"]);

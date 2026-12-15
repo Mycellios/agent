@@ -22,6 +22,16 @@ export type MicoScriptRunInput =
   | { kind: "routine"; routineId: string; clientRunId?: string; payload?: unknown };
 
 /** An ordinary question: no approval, secret, plan, location, instruction update or site card. */
+/**
+ * A run paused on the owner's private Leadflow decision card (continue automatically, answer
+ * myself, pause automation). Its checkpoint names the card; the card's text is private to the chat.
+ */
+export const LEADFLOW_WAIT_CHECKPOINT_PREFIX = "leadflow-wait:";
+
+export function isLeadflowDecisionWait(checkpoint: string | null | undefined): boolean {
+  return typeof checkpoint === "string" && checkpoint.startsWith(LEADFLOW_WAIT_CHECKPOINT_PREFIX);
+}
+
 export function isOrdinaryMicoScriptQuestion(ask: Extract<MessageBlock, { kind: "ask" }>): boolean {
   return !isApprovalAskBlock(ask) && !isSecretAskBlock(ask) && !ask.approvalEffectId &&
     !ask.credential && !ask.purpose && !ask.plan && !ask.location && !ask.instructionUpdate && !ask.site;

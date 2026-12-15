@@ -9274,6 +9274,10 @@ msgstr "No se ha podido actualizar la cuota. Vuelve a intentarlo."
 msgid "Could not refresh this list."
 msgstr "No se pudo actualizar esta lista."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "Esta lista está incompleta: algunos elementos solo aparecen en el chat de cada Mico."
+
 #: src/components/ProviderQuota.tsx
 msgid "Connect a model account to see its subscription quota."
 msgstr "Conecta una cuenta de modelos para consultar su cuota."

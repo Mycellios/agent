@@ -1859,6 +1859,10 @@ msgstr "לא ניתן לקרוא את הקבצים האלה"
 msgid "Could not refresh this list."
 msgstr "לא ניתן לרענן את הרשימה."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "הרשימה הזו חלקית: חלק מהפריטים מופיעים רק בצ׳אט של כל Mico."
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"

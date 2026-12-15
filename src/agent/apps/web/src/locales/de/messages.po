@@ -1861,6 +1861,10 @@ msgstr "Diese Dateien konnten nicht gelesen werden"
 msgid "Could not refresh this list."
 msgstr "Diese Liste konnte nicht aktualisiert werden."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "Diese Liste ist unvollständig: Einige Einträge erscheinen nur im Chat des jeweiligen Micos."
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"

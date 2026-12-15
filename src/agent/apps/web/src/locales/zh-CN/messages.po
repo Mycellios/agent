@@ -1860,6 +1860,10 @@ msgstr "无法读取这些文件"
 msgid "Could not refresh this list."
 msgstr "无法刷新此列表。"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "此列表不完整：部分事项只显示在各个 Mico 的聊天中。"
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"

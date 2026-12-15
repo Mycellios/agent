@@ -27,7 +27,7 @@ const item = (patch: Partial<NeedsYouItem>): NeedsYouItem => ({
   key: "k", kind: "question", level: "now", botId: "bot1", botName: "Ana", botColor: "green", detail: null, count: 1,
   since: "2026-12-15T08:00:00.000Z", threadId: null, ...patch,
 });
-const list = (patch: Partial<NeedsYouList>): NeedsYouList => ({ available: true, items: [], counts: { now: 0, today: 0 }, nextCursor: null, ...patch });
+const list = (patch: Partial<NeedsYouList>): NeedsYouList => ({ available: true, items: [], counts: { now: 0, today: 0 }, nextCursor: null, truncated: false, ...patch });
 
 async function render(answer: NeedsYouList | null, openChat = vi.fn()) {
   const rpc = { needsYou: { list: vi.fn(async (_input?: unknown): Promise<NeedsYouList | null> => answer) } };
@@ -75,12 +75,12 @@ const showMore = () => [...el.querySelectorAll("button")].find((button) => butto
 const keys = () => [...el.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label"));
 const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-it("loads the next page on request", async () => {
+it("loads more by reading the list again from the top, up to one more page", async () => {
   const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
-  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "b", kind: "takeover" })], counts: { now: 2, today: 0 } }));
+  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "a" }), item({ key: "b", kind: "takeover" })], counts: { now: 2, today: 0 } }));
   await act(async () => openButton()!.click());
   await act(async () => showMore()!.click());
-  expect(rpc.needsYou.list).toHaveBeenLastCalledWith({ cursor: "question|1|a" });
+  expect(rpc.needsYou.list).toHaveBeenLastCalledWith({ limit: 51 });
   expect(el.querySelectorAll("li")).toHaveLength(2);
   expect(showMore()).toBeUndefined();
 });
@@ -88,30 +88,128 @@ it("loads the next page on request", async () => {
 it("keeps the pages the person opened when the list refreshes, without repeating items", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
-  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } }));
-  await act(async () => openButton()!.click());
-  await act(async () => showMore()!.click());
-  expect(keys()).toEqual(["Ana: Waiting for your answer", "Leo: Waiting for your answer"]);
-  // The refresh reads the first page again, then the next one, until what was on screen is back.
+  // The server answers fewer than asked: the read follows the cursor and keeps the first of each key.
   rpc.needsYou.list
     .mockResolvedValueOnce(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }))
     .mockResolvedValueOnce(list({ items: [item({ key: "a" }), item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } }));
+  await act(async () => openButton()!.click());
+  await act(async () => showMore()!.click());
+  expect(keys()).toEqual(["Ana: Waiting for your answer", "Leo: Waiting for your answer"]);
+  expect(rpc.needsYou.list.mock.calls.slice(-2).map(([input]) => input)).toEqual([{ limit: 51 }, { cursor: "question|1|a", limit: 50 }]);
+  // The refresh rebuilds the same extent from the first page.
+  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "a" }), item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } }));
   await tick(60_000);
-  expect(rpc.needsYou.list.mock.calls.slice(-2).map(([input]) => input)).toEqual([{}, { cursor: "question|1|a", limit: 1 }]);
+  expect(rpc.needsYou.list).toHaveBeenLastCalledWith({ limit: 51 });
   expect(keys()).toEqual(["Ana: Waiting for your answer", "Leo: Waiting for your answer"]);
 });
 
-it("drops a page that arrives after the list was read again", async () => {
+it("puts an item that changed kind between pages back in its place, once", async () => {
+  const { rpc } = await render(list({ items: [item({ key: "q1" }), item({ key: "q2" })], counts: { now: 3, today: 0 }, nextCursor: "question|2|q2" }));
+  // q3 became an approval meanwhile: a cursor walk would skip it; the rebuilt list shows it first.
+  rpc.needsYou.list.mockResolvedValueOnce(list({
+    items: [item({ key: "q3", kind: "approval", botName: "Mia" }), item({ key: "q1" }), item({ key: "q2" })], counts: { now: 3, today: 0 },
+  }));
+  await act(async () => openButton()!.click());
+  await act(async () => showMore()!.click());
+  expect(keys()).toEqual(["Mia: Waiting for your approval", "Ana: Waiting for your answer", "Ana: Waiting for your answer"]);
+  expect(el.querySelectorAll("li")).toHaveLength(3);
+});
+
+it("drops a read that a newer read replaced", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
   let deliver: (value: NeedsYouList) => void = () => {};
   rpc.needsYou.list.mockImplementationOnce(() => new Promise<NeedsYouList>((resolve) => { deliver = resolve; }));
+  await tick(60_000);
+  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "a" }), item({ key: "c", botName: "Mia" })], counts: { now: 2, today: 0 } }));
   await act(async () => openButton()!.click());
   await act(async () => showMore()!.click());
-  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "c", botName: "Mia" })], counts: { now: 1, today: 0 } }));
-  await tick(60_000);
-  await act(async () => deliver(list({ items: [item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } })));
-  expect(keys()).toEqual(["Mia: Waiting for your answer"]);
+  await act(async () => deliver(list({ items: [item({ key: "b", botName: "Leo" })], counts: { now: 1, today: 0 } })));
+  expect(keys()).toEqual(["Ana: Waiting for your answer", "Mia: Waiting for your answer"]);
+});
+
+/** A read held open until the test settles it, as a refresh still in flight. */
+function heldRead(rpc: { needsYou: { list: { mockImplementationOnce: (fn: () => Promise<NeedsYouList>) => unknown } } }) {
+  const held: { resolve: (value: NeedsYouList) => void; reject: (cause: unknown) => void } = { resolve: () => {}, reject: () => {} };
+  rpc.needsYou.list.mockImplementationOnce(() => new Promise<NeedsYouList>((resolve, reject) => Object.assign(held, { resolve, reject })));
+  return held;
+}
+
+for (const [name, settle] of [
+  ["refused", (held: ReturnType<typeof heldRead>) => held.reject({ code: "FORBIDDEN" })],
+  ["switched off", (held: ReturnType<typeof heldRead>) => held.resolve(list({ available: false }))],
+] as const) {
+  it(`ignores a stale refresh that answers ${name} after a newer "Show more", and keeps refreshing`, async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
+    const stale = heldRead(rpc);
+    await tick(60_000);
+    rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "a" }), item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } }));
+    await act(async () => openButton()!.click());
+    await act(async () => showMore()!.click());
+    await act(async () => settle(stale));
+    expect(keys()).toEqual(["Ana: Waiting for your answer", "Leo: Waiting for your answer"]);
+    const calls = rpc.needsYou.list.mock.calls.length;
+    rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "c", botName: "Mia" })], counts: { now: 1, today: 0 } }));
+    await tick(60_000);
+    expect(rpc.needsYou.list.mock.calls.length).toBe(calls + 1);
+    expect(keys()).toEqual(["Mia: Waiting for your answer"]);
+  });
+}
+
+for (const [name, answer] of [
+  ["switched off", (rpc: { needsYou: { list: ReturnType<typeof vi.fn> } }) => rpc.needsYou.list.mockResolvedValueOnce(list({ available: false }))],
+  ["refused", (rpc: { needsYou: { list: ReturnType<typeof vi.fn> } }) => heldRead(rpc as never)],
+] as const) {
+  it(`hides the list and stops asking when "Show more" is ${name}`, async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
+    const held = answer(rpc as never) as ReturnType<typeof heldRead> | undefined;
+    await act(async () => openButton()!.click());
+    const click = act(async () => showMore()!.click());
+    if (held && "reject" in held) await act(async () => held.reject({ code: "FORBIDDEN" }));
+    await click;
+    expect(el.innerHTML).toBe("");
+    const calls = rpc.needsYou.list.mock.calls.length;
+    await tick(5 * 60_000);
+    expect(rpc.needsYou.list.mock.calls.length).toBe(calls);
+  });
+}
+
+it("hides the list when a later page of the same read is no longer offered", async () => {
+  const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
+  rpc.needsYou.list
+    .mockResolvedValueOnce(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }))
+    .mockResolvedValueOnce(list({ available: false }));
+  await act(async () => openButton()!.click());
+  await act(async () => showMore()!.click());
+  expect(el.innerHTML).toBe("");
+});
+
+it("keeps the list and retries when \"Show more\" fails for another reason", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
+  rpc.needsYou.list.mockResolvedValueOnce(null);
+  await act(async () => openButton()!.click());
+  await act(async () => showMore()!.click());
+  expect(keys()).toEqual(["Ana: Waiting for your answer"]);
+  expect(el.querySelector("[role=alert]")?.textContent).toBe("Could not refresh this list.");
+  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "a" }), item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } }));
+  await tick(5_000);
+  expect(keys()).toEqual(["Ana: Waiting for your answer", "Leo: Waiting for your answer"]);
+  expect(el.querySelector("[role=alert]")).toBeNull();
+});
+
+it("says so when the list is incomplete", async () => {
+  await render(list({ items: [item({ key: "a" })], counts: { now: 1, today: 0 }, truncated: true }));
+  await act(async () => openButton()!.click());
+  expect(el.querySelector("[data-testid=needs-you-overview-incomplete]")?.textContent).toBe("This list is incomplete: some items only appear in each Mico's chat.");
+});
+
+it("does not say so when the list is complete", async () => {
+  await render(list({ items: [item({ key: "a" })], counts: { now: 1, today: 0 } }));
+  await act(async () => openButton()!.click());
+  expect(el.querySelector("[data-testid=needs-you-overview-incomplete]")).toBeNull();
 });
 
 it("keeps trying after a failed first read, and stops only when the list is not offered", async () => {

@@ -10,7 +10,7 @@ import {
   WAITING_ON_USER_RUN_STATUSES,
   type NeedsYouCandidate,
 } from "@mycellios/core";
-import { FAILED_WORK_WINDOW_DAYS, isOrdinaryMicoScriptQuestion, Prisma, type PrismaClient } from "@mycellios/db";
+import { FAILED_WORK_WINDOW_DAYS, isLeadflowDecisionWait, isOrdinaryMicoScriptQuestion, Prisma, type PrismaClient } from "@mycellios/db";
 import type { NeedsYouItem } from "@mycellios/contracts";
 import { ownerStartedTurns } from "./proactive-look.js";
 import { isBackupApprovalMessage } from "./server-failover.js";
@@ -19,18 +19,21 @@ import { isBackupApprovalMessage } from "./server-failover.js";
  * Reads the sources of the merged "Needs you" list (specs/proactive-micos, phase 3) for one person
  * in one Space. Read-only, no model. Only the caller's own Micos are read; a Space member's turn,
  * a member's conversation, an outside messaging chat and a group chat never appear, and nothing
- * archived or being deleted does. Every read is bounded, and every bound applies after the read
- * has already excluded what is not listed and ordered what is left by the list's own priority, so
- * a bound can only cut the least urgent items.
+ * archived or being deleted does. Every read starts from what needs the person (never from a list
+ * of Micos), excludes what is not listed and orders the rest by the list's own priority before its
+ * bound, so a bound can only cut the least urgent items; when one does, the result says so.
  */
 
 type Scope = { spaceId: string; userId: string };
 
-/** Bounds of each read: the list is a summary, never an archive. */
-export const NEEDS_YOU_BOT_LIMIT = 200;
-export const NEEDS_YOU_WAITING_LIMIT = 50;
+/** Bounds of each read: the list is a summary, never an archive. A read past its bound sets `truncated`. */
+/** Runs waiting for an answer whose ask is opened and classified (approval or question) before any cut. */
+export const NEEDS_YOU_WAITING_LIMIT = 200;
+export const NEEDS_YOU_TAKEOVER_LIMIT = 50;
 export const NEEDS_YOU_FAILED_LIMIT = 50;
-export const NEEDS_YOU_SCRATCHPAD_LIMIT = 200;
+/** Micos with a raised look, and Micos with forgotten items (one item per Mico). */
+export const NEEDS_YOU_LOOK_LIMIT = 200;
+export const NEEDS_YOU_FORGOTTEN_LIMIT = 200;
 /** A raised look older than this stops being listed; phase 2 pauses unanswered looks before that. */
 export const NEEDS_YOU_RAISED_LOOK_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -38,20 +41,20 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** A person's "Run now" of a routine, as a LIKE pattern (the prefix escaped). */
 const TEST_NONCE_PATTERN = `${ROUTINE_TEST_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
-/**
- * Threads the person owns, still sees and can open from the list: not archived or being deleted,
- * not a member's, not an outside chat, and only a Mico's main chat or one of its conversations.
- * Group chats are left out: a group is archived on the group, not on its thread, and the list
- * cannot open one (`task` needs a Mico's conversation); the group's own rows show what it needs.
- */
-function ownThread(userId: string, botIds: string[]) {
-  return {
-    userId, externalConversationId: null, memberUserId: null, archivedAt: null, deleteAfter: null, groupId: null,
-    OR: [{ botId: { in: botIds } }, { taskBotId: { in: botIds } }],
-  };
+/** The Mico `alias` of a row is the caller's own, in this Space, and not archived. */
+function ownBotSql(alias: string, botColumn: Prisma.Sql, scope: Scope) {
+  return Prisma.sql`JOIN bots ${Prisma.raw(alias)} ON ${Prisma.raw(alias)}.id = ${botColumn}
+    AND ${Prisma.raw(alias)}."spaceId" = ${scope.spaceId} AND ${Prisma.raw(alias)}."userId" = ${scope.userId}
+    AND ${Prisma.raw(alias)}."archivedAt" IS NULL`;
 }
 
-/** The same rule in SQL, for the thread `t` of a run `r` of Mico r."botId". */
+/**
+ * Threads the person owns, still sees and can open from the list, for the thread `t` of a run `r`
+ * of Mico r."botId": not archived or being deleted, not a member's, not an outside chat, and only
+ * a Mico's main chat or one of its conversations. Group chats are left out: a group is archived on
+ * the group, not on its thread, and the list cannot open one (`task` needs a Mico's conversation);
+ * the group's own rows show what it needs.
+ */
 function ownThreadSql(userId: string) {
   return Prisma.sql`t."userId" = ${userId} AND t."externalConversationId" IS NULL AND t."memberUserId" IS NULL
     AND t."archivedAt" IS NULL AND t."deleteAfter" IS NULL AND t."groupId" IS NULL
@@ -59,16 +62,29 @@ function ownThreadSql(userId: string) {
 }
 
 /** A turn the owner (or nobody) started; a Space member's turn is the member's to answer. */
-function notMemberTurn(userId: string) {
-  return { OR: [{ requestedByUserId: null }, { requestedByUserId: userId }] };
+function notMemberTurnSql(userId: string) {
+  return Prisma.sql`(r."requestedByUserId" IS NULL OR r."requestedByUserId" = ${userId})`;
 }
 
-type Bot = { id: string; name: string; color: string; mainThreadId: string | null };
+/** Rows read with one extra beyond the bound: the extra only says that something was cut. */
+function bounded<T>(rows: unknown, limit: number): { rows: T[]; truncated: boolean } {
+  const list = (Array.isArray(rows) ? rows : []) as T[];
+  return { rows: list.slice(0, limit), truncated: list.length > limit };
+}
 
-/** The conversation to open: null for the Mico's own main chat; a thread of another kind is not listed. */
-function threadOf(bot: Bot, run: { threadId: string; threadBotId: string | null; threadTaskBotId: string | null }): string | null | undefined {
-  if (run.threadBotId === bot.id) return run.threadId === bot.mainThreadId ? null : undefined;
-  if (run.threadTaskBotId === bot.id) return run.threadId;
+/** What a source found, before the Mico's name and color are read. */
+type Found = Omit<NeedsYouCandidate, "botName" | "botColor">;
+type Source = { found: Found[]; truncated: boolean };
+
+type ThreadRow = { threadId: string; threadBotId: string | null; threadTaskBotId: string | null };
+
+/**
+ * The conversation to open: null for the Mico's own main chat (a thread's `botId` is unique to it),
+ * its id for one of the Mico's conversations; a thread of another kind is not listed.
+ */
+function threadOf(botId: string, run: ThreadRow): string | null | undefined {
+  if (run.threadBotId === botId) return null;
+  if (run.threadTaskBotId === botId) return run.threadId;
   return undefined;
 }
 
@@ -114,44 +130,51 @@ async function newestAsks(prisma: PrismaClient, runIds: string[]): Promise<Map<s
   return new Map(messages.flatMap((message) => (message.runId ? [[message.runId, message.blocks] as const] : [])));
 }
 
+type WaitingRow = ThreadRow & { id: string; botId: string; checkpoint: string | null; updatedAt: Date };
+
+/** The caller's own waiting runs of one status, in their own chats, the longest waiting first. */
+async function waitingRuns(prisma: PrismaClient, scope: Scope, status: (typeof WAITING_ON_USER_RUN_STATUSES)[number], limit: number) {
+  const rows = await prisma.$queryRaw<WaitingRow[]>`
+    SELECT r.id, r."botId", r."threadId", r.checkpoint, r."updatedAt", t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId"
+    FROM runs r
+    JOIN threads t ON t.id = r."threadId"
+    ${ownBotSql("b", Prisma.sql`r."botId"`, scope)}
+    WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId} AND r.status = ${status}
+      AND ${notMemberTurnSql(scope.userId)} AND ${ownThreadSql(scope.userId)}
+    ORDER BY r."updatedAt" ASC, r.id ASC
+    LIMIT ${limit + 1}`;
+  return bounded<WaitingRow>(rows, limit);
+}
+
 /**
- * Waiting runs, the longest waiting first: an answer box (approval or question) before a takeover,
- * then by how long it waits, so a bound cuts the newest takeovers, never the oldest ask.
+ * Waiting runs. An approval and a question are told apart only by the (sealed) ask, so every
+ * waiting answer box within the bound is opened and classified before anything is cut: an old
+ * question can never hide a newer approval. Takeovers are read on their own, the longest waiting
+ * first. A private Leadflow decision card is a question whose text stays in the chat.
  */
-async function waitingItems(prisma: PrismaClient, scope: Scope, bots: Map<string, Bot>): Promise<NeedsYouCandidate[]> {
-  const botIds = [...bots.keys()];
-  const runs = await prisma.run.findMany({
-    where: {
-      spaceId: scope.spaceId,
-      userId: scope.userId,
-      botId: { in: botIds },
-      status: { in: [...WAITING_ON_USER_RUN_STATUSES] },
-      ...notMemberTurn(scope.userId),
-      thread: ownThread(scope.userId, botIds),
-    },
-    // "waiting_input" sorts before "waiting_takeover", matching the list's own order.
-    orderBy: [{ status: "asc" }, { updatedAt: "asc" }, { id: "asc" }],
-    take: NEEDS_YOU_WAITING_LIMIT,
-    select: { id: true, botId: true, threadId: true, status: true, updatedAt: true, thread: { select: { botId: true, taskBotId: true } } },
-  });
-  const asks = await newestAsks(prisma, runs.filter((run) => run.status === "waiting_input").map((run) => run.id));
-  return runs.flatMap((run): NeedsYouCandidate[] => {
-    const bot = bots.get(run.botId);
-    if (!bot) return [];
-    const threadId = threadOf(bot, { threadId: run.threadId, threadBotId: run.thread.botId, threadTaskBotId: run.thread.taskBotId });
+async function waitingItems(prisma: PrismaClient, scope: Scope): Promise<Source> {
+  const [inputs, takeovers] = await Promise.all([
+    waitingRuns(prisma, scope, "waiting_input", NEEDS_YOU_WAITING_LIMIT),
+    waitingRuns(prisma, scope, "waiting_takeover", NEEDS_YOU_TAKEOVER_LIMIT),
+  ]);
+  const asks = await newestAsks(prisma, inputs.rows.filter((run) => !isLeadflowDecisionWait(run.checkpoint)).map((run) => run.id));
+  const found = [
+    ...inputs.rows.map((run) => ({ run, kind: "input" as const })),
+    ...takeovers.rows.map((run) => ({ run, kind: "takeover" as const })),
+  ].flatMap(({ run, kind }): Found[] => {
+    const threadId = threadOf(run.botId, run);
     if (threadId === undefined) return [];
-    const base = { key: `run:${run.id}`, botId: bot.id, botName: bot.name, botColor: bot.color, count: 1, since: run.updatedAt, threadId };
-    if (run.status === "waiting_takeover") return [{ ...base, kind: "takeover" as const, detail: null }];
+    const base = { key: `run:${run.id}`, botId: run.botId, count: 1, since: run.updatedAt, threadId };
+    if (kind === "takeover") return [{ ...base, kind: "takeover", detail: null }];
+    if (isLeadflowDecisionWait(run.checkpoint)) return [{ ...base, kind: "question", detail: null }];
     // No unanswered ask found (or none readable) is a question without text.
     const ask = asks.has(run.id) ? classifyNeedsYouAsk(asks.get(run.id)) : null;
     return [{ ...base, ...(ask ?? { kind: "question" as const, detail: null }) }];
   });
+  return { found, truncated: inputs.truncated || takeovers.truncated };
 }
 
-type FailedRow = {
-  id: string; botId: string; threadId: string; routineId: string | null; trigger: string;
-  routineName: string | null; updatedAt: Date; threadBotId: string | null; threadTaskBotId: string | null;
-};
+type FailedRow = ThreadRow & { id: string; botId: string; routineId: string | null; trigger: string; routineName: string | null; updatedAt: Date };
 
 /**
  * Turns that failed in the last day and that nothing replaced, as the sidebar counts them
@@ -161,17 +184,18 @@ type FailedRow = {
  * conversation. A routine run stays a routine failure even when its routine was deleted
  * (`trigger = 'routine'`), as classifyManagedRoutineRun fails closed for such runs.
  */
-async function failedItems(prisma: PrismaClient, scope: Scope, bots: Map<string, Bot>, now: Date): Promise<NeedsYouCandidate[]> {
+async function failedItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
   const since = new Date(now.getTime() - FAILED_WORK_WINDOW_DAYS * DAY_MS);
-  const rows = await prisma.$queryRaw<FailedRow[]>`
+  const { rows, truncated } = bounded<FailedRow>(await prisma.$queryRaw<FailedRow[]>`
     SELECT r.id, r."botId", r."threadId", r."routineId", r.trigger, ro.name AS "routineName", r."updatedAt",
       t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId"
     FROM runs r
     JOIN threads t ON t.id = r."threadId"
+    ${ownBotSql("b", Prisma.sql`r."botId"`, scope)}
     LEFT JOIN routines ro ON ro.id = r."routineId" AND ro."spaceId" = r."spaceId" AND ro."userId" = r."userId"
-    WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId} AND r."botId" IN (${Prisma.join([...bots.keys()])})
+    WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId}
       AND r.status = 'failed' AND r."createdAt" > ${since}
-      AND (r."requestedByUserId" IS NULL OR r."requestedByUserId" = ${scope.userId})
+      AND ${notMemberTurnSql(scope.userId)}
       AND ${ownThreadSql(scope.userId)}
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = r."threadId"
         AND (n."createdAt" > r."createdAt" OR (n."createdAt" = r."createdAt" AND n.id > r.id)))
@@ -179,116 +203,127 @@ async function failedItems(prisma: PrismaClient, scope: Scope, bots: Map<string,
       AND NOT (r."routineId" IS NOT NULL AND EXISTS (SELECT 1 FROM runs n WHERE n."routineId" = r."routineId"
         AND n.status = 'completed' AND n."createdAt" > r."createdAt"))
     ORDER BY (r."routineId" IS NOT NULL OR r.trigger = 'routine') ASC, r."updatedAt" ASC, r.id ASC
-    LIMIT ${NEEDS_YOU_FAILED_LIMIT}`;
-  return (Array.isArray(rows) ? rows : []).flatMap((run): NeedsYouCandidate[] => {
-    const bot = bots.get(run.botId);
-    if (!bot) return [];
-    const threadId = threadOf(bot, run);
+    LIMIT ${NEEDS_YOU_FAILED_LIMIT + 1}`, NEEDS_YOU_FAILED_LIMIT);
+  const found = rows.flatMap((run): Found[] => {
+    const threadId = threadOf(run.botId, run);
     if (threadId === undefined) return [];
-    const base = { key: `failed:${run.id}`, botId: bot.id, botName: bot.name, botColor: bot.color, count: 1, since: run.updatedAt, threadId };
+    const base = { key: `failed:${run.id}`, botId: run.botId, count: 1, since: run.updatedAt, threadId };
     return run.routineId || run.trigger === "routine"
-      ? [{ ...base, kind: "failed_routine" as const, detail: run.routineName ?? null }]
-      : [{ ...base, kind: "failed_work" as const, detail: null }];
+      ? [{ ...base, kind: "failed_routine", detail: run.routineName ?? null }]
+      : [{ ...base, kind: "failed_work", detail: null }];
   });
+  return { found, truncated };
 }
+
+type ForgottenRow = { botId: string; count: number | bigint; oldest: Date };
 
 /**
- * Phase 1: open items nobody touched for a day, one item per Mico, titled by the oldest. Counted
- * per Mico in the query, so one Mico's long list never hides another's or caps its count.
+ * Phase 1: open items nobody touched for a day, one item per Mico, titled by its oldest. Counted per
+ * Mico in the query, the Micos with the oldest items first, so one Mico's long list never hides
+ * another's or caps its count. The title is one row per Mico (DISTINCT ON, ties broken by id), so
+ * many items sharing one Mico's oldest time never take another Mico's title.
  */
-async function forgottenItems(prisma: PrismaClient, scope: Scope, bots: Map<string, Bot>, now: Date): Promise<NeedsYouCandidate[]> {
-  const where = {
-    spaceId: scope.spaceId,
-    userId: scope.userId,
-    botId: { in: [...bots.keys()] },
-    status: { in: ["open", "parked"] },
-    updatedAt: { lte: new Date(now.getTime() - PENDING_REVIEW_STALE_MS) },
-  };
-  const groups = await prisma.scratchpadItem.groupBy({
-    by: ["botId"],
-    where,
-    _count: { _all: true },
-    _min: { updatedAt: true },
-    orderBy: { botId: "asc" },
-    take: NEEDS_YOU_BOT_LIMIT,
+async function forgottenItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
+  const staleBefore = new Date(now.getTime() - PENDING_REVIEW_STALE_MS);
+  const stale = Prisma.sql`s."spaceId" = ${scope.spaceId} AND s."userId" = ${scope.userId}
+    AND s.status IN ('open', 'parked') AND s."updatedAt" <= ${staleBefore}`;
+  const { rows, truncated } = bounded<ForgottenRow>(await prisma.$queryRaw<ForgottenRow[]>`
+    SELECT s."botId", COUNT(*)::int AS count, MIN(s."updatedAt") AS oldest
+    FROM scratchpad_items s
+    ${ownBotSql("b", Prisma.sql`s."botId"`, scope)}
+    WHERE ${stale}
+    GROUP BY s."botId"
+    ORDER BY MIN(s."updatedAt") ASC, s."botId" ASC
+    LIMIT ${NEEDS_YOU_FORGOTTEN_LIMIT + 1}`, NEEDS_YOU_FORGOTTEN_LIMIT);
+  if (!rows.length) return { found: [], truncated };
+  const titles = await prisma.$queryRaw<Array<{ botId: string; title: string }>>`
+    SELECT DISTINCT ON (s."botId") s."botId", s.title
+    FROM scratchpad_items s
+    WHERE ${stale} AND s."botId" IN (${Prisma.join(rows.map((row) => row.botId))})
+    ORDER BY s."botId", s."updatedAt" ASC, s.id ASC
+    LIMIT ${rows.length}`;
+  const titleOf = new Map((Array.isArray(titles) ? titles : []).map((row) => [row.botId, row.title]));
+  const found = rows.flatMap((row): Found[] => {
+    const count = Number(row.count);
+    if (!(count >= 1)) return [];
+    return [{ key: `forgotten:${row.botId}`, kind: "forgotten", botId: row.botId, count, since: row.oldest, threadId: null,
+      detail: titleOf.get(row.botId) ?? null }];
   });
-  const oldestAt = new Map(groups.flatMap((group) => (group._min?.updatedAt ? [[group.botId, group._min.updatedAt] as const] : [])));
-  if (!oldestAt.size) return [];
-  const oldest = await prisma.scratchpadItem.findMany({
-    where: { ...where, OR: [...oldestAt].map(([botId, updatedAt]) => ({ botId, updatedAt })) },
-    orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
-    take: NEEDS_YOU_SCRATCHPAD_LIMIT,
-    select: { botId: true, title: true },
-  });
-  const titleOf = new Map<string, string>();
-  for (const row of oldest) if (!titleOf.has(row.botId)) titleOf.set(row.botId, row.title);
-  return groups.flatMap((group): NeedsYouCandidate[] => {
-    const bot = bots.get(group.botId);
-    const since = oldestAt.get(group.botId);
-    const count = typeof group._count === "object" && group._count ? group._count._all ?? 0 : 0;
-    if (!bot || !since || count < 1) return [];
-    return [{ key: `forgotten:${bot.id}`, kind: "forgotten" as const, botId: bot.id, botName: bot.name, botColor: bot.color,
-      count, since, threadId: null, detail: titleOf.get(bot.id) ?? null }];
-  });
+  return { found, truncated };
 }
 
-type LookRow = { id: string; botId: string; threadId: string; createdAt: Date; updatedAt: Date; threadBotId: string | null; threadTaskBotId: string | null };
+type LookRow = ThreadRow & { id: string; botId: string; createdAt: Date; updatedAt: Date };
 
 /**
  * Phase 2: each Mico's newest raised look (completed, not quiet, not a person's "Run now", not a
  * member's turn) in the last days, while the person has not started a turn in that chat since.
- * The query picks one look per Mico before its bound, so manual runs never hide a scheduled look.
+ * The query picks one look per Mico before its bound (DISTINCT ON), so manual runs never hide a
+ * scheduled look, and the bound then cuts the most recent looks first.
  */
-async function raisedLookItems(prisma: PrismaClient, scope: Scope, bots: Map<string, Bot>, now: Date): Promise<NeedsYouCandidate[]> {
+async function raisedLookItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
   const since = new Date(now.getTime() - NEEDS_YOU_RAISED_LOOK_WINDOW_MS);
-  const rows = await prisma.$queryRaw<LookRow[]>`
-    SELECT DISTINCT ON (r."botId") r.id, r."botId", r."threadId", r."createdAt", r."updatedAt",
-      t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId"
-    FROM runs r
-    JOIN routines ro ON ro.id = r."routineId"
-    JOIN threads t ON t.id = r."threadId"
-    WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId} AND r."botId" IN (${Prisma.join([...bots.keys()])})
-      AND r.status = 'completed' AND r.quiet = false AND r."createdAt" >= ${since}
-      AND (r."requestedByUserId" IS NULL OR r."requestedByUserId" = ${scope.userId})
-      AND (r."clientNonce" IS NULL OR r."clientNonce" NOT LIKE ${TEST_NONCE_PATTERN})
-      AND ro."createdByTokenName" = ${PROACTIVE_LOOK_SOURCE} AND ro."spaceId" = ${scope.spaceId}
-      AND ro."userId" = ${scope.userId} AND ro."botId" = r."botId"
-      AND ${ownThreadSql(scope.userId)}
-    ORDER BY r."botId", r."createdAt" DESC, r.id DESC
-    LIMIT ${bots.size}`;
-  const newest = (Array.isArray(rows) ? rows : []).filter((run) => bots.has(run.botId));
-  if (!newest.length) return [];
+  const { rows, truncated } = bounded<LookRow>(await prisma.$queryRaw<LookRow[]>`
+    SELECT l.* FROM (
+      SELECT DISTINCT ON (r."botId") r.id, r."botId", r."threadId", r."createdAt", r."updatedAt",
+        t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId"
+      FROM runs r
+      JOIN routines ro ON ro.id = r."routineId"
+      JOIN threads t ON t.id = r."threadId"
+      ${ownBotSql("b", Prisma.sql`r."botId"`, scope)}
+      WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId}
+        AND r.status = 'completed' AND r.quiet = false AND r."createdAt" >= ${since}
+        AND ${notMemberTurnSql(scope.userId)}
+        AND (r."clientNonce" IS NULL OR r."clientNonce" NOT LIKE ${TEST_NONCE_PATTERN})
+        AND ro."createdByTokenName" = ${PROACTIVE_LOOK_SOURCE} AND ro."spaceId" = ${scope.spaceId}
+        AND ro."userId" = ${scope.userId} AND ro."botId" = r."botId"
+        AND ${ownThreadSql(scope.userId)}
+      ORDER BY r."botId", r."createdAt" DESC, r.id DESC
+    ) l
+    ORDER BY l."updatedAt" ASC, l.id ASC
+    LIMIT ${NEEDS_YOU_LOOK_LIMIT + 1}`, NEEDS_YOU_LOOK_LIMIT);
+  if (!rows.length) return { found: [], truncated };
   const replies = await prisma.run.groupBy({
     by: ["threadId"],
-    where: { userId: scope.userId, threadId: { in: [...new Set(newest.map((run) => run.threadId))] }, ...ownerStartedTurns(scope.userId) },
+    where: { userId: scope.userId, threadId: { in: [...new Set(rows.map((run) => run.threadId))] }, ...ownerStartedTurns(scope.userId) },
     _max: { createdAt: true },
   });
   const lastReply = new Map(replies.map((row) => [row.threadId, row._max.createdAt?.getTime() ?? 0]));
-  return newest.flatMap((run): NeedsYouCandidate[] => {
-    const bot = bots.get(run.botId);
-    if (!bot || (lastReply.get(run.threadId) ?? 0) > run.createdAt.getTime()) return [];
-    const threadId = threadOf(bot, run);
+  const found = rows.flatMap((run): Found[] => {
+    if ((lastReply.get(run.threadId) ?? 0) > run.createdAt.getTime()) return [];
+    const threadId = threadOf(run.botId, run);
     if (threadId === undefined) return [];
-    return [{ key: `look:${run.id}`, kind: "raised_look" as const, botId: bot.id, botName: bot.name, botColor: bot.color,
-      count: 1, since: run.updatedAt, threadId, detail: null }];
+    return [{ key: `look:${run.id}`, kind: "raised_look", botId: run.botId, count: 1, since: run.updatedAt, threadId, detail: null }];
   });
+  return { found, truncated };
 }
 
-/** The ranked list for one person in one Space. */
-export async function collectNeedsYou(prisma: PrismaClient, scope: Scope, now: Date = new Date()): Promise<NeedsYouItem[]> {
-  const rows = await prisma.bot.findMany({
-    where: { spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    take: NEEDS_YOU_BOT_LIMIT,
-    select: { id: true, name: true, color: true, thread: { select: { id: true } } },
-  });
-  const bots = new Map(rows.map((row) => [row.id, { id: row.id, name: row.name, color: row.color, mainThreadId: row.thread?.id ?? null }]));
-  if (!bots.size) return [];
+export type NeedsYouCollected = { items: NeedsYouItem[]; truncated: boolean };
+
+/**
+ * The ranked list for one person in one Space. The sources start from what needs the person; the
+ * Micos named in it are read afterwards (only the caller's own, here, not archived), so having
+ * many Micos never hides the one that needs attention.
+ */
+export async function collectNeedsYou(prisma: PrismaClient, scope: Scope, now: Date = new Date()): Promise<NeedsYouCollected> {
   const sources = await Promise.all([
-    waitingItems(prisma, scope, bots),
-    failedItems(prisma, scope, bots, now),
-    raisedLookItems(prisma, scope, bots, now),
-    forgottenItems(prisma, scope, bots, now),
+    waitingItems(prisma, scope),
+    failedItems(prisma, scope, now),
+    raisedLookItems(prisma, scope, now),
+    forgottenItems(prisma, scope, now),
   ]);
-  return mergeNeedsYou(sources.flat());
+  const truncated = sources.some((source) => source.truncated);
+  const found = sources.flatMap((source) => source.found);
+  const botIds = [...new Set(found.map((entry) => entry.botId))];
+  if (!botIds.length) return { items: [], truncated };
+  const bots = await prisma.bot.findMany({
+    where: { id: { in: botIds }, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
+    take: botIds.length,
+    select: { id: true, name: true, color: true },
+  });
+  const byId = new Map(bots.map((bot) => [bot.id, bot]));
+  const candidates = found.flatMap((entry): NeedsYouCandidate[] => {
+    const bot = byId.get(entry.botId);
+    return bot ? [{ ...entry, botName: bot.name, botColor: bot.color }] : [];
+  });
+  return { items: mergeNeedsYou(candidates), truncated };
 }

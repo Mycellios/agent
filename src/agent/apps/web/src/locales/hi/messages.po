@@ -1861,6 +1861,10 @@ msgstr "ये फ़ाइलें पढ़ी नहीं जा सकी�
 msgid "Could not refresh this list."
 msgstr "यह सूची रीफ़्रेश नहीं हो सकी।"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "यह सूची अधूरी है: कुछ आइटम केवल हर Mico की चैट में दिखते हैं।"
+
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
 msgid "Could not remove"
