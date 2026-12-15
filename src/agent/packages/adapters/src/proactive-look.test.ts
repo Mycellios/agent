@@ -86,9 +86,15 @@ function mico(start: { prefs?: unknown; routines?: Row[]; botMissing?: boolean; 
         );
         return orderBy ? [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()) : rows;
       }),
-      findFirst: vi.fn(async ({ where }: { where: { threadId?: string; trigger: { in: string[] } } }) => {
+      findFirst: vi.fn(async ({ where }: { where: { threadId?: string; AND: Array<{ OR?: Array<Record<string, unknown>> }> } }) => {
+        // The query must admit only the person's own turns: user/call_end, or a follow-up from a user message; never a
+        // Space member's (requestedByUserId) nor an outside chat.
+        const [triggers, requester, chat] = where.AND as [{ OR: Array<{ trigger: unknown; sourceMessage?: unknown }> }, { OR: Array<{ requestedByUserId: string | null }> }, { thread: { externalConversationId: null } }];
+        expect(requester.OR).toEqual([{ requestedByUserId: null }, { requestedByUserId: "u1" }]);
+        expect(chat).toEqual({ thread: { externalConversationId: null } });
+        const allowed = triggers.OR.flatMap((entry) => (typeof entry.trigger === "string" ? [entry.trigger] : (entry.trigger as { in: string[] }).in));
         const rows = db.messages
-          .filter((turn) => where.trigger.in.includes(turn.trigger) && (!where.threadId || turn.threadId === where.threadId))
+          .filter((turn) => allowed.includes(turn.trigger) && (!where.threadId || turn.threadId === where.threadId))
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
         return rows[0] ?? null;
       }),
@@ -332,6 +338,13 @@ describe("evaluateScheduledLook", () => {
     const m = mico({ messages: [{ ...userSaid(HOUR), trigger: "webhook" }, { ...userSaid(2 * HOUR), trigger: "routine" }] });
     const prefs = { proactive: proactive({ since: ago(PROACTIVE_LOOK_IDLE_MS + 2 * HOUR).toISOString() }) };
     expect(await evaluate(m, prefs)).toMatchObject({ pause: true, reason: "inactive" });
+  });
+
+  it("the person's follow-up reply counts as an answer", async () => {
+    const raised = [timer(5 * HOUR, false), timer(10 * HOUR, false)];
+    const prefs = { proactive: proactive({ since: ago(20 * HOUR).toISOString() }) };
+    const m = mico({ runs: raised, messages: [{ ...userSaid(7 * HOUR), trigger: "follow_up" }] });
+    expect(await evaluate(m, prefs)).toEqual({ run: true });
   });
 
   it("pauses when two raised looks in a row got no answer, not when the person answered one", async () => {

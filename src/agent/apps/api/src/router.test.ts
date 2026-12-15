@@ -6884,9 +6884,9 @@ describe("routine run place", () => {
   } as const;
   const threadIds = { main: "main-thread", own: "own-thread", group: "group-thread" } as const;
 
-  function fixture(current: keyof typeof places | null, ownThread: string | null) {
+  function fixture(current: keyof typeof places | null, ownThread: string | null, createdByTokenName: string | null = null) {
     const routine = {
-      id: "routine-1", botId: "bot-1", spaceId: "space-1", userId: "user-1", name: "Brief",
+      id: "routine-1", botId: "bot-1", spaceId: "space-1", userId: "user-1", name: "Brief", createdByTokenName,
       prompt: "Summarize", crons: ["0 9 * * *"], timezone: "UTC", active: false, notify: true,
       webhookEnabled: false, githubEnabled: false, messageProvider: null, modelProvider: null,
       modelId: null, thinkingLevel: null, watch: null, watchState: null, lastRunAt: null,
@@ -6919,6 +6919,19 @@ describe("routine run place", () => {
     );
     return { client, save, findThread };
   }
+
+  it("keeps a managed routine off outside triggers, so its turns always run restricted", async () => {
+    for (const source of ["mycellios:proactive-look", "mycellios:pending-review"]) {
+      const { client, save } = fixture("main", null, source);
+      for (const patch of [{ webhookEnabled: true }, { githubEnabled: true }, { messageProvider: "telegram" }]) {
+        await expect(client.routines.update({ routineId: "routine-1", ...patch } as never)).rejects.toThrow(/managed by the product/);
+      }
+      expect(save).not.toHaveBeenCalled();
+    }
+    // The person can still rename or silence it.
+    const { client } = fixture("main", null, "mycellios:proactive-look");
+    await expect(client.routines.update({ routineId: "routine-1", notify: false })).resolves.toMatchObject({ runIn: "chat" });
+  });
 
   it("reports where a routine runs", async () => {
     for (const [current, runIn] of [[null, "thread"], ["own", "thread"], ["main", "chat"], ["group", "group"]] as const) {

@@ -13,6 +13,7 @@ import { canonicalPiProviderId, routineEventsPath } from "@mycellios/contracts";
 import {
   expandSkillReferencesInPrompt,
   hasMixedOneShotSchedule,
+  isManagedRoutineSource,
   isOneShotRoutineCrons,
   PROACTIVE_LOOK_SOURCE,
   pendingReviewEnabled,
@@ -175,6 +176,14 @@ export function routinesRoutes(ctx: RouterContext) {
         const active = input.active ?? existing.active;
         const crons = input.crons ?? existing.crons;
         const timezone = input.timezone ?? existing.timezone;
+        // A managed routine (look, pending review) only runs on its own schedule or watch: an outside
+        // trigger would start its turns where a deleted routine can no longer restrict them.
+        if (
+          isManagedRoutineSource(existing.createdByTokenName) &&
+          (input.webhookEnabled || input.githubEnabled || input.messageProvider)
+        ) {
+          throw new ORPCError("BAD_REQUEST", { message: "This routine is managed by the product and runs only on its own schedule." });
+        }
         const webhookEnabled = input.webhookEnabled ?? existing.webhookEnabled;
         const githubEnabled = input.githubEnabled ?? existing.githubEnabled;
         const messageProvider =

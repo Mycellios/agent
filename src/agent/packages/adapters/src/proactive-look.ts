@@ -193,8 +193,20 @@ export async function updateProactiveLook(
 }
 
 /** Scheduled looks of this routine in the last 24 hours; a run the person asked for never counts. */
-/** Triggers of a turn the person themselves started (see isOwnerStartedRun). */
-const OWNER_RUN_TRIGGERS = ["user", "call_end"] as const;
+/**
+ * Turns the person themselves started (see isOwnerStartedRun): their own message or call end, or a
+ * follow-up whose source is a user message. Never a Space member's turn (requestedByUserId is
+ * someone else) and never an outside messaging chat.
+ */
+function ownerStartedTurns(userId: string) {
+  return {
+    AND: [
+      { OR: [{ trigger: { in: ["user", "call_end"] } }, { trigger: "follow_up", sourceMessage: { is: { role: "user" } } }] },
+      { OR: [{ requestedByUserId: null }, { requestedByUserId: userId }] },
+      { thread: { externalConversationId: null } },
+    ],
+  };
+}
 
 export async function countScheduledLooks(prisma: PrismaClient, routineId: string, now: Date): Promise<number> {
   const rows = await prisma.run.findMany({
@@ -263,7 +275,7 @@ export async function evaluateScheduledLook(
     // Only a run the person started counts as activity: a webhook or messaging payload is also
     // stored as a user message, but never starts a run with these triggers.
     prisma.run.findFirst({
-      where: { spaceId: routine.spaceId, userId: routine.userId, trigger: { in: [...OWNER_RUN_TRIGGERS] } },
+      where: { spaceId: routine.spaceId, userId: routine.userId, ...ownerStartedTurns(routine.userId) },
       orderBy: { createdAt: "desc" },
       select: { createdAt: true },
     }),
@@ -280,7 +292,7 @@ export async function evaluateScheduledLook(
     }),
     routine.threadId
       ? prisma.run.findFirst({
-          where: { threadId: routine.threadId, userId: routine.userId, trigger: { in: [...OWNER_RUN_TRIGGERS] } },
+          where: { threadId: routine.threadId, userId: routine.userId, ...ownerStartedTurns(routine.userId) },
           orderBy: { createdAt: "desc" },
           select: { createdAt: true },
         })
