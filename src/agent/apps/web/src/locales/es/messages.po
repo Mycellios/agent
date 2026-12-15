@@ -20397,11 +20397,11 @@ msgstr "Reconectar {service}"
 msgid "Open Integrations"
 msgstr "Abrir Integraciones"
 
-msgid "Choose a window or tab. Mico Guía sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
-msgstr "Elige una ventana o pestaña. Mico Guía envía tu voz a Alibaba Cloud y una captura cada vez que hablas. Oculta antes los datos sensibles."
+msgid "Choose a window or tab. Lens sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
+msgstr "Elige una ventana o pestaña. Lens envía tu voz a Alibaba Cloud y una captura cada vez que hablas. Oculta antes los datos sensibles."
 
-msgid "Connecting to Mico Guía…"
-msgstr "Conectando con Mico Guía…"
+msgid "Connecting to Lens…"
+msgstr "Conectando con Lens…"
 
 msgid "Screen paused"
 msgstr "Pantalla en pausa"
@@ -20415,17 +20415,17 @@ msgstr "Escuchando · Pantalla compartida"
 msgid "Speaking · Screen shared"
 msgstr "Hablando · Pantalla compartida"
 
-msgid "Allow screen sharing and microphone access to start Mico Guía."
-msgstr "Permite compartir pantalla y acceder al micrófono para iniciar Mico Guía."
+msgid "Allow screen sharing and microphone access to start Lens."
+msgstr "Permite compartir pantalla y acceder al micrófono para iniciar Lens."
 
-msgid "Mico Guía disconnected. Check your connection and try again."
-msgstr "Se ha desconectado Mico Guía. Comprueba la conexión y vuelve a intentarlo."
+msgid "Lens disconnected. Check your connection and try again."
+msgstr "Se ha desconectado Lens. Comprueba la conexión y vuelve a intentarlo."
 
-msgid "Mico Guía ended"
-msgstr "Mico Guía ha finalizado"
+msgid "Lens ended"
+msgstr "Lens ha finalizado"
 
-msgid "Mico Guía is busy or a trial limit was reached."
-msgstr "Mico Guía está ocupado o has alcanzado un límite de la prueba."
+msgid "Lens is busy or a trial limit was reached."
+msgstr "Lens está ocupado o has alcanzado un límite de la prueba."
 
 msgid "Unmute microphone"
 msgstr "Activar micrófono"
@@ -20442,8 +20442,8 @@ msgstr "Prueba · 10 min · Corte al registrar 0,10 USD"
 msgid "Choose what to share"
 msgstr "Elegir qué compartir"
 
-msgid "End Mico Guía"
-msgstr "Finalizar Mico Guía"
+msgid "End Lens"
+msgstr "Finalizar Lens"
 
 msgid "Control on · Confirm each action on your computer"
 msgstr "Control activo · Confirma cada acción en tu ordenador"
@@ -20460,8 +20460,8 @@ msgstr "Acción cancelada"
 msgid "Action blocked. Check the target, use one screen and allow Accessibility on Mac."
 msgstr "Acción bloqueada. Revisa el elemento, usa una sola pantalla y comprueba Accesibilidad en Mac."
 
-msgid "View only · Restart Mico Guía and share your entire screen to enable control."
-msgstr "Solo lectura · Reinicia Mico Guía y comparte la pantalla completa para activar el control."
+msgid "View only · Restart Lens and share your entire screen to enable control."
+msgstr "Solo lectura · Reinicia Lens y comparte la pantalla completa para activar el control."
 
 msgid "Computer control on"
 msgstr "Control del ordenador activado"
@@ -20469,23 +20469,23 @@ msgstr "Control del ordenador activado"
 msgid "Enable computer control"
 msgstr "Activar control del ordenador"
 
-msgid "Share your entire screen. Mico Guía can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally."
-msgstr "Comparte la pantalla completa. Mico Guía puede abrir apps, buscar en Google y usar el ratón. Solo puede pulsar botones y enlaces con nombre. Confirma cada acción en el ordenador."
+msgid "Share your entire screen. Lens can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally."
+msgstr "Comparte la pantalla completa. Lens puede abrir apps, buscar en Google y usar el ratón. Solo puede pulsar botones y enlaces con nombre. Confirma cada acción en el ordenador."
 
 msgid "Turn off control"
 msgstr "Desactivar control"
 
-msgid "Mico Guía sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
-msgstr "Al hablar, Mico Guía envía el audio del micrófono y una captura a Alibaba Cloud. Oculta primero la información sensible."
+msgid "Lens sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
+msgstr "Al hablar, Lens envía el audio del micrófono y una captura a Alibaba Cloud. Oculta primero la información sensible."
 
-msgid "Mico Guía stopped because the cost could not be verified."
-msgstr "Mico Guía se detuvo porque no se pudo verificar el coste."
+msgid "Lens stopped because the cost could not be verified."
+msgstr "Lens se detuvo porque no se pudo verificar el coste."
 
-msgid "Mico Guía could not verify the requested action."
-msgstr "Mico Guía no pudo verificar la acción solicitada."
+msgid "Lens could not verify the requested action."
+msgstr "Lens no pudo verificar la acción solicitada."
 
-msgid "Qwen reported an error and Mico Guía stopped."
-msgstr "Qwen devolvió un error y Mico Guía se detuvo."
+msgid "Qwen reported an error and Lens stopped."
+msgstr "Qwen devolvió un error y Lens se detuvo."
 
 msgid "Action skipped. Hold the screen steady and repeat your request."
 msgstr "Acción omitida. Mantén la pantalla estable y repite la petición."

@@ -187,7 +187,7 @@ try {
   reportPhase('starting');
   const dive = action === '--headless' && process.argv.includes('--dive-stdin');
   if (dive && (process.stdin.isTTY || !await lstat(path.join(profile,'preview.json')).then(s => s.isFile(), () => false)))
-    throw Error('Mico Guía needs a seeded Dev profile and a piped API key. Start --headless once first.');
+    throw Error('Mycellios Lens needs a seeded Dev profile and a piped API key. Start --headless once first.');
   // Only the isolated API reads this descriptor. Never pass keys via the worker or Vite environment.
   const backend = dive
     ? launch(process.execPath, ['--import','tsx','scripts/project-local-backend.ts','--dive-stdin'], {stdio:['inherit','inherit','inherit','ipc']})

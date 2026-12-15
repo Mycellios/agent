@@ -9,16 +9,16 @@ import {applyProjectLocalEnvironment,localDataDir,localPorts,projectRoot,localWo
 applyProjectLocalEnvironment();
 async function readDivePilot() {
   if (!process.argv.includes("--dive-stdin")) return undefined;
-  if (!process.env.MYCELLIOS_DEV_STACK || process.stdin.isTTY) throw Error("Mico Guía requires isolated Dev and piped input.");
+  if (!process.env.MYCELLIOS_DEV_STACK || process.stdin.isTTY) throw Error("Mycellios Lens requires isolated Dev and piped input.");
   const profile = JSON.parse(await readFile(path.join(localDataDir, "..", "preview.json"), "utf8"));
   if (profile.version !== 1 || typeof profile.userId !== "string" || !profile.userId)
     throw Error("Invalid development profile.");
   let key = "";
   for await (const chunk of process.stdin) {
     key += chunk;
-    if (key.length > 512) throw Error("Invalid Mico Guía input.");
+    if (key.length > 512) throw Error("Invalid Mycellios Lens input.");
   }
-  if (!/^sk-[!-~]+$/.test(key.trim())) throw Error("Invalid Mico Guía input.");
+  if (!/^sk-[!-~]+$/.test(key.trim())) throw Error("Invalid Mycellios Lens input.");
   return { MYCELLIOS_DIVE_USER_ID: profile.userId, MYCELLIOS_DIVE_API_KEY: key.trim() };
 }
 const dive = await readDivePilot();

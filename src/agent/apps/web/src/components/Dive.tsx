@@ -66,21 +66,21 @@ export function Dive({ bot, space }: {
     sent: t`Action sent · Speak again to share the result`,
     denied: t`Action cancelled`,
     failed: t`Action blocked. Check the target, use one screen and allow Accessibility on Mac.`,
-    off: t`View only · Restart Mico Guía and share your entire screen to enable control.`,
+    off: t`View only · Restart Lens and share your entire screen to enable control.`,
   };
   const labels = {
-    intro: control ? t`Mico Guía sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first.` : t`Choose a window or tab. Mico Guía sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first.`,
-    checking: t`Connecting to Mico Guía…`,
-    connecting: t`Connecting to Mico Guía…`,
+    intro: control ? t`Lens sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first.` : t`Choose a window or tab. Lens sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first.`,
+    checking: t`Connecting to Lens…`,
+    connecting: t`Connecting to Lens…`,
     live: paused ? t`Screen paused` : muted ? t`Microphone muted` : t`Listening · Screen shared`,
     speaking: paused ? t`Screen paused` : t`Speaking · Screen shared`,
-    receipt: t`Mico Guía stopped because the cost could not be verified.`,
-    tool: t`Mico Guía could not verify the requested action.`,
-    provider: t`Qwen reported an error and Mico Guía stopped.`,
-    permission: t`Allow screen sharing and microphone access to start Mico Guía.`,
-    failed: t`Mico Guía disconnected. Check your connection and try again.`,
-    ended: t`Mico Guía ended`,
-    limit: t`Mico Guía is busy or a trial limit was reached.`,
+    receipt: t`Lens stopped because the cost could not be verified.`,
+    tool: t`Lens could not verify the requested action.`,
+    provider: t`Qwen reported an error and Lens stopped.`,
+    permission: t`Allow screen sharing and microphone access to start Lens.`,
+    failed: t`Lens disconnected. Check your connection and try again.`,
+    ended: t`Lens ended`,
+    limit: t`Lens is busy or a trial limit was reached.`,
   };
   function start() {
     setSeconds(0);
@@ -98,14 +98,14 @@ export function Dive({ bot, space }: {
   return <>
     <Button variant="ghost" size="sm" className="app-no-drag gap-1.5" aria-expanded={!!phase}
       onClick={() => { if (!phase) { setControl(false); setSeconds(0); setUsd(0); setPhase("checking"); } else if (phase === "intro") dismiss(); }}>
-      <ScanEye size={16} aria-hidden />Mico Guía
+      <ScanEye size={16} aria-hidden />Lens
     </Button>
     {phase && createPortal(
-      <section aria-label="Mico Guía" className="fixed end-4 top-16 z-50 w-[min(360px,calc(100vw-32px))] rounded-2xl border border-border bg-card p-4 text-sm text-foreground shadow-lg">
+      <section aria-label="Mycellios Lens" className="fixed end-4 top-16 z-50 w-[min(360px,calc(100vw-32px))] rounded-2xl border border-border bg-card p-4 text-sm text-foreground shadow-lg">
         <div className="flex items-center gap-3">
           <BotAvatar color={bot.color} identity={bot.id} size={36} />
           <div className="min-w-0 flex-1">
-            <strong className="block truncate">Mico Guía · {bot.name}</strong>
+            <strong className="block truncate">Mycellios Lens · {bot.name}</strong>
             <span className="text-xs tabular-nums text-muted-foreground">
               {phase === "intro" ? t`Trial · 10 min · Stop at $0.10 reported usage` :
                 String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0") + " · ≈ $" + usd.toFixed(5)}
@@ -118,7 +118,7 @@ export function Dive({ bot, space }: {
           <Button className="mt-3 w-full" variant="secondary" aria-pressed={control} onClick={() => setControl(!control)}>
             {control ? t`Computer control on` : t`Enable computer control`}
           </Button>
-          {control && <p className="mt-2 text-xs">{t`Share your entire screen. Mico Guía can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally.`}</p>}
+          {control && <p className="mt-2 text-xs">{t`Share your entire screen. Lens can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally.`}</p>}
         </>}
         {live && control && <>
           <p role="status" className="mt-2 text-xs">{actions[status]}</p>
@@ -137,7 +137,7 @@ export function Dive({ bot, space }: {
             {paused ? <MonitorPlay size={17}/> : <MonitorPause size={17}/>}
           </Button>
           <Button variant="destructive" className="ms-auto" onClick={() => session.current?.stop()}>
-            <Square size={14}/>{t`End Mico Guía`}
+            <Square size={14}/>{t`End Lens`}
           </Button>
         </div>}
       </section>, document.body)}
