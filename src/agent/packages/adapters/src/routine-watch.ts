@@ -11,7 +11,12 @@ import { routineJobKey, routineWakeupJob } from "@mycellios/adapter-kit";
 import type { RoutineWatch, RoutineWatchState } from "@mycellios/contracts";
 import { RoutineWatchSchema, RoutineWatchStateSchema } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { connectorKindFromToolName, watchToolRefusal } from "@mycellios/core";
+import {
+  connectorKindFromToolName,
+  forgottenScratchpadItems,
+  pendingReviewDetail,
+  watchToolRefusal,
+} from "@mycellios/core";
 import type { ComputerMode, PrismaClient, ThreadEvents } from "@mycellios/db";
 import {
   appendEventInTransaction,
@@ -97,6 +102,7 @@ export function nextRoutineWatchAt(watch: RoutineWatch, from: Date): Date {
 export function describeRoutineWatch(watch: RoutineWatch): string {
   if (watch.kind === "files") return (watch.paths ?? []).join(", ");
   if (watch.kind === "command") return `\`${watch.command ?? ""}\``;
+  if (watch.kind === "pending") return "open scratchpad items";
   return watch.tool ?? "";
 }
 
@@ -108,11 +114,52 @@ export async function checkRoutineWatch(
   const watch = parseRoutineWatch(routine.watch);
   if (!watch) throw new RoutineWatchError("The change trigger's settings are not valid.");
   const previous = parseRoutineWatchState(routine.watchState);
+  if (watch.kind === "pending") {
+    const reading = await readPending(deps, routine, now);
+    const outcome = compareReading(previous, reading, now);
+    // Finishing the last forgotten item is good news, not something to run a review about.
+    if (outcome.changed && reading.fingerprint === PENDING_NONE) {
+      return { changed: false, state: { ...outcome.state, outcome: "unchanged", detail: null } };
+    }
+    return outcome;
+  }
   const reading =
     watch.kind === "tool"
       ? await readTool(deps, routine, watch)
       : await readComputer(deps, routine, watch);
   return compareReading(previous, reading, now);
+}
+
+/** Fingerprint while no open item has been forgotten. */
+const PENDING_NONE = "pending:none";
+
+/**
+ * The Mico's open scratchpad items that nobody touched for a day. The fingerprint carries the UTC
+ * date, so while any exist it changes once per daily check and the routine runs once a day;
+ * once none are left it settles on PENDING_NONE and stays quiet. Database only: no computer
+ * and no model.
+ */
+async function readPending(
+  deps: Pick<RoutineWatchDeps, "prisma">,
+  routine: RoutineWatchTarget,
+  now: Date,
+): Promise<Reading> {
+  const rows = await deps.prisma.scratchpadItem.findMany({
+    where: {
+      spaceId: routine.spaceId,
+      botId: routine.botId,
+      userId: routine.userId,
+      status: { in: ["open", "parked"] },
+    },
+    select: { id: true, title: true, updatedAt: true },
+  });
+  const forgotten = forgottenScratchpadItems(rows, now);
+  if (forgotten.length === 0) return { fingerprint: PENDING_NONE, detail: null };
+  const day = now.toISOString().slice(0, 10);
+  const fingerprint = createHash("sha256")
+    .update(`${day}\n${forgotten.map((item) => item.id).join(",")}`)
+    .digest("hex");
+  return { fingerprint, detail: pendingReviewDetail(forgotten, now) };
 }
 
 type Reading = {

@@ -915,6 +915,7 @@ function WatchTriggerCard({
           <NativeSelectOption value="files">{t`Files or folders on the computer`}</NativeSelectOption>
           <NativeSelectOption value="command">{t`A command's output`}</NativeSelectOption>
           <NativeSelectOption value="tool">{t`An integration tool`}</NativeSelectOption>
+          <NativeSelectOption value="pending">{t`Open work nobody touched for a day`}</NativeSelectOption>
         </NativeSelect>
         {watch.kind === "files" ? (
           <Textarea
@@ -952,7 +953,7 @@ function WatchTriggerCard({
             />
           </>
         ) : null}
-        {watch.kind !== "files" ? (
+        {watch.kind === "command" || watch.kind === "tool" ? (
           <Input
             aria-label={t`Fields that mark a change`}
             placeholder={t`Fields to compare, e.g. id, modifiedTime (optional)`}

@@ -1028,3 +1028,70 @@ describe("overlapping tracked identities", () => {
     expect(readItems([list[0]], ["id", "modifiedTime"]).fingerprint).not.toBe(before.fingerprint);
   });
 });
+
+describe("pending watch", () => {
+  const DAY = 24 * 60 * 60_000;
+  const watch = { kind: "pending", everyMinutes: 1440, loud: false };
+  const target = { id: "r1", spaceId: "s1", userId: "u1", botId: "b1", watch, watchState: null as unknown };
+  const depsWith = (rows: { id: string; title: string; updatedAt: Date }[]) => {
+    const findMany = vi.fn(async () => rows);
+    return { deps: { prisma: { scratchpadItem: { findMany } } } as never, findMany };
+  };
+  const old = (id: string, days: number, now: Date) => ({ id, title: `item ${id}`, updatedAt: new Date(now.getTime() - days * DAY) });
+
+  it("reads only this Mico's open items", async () => {
+    const { deps, findMany } = depsWith([]);
+    await checkRoutineWatch(deps, target, NOW);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { spaceId: "s1", botId: "b1", userId: "u1", status: { in: ["open", "parked"] } },
+      }),
+    );
+  });
+
+  it("starts from a baseline and only changes on a later day", async () => {
+    const day1 = NOW;
+    const rows = [old("a", 3, day1)];
+    const first = await checkRoutineWatch(depsWith(rows).deps, target, day1);
+    expect(first).toMatchObject({ changed: false, state: { outcome: "baseline" } });
+
+    const sameDay = await checkRoutineWatch(
+      depsWith(rows).deps,
+      { ...target, watchState: first.state },
+      new Date(day1.getTime() + 60_000),
+    );
+    expect(sameDay.changed).toBe(false);
+
+    const day2 = new Date(day1.getTime() + DAY);
+    const next = await checkRoutineWatch(depsWith(rows).deps, { ...target, watchState: first.state }, day2);
+    expect(next.changed).toBe(true);
+    expect(next.state.detail).toContain("item a");
+  });
+
+  it("ignores items touched within the last day", async () => {
+    const rows = [old("fresh", 0.5, NOW)];
+    const outcome = await checkRoutineWatch(depsWith(rows).deps, target, NOW);
+    expect(outcome.state.fingerprint).toBe("pending:none");
+  });
+
+  it("does not run a review when the last forgotten item was finished", async () => {
+    const first = await checkRoutineWatch(depsWith([old("a", 3, NOW)]).deps, target, NOW);
+    const later = new Date(NOW.getTime() + DAY);
+    const outcome = await checkRoutineWatch(depsWith([]).deps, { ...target, watchState: first.state }, later);
+    expect(outcome.changed).toBe(false);
+    expect(outcome.state).toMatchObject({ outcome: "unchanged", fingerprint: "pending:none" });
+  });
+
+  it("runs again when forgotten items come back after none", async () => {
+    const none = await checkRoutineWatch(depsWith([]).deps, target, NOW);
+    const later = new Date(NOW.getTime() + DAY);
+    const baseline = await checkRoutineWatch(depsWith([]).deps, { ...target, watchState: none.state }, later);
+    const again = new Date(later.getTime() + DAY);
+    const outcome = await checkRoutineWatch(
+      depsWith([old("z", 2, again)]).deps,
+      { ...target, watchState: baseline.state },
+      again,
+    );
+    expect(outcome.changed).toBe(true);
+  });
+});

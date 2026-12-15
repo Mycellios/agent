@@ -280,6 +280,13 @@
   `work_status`; validate with `scripts/verify-autonomy-waits-db.ts` on its fresh
   disposable loopback cluster, the event-waits/work-continuation, OpenWaits and
   executor-agent-tasks tests and `node scripts/verify-mico-tasks-ui.mjs`.
+- The daily pending review (`specs/proactive-micos/spec.md`, phase 1) is off unless
+  `MYCELLIOS_PENDING_REVIEW` is set. The first scratchpad item of a Mico adds one ordinary
+  routine, "Pending review", with a `pending` watch: a database-only check (no computer, no
+  model) that changes once a day while open items are untouched for a day and settles when none
+  are left. Never recreate it once it exists in any state (paused or deleted is the owner's
+  choice), never add it in a group, and keep the review turn from starting new work. Check
+  `pending-review`, `routine-watch` and `executor` tests.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.

@@ -3755,6 +3755,10 @@ msgstr "1 तारीख को {0} बजे"
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
 
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "खुला काम जिसे एक दिन से किसी ने नहीं छुआ"
+
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
 #: src/pages/shell/message-view.tsx

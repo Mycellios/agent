@@ -3754,6 +3754,10 @@ msgstr "no dia 1º às {0}"
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
 
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "Trabalho em aberto que ninguém tocou há um dia"
+
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
 #: src/pages/shell/message-view.tsx

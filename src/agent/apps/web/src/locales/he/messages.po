@@ -3753,6 +3753,10 @@ msgstr "ב-1 לחודש בשעה {0}"
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
 
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "עבודה פתוחה שאיש לא נגע בה במשך יום"
+
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
 #: src/pages/shell/message-view.tsx

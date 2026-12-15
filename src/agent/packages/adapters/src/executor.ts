@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isPersonRequestedRoutineRun, missedRoutineOccurrences, routineFailureReason } from "@mycellios/core";
+import { isPersonRequestedRoutineRun, missedRoutineOccurrences, pendingReviewEnabled, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -579,6 +579,7 @@ import {
   removeScratchpadItemFromTool,
   updateScratchpadItemFromTool,
 } from "./scratchpad-tools.js";
+import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
   finishedShellToolResult,
@@ -8721,6 +8722,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               status: args.status ? String(args.status) : undefined,
               notes: args.notes !== undefined ? String(args.notes) : undefined,
             });
+            if ("item" in created)
+              await ensurePendingReviewRoutine(deps, {
+                spaceId: run.spaceId,
+                botId: bot.id,
+                userId: run.userId,
+                threadId: thread.id,
+                inGroup: Boolean(thread.groupId),
+              }).catch((error) => getLogger().warn("pending_review.ensure_failed", { error: error instanceof Error ? error.name : "unknown" }));
             return finish(created);
           }
           if (name === "scratchpad_update") {
@@ -13599,6 +13608,13 @@ function secretGuidance(disabled?: ReadonlySet<string>): string[] {
   return clauses;
 }
 
+/** Where the daily pending review is on, the Mico is told to keep its promises on the list. */
+function pendingReviewClause(): string {
+  return pendingReviewEnabled()
+    ? " Add an item whenever you promise or leave something for later, and complete it when it is done: items nobody touches for a day come back to you in a daily review."
+    : "";
+}
+
 function scratchpadClause(disabled?: ReadonlySet<string>): string | undefined {
   const pads = ["scratchpad_add", "scratchpad_update", "scratchpad_complete"].filter((name) =>
     builtinOffered(disabled, name),
@@ -13606,10 +13622,10 @@ function scratchpadClause(disabled?: ReadonlySet<string>): string | undefined {
   if (pads.length === 0) return undefined;
   const schedules = [...SCHEDULE_TOOL_NAMES].some((name) => builtinOffered(disabled, name));
   if (pads.length === 3 && schedules) {
-    return "Use scratchpad_add / scratchpad_update / scratchpad_complete for open work that should outlive this turn (not reminders — those are schedule_*).";
+    return "Use scratchpad_add / scratchpad_update / scratchpad_complete for open work that should outlive this turn (not reminders — those are schedule_*)." + pendingReviewClause();
   }
   const reminder = schedules ? " (not reminders — those are schedule_*)" : "";
-  return `Use ${pads.join(" / ")} for open work that should outlive this turn${reminder}.`;
+  return `Use ${pads.join(" / ")} for open work that should outlive this turn${reminder}.${pendingReviewClause()}`;
 }
 
 function spawnBotClause(disabled?: ReadonlySet<string>): string | undefined {
