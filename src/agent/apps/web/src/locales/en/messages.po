@@ -20200,8 +20200,8 @@ msgstr "Ask Lens"
 msgid "Text mode · Microphone off"
 msgstr "Text mode · Microphone off"
 
-msgid "Share your entire screen. Lens can navigate, edit, copy and move windows. Ctrl + Alt + L stops control."
-msgstr "Share your entire screen. Lens can navigate, edit, copy and move windows. Ctrl + Alt + L stops control."
+msgid "Lens sees screen updates and can navigate, edit, copy and move windows. Ctrl + Alt + L stops control."
+msgstr "Lens sees screen updates and can navigate, edit, copy and move windows. Ctrl + Alt + L stops control."
 
 msgid "Allow screen sharing to start Lens."
 msgstr "Allow screen sharing to start Lens."
@@ -20223,3 +20223,21 @@ msgstr "Slow"
 
 msgid "Fast cursor"
 msgstr "Fast"
+
+msgid "Clear marker"
+msgstr "Clear marker"
+
+msgid "Move selected files into subfolders"
+msgstr "Move selected files into subfolders"
+
+msgid "Open Lens · Ctrl + Alt + Space"
+msgstr "Open Lens · Ctrl + Alt + Space"
+
+msgid "Shortcut unavailable"
+msgstr "Shortcut unavailable"
+
+msgid "Use voice"
+msgstr "Use voice"
+
+msgid "Microphone unavailable"
+msgstr "Microphone unavailable"

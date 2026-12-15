@@ -218,3 +218,36 @@ it("keeps pointer timing bounded and independent of model arguments", () => {
   expect(["slow","normal","fast","invalid"].map(speed=>describeAction(req,speed).interval)).toEqual([30,16,9,16]);
   expect(describeAction(req).cursor?.frames.at(-1)?.radius).toBeGreaterThan(0);
 });
+
+import { mkdtemp, mkdir, writeFile, readFile, rm, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileDrop } from "./dive-files.js";
+
+it.each(["move","conflict","different","changed","parent","script","nested","cancel"])(
+  "handles a selected document drop without overwriting: %s", async mode=>{
+    const home=await realpath(await mkdtemp(join(tmpdir(),"lens-test-")));
+    const root=join(home,"Downloads");
+    const name=mode==="script"?"sample.exe":"sample.txt";
+    const source=join(root,name);
+    const dest=join(root,"Archive",name);
+    const ctrl=new AbortController();
+    try {
+      await mkdir(join(root,"Archive"),{recursive:true});
+      await writeFile(source,"document");
+      if(mode==="conflict") await writeFile(dest,"keep");
+      if(mode==="cancel") ctrl.abort();
+      let reads=0;
+      const selection=async()=>mode==="changed" && reads++ ? "" : mode==="nested"?dest:source;
+      const result=await fileDrop(mode==="different"?"other.txt":name, mode==="parent"?"..":"Archive",ctrl.signal,selection,home);
+      if(mode==="move"){
+        expect(result).toBe("sent");
+        expect(await readFile(dest,"utf8")).toBe("document");
+        await expect(readFile(source)).rejects.toMatchObject({code:"ENOENT"});
+      } else {
+        expect(result).not.toBe("sent");
+        expect(await readFile(source,"utf8")).toBe("document");
+        if(mode==="conflict") expect(await readFile(dest,"utf8")).toBe("keep");
+      }
+    } finally { await rm(home,{recursive:true,force:true}); }
+  });

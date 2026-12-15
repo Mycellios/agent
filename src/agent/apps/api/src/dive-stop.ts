@@ -46,3 +46,55 @@ export function watchLensStop(stop: () => void) {
   child.stdin?.end();
   return () => controller.abort();
 }
+
+// Registered separately from the emergency stop. Only an explicitly enabled
+// Dev window may listen, and opening the panel never starts capture.
+export const windowsOpen = windowsStop.replace("0x4c", "0x20").replace(
+  "if ([LensStop]::Wait()) { 'stop' }",
+  "if ([LensStop]::Wait()) { 'open' }");
+export const macOpen = macStop.replace("State(1,37)", "State(1,49)").replace('return "stop"', 'return "open"');
+
+export function watchLensOpen(open: () => void, failed: () => void) {
+  const mac = process.platform === "darwin";
+  const controller = new AbortController();
+  const {signal} = controller;
+  let timer: NodeJS.Timeout | undefined;
+  const listen = () => {
+    if (signal.aborted) return;
+    const child = execFile(mac ? "/usr/bin/osascript" : "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      mac ? ["-l","JavaScript","-e",macOpen] :
+        ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windowsOpen,"utf16le").toString("base64")],
+      {windowsHide:true, timeout:615000, signal, maxBuffer:4096}, (err,out) => {
+        if (signal.aborted) return;
+        if ((err && !err.killed) || (!mac && !err && !out.trim())) return failed();
+        if (out.trim()==="open") open();
+        timer=setTimeout(listen,450);
+      });
+    child.stdin?.end();
+  };
+  listen();
+  return () => { clearTimeout(timer); controller.abort(); };
+}
+
+// The frontend marks its own title just for the focus handshake. Never select
+// arbitrary apps or take a title from the model.
+export function focusLens() {
+  const mac = process.platform === "darwin";
+  const windows = String.raw`
+$target = @(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Mycellios Lens Dev *' })
+if ($target.Count -eq 1) { (New-Object -ComObject WScript.Shell).AppActivate($target[0].Id) }
+`;
+  const apple = `
+tell application "System Events"
+  tell process "Google Chrome"
+    set target to windows whose name starts with "Mycellios Lens Dev "
+    if (count of target) is 1 then
+      set frontmost to true
+      perform action "AXRaise" of item 1 of target
+    end if
+  end tell
+end tell`;
+  execFile(mac ? "/usr/bin/osascript" : "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    mac ? ["-e",apple] : ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windows,"utf16le").toString("base64")],
+    {windowsHide:true,timeout:3000},()=>{}).stdin?.end();
+}

@@ -10,16 +10,16 @@ import WebSocket from "ws";
 import { expect, it, vi } from "vitest";
 import { mountDive } from "./dive.js";
 
-const fake = vi.hoisted(() => ({open:vi.fn(),control:vi.fn()}));
+const fake = vi.hoisted(() => ({open:vi.fn(),control:vi.fn(),watch:vi.fn(),focus:vi.fn()}));
 vi.mock("@mycellios/adapters", async original => ({
   ...await original<typeof import("@mycellios/adapters")>(), openDive:fake.open,
 }));
 vi.mock("./dive-desktop.js", () => ({controlDesktop:fake.control, navigation:[]}));
 
-vi.mock("./dive-stop.js", () => ({watchLensStop:()=>()=>{}}));
+vi.mock("./dive-stop.js", () => ({watchLensStop:()=>()=>{},watchLensOpen:fake.watch,focusLens:fake.focus}));
 vi.mock("./dive-observe.js", () => ({observeDesktop:async()=>[{name:"buscar",x:250,y:300}]}));
 
-it.each(["guided","assist","sequence","auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
+it.each(["shortcut","workspace","guided","assist","sequence","auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
   fake.open.mockClear();
   fake.control.mockReset();
   const dir = mkdtempSync(join(tmpdir(),"dive-wire-"));
@@ -47,13 +47,28 @@ it.each(["guided","assist","sequence","auto","1","off"])("requires explicit auto
     websocket:{server:createNoServerWebSocketServer()}});
   await once(server,"listening");
   origin="http://127.0.0.1:"+(server.address() as AddressInfo).port;
-  const ws=new WebSocket(origin.replace("http:","ws:")+"/api/dive/live?v=1&control="+mode+"&bot=mico",{origin});
+  const unregister=vi.fn();
+  fake.watch.mockReset().mockReturnValue(unregister);
+  const ws=new WebSocket(origin.replace("http:","ws:")+"/api/dive/live?v=1&control="+mode+"&bot=mico"+(mode==="shortcut"?"&shortcut=1":""),{origin});
   const messages:string[]=[];
   ws.on("message",m=>messages.push(m.toString()));
   try {
     await once(ws,"open");
+    if (mode==="shortcut") {
+      expect(fake.open).not.toHaveBeenCalled();
+      expect(fake.watch).toHaveBeenCalledOnce();
+      fake.watch.mock.calls[0]![0]();
+      await vi.waitFor(()=>expect(messages).toContain("open"));
+      ws.send("focus");
+      ws.send("focus");
+      await vi.waitFor(()=>expect(fake.focus).toHaveBeenCalledOnce());
+      ws.close();
+      await vi.waitFor(()=>expect(unregister).toHaveBeenCalledOnce());
+      expect(fake.focus).toHaveBeenCalledOnce();
+      return;
+    }
     expect(fake.open).toHaveBeenCalledOnce();
-    if (mode !== "guided") {
+    if (mode !== "workspace") {
       upstream("session.created", {session:{model:"qwen3.8-omni-flash-realtime"}});
       expect(JSON.parse(provider.send.mock.calls[0]![0]).session.tools).toBeUndefined();
       expect(fake.control).not.toHaveBeenCalled();

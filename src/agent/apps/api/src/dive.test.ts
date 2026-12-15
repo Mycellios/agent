@@ -15,13 +15,13 @@ const usage = {
   output_tokens_details: { text_tokens: 11, audio_tokens: 33 },
 };
 
-function fixture(control?: DiveControl, observe?: DiveObserve, speech?: (text: string, signal: AbortSignal) => Promise<Buffer>, direct = false) {
+function fixture(control?: DiveControl, observe?: DiveObserve, speech?: (text: string, signal: AbortSignal) => Promise<Buffer>, direct = false, hybrid = false) {
   const socket = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, readyState: 1, send: vi.fn(), terminate: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const release = vi.fn();
-  const session = new DiveSession(socket as never, peer, "Mico", release, control, observe, speech, direct);
+  const session = new DiveSession(socket as never, peer, "Mico", release, control, observe, speech, direct, hybrid);
   const emit = (type: string, response?: object) => socket.emit("message", JSON.stringify({ type, response }));
   emit("session.updated");
   return { socket, session, emit, peer, release };
@@ -606,3 +606,98 @@ it.each([
   expect(control).toHaveBeenCalledTimes(allowed?1:0);
   f.session.close();
 });
+
+function hybridSession() {
+  const run = vi.fn<DiveControl>().mockResolvedValue("sent");
+  const f = fixture(run,async()=>[],undefined,true,true);
+  f.socket.emit("message",JSON.stringify({type:"session.created",session:{model:"qwen3.8-omni-flash-realtime"}}));
+  const events = () => f.socket.send.mock.calls.map(([s])=>JSON.parse(s));
+  const voice = (n:number,level=1300) => {
+    for(let i=0;i<n;i++){
+      f.session.receive(new Int16Array(640).fill(level).buffer);
+      vi.advanceTimersByTime(40);
+    }
+  };
+  return {...f,events,voice,run};
+}
+
+it("streams a spoken turn before the pause and shows the result to the model after acting", async () => {
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.voice(30,20);
+    expect(f.events().map(e=>e.type)).toEqual(["session.update"]);
+    f.voice(4);
+    f.session.receive("1:./9j/AAAA");
+    f.voice(28);
+    f.session.receive("41:./9j/BBBB");
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(2);
+    expect(f.events().some(e=>e.type==="response.create")).toBe(false);
+    f.voice(10,0);
+    expect(f.events().at(-1).type).toBe("response.create");
+    f.emit("response.created",{id:"voice"});
+    f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+      response_id:"voice",call_id:"open",arguments:'{"action":"browser"}'}));
+    f.emit("response.done",{id:"voice",status:"completed",usage});
+    await vi.advanceTimersByTimeAsync(600);
+    f.session.receive("42:./9j/CCCC");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.events().at(-3).image).toBe("/9j/CCCC");
+    expect(f.run).toHaveBeenCalledOnce();
+    f.voice(4);
+    f.session.receive("2:./9j/DDDD");
+    f.voice(10,0);
+    f.emit("response.created",{id:"old"});
+    f.emit("response.done",{id:"old",status:"completed",usage});
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(3);
+    expect(f.run).toHaveBeenCalledOnce();
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it.each(["task:stop","control:off","text:Nueva orden"])("clears partial audio on %s", event=>{
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.voice(6);
+    f.session.receive(event);
+    f.session.receive("1:./9j/AAAA");
+    f.voice(15,0);
+    expect(f.events().some(e=>e.type==="input_audio_buffer.clear")).toBe(true);
+    expect(f.events().some(e=>e.type==="response.create")).toBe(false);
+    expect(f.run).not.toHaveBeenCalled();
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it.each(["find","zoom_in","new_tab","bold","Ctrl+Enter","paste","run","close","delete"])(
+  "checks shortcut %s against the fixed vocabulary",command=>{
+    const run=vi.fn();
+    const f=desktop(run);
+    f.speech(); f.request({action:"shortcut",command}); f.done();
+    expect(run).toHaveBeenCalledTimes(["find","zoom_in","new_tab","bold"].includes(command)?1:0);
+    f.session.close();
+  });
+
+it("builds a multi-line change at a named passage without synthesizing Enter",()=>{
+  const run=vi.fn();
+  const f=desktop(run);
+  f.speech();
+  f.request({action:"edit",anchor:"Plan",position:"after",lines:["Martes","Viernes"]});
+  f.done();
+  expect(run).toHaveBeenCalledWith({action:"type",replace:"Plan",text:"Plan\nMartes\nViernes"},expect.any(AbortSignal));
+  f.session.close();
+});
+
+it.runIf(process.platform==="win32")("detects a Spanish request from the installed offline speech engine",async()=>{
+  const {renderInstruction}=await import("./dive-speech.js");
+  const {LensVoice}=await import("../../../packages/adapters/src/lens-voice.js");
+  const pcm=await renderInstruction("Abre el navegador y busca el tiempo en Madrid",new AbortController().signal);
+  expect(pcm.length).toBeGreaterThan(12800);
+  const speech=new LensVoice();
+  const track=Buffer.concat([Buffer.alloc(16000),pcm,Buffer.alloc(24000)]);
+  const events=[];
+  for (let offset=0;offset+1280<=track.length;offset+=1280) {
+    const result=speech.push(track.subarray(offset,offset+1280));
+    if (result && result.kind!=="audio") events.push(result.kind);
+  }
+  expect(events).toEqual(["start","end"]);
+},15000);

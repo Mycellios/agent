@@ -1,3 +1,4 @@
+import { runShortcut } from "./dive-keys.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { DiveAction, DiveControl } from "@mycellios/adapters";
@@ -129,6 +130,11 @@ function run() {
             label.setFrame($.NSMakeRect(0,end.y>75 ? 0 : 66,w,24));
             container.addSubview(label);
             panel.displayIfNeeded;
+          }
+          if (req.pin) {
+            $.NSFileHandle.fileHandleWithStandardOutput.writeData($("pinned").dataUsingEncoding($.NSUTF8StringEncoding));
+            while (!$.CGEventSourceKeyState(1,53)) delay(0.1);
+            return true;
           }
           for (let hold=0; hold<(req.note ? 70 : 30); hold++) { if (interrupted()) return false; delay(0.05); }
         }
@@ -323,6 +329,7 @@ public static class DiveMouse {
       if ($r.action -eq 'copy') { [Windows.Forms.Clipboard]::SetText($r.text) } else { $range.Select() }
       return 'approved'
     }
+    if ($editor) { $r.text = $r.text.Replace([string][char]10,[Environment]::NewLine) }
     $pattern = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
     if ($pattern.Current.IsReadOnly) { return 'denied' }
     $old = $pattern.Current.Value
@@ -378,6 +385,15 @@ public static class DiveMouse {
           $overlay.Controls.Add($label)
           $overlay.ClientSize = [Drawing.Size]::new([math]::Max(64,$label.Width),94)
           $overlay.Refresh()
+        }
+        if ($r.pin) {
+          [Console]::Out.Write('pinned')
+          [Console]::Out.Flush()
+          while ([DiveMouse]::GetAsyncKeyState(27) -ge 0) {
+            [Windows.Forms.Application]::DoEvents()
+            [Threading.Thread]::Sleep(100)
+          }
+          return
         }
         for ($hold=0; $hold -lt $ticks; $hold++) {
           if ([DiveMouse]::Interrupted($start)) { return 'interrupted' }
@@ -445,22 +461,42 @@ export function describeAction(request: DiveAction, speed = "normal") {
   const { action } = request;
   const scroll = action.startsWith("scroll_");
   const pointer = "x" in request || scroll || "text" in request;
-  return { action, interval:speed==="fast"?9:speed==="slow"?30:16, note:"note" in request ? request.note : undefined, ...("text" in request ? {text:request.text, replace:"replace" in request ? request.replace : undefined} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && !("text" in request) ? lensCursor(scroll, action === "click" || action === "point") : undefined,
+  return { action, pin: "pin" in request && request.pin === true, interval:speed==="fast"?9:speed==="slow"?30:16, note:"note" in request ? request.note : undefined, ...("text" in request ? {text:request.text, replace:"replace" in request ? request.replace : undefined} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && !("text" in request) ? lensCursor(scroll, action === "click" || action === "point") : undefined,
     x: "x" in request ? request.x : 0, y: "y" in request ? request.y : 0 };
 }
 
-export const controlDesktop = async (request: DiveAction, signal: AbortSignal, speed = "normal"): ReturnType<DiveControl> => {
+export const controlDesktop = async (request: DiveAction, signal: AbortSignal, speed = "normal", mark?: (clear: (() => void) | undefined) => void): ReturnType<DiveControl> => {
   if (signal.aborted || !["darwin","win32"].includes(process.platform)) return "denied";
   const mac = process.platform === "darwin";
   const details = describeAction(request, speed);
   try {
+    if (request.action === "clear_note") return "sent";
+    if (request.action === "shortcut") return await runShortcut(request.command,signal);
     if (details.pointer) {
+      const timeout = details.pin && mark ? 600_000 : 8000;
       const prompt = mac
-        ? run("/usr/bin/osascript", ["-l","JavaScript","-e",macPrompt], { signal, timeout: 8000 })
+        ? run("/usr/bin/osascript", ["-l","JavaScript","-e",macPrompt], { signal, timeout })
         : run("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
           ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windowsPrompt,"utf16le").toString("base64")],
-          { signal, timeout: 8000, windowsHide: true });
+          { signal, timeout, windowsHide: true });
       prompt.child.stdin?.on("error", () => {}).end(JSON.stringify(details));
+      if (details.pin && mark) {
+        const child = prompt.child;
+        const clear = () => { if (child.exitCode === null) child.kill(); };
+        return new Promise<"sent"|"failed">((resolve) => {
+          const startup = setTimeout(clear,8000);
+          let status = "";
+          child.stdout?.on("data", chunk => {
+            status += String(chunk);
+            if (status.trim() !== "pinned" || signal.aborted) return;
+            clearTimeout(startup);
+            mark(clear);
+            resolve("sent");
+          });
+          const done = () => { clearTimeout(startup); mark(undefined); resolve("failed"); };
+          void prompt.then(done,done);
+        });
+      }
       const answer = (await prompt).stdout.trim();
       if (answer === "failed" || answer === "interrupted") return answer;
       if (signal.aborted || answer !== "approved") return "denied";

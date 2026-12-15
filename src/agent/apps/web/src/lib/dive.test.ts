@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(surface?: string, textStatus?: (value: "reading" | "ready" | "error") => void) {
+function setup(surface?: string, textStatus?: (value: "reading" | "ready" | "error") => void, hybrid=false) {
   const track = () => ({ getSettings: () => ({ displaySurface: surface }), enabled: true, muted: false, stop: vi.fn(), onended: () => {} });
   const screen = track(), audio = track();
   const display = { getTracks: () => [screen], getVideoTracks: () => [screen] };
@@ -36,7 +36,7 @@ function setup(surface?: string, textStatus?: (value: "reading" | "ready" | "err
     createMediaStreamSource() { return { connect: vi.fn() }; }
   });
   const state = vi.fn();
-  const session = startDive("bot", "space", state, vi.fn(), surface ? vi.fn() : undefined, textStatus);
+  const session = startDive("bot", "space", state, vi.fn(), surface ? vi.fn() : undefined, textStatus, "normal", hybrid ? vi.fn() : undefined);
   return { ws, screen, audio, devices, session, port, state, encode };
 }
 
@@ -77,7 +77,7 @@ it("sends only requested frames, respects pause and mute, and releases tracks wh
 it.each(["browser", "window", "monitor"])("requires full screen and revokes control once on pause for %s", async surface => {
   const { ws, session } = setup(surface);
   await vi.waitFor(() => expect(WebSocket).toHaveBeenCalled());
-  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=guided")).toBe(surface === "monitor");
+  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=workspace")).toBe(surface === "monitor");
   ws.onmessage({ data: "ready" });
   session.pause(true);
   session.pause(false);
@@ -173,5 +173,35 @@ it("sends typed tasks without requesting mic permission and can interrupt withou
   expect(ws.close).not.toHaveBeenCalled();
   session.pause(true);
   expect(session.submit("cancelado")).toBe(false);
+  session.stop();
+});
+
+it("switches to voice and back without reopening capture or keeping the mic",async()=>{
+  const {session,devices,ws,screen,audio,port} = setup("monitor",vi.fn(),true);
+  await vi.waitFor(()=>expect(WebSocket).toHaveBeenCalledOnce());
+  ws.onmessage({data:"ready"});
+  expect(devices.getUserMedia).not.toHaveBeenCalled();
+  expect(await session.keyboard(false)).toBe(true);
+  expect(session.submit("stale")).toBe(false);
+  expect(devices.getUserMedia).toHaveBeenCalledOnce();
+  port.onmessage({data:new ArrayBuffer(1280)});
+  expect(ws.send).toHaveBeenLastCalledWith(expect.any(ArrayBuffer));
+  expect(await session.keyboard(true)).toBe(true);
+  expect(audio.stop).toHaveBeenCalledOnce();
+  port.onmessage({data:new ArrayBuffer(1280)});
+  expect(ws.send).toHaveBeenLastCalledWith("task:stop");
+  expect(session.submit("prueba")).toBe(true);
+  expect(devices.getDisplayMedia).toHaveBeenCalledOnce();
+  expect(screen.stop).not.toHaveBeenCalled();
+  session.stop();
+});
+
+it("keeps keyboard mode when microphone permission is denied",async()=>{
+  const {session,devices,ws} = setup(undefined,vi.fn(),true);
+  await vi.waitFor(()=>expect(WebSocket).toHaveBeenCalledOnce());
+  ws.onmessage({data:"ready"});
+  devices.getUserMedia.mockRejectedValueOnce(new Error("denied"));
+  expect(await session.keyboard(false)).toBe(false);
+  expect(session.submit("prueba")).toBe(true);
   session.stop();
 });

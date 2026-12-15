@@ -1785,16 +1785,23 @@
   can use Mycellios Lens. Never inherit provider keys into the development environment.
   Full-screen control is opt-in only for the local seeded Mac/Windows preview.
   Keep the desktop tool absent from hosted and view-only sessions. With explicit
-  control=guided opt-in, stop on repeated states or cycles instead of a fixed
+  control=workspace opt-in, stop on repeated states or cycles instead of a fixed
   task step count. Keep session receipt, duration, turn and spend limits. Require
-  a fresh frame and single-use continuation per action. In voice mode, post-turn
-  frames stay local. In local input=direct mode, use the exact typed objective
-  with manual turns (silent PCM before each JPEG), including updated screen
-  images after actions. Drain and bill the previous reply before a correction.
+  a fresh frame and single-use continuation per action. Local input=hybrid
+  uses manual turns for both voice and typed requests. Stream voice only during
+  local speech detection, commit after a pause, and send a fresh screen after
+  each action with a separate PCM prefix. Keep hosted VAD post-turn frames local.
+  Drain and bill the previous reply before a correction. Switching to text
+  releases the microphone without reopening screen sharing.
   Never include arbitrary UI text or clipboard contents in tool output. Recheck
   focus and use unique editor literals for select/copy. Only move supported
-  foreground windows, never drag arbitrary content. The optional Document PiP
-  panel shares the live session. Ctrl+Alt+L stops local control while available.
+  foreground windows. File moves require separate files=selected opt-in, one
+  selected ordinary file from Desktop, Documents or Downloads into an existing
+  child directory, with exclusive creation and no overwrite. Shortcuts use
+  fixed commands for supported apps only. Close pinned markers on revocation.
+  Document PiP shares the live session. Ctrl+Alt+L stops local control while
+  available. The optional Ctrl+Alt+Space listener uses the authenticated local
+  WebSocket without opening the provider, spending trials or starting capture.
   No per-action prompts. Revoke on pointer takeover during animation. Abort on
   interrupt, pause, mute, revoke or disconnect. No shell, arbitrary URLs or keys.
   Bind each action and its arguments to a single response ID. Late captures

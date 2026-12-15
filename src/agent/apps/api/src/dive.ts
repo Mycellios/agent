@@ -1,4 +1,5 @@
-import { watchLensStop } from "./dive-stop.js";
+import { fileDrop } from "./dive-files.js";
+import { focusLens, watchLensOpen, watchLensStop } from "./dive-stop.js";
 import { renderInstruction } from "./dive-speech.js";
 import { observeDesktop } from "./dive-observe.js";
 import { hasDiveTrial, reserveDiveTrial, trialLimit } from "./dive-trials.js";
@@ -16,6 +17,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
   const key = env.MYCELLIOS_DIVE_API_KEY?.trim();
   const owner = env.MYCELLIOS_DIVE_USER_ID?.trim();
   let current: DiveSession | undefined;
+  let shortcut: (()=>void) | undefined;
   let stopped = false;
   let trials = 0;
   const enabled = () => Boolean(key && owner && !stopped);
@@ -37,33 +39,81 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
       select: { name: true },
     }));
     if (!bot) return c.notFound();
+    if (c.req.query("shortcut") === "1") {
+      if (!local) return c.notFound();
+      let dispose: (()=>void) | undefined;
+      let focusUntil = 0;
+      return upgradeWebSocket(c, {
+        onOpen: (_, ws) => {
+          if (shortcut || !enabled()) return ws.close(4001);
+          const unwatch = watchLensOpen(() => {
+            focusUntil = Date.now()+2000;
+            ws.send("open");
+          }, () => ws.close(4003));
+          shortcut = dispose = () => {
+            if (shortcut !== dispose) return;
+            shortcut = undefined;
+            unwatch();
+            ws.close();
+          };
+        },
+        onMessage: ({data}) => {
+          if (data === "focus" && focusUntil > Date.now() && shortcut === dispose) {
+            focusUntil = 0;
+            focusLens();
+          }
+        },
+        onClose: () => dispose?.(), onError: () => dispose?.(),
+      }, {onError:()=>dispose?.()});
+    }
     let session: DiveSession | undefined;
     let unwatch: (() => void) | undefined;
+    let clear: (()=>void) | undefined;
+    const remove = () => { clear?.(); };
     const end = () => session?.close();
     return upgradeWebSocket(c, {
       onOpen: (_, ws) => {
         if (!enabled() || trials >= trialLimit || current || (previewDir && !reserveDiveTrial(previewDir))) return ws.close(4001);
         trials++;
         try {
-          const sequence = local && c.req.query("control") === "guided";
-          session = new DiveSession(openDive(key), ws, bot.name, () => { unwatch?.(); current = undefined; },
-            sequence ? (request, signal) => controlDesktop(request, signal, c.req.query("speed")) : undefined, sequence ? observeDesktop : undefined,
+          const sequence = local && c.req.query("control") === "workspace";
+          const hybrid = local && c.req.query("input") === "hybrid";
+          session = new DiveSession(openDive(key), ws, bot.name, () => { remove(); unwatch?.(); current = undefined; },
+            sequence ? (request, signal) => {
+              remove();
+              if (request.action === "file_drop") {
+                return c.req.query("files")==="selected" ? fileDrop(request.file,request.folder,signal) : Promise.resolve("denied" as const);
+              }
+              if (request.action !== "point" || !request.pin)
+                return controlDesktop(request,signal,c.req.query("speed"));
+              let own: (()=>void) | undefined;
+              return controlDesktop(request,signal,c.req.query("speed"), next => {
+                if (!next && own !== clear) return;
+                own = clear = next;
+                if (current === session && ws.readyState === 1) ws.send(next ? "note:on" : "note:off");
+              });
+            } : undefined, sequence ? observeDesktop : undefined,
             local && c.req.query("input") === "text" ? renderInstruction : undefined,
-            local && c.req.query("input") === "direct");
+            hybrid || (local && c.req.query("input") === "direct"), hybrid);
           current = session;
           if (sequence) unwatch = watchLensStop(() => {
+            remove();
             session?.receive("task:stop");
             session?.receive("control:off");
           });
         } catch { ws.close(4003); }
       },
       onMessage: ({ data }) => {
-        if (data === "control:off") unwatch?.();
+        if (data === "control:off" || data === "task:stop" || data === "note:clear") {
+          remove();
+          if (data === "control:off") unwatch?.();
+          if (data === "note:clear") return;
+        }
         if (typeof data === "string" || data instanceof ArrayBuffer) session?.receive(data);
       },
       onClose: end,
       onError: end,
     }, { onError: end });
   });
-  return { closeAll() { stopped = true; current?.close(); } };
+  return { closeAll() { stopped = true; shortcut?.(); current?.close(); } };
 }

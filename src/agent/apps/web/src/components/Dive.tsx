@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { BotAvatar, Button, Input, Switch, ToggleGroup, ToggleGroupItem } from "@mycellios/ui-web";
-import { PictureInPicture2, ArrowUp, ChevronDown, Keyboard, Info, LoaderCircle, Mic, MicOff, MonitorUp, MousePointer2, RotateCcw, MonitorPause, MonitorPlay, ScanEye, Square, X } from "lucide-react";
+import { Power, PictureInPicture2, ArrowUp, ChevronDown, Keyboard, Info, LoaderCircle, Mic, MicOff, MonitorUp, MousePointer2, RotateCcw, MonitorPause, MonitorPlay, ScanEye, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./lens.css";
@@ -16,6 +16,11 @@ export function Dive({ bot, space }: {
   const pip = (window as Window & { documentPictureInPicture?: {
     requestWindow(options: {width:number; height:number}): Promise<Window>;
   } }).documentPictureInPicture;
+  const [files, setFiles] = useState(false);
+  const [note, setNote] = useState(false);
+  const [shortcut, setShortcut] = useState(false);
+  const [shortcutError, setShortcutError] = useState(false);
+  const [modeError, setModeError] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const [draft, setDraft] = useState("");
   const [inputState, setInputState] = useState<"reading" | "ready" | "error">("ready");
@@ -117,6 +122,56 @@ export function Dive({ bot, space }: {
     } catch { popup?.close(); setFloatFailed(true); }
   }
 
+  async function switchMode() {
+    const active = session.current;
+    if (!active || !available || !live) return;
+    const ok = await active.keyboard(!keyboard);
+    if (active !== session.current) return;
+    setModeError(!ok);
+    if (ok) { setMuted(false); setKeyboard(!keyboard); setInputState("ready"); }
+  }
+  useEffect(() => {
+    if (!live || !available) return;
+    const target = floating ?? window;
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== "KeyD" || !(e.metaKey || e.ctrlKey) || e.repeat) return;
+      e.preventDefault();
+      void switchMode();
+    };
+    target.addEventListener("keydown",key);
+    return () => target.removeEventListener("keydown",key);
+  }, [live,available,keyboard,floating]);
+
+  useEffect(() => {
+    if (!shortcut || !enabled || !available) return;
+    const url = new URL(appPath("/api/dive/live"),location.href);
+    url.protocol = location.protocol==="https:"?"wss:":"ws:";
+    url.search = new URLSearchParams({v:"1",bot:bot.id,space,shortcut:"1"}).toString();
+    const ws = new WebSocket(url);
+    let restore: (()=>void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    ws.onmessage = event => {
+      if (event.data !== "open") return;
+      restore?.();
+      clearTimeout(timer);
+      const title = document.title;
+      const label = "Mycellios Lens Dev · "+title;
+      document.title = label;
+      restore = () => { if (document.title===label) document.title=title; };
+      if (!panel.current || session.current) trigger.current?.click();
+      window.focus();
+      ws.send("focus");
+      timer=setTimeout(restore,1800);
+    };
+    ws.onclose = () => { setShortcut(false); setShortcutError(true); };
+    return () => {
+      ws.onmessage = ws.onclose = null;
+      clearTimeout(timer);
+      restore?.();
+      ws.close();
+    };
+  }, [shortcut,enabled,available,space,bot.id]);
+
   if (!enabled) return null;
   const actions = {
     retry: t`Action skipped. Hold the screen steady and repeat your request.`,
@@ -151,13 +206,16 @@ export function Dive({ bot, space }: {
     setDetails(false);
     setCompact(false);
     setFloatFailed(false);
+    setModeError(false);
     setInputState("ready");
     setStatus("off");
     session.current = startDive(bot.id, space, setPhase, setUsd, available && control ? setStatus : undefined,
-      available && keyboard ? setInputState : undefined, speed);
+      available && keyboard ? setInputState : undefined, speed, available ? setInputState : undefined, files, setNote);
   }
   function begin() {
     setDraft("");
+    setNote(false);
+    setFiles(false);
     setControl(false);
     setDetails(false);
     setSeconds(0);
@@ -228,6 +286,14 @@ export function Dive({ bot, space }: {
           {details && <p className="lens-reveal mt-2 text-xs leading-5 text-muted-foreground">
             {textMode ? t`Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed.` : t`Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed.`}
           </p>}
+          {details && available && <label className="mt-2 flex min-h-10 items-center justify-between gap-2 text-xs">
+            <span>{shortcutError ? t`Shortcut unavailable` : t`Open Lens · Ctrl + Alt + Space`}</span>
+            <Switch checked={shortcut} onCheckedChange={value=>{setShortcutError(false);setShortcut(value);}} />
+          </label>}
+          {details && available && control && <label className="mt-2 flex min-h-10 items-center justify-between gap-2 text-xs">
+            <span>{t`Move selected files into subfolders`}</span>
+            <Switch checked={files} onCheckedChange={setFiles} />
+          </label>}
           {details && available && <ToggleGroup aria-label={t`Cursor speed`} value={[speed]}
             onValueChange={([value]) => { if (value) setSpeed(value); }}
             className="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-background p-1">
@@ -239,13 +305,13 @@ export function Dive({ bot, space }: {
             <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 font-medium">
               <MousePointer2 aria-hidden size={16} />
               <span className="flex-1">{t`Automatic control`}</span>
-              <Switch checked={control} onCheckedChange={setControl} aria-label={t`Automatic control`} />
+              <Switch checked={control} onCheckedChange={value=>{setControl(value); if (!value) setFiles(false);}} aria-label={t`Automatic control`} />
             </label>
             {control && <p className="lens-reveal mb-2 text-xs leading-5 text-muted-foreground">
-              {t`Share your entire screen. Lens can navigate, edit, copy and move windows. Ctrl + Alt + L stops control.`}
+              {t`Lens sees screen updates and can navigate, edit, copy and move windows. Ctrl + Alt + L stops control.`}
             </p>}
           </>}
-          <Button className="mt-3 h-11 w-full rounded-xl" onClick={start}>
+          <Button className="sticky bottom-0 mt-3 h-11 w-full rounded-xl" onClick={start}>
             <MonitorUp />{t`Choose what to share`}
           </Button>
         </> : <>
@@ -275,7 +341,12 @@ export function Dive({ bot, space }: {
             onChange={event => setDraft(event.target.value)} />
           <Button type="submit" size="icon" aria-label={t`Send`} disabled={!draft.trim() || paused}><ArrowUp /></Button>
         </form>}
-        {live && <div className="mt-4 flex flex-wrap items-center gap-2">
+        {live && note && <Button variant="secondary" className="mt-2" onClick={()=>session.current?.clearNote()}>{t`Clear marker`}</Button>}
+        {live && modeError && <p role="status" className="mt-2 text-xs">{t`Microphone unavailable`}</p>}
+        {live && <div className="mt-4 flex flex-wrap items-center gap-1">
+          {available && <Button size="icon" className="size-10 rounded-full" variant="secondary"
+            title={textMode ? t`Use voice` : t`Type without microphone`} aria-label={textMode ? t`Use voice` : t`Type without microphone`}
+            onClick={switchMode}>{textMode ? <Mic /> : <Keyboard />}</Button>}
           {!textMode && <Button size="icon" className="size-11 rounded-full" variant={muted ? "destructive" : "secondary"} title={mic} aria-label={mic} aria-pressed={muted}
             onClick={() => { session.current?.mute(!muted); setMuted(!muted); }}>
             {muted ? <MicOff /> : <Mic />}
@@ -288,8 +359,8 @@ export function Dive({ bot, space }: {
             aria-label={t`Floating panel`} title={t`Floating panel`} aria-pressed={!!floating} onClick={togglePanel}>
             <PictureInPicture2 />
           </Button>}
-          <Button variant="destructive" className="ms-auto h-11 rounded-full px-4" onClick={() => session.current?.stop()}>
-            <Square className="fill-current"/>{t`End Lens`}
+          <Button variant="destructive" aria-label={t`End Lens`} title={t`End Lens`} className="ms-auto h-11 rounded-full px-3" onClick={() => session.current?.stop()}>
+            <Power /><span className={available && !textMode ? "sr-only" : ""}>{t`End Lens`}</span>
           </Button>
         </div>}
         {live && floatFailed && <p role="status" className="mt-2 text-xs">{t`Could not open the floating panel.`}</p>}
