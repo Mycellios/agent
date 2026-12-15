@@ -1,8 +1,6 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createRouterClient } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/fetch";
 import type { ManagedConnectorProvider } from "@mycellios/adapter-kit";
 import { MEMORY_REVISION_CONFLICT_ERROR, SecretStoreUnavailableError } from "@mycellios/adapter-kit";
 import type { McpOAuthSummary } from "@mycellios/adapters";
@@ -28,10 +26,11 @@ import { openScreenCapability } from "@mycellios/core/node/screen-capability";
 import type { PrismaClient } from "@mycellios/db";
 import { AnswerTooLongError, runProviderTransaction } from "@mycellios/db";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
+import { createRouterClient } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mainRole, withModelRoles } from "../../../packages/adapters/src/testing/model-roles.js";
 import type { RouterDeps } from "./router.js";
-import { threadNeedsModel } from "./routes/shared.js";
 import {
   botIntroPrompt,
   createRouter as createRouterWith,
@@ -39,6 +38,7 @@ import {
   HEARTBEAT_MS,
   SESSION_RECHECK_MS,
 } from "./router.js";
+import { threadNeedsModel } from "./routes/shared.js";
 
 const withRoleDeps = (deps: RouterDeps) => {
   withModelRoles(deps.prisma);
@@ -1255,6 +1255,7 @@ describe("MCP prepared credential updates", () => {
       name: "Demo",
       description: "",
       enabled: true,
+      allMicos: false,
       transport: "streamable_http",
       endpoint: "https://mcp.example.test/mcp",
       secretId: "old",
@@ -1396,6 +1397,7 @@ describe("MCP pre-registered OAuth client", () => {
         headers: {},
         secretId: "secret-0",
         enabled: true,
+        allMicos: false,
         revision: 1,
         createdAt: new Date(0),
         updatedAt: new Date(0),
@@ -1976,6 +1978,7 @@ describe("MCP server health", () => {
     headers: {},
     secretId: null,
     enabled: true,
+    allMicos: false,
     revision: 1,
     healthStatus: "unknown",
     healthMessage: null,
@@ -2105,6 +2108,42 @@ describe("MCP server health", () => {
       message: "spawn npx ENOENT",
       toolCount: null,
       checkedAt: "2026-10-21T10:00:00.000Z",
+    });
+  });
+
+  describe("share", () => {
+    it("shares the server with every Mico without touching its revision or health", async () => {
+      const { client, updateMany, row } = harness({ row: baseRow({ healthStatus: "ok" }) });
+
+      const shared = await client.mcp.servers.share({ id: "server-1", allMicos: true });
+
+      expect(shared).toMatchObject({ id: "server-1", allMicos: true, revision: 1 });
+      expect(shared.health.status).toBe("ok");
+      expect(updateMany).toHaveBeenCalledWith({
+        where: {
+          id: "server-1",
+          spaceId: "workspace-1",
+          userId: "owner-1",
+          networkId: null,
+          memoryConnection: null,
+        },
+        data: { allMicos: true },
+      });
+      expect(row()).toMatchObject({ allMicos: true, revision: 1 });
+    });
+
+    it("stops sharing it", async () => {
+      const { client } = harness({ row: baseRow({ allMicos: true }) });
+
+      expect(await client.mcp.servers.share({ id: "server-1", allMicos: false })).toMatchObject({
+        allMicos: false,
+      });
+    });
+
+    it("refuses a server that is not the caller's", async () => {
+      const { client } = harness({ row: null });
+
+      await expect(client.mcp.servers.share({ id: "server-1", allMicos: true })).rejects.toThrow();
     });
   });
 

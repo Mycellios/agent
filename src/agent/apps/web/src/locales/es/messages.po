@@ -20396,3 +20396,24 @@ msgstr "Reconectar {service}"
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr "Abrir Integraciones"
+
+msgid "All Micos"
+msgstr "Todos los Micos"
+
+msgid "Micos:"
+msgstr "Micos:"
+
+msgid "Every Mico can use this server. Turn it off to choose which ones."
+msgstr "Todos los Micos pueden usar este servidor. Desactívalo para elegir cuáles."
+
+msgid "Every Mico can use it, all of its tools."
+msgstr "Todos los Micos pueden usarlo, con todas sus herramientas."
+
+msgid "Every Mico can use it. Turn it off to choose which ones."
+msgstr "Todos los Micos pueden usarlo. Desactívalo para elegir cuáles."
+
+msgid "All Micos can use {accountName}"
+msgstr "Todos los Micos pueden usar {accountName}"
+
+msgid "All Micos can use {name}"
+msgstr "Todos los Micos pueden usar {name}"
