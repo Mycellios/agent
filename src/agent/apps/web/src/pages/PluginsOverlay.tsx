@@ -6,7 +6,7 @@ import { BUILTIN_CONNECTOR, BUILTIN_INTEGRATIONS, builtinConnection, builtinServ
 import { BuiltinDetailConnected } from "./marketplace/BuiltinDetailConnected";
 import { BuiltinConnectBody } from "./marketplace/BuiltinConnectBody";
 import { connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount, type BuiltinConnectOptions } from "../lib/connect-builtin-integration";
-import { appCategory, appDescription, appPriority, groupByCategory, matches } from "./marketplace/catalog";
+import { appCategory, appDescription, appPriority, appSearchTerms, composioAppForQuery, groupByCategory, matches } from "./marketplace/catalog";
 import { CategoryName } from "./marketplace/parts";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
@@ -277,10 +277,18 @@ export function PluginsOverlay({
   const visible = useMemo(
     () =>
       catalog.filter((item) =>
-        matches(query, item.name, item.slug, item.connectorId, appDescription(item.slug)),
+        matches(query, item.name, item.slug, item.connectorId, appDescription(item.slug), appSearchTerms(item.slug)),
       ),
     [catalog, query],
   );
+  // Apps that now come only through the person's own Composio account (the shared one is retired) point there.
+  const composioHint = useMemo(() => {
+    const app = composioAppForQuery(query);
+    const composio = catalog.find((item) => item.slug === "composio-connect");
+    if (!app || !composio || composio.connected || itemConnected(composio)) return null;
+    return visible.every((item) => item.slug === "composio-connect") ? app : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog, query, visible, connections]);
   const rendered = groupByCategory(visible, (item) => appCategory(item.slug))
     .flatMap((group) => [...group.items].sort((a, b) => appPriority(a.slug) - appPriority(b.slug)))
     .slice(0, visibleCount);
@@ -1068,6 +1076,12 @@ export function PluginsOverlay({
           renderDetail(detailItem)
         ) : (
           <>
+            {composioHint ? (
+              <div className="rk-market-empty rk-market-hint" data-testid="composio-search-hint">
+                <p><Trans>{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it.</Trans></p>
+                <Button size="sm" onClick={openOwnComposio} data-testid="composio-search-connect"><Trans>Connect with Composio</Trans></Button>
+              </div>
+            ) : null}
             {!loading && !loadError && visible.length === 0 ? (
               <p className="rk-market-empty">
                 <Trans>No apps match your search.</Trans>

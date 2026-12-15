@@ -20081,3 +20081,11 @@ msgstr "All Micos can use {accountName}"
 
 msgid "All Micos can use {name}"
 msgstr "All Micos can use {name}"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "Connect with Composio"

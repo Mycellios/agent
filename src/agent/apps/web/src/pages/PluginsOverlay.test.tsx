@@ -258,3 +258,33 @@ it("opens the app named by a link from the public guides once, and ignores an un
   expect(byId("builtin-detail")).toBeNull();
   expect(byId("connection-detail")).toBeNull();
 });
+
+async function search(text: string) {
+  const input = host.querySelector(".rk-market-search input") as HTMLInputElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => { setValue.call(input, text); input.dispatchEvent(new Event("input", { bubbles: true })); });
+}
+
+it("finds Composio when searching an app it reaches and offers to connect it", async () => {
+  await mount();
+  await search("gmail");
+  expect(host.textContent).not.toContain("No apps match your search.");
+  expect(tile("Composio")).toBeTruthy();
+  expect(byId("composio-search-hint")!.textContent).toContain("Gmail connects through your own Composio account");
+  await act(async () => byId("composio-search-connect")!.click());
+  expect(document.body.querySelector('[data-testid="builtin-connect-body"]')).toBeTruthy();
+  expect(document.body.querySelector('[data-testid="builtin-sign-in"]')).toBeTruthy();
+});
+
+it("shows no Composio hint for an unrelated search or once Composio is connected", async () => {
+  await mount();
+  await search("zzzz");
+  expect(byId("composio-search-hint")).toBeNull();
+  expect(host.textContent).toContain("No apps match your search.");
+  await act(async () => root!.unmount()); root = undefined; host.remove();
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  await mount();
+  await vi.waitFor(() => expect(tile("Composio").textContent).toContain("Added"));
+  await search("gmail");
+  expect(byId("composio-search-hint")).toBeNull();
+});
