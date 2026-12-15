@@ -191,6 +191,14 @@ describe("staleNeedsYouStateIds", () => {
     // A cut list may hide items that still exist: only the age rule applies.
     expect(staleNeedsYouStateIds([old, gone, recentVote, oldVote, present], items, true, now)).toEqual([old.id]);
   });
+
+  // Review round 3, finding 2: a row written after the list's instant (another write a second later
+  // saw an item this list, read at an earlier time, cannot have yet) is newer than the list: kept.
+  it("never judges as gone a row updated after the list's instant, to the millisecond", () => {
+    const later = row({ itemKey: "forgotten:bot1.0123456789abcdef", state: "done", stateAt: new Date(now.getTime() + 1), updatedAt: new Date(now.getTime() + 1) });
+    const atNow = row({ itemKey: "run:gone", state: "done", stateAt: now, updatedAt: now });
+    expect(staleNeedsYouStateIds([later, atNow], [], false, now)).toEqual([atNow.id]);
+  });
 });
 
 describe("needsYouItemFamily", () => {

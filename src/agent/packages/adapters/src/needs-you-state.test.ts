@@ -125,6 +125,40 @@ describe("updateNeedsYouItem", () => {
     expect(fake2.deleteMany).toHaveBeenCalledTimes(1);
   });
 
+  // Review round 3, finding 1: the row of the same key and time but of another kind (an approval that
+  // could be opened again) appeared or changed while this write read its list: refused, never overwritten.
+  it("refuses a write over a row of another kind that appeared or changed while this write read its list", async () => {
+    const approvalDone = { id: "r1", itemKey: "run:a", itemSince: new Date(since), itemCount: 1, kind: "approval", botId: "bot1",
+      state: "done", stateAt: now, feedback: null, feedbackAt: null, updatedAt: now };
+    const asked = { key: "run:a", since, action: "useful" as const, kind: "question" as const, count: 1 };
+    // Appeared: not there before the list was read.
+    const appeared = fakePrisma([approvalDone]);
+    appeared.findMany.mockResolvedValueOnce([]);
+    await expect(updateNeedsYouItem(appeared.prisma, scope, asked, now, collectOf([item("run:a", "question")]))).rejects.toBeInstanceOf(NeedsYouItemChangedError);
+    expect(appeared.executeRaw).not.toHaveBeenCalled();
+    expect(appeared.deleteMany).not.toHaveBeenCalled();
+    // Changed: there before, marked done since.
+    const changed = fakePrisma([approvalDone]);
+    changed.findMany.mockResolvedValueOnce([{ ...approvalDone, state: null, stateAt: null, updatedAt: new Date(now.getTime() - 1000) }]);
+    await expect(updateNeedsYouItem(changed.prisma, scope, asked, now, collectOf([item("run:a", "question")]))).rejects.toBeInstanceOf(NeedsYouItemChangedError);
+    expect(changed.executeRaw).not.toHaveBeenCalled();
+    // Unchanged since before the list: the item of the kind shown now takes the row over.
+    const unchanged = fakePrisma([approvalDone]);
+    expect(await updateNeedsYouItem(unchanged.prisma, scope, asked, now, collectOf([item("run:a", "question")]))).toEqual({ changed: true });
+    expect(unchanged.executeRaw).toHaveBeenCalledTimes(1);
+  });
+
+  // Review round 3, finding 2: a done written after this write's instant (its item crossed 24 hours a
+  // second later) is newer than this write's list, so the cleanup keeps it.
+  it("never deletes a row updated after the instant this write read its list", async () => {
+    const later = { id: "later", itemKey: "forgotten:bot1.0123456789abcdef", itemSince: new Date(since), itemCount: 1, kind: "forgotten", botId: "bot1",
+      state: "done", stateAt: new Date(now.getTime() + 1000), feedback: null, feedbackAt: null, updatedAt: new Date(now.getTime() + 1000) };
+    const fake = fakePrisma([later]);
+    await updateNeedsYouItem(fake.prisma, scope, { key: "run:a", since, action: "done", kind: "question", count: 1 }, now, collectOf([item("run:a", "question")]));
+    expect(fake.deleteMany).toHaveBeenCalledTimes(1);
+    expect((fake.deleteMany.mock.calls[0] as unknown[])[0]).toMatchObject({ where: { updatedAt: expect.anything() } });
+  });
+
   it("refuses a new row past the per-person cap", async () => {
     const rows = Array.from({ length: NEEDS_YOU_STATE_MAX }, (_, index) => ({ id: `r${index}`, itemKey: `run:x${index}`, itemSince: new Date(since),
       itemCount: 1, kind: "question", botId: "bot1", state: "done", stateAt: now, feedback: null, feedbackAt: null, updatedAt: now }));

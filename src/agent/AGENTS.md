@@ -348,9 +348,10 @@
   item hidden by done is refused as changed (CONFLICT; the web reads the list again and says so only after
   that read succeeds). Repeating what the row already says changes nothing and is no error. A row
   applies only to the item of its own kind (a done on an unreadable approval shown as a question never hides
-  the approval). Writes run in one transaction under a per-person-and-Space advisory lock: delete rows older
-  than 60 days, then rows of items gone (only rows this write read, unchanged, before collecting its list:
-  a row another write made meanwhile is kept), then count the cap, then upsert the whole row; done stores the
+  the approval); a write takes over the other kind's row of the same key and `since` only if it read it
+  unchanged before its list, otherwise it is refused as changed. Writes run in one transaction under a per-person-and-Space advisory lock: delete rows older
+  than 60 days, then rows of items gone (only rows this write read, unchanged, before collecting its list and
+  not updated after the write's instant: a row another write made meanwhile is kept), then count the cap, then upsert the whole row; done stores the
   exact count now. Rows untouched for 60 days are filtered out of every read before any decision. The 30 per minute limit is per API process (not shared between instances; accepted). `applyNeedsYouStates`
   (core) leaves out a done item while `since` and kind match and its count has not grown (a done that no
   longer holds can be raised anyway again), never hides for feedback,

@@ -406,4 +406,80 @@ describePostgres("Needs you choices (PostgreSQL)", () => {
       .toEqual([{ state: null, stateAt: null, feedback: "useful" }]);
     expect((await view(owner)).items.map((item) => [item.key, item.feedback])).toEqual([[question!.key, "useful"]]);
   });
+
+  // Review round 3, finding 1: a slow rating of the unreadable question must not overwrite the done the
+  // person put on the approval once it could be opened again (separate connections).
+  it("refuses a slow write on the unreadable question once the approval's done was saved meanwhile", async () => {
+    const owner = await provision();
+    const keys = new LocalKeyProvider([{ id: `needs-you-state-${randomUUID()}`, key: randomBytes(32) }, ...masterKeysFromEnv()]);
+    const slowClient = createDb(url!, { encryptContent: true, keyProvider: keys });
+    const fastClient = createDb(url!, { encryptContent: true, keyProvider: keys });
+    try {
+      const writer = asSystem(fastClient.prisma);
+      const backup = await waiting(owner, ago(HOUR));
+      const card = await writer.message.create({ data: { threadId: owner.threadId, runId: backup.id, seq: 1, role: "bot", blocks: [{
+        kind: "ask", status: "pending", text: "Continue with Big Model on OpenRouter for $3?", actions: [{ id: "allow-backup", label: "Continue" }],
+      }] as never } });
+      const [stored] = await writer.$queryRaw<Array<{ sealed: string }>>`SELECT blocks->0->>'$sealed' AS sealed FROM messages WHERE id = ${card.id}`;
+      const tampered = `${stored!.sealed.slice(0, -4)}${stored!.sealed.endsWith("AAAA") ? "BBBB" : "AAAA"}`;
+      await writer.$executeRaw`UPDATE messages SET blocks = jsonb_set(blocks, '{0,$sealed}', to_jsonb(${tampered}::text)) WHERE id = ${card.id}`;
+      const [question] = (await view(owner, slowClient.prisma)).items;
+      expect(question).toMatchObject({ key: `run:${backup.id}`, kind: "question" });
+
+      let listed!: () => void;
+      let release!: () => void;
+      const collectedOnce = new Promise<void>((resolve) => { listed = resolve; });
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      const slowCollect: typeof collectNeedsYou = async (prisma, scope, at) => {
+        const collected = await collectNeedsYou(prisma, scope, at);
+        listed();
+        await gate;
+        return collected;
+      };
+      // The slow write rates the question it saw, and waits after reading its list.
+      const slow = runAsTenant(scopeOf(owner), () => updateNeedsYouItem(slowClient.prisma, scopeOf(owner),
+        { key: question!.key, since: question!.since, kind: question!.kind, count: question!.count, action: "not_useful" }, now, slowCollect));
+      await collectedOnce;
+
+      // Readable again: the person marks the approval done from another connection; that write commits first.
+      await writer.$executeRaw`UPDATE messages SET blocks = jsonb_set(blocks, '{0,$sealed}', to_jsonb(${stored!.sealed}::text)) WHERE id = ${card.id}`;
+      const [approval] = (await view(owner, fastClient.prisma)).items;
+      expect(approval).toMatchObject({ key: question!.key, kind: "approval", since: question!.since });
+      expect(await act(owner, approval!, "done", fastClient.prisma)).toEqual({ changed: true });
+
+      release();
+      await expect(slow).rejects.toMatchObject({ name: "NeedsYouItemChangedError" });
+      expect(await system.needsYouItemState.findMany({ where: { userId: owner.userId }, select: { kind: true, state: true, feedback: true } }))
+        .toEqual([{ kind: "approval", state: "done", feedback: null }]);
+      expect((await view(owner, fastClient.prisma)).items).toEqual([]);
+    } finally {
+      await Promise.all([slowClient, fastClient].map(async (client) => {
+        await client.prisma.$disconnect();
+        await client.pool.end();
+      }));
+    }
+  });
+
+  // Review round 3, finding 2: a write whose instant is one second earlier must not delete a done saved
+  // on a forgotten item that crossed 24 hours in that second.
+  it("keeps a done saved a second after the instant a write read its list, when its item crossed 24 hours in between", async () => {
+    const owner = await provision();
+    await waiting(owner, ago(HOUR));
+    // Forgotten from one second later on, not yet at `now`.
+    await pad(owner, new Date(now.getTime() - DAY + 500), "Crosses 24 hours");
+    const later = new Date(now.getTime() + 1000);
+    const scope = scopeOf(owner);
+    const atNow = await view(owner);
+    expect(atNow.items.map((item) => item.kind)).toEqual(["question"]);
+    const forgotten = (await runAsTenant(scope, () => needsYouView(db.prisma, scope, later))).items.find((item) => item.kind === "forgotten")!;
+    expect(forgotten).toBeDefined();
+    expect(await runAsTenant(scope, () => updateNeedsYouItem(db.prisma, scope,
+      { key: forgotten.key, since: forgotten.since, kind: forgotten.kind, count: forgotten.count, action: "done" }, later))).toEqual({ changed: true });
+
+    // A write whose instant is `now` (its list lacks the forgotten item) keeps that done.
+    expect(await act(owner, atNow.items[0]!, "useful")).toEqual({ changed: true });
+    expect(await system.needsYouItemState.findFirst({ where: { userId: owner.userId, itemKey: forgotten.key }, select: { state: true } }))
+      .toEqual({ state: "done" });
+    expect((await runAsTenant(scope, () => needsYouView(db.prisma, scope, later))).items.map((item) => item.kind)).toEqual(["question"]);
+  });
 });

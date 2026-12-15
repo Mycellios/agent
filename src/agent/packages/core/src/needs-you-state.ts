@@ -226,6 +226,8 @@ export function needsYouRowsUnchangedSince(rows: readonly NeedsYouStateRow[], be
  * Rows that can go, decided at the person's next write: any row untouched for 60 days, and a row
  * whose item is no longer in the list, unless its feedback still counts towards a hold (14 days).
  * When the list was cut (`truncated`) an absent item may still exist, so only the age rule applies.
+ * `now` is the instant the list was read at: a row updated after it (by a write whose list, read a
+ * moment later, already had an item this one cannot have yet) is newer than the list and is kept.
  */
 export function staleNeedsYouStateIds(
   rows: readonly NeedsYouStateRow[],
@@ -237,6 +239,7 @@ export function staleNeedsYouStateIds(
   const expired = now.getTime() - NEEDS_YOU_STATE_RETENTION_MS;
   const holdSince = now.getTime() - NEEDS_YOU_HOLD_WINDOW_MS;
   return rows.filter((row) => {
+    if (row.updatedAt.getTime() > now.getTime()) return false;
     if (row.updatedAt.getTime() < expired) return true;
     if (truncated || present.has(slot(row.itemKey, row.itemSince.getTime()))) return false;
     return !row.feedbackAt || row.feedbackAt.getTime() < holdSince;

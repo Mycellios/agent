@@ -103,7 +103,10 @@ function upsertSql(scope: Scope, item: NeedsYouItem, change: NeedsYouStateChange
  * Under one lock per person and Space, in one transaction: rows untouched for 60 days go first, then
  * rows of items gone, then the cap is counted and the row written, so two writes at once never pass
  * the cap or decide on a row the other is changing. A row counts as gone only if this write read it,
- * unchanged, before reading the list: a row another write made or changed meanwhile is kept.
+ * unchanged, before reading the list, and not updated after `now` (the list's instant): a row another
+ * write made or changed meanwhile is kept. A row of another kind in the item's slot (same key and
+ * `since`) is taken over only if it is that unchanged row: one that appeared or changed meanwhile
+ * makes the write refused as changed.
  */
 export async function updateNeedsYouItem(
   prisma: PrismaClient,
@@ -130,6 +133,12 @@ export async function updateNeedsYouItem(
     const change = nextNeedsYouState(stored?.kind === item.kind ? stored : null, item,
       { action: input.action, kind: input.kind, count: input.count }, isNeedsYouItemHeld(item, states.rows, now), now);
     if (!change) return { changed: false };
+    // The slot holds a row of another kind (an approval opened again, or the question it showed as)
+    // that appeared or changed while this write read its list: the person acted on what is now
+    // another item, so the write is refused rather than overwriting that choice.
+    if (stored && stored.kind !== item.kind && needsYouRowsUnchangedSince([stored], before.rows).length === 0) {
+      throw new NeedsYouItemChangedError();
+    }
     const expired = new Date(now.getTime() - NEEDS_YOU_STATE_RETENTION_MS);
     await tx.needsYouItemState.deleteMany({ where: { ...owned, updatedAt: { lt: expired } } });
     const judged = needsYouRowsUnchangedSince(states.rows, before.rows);
