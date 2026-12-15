@@ -7,6 +7,21 @@ import path from 'node:path';
 import {applyProjectLocalEnvironment,localDataDir,localPorts,projectRoot,localWorkerReady} from './project-local-env.mjs';
 
 applyProjectLocalEnvironment();
+async function readDivePilot() {
+  if (!process.argv.includes("--dive-stdin")) return undefined;
+  if (!process.env.MYCELLIOS_DEV_STACK || process.stdin.isTTY) throw Error("Dive requires isolated Dev and piped input.");
+  const profile = JSON.parse(await readFile(path.join(localDataDir, "..", "preview.json"), "utf8"));
+  if (profile.version !== 1 || typeof profile.userId !== "string" || !profile.userId)
+    throw Error("Invalid development profile.");
+  let key = "";
+  for await (const chunk of process.stdin) {
+    key += chunk;
+    if (key.length > 512) throw Error("Invalid Dive input.");
+  }
+  if (!/^sk-[!-~]+$/.test(key.trim())) throw Error("Invalid Dive input.");
+  return { MYCELLIOS_DIVE_USER_ID: profile.userId, MYCELLIOS_DIVE_API_KEY: key.trim() };
+}
+const dive = await readDivePilot();
 await mkdir(localDataDir,{recursive:true,mode:0o700});
 // Bind readiness first: a different project already owning this port is never adopted.
 let callbackServer: Awaited<ReturnType<typeof startDevIdentityCallback>> | undefined;
@@ -66,7 +81,7 @@ try {
   await writeFile(path.join(snapshot,'migrations/migration_lock.toml'),'provider = "postgresql"\n');
   const migrationConfig=path.join(snapshot,'prisma.config.mjs');
   await writeFile(migrationConfig,`export default {schema:${JSON.stringify(path.join(schema,'schema.prisma'))},migrations:{path:${JSON.stringify(path.join(snapshot,'migrations'))}},datasource:{url:process.env.DATABASE_MIGRATION_URL}};\n`);
-  server=await startDesktopLocalServer({dataDir:localDataDir,webRoot:path.join(projectRoot,'apps/web/dist'),migrationsRoot:snapshot,port:localPorts.api,token:randomBytes(32).toString('hex'),build:'project-local',projectPreview:{webOrigin:`http://127.0.0.1:${localPorts.web}`,migrationConfig,...(process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED==='1'?{authOrigin:'http://127.0.0.1:5188'}:{})}});
+  server=await startDesktopLocalServer({dataDir:localDataDir,webRoot:path.join(projectRoot,'apps/web/dist'),migrationsRoot:snapshot,port:localPorts.api,token:randomBytes(32).toString('hex'),build:'project-local',projectPreview:{dive,webOrigin:`http://127.0.0.1:${localPorts.web}`,migrationConfig,...(process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED==='1'?{authOrigin:'http://127.0.0.1:5188'}:{})}});
   if(process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED==='1') callbackServer=await startDevIdentityCallback();
   workerStartedAt=Date.now();
   worker=spawn(process.execPath,['--import','tsx',path.join(projectRoot,'apps/worker/src/index.ts')],{cwd:projectRoot,env:{...process.env},windowsHide:true,stdio:['ignore','pipe','pipe']});

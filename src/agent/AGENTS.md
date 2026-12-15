@@ -1778,6 +1778,9 @@
   browser-selected display capture, 16 kHz PCM and one JPEG per speech start
   in messages below 64 KiB. Stop at 10 minutes, 40 turns or USD 0.10 reported
   list cost. The ten attempts per API process are not a billing guarantee.
+  In a seeded, stopped Mycellios Dev profile, pipe the key on stdin to
+  `npm run dev:desktop -- --headless --dive-stdin`. Only that preview owner
+  can use Dive. Never inherit provider keys into the development environment.
   Check both dive.test.ts suites and the Qwen call regressions.
 - Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
   when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.

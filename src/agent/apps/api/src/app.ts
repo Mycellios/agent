@@ -271,6 +271,7 @@ export function createApp(overrides: CreateAppOverrides = {}): Promise<AppHandle
 }
 
 type CreateAppOverrides = Partial<AppEnv> & {
+  developmentDive?: Partial<Record<"MYCELLIOS_DIVE_USER_ID" | "MYCELLIOS_DIVE_API_KEY", string>>;
   prisma?: PrismaClient;
   realtime?: RealtimeFanout;
   sandbox?: SandboxProvider;
@@ -307,6 +308,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     logger: loggerOverride,
     runtime: runtimeOverride,
     contextStrategy,
+    developmentDive,
     ...envOverrides
   } = overrides;
   const env = { ...loadEnv(process.env), ...envOverrides };
@@ -1366,7 +1368,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     if (actor) enrichLogContext({ "user.id": actor.userId, "space.id": actor.spaceId });
     return actor;
   });
-  const dive = mountDive(app, { prisma, trustedOrigin: origin => isTrustedOrigin(origin, env) }, sessionActor);
+  const dive = mountDive(app, { prisma, trustedOrigin: origin => isTrustedOrigin(origin, env) }, sessionActor, developmentDive);
   const qwenCalls = mountQwenCalls(app, {
     accountToken: (headers, userId) => auth.oidcAccessToken(headers, userId),
     prisma, secrets, env, trustedOrigin: (origin) => isTrustedOrigin(origin, env),

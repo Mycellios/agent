@@ -23,7 +23,10 @@ export interface DesktopLocalConfig {
   token: string;
   build: string;
   /** Source preview uses the same database/auth with a separate Vite origin. */
-  projectPreview?: { webOrigin: string; migrationConfig: string; authOrigin?: string };
+  projectPreview?: {
+    webOrigin: string; migrationConfig: string; authOrigin?: string;
+    dive?: { MYCELLIOS_DIVE_USER_ID: string; MYCELLIOS_DIVE_API_KEY: string };
+  };
   hostComputer?: { url: string; token: string };
   /**
    * Light self-hosted profile (specs/light-self-host/spec.md): the same single process for one
@@ -258,7 +261,7 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
     });
     diagnostic("application-create");
     const { app, stop, prisma, closeRelays: endRelays } = await createApp(
-      config.projectPreview ? {} : { realtime: new InMemoryRealtimeFanout() },
+      config.projectPreview ? { developmentDive: config.projectPreview.dive ?? {} } : { realtime: new InMemoryRealtimeFanout() },
     );
     stopApp = stop;
     closeRelays = endRelays;
