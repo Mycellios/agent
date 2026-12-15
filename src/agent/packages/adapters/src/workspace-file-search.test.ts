@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import {
+  FILE_SEARCH_INSTRUCTION,
   fileSearchLocation,
   isMissingWorkspaceFile,
   missingWorkspaceFileResult,
+  readWorkspaceListing,
   type FileSearchScope,
 } from "./workspace-file-search.js";
 
@@ -49,4 +51,45 @@ it("reports where a missing file was looked for and forbids guessing", () => {
     path: "/project/budget.xlsx",
   });
   expect(result.hint).toContain("Never guess its contents");
+});
+
+it("shows what the workspace does hold so one missed path never reads as an empty workspace", () => {
+  const result = missingWorkspaceFileResult("anuncio.png", "Mico workspace on the connected PC", {
+    entries: ["attachments", "shared", "PROJECT.md"],
+    total: 3,
+  });
+  expect(result.workspaceHas).toEqual(["attachments", "shared", "PROJECT.md"]);
+  expect(result.workspaceEntryCount).toBe(3);
+  expect(result.hint).toContain("does not mean your workspace is empty");
+});
+
+it("says so when the workspace listing is longer than what is shown", () => {
+  const entries = Array.from({ length: 40 }, (_, i) => `f${i}`);
+  const result = missingWorkspaceFileResult("a", "Mico workspace on the server", { entries, total: 120 });
+  expect(result.workspaceEntryCount).toBe(120);
+  expect(result.hint).toContain("first 40 of 120");
+});
+
+it("teaches the Mico to list before it reports anything lost", () => {
+  expect(FILE_SEARCH_INSTRUCTION).toContain("only that nothing is at that path");
+  expect(FILE_SEARCH_INSTRUCTION).toContain("empty folder you just created");
+});
+
+it("keeps the old result when no listing could be read", () => {
+  const result = missingWorkspaceFileResult("a", "Mico workspace on the server");
+  expect(result.workspaceHas).toBeUndefined();
+  expect(result.hint).toContain("Never guess its contents");
+});
+
+it("reads the workspace root for a missing-file result, bounded and best effort", async () => {
+  const names = Array.from({ length: 60 }, (_, i) => ({ path: `f${i}` }));
+  const listing = await readWorkspaceListing(async () => names, (p) => `/${p}`);
+  expect(listing?.total).toBe(60);
+  expect(listing?.entries).toHaveLength(40);
+  expect(listing?.entries[0]).toBe("/f0");
+});
+
+it("gives no listing when the read fails or is too slow, so the plain miss stands", async () => {
+  expect(await readWorkspaceListing(async () => { throw new Error("offline"); }, (p) => p)).toBeUndefined();
+  expect(await readWorkspaceListing(() => new Promise(() => undefined), (p) => p, 20)).toBeUndefined();
 });

@@ -629,6 +629,8 @@ export async function startHostComputerServer(options: {
       case "environment": {
         // A turn only needs the shell, paths and consents; the engine reads are for the picker.
         const wantsEngines = input.engines !== false;
+        // The Mico's own folder, so the instruction never sends it to the account's shared home.
+        const workspace = existingMicoFolder(input.botId);
         const engineState = wantsEngines ? await options.agentRuntime?.nativeEngineState?.() : undefined;
         yield {
           ...(await provider.environment()),
@@ -652,6 +654,7 @@ export async function startHostComputerServer(options: {
             ...(engineState.registry?.length ? { registryEngines: engineState.registry } : {}),
             ...(engineState.registryUpdates?.length ? { registryUpdates: engineState.registryUpdates } : {}),
           } : {}),
+          ...(workspace ? { workspace } : {}),
           projectPath: projects.get(input.botId),
           projectRoot: projectGuards.has(input.botId),
           projectSessionId: input.projectSessionId,
