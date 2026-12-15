@@ -4,13 +4,16 @@ import { Mic, MicOff, MonitorPause, MonitorPlay, ScanEye, Square, X } from "luci
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { appPath } from "../lib/app-path";
-import { startDive, type DiveState } from "../lib/dive";
+import { startDive, type DiveActionStatus, type DiveState } from "../lib/dive";
 
 export function Dive({ bot, space }: {
   bot: { id: string; name: string; color: string }; space: string;
 }) {
   const { t } = useLingui();
   const [enabled, setEnabled] = useState(false);
+  const [available, setAvailable] = useState(false);
+  const [control, setControl] = useState(false);
+  const [status, setStatus] = useState<DiveActionStatus>("off");
   const [phase, setPhase] = useState<DiveState | "intro" | null>(null);
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -25,7 +28,10 @@ export function Dive({ bot, space }: {
     void fetch(appPath("/api/dive/status") + "?space=" + encodeURIComponent(space), {
       signal: controller.signal, cache: "no-store",
     }).then(r => r.ok ? r.json() : null).then(value => {
-      if (!controller.signal.aborted) setEnabled(value?.enabled === true);
+      if (!controller.signal.aborted) {
+        setEnabled(value?.enabled === true);
+        setAvailable(value?.control === true);
+      }
     }).catch(() => {});
     return () => {
       controller.abort();
@@ -39,8 +45,16 @@ export function Dive({ bot, space }: {
   }, [live]);
 
   if (!enabled) return null;
+  const actions = {
+    active: t`Control on · Confirm each action on your computer`,
+    pending: t`Check the action on your computer. Cancel if the target changed.`,
+    sent: t`Action sent · Speak again to share the result`,
+    denied: t`Action cancelled`,
+    failed: t`Action failed. Use one display and check Accessibility permissions on Mac.`,
+    off: t`View only · Restart Dive and share your entire screen to enable control.`,
+  };
   const labels = {
-    intro: t`Choose a window or tab. Dive sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first.`,
+    intro: control ? t`Dive sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first.` : t`Choose a window or tab. Dive sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first.`,
     connecting: t`Connecting to Dive…`,
     live: paused ? t`Screen paused` : muted ? t`Microphone muted` : t`Listening · Screen shared`,
     speaking: paused ? t`Screen paused` : t`Speaking · Screen shared`,
@@ -56,14 +70,15 @@ export function Dive({ bot, space }: {
     setPaused(false);
     setPhase("connecting");
     started.current = Date.now();
-    session.current = startDive(bot.id, space, setPhase, setUsd);
+    setStatus("off");
+    session.current = startDive(bot.id, space, setPhase, setUsd, available && control ? setStatus : undefined);
   }
   const dismiss = () => { session.current?.stop(); setPhase(null); };
   const mic = muted ? t`Unmute microphone` : t`Mute microphone`;
   const screen = paused ? t`Resume screen sharing` : t`Pause screen sharing`;
   return <>
     <Button variant="ghost" size="sm" className="app-no-drag gap-1.5" aria-expanded={!!phase}
-      onClick={() => { if (!phase) setPhase("intro"); else if (phase === "intro") dismiss(); }}>
+      onClick={() => { if (!phase) { setControl(false); setPhase("intro"); } else if (phase === "intro") dismiss(); }}>
       <ScanEye size={16} aria-hidden />Dive
     </Button>
     {phase && createPortal(
@@ -80,6 +95,18 @@ export function Dive({ bot, space }: {
           {!live && <Button size="icon-sm" variant="ghost" aria-label={t`Close`} onClick={dismiss}><X size={16}/></Button>}
         </div>
         <p role="status" className="mt-3 text-sm">{labels[phase]}</p>
+        {phase === "intro" && available && <>
+          <Button className="mt-3 w-full" variant="secondary" aria-pressed={control} onClick={() => setControl(!control)}>
+            {control ? t`Computer control on` : t`Enable computer control`}
+          </Button>
+          {control && <p className="mt-2 text-xs">{t`Share your entire screen. Dive can open apps, search Google and use the mouse. It points before a click. Confirm each action locally.`}</p>}
+        </>}
+        {live && control && <>
+          <p role="status" className="mt-2 text-xs">{actions[status]}</p>
+          {status !== "off" && <Button className="mt-2 w-full" variant="secondary" onClick={() => session.current?.revoke()}>
+            {t`Turn off control`}
+          </Button>}
+        </>}
         {phase === "intro" && <Button className="mt-4 w-full" onClick={start}>{t`Choose what to share`}</Button>}
         {live && <div className="mt-3 flex items-center gap-2">
           <Button size="icon" variant="secondary" title={mic} aria-label={mic} aria-pressed={muted}

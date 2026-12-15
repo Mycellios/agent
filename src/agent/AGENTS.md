@@ -1781,6 +1781,10 @@
   In a seeded, stopped Mycellios Dev profile, pipe the key on stdin to
   `npm run dev:desktop -- --headless --dive-stdin`. Only that preview owner
   can use Dive. Never inherit provider keys into the development environment.
+  Full-screen control is opt-in only for the local seeded Mac/Windows preview.
+  Keep the desktop tool absent from hosted and view-only sessions. Validate one
+  action per fresh spoken frame, require a native confirmation, and abort on
+  interrupt, pause, mute, revoke or disconnect. No shell, arbitrary URLs or keys.
   Check both dive.test.ts suites and the Qwen call regressions.
 - Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
   when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.

@@ -1368,7 +1368,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     if (actor) enrichLogContext({ "user.id": actor.userId, "space.id": actor.spaceId });
     return actor;
   });
-  const dive = mountDive(app, { prisma, trustedOrigin: origin => isTrustedOrigin(origin, env) }, sessionActor, developmentDive);
+  const dive = mountDive(app, { prisma, trustedOrigin: origin => isTrustedOrigin(origin, env) }, sessionActor, developmentDive, !!developmentDive);
   const qwenCalls = mountQwenCalls(app, {
     accountToken: (headers, userId) => auth.oidcAccessToken(headers, userId),
     prisma, secrets, env, trustedOrigin: (origin) => isTrustedOrigin(origin, env),

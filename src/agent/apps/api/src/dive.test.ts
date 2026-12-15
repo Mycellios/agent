@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { DiveSession, diveCost } from "@mycellios/adapters";
+import { DiveSession, diveCost, type DiveControl } from "@mycellios/adapters";
 import { Hono } from "hono";
 import { expect, it, vi } from "vitest";
 import { mountDive } from "./dive.js";
@@ -10,13 +10,13 @@ const usage = {
   output_tokens_details: { text_tokens: 11, audio_tokens: 33 },
 };
 
-function fixture() {
+function fixture(control?: DiveControl) {
   const socket = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, readyState: 1, send: vi.fn(), terminate: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const release = vi.fn();
-  const session = new DiveSession(socket as never, peer, "Mico", release);
+  const session = new DiveSession(socket as never, peer, "Mico", release, control);
   const emit = (type: string, response?: object) => socket.emit("message", JSON.stringify({ type, response }));
   emit("session.updated");
   return { socket, session, emit, peer, release };
@@ -91,4 +91,89 @@ it("stops on the first usage report over the threshold and rejects further audio
   session.receive(new ArrayBuffer(1280));
   expect(socket.send).not.toHaveBeenCalled();
   expect(socket.terminate).toHaveBeenCalledOnce();
+});
+
+function desktop(control?: DiveControl) {
+  const f = fixture(control);
+  function request(args: object, id = "call") {
+    f.socket.emit("message", JSON.stringify({ type: "response.function_call_arguments.done",
+      call_id: id, name: "desktop", arguments: JSON.stringify(args) }));
+  }
+  const speech = () => {
+    f.emit("input_audio_buffer.speech_started");
+    f.session.receive("1:./9j/AAAA");
+    f.emit("input_audio_buffer.speech_stopped");
+    f.emit("response.created");
+  };
+  const done = () => f.emit("response.done", { status: "completed", usage });
+  return { ...f, request, speech, done };
+}
+
+it("only offers tools to a control session and waits for the native decision", async () => {
+  for (const enabled of [false, true]) {
+    const f = desktop(enabled ? vi.fn() : undefined);
+    f.socket.emit("message", JSON.stringify({ type: "session.created", session: { model: "qwen3.8-omni-flash-realtime" } }));
+    expect(!!JSON.parse(f.socket.send.mock.calls[0]![0]).session.tools).toBe(enabled);
+    f.session.close();
+  }
+  const control = vi.fn<DiveControl>().mockResolvedValue("sent");
+  const f = desktop(control);
+  f.speech();
+  f.request({ action: "browser" });
+  expect(control).not.toHaveBeenCalled();
+  f.done();
+  await vi.waitFor(() => expect(f.peer.send).toHaveBeenCalledWith("action:sent"));
+  expect(control).toHaveBeenCalledWith({action:"browser"}, expect.any(AbortSignal));
+  expect(JSON.parse(f.socket.send.mock.calls.at(-2)![0]).item).toMatchObject({call_id:"call", output:'{"result":"sent"}'});
+  f.request({ action: "editor" }, "again");
+  f.done();
+  expect(control).toHaveBeenCalledTimes(1);
+  f.session.close();
+});
+
+it.each([{action:"shell"}, {action:"click", x:1001, y:200}, {action:"browser",url:"file:///"},
+  {action:"search", query:"abc\nother"}, {action:"move", x:-1, y:0}])("rejects unsafe actions %j", args => {
+  const control = vi.fn<DiveControl>();
+  const f = desktop(control);
+  f.speech(); f.request(args); f.done();
+  expect(control).not.toHaveBeenCalled();
+  f.session.close();
+});
+
+it("requires a fresh screen and rejects a batch or an interrupted response", () => {
+  const control = vi.fn<DiveControl>();
+  const f = desktop(control);
+  f.request({action:"browser"}); f.done();
+  f.speech(); f.request({action:"browser"}); f.request({action:"editor"}, "two"); f.done();
+  f.request({action:"browser"}); f.emit("input_audio_buffer.speech_started"); f.done();
+  expect(control).not.toHaveBeenCalled();
+  f.session.close();
+});
+
+it.each(["off","close","interrupt"])("cancels a pending native prompt on %s", how => {
+  const control = vi.fn<DiveControl>((_, signal) => new Promise(resolve =>
+    signal.addEventListener("abort", () => resolve("denied"))));
+  const f = desktop(control);
+  f.speech(); f.request({action:"calculator"}); f.done();
+  if (how === "off") f.session.receive("control:off");
+  else if (how === "close") f.session.close();
+  else f.emit("input_audio_buffer.speech_started");
+  expect(control.mock.calls[0]![1].aborted).toBe(true);
+  f.session.close();
+});
+
+it("does not act on a stale screen or after revocation", () => {
+  vi.useFakeTimers();
+  try {
+    for (const mode of ["late", "revoked"]) {
+      const control = vi.fn<DiveControl>();
+      const f = desktop(control);
+      f.speech();
+      if (mode === "late") vi.advanceTimersByTime(16_000);
+      else f.session.receive("control:off");
+      f.request({action:"browser"}); f.done();
+      expect(control).not.toHaveBeenCalled();
+      f.session.close();
+    }
+  } finally { vi.useRealTimers(); }
 });

@@ -20444,3 +20444,36 @@ msgstr "Elegir qué compartir"
 
 msgid "End Dive"
 msgstr "Finalizar Dive"
+
+msgid "Control on · Confirm each action on your computer"
+msgstr "Control activo · Confirma cada acción en tu ordenador"
+
+msgid "Check the action on your computer. Cancel if the target changed."
+msgstr "Revisa la acción en tu ordenador. Cancela si ha cambiado el objetivo."
+
+msgid "Action sent · Speak again to share the result"
+msgstr "Acción enviada · Vuelve a hablar para mostrar el resultado"
+
+msgid "Action cancelled"
+msgstr "Acción cancelada"
+
+msgid "Action failed. Use one display and check Accessibility permissions on Mac."
+msgstr "No se pudo realizar la acción. Usa una sola pantalla y revisa los permisos de Accesibilidad en Mac."
+
+msgid "View only · Restart Dive and share your entire screen to enable control."
+msgstr "Solo lectura · Reinicia Dive y comparte la pantalla completa para activar el control."
+
+msgid "Computer control on"
+msgstr "Control del ordenador activado"
+
+msgid "Enable computer control"
+msgstr "Activar control del ordenador"
+
+msgid "Share your entire screen. Dive can open apps, search Google and use the mouse. It points before a click. Confirm each action locally."
+msgstr "Comparte la pantalla completa. Dive puede abrir apps, buscar en Google y usar el ratón. Antes de hacer clic señala el punto. Confirma cada acción en el ordenador."
+
+msgid "Turn off control"
+msgstr "Desactivar control"
+
+msgid "Dive sends microphone audio and a screenshot to Alibaba Cloud when you speak. Hide sensitive information first."
+msgstr "Al hablar, Dive envía el audio del micrófono y una captura a Alibaba Cloud. Oculta primero la información sensible."

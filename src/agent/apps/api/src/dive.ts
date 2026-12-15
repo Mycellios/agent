@@ -1,3 +1,4 @@
+import { controlDesktop } from "./dive-desktop.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { DiveSession, openDive } from "@mycellios/adapters";
 import type { Actor } from "@mycellios/contracts";
@@ -6,7 +7,8 @@ import type { Hono } from "hono";
 import { liveUpgradeRefusal, withQuerySpace, type LiveTranscriptionRouteDeps } from "./voice-live-transcription.js";
 
 export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "prisma" | "trustedOrigin">,
-  authenticate: (request: Request) => Promise<Actor | null>, env = process.env) {
+  authenticate: (request: Request) => Promise<Actor | null>, env = process.env, preview = false) {
+  const local = preview && ["darwin","win32"].includes(process.platform);
   const key = env.MYCELLIOS_DIVE_API_KEY?.trim();
   const owner = env.MYCELLIOS_DIVE_USER_ID?.trim();
   let current: DiveSession | undefined;
@@ -15,7 +17,8 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
   const enabled = () => Boolean(key && owner && !stopped && trials < 10);
   app.get("/api/dive/status", async c => {
     c.header("Cache-Control", "private, no-store");
-    return c.json({ enabled: enabled() && (await authenticate(withQuerySpace(c.req.raw)))?.userId === owner });
+    const allowed = enabled() && (await authenticate(withQuerySpace(c.req.raw)))?.userId === owner;
+    return c.json({ enabled: allowed, ...(allowed && local ? { control: true } : {}) });
   });
   app.get("/api/dive/live", async c => {
     if (!key || !enabled()) return c.notFound();
@@ -35,7 +38,8 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
         if (!enabled() || current) return ws.close(4001);
         trials++;
         try {
-          session = new DiveSession(openDive(key), ws, bot.name, () => { current = undefined; });
+          session = new DiveSession(openDive(key), ws, bot.name, () => { current = undefined; },
+            local && c.req.query("control") === "1" ? controlDesktop : undefined);
           current = session;
         } catch { ws.close(4003); }
       },

@@ -8,8 +8,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup() {
-  const track = () => ({ enabled: true, muted: false, stop: vi.fn(), onended: () => {} });
+function setup(surface?: string) {
+  const track = () => ({ getSettings: () => ({ displaySurface: surface }), enabled: true, muted: false, stop: vi.fn(), onended: () => {} });
   const screen = track(), audio = track();
   const display = { getTracks: () => [screen], getVideoTracks: () => [screen] };
   const devices = {
@@ -36,7 +36,7 @@ function setup() {
     createMediaStreamSource() { return { connect: vi.fn() }; }
   });
   const state = vi.fn();
-  const session = startDive("bot", "space", state, vi.fn());
+  const session = startDive("bot", "space", state, vi.fn(), surface ? vi.fn() : undefined);
   return { ws, screen, audio, devices, session, port, state, encode };
 }
 
@@ -72,4 +72,16 @@ it("sends only requested frames, respects pause and mute, and releases tracks wh
   expect(audio.stop).toHaveBeenCalledOnce();
   expect(screen.stop).toHaveBeenCalledOnce();
   expect(state).toHaveBeenLastCalledWith("ended");
+});
+
+it.each(["browser", "window", "monitor"])("requires full screen and revokes control once on pause for %s", async surface => {
+  const { ws, session } = setup(surface);
+  await vi.waitFor(() => expect(WebSocket).toHaveBeenCalled());
+  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=1")).toBe(surface === "monitor");
+  ws.onmessage({ data: "ready" });
+  session.pause(true);
+  session.pause(false);
+  session.mute(true);
+  expect(ws.send.mock.calls).toEqual(surface === "monitor" ? [["control:off"]] : []);
+  session.stop();
 });

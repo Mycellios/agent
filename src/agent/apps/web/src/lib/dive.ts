@@ -2,14 +2,23 @@ import { appPath } from "./app-path";
 
 export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" | "failed" | "permission";
 
+export type DiveActionStatus = "active" | "off" | "pending" | "sent" | "denied" | "failed";
 export function startDive(bot: string, space: string | undefined, state: (value: DiveState) => void,
-  cost: (usd: number) => void) {
+  cost: (usd: number) => void, control?: (status: DiveActionStatus) => void) {
   let display: MediaStream | undefined;
   let mic: MediaStream | undefined;
   let context: AudioContext | undefined;
   let capture: AudioWorkletNode | undefined;
   let socket: WebSocket | undefined;
   let ready = false, closed = false, paused = false, muted = false, next = 0;
+  let controlling = false;
+  const revoke = () => {
+    if (!controlling) return;
+    controlling = false;
+    if (socket?.readyState === WebSocket.OPEN) socket.send("control:off");
+    control?.("off");
+  };
+  const escape = (event: KeyboardEvent) => { if (event.key === "Escape") revoke(); };
   const playing = new Set<AudioBufferSourceNode>();
   const video = document.createElement("video");
   video.muted = true;
@@ -24,6 +33,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     if (closed) return;
     closed = true;
     window.removeEventListener("pagehide", leave);
+    window.removeEventListener("keydown", escape);
     stopAudio();
     socket?.close();
     capture?.disconnect();
@@ -46,6 +56,12 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     void ctx.resume().catch(leave);
     display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
     if (!watch(display)) return;
+    const track = display.getVideoTracks()[0];
+    if (control && track?.getSettings?.().displaySurface === "monitor") {
+      controlling = true;
+      track.onmute = revoke;
+      window.addEventListener("keydown", escape);
+    } else control?.("off");
     video.srcObject = display;
     await video.play();
     if (closed) return;
@@ -59,6 +75,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("v", "1");
     url.searchParams.set("bot", bot);
+    if (controlling) url.searchParams.set("control", "1");
     if (space) url.searchParams.set("space", space);
     const ws = socket = new WebSocket(url);
     ws.binaryType = "arraybuffer";
@@ -74,6 +91,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
       try {
         if (data === "ready") {
           ready = true;
+          if (controlling) control?.("active");
           state("live");
         } else if (data instanceof ArrayBuffer) {
           const pcm = new Int16Array(data);
@@ -89,6 +107,8 @@ export function startDive(bot: string, space: string | undefined, state: (value:
           next = Math.max(ctx.currentTime, next);
           source.start(next);
           next += buffer.duration;
+        } else if (data.startsWith("action:")) {
+          if (controlling) control?.(data.slice(7));
         } else if (data.startsWith("cost:")) {
           cost(Number(data.slice(5)) / 1e8);
         } else if (data.startsWith("frame:")) {
@@ -116,12 +136,14 @@ export function startDive(bot: string, space: string | undefined, state: (value:
   }
   void open().catch(e => stop(e?.name === "NotAllowedError" || e?.name === "AbortError" ? "permission" : "failed"));
   return {
-    stop: leave,
+    stop: leave, revoke,
     mute(value: boolean) {
+      if (value) revoke();
       muted = value;
       mic?.getAudioTracks().forEach(track => { track.enabled = !value; });
     },
     pause(value: boolean) {
+      if (value) revoke();
       paused = value;
       display?.getVideoTracks().forEach(track => { track.enabled = !value; });
     },
