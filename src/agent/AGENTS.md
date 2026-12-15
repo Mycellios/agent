@@ -1800,7 +1800,8 @@
   foreground windows. File moves require separate files=selected opt-in, one
   selected ordinary file from Desktop, Documents or Downloads into an existing
   child directory, with exclusive creation and no overwrite. Shortcuts use
-  fixed commands for supported apps only. Close pinned markers on revocation.
+  fixed commands for supported apps only. Browser arrows are unmodified keys.
+  Recheck focus and reject duplicate screen/direction pairs. Close pinned markers on revocation.
   Document PiP shares the live session. Ctrl+Alt+L stops local control while
   available. The optional Ctrl+Alt+Space listener uses the authenticated local
   WebSocket without opening the provider, spending trials or starting capture.

@@ -1,3 +1,4 @@
+import { macKeys } from "./dive-keys.js";
 import { macObserve, parseTargets } from "./dive-observe.js";
 import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
@@ -5,6 +6,37 @@ import { describeAction, macPrompt, windowsPrompt } from "./dive-desktop.js";
 
 // JXA returns opaque CF references for AX attributes, even for strings and booleans.
 const castRefToObject = (ref: {value: unknown}) => ref.value;
+
+it.each(["stable","secure","switch","modifier","mouse","terminal"])("Mac shortcut checks native focus before dispatch (%s)",mode=>{
+  const post=vi.fn(), field={}, app={};
+  const front={processIdentifier:23,bundleIdentifier:mode==="terminal"?"com.apple.Terminal":"com.google.Chrome"};
+  let reads=0;
+  const api=Object.assign((s:string)=>s,{
+    NSString:{alloc:{initWithDataEncoding:()=>JSON.stringify({scope:"browser",code:123,flags:0})}},
+    NSFileHandle:{fileHandleWithStandardInput:{}}, NSWorkspace:{sharedWorkspace:{frontmostApplication:front}},
+    NSEvent:{modifierFlags:mode==="modifier"?0x100000:0,pressedMouseButtons:mode==="mouse"?1:0},
+    AXIsProcessTrusted:()=>true,AXUIElementCreateApplication:()=>app,CFEqual:Object.is,
+    AXUIElementCopyAttributeValue:(element:object,key:string,out:unknown[])=>{
+      if(key==="AXSubrole"){
+        expect(element).toBe(field);
+        out[0]={value:mode==="secure"?"AXSecureTextField":"AXWebArea"};
+      } else {
+        expect(element).toBe(app);
+        out[0]={value:++reads===2 && mode==="switch"?{}:field};
+      }
+      return 0;
+    },
+    CGEventCreateKeyboardEvent:(_:unknown,code:number,down:boolean)=>({code,down}),
+    CGEventSetFlags:(e:object,flags:number)=>Object.assign(e,{flags}),CGEventPostToPid:post,
+  });
+  const result=runInNewContext(macKeys+"\nrun()",{
+    $:api,ObjC:{import:vi.fn(),castRefToObject,unwrap:(x:unknown)=>x},Ref:()=>[],
+  });
+  if(mode==="stable"){
+    expect(result).toBe("sent");
+    expect(post.mock.calls).toEqual([[23,{code:123,down:true,flags:0}],[23,{code:123,down:false,flags:0}]]);
+  } else expect(post).not.toHaveBeenCalled();
+});
 
 // Run the shipped JXA program with a fake Accessibility tree, no OS events.
 function mac(change: string, action: "move" | "point" | "click" = "click") {

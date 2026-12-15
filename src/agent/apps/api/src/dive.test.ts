@@ -519,6 +519,22 @@ it("drops queued writes on stop even if the model completes later", () => {
   f.session.close();
 });
 
+it("allows browser arrows on fresh screens but rejects a repeated direction on the same screen", async () => {
+  vi.useFakeTimers();
+  const f=sequence();
+  try {
+    for(let i=1;i<=8;i++){
+      const step=await f.capture(i,"AAA"+i);
+      f.next(i+1,{action:"shortcut",command:i%2?"arrow_left":"arrow_up",resume:step.next});
+    }
+    expect(f.run).toHaveBeenCalledTimes(9);
+    const step=await f.capture(9,"AAA8");
+    f.next(10,{action:"shortcut",command:"arrow_up",resume:step.next});
+    expect(f.run).toHaveBeenCalledTimes(9);
+    expect(f.peer.send).toHaveBeenCalledWith("action:retry");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
 it("stops oscillating actions on changing screens", async () => {
   vi.useFakeTimers();
   try {
@@ -735,12 +751,12 @@ it.each(["task:stop","control:off","text:Nueva orden"])("clears partial audio on
   } finally { f.session.close(); vi.useRealTimers(); }
 });
 
-it.each(["find","zoom_in","new_tab","bold","Ctrl+Enter","paste","run","close","delete"])(
+it.each(["arrow_left","arrow_right","arrow_up","arrow_down","arrow_up+Enter","find","zoom_in","new_tab","bold","Ctrl+Enter","paste","run","close","delete"])(
   "checks shortcut %s against the fixed vocabulary",command=>{
     const run=vi.fn();
     const f=desktop(run);
     f.speech(); f.request({action:"shortcut",command}); f.done();
-    expect(run).toHaveBeenCalledTimes(["find","zoom_in","new_tab","bold"].includes(command)?1:0);
+    expect(run).toHaveBeenCalledTimes(["arrow_left","arrow_right","arrow_up","arrow_down","find","zoom_in","new_tab","bold"].includes(command)?1:0);
     f.session.close();
   });
 

@@ -5,6 +5,7 @@ import type { DiveControl } from "@mycellios/adapters";
 // Fixed host shortcuts only. No key strings, modifier lists or process IDs
 // supplied by the caller. Never forward arbitrary keystrokes to a web page.
 const bindings = {
+  arrow_left:["{LEFT}",123], arrow_right:["{RIGHT}",124], arrow_down:["{DOWN}",125], arrow_up:["{UP}",126],
   find: ["^f",3], new_tab:["^t",17], next_tab:["^{TAB}",48], previous_tab:["^+{TAB}",48],
   zoom_in:["^{+}",24], zoom_out:["^-",27], reset_zoom:["^0",29],
   select_all:["^a",0], bold:["^b",11], italic:["^i",34], underline:["^u",32],
@@ -50,12 +51,16 @@ function run() {
   const browser = ["com.apple.Safari","com.google.Chrome","com.microsoft.edgemac","org.mozilla.firefox"].indexOf(id)>=0;
   const editor = ["com.apple.TextEdit","com.apple.iWork.Pages","com.microsoft.Word"].indexOf(id)>=0;
   if ((!browser && !editor) || (req.scope==="editor" && !editor) || (req.scope==="browser" && !browser)) return "denied";
-  const sys = $.AXUIElementCreateSystemWide(), field = Ref(), sub = Ref();
-  if ($.AXUIElementCopyAttributeValue(sys,$("AXFocusedUIElement"),field)!==0) return "denied";
-  if ($.AXUIElementCopyAttributeValue(field[0],$("AXSubrole"),sub)===0 &&
+  const app = $.AXUIElementCreateApplication(front.processIdentifier), field = Ref(), sub = Ref();
+  if ($.AXUIElementCopyAttributeValue(app,$("AXFocusedUIElement"),field)!==0) return "denied";
+  if ($.AXUIElementCopyAttributeValue(ObjC.castRefToObject(field[0]),$("AXSubrole"),sub)===0 &&
       ObjC.unwrap(ObjC.castRefToObject(sub[0]))==="AXSecureTextField") return "denied";
   const pid = front.processIdentifier;
-  if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== pid) return "interrupted";
+  const current = Ref();
+  if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== pid ||
+      $.AXUIElementCopyAttributeValue(app,$("AXFocusedUIElement"),current)!==0 ||
+      !$.CFEqual(ObjC.castRefToObject(field[0]),ObjC.castRefToObject(current[0])) || Number($.NSEvent.pressedMouseButtons) ||
+      (Number($.NSEvent.modifierFlags)&0x1e0000)) return "interrupted";
   [true,false].forEach(function(down){
     const event = $.CGEventCreateKeyboardEvent(null,req.code,down);
     $.CGEventSetFlags(event,req.flags);
@@ -70,12 +75,14 @@ export async function runShortcut(command:string,signal:AbortSignal):ReturnType<
   const [keys,code] = bindings[command as keyof typeof bindings];
   const format = ["bold","italic","underline"].includes(command);
   const scope = format || command==="select_all" ? "editor" : command==="find" ? "both" : "browser";
-  const flags = command==="next_tab" ? 0x40000 : command==="previous_tab" ? 0x60000 : 0x100000;
+  const flags = command.startsWith("arrow_") ? 0 : command==="next_tab" ? 0x40000 : command==="previous_tab" ? 0x60000 : 0x100000;
   const mac = process.platform==="darwin";
   const proc = promisify(execFile)(mac?"/usr/bin/osascript":"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
     mac ? ["-l","JavaScript","-e",macKeys] :
       ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windowsKeys,"utf16le").toString("base64")],
     {signal,windowsHide:true,timeout:5000});
   proc.child.stdin?.on("error",()=>{}).end(JSON.stringify({scope,keys,code,flags,format}));
-  return (await proc).stdout.trim()==="sent" && !signal.aborted ? "sent" : "denied";
+  const result = (await proc).stdout.trim();
+  if (result === "interrupted") return "interrupted";
+  return result==="sent" && !signal.aborted ? "sent" : "denied";
 }
