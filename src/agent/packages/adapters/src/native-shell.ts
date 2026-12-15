@@ -30,6 +30,16 @@ export function isBashShell(shell: string): boolean {
   return /(^|[\\/])bash(?:\.exe)?$/i.test(shell);
 }
 
+/**
+ * Which syntax the shell tool speaks, for the instruction a Mico reads. Anything on Linux or
+ * macOS is POSIX unless the account's shell is PowerShell itself: a headless service runs with
+ * `/bin/sh`, which is not bash and was once mistaken for Windows PowerShell (NOD-11731).
+ */
+export function hostShellFamily(platform: string, shell: string): "git-bash" | "posix" | "powershell" {
+  if (platform === "win32") return isBashShell(shell) ? "git-bash" : "powershell";
+  return /(^|[\\/])(?:pwsh|powershell)(?:\.exe)?$/i.test(shell) ? "powershell" : "posix";
+}
+
 export function nativeShellWorkingDirectory(cwd: string | undefined, platform: string, executable: string): string | undefined {
   if (platform !== "win32" || !isBashShell(executable)) return cwd;
   return cwd?.replace(/^\/([a-z])(?:\/|$)/i, "$1:/");

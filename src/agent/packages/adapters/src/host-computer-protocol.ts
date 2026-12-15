@@ -184,6 +184,8 @@ export interface HostComputerEnvironment {
   chunkedWrites?: boolean;
   platform: string;
   home: string;
+  /** This Mico's own folder on the host; older hosts omit it and the home stands in. */
+  workspace?: string;
   shell: string;
   runtimeExecutable?: string;
   projectPath?: string;

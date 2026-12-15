@@ -127,7 +127,7 @@ export interface SandboxProvider {
   environment?(
     computer: ComputerRef,
     context: AdapterContext,
-  ): Promise<{ platform: string; home: string; shell: string; projectPath?: string; projectRoot?: boolean; runtimeExecutable?: string; durableCommands?: boolean; desktopToolModels?: 1; projectSessionId?: string; taskIsolation?: "worktree-v1"; appControl?: boolean; passwordManager?: 1; t3Code?: 1; animationVideo?: 1; animationHostId?: string; nativeEngines?: NativeCodingEngine[]; groupFolders?: Array<{ folderId: string; label: string; path: string }> } | undefined>;
+  ): Promise<{ platform: string; home: string; shell: string; workspace?: string; projectPath?: string; projectRoot?: boolean; runtimeExecutable?: string; durableCommands?: boolean; desktopToolModels?: 1; projectSessionId?: string; taskIsolation?: "worktree-v1"; appControl?: boolean; passwordManager?: 1; t3Code?: 1; animationVideo?: 1; animationHostId?: string; nativeEngines?: NativeCodingEngine[]; groupFolders?: Array<{ folderId: string; label: string; path: string }> } | undefined>;
   /** Optional live browser on the same leased screen as observe/act. */
   pageBrowser?(
     computer: ComputerRef,

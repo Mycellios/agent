@@ -410,6 +410,7 @@ import {
   fileSearchLocation,
   isMissingWorkspaceFile,
   missingWorkspaceFileResult,
+  readWorkspaceListing,
 } from "./workspace-file-search.js";
 import { interruptAgent, listAgents } from "./team-awareness.js";
 import {
@@ -491,6 +492,7 @@ import {
   isBashShell, nativeShellStdinCommand, nativeShellCommandArgv,
   NATIVE_GIT_PATCH_COMMAND, NATIVE_NODE_STDIN_COMMAND, NATIVE_NODE_STDIN_MAX_BYTES,
 } from "./native-shell.js";
+import { hostComputerInstruction } from "./host-computer-instruction.js";
 import { assertAllowedOpenAiCompatibleUrl } from "./openai-compatible-url.js";
 import type { CodexLiveCatalog } from "./pi-codex-catalog.js";
 import { codexLiveListsModel } from "./pi-codex-catalog.js";
@@ -5957,13 +5959,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         if (isolatedProjectRun && (context.projectSessionId !== run.threadId || hostEnvironment?.taskIsolation !== "worktree-v1")) {
           await failRunBeforeModel("The isolated project connection changed. Reopen this conversation on the linked PC before continuing.", false); return;
         }
-        const hostShellIsBash = hostEnvironment ? isBashShell(hostEnvironment.shell) : false;
+        // The Mico's own folder is its root only for a plain, dedicated desktop turn. Team, project,
+        // group and cloud runs resolve another root, and the host's answer is cached per computer.
+        const ownMicoFolder = computerKind === "desktop" && bot.computer?.scope === "dedicated" &&
+          !context.cloudWorkspace && !context.projectSessionId && !context.groupFolders &&
+          !thread.groupId && !thread.taskBotId && !hostEnvironment?.projectPath && !hostEnvironment?.projectRoot;
         const hostInstruction = hostEnvironment
-          ? `Commands run on the user's ${hostEnvironment.platform} computer with their account permissions. Home: ${JSON.stringify(hostEnvironment.home)}. Shell: ${JSON.stringify(hostEnvironment.shell)}. ${
-              hostShellIsBash
-                ? `The shell tool runs bash${hostEnvironment.platform === "win32" ? " (Git Bash)" : ""}. Use POSIX syntax, pipes and paths${hostEnvironment.platform === "win32" ? "; Windows drives appear as /c/, so C:\\Users is /c/Users" : ""}. Do not assume PowerShell or cmd; call powershell.exe explicitly for a Windows-only command.`
-                : "The shell tool runs PowerShell. Use PowerShell syntax: 2>$null instead of 2>/dev/null, Select-Object -Last N instead of tail, Select-String instead of grep, and ; instead of && on Windows PowerShell 5.1. A pipe after an ssh command runs locally; put remote pipes inside the quoted ssh command."
-            } The shell tool executes commands with that shell. Use its native syntax, paths and installed tools. The file tools are limited to their mounted workspace. For an interactive request on this PC, use shell to inspect the relevant path that the OS account can read. When a user names a project outside the workspace, locate it with a bounded search in relevant folders and use its native path as the shell cwd. An ordinary local project does not need a folder selection. Ask for its location only if the search leaves it missing or ambiguous. Shared, isolated and scheduled work follows its own workspace instructions. App launching is available through OS commands; graphical screen control is unavailable.`
+          ? hostComputerInstruction({ ...hostEnvironment, workspace: ownMicoFolder ? hostEnvironment.workspace : undefined })
           : undefined;
         const projectInstruction = hostEnvironment?.projectPath
           ? `The user opened this local project: ${JSON.stringify(hostEnvironment.projectPath)}. ${context.projectSessionId
@@ -7746,6 +7748,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               },
               filePath,
             );
+          // A lookup that misses also shows what the Mico's workspace holds, so a miss is never read
+          // as an empty or reset workspace. Best effort and short: the plain miss stands without it.
+          const missingResult = async (computer: ComputerRef, filePath: string) => {
+            const location = searchedLocation(computer.kind, filePath);
+            // Only when the Mico may list files at all and this is its own folder; never past a disabled tool.
+            const listing = location.startsWith("Mico workspace") && !disabledBuiltinTools.has("list_files") &&
+              (computer.kind !== "desktop" || ownMicoFolder)
+              ? await readWorkspaceListing(
+                  (signal) => deps.sandbox.listFiles(
+                    computer,
+                    resolveBotWorkspacePath(computerMode, bot.id, ""),
+                    { ...context, signal: AbortSignal.any([context.signal, signal]) },
+                  ),
+                  (entryPath) => redactSecrets(displayBotWorkspacePath(computerMode, bot.id, "", entryPath), runSecrets),
+                )
+              : undefined;
+            return missingWorkspaceFileResult(filePath, location, listing);
+          };
           if (name === "list_files") {
             const requestedPath = String(args.path ?? "");
             const computer = await getRunComputer("tool", name);
@@ -7758,7 +7778,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               );
             } catch (error) {
               if (isMissingWorkspaceFile(error))
-                return missingWorkspaceFileResult(requestedPath, searchedLocation(computer.kind, requestedPath));
+                return await missingResult(computer, requestedPath);
               throw error;
             }
             return {
@@ -7796,7 +7816,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 };
               }
               if (isMissingWorkspaceFile(error))
-                return missingWorkspaceFileResult(filePath, searchedLocation(computer.kind, filePath));
+                return await missingResult(computer, filePath);
               throw error;
             }
             if (bytes.byteLength > MAX_MODEL_FILE_BYTES) {
@@ -7878,7 +7898,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 };
               }
               if (isMissingWorkspaceFile(error))
-                return missingWorkspaceFileResult(filePath, searchedLocation(computer.kind, filePath));
+                return await missingResult(computer, filePath);
               throw error;
             }
             let text: string;
