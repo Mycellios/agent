@@ -92,6 +92,14 @@ describe("ensurePendingReviewRoutine", () => {
     expect(createScheduleFromTool).not.toHaveBeenCalled();
   });
 
+  it("leaves preferences it cannot read untouched and sets nothing up", async () => {
+    const odd = { showPlan: false, aFutureKey: 1 };
+    const m = mico({ prefs: odd });
+    expect(await ensurePendingReviewRoutine(m.deps, input, on, NOW)).toBe("skipped");
+    expect(m.db.prefs).toEqual(odd);
+    expect(createScheduleFromTool).not.toHaveBeenCalled();
+  });
+
   it("creates one pending watch marked in its provenance and records it", async () => {
     const m = mico({ prefs: { showPlan: false } });
     routineMade(m.db);
@@ -181,13 +189,15 @@ describe("isPendingReviewRun", () => {
     expect(await isPendingReviewRun(prismaWith({ ...row, name: "Revisión" }), run)).toBe(true);
   });
 
-  it("is false for a routine that only shares the name, another owner, another watch or none", async () => {
+  it("is false for a routine that only shares the name, another owner or another Mico", async () => {
     expect(await isPendingReviewRun(prismaWith({ ...row, createdByTokenName: null, name: PENDING_REVIEW_ROUTINE_NAME }), run)).toBe(false);
     expect(await isPendingReviewRun(prismaWith({ ...row, userId: "u2" }), run)).toBe(false);
     expect(await isPendingReviewRun(prismaWith({ ...row, botId: "b2" }), run)).toBe(false);
-    expect(await isPendingReviewRun(prismaWith({ ...row, watch: { kind: "files" } }), run)).toBe(false);
-    expect(await isPendingReviewRun(prismaWith({ ...row, watch: null }), run)).toBe(false);
-    expect(await isPendingReviewRun(prismaWith(null), run)).toBe(false);
-    expect(await isPendingReviewRun({} as never, { ...run, routineId: null })).toBe(false);
+  });
+
+  it("stays restricted when the owner changes its trigger or deletes it before the run starts", async () => {
+    expect(await isPendingReviewRun(prismaWith({ ...row, watch: { kind: "files" } }), run)).toBe(true);
+    expect(await isPendingReviewRun(prismaWith(null), run)).toBe(true);
+    expect(await isPendingReviewRun({} as never, { ...run, routineId: null })).toBe(true);
   });
 });

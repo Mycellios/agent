@@ -5,7 +5,6 @@ import { routineJobKey, routineWakeupJob, runContinueJob } from "@mycellios/adap
 import {
   cancelPcWaitingRoutineRuns,
   parseRoutineWatch,
-  parseRoutineWatchState,
   routineRunModelPin,
   stableStringify,
   validateRoutineWatch,
@@ -226,21 +225,11 @@ export function routinesRoutes(ctx: RouterContext) {
         const watchChanged =
           input.watch !== undefined &&
           stableStringify(input.watch) !== stableStringify(parseRoutineWatch(existing.watch));
-        // Editing the interval of the pending review keeps when it last reviewed, so the edit
-        // cannot be used to get a second review the same day.
-        const lastReview =
-          parseRoutineWatch(existing.watch)?.kind === "pending" && (input.watch as { kind?: string } | null | undefined)?.kind === "pending"
-            ? parseRoutineWatchState(existing.watchState)?.entries?.lastReview
-            : undefined;
-        const keptReviewState = lastReview
-          ? ({
-              checkedAt: new Date().toISOString(),
-              outcome: "unchanged",
-              fingerprint: "pending:none",
-              detail: null,
-              entries: { lastReview },
-            } as Prisma.InputJsonValue)
-          : undefined;
+        // Editing the pending review's interval leaves its saved state alone (the write does not
+        // touch it), so the edit can neither reset nor overwrite when it last reviewed.
+        const keepsReviewState =
+          parseRoutineWatch(existing.watch)?.kind === "pending" &&
+          (input.watch as { kind?: string } | null | undefined)?.kind === "pending";
         if (crons.length === 0 && !webhookEnabled && !githubEnabled && !messageProvider && !watch) {
           throw new ORPCError("BAD_REQUEST", {
             message: "Add a schedule, webhook, GitHub, message, or change trigger",
@@ -348,7 +337,7 @@ export function routinesRoutes(ctx: RouterContext) {
                 ? {}
                 : {
                     watch: (input.watch as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
-                    ...(watchChanged ? { watchState: keptReviewState ?? Prisma.DbNull } : {}),
+                    ...(watchChanged && !keepsReviewState ? { watchState: Prisma.DbNull } : {}),
                   }),
               ...(threadId === undefined ? {} : { threadId }),
               ...(input.webhookEventType === undefined

@@ -1,4 +1,4 @@
-import { readMicoOverrides } from "@mycellios/contracts";
+import { MicoOverrides } from "@mycellios/contracts";
 import {
   PENDING_REVIEW_CLAIM_TTL_MS,
   PENDING_REVIEW_EVERY_MINUTES,
@@ -31,7 +31,11 @@ async function withReviewRecord<T>(
       select: { micoPreferences: true },
     });
     if (!bot) return undefined;
-    const preferences = readMicoOverrides(bot.micoPreferences);
+    // Preferences this server cannot read (a newer key, say) are left exactly as they are:
+    // rewriting them would erase the owner's settings, so the review is simply not set up.
+    const parsed = bot.micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(bot.micoPreferences);
+    if (!parsed.success) return undefined;
+    const preferences = parsed.data;
     const { next, result } = await decide(preferences.pendingReview ?? null, tx);
     if (next !== undefined) {
       const { pendingReview: _old, ...rest } = preferences;
@@ -126,18 +130,18 @@ export async function isPendingReviewRun(
   prisma: PrismaClient,
   run: { routineId: string | null; spaceId: string; userId: string; botId: string },
 ): Promise<boolean> {
-  if (!run.routineId) return false;
+  // A deleted routine's queued run has lost its link (set null). It is still restricted: the
+  // restriction only narrows the tools, and nothing else says it was not the review.
+  if (!run.routineId) return true;
   const routine = await prisma.routine.findUnique({
     where: { id: run.routineId },
-    select: { spaceId: true, userId: true, botId: true, createdByTokenName: true, watch: true },
+    select: { spaceId: true, userId: true, botId: true, createdByTokenName: true },
   });
-  const watch = routine?.watch as { kind?: unknown } | null | undefined;
+  if (!routine) return true;
   return (
-    routine != null &&
     routine.spaceId === run.spaceId &&
     routine.userId === run.userId &&
     routine.botId === run.botId &&
-    routine.createdByTokenName === PENDING_REVIEW_SOURCE &&
-    watch?.kind === "pending"
+    routine.createdByTokenName === PENDING_REVIEW_SOURCE
   );
 }

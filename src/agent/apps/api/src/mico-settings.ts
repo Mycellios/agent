@@ -34,7 +34,11 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
         ...(input.kind === "bot" ? { id: input.botId } : {}) }, select: { id: true, micoPreferences: true } });
       if (input.kind === "bot" && bots.length !== 1) throw new ORPCError("NOT_FOUND");
       for (const bot of bots) {
-        const preferences = readMicoOverrides(bot.micoPreferences);
+        // Same row lock as the pending-review record, so a concurrent writer is not overwritten
+        // by this read of the whole preferences object.
+        await tx.$queryRaw`SELECT id FROM bots WHERE id = ${bot.id} FOR UPDATE`;
+        const fresh = await tx.bot.findUniqueOrThrow({ where: { id: bot.id }, select: { micoPreferences: true } });
+        const preferences = readMicoOverrides(fresh.micoPreferences);
         if (input.value === null) delete preferences[input.key];
         else preferences[input.key] = input.value;
         await tx.bot.update({ where: { id: bot.id, userId: actor.userId, spaceId: actor.spaceId }, data: { micoPreferences: preferences } });
