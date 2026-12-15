@@ -1789,6 +1789,8 @@
   Bind each action and its arguments to a single response ID. Late captures
   never enter a closed audio buffer or authorize pointer actions. Click only
   a named button/link reidentified after approval via AX or UI Automation.
+  Show the click-through Lens pointer only after consent and dismiss it before
+  the final target check. Keep the stationary marker for reduced motion.
   Check dive*.test.ts on API/web and the Qwen call regressions.
 - Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
   when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.

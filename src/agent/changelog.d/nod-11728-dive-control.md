@@ -1,5 +1,7 @@
 ### Added
 
+- Lens shows an animated pointer after confirmation and marks the destination before moving or activating a control.
+
 - In local Mycellios Dev on Mac and Windows, Mycellios Lens can request one desktop action at a time while sharing the full screen. Confirm each action in a system dialog or switch back to view only.
 
 ### Fixed

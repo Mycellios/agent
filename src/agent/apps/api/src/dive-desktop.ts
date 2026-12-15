@@ -9,6 +9,19 @@ const labels = {
   move: "Mover el puntero", click: "Hacer un clic", search: "Buscar en Google",
 };
 
+// Send only fixed geometry and easing samples, never executable model input.
+// Both overlays use a top-left hotspot and finish before native hit testing.
+export function lensCursor(scroll: boolean) {
+  const travel = scroll ? 0 : 18;
+  return {
+    arrow: [[0,0],[9,25],[13,16],[23,13]],
+    frames: Array.from({ length: travel + 13 }, (_, i) => {
+      const t = travel ? Math.min(1, i / travel) : 1;
+      return { progress: t * t * (3 - 2 * t), radius: i < travel ? 0 : 5 + (i - travel) * 1.5 };
+    }),
+  };
+}
+
 // Native prompts belong to the signed-in desktop, never to the shared page.
 // Only data goes through stdin. No model-supplied programs, paths, keys or script source.
 export const macPrompt = String.raw`
@@ -24,6 +37,65 @@ function run() {
   const point = $.CGPointMake(Math.round((size.width-1)*req.x/1000),Math.round((size.height-1)*req.y/1000));
   function mouse(type) { $.CGEventPost(0,$.CGEventCreateMouseEvent(null,type,point,0)); }
   if (req.pointer && (Number($.NSScreen.screens.count) !== 1 || !$.AXIsProcessTrusted())) return "failed";
+  function showCursor() {
+    const start = $.NSEvent.mouseLocation;
+    const scroll = req.action.indexOf("scroll_") === 0;
+    const end = scroll ? start : $.NSMakePoint(point.x, size.height - point.y);
+    const flipX = end.x > size.width - 30 ? -1 : 1;
+    const flipY = end.y < 30 ? 1 : -1;
+    const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(
+      $.NSMakeRect(0,0,64,64), $.NSWindowStyleMaskNonactivatingPanel, $.NSBackingStoreBuffered, false);
+    panel.releasedWhenClosed = false;
+    try {
+      panel.opaque = false;
+      panel.backgroundColor = $.NSColor.clearColor;
+      panel.hasShadow = false;
+      panel.ignoresMouseEvents = true;
+      panel.level = $.NSStatusWindowLevel;
+      panel.collectionBehavior = $.NSWindowCollectionBehaviorCanJoinAllSpaces | $.NSWindowCollectionBehaviorFullScreenAuxiliary;
+      const view = $.NSImageView.alloc.initWithFrame($.NSMakeRect(0,0,64,64));
+      panel.contentView = view;
+      const mint = $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.18,0.86,0.64,1);
+      const arrow = $.NSBezierPath.bezierPath;
+      req.cursor.arrow.forEach(function(p,i) {
+        const v = $.NSMakePoint(32 + flipX*p[0],32 + flipY*p[1]);
+        if (!i) arrow.moveToPoint(v); else arrow.lineToPoint(v);
+      });
+      arrow.closePath;
+      arrow.lineJoinStyle = 1;
+      function draw(radius) {
+        const image = $.NSImage.alloc.initWithSize($.NSMakeSize(64,64));
+        image.lockFocus;
+        try {
+          if (radius) {
+            const ring = $.NSBezierPath.bezierPathWithOvalInRect($.NSMakeRect(32-radius,32-radius,2*radius,2*radius));
+            mint.setStroke;
+            ring.lineWidth = 2;
+            ring.stroke;
+          }
+          $.NSColor.whiteColor.setStroke;
+          arrow.lineWidth = 5;
+          arrow.stroke;
+          $.NSColor.blackColor.setStroke;
+          arrow.lineWidth = 3;
+          arrow.stroke;
+          mint.setFill;
+          arrow.fill;
+        } finally { image.unlockFocus; }
+        view.image = image;
+      }
+      const frames = req.cursor.frames;
+      const reduced = $.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+      for (let i = reduced ? frames.length-1 : 0; i < frames.length; i++) {
+        const f = frames[i];
+        if (!i || f.radius) draw(f.radius);
+        panel.setFrameOrigin($.NSMakePoint(start.x+(end.x-start.x)*f.progress-32,start.y+(end.y-start.y)*f.progress-32));
+        if (!i || reduced) panel.orderFrontRegardless;
+        panel.displayIfNeeded;
+        delay(reduced ? 0.15 : 0.016);
+      }
+    } finally { panel.orderOut(null); panel.close; }
+  }
   const click = req.action === "click";
   // Resolve a named, invokable control twice. Never synthesize a raw click.
   function attribute(element, key) {
@@ -51,6 +123,9 @@ function run() {
   if (req.pointer) {
     delay(0.25);
     if (Number($.NSScreen.screens.count) !== 1) return "failed";
+    showCursor();
+    const current = $.CGDisplayBounds($.CGMainDisplayID()).size;
+    if (Number($.NSScreen.screens.count) !== 1 || current.width !== size.width || current.height !== size.height) return "failed";
     if (req.action === "move") mouse(5);
     else if (click) {
       const after = target();
@@ -70,8 +145,47 @@ $ErrorActionPreference = 'Stop'
 $r = [Console]::In.ReadToEnd() | ConvertFrom-Json
 Add-Type -AssemblyName System.Windows.Forms
 if ($r.pointer) {
-  Add-Type -TypeDefinition @'
+  Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Windows.Forms;
 using System.Runtime.InteropServices;
+public sealed class LensPointer : Form {
+  public Point[] Arrow;
+  public float Radius;
+  protected override bool ShowWithoutActivation { get { return true; } }
+  protected override CreateParams CreateParams {
+    get {
+      var p = base.CreateParams;
+      p.ExStyle |= 0x08000000 | 0x80 | 0x20 | 0x80000; // no activation, tool, transparent, layered
+      return p;
+    }
+  }
+  public LensPointer() {
+    AutoScaleMode = AutoScaleMode.None;
+    FormBorderStyle = FormBorderStyle.None;
+    ShowInTaskbar = false;
+    TopMost = true;
+    StartPosition = FormStartPosition.Manual;
+    ClientSize = new Size(64,64);
+    BackColor = TransparencyKey = Color.Magenta;
+    DoubleBuffered = true;
+  }
+  protected override void OnPaint(PaintEventArgs e) {
+    var g = e.Graphics;
+    var mint = Color.FromArgb(46,219,163);
+    using (var ring = new Pen(mint,2))
+    using (var edge = new Pen(Color.White,5))
+    using (var ink = new Pen(Color.Black,3))
+    using (var fill = new SolidBrush(mint)) {
+      if (Radius > 0) g.DrawEllipse(ring,32-Radius,32-Radius,2*Radius,2*Radius);
+      edge.LineJoin = ink.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+      g.DrawPolygon(edge,Arrow);
+      g.DrawPolygon(ink,Arrow);
+      g.FillPolygon(fill,Arrow);
+    }
+  }
+}
 public static class DiveMouse {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
@@ -82,6 +196,30 @@ public static class DiveMouse {
   if ([Windows.Forms.Screen]::AllScreens.Count -ne 1) { return 'failed' }
   $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   function Point-Dive { if(![DiveMouse]::SetCursorPos(($bounds.Width-1)*$r.x/1000,($bounds.Height-1)*$r.y/1000)){throw 'cursor'} }
+  function Show-LensCursor {
+    $start = [Windows.Forms.Cursor]::Position
+    $x = [math]::Round(($bounds.Width-1)*$r.x/1000)
+    $y = [math]::Round(($bounds.Height-1)*$r.y/1000)
+    if ($r.action -like 'scroll_*') { $x = $start.X; $y = $start.Y }
+    $sx = if ($x -gt $bounds.Width-30) { -1 } else { 1 }
+    $sy = if ($y -gt $bounds.Height-30) { -1 } else { 1 }
+    $overlay = [LensPointer]::new()
+    try {
+      $overlay.Arrow = [Drawing.Point[]]@($r.cursor.arrow | ForEach-Object {
+        [Drawing.Point]::new((32+$sx*$_[0]),(32+$sy*$_[1]))
+      })
+      $motion = [Windows.Forms.SystemInformation]::IsMenuAnimationEnabled
+      $frames = $r.cursor.frames
+      if (!$motion) { $frames = @($frames[-1]) }
+      foreach ($f in $frames) {
+        $overlay.Location = [Drawing.Point]::new(($start.X+($x-$start.X)*$f.progress-32),($start.Y+($y-$start.Y)*$f.progress-32))
+        $overlay.Radius = $f.radius
+        if (!$overlay.Visible) { $overlay.Show() }
+        $overlay.Refresh()
+        if ($motion) { [Threading.Thread]::Sleep(16) } else { [Threading.Thread]::Sleep(150) }
+      }
+    } finally { $overlay.Dispose() }
+  }
   if ($r.action -eq 'click') {
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
     $point = [Windows.Point]::new([math]::Round(($bounds.Width-1)*$r.x/1000),[math]::Round(($bounds.Height-1)*$r.y/1000))
@@ -104,6 +242,8 @@ if ($answer -ne 'Yes') { return 'denied' }
 if ($r.pointer) {
   Start-Sleep -Milliseconds 250
   if ([Windows.Forms.Screen]::AllScreens.Count -ne 1) { return 'failed' }
+  Show-LensCursor
+  if ([Windows.Forms.Screen]::AllScreens.Count -ne 1 -or [Windows.Forms.Screen]::PrimaryScreen.Bounds -ne $bounds) { return 'failed' }
   switch ($r.action) {
     move { Point-Dive }
     click {
@@ -125,7 +265,9 @@ export function describeAction(request: DiveAction) {
   const target = "x" in request ? " (" + request.x/10 + "% horizontal, " + request.y/10 + "% vertical)" : "";
   const label = labels[action] + target + ("query" in request ? " «" + request.query + "»" : "") +
     (action === "click" ? "\nRevisa el elemento. Cancela si la pantalla ha cambiado." : "");
-  return { action, label, pointer: !!target || action.startsWith("scroll_"),
+  const scroll = action.startsWith("scroll_");
+  const pointer = !!target || scroll;
+  return { action, label, pointer, cursor: pointer ? lensCursor(scroll) : undefined,
     x: "x" in request ? request.x : 0, y: "y" in request ? request.y : 0 };
 }
 
