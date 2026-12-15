@@ -22,8 +22,14 @@ export const PENDING_REVIEW_EVERY_MINUTES = 12 * 60;
 /** Two reviews of one Mico never start closer than this, whatever the check interval is. */
 export const PENDING_REVIEW_MIN_GAP_MS = 20 * 60 * 60 * 1000;
 
-/** thread.meta notice that records the routine was made once, so deleting it is final. */
-export const PENDING_REVIEW_NOTICE = "pending_review";
+/**
+ * Stored in the routine's provenance (createdByTokenName) so the managed routine is recognised
+ * after the owner renames it, and never confused with a routine that merely has the same name.
+ */
+export const PENDING_REVIEW_SOURCE = "mycellios:pending-review";
+
+/** A creation claim older than this was abandoned (a crash) and may be taken again. */
+export const PENDING_REVIEW_CLAIM_TTL_MS = 10 * 60 * 1000;
 
 /**
  * The only built-in tools a review turn has: it reads and tidies the Mico's own list and

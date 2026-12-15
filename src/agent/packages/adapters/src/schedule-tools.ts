@@ -364,7 +364,7 @@ export async function createScheduleFromTool(
     timezone?: string;
     schedule: Record<string, unknown>;
     /** Set only by the routine API, so the row is marked as created by a token from the start. */
-    provenance?: RoutineProvenance;
+    provenance?: Partial<RoutineProvenance>;
   },
 ) {
   const routineBotId = input.target?.botId ?? input.botId;
@@ -486,7 +486,7 @@ async function createWatchFromTool(
     prompt: string;
     timezone: string;
     schedule: Record<string, unknown>;
-    provenance?: RoutineProvenance;
+    provenance?: Partial<RoutineProvenance>;
   },
 ) {
   const others = Object.keys(input.schedule).filter((key) => key !== "watch");

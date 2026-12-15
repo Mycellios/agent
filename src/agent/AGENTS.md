@@ -283,10 +283,12 @@
 - The daily pending review (`specs/proactive-micos/spec.md`, phase 1) is off unless
   `MYCELLIOS_PENDING_REVIEW` is set. A person-started `scratchpad_add` adds one ordinary routine,
   "Pending review", with a `pending` watch: a database-only check (no computer, no model) every
-  12 hours that starts at most one review per 20 hours and settles when nothing is forgotten. A
-  `thread.meta` notice under the main-chat lock makes creation atomic and a deleted routine final;
-  never create it from a routine, webhook, group or member turn. Its turn gets only
-  `PENDING_REVIEW_TOOL_NAMES`, enforced at selection, connector discovery and dispatch. Check
+  12 hours that starts at most one review per 20 hours and per UTC date and settles when nothing is forgotten.
+  The `pendingReview` record in the Mico's preferences, written under a row lock, makes creation
+  atomic and a deleted routine final even after the history is cleared; the routine is identified
+  by `PENDING_REVIEW_SOURCE` in its provenance, never by name. Never create it from a routine,
+  webhook, group or member turn. Its turn gets only `PENDING_REVIEW_TOOL_NAMES`, enforced on the
+  final tool list, connector discovery and dispatch. Test runs also need the switch. Check
   `pending-review`, `routine-watch` and `executor` tests.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system

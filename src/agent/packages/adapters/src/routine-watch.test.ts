@@ -1073,28 +1073,53 @@ describe("pending watch", () => {
     expect(outcome.state.entries?.lastReview).toBe(NOW.toISOString());
   });
 
-  it("reviews once a day however often it checks", async () => {
-    const rows = [old("a", 3, NOW)];
-    let state = (await checkRoutineWatch(depsWith(rows).deps, target, NOW)).state;
-    let reviews = 1;
-    // A 5-minute check interval across a UTC midnight, then three days of 12 h checks.
-    const start = new Date("2026-10-16T23:50:00.000Z");
-    state = (await checkRoutineWatch(depsWith(rows).deps, { ...target, watchState: state }, start)).state;
-    for (let step = 1; step <= 4; step++) {
-      const when = at(start, step * 5 * 60_000);
+  /** Runs one check per listed instant and returns what each decided, with items present or not. */
+  async function walk(steps: { at: string; items: boolean }[]) {
+    let state: unknown = null;
+    const decided: boolean[] = [];
+    for (const step of steps) {
+      const when = new Date(step.at);
+      const rows = step.items ? [old("a", 3, when)] : [];
       const outcome = await checkRoutineWatch(depsWith(rows).deps, { ...target, watchState: state }, when);
-      if (outcome.changed) reviews += 1;
+      decided.push(outcome.changed);
       state = outcome.state;
     }
-    for (let step = 1; step <= 6; step++) {
-      const when = at(start, step * 12 * HOUR);
-      const outcome = await checkRoutineWatch(depsWith(rows).deps, { ...target, watchState: state }, when);
-      if (outcome.changed) reviews += 1;
-      state = outcome.state;
-    }
-    // One at the first check, then at most one per 20 hours: three days gives 1 + 3.
-    expect(reviews).toBeLessThanOrEqual(4);
-    expect(reviews).toBeGreaterThanOrEqual(3);
+    return decided;
+  }
+
+  it("reviews on the first check, not again soon, and once more a full day later", async () => {
+    expect(
+      await walk([
+        { at: "2026-10-16T12:00:00Z", items: true }, // first check
+        { at: "2026-10-16T12:05:00Z", items: true },
+        { at: "2026-10-16T23:59:00Z", items: true }, // same date
+        { at: "2026-10-17T07:00:00Z", items: true }, // next date but only 19 h later
+        { at: "2026-10-17T12:00:00Z", items: true }, // 24 h later
+        { at: "2026-10-17T12:05:00Z", items: true },
+      ]),
+    ).toEqual([true, false, false, false, true, false]);
+  });
+
+  it("does not start a second review across a UTC midnight, whatever the interval", async () => {
+    expect(
+      await walk([
+        { at: "2026-10-16T23:50:00Z", items: true }, // review
+        { at: "2026-10-16T23:55:00Z", items: true },
+        { at: "2026-10-17T00:00:00Z", items: true },
+        { at: "2026-10-17T00:05:00Z", items: true },
+      ]),
+    ).toEqual([true, false, false, false]);
+  });
+
+  it("does not start a second review the same day when items vanish and reappear", async () => {
+    expect(
+      await walk([
+        { at: "2026-10-16T00:00:00Z", items: true }, // review
+        { at: "2026-10-16T06:00:00Z", items: false }, // all finished
+        { at: "2026-10-16T21:00:00Z", items: true }, // 21 h later, same UTC date
+        { at: "2026-10-17T09:00:00Z", items: true }, // next day: now it may review
+      ]),
+    ).toEqual([true, false, false, true]);
   });
 
   it("a new item forgotten later the same day does not start a second review", async () => {

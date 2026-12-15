@@ -5734,7 +5734,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           run.trigger !== "created"
             ? agentConnectionTools.filter((tool) => !disabledBuiltinTools.has(tool.name))
             : []),
-        ].map(tool => tool.name === "shell" && (desktopToolGrant || nativeNodeStdin) ? {
+        ].filter((tool) => !reviewRun || PENDING_REVIEW_TOOL_NAMES.has(tool.name))
+          .map(tool => tool.name === "shell" && (desktopToolGrant || nativeNodeStdin) ? {
           ...tool,
           description: tool.description +
             (desktopToolGrant ? " Set use_local_model for a program that needs the Mico's metered AI. Use the MYCELLIOS_MODEL value and the supplied OpenAI or Anthropic environment variables. Never print the API key." : "") +

@@ -169,7 +169,12 @@ async function checkPending(
     .update(now.toISOString().slice(0, 10))
     .digest("hex");
   const reviewedAt = lastReview ? Date.parse(lastReview) : Number.NaN;
-  const tooSoon = Number.isFinite(reviewedAt) && now.getTime() - reviewedAt < PENDING_REVIEW_MIN_GAP_MS;
+  // One review per UTC day and never closer than 20 hours, so nothing that appears, vanishes and
+  // reappears, and no short interval, can start a second one.
+  const tooSoon =
+    Number.isFinite(reviewedAt) &&
+    (now.getTime() - reviewedAt < PENDING_REVIEW_MIN_GAP_MS ||
+      new Date(reviewedAt).toISOString().slice(0, 10) === now.toISOString().slice(0, 10));
   if (tooSoon || previous?.fingerprint === fingerprint) {
     return settle(tooSoon ? (previous?.fingerprint ?? fingerprint) : fingerprint, "unchanged");
   }
@@ -742,7 +747,8 @@ export async function tickRoutineWatch(
     data: { nextRunAt, watchState: outcome.state },
   });
   if (claimed.count !== 1) return { run: false };
-  if (watch.loud) {
+  // The review says nothing on a quiet check; its own message is the only line it writes.
+  if (watch.loud && watch.kind !== "pending") {
     await postRoutineWatchMessage(deps, {
       spaceId: routine.spaceId,
       ...target,

@@ -12,6 +12,11 @@ export const MicoOverrides = z.object({
   showPlan: z.boolean().optional(),
   automaticBackup: z.boolean().optional(),
   paidBackup: z.boolean().optional(),
+  /**
+   * Written only by the server: the owner's daily pending review routine was made (or is being
+   * made), so deleting it stays final. Kept here, not in the chat history a person can clear.
+   */
+  pendingReview: z.object({ state: z.enum(["creating", "created"]), at: z.string() }).strict().optional(),
 }).strict();
 export type MicoOverrides = z.infer<typeof MicoOverrides>;
 export const ResponseStyle = z.enum(["natural", "classic"]);
