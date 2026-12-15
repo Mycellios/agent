@@ -5959,7 +5959,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         if (isolatedProjectRun && (context.projectSessionId !== run.threadId || hostEnvironment?.taskIsolation !== "worktree-v1")) {
           await failRunBeforeModel("The isolated project connection changed. Reopen this conversation on the linked PC before continuing.", false); return;
         }
-        const hostInstruction = hostEnvironment ? hostComputerInstruction(hostEnvironment) : undefined;
+        // The Mico's own folder is its root only for a plain, dedicated desktop turn. Team, project,
+        // group and cloud runs resolve another root, and the host's answer is cached per computer.
+        const ownMicoFolder = computerKind === "desktop" && bot.computer?.scope === "dedicated" &&
+          !context.cloudWorkspace && !context.projectSessionId && !context.groupFolders &&
+          !thread.groupId && !thread.taskBotId && !hostEnvironment?.projectPath && !hostEnvironment?.projectRoot;
+        const hostInstruction = hostEnvironment
+          ? hostComputerInstruction({ ...hostEnvironment, workspace: ownMicoFolder ? hostEnvironment.workspace : undefined })
+          : undefined;
         const projectInstruction = hostEnvironment?.projectPath
           ? `The user opened this local project: ${JSON.stringify(hostEnvironment.projectPath)}. ${context.projectSessionId
             ? "Commands and relative file paths default to this conversation's project copy; the project/ prefix is optional in file tools."
@@ -7745,9 +7752,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // as an empty or reset workspace. Best effort and short: the plain miss stands without it.
           const missingResult = async (computer: ComputerRef, filePath: string) => {
             const location = searchedLocation(computer.kind, filePath);
-            const listing = location.startsWith("Mico workspace")
+            // Only when the Mico may list files at all and this is its own folder; never past a disabled tool.
+            const listing = location.startsWith("Mico workspace") && !disabledBuiltinTools.has("list_files") &&
+              (computer.kind !== "desktop" || ownMicoFolder)
               ? await readWorkspaceListing(
-                  () => deps.sandbox.listFiles(computer, resolveBotWorkspacePath(computerMode, bot.id, ""), context),
+                  (signal) => deps.sandbox.listFiles(
+                    computer,
+                    resolveBotWorkspacePath(computerMode, bot.id, ""),
+                    { ...context, signal: AbortSignal.any([context.signal, signal]) },
+                  ),
                   (entryPath) => redactSecrets(displayBotWorkspacePath(computerMode, bot.id, "", entryPath), runSecrets),
                 )
               : undefined;

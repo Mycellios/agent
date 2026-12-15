@@ -45,15 +45,21 @@ export const MISSING_FILE_LISTING_LIMIT = 40;
  * Best effort and short. A listing that fails or is slow gives nothing, and the plain miss stands.
  */
 export async function readWorkspaceListing(
-  list: () => Promise<ReadonlyArray<{ path: string }>>,
+  list: (signal: AbortSignal) => Promise<ReadonlyArray<{ path: string }>>,
   display: (entryPath: string) => string,
   timeoutMs = 4000,
 ): Promise<{ entries: string[]; total: number } | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
   try {
     const root = await Promise.race([
-      list(),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("listing timed out")), timeoutMs); }),
+      list(controller.signal),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error("listing timed out"));
+        }, timeoutMs);
+      }),
     ]);
     return { total: root.length, entries: root.slice(0, MISSING_FILE_LISTING_LIMIT).map((entry) => display(entry.path)) };
   } catch {

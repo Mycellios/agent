@@ -92,4 +92,7 @@ it("reads the workspace root for a missing-file result, bounded and best effort"
 it("gives no listing when the read fails or is too slow, so the plain miss stands", async () => {
   expect(await readWorkspaceListing(async () => { throw new Error("offline"); }, (p) => p)).toBeUndefined();
   expect(await readWorkspaceListing(() => new Promise(() => undefined), (p) => p, 20)).toBeUndefined();
+  let signal: AbortSignal | undefined;
+  expect(await readWorkspaceListing((s) => { signal = s; return new Promise(() => undefined); }, (p) => p, 20)).toBeUndefined();
+  expect(signal?.aborted).toBe(true);
 });
