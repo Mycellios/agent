@@ -4,7 +4,8 @@ export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" |
 
 export type DiveActionStatus = "active" | "checking" | "retry" | "revoking" | "off" | "pending" | "sent" | "denied" | "failed";
 export function startDive(bot: string, space: string | undefined, state: (value: DiveState) => void,
-  cost: (usd: number) => void, control?: (status: DiveActionStatus) => void) {
+  cost: (usd: number) => void, control?: (status: DiveActionStatus) => void,
+  textStatus?: (value: "reading" | "ready" | "error") => void) {
   let display: MediaStream | undefined;
   let mic: MediaStream | undefined;
   let context: AudioContext | undefined;
@@ -81,23 +82,26 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     const sameDisplay = () => track?.getSettings?.().displaySurface === "monitor" &&
       !track.muted && video.videoWidth === videoWidth && video.videoHeight === videoHeight;
     video.onresize = () => { if (controlling && !sameDisplay()) revoke(); };
-    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    if (!watch(mic)) return;
-    await ctx.audioWorklet.addModule(appPath("/audio/pcm16-capture-v1.js"));
-    if (closed) return;
-    capture = new AudioWorkletNode(ctx, "pcm16-capture", { numberOfOutputs: 0, processorOptions: { chunkSamples: 640 } });
-    ctx.createMediaStreamSource(mic).connect(capture);
+    if (!textStatus) {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (!watch(mic)) return;
+      await ctx.audioWorklet.addModule(appPath("/audio/pcm16-capture-v1.js"));
+      if (closed) return;
+      capture = new AudioWorkletNode(ctx, "pcm16-capture", { numberOfOutputs: 0, processorOptions: { chunkSamples: 640 } });
+      ctx.createMediaStreamSource(mic).connect(capture);
+    }
     const url = new URL(appPath("/api/dive/live"), location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("v", "1");
     url.searchParams.set("bot", bot);
     if (controlling && !sameDisplay()) revoke();
-    if (controlling) url.searchParams.set("control", "sequence");
+    if (controlling) url.searchParams.set("control", "assist");
+    if (textStatus) url.searchParams.set("input","text");
     if (space) url.searchParams.set("space", space);
     const ws = socket = new WebSocket(url);
     handshake = setTimeout(() => stop("failed"), 20_000);
     ws.binaryType = "arraybuffer";
-    capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+    if (capture) capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
       if (!ready || closed || ws.readyState !== WebSocket.OPEN) return;
       if (ws.bufferedAmount > 512_000) return stop("failed");
       ws.send(muted ? new ArrayBuffer(1280) : data);
@@ -131,7 +135,15 @@ export function startDive(bot: string, space: string | undefined, state: (value:
           next = Math.max(ctx.currentTime, next);
           source.start(next);
           next += buffer.duration;
-        } else if (data === "control:off") {
+        } else if (data === "task:stopped") {
+          stopAudio();
+          state("live");
+          if (controlling) control?.("active");
+          textStatus?.("ready");
+        } else if (data === "task:reading") textStatus?.("reading");
+        else if (data === "task:ready") textStatus?.("ready");
+        else if (data === "task:error") textStatus?.("error");
+        else if (data === "control:off") {
           controlling = false;
           clearTimeout(revoking);
           control?.("off");
@@ -177,12 +189,22 @@ export function startDive(bot: string, space: string | undefined, state: (value:
   void open().catch(e => stop(e?.name === "NotAllowedError" || e?.name === "AbortError" ? "permission" : "failed"));
   return {
     stop: leave, revoke,
+    interrupt() {
+      stopAudio();
+      if (ready && !closed && socket?.readyState === WebSocket.OPEN) socket.send("task:stop");
+    },
+    submit(value: string) {
+      if (!textStatus || !ready || closed || paused || socket?.readyState !== WebSocket.OPEN || !value.trim()) return false;
+      socket.send("text:" + value.trim());
+      return true;
+    },
     mute(value: boolean) {
       if (value) revoke();
       muted = value;
       mic?.getAudioTracks().forEach(track => { track.enabled = !value; });
     },
     pause(value: boolean) {
+      if (value && textStatus && ready && !closed) socket?.send("task:stop");
       if (value) revoke();
       paused = value;
       display?.getVideoTracks().forEach(track => { track.enabled = !value; });

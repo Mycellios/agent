@@ -10,6 +10,10 @@ export const navigation = [
   "refresh", "actualizar página", "new tab", "nueva pestaña", "search", "buscar",
   "settings", "ajustes", "configuración", "preferences", "preferencias", "help", "ayuda",
   "menu", "menú", "zoom in", "zoom out", "acercar", "alejar", "previous", "anterior",
+  "bookmarks", "marcadores", "favorites", "favoritos", "history", "historial", "downloads", "descargas",
+  "view", "ver", "more options", "más opciones", "sidebar", "barra lateral", "show sidebar", "mostrar barra lateral",
+  "documents", "documentos", "images", "imágenes", "videos", "vídeos", "news", "noticias", "maps", "mapas",
+  "calendar", "calendario", "inbox", "recibidos", "drafts", "borradores", "appearance", "apariencia",
   "next page", "página siguiente", "previous page", "página anterior",
 ];
 
@@ -109,6 +113,9 @@ function run() {
         if (!i || reduced) panel.orderFrontRegardless;
         panel.displayIfNeeded;
         delay(reduced ? 0.15 : 0.016);
+        if (req.action === "point" && i === frames.length-1) {
+          for (let hold=0; hold<30; hold++) { if (interrupted()) return false; delay(0.05); }
+        }
       }
       return !interrupted();
     } finally { panel.orderOut(null); panel.close; }
@@ -130,6 +137,32 @@ function run() {
     if (!window || !title || !ObjC.unwrap(attribute(element,"AXEnabled"))) return null;
     return {element,window,role,name:ObjC.unwrap(title)};
   }
+  if (req.action === "type") {
+    const sys = $.AXUIElementCreateSystemWide();
+    const field = attribute(sys,"AXFocusedUIElement");
+    const app = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (!field || !app || !ObjC.unwrap(attribute(field,"AXEnabled"))) return "denied";
+    const id = ObjC.unwrap(app.bundleIdentifier);
+    const role = ObjC.unwrap(attribute(field,"AXRole"));
+    const subrole = attribute(field,"AXSubrole");
+    const sub = subrole ? ObjC.unwrap(subrole) : "";
+    const editor = id === "com.apple.TextEdit" && role === "AXTextArea";
+    const search = ["com.apple.Safari","com.google.Chrome","com.microsoft.edgemac","com.apple.finder"].indexOf(id)>=0 &&
+      role === "AXTextField" && sub === "AXSearchField";
+    if ((!editor && !search) || sub === "AXSecureTextField") return "denied";
+    const old = ObjC.unwrap(attribute(field,"AXValue"));
+    if (typeof old !== "string" || old.length > 32000 || (search && (old || req.replace))) return "denied";
+    let next = old + req.text;
+    if (req.replace) {
+      const index = old.indexOf(req.replace);
+      if (index < 0 || index !== old.lastIndexOf(req.replace)) return "denied";
+      next = old.slice(0,index) + req.text + old.slice(index+req.replace.length);
+    }
+    const current = attribute(sys,"AXFocusedUIElement");
+    if (!current || !$.CFEqual(field,current) || interrupted() || ObjC.unwrap(attribute(field,"AXValue")) !== old) return "interrupted";
+    if ($.AXUIElementSetAttributeValue(field,$("AXValue"),$(next)) !== 0) return "failed";
+    return ObjC.unwrap(attribute(field,"AXValue")) === next ? "approved" : "failed";
+  }
   const before = click ? target() : null;
   if (click && (!before || typeof before.name !== "string" || !before.name.trim() ||
       before.name.length > 100 || /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(before.name))) return "failed";
@@ -139,6 +172,7 @@ function run() {
     if (!showCursor()) return "interrupted";
     const current = $.CGDisplayBounds($.CGMainDisplayID()).size;
     if (Number($.NSScreen.screens.count) !== 1 || current.width !== size.width || current.height !== size.height) return "failed";
+    if (req.action === "point") return "approved";
     if (req.action === "move") mouse(5);
     else if (click) {
       const after = target();
@@ -220,6 +254,35 @@ public static class DiveMouse {
   $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   function Point-Dive { if(![DiveMouse]::SetCursorPos(($bounds.Width-1)*$r.x/1000,($bounds.Height-1)*$r.y/1000)){throw 'cursor'} }
   $start = [Windows.Forms.Cursor]::Position
+  if ($r.action -eq 'type') {
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
+    $field = [Windows.Automation.AutomationElement]::FocusedElement
+    if (!$field) { return 'denied' }
+    $info = $field.Current
+    if ($info.IsPassword -or !$info.IsEnabled -or $info.IsOffscreen -or !$info.HasKeyboardFocus) { return 'denied' }
+    $app = (Get-Process -Id $info.ProcessId).ProcessName
+    $kind = $info.ControlType.ProgrammaticName
+    $editor = $app -eq 'notepad' -and $kind -in @('ControlType.Edit','ControlType.Document')
+    $search = $app -in @('msedge','chrome','firefox','explorer') -and $kind -eq 'ControlType.Edit' -and
+      $info.Name -in @('Search','Buscar','Search box','Cuadro de búsqueda','Buscar en Google','Google Search')
+    if (!$editor -and !$search) { return 'denied' }
+    $pattern = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    if ($pattern.Current.IsReadOnly) { return 'denied' }
+    $old = $pattern.Current.Value
+    if ($null -eq $old -or $old.Length -gt 32000 -or ($search -and ($old -or $r.replace))) { return 'denied' }
+    $next = $old + $r.text
+    if ($r.replace) {
+      $index = $old.IndexOf($r.replace,[StringComparison]::Ordinal)
+      if ($index -lt 0 -or $index -ne $old.LastIndexOf($r.replace,[StringComparison]::Ordinal)) { return 'denied' }
+      $next = $old.Remove($index,$r.replace.Length).Insert($index,$r.text)
+    }
+    if ([DiveMouse]::Interrupted($start) -or !$field.Current.HasKeyboardFocus -or
+        ![Windows.Automation.Automation]::Compare($field,[Windows.Automation.AutomationElement]::FocusedElement) -or
+        $pattern.Current.Value -cne $old) { return 'interrupted' }
+    $pattern.SetValue($next)
+    if ($pattern.Current.Value -cne $next) { return 'failed' }
+    return 'approved'
+  }
   function Show-LensCursor {
     $x = [math]::Round(($bounds.Width-1)*$r.x/1000)
     $y = [math]::Round(($bounds.Height-1)*$r.y/1000)
@@ -243,6 +306,12 @@ public static class DiveMouse {
         if (!$overlay.Visible) { $overlay.Show() }
         $overlay.Refresh()
         if ($motion) { [Threading.Thread]::Sleep(16) } else { [Threading.Thread]::Sleep(150) }
+      }
+      if ($r.action -eq 'point') {
+        for ($hold=0; $hold -lt 30; $hold++) {
+          if ([DiveMouse]::Interrupted($start)) { return 'interrupted' }
+          [Threading.Thread]::Sleep(50)
+        }
       }
     } finally { $overlay.Dispose() }
   }
@@ -268,6 +337,7 @@ public static class DiveMouse {
   if ($result -eq 'interrupted' -or [DiveMouse]::Interrupted($start)) { return 'interrupted' }
   if ([Windows.Forms.Screen]::AllScreens.Count -ne 1 -or [Windows.Forms.Screen]::PrimaryScreen.Bounds -ne $bounds) { return 'failed' }
   switch ($r.action) {
+    point { return 'approved' }
     move { Point-Dive }
     click {
       $after = Get-DiveTarget
@@ -288,8 +358,8 @@ public static class DiveMouse {
 export function describeAction(request: DiveAction) {
   const { action } = request;
   const scroll = action.startsWith("scroll_");
-  const pointer = "x" in request || scroll;
-  return { action, pointer, navigation, expectedName: request.expectedName, cursor: pointer ? lensCursor(scroll, action === "click") : undefined,
+  const pointer = "x" in request || scroll || action === "type";
+  return { action, ...("text" in request ? {text:request.text, replace:request.replace} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && action !== "type" ? lensCursor(scroll, action === "click") : undefined,
     x: "x" in request ? request.x : 0, y: "y" in request ? request.y : 0 };
 }
 

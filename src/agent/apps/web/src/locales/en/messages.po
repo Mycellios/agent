@@ -20184,3 +20184,27 @@ msgstr "Ready for your next request"
 
 msgid "Share your entire screen. Lens can take several steps per request. Speak to interrupt."
 msgstr "Share your entire screen. Lens can take several steps per request. Speak to interrupt."
+
+msgid "Type without microphone"
+msgstr "Type without microphone"
+
+msgid "Reading your request…"
+msgstr "Reading your request…"
+
+msgid "Could not read the request. Try again."
+msgstr "Could not read the request. Try again."
+
+msgid "Ask Lens"
+msgstr "Ask Lens"
+
+msgid "Text mode · Microphone off"
+msgstr "Text mode · Microphone off"
+
+msgid "Share your entire screen. Lens can navigate and edit text automatically."
+msgstr "Share your entire screen. Lens can navigate and edit text automatically."
+
+msgid "Allow screen sharing to start Lens."
+msgstr "Allow screen sharing to start Lens."
+
+msgid "Your device reads typed requests privately into the session. Audio and screenshots are processed online. Hide sensitive data. Charges may be delayed."
+msgstr "Your device reads typed requests privately into the session. Audio and screenshots are processed online. Hide sensitive data. Charges may be delayed."

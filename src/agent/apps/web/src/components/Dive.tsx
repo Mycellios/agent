@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import { BotAvatar, Button, Switch } from "@mycellios/ui-web";
-import { Info, LoaderCircle, Mic, MicOff, MonitorUp, MousePointer2, RotateCcw, MonitorPause, MonitorPlay, ScanEye, Square, X } from "lucide-react";
+import { BotAvatar, Button, Input, Switch } from "@mycellios/ui-web";
+import { ArrowUp, ChevronDown, Keyboard, Info, LoaderCircle, Mic, MicOff, MonitorUp, MousePointer2, RotateCcw, MonitorPause, MonitorPlay, ScanEye, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./lens.css";
@@ -11,6 +11,12 @@ export function Dive({ bot, space }: {
   bot: { id: string; name: string; color: string }; space: string;
 }) {
   const { t } = useLingui();
+  const [keyboard, setKeyboard] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [inputState, setInputState] = useState<"reading" | "ready" | "error">("ready");
+  const [compact, setCompact] = useState(false);
+  const [dock, setDock] = useState<"left" | "center" | "right">("right");
+  const drag = useRef<number | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [available, setAvailable] = useState(false);
   const [control, setControl] = useState(false);
@@ -86,7 +92,7 @@ export function Dive({ bot, space }: {
     receipt: t`Lens stopped because the cost could not be verified.`,
     tool: t`Lens could not verify the requested action.`,
     provider: t`Lens could not continue. Try again.`,
-    permission: t`Allow screen sharing and microphone access to start Lens.`,
+    permission: available && keyboard ? t`Allow screen sharing to start Lens.` : t`Allow screen sharing and microphone access to start Lens.`,
     failed: t`Lens disconnected. Check your connection and try again.`,
     ended: t`Lens ended`,
     limit: t`Lens is busy or a trial limit was reached.`,
@@ -98,10 +104,14 @@ export function Dive({ bot, space }: {
     setPaused(false);
     setPhase("connecting");
     setDetails(false);
+    setCompact(false);
+    setInputState("ready");
     setStatus("off");
-    session.current = startDive(bot.id, space, setPhase, setUsd, available && control ? setStatus : undefined);
+    session.current = startDive(bot.id, space, setPhase, setUsd, available && control ? setStatus : undefined,
+      available && keyboard ? setInputState : undefined);
   }
   function begin() {
+    setDraft("");
     setControl(false);
     setDetails(false);
     setSeconds(0);
@@ -119,9 +129,12 @@ export function Dive({ bot, space }: {
   const speaking = phase === "speaking";
   const time = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
   const retry = phase === "failed" || phase === "permission" || phase === "provider" || phase === "tool";
+  const textMode = available && keyboard;
+  const working = speaking || status === "active" || status === "pending" || status === "checking" || inputState === "reading";
+  const position = dock === "left" ? "left-3" : dock === "center" ? "left-1/2 -translate-x-1/2" : "right-3";
   return <>
     <Button ref={trigger} variant="ghost" size="sm" className="app-no-drag gap-1.5" aria-expanded={!!phase}
-      onClick={() => !phase ? begin() : live ? panel.current?.focus() : dismiss()}>
+      onClick={() => !phase ? begin() : live ? setCompact(!compact) : dismiss()}>
       <ScanEye size={16} aria-hidden />Lens
     </Button>
     {phase && createPortal(
@@ -133,22 +146,41 @@ export function Dive({ bot, space }: {
           else if (details) setDetails(false);
           else dismiss();
         }}
-        className="lens-panel fixed end-3 top-16 z-50 w-[min(340px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-border bg-card p-4 text-sm text-foreground shadow-lg outline-none">
+        className={`lens-panel fixed top-16 z-50 ${position} ${compact && live ? "w-[min(260px,calc(100vw-24px))] p-2" : "w-[min(340px,calc(100vw-24px))] p-4"} overflow-y-auto rounded-2xl border border-border bg-card text-sm text-foreground shadow-lg outline-none`}>
         <div className="flex items-center gap-2.5">
           <BotAvatar color={bot.color} identity={bot.id} size={40} />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 cursor-grab touch-none select-none active:cursor-grabbing"
+            onPointerDown={e => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }}
+            onPointerCancel={() => { drag.current = null; }}
+            onPointerUp={e => {
+              if (drag.current !== null && Math.abs(drag.current-e.clientX)>12) {
+                setDock(e.clientX < innerWidth/3 ? "left" : e.clientX > innerWidth*2/3 ? "right" : "center");
+              }
+              drag.current = null;
+            }}>
             <strong className="block truncate text-base font-semibold" title={bot.name}>{bot.name}</strong>
             <div className="flex flex-wrap items-center gap-x-1.5 text-xs tabular-nums text-muted-foreground">
               {intro || busy ? t`10 min · $0.10 limit` : <>{time} · ≈ ${usd.toFixed(5)}</>}
             </div>
           </div>
+          {live && working && <Button size="icon" variant="destructive" title={t`Stop task`} aria-label={t`Stop task`}
+            onClick={() => session.current?.interrupt()}><Square className="fill-current" /></Button>}
+          {live && <Button size="icon" variant="ghost" aria-label={compact ? t`Expand` : t`Minimize`} onClick={() => setCompact(!compact)}>
+            <ChevronDown className={compact ? "rotate-180" : ""} />
+          </Button>}
+          {intro && available && <Button size="icon" variant={keyboard ? "secondary" : "ghost"} aria-pressed={keyboard}
+            title={t`Type without microphone`} aria-label={t`Type without microphone`} onClick={() => setKeyboard(!keyboard)}>
+            <Keyboard />
+          </Button>}
           {intro && <Button size="icon" variant="ghost" aria-label={t`More information`} aria-expanded={details}
             onClick={() => setDetails(!details)}><Info /></Button>}
           {!live && <Button size="icon" variant="ghost" aria-label={t`Close`} onClick={dismiss}><X /></Button>}
         </div>
+        {!(compact && live) && <>
         {intro ? <>
+          {textMode && <p className="mt-2 text-xs text-muted-foreground">{t`Text mode · Microphone off`}</p>}
           {details && <p className="lens-reveal mt-2 text-xs leading-5 text-muted-foreground">
-            {t`Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed.`}
+            {textMode ? t`Your device reads typed requests privately into the session. Audio and screenshots are processed online. Hide sensitive data. Charges may be delayed.` : t`Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed.`}
           </p>}
           {available && <>
             <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 font-medium">
@@ -157,7 +189,7 @@ export function Dive({ bot, space }: {
               <Switch checked={control} onCheckedChange={setControl} aria-label={t`Automatic control`} />
             </label>
             {control && <p className="lens-reveal mb-2 text-xs leading-5 text-muted-foreground">
-              {t`Share your entire screen. Lens can take several steps per request. Speak to interrupt.`}
+              {t`Share your entire screen. Lens can navigate and edit text automatically.`}
             </p>}
           </>}
           <Button className="mt-3 h-11 w-full rounded-xl" onClick={start}>
@@ -166,10 +198,10 @@ export function Dive({ bot, space }: {
         </> : <>
           <div className="mt-3 flex items-center gap-2 text-[0.8125rem]" role="status">
             {busy && <LoaderCircle aria-hidden size={16} className="motion-safe:animate-spin" />}
-            {live && <span aria-hidden className="lens-wave" data-speaking={speaking && !paused} data-quiet={paused || (!speaking && muted)}>
+            {live && <span aria-hidden className="lens-wave" data-speaking={speaking && !paused} data-quiet={paused || (!speaking && (muted || textMode))}>
               <i/><i/><i/><i/><i/>
             </span>}
-            <span>{live && paused && muted ? t`Microphone muted · Screen paused` : labels[phase]}</span>
+            <span>{live && textMode && !paused && !speaking ? (inputState === "reading" ? t`Reading your request…` : inputState === "error" ? t`Could not read the request. Try again.` : t`Text mode · Microphone off`) : live && paused && muted ? t`Microphone muted · Screen paused` : labels[phase]}</span>
           </div>
           {retry && <Button className="mt-3 h-11 w-full" variant="secondary" onClick={begin}><RotateCcw />{t`Retry`}</Button>}
         </>}
@@ -179,11 +211,22 @@ export function Dive({ bot, space }: {
             {t`Turn off control`}
           </Button>}
         </div>}
+        {live && textMode && <form className="mt-2 flex items-center gap-2" onSubmit={event => {
+          event.preventDefault();
+          if (inputState !== "reading" && session.current?.submit(draft)) {
+            setDraft("");
+            setInputState("reading");
+          }
+        }}>
+          <Input aria-label={t`Ask Lens`} placeholder={t`Ask Lens`} value={draft} maxLength={300}
+            onChange={event => setDraft(event.target.value)} />
+          <Button type="submit" size="icon" aria-label={t`Send`} disabled={!draft.trim() || paused || inputState === "reading"}><ArrowUp /></Button>
+        </form>}
         {live && <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button size="icon" className="size-11 rounded-full" variant={muted ? "destructive" : "secondary"} title={mic} aria-label={mic} aria-pressed={muted}
+          {!textMode && <Button size="icon" className="size-11 rounded-full" variant={muted ? "destructive" : "secondary"} title={mic} aria-label={mic} aria-pressed={muted}
             onClick={() => { session.current?.mute(!muted); setMuted(!muted); }}>
             {muted ? <MicOff /> : <Mic />}
-          </Button>
+          </Button>}
           <Button size="icon" className="size-11 rounded-full" variant={paused ? "destructive" : "secondary"} title={screen} aria-label={screen} aria-pressed={paused}
             onClick={() => { session.current?.pause(!paused); setPaused(!paused); }}>
             {paused ? <MonitorPlay /> : <MonitorPause />}
@@ -192,6 +235,7 @@ export function Dive({ bot, space }: {
             <Square className="fill-current"/>{t`End Lens`}
           </Button>
         </div>}
+        </>}
       </section>, document.body)}
   </>;
 }

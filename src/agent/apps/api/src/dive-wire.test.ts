@@ -18,7 +18,7 @@ vi.mock("./dive-desktop.js", () => ({controlDesktop:fake.control, navigation:[]}
 
 vi.mock("./dive-observe.js", () => ({observeDesktop:async()=>[{name:"buscar",x:250,y:300}]}));
 
-it.each(["sequence","auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
+it.each(["assist","sequence","auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
   fake.open.mockClear();
   fake.control.mockReset();
   const dir = mkdtempSync(join(tmpdir(),"dive-wire-"));
@@ -52,7 +52,7 @@ it.each(["sequence","auto","1","off"])("requires explicit automatic control on t
   try {
     await once(ws,"open");
     expect(fake.open).toHaveBeenCalledOnce();
-    if (mode !== "sequence") {
+    if (mode !== "assist") {
       upstream("session.created", {session:{model:"qwen3.8-omni-flash-realtime"}});
       expect(JSON.parse(provider.send.mock.calls[0]![0]).session.tools).toBeUndefined();
       expect(fake.control).not.toHaveBeenCalled();

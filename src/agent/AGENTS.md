@@ -1784,7 +1784,11 @@
   can use Mycellios Lens. Never inherit provider keys into the development environment.
   Full-screen control is opt-in only for the local seeded Mac/Windows preview.
   Keep the desktop tool absent from hosted and view-only sessions. With explicit
-  control=sequence opt-in, allow up to eight steps per spoken task. Between steps
+  control=assist opt-in, allow up to eight steps per task. Local input=text
+  uses native speech without microphone capture (discard the temporary Mac WAV).
+  Stop cancels a task without closing Lens. Only write literal text to a checked
+  focused editor or blank search field, rechecking focus and value before writing.
+  Point without moving the system mouse. Between steps
   require a fresh local frame and one-use continuation token. Return only listed
   navigation labels and opaque indices to the model, never post-turn images or
   arbitrary UI text. Revalidate target names locally before every follow-up click.

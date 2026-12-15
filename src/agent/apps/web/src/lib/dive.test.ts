@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(surface?: string) {
+function setup(surface?: string, textStatus?: (value: "reading" | "ready" | "error") => void) {
   const track = () => ({ getSettings: () => ({ displaySurface: surface }), enabled: true, muted: false, stop: vi.fn(), onended: () => {} });
   const screen = track(), audio = track();
   const display = { getTracks: () => [screen], getVideoTracks: () => [screen] };
@@ -36,7 +36,7 @@ function setup(surface?: string) {
     createMediaStreamSource() { return { connect: vi.fn() }; }
   });
   const state = vi.fn();
-  const session = startDive("bot", "space", state, vi.fn(), surface ? vi.fn() : undefined);
+  const session = startDive("bot", "space", state, vi.fn(), surface ? vi.fn() : undefined, textStatus);
   return { ws, screen, audio, devices, session, port, state, encode };
 }
 
@@ -77,7 +77,7 @@ it("sends only requested frames, respects pause and mute, and releases tracks wh
 it.each(["browser", "window", "monitor"])("requires full screen and revokes control once on pause for %s", async surface => {
   const { ws, session } = setup(surface);
   await vi.waitFor(() => expect(WebSocket).toHaveBeenCalled());
-  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=sequence")).toBe(surface === "monitor");
+  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=assist")).toBe(surface === "monitor");
   ws.onmessage({ data: "ready" });
   session.pause(true);
   session.pause(false);
@@ -153,5 +153,25 @@ it("captures follow-ups only under active control and never after revocation", a
   session.revoke();
   ws.onmessage({data:"frame:42"});
   expect(encode).toHaveBeenCalledOnce();
+  session.stop();
+});
+
+it("sends typed tasks without requesting mic permission and can interrupt without closing", async () => {
+  const status = vi.fn();
+  const { session, devices, ws } = setup(undefined, status);
+  await vi.waitFor(() => expect(WebSocket).toHaveBeenCalledOnce());
+  expect(String(vi.mocked(WebSocket).mock.calls[0]![0])).toContain("input=text");
+  expect(devices.getUserMedia).not.toHaveBeenCalled();
+  ws.onmessage({data:"ready"});
+  expect(session.submit("  Buscar cafés  ")).toBe(true);
+  expect(ws.send).toHaveBeenCalledWith("text:Buscar cafés");
+  ws.onmessage({data:"task:reading"});
+  session.interrupt();
+  expect(ws.send).toHaveBeenCalledWith("task:stop");
+  ws.onmessage({data:"task:stopped"});
+  expect(status).toHaveBeenLastCalledWith("ready");
+  expect(ws.close).not.toHaveBeenCalled();
+  session.pause(true);
+  expect(session.submit("cancelado")).toBe(false);
   session.stop();
 });

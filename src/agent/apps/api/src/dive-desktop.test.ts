@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { describeAction, macPrompt, windowsPrompt } from "./dive-desktop.js";
 
 // Run the shipped JXA program with a fake Accessibility tree, no OS events.
-function mac(change: string, action: "move" | "click" = "click") {
+function mac(change: string, action: "move" | "point" | "click" = "click") {
   const initial = { AXRole:"AXButton", AXTitle:change==="sensitive" ? "Enviar" : "Buscar", AXEnabled:true, AXWindow:{} };
   const element = change === "replaced" ? {...initial} : initial;
   const press = vi.fn(() => 0), post = vi.fn();
@@ -152,4 +152,55 @@ it("reads a fresh Mac navigation target without invoking it", () => {
     $:api,ObjC:{import:vi.fn(),unwrap:(x:unknown)=>x},Ref:()=>[],
   });
   expect(parseTargets(result)).toEqual([{name:"buscar",x:100,y:200}]);
+});
+
+it("points without issuing mouse or press events", () => {
+  const {result,post,press,positions} = mac("stable","point");
+  expect(result).toBe("approved");
+  expect(positions.length).toBeGreaterThan(1);
+  expect(post).not.toHaveBeenCalled();
+  expect(press).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["append","Hola","Hola Daniel"],
+  ["replace","Hola mundo","Hola Daniel"],
+  ["replace","mundo mundo",null],
+  ["focus","Hola",null],
+  ["secure","",null],
+  ["otherApp","",null],
+  ["search",""," Daniel"],
+  ["search","ocupado",null],
+] as const)("checks the native field before editing (%s, %s)", (mode,old,expected) => {
+  const search = mode === "search";
+  const field = {AXRole:search?"AXTextField":"AXTextArea", AXEnabled:true, AXValue:old,
+    AXSubrole:search?"AXSearchField":mode==="secure"?"AXSecureTextField":null};
+  const request = describeAction({action:"type", text:mode==="replace"?"Daniel":" Daniel",
+    replace:mode==="replace"?"mundo":undefined});
+  const write = vi.fn((_field:unknown,_key:string,value:string) => { field.AXValue=value; return 0; });
+  let focused = false;
+  const api = Object.assign((v:string)=>v, {
+    NSString:{alloc:{initWithDataEncoding:()=>JSON.stringify(request)}},
+    NSFileHandle:{fileHandleWithStandardInput:{}}, NSScreen:{screens:{count:1}},
+    CGDisplayBounds:()=>({size:{width:1440,height:900}}), CGMainDisplayID:()=>1,
+    CGPointMake:vi.fn(), AXIsProcessTrusted:()=>true, CGEventSourceKeyState:()=>false,
+    NSEvent:{mouseLocation:{x:10,y:20},pressedMouseButtons:0},
+    NSWorkspace:{sharedWorkspace:{frontmostApplication:{bundleIdentifier:
+      search?"com.apple.Safari":mode==="otherApp"?"com.apple.Terminal":"com.apple.TextEdit"}}},
+    AXUIElementCreateSystemWide:()=>({get AXFocusedUIElement(){
+      if (focused && mode==="focus") return {...field};
+      focused=true;
+      return field;
+    }}),
+    AXUIElementCopyAttributeValue:(el:Record<string,unknown>,key:string,out:unknown[])=>{
+      out[0]=el[key]; return 0;
+    },
+    AXUIElementSetAttributeValue:write, CFEqual:Object.is,
+  });
+  const result = runInNewContext(macPrompt+"\nrun()", {
+    $:api, ObjC:{import:()=>{},unwrap:(x:unknown)=>x}, Ref:()=>[],
+  });
+  expect(result==="approved").toBe(expected!==null);
+  expect(write).toHaveBeenCalledTimes(expected===null?0:1);
+  expect(field.AXValue).toBe(expected??old);
 });

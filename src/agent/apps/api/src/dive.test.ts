@@ -6,6 +6,7 @@ import { EventEmitter } from "node:events";
 import { DiveSession, diveCost, type DiveControl, type DiveObserve } from "@mycellios/adapters";
 import { Hono } from "hono";
 import { expect, it, vi } from "vitest";
+import { wavePcm } from "./dive-speech.js";
 import { mountDive } from "./dive.js";
 
 const usage = {
@@ -14,13 +15,13 @@ const usage = {
   output_tokens_details: { text_tokens: 11, audio_tokens: 33 },
 };
 
-function fixture(control?: DiveControl, observe?: DiveObserve) {
+function fixture(control?: DiveControl, observe?: DiveObserve, speech?: (text: string, signal: AbortSignal) => Promise<Buffer>) {
   const socket = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, readyState: 1, send: vi.fn(), terminate: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const release = vi.fn();
-  const session = new DiveSession(socket as never, peer, "Mico", release, control, observe);
+  const session = new DiveSession(socket as never, peer, "Mico", release, control, observe, speech);
   const emit = (type: string, response?: object) => socket.emit("message", JSON.stringify({ type, response }));
   emit("session.updated");
   return { socket, session, emit, peer, release };
@@ -456,4 +457,64 @@ it("stops after eight steps even when the display keeps changing", async () => {
     expect(f.run).toHaveBeenCalledTimes(8);
     f.session.close();
   } finally { vi.useRealTimers(); }
+});
+
+it("advertises text editing, accepts literal corrections and rejects keys and control characters", () => {
+  for (const text of ["mañana","a\nb","   ","a\u202eb"]) {
+    const control = vi.fn();
+    const f = desktop(control);
+    f.socket.emit("message", JSON.stringify({ type: "session.created", session: { model: "qwen3.8-omni-flash-realtime" } }));
+    const schema = JSON.parse(f.socket.send.mock.calls[0]![0]).session.tools[0].function.parameters;
+    expect(schema.properties.action.enum).toContain("type");
+    f.speech();
+    f.request({action:"type",text,replace:"hoy"});
+    f.done();
+    expect(control).toHaveBeenCalledTimes(text === "mañana" ? 1 : 0);
+    f.session.close();
+  }
+});
+
+it("interrupts typed speech and accepts another task without opening a second connection", async () => {
+  vi.useFakeTimers();
+  const speech = vi.fn(async (_text:string,_signal:AbortSignal) => Buffer.alloc(3200));
+  const f = fixture(undefined,undefined,speech);
+  try {
+    f.session.receive("text:  ");
+    expect(f.peer.send).toHaveBeenCalledWith("task:error");
+    f.session.receive("text:Primero");
+    await vi.advanceTimersByTimeAsync(800);
+    f.emit("input_audio_buffer.speech_started");
+    f.session.receive("task:stop");
+    expect(speech.mock.calls[0]![1].aborted).toBe(true);
+    const count = f.socket.send.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(f.socket.send).toHaveBeenCalledTimes(count);
+    f.session.receive("text:Segundo");
+    await vi.advanceTimersByTimeAsync(800);
+    f.emit("input_audio_buffer.speech_started");
+    f.emit("input_audio_buffer.speech_stopped");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(f.peer.send).toHaveBeenCalledWith("task:ready");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it("accepts only complete mono PCM wave data at 16 kHz", () => {
+  const wav = Buffer.from("524946462600000057415645666d74201000000001000100803e0000007d0000020010006461746102000000abcd","hex");
+  expect(wavePcm(wav)).toEqual(Buffer.from([171,205]));
+  expect(() => wavePcm(wav.subarray(0,45))).toThrow();
+  wav.writeUInt16LE(2,22);
+  expect(() => wavePcm(wav)).toThrow();
+});
+
+it("drops queued writes on stop even if the model completes later", () => {
+  const control = vi.fn();
+  const f = desktop(control);
+  f.speech();
+  f.request({action:"type",text:"draft"});
+  f.session.receive("task:stop");
+  f.done();
+  expect(control).not.toHaveBeenCalled();
+  expect(f.peer.send).toHaveBeenCalledWith("task:stopped");
+  expect(f.peer.send).toHaveBeenCalledWith(expect.stringMatching(/^cost:/));
+  f.session.close();
 });

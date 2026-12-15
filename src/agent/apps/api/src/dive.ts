@@ -1,3 +1,4 @@
+import { renderInstruction } from "./dive-speech.js";
 import { observeDesktop } from "./dive-observe.js";
 import { hasDiveTrial, reserveDiveTrial, trialLimit } from "./dive-trials.js";
 import { controlDesktop } from "./dive-desktop.js";
@@ -42,9 +43,10 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
         if (!enabled() || trials >= trialLimit || current || (previewDir && !reserveDiveTrial(previewDir))) return ws.close(4001);
         trials++;
         try {
-          const sequence = local && c.req.query("control") === "sequence";
+          const sequence = local && c.req.query("control") === "assist";
           session = new DiveSession(openDive(key), ws, bot.name, () => { current = undefined; },
-            sequence ? controlDesktop : undefined, sequence ? observeDesktop : undefined);
+            sequence ? controlDesktop : undefined, sequence ? observeDesktop : undefined,
+            local && c.req.query("input") === "text" ? renderInstruction : undefined);
           current = session;
         } catch { ws.close(4003); }
       },
