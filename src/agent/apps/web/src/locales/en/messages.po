@@ -20206,8 +20206,8 @@ msgstr "Lens sees screen updates and can navigate, edit, copy and move windows. 
 msgid "Allow screen sharing to start Lens."
 msgstr "Allow screen sharing to start Lens."
 
-msgid "Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed."
-msgstr "Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed."
+msgid "Typed requests, locally generated speech and screenshots are processed online. Hide sensitive data. Charges may be delayed."
+msgstr "Typed requests, locally generated speech and screenshots are processed online. Hide sensitive data. Charges may be delayed."
 
 msgid "Floating panel"
 msgstr "Floating panel"

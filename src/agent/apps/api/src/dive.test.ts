@@ -551,16 +551,18 @@ it("refreshes the screen during speech and never appends after the turn", async 
   } finally { vi.useRealTimers(); }
 });
 
-it("sends exact typed requests and fresh manual images without speech recognition", async () => {
+it("pairs exact typed requests with local speech and uses silence only after an action", async () => {
   vi.useFakeTimers();
   try {
     const run=vi.fn<DiveControl>().mockResolvedValue("sent");
-    const f=fixture(run,async()=>[],undefined,true);
+    const f=fixture(run,async()=>[],async()=>Buffer.alloc(8000,1),true);
     f.socket.emit("message",JSON.stringify({type:"session.created",session:{model:"qwen3.8-omni-flash-realtime"}}));
     const events=()=>f.socket.send.mock.calls.map(([s])=>JSON.parse(s));
     expect(events()[0].session.turn_detection).toBeNull();
     f.session.receive("text:Escribe «mañana 08:02»");
-    expect(events().at(-1).session.instructions).toContain("mañana 08:02");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events().at(-2).session.instructions).toContain("mañana 08:02");
+    expect(events().at(-1).audio).toBe(Buffer.alloc(8000,1).toString("base64"));
     f.session.receive("1:./9j/AAAA");
     expect(events().slice(-4).map(e=>e.type)).toEqual(["input_audio_buffer.append","input_image_buffer.append","input_audio_buffer.commit","response.create"]);
     f.emit("response.created",{id:"one"});
@@ -570,6 +572,7 @@ it("sends exact typed requests and fresh manual images without speech recognitio
     await vi.advanceTimersByTimeAsync(600);
     f.session.receive("41:./9j/BBBB");
     await vi.advanceTimersByTimeAsync(1);
+    expect(events().at(-4).audio).toBe(Buffer.alloc(8000).toString("base64"));
     expect(events().at(-3).image).toBe("/9j/BBBB");
     expect(events().at(-1).type).toBe("response.create");
     f.session.receive("text:primera corrección");
@@ -580,7 +583,8 @@ it("sends exact typed requests and fresh manual images without speech recognitio
     f.emit("response.done",{id:"foreign",status:"completed",usage});
     expect(f.peer.send).not.toHaveBeenCalledWith("frame:2");
     f.emit("response.done",{id:"two",status:"completed",usage});
-    expect(events().at(-1).session.instructions).toContain("Otra petición");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events().at(-2).session.instructions).toContain("Otra petición");
     expect(f.peer.send).toHaveBeenCalledWith("frame:2");
     f.session.receive("task:stop");
     const count=events().length;
@@ -607,9 +611,9 @@ it.each([
   f.session.close();
 });
 
-function hybridSession() {
+function hybridSession(render: NonNullable<Parameters<typeof fixture>[2]> = async()=>Buffer.alloc(8000,1)) {
   const run = vi.fn<DiveControl>().mockResolvedValue("sent");
-  const f = fixture(run,async()=>[],undefined,true,true);
+  const f = fixture(run,async()=>[],render,true,true);
   f.socket.emit("message",JSON.stringify({type:"session.created",session:{model:"qwen3.8-omni-flash-realtime"}}));
   const events = () => f.socket.send.mock.calls.map(([s])=>JSON.parse(s));
   const voice = (n:number,level=1300) => {
@@ -620,6 +624,69 @@ function hybridSession() {
   };
   return {...f,events,voice,run};
 }
+
+it.each([0, 3, 8000, 960002])("rejects silent or malformed typed audio (%i bytes) and allows retry", async size=>{
+  vi.useFakeTimers();
+  const f=hybridSession(async text=>text==="retry" ? Buffer.alloc(8000,1) : Buffer.alloc(size,size===8000?0:1));
+  try {
+    f.session.receive("text:bad");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.peer.send).toHaveBeenCalledWith("task:error");
+    expect(f.events().map(e=>e.type)).toEqual(["session.update"]);
+    f.session.receive("text:retry");
+    await vi.advanceTimersByTimeAsync(0);
+    f.session.receive("2:./9j/AAAA");
+    expect(f.events().at(-1).type).toBe("response.create");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it.each([0, 15, 100])("discards a superseded typed turn after %i ms before committing voice", async ms=>{
+  vi.useFakeTimers();
+  const f=hybridSession(async()=>{
+    await new Promise(resolve=>setTimeout(resolve,10));
+    return Buffer.alloc(70000,1);
+  });
+  try {
+    f.session.receive("text:anterior");
+    await vi.advanceTimersByTimeAsync(ms);
+    f.voice(6);
+    f.session.receive("1:./9j/AAAA");
+    f.session.receive("2:./9j/BBBB");
+    f.voice(10,0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(f.events().filter(e=>e.type==="input_audio_buffer.clear")).toHaveLength(ms?1:0);
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append").map(e=>e.image)).toEqual(["/9j/BBBB"]);
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(1);
+    expect(f.events().at(-1).type).toBe("response.create");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it.each([false,true])("closes an interrupted tool once before a correction, already dispatched=%s",async dispatched=>{
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.voice(6);
+    f.session.receive("1:./9j/AAAA");
+    f.voice(10,0);
+    f.emit("response.created",{id:"old"});
+    const call={type:"function_call",name:"desktop",call_id:"calc",arguments:'{"action":"calculator"}'};
+    f.socket.emit("message",JSON.stringify({...call,type:"response.function_call_arguments.done",response_id:"old"}));
+    const done=()=>f.emit("response.done",{id:"old",status:"completed",usage,output:[call]});
+    if(dispatched) done();
+    f.session.receive("text:¿Qué asunto tiene?");
+    done();
+    done();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.run).toHaveBeenCalledTimes(dispatched?1:0);
+    const outputs=f.events().filter(e=>e.type==="conversation.item.create");
+    expect(outputs).toHaveLength(1);
+    expect(outputs[0].item.call_id).toBe("calc");
+    expect(JSON.parse(outputs[0].item.output).result).toBe("cancelled");
+    expect(f.events().at(-2).session.instructions).toContain("¿Qué asunto tiene?");
+    expect(f.peer.send).toHaveBeenCalledWith("frame:2");
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(1);
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
 
 it("streams a spoken turn before the pause and shows the result to the model after acting", async () => {
   vi.useFakeTimers();

@@ -20544,8 +20544,8 @@ msgstr "Lens verá la pantalla y podrá navegar, editar, copiar y mover ventanas
 msgid "Allow screen sharing to start Lens."
 msgstr "Permite compartir la pantalla para iniciar Lens."
 
-msgid "Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed."
-msgstr "El texto y las capturas se procesan en línea. Oculta los datos sensibles. Los cargos pueden tardar en aparecer."
+msgid "Typed requests, locally generated speech and screenshots are processed online. Hide sensitive data. Charges may be delayed."
+msgstr "Se procesan en línea el texto, la voz generada en tu equipo y las capturas. Oculta los datos sensibles. Los cargos pueden tardar en aparecer."
 
 msgid "Floating panel"
 msgstr "Panel flotante"

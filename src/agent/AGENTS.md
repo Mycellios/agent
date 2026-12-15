@@ -1788,7 +1788,9 @@
   control=workspace opt-in, stop on repeated states or cycles instead of a fixed
   task step count. Keep session receipt, duration, turn and spend limits. Require
   a fresh frame and single-use continuation per action. Local input=hybrid
-  uses manual turns for both voice and typed requests. Stream voice only during
+  uses manual turns for both voice and typed requests. Render typed turns with
+  local speech and retain exact spelling. Never submit silence for a new request.
+  Stream voice only during
   local speech detection, commit after a pause, and send a fresh screen after
   each action with a separate PCM prefix. Keep hosted VAD post-turn frames local.
   Drain and bill the previous reply before a correction. Switching to text

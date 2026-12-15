@@ -93,7 +93,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
                 if (current === session && ws.readyState === 1) ws.send(next ? "note:on" : "note:off");
               });
             } : undefined, sequence ? observeDesktop : undefined,
-            local && c.req.query("input") === "text" ? renderInstruction : undefined,
+            local && ["hybrid","direct","text"].includes(c.req.query("input") ?? "") ? renderInstruction : undefined,
             hybrid || (local && c.req.query("input") === "direct"), hybrid);
           current = session;
           if (sequence) unwatch = watchLensStop(() => {

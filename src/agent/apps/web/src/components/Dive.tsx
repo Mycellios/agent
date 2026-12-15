@@ -284,7 +284,7 @@ export function Dive({ bot, space }: {
         {intro ? <>
           {textMode && <p className="mt-2 text-xs text-muted-foreground">{t`Text mode · Microphone off`}</p>}
           {details && <p className="lens-reveal mt-2 text-xs leading-5 text-muted-foreground">
-            {textMode ? t`Typed requests and screen updates are processed online. Hide sensitive data. Charges may be delayed.` : t`Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed.`}
+            {textMode ? t`Typed requests, locally generated speech and screenshots are processed online. Hide sensitive data. Charges may be delayed.` : t`Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed.`}
           </p>}
           {details && available && <label className="mt-2 flex min-h-10 items-center justify-between gap-2 text-xs">
             <span>{shortcutError ? t`Shortcut unavailable` : t`Open Lens · Ctrl + Alt + Space`}</span>
