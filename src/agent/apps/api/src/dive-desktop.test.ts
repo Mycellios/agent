@@ -3,6 +3,9 @@ import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
 import { describeAction, macPrompt, windowsPrompt } from "./dive-desktop.js";
 
+// JXA returns opaque CF references for AX attributes, even for strings and booleans.
+const castRefToObject = (ref: {value: unknown}) => ref.value;
+
 // Run the shipped JXA program with a fake Accessibility tree, no OS events.
 function mac(change: string, action: "move" | "point" | "click" = "click") {
   const initial = { AXRole:"AXButton", AXTitle:change==="sensitive" ? "Enviar" : "Buscar", AXEnabled:true, AXWindow:{} };
@@ -11,7 +14,7 @@ function mac(change: string, action: "move" | "point" | "click" = "click") {
   let second = false;
   const prompt = vi.fn();
   const positions: number[][] = [];
-  const close = vi.fn();
+  const close = vi.fn(), flush = vi.fn();
   const panel = {
     setFrameOrigin: (value: {x:number,y:number}) => {
       positions.push([value.x,value.y]);
@@ -31,6 +34,7 @@ function mac(change: string, action: "move" | "point" | "click" = "click") {
     NSEvent: { pressedMouseButtons: 0, get mouseLocation() { return {x: change==="takeover" && second ? 55 : 32, y:32}; } },
     CGEventSourceKeyState: () => change==="escape" && second,
     NSMakePoint: (x:number, y:number) => ({x,y}), NSMakeRect: vi.fn(), NSMakeSize: vi.fn(),
+    NSApplication:{sharedApplication:{}}, CATransaction:{get flush(){flush();return true;}},
     NSPanel: {alloc:{initWithContentRectStyleMaskBackingDefer:()=>panel}},
     NSImageView: {alloc:{initWithFrame:()=>({})}}, NSImage:{alloc:{initWithSize:()=>({})}},
     NSWorkspace: {sharedWorkspace:{accessibilityDisplayShouldReduceMotion:change==="reduced"}},
@@ -43,15 +47,15 @@ function mac(change: string, action: "move" | "point" | "click" = "click") {
       return change==="gone" && second ? 1 : 0;
     },
     AXUIElementCopyAttributeValue:(e:Record<string,unknown>,k:string,out:unknown[])=>{
-      out[0]=e[k]; return 0;
+      out[0]={value:e[k]}; return 0;
     },
     AXUIElementPerformAction:press, CFEqual:Object.is, CGEventPost:post,
   });
   const result = runInNewContext(macPrompt+"\nrun()", {
-    $:api, ObjC:{import:()=>{},unwrap:(x:unknown)=>x}, Ref:()=>[], delay:()=>{},
+    $:api, ObjC:{import:()=>{},castRefToObject,unwrap:(x:unknown)=>x}, Ref:()=>[], delay:()=>{},
     Application:{currentApplication:()=>({displayDialog:prompt})},
   });
-  return {result,press,post,prompt,initial,positions,close};
+  return {result,press,post,prompt,initial,positions,close,flush};
 }
 
 it.each(["replaced","renamed","window","disabled","gone","during","takeover","escape","sensitive","multi","permissions"])(
@@ -74,7 +78,8 @@ it("invokes a navigation button automatically once without a coordinate click", 
 
 
 it("slides the Lens pointer, pulses at the target and removes it before pressing", () => {
-  const {positions, close, press} = mac("stable");
+  const {positions, close, press, flush} = mac("stable");
+  expect(flush).toHaveBeenCalledTimes(positions.length);
   expect(positions).toHaveLength(31);
   expect(positions[0]).toEqual([0,0]);
   expect(positions[9]).toEqual([344,299]);
@@ -141,15 +146,22 @@ it("reads a fresh Mac navigation target without invoking it", () => {
     AXUIElementCreateApplication:()=>({AXFocusedWindow:window}),
     AXUIElementCreateSystemWide:()=>({}), CFEqual:Object.is,
     AXUIElementCopyAttributeValue:(element:Record<string,unknown>,key:string,out:unknown[])=>{
-      out[0]=element[key];return 0;
+      out[0]={value:element[key]};return 0;
     },
-    AXValueGetValue:(value:unknown,_type:number,out:unknown[])=>{out[0]=value;return true;},
+    NSMutableData:{dataWithLength:(size:number)=>{
+      expect(size).toBe(16);
+      const bytes={};
+      return {bytes,mutableBytes:bytes};
+    }},
+    NSValue:{valueWithBytesObjCType:(bytes:object,type:string)=>
+      type==="{CGPoint=dd}"?{pointValue:bytes}:{sizeValue:bytes}},
+    AXValueGetValue:(value:object,_type:number,out:object)=>{Object.assign(out,value);return true;},
     AXUIElementCopyElementAtPosition:(_:unknown,x:number,y:number,out:unknown[])=>{
-      out[0]=button;return x===100 && y===200 ? 0 : 1;
+      out[0]={value:button};return x===100 && y===200 ? 0 : 1;
     },
   });
   const result = runInNewContext(macObserve+"\nrun()", {
-    $:api,ObjC:{import:vi.fn(),unwrap:(x:unknown)=>x},Ref:()=>[],
+    $:api,ObjC:{import:vi.fn(),castRefToObject,unwrap:(x:unknown)=>x},Ref:()=>[],
   });
   expect(parseTargets(result)).toEqual([{name:"buscar",x:100,y:200}]);
 });
@@ -198,13 +210,13 @@ it.each([
       return field;
     }}),
     AXUIElementCopyAttributeValue:(el:Record<string,unknown>,key:string,out:unknown[])=>{
-      out[0]=el[key]; return 0;
+      out[0]={value:el[key]}; return 0;
     },
     AXUIElementSetAttributeValue:write, CFEqual:Object.is,
     CFRangeMake:vi.fn(), AXValueCreate:()=>42, NSPasteboard:{generalPasteboard:{setStringForType:copied}},
   });
   const result = runInNewContext(macPrompt+"\nrun()", {
-    $:api, ObjC:{import:()=>{},unwrap:(x:unknown)=>x}, Ref:()=>[],
+    $:api, ObjC:{import:()=>{},castRefToObject,unwrap:(x:unknown)=>x}, Ref:()=>[],
   });
   expect(result==="approved").toBe(expected!==null);
   expect(copied).toHaveBeenCalledTimes(mode==="copy" && expected!==null?1:0);

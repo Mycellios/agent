@@ -57,6 +57,9 @@ function run() {
   function mouse(type) { $.CGEventPost(0,$.CGEventCreateMouseEvent(null,type,point,0)); }
   if (req.pointer && (Number($.NSScreen.screens.count) !== 1 || !$.AXIsProcessTrusted())) return "failed";
   function showCursor() {
+    // osascript has no AppKit event loop to present the animation between delays.
+    ObjC.import("QuartzCore");
+    $.NSApplication.sharedApplication;
     const start = origin;
     const scroll = req.action.indexOf("scroll_") === 0;
     const end = scroll ? start : $.NSMakePoint(point.x, size.height - point.y);
@@ -112,7 +115,7 @@ function run() {
         if (!i || reduced || f.radius) draw(f);
         panel.setFrameOrigin($.NSMakePoint(start.x+(end.x-start.x)*f.progress-32,start.y+(end.y-start.y)*f.progress-32));
         if (!i || reduced) panel.orderFrontRegardless;
-        panel.displayIfNeeded;
+        panel.display; $.CATransaction.flush;
         delay(reduced ? 0.15 : req.interval/1000);
         if (req.action === "point" && i === frames.length-1) {
           if (req.note) {
@@ -129,7 +132,7 @@ function run() {
             view.setFrame($.NSMakeRect(Math.min(end.x-32,size.width-w)<0 ? end.x-32 : Math.max(0,end.x-32-(size.width-w)),end.y>75 ? 32 : 0,64,64));
             label.setFrame($.NSMakeRect(0,end.y>75 ? 0 : 66,w,24));
             container.addSubview(label);
-            panel.displayIfNeeded;
+            panel.display; $.CATransaction.flush;
           }
           if (req.pin) {
             $.NSFileHandle.fileHandleWithStandardOutput.writeData($("pinned").dataUsingEncoding($.NSUTF8StringEncoding));
@@ -146,7 +149,7 @@ function run() {
   // Resolve a named, invokable control twice. Never synthesize a raw click.
   function attribute(element, key) {
     const value = Ref();
-    return $.AXUIElementCopyAttributeValue(element, $(key), value) === 0 ? value[0] : null;
+    return $.AXUIElementCopyAttributeValue(element, $(key), value) === 0 ? ObjC.castRefToObject(value[0]) : null;
   }
   function target() {
     const hit = Ref();

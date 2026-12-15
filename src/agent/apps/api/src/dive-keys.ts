@@ -53,7 +53,7 @@ function run() {
   const sys = $.AXUIElementCreateSystemWide(), field = Ref(), sub = Ref();
   if ($.AXUIElementCopyAttributeValue(sys,$("AXFocusedUIElement"),field)!==0) return "denied";
   if ($.AXUIElementCopyAttributeValue(field[0],$("AXSubrole"),sub)===0 &&
-      ObjC.unwrap(sub[0])==="AXSecureTextField") return "denied";
+      ObjC.unwrap(ObjC.castRefToObject(sub[0]))==="AXSecureTextField") return "denied";
   const pid = front.processIdentifier;
   if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== pid) return "interrupted";
   [true,false].forEach(function(down){

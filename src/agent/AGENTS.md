@@ -1809,6 +1809,8 @@
   Bind each action and its arguments to a single response ID. Late captures
   never enter a closed audio buffer or authorize pointer actions. Click only
   a listed navigation button/link reidentified after animation via AX or UI Automation.
+  Convert JXA Accessibility attribute references with ObjC.castRefToObject before
+  unwrapping them. Verify native button detection and cancellation on macOS.
   Show the click-through Lens pointer only after consent and dismiss it before
   the final target check. Keep the stationary marker for reduced motion.
   Check dive*.test.ts on API/web and the Qwen call regressions.

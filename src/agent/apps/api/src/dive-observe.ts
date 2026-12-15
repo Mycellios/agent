@@ -17,7 +17,7 @@ function run() {
   const size = $.CGDisplayBounds($.CGMainDisplayID()).size;
   function attr(element,key) {
     const value = Ref();
-    return $.AXUIElementCopyAttributeValue(element,$(key),value) === 0 ? value[0] : null;
+    return $.AXUIElementCopyAttributeValue(element,$(key),value) === 0 ? ObjC.castRefToObject(value[0]) : null;
   }
   const app = $.AXUIElementCreateApplication($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier);
   const queue = [attr(app,"AXFocusedWindow")], controls = [];
@@ -31,11 +31,15 @@ function run() {
       const name = label.trim().toLowerCase();
       if (names.indexOf(name)<0) continue;
       const pos = attr(el,"AXPosition"), box = attr(el,"AXSize");
-      const origin = Ref($.CGPointMake(0,0)), extent = Ref($.CGSizeMake(0,0));
-      if (!pos || !box || !$.AXValueGetValue(pos,1,origin) || !$.AXValueGetValue(box,2,extent)) continue;
-      const x = origin[0].x+extent[0].width/2, y = origin[0].y+extent[0].height/2;
+      // AXValueGetValue writes two 64-bit CGFloat values through a void pointer.
+      const origin = $.NSMutableData.dataWithLength(16), extent = $.NSMutableData.dataWithLength(16);
+      if (!pos || !box || !$.AXValueGetValue(pos,1,origin.mutableBytes) || !$.AXValueGetValue(box,2,extent.mutableBytes)) continue;
+      const p = $.NSValue.valueWithBytesObjCType(origin.bytes,"{CGPoint=dd}").pointValue;
+      const b = $.NSValue.valueWithBytesObjCType(extent.bytes,"{CGSize=dd}").sizeValue;
+      const x = p.x+b.width/2, y = p.y+b.height/2;
+      if (![x,y].every(Number.isFinite)) continue;
       const hit = Ref();
-      if ($.AXUIElementCopyElementAtPosition($.AXUIElementCreateSystemWide(),x,y,hit) !== 0 || !$.CFEqual(hit[0],el)) continue;
+      if ($.AXUIElementCopyElementAtPosition($.AXUIElementCreateSystemWide(),x,y,hit) !== 0 || !$.CFEqual(ObjC.castRefToObject(hit[0]),el)) continue;
       controls.push({name,x:Math.round(x*1000/(size.width-1)),y:Math.round(y*1000/(size.height-1))});
     } else {
       const children = attr(el,"AXChildren");
