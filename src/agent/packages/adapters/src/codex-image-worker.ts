@@ -13,6 +13,10 @@ let settled = false, finishTurn, failTurn;
 const completion = new Promise((resolve, reject) => { finishTurn = resolve; failTurn = reject; });
 completion.catch(() => {});
 const fail = code => { if (!settled) { settled = true; failTurn(new Error(code)); } };
+// Codex names why a turn or an image failed; only these known kinds become a fixed reason, its text never does.
+const reasonOf = info => { const kind = typeof info === 'string' ? info : info && typeof info === 'object' ? (info.type ?? Object.keys(info)[0]) : undefined;
+  return kind === 'usageLimitExceeded' ? 'usage_limit' : kind === 'serverOverloaded' ? 'overloaded' : kind === 'unauthorized' ? 'authentication'
+    : ['httpConnectionFailed','responseStreamConnectionFailed','responseStreamDisconnected'].includes(kind) ? 'connection' : 'generation_failed'; };
 const send = value => { if (!child.stdin.destroyed) child.stdin.write(JSON.stringify(value) + '\n'); };
 function request(method, params) {
   const id = ++sequence;
@@ -36,9 +40,9 @@ function receive(message) {
   if (message.method === 'turn/started' && p.threadId === threadId && !turnId) turnId = p.turn?.id;
   if (!threadId || !turnId || p.threadId !== threadId || (p.turnId ?? p.turn?.id) !== turnId) return;
   // A spent ChatGPT plan is not a failed generation: say so, so nobody retries in vain.
-  if (message.method === 'error' && p.willRetry !== true && p.error?.codexErrorInfo === 'usageLimitExceeded') { fail('usage_limit'); return; }
+  if (message.method === 'error' && p.willRetry !== true) { const reason = reasonOf(p.error?.codexErrorInfo); if (reason !== 'generation_failed') { fail(reason); return; } }
   if (message.method === 'item/completed' && ['imageGeneration','image_generation_call'].includes(p.item?.type)) {
-    if (p.item.status !== 'completed' || p.item.failure || p.item.error) { fail('generation_failed'); return; }
+    if (p.item.status !== 'completed' || p.item.failure || p.item.error) { fail(reasonOf(p.item.failure?.type ?? p.item.failure?.codexErrorInfo ?? p.item.error?.codexErrorInfo)); return; }
     if (image && image.id !== p.item.id) { fail('generation_failed'); return; }
     image = p.item;
   }
@@ -133,6 +137,6 @@ async function stop() {
 }
 (async () => {
   try { const result = await Promise.race([main(),completion.then(() => new Promise(() => {}))]); await stop(); process.stdout.write(JSON.stringify({nonce:input.nonce,...result})+'\n'); }
-  catch (error) { await stop(); const code = ['not_installed','authentication','invalid_input','output_limit','timeout','usage_limit'].includes(error.message) ? error.message : 'generation_failed'; process.stdout.write(JSON.stringify({nonce:input.nonce,error:code})+'\n'); process.exitCode=1; }
+  catch (error) { await stop(); const code = ['not_installed','authentication','invalid_input','output_limit','timeout','usage_limit','overloaded','connection'].includes(error.message) ? error.message : 'generation_failed'; process.stdout.write(JSON.stringify({nonce:input.nonce,error:code})+'\n'); process.exitCode=1; }
 })();
 `;
