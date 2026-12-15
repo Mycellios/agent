@@ -688,7 +688,7 @@
   say so. A checker's ask, rules, mandatory approval and existing cards or
   approvals keep asking. Verify the executor-readonly-approval Auto Review tests.
 
-- MCP servers are shared the way OpenBot shares them: `McpServer.allMicos` lets every
+- MCP servers can be shared with one switch: `McpServer.allMicos` lets every
   Mico of the owner use the enabled server with all its tools, without a `BotMcpServer`
   row; an assignment of a Mico still wins and can limit its tools. New servers from the
   MCP form start shared, existing ones and marketplace apps start private. Never share a

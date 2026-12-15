@@ -1,4 +1,4 @@
--- Connectors shared with every Mico (as OpenBot does): one flag instead of one assignment per Mico.
+-- Connectors shared with every Mico: one flag instead of one assignment per Mico.
 -- Additive: older revisions ignore the column and keep reading the per-Mico assignments.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
