@@ -5,10 +5,20 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 const root = path.resolve(import.meta.dirname, "../../..");
+// The comparison needs the previous commit of these files. A prepared Engine workspace holds the
+// Agent files untracked, so there is no history to compare against and the check runs in Agent's own CI.
+function tracked(name: string) {
+  try {
+    execFileSync("git", ["cat-file", "-e", `HEAD:${name}`], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
 describe("Tailscale deployment boundaries", () => {
   for (const file of ["docker-compose.yml", "docker-compose.prod.yml", "docker-compose.images.yml"]) {
-    it(`only adds the two server-owned gateway settings to ${file}`, () => {
-      const name = `src/agent/infra/compose/${file}`;
+    const name = `src/agent/infra/compose/${file}`;
+    it.skipIf(!tracked(name))(`only adds the two server-owned gateway settings to ${file}`, () => {
       const current = parse(readFileSync(path.join(root, "infra/compose", file), "utf8"), { merge: true });
       const previous = parse(execFileSync("git", ["show", `HEAD:${name}`], { encoding: "utf8" }), { merge: true });
       for (const service of ["api", "worker"]) {
