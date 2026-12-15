@@ -1,0 +1,80 @@
+import { once, EventEmitter } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { serve } from "@hono/node-server";
+import { createNoServerWebSocketServer } from "@mycellios/adapters";
+import { Hono } from "hono";
+import WebSocket from "ws";
+import { expect, it, vi } from "vitest";
+import { mountDive } from "./dive.js";
+
+const fake = vi.hoisted(() => ({open:vi.fn(),control:vi.fn()}));
+vi.mock("@mycellios/adapters", async original => ({
+  ...await original<typeof import("@mycellios/adapters")>(), openDive:fake.open,
+}));
+vi.mock("./dive-desktop.js", () => ({controlDesktop:fake.control}));
+
+it("relays a real loopback WebSocket without provider or desktop access", async () => {
+  const dir = mkdtempSync(join(tmpdir(),"dive-wire-"));
+  const provider = Object.assign(new EventEmitter(), {
+    readyState:1, bufferedAmount:0, send:vi.fn(), terminate:vi.fn(),
+  });
+  const upstream = (type:string, fields={}) => provider.emit("message",JSON.stringify({type,...fields}));
+  fake.open.mockReturnValue(provider);
+  fake.control.mockResolvedValue("denied");
+  const app = new Hono();
+  const original = Object.getOwnPropertyDescriptor(process,"platform")!;
+  let origin = "";
+  const deps = {prisma:{bot:{findFirst:async()=>({name:"Mico"})}} as never, trustedOrigin:(o:string)=>o===origin};
+  const auth = async()=>({userId:"owner",spaceId:"local"} as never);
+  const env = {MYCELLIOS_DIVE_USER_ID:"owner",MYCELLIOS_DIVE_API_KEY:"mock"};
+  let api;
+  try {
+    Object.defineProperty(process,"platform",{value:"darwin"});
+    api=mountDive(app,deps,auth,env,dir);
+    const hosted = new Hono();
+    mountDive(hosted,deps,auth,env);
+    expect(await (await hosted.request("/api/dive/status")).json()).toEqual({enabled:true});
+  } finally { Object.defineProperty(process,"platform",original); }
+  const server=serve({fetch:app.fetch,port:0,hostname:"127.0.0.1",
+    websocket:{server:createNoServerWebSocketServer()}});
+  await once(server,"listening");
+  origin="http://127.0.0.1:"+(server.address() as AddressInfo).port;
+  const ws=new WebSocket(origin.replace("http:","ws:")+"/api/dive/live?v=1&control=1&bot=mico",{origin});
+  const messages:string[]=[];
+  ws.on("message",m=>messages.push(m.toString()));
+  try {
+    await once(ws,"open");
+    expect(fake.open).toHaveBeenCalledOnce();
+    upstream("session.updated");
+    upstream("input_audio_buffer.speech_started");
+    await vi.waitFor(()=>expect(messages).toContain("frame:1"));
+    ws.send(Buffer.alloc(1280));
+    ws.send("1:+/9j/");
+    ws.send("1:.AAAA");
+    await vi.waitFor(()=>expect(provider.send).toHaveBeenCalledTimes(2));
+    upstream("input_audio_buffer.speech_stopped");
+    upstream("response.created",{response:{id:"first"}});
+    upstream("response.function_call_arguments.done",{response_id:"first",call_id:"order",
+      name:"desktop",arguments:'{"action":"browser"}'});
+    upstream("response.done",{response:{id:"first",status:"completed",usage:{
+      input_tokens:10,output_tokens:3,total_tokens:13,input_tokens_details:{text_tokens:5,audio_tokens:5},
+      output_tokens_details:{text_tokens:3},
+    }}});
+    await vi.waitFor(()=>expect(messages).toContain("action:denied"));
+    expect(fake.control).toHaveBeenCalledExactlyOnceWith({action:"browser"},expect.any(AbortSignal));
+    ws.send("control:off");
+    await vi.waitFor(()=>expect(messages).toContain("control:off"));
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+    api.closeAll();
+    await once(ws,"close");
+    expect(provider.terminate).toHaveBeenCalledOnce();
+  } finally {
+    ws.terminate();
+    api.closeAll();
+    server.close();
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

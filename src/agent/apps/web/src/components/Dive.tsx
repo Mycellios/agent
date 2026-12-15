@@ -46,11 +46,13 @@ export function Dive({ bot, space }: {
 
   if (!enabled) return null;
   const actions = {
+    retry: t`Action skipped. Hold the screen steady and repeat your request.`,
+    revoking: t`Turning off control…`,
     active: t`Control on · Confirm each action on your computer`,
     pending: t`Check the action on your computer. Cancel if the target changed.`,
     sent: t`Action sent · Speak again to share the result`,
     denied: t`Action cancelled`,
-    failed: t`Action failed. Use one display and check Accessibility permissions on Mac.`,
+    failed: t`Action blocked. Check the target, use one screen and allow Accessibility on Mac.`,
     off: t`View only · Restart Dive and share your entire screen to enable control.`,
   };
   const labels = {
@@ -102,11 +104,11 @@ export function Dive({ bot, space }: {
           <Button className="mt-3 w-full" variant="secondary" aria-pressed={control} onClick={() => setControl(!control)}>
             {control ? t`Computer control on` : t`Enable computer control`}
           </Button>
-          {control && <p className="mt-2 text-xs">{t`Share your entire screen. Dive can open apps, search Google and use the mouse. It points before a click. Confirm each action locally.`}</p>}
+          {control && <p className="mt-2 text-xs">{t`Share your entire screen. Dive can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally.`}</p>}
         </>}
         {live && control && <>
           <p role="status" className="mt-2 text-xs">{actions[status]}</p>
-          {status !== "off" && <Button className="mt-2 w-full" variant="secondary" onClick={() => session.current?.revoke()}>
+          {status !== "off" && status !== "revoking" && <Button className="mt-2 w-full" variant="secondary" onClick={() => session.current?.revoke()}>
             {t`Turn off control`}
           </Button>}
         </>}

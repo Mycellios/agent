@@ -97,15 +97,15 @@ function desktop(control?: DiveControl) {
   const f = fixture(control);
   function request(args: object, id = "call") {
     f.socket.emit("message", JSON.stringify({ type: "response.function_call_arguments.done",
-      call_id: id, name: "desktop", arguments: JSON.stringify(args) }));
+      response_id:"r1", call_id: id, name: "desktop", arguments: JSON.stringify(args) }));
   }
   const speech = () => {
     f.emit("input_audio_buffer.speech_started");
     f.session.receive("1:./9j/AAAA");
     f.emit("input_audio_buffer.speech_stopped");
-    f.emit("response.created");
+    f.emit("response.created",{id:"r1"});
   };
-  const done = () => f.emit("response.done", { status: "completed", usage });
+  const done = () => f.emit("response.done", { id:"r1", status: "completed", usage });
   return { ...f, request, speech, done };
 }
 
@@ -188,12 +188,137 @@ it("binds a missing tool name to its own output item only", async () => {
     const control = vi.fn<DiveControl>().mockResolvedValue("denied");
     const f = desktop(control);
     f.speech();
-    f.socket.emit("message", JSON.stringify({type:"response.output_item.added",
+    f.socket.emit("message", JSON.stringify({type:"response.output_item.added", response_id:"r1",
       item:{type:"function_call", name:"desktop", call_id:"same"}}));
-    f.socket.emit("message", JSON.stringify({type:"response.function_call_arguments.done",
+    f.socket.emit("message", JSON.stringify({type:"response.function_call_arguments.done", response_id:"r1",
       call_id, arguments: JSON.stringify({action:"browser"})}));
     f.done();
     expect(control).toHaveBeenCalledTimes(call_id === "same" ? 1 : 0);
     f.session.close();
   }
+});
+
+function stream() {
+  const run = vi.fn<DiveControl>().mockResolvedValue("sent");
+  const f = fixture(run);
+  const send = (type: string, fields: object) => f.socket.emit("message", JSON.stringify({type,...fields}));
+  function start(n: number, frame = true) {
+    f.emit("input_audio_buffer.speech_started");
+    if (frame) f.session.receive(n + ":./9j/AAAA");
+    f.emit("input_audio_buffer.speech_stopped");
+    f.emit("response.created", {id:"r"+n});
+  }
+  function call(n: number, action = "browser") {
+    send("response.function_call_arguments.done", {response_id:"r"+n, name:"desktop", call_id:"c"+n,
+      arguments:JSON.stringify({action})});
+  }
+  const done = (n: number) => f.emit("response.done", {id:"r"+n, status:"completed",usage});
+  return {...f,run,send,start,call,done};
+}
+
+it.each(["late","early","duplicate","mismatched","replay"])("discards an unrelated or ambiguous order: %s", kind => {
+  const f = stream();
+  f.start(1);
+  if (kind === "late") f.start(2);
+  if (kind === "replay") { f.done(1); f.emit("response.created",{id:"r1"}); }
+  f.call(1);
+  if (kind === "early") f.start(2);
+  if (kind === "duplicate") f.call(1,"files");
+  f.done(kind === "early" || kind === "mismatched" ? 2 : 1);
+  expect(f.run).not.toHaveBeenCalled();
+  f.session.close();
+});
+
+it("accepts a short app request with a late local image but never appends it to the next audio turn", () => {
+  const f = stream();
+  f.start(1,false); f.call(1); f.done(1);
+  expect(f.run).not.toHaveBeenCalled();
+  f.session.receive("1:./9j/AAAA");
+  expect(f.run).toHaveBeenCalledOnce();
+  expect(f.socket.send.mock.calls.some(([s])=>s.includes("input_image_buffer"))).toBe(false);
+  f.session.close();
+});
+
+it("reports a missing frame and never points using an unseen image", () => {
+  vi.useFakeTimers();
+  try {
+    const f=stream();
+    f.start(1,false); f.call(1,"scroll_down"); f.done(1);
+    f.session.receive("1:./9j/AAAA");
+    vi.advanceTimersByTime(2000);
+    expect(f.run).not.toHaveBeenCalled();
+    expect(f.peer.send).toHaveBeenCalledWith("action:retry");
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
+
+it("ignores a delayed completion without dropping the next valid action", () => {
+  const f=stream();
+  f.start(1); f.call(1); f.start(2); f.call(2,"calculator"); f.done(1);
+  expect(f.run).not.toHaveBeenCalled();
+  f.done(2);
+  expect(f.run).toHaveBeenCalledExactlyOnceWith({action:"calculator"},expect.any(AbortSignal));
+  f.session.close();
+});
+
+it.each(["interrupt","revoke","disconnect","timeout"])("cleans up late capture on %s", mode => {
+  vi.useFakeTimers();
+  try {
+    const f=stream();
+    f.start(1,false); f.call(1); f.done(1);
+    if(mode==="interrupt") f.start(2);
+    if(mode==="revoke") f.session.receive("control:off");
+    if(mode==="disconnect") f.session.close();
+    vi.advanceTimersByTime(1500);
+    f.session.receive("1:./9j/AAAA");
+    expect(f.run).not.toHaveBeenCalled();
+    if(mode==="timeout") expect(f.peer.send).toHaveBeenCalledWith("action:retry");
+    else expect(f.peer.send).not.toHaveBeenCalledWith("action:retry");
+    f.session.close();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+it("aborts the native prompt when its original screen becomes stale", () => {
+  vi.useFakeTimers();
+  try {
+    const f=stream();
+    f.run.mockImplementationOnce((_,signal)=>new Promise(resolve=>signal.addEventListener("abort",()=>resolve("denied"))));
+    f.start(1); vi.advanceTimersByTime(14000); f.call(1); f.done(1);
+    vi.advanceTimersByTime(1001);
+    expect(f.run.mock.calls[0]![1].aborted).toBe(true);
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
+
+it("does not charge or prompt twice when a completion is replayed", () => {
+  const f = stream();
+  f.start(1); f.call(1); f.done(1); f.done(1);
+  expect(f.run).toHaveBeenCalledOnce();
+  expect(f.peer.send.mock.calls.filter(([s]) => String(s).startsWith("cost:"))).toHaveLength(1);
+  f.session.close();
+});
+
+it("blocks mismatched final tool output and stays connected for a new turn", () => {
+  const f = stream();
+  f.start(1); f.call(1);
+  f.emit("response.done", {id:"r1",status:"completed",usage,
+    output:[{type:"function_call",name:"desktop",call_id:"unrelated"}]});
+  expect(f.run).not.toHaveBeenCalled();
+  expect(f.peer.send).toHaveBeenCalledWith("action:retry");
+  f.start(2); f.call(2); f.done(2);
+  expect(f.run).toHaveBeenCalledOnce();
+  f.session.close();
+});
+
+it("does not bind a delayed response creation to speech still in progress", () => {
+  const f = stream();
+  f.start(1);
+  f.emit("input_audio_buffer.speech_started");
+  f.session.receive("2:./9j/AAAA");
+  f.emit("response.created", {id:"r3"});
+  f.emit("input_audio_buffer.speech_stopped");
+  f.call(3); f.done(3);
+  expect(f.run).not.toHaveBeenCalled();
+  f.session.close();
 });

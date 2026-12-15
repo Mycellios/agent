@@ -85,3 +85,37 @@ it.each(["browser", "window", "monitor"])("requires full screen and revokes cont
   expect(ws.send.mock.calls).toEqual(surface === "monitor" ? [["control:off"]] : []);
   session.stop();
 });
+
+it("ends the pending control connection if Escape precedes the handshake", async () => {
+  const {ws, screen, state} = setup("monitor");
+  await vi.waitFor(() => expect(WebSocket).toHaveBeenCalled());
+  ws.readyState = 0;
+  window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape"}));
+  ws.onmessage({data:"ready"});
+  expect(ws.close).toHaveBeenCalledOnce();
+  expect(screen.stop).toHaveBeenCalledOnce();
+  expect(state).toHaveBeenLastCalledWith("ended");
+});
+
+it.each([true,false])("waits for server revocation or ends the session, ack=%s",async acknowledged=>{
+  const {ws,session}=setup("monitor");
+  await vi.waitFor(()=>expect(WebSocket).toHaveBeenCalled());
+  vi.useFakeTimers();
+  try {
+    ws.onmessage({data:"ready"});
+    session.revoke();
+    if(acknowledged) ws.onmessage({data:"control:off"});
+    vi.advanceTimersByTime(1600);
+    expect(ws.close).toHaveBeenCalledTimes(acknowledged?0:1);
+    session.stop();
+  } finally { vi.useRealTimers(); }
+});
+
+it("prefers the specific close reason over the generic websocket error",async ()=>{
+  const {ws,state}=setup();
+  await vi.waitFor(()=>expect(WebSocket).toHaveBeenCalled());
+  const events=ws as unknown as {onerror():void;onclose(e:{code:number}):void};
+  events.onerror();
+  events.onclose({code:4004});
+  expect(state).toHaveBeenLastCalledWith("receipt");
+});

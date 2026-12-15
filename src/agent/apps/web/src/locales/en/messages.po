@@ -20121,8 +20121,8 @@ msgstr "Action sent · Speak again to share the result"
 msgid "Action cancelled"
 msgstr "Action cancelled"
 
-msgid "Action failed. Use one display and check Accessibility permissions on Mac."
-msgstr "Action failed. Use one display and check Accessibility permissions on Mac."
+msgid "Action blocked. Check the target, use one screen and allow Accessibility on Mac."
+msgstr "Action blocked. Check the target, use one screen and allow Accessibility on Mac."
 
 msgid "View only · Restart Dive and share your entire screen to enable control."
 msgstr "View only · Restart Dive and share your entire screen to enable control."
@@ -20133,8 +20133,8 @@ msgstr "Computer control on"
 msgid "Enable computer control"
 msgstr "Enable computer control"
 
-msgid "Share your entire screen. Dive can open apps, search Google and use the mouse. It points before a click. Confirm each action locally."
-msgstr "Share your entire screen. Dive can open apps, search Google and use the mouse. It points before a click. Confirm each action locally."
+msgid "Share your entire screen. Dive can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally."
+msgstr "Share your entire screen. Dive can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally."
 
 msgid "Turn off control"
 msgstr "Turn off control"
@@ -20150,3 +20150,9 @@ msgstr "Dive could not verify the requested action."
 
 msgid "Qwen reported an error and Dive stopped."
 msgstr "Qwen reported an error and Dive stopped."
+
+msgid "Action skipped. Hold the screen steady and repeat your request."
+msgstr "Action skipped. Hold the screen steady and repeat your request."
+
+msgid "Turning off control…"
+msgstr "Turning off control…"

@@ -1777,7 +1777,8 @@
   Separate from calls, Credits, chat history and human-only PC sharing. Use
   browser-selected display capture, 16 kHz PCM and one JPEG per speech start
   in messages below 64 KiB. Stop at 10 minutes, 40 turns or USD 0.10 reported
-  list cost. The ten attempts per API process are not a billing guarantee.
+  list cost. Reserve ten attempts per local Dev data directory across restarts
+  (per API process elsewhere). These checks are not an account billing guarantee.
   In a seeded, stopped Mycellios Dev profile, pipe the key on stdin to
   `npm run dev:desktop -- --headless --dive-stdin`. Only that preview owner
   can use Dive. Never inherit provider keys into the development environment.
@@ -1785,7 +1786,10 @@
   Keep the desktop tool absent from hosted and view-only sessions. Validate one
   action per fresh spoken frame, require a native confirmation, and abort on
   interrupt, pause, mute, revoke or disconnect. No shell, arbitrary URLs or keys.
-  Check both dive.test.ts suites and the Qwen call regressions.
+  Bind each action and its arguments to a single response ID. Late captures
+  never enter a closed audio buffer or authorize pointer actions. Click only
+  a named button/link reidentified after approval via AX or UI Automation.
+  Check dive*.test.ts on API/web and the Qwen call regressions.
 - Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
   when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.
   Hosted calls use MYCELLIOS_VOICE_WALLET_SECRET shared only by the API and

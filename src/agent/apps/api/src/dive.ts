@@ -1,3 +1,4 @@
+import { reserveDiveTrial } from "./dive-trials.js";
 import { controlDesktop } from "./dive-desktop.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { DiveSession, openDive } from "@mycellios/adapters";
@@ -7,8 +8,8 @@ import type { Hono } from "hono";
 import { liveUpgradeRefusal, withQuerySpace, type LiveTranscriptionRouteDeps } from "./voice-live-transcription.js";
 
 export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "prisma" | "trustedOrigin">,
-  authenticate: (request: Request) => Promise<Actor | null>, env = process.env, preview = false) {
-  const local = preview && ["darwin","win32"].includes(process.platform);
+  authenticate: (request: Request) => Promise<Actor | null>, env = process.env, previewDir?: string) {
+  const local = !!previewDir && ["darwin","win32"].includes(process.platform);
   const key = env.MYCELLIOS_DIVE_API_KEY?.trim();
   const owner = env.MYCELLIOS_DIVE_USER_ID?.trim();
   let current: DiveSession | undefined;
@@ -35,7 +36,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
     const end = () => session?.close();
     return upgradeWebSocket(c, {
       onOpen: (_, ws) => {
-        if (!enabled() || current) return ws.close(4001);
+        if (!enabled() || current || (previewDir && !reserveDiveTrial(previewDir))) return ws.close(4001);
         trials++;
         try {
           session = new DiveSession(openDive(key), ws, bot.name, () => { current = undefined; },
