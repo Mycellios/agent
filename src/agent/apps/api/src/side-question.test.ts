@@ -218,8 +218,51 @@ it("does not cache an empty prediction so a later visit can retry", async () => 
   const input = { botId: "bot", runId: "finished" };
   await expect(f.client().threads.suggestNextPrompt(input)).resolves.toEqual({ text: null });
   await expect(f.client().threads.suggestNextPrompt(input)).resolves.toEqual({ text: null });
-  expect(f.resolveModel).toHaveBeenCalledTimes(2);
+  // Each request retries the transient failure once before giving up.
+  expect(f.resolveModel).toHaveBeenCalledTimes(4);
   expect(f.run).not.toHaveBeenCalled();
+});
+
+it("retries once after a transient model failure and offers the suggestion", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }], createdAt: new Date(),
+  }]);
+  f.resolveCompletedPromptModel.mockResolvedValue(null);
+  f.resolveModel.mockRejectedValueOnce(new Error("temporary outage"));
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" }))
+    .resolves.toEqual({ text: "The login page." });
+  expect(f.resolveModel).toHaveBeenCalledTimes(2);
+  expect(f.run).toHaveBeenCalledOnce();
+});
+
+it("does not retry when the model answers NONE", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "Which environment should I deploy to?" }], createdAt: new Date(),
+  }]);
+  f.run.mockImplementationOnce(async function* () {
+    yield { type: "done" as const, text: "NONE" };
+  });
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" }))
+    .resolves.toEqual({ text: null });
+  expect(f.run).toHaveBeenCalledOnce();
+});
+
+it("still predicts for a chat idle for a few hours", async () => {
+  const f = fixture();
+  f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+  f.tx.message.findMany.mockResolvedValue([{
+    id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+    blocks: [{ kind: "text", text: "The mobile checks are pending." }],
+    createdAt: new Date(Date.now() - 5 * 60 * 60_000),
+  }]);
+  await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" }))
+    .resolves.toEqual({ text: "The login page." });
 });
 
 it("does not pay to predict when reopening a long-idle chat", async () => {
