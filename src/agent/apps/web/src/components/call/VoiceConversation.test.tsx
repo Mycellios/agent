@@ -462,3 +462,38 @@ it("retries temporary recognition failures twice and cancels a pending retry on 
     expect(audio.listen).toHaveBeenCalledTimes(4);
   } finally { vi.useRealTimers(); }
 });
+
+it("keeps a Qwen walk active when minimized and releases the screen on hangup", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const release = vi.fn(async () => {});
+  const request = vi.fn(async () => ({ released: false, release }));
+  vi.stubGlobal("navigator", { wakeLock: { request } });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })));
+  const controller = { setMuted: vi.fn(), interrupt: vi.fn(), close: vi.fn(), silenceOutput: vi.fn() };
+  realtime.connect.mockResolvedValue(controller);
+  const host = document.createElement("div");
+  root = createRoot(host);
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    await act(async () => root!.render(<VoiceConversation rpc={{} as RpcClient}
+      bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} />));
+    const click = async (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+    const options = realtime.connect.mock.calls[0]![0];
+    expect(options.greeting).toBe(true);
+    await click(".mico-live > button");
+    expect(request).toHaveBeenCalledWith("screen");
+    await act(async () => options.hooks.phase("speaking"));
+    await click(".mico-orb");
+    expect(controller.interrupt).toHaveBeenCalledOnce();
+    await click('.mico-live [aria-label="Mute audio"]');
+    expect(controller.silenceOutput).toHaveBeenCalledWith(true);
+    await click('[aria-label="Minimize call"]');
+    expect(release).not.toHaveBeenCalled();
+    await click('[aria-label="Expand"]');
+    await act(async () => options.hooks.reconnecting(true));
+    expect(host.querySelector(".mico-live")?.textContent).toContain("Reconnecting");
+    await click('.mico-live [aria-label="End voice conversation"]');
+    expect(controller.close).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+  } finally { setGeneralPreferences({ realtimeCalls: false }); }
+});

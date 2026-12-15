@@ -8576,3 +8576,15 @@ msgstr "{composioHint} מתחבר דרך חשבון Composio שלך. התחבר 
 #: src/pages/PluginsOverlay.tsx
 msgid "Connect with Composio"
 msgstr "התחברות עם Composio"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "קרדיטים במחיר עלות · עד {0} דקות לשיחה"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "מצב הליכה · השארת המסך דולק"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "השתקת שמע"

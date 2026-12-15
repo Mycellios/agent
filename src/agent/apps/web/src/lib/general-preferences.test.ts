@@ -71,3 +71,11 @@ it("defaults to managed live voice only when offered and retains explicit choice
   setGeneralPreferences({ readReplies: true });
   expect(liveVoiceSelected(getGeneralPreferences(), status)).toBe(false);
 });
+
+it("keeps the Qwen voice independent from device speech and rejects unknown choices", () => {
+  expect(parseGeneralPreferences("{}").qwenVoice).toBe("default");
+  expect(parseGeneralPreferences('{"qwenVoice":"custom"}').qwenVoice).toBe("default");
+  setGeneralPreferences({ qwenVoice: "albor", deviceVoice: "local-1" });
+  setGeneralPreferences({ realtimeCalls: false });
+  expect(getGeneralPreferences()).toMatchObject({ qwenVoice: "albor", deviceVoice: "local-1" });
+});

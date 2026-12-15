@@ -8577,3 +8577,15 @@ msgstr "{composioHint}은(는) 내 Composio 계정으로 연결됩니다. Compos
 #: src/pages/PluginsOverlay.tsx
 msgid "Connect with Composio"
 msgstr "Composio로 연결"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "원가로 크레딧 사용 · 통화당 최대 {0}분"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "산책 모드 · 화면 켜두기"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "음소거"

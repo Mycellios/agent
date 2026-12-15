@@ -8577,3 +8577,15 @@ msgstr "{composioHint} se conecta pela sua própria conta do Composio. Entre uma
 #: src/pages/PluginsOverlay.tsx
 msgid "Connect with Composio"
 msgstr "Conectar com o Composio"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "Créditos a preço de custo · até {0} min por chamada"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Modo caminhada · manter tela ligada"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Silenciar áudio"
