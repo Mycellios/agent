@@ -33,6 +33,7 @@ export function mcpServerDto(
     headers: unknown;
     secretId: string | null;
     enabled: boolean;
+    allMicos: boolean;
     revision: number;
     healthStatus: string;
     healthMessage: string | null;
@@ -69,6 +70,7 @@ export function mcpServerDto(
     oauthStatus: oauth.status,
     oauthClientId: oauth.clientId,
     enabled: row.enabled,
+    allMicos: row.allMicos,
     revision: row.revision,
     health: mcpServerHealthDto(row),
     createdAt: row.createdAt.toISOString(),
@@ -316,6 +318,8 @@ export function createMcpServers(
           : {}) as Prisma.InputJsonValue,
         secretId: stored?.id,
         enabled: input.enabled,
+        // A private-network server stays assignment-only.
+        allMicos: input.networkId ? false : (input.allMicos ?? false),
       },
     });
   };

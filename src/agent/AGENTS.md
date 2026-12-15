@@ -688,12 +688,20 @@
   say so. A checker's ask, rules, mandatory approval and existing cards or
   approvals keep asking. Verify the executor-readonly-approval Auto Review tests.
 
+- MCP servers are shared the way OpenBot shares them: `McpServer.allMicos` lets every
+  Mico of the owner use the enabled server with all its tools, without a `BotMcpServer`
+  row; an assignment of a Mico still wins and can limit its tools. New servers from the
+  MCP form start shared, existing ones and marketplace apps start private. Never share a
+  memory connection or a private-network server, and keep `mcp.servers.share` a flag-only
+  write (no revision bump). Check `mcp-connector` and the MCP router and overlay tests.
+
 - Tailscale connections use the optional private Linux gateway in `infra/tailscale`.
   Each user/Space/network owns a userspace device; never enable global private
   egress or join customer routes to the API/worker host. Require both the network's
   Mico allowlist and existing MCP/tool assignments. Revalidate cached sessions,
   membership, company policy and exact MCP binding at every request. Private OAuth
-  origins require explicit per-MCP grants. Never fall back to public egress after
+  origins require explicit per-MCP grants. Never share a private-network server
+  with every Mico (`McpServer.allMicos`). Never fall back to public egress after
   a private connection fails. Verify tailscale contract/adapter, MCP connector/OAuth,
   gateway and deployment tests, `scripts/verify-tailscale-db.ts` and
   `scripts/verify-tailscale-ui.mjs`. Fixtures do not qualify real Tailscale consent.

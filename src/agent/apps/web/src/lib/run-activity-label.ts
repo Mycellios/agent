@@ -165,7 +165,6 @@ const SIMPLE_TOOLS = new Map<string, SimpleKind>(Object.entries({
   organize_bot: "micos",
   set_child_instructions: "micos",
   set_child_bot_model: "micos",
-  assign_child_connector: "micos",
   propose_instructions_update: "micos",
 } satisfies Record<string, SimpleKind>));
 

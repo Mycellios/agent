@@ -8,11 +8,19 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { SpaceRpcProvider } from "../lib/space-rpc";
 import { McpServersOverlay } from "./McpServersOverlay";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), test: vi.fn(), update: vi.fn() }));
-const access = vi.hoisted(() => ({ all: vi.fn(), replace: vi.fn(), bots: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), test: vi.fn(), update: vi.fn(), share: vi.fn() }));
+const access = vi.hoisted(() => ({
+  all: vi.fn(),
+  replace: vi.fn(),
+  approve: vi.fn(),
+  bots: vi.fn(),
+}));
 const boundTest = vi.hoisted(() => vi.fn());
 const api = vi.hoisted(() => ({
-  mcp: { servers: mocks, assignments: { all: access.all, replace: access.replace } },
+  mcp: {
+    servers: mocks,
+    assignments: { all: access.all, replace: access.replace, approve: access.approve },
+  },
   bots: { list: access.bots },
 }));
 vi.mock("../lib/rpc", () => ({
@@ -73,6 +81,27 @@ vi.mock("@mycellios/ui-web", async () => {
         disabled: boolean;
       }) => createElement("button", { onClick, disabled }, children),
     ],
+    [
+      "Switch",
+      ({
+        checked,
+        onCheckedChange,
+        disabled,
+        "aria-label": label,
+      }: {
+        checked: boolean;
+        onCheckedChange: (next: boolean) => void;
+        disabled?: boolean;
+        "aria-label"?: string;
+      }) =>
+        createElement("button", {
+          role: "switch",
+          "aria-checked": checked,
+          "aria-label": label,
+          disabled,
+          onClick: () => onCheckedChange(!checked),
+        }),
+    ],
     ["Input", () => null],
     ["Textarea", () => null],
     ["toast", { success: vi.fn(), error: vi.fn() }],
@@ -84,6 +113,8 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   access.all.mockReset().mockResolvedValue([]);
   access.replace.mockReset().mockResolvedValue([]);
+  access.approve.mockReset().mockResolvedValue({});
+  mocks.share.mockReset();
   access.bots.mockReset().mockResolvedValue([]);
 });
 
@@ -362,8 +393,8 @@ it.each([
     await act(async () => root.render(overlay()));
     const agentButtons = () =>
       Array.from(host.querySelectorAll("button")).filter((button) => button.textContent === "Ada");
-    // One in the add form and one on the server's card.
-    await vi.waitFor(() => expect(agentButtons()).toHaveLength(2));
+    // Only the server's card: the add form shares with every Mico until the person limits it.
+    await vi.waitFor(() => expect(agentButtons()).toHaveLength(1));
     for (const button of agentButtons()) {
       expect(button.disabled).toBe(true);
       await act(async () => button.click());
@@ -390,7 +421,7 @@ it("lets agent access change once assignments have loaded", async () => {
     const cardButton = () =>
       Array.from(host.querySelectorAll("button")).filter(
         (button) => button.textContent === "Ada",
-      )[1];
+      )[0];
     await vi.waitFor(() => expect(cardButton()?.disabled).toBe(false));
     await act(async () => cardButton()!.click());
     // The bot keeps the assignment it already had.
@@ -423,5 +454,93 @@ it("says when reopening could not refresh, while still showing the cached server
     expect(host.textContent).toContain("cached");
   } finally {
     await act(async () => second.unmount());
+  }
+});
+
+const sharedServer = (allMicos: boolean) =>
+  ({ ...server("srv_shared"), name: "Posts", allMicos }) as McpServer;
+
+it("shows a shared server as available to every Mico, without per-Mico choices", async () => {
+  mocks.list.mockReset().mockResolvedValue([sharedServer(true)]);
+  access.bots.mockResolvedValue([{ id: "bot-a", name: "Nereo" }]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(overlay()));
+    await vi.waitFor(() => expect(host.textContent).toContain("Every Mico can use it"));
+    expect(host.textContent).not.toContain("Nereo");
+    const toggle = [...host.querySelectorAll('[role="switch"]')].at(-1);
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("shares a server with every Mico from its switch", async () => {
+  mocks.list.mockReset().mockResolvedValue([sharedServer(false)]);
+  mocks.share.mockResolvedValue(sharedServer(true));
+  access.bots.mockResolvedValue([{ id: "bot-a", name: "Nereo" }]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(overlay()));
+    await vi.waitFor(() => expect(host.textContent).toContain("Nereo"));
+    const toggle = await vi.waitFor(() => {
+      const found = [...host.querySelectorAll('[role="switch"]')].at(-1) as HTMLButtonElement | undefined;
+      expect(found?.disabled).toBe(false);
+      return found;
+    });
+    await act(async () => toggle?.click());
+    expect(mocks.share).toHaveBeenCalledWith({ id: "srv_shared", allMicos: true });
+    expect(access.approve).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("keeps every Mico's access when sharing is turned off", async () => {
+  mocks.list.mockReset().mockResolvedValue([sharedServer(true)]);
+  mocks.share.mockResolvedValue(sharedServer(false));
+  access.bots.mockResolvedValue([
+    { id: "bot-a", name: "Nereo" },
+    { id: "bot-b", name: "Mico" },
+  ]);
+  access.all.mockResolvedValue([{ id: "a1", botId: "bot-a", serverId: "srv_shared" }]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(overlay()));
+    const toggle = await vi.waitFor(() => {
+      const found = [...host.querySelectorAll('[role="switch"]')].at(-1) as HTMLButtonElement | undefined;
+      expect(found?.disabled).toBe(false);
+      return found;
+    });
+    await act(async () => toggle?.click());
+    // Only the Mico without an assignment gets one; then the share goes.
+    expect(access.approve).toHaveBeenCalledTimes(1);
+    expect(access.approve).toHaveBeenCalledWith({ botId: "bot-b", serverId: "srv_shared" });
+    expect(mocks.share).toHaveBeenCalledWith({ id: "srv_shared", allMicos: false });
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("lets the person choose Micos for a new server by turning off All Micos", async () => {
+  mocks.list.mockReset().mockResolvedValue([]);
+  access.bots.mockResolvedValue([{ id: "bot_1", name: "Ada" }]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(overlay()));
+    const chips = () =>
+      Array.from(host.querySelectorAll("button")).filter((button) => button.textContent === "Ada");
+    await vi.waitFor(() => expect(host.textContent).toContain("All Micos"));
+    expect(chips()).toHaveLength(0);
+    const toggle = host.querySelector('[role="switch"]') as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await act(async () => toggle.click());
+    expect(chips()).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
   }
 });

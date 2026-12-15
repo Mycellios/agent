@@ -8,7 +8,6 @@ export const FLEET_TOOL_NAMES = [
   "organize_bot",
   "set_child_instructions",
   "set_child_bot_model",
-  "assign_child_connector",
   "create_child_routine",
 ] as const;
 

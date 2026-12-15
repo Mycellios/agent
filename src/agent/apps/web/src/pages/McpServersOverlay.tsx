@@ -20,6 +20,7 @@ import {
   FieldLabel,
   FieldTitle,
   Input,
+  Switch,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -34,6 +35,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { McpServerHealthLine } from "../components/McpServerHealthLine";
 import { connectMcpOauth, MCP_OAUTH_CHANNEL, mcpOAuthRedirectUri } from "../lib/mcp-connect";
 import { grantNewMcpServerAccess } from "../lib/mcp-grant-access";
+import { setMcpServerShared } from "../lib/mcp-share";
 import { fetchFresh, useSpaceQueries, writeSaved } from "../lib/query";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { errorText } from "../lib/user-error";
@@ -88,6 +90,9 @@ export function McpServersOverlay({
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [selectedBotIds, setSelectedBotIds] = useState<string[]>([]);
+  // A new connector is shared with every Mico unless the person limits it.
+  const [shareWithAll, setShareWithAll] = useState(true);
+  const [sharingId, setSharingId] = useState<string | null>(null);
   const [transport, setTransport] = useState<McpTransport>("streamable_http");
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
@@ -143,6 +148,8 @@ export function McpServersOverlay({
   // replace() overwrites a bot's whole list, so changes wait for a read of every assignment.
   const assignmentsReady = assignmentsQuery.isSuccess && !assignmentsQuery.isFetching;
   const loadFailed = serversQuery.isError || botsQuery.isError || assignmentsQuery.isError;
+  // A private-network server is never shared: it needs its own assignment and network grant.
+  const sharing = shareWithAll && !networkId;
   const shownError = error ?? (loadFailed ? t`Could not load MCP servers` : null);
 
   /** Reads everything again with requests sent after a change. */
@@ -213,6 +220,7 @@ export function McpServersOverlay({
     setArgs("");
     setEnvRows([emptyEnvRow()]);
     setSelectedBotIds([]);
+    setShareWithAll(true);
   }
 
   /** Stored values are never sent back to the client, so a blank one keeps what is stored. */
@@ -237,7 +245,7 @@ export function McpServersOverlay({
 
   async function saveServer() {
     if (transport === "stdio" && duplicateNames.size > 0) return;
-    if (!editing && selectedBotIds.length > 0 && !assignmentsReady) return;
+    if (!editing && !sharing && selectedBotIds.length > 0 && !assignmentsReady) return;
     setError(null);
     if (!name.trim()) {
       setError(t`Add a server name.`);
@@ -323,9 +331,9 @@ export function McpServersOverlay({
         resetForm();
         return;
       }
-      const created = await rpc.mcp.servers.create(config);
+      const created = await rpc.mcp.servers.create({ ...config, allMicos: sharing });
       // One upsert per agent: never rewrite an agent's other servers from a stale snapshot.
-      const failed = await grantNewMcpServerAccess(rpc, created.id, selectedBotIds);
+      const failed = sharing ? [] : await grantNewMcpServerAccess(rpc, created.id, selectedBotIds);
       await refresh();
       // The server exists now; keep the form from creating it a second time.
       resetForm();
@@ -383,6 +391,26 @@ export function McpServersOverlay({
       ]);
     } catch (err) {
       setError(errorText(err, t`Could not update agent access`));
+    }
+  }
+
+  async function shareServer(server: McpServer, allMicos: boolean) {
+    if (!assignmentsReady || sharingId) return;
+    setError(null);
+    setSharingId(server.id);
+    try {
+      const assigned = new Set(
+        Object.entries(botAssignments)
+          .filter(([, list]) => list.some((entry) => entry.serverId === server.id))
+          .map(([botId]) => botId),
+      );
+      const { failed } = await setMcpServerShared(rpc, server.id, allMicos, assigned, bots.map((bot) => bot.id));
+      await refresh();
+      if (failed.length > 0) setError(t`Could not update agent access`);
+    } catch (err) {
+      setError(errorText(err, t`Could not update agent access`));
+    } finally {
+      setSharingId(null);
     }
   }
 
@@ -754,27 +782,44 @@ export function McpServersOverlay({
                 {bots.length > 0 && !editing ? (
                   <Field>
                     <FieldTitle>
-                      <Trans>Agents:</Trans>
+                      <Trans>Micos:</Trans>
                     </FieldTitle>
-                    <div className="flex flex-wrap gap-1.5">
-                      {bots.map((bot) => {
-                        const selected = selectedBotIds.includes(bot.id);
-                        return (
-                          <Button
-                            key={bot.id}
-                            type="button"
-                            variant={selected ? "default" : "outline"}
-                            size="xs"
-                            aria-pressed={selected}
-                            disabled={!assignmentsReady}
-                            onClick={() => toggleBot(bot.id)}
-                          >
-                            {selected ? <Check aria-hidden="true" /> : null}
-                            {bot.name}
-                          </Button>
-                        );
-                      })}
-                    </div>
+                    {networkId ? null : (
+                      <label className="flex items-center justify-between gap-3 text-sm">
+                        <span>
+                          <Trans>All Micos</Trans>
+                          <span className="block text-xs text-muted-foreground">
+                            <Trans>Every Mico can use this server. Turn it off to choose which ones.</Trans>
+                          </span>
+                        </span>
+                        <Switch
+                          aria-label={t`All Micos`}
+                          checked={shareWithAll}
+                          onCheckedChange={setShareWithAll}
+                        />
+                      </label>
+                    )}
+                    {sharing ? null : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {bots.map((bot) => {
+                          const selected = selectedBotIds.includes(bot.id);
+                          return (
+                            <Button
+                              key={bot.id}
+                              type="button"
+                              variant={selected ? "default" : "outline"}
+                              size="xs"
+                              aria-pressed={selected}
+                              disabled={!assignmentsReady}
+                              onClick={() => toggleBot(bot.id)}
+                            >
+                              {selected ? <Check aria-hidden="true" /> : null}
+                              {bot.name}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </Field>
                 ) : null}
               </FieldGroup>
@@ -784,7 +829,7 @@ export function McpServersOverlay({
                 disabled={
                   saving ||
                   (transport === "stdio" && duplicateNames.size > 0) ||
-                  (!editing && selectedBotIds.length > 0 && !assignmentsReady)
+                  (!editing && !sharing && selectedBotIds.length > 0 && !assignmentsReady)
                 }
                 onClick={() => void saveServer()}
               >
@@ -848,29 +893,52 @@ export function McpServersOverlay({
                             {statusText}
                           </p>
                         ) : null}
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] text-muted-foreground">
-                            <Trans>Agents:</Trans>
-                          </span>
-                          {bots.map((bot) => {
-                            const assigned = (botAssignments[bot.id] ?? []).some(
-                              (entry) => entry.serverId === server.id,
-                            );
-                            return (
-                              <Button
-                                key={bot.id}
-                                type="button"
-                                variant={assigned ? "default" : "outline"}
-                                size="xs"
-                                aria-pressed={assigned}
-                                disabled={!assignmentsReady}
-                                onClick={() => void toggleAssignment(server, bot.id)}
-                              >
-                                {assigned ? <Check aria-hidden="true" /> : null}
-                                {bot.name}
-                              </Button>
-                            );
-                          })}
+                        <div className="mt-3 space-y-2">
+                          {server.networkId ? null : (
+                          <label className="flex items-center justify-between gap-3 text-sm">
+                            <span>
+                              <Trans>All Micos</Trans>
+                              {server.allMicos ? (
+                                <span className="block text-xs text-muted-foreground">
+                                  <Trans>Every Mico can use it, all of its tools.</Trans>
+                                </span>
+                              ) : null}
+                            </span>
+                            <Switch
+                              size="sm"
+                              aria-label={t`All Micos`}
+                              checked={server.allMicos}
+                              disabled={!assignmentsReady || sharingId === server.id}
+                              onCheckedChange={(checked) => void shareServer(server, checked)}
+                            />
+                          </label>
+                          )}
+                          {server.allMicos ? null : (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] text-muted-foreground">
+                                <Trans>Micos:</Trans>
+                              </span>
+                              {bots.map((bot) => {
+                                const assigned = (botAssignments[bot.id] ?? []).some(
+                                  (entry) => entry.serverId === server.id,
+                                );
+                                return (
+                                  <Button
+                                    key={bot.id}
+                                    type="button"
+                                    variant={assigned ? "default" : "outline"}
+                                    size="xs"
+                                    aria-pressed={assigned}
+                                    disabled={!assignmentsReady}
+                                    onClick={() => void toggleAssignment(server, bot.id)}
+                                  >
+                                    {assigned ? <Check aria-hidden="true" /> : null}
+                                    {bot.name}
+                                  </Button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                         <div className="mt-3 flex flex-wrap gap-2">
                           {server.transport !== "stdio" || server.oauthClientId ? (

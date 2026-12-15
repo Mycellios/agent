@@ -128,7 +128,7 @@ describe("MCP connector managed stdio launch", () => {
         ),
       },
       secret: { findFirst: vi.fn(async () => ({ id: "secret-1", ciphertext: "cipher" })) },
-      mcpServer: { updateMany },
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]), updateMany },
     };
     const secrets = { load: vi.fn(async () => JSON.stringify({ env })) };
     return new McpConnector(prisma as never, secrets as never, {
@@ -198,7 +198,7 @@ describe("MCP connector managed stdio launch", () => {
       expect(tools).toHaveLength(1);
       const [placeholder] = tools;
       expect(placeholder?.name).toBe("mcp__mail__unavailable");
-      expect(placeholder?.description).toContain('"Mail" is assigned to you but is unavailable');
+      expect(placeholder?.description).toContain('"Mail" is available to you but unavailable');
       expect(placeholder?.description).toContain(
         "auth failed for [redacted] as person@example.test",
       );

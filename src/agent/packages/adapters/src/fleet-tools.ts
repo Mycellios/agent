@@ -135,8 +135,6 @@ function prepareByTool(
       return prepareChildInstructions(deps, run, args, secrets);
     case "set_child_bot_model":
       return prepareChildModel(deps, run, args);
-    case "assign_child_connector":
-      return prepareChildConnector(deps, run, args);
     case "create_child_routine":
       return prepareChildRoutine(deps, run, args, secrets);
   }
@@ -311,104 +309,6 @@ async function prepareChildModel(
     },
     summary: { title: `Change the model of ${cardName(child.name)}?`, lines },
   };
-}
-
-/** The owner's own enabled connectors a bot may be given; memory and private-network ones never. */
-const assignableConnectorWhere = (run: FleetRun) => ({
-  spaceId: run.spaceId,
-  userId: run.userId,
-  enabled: true,
-  memoryConnection: null,
-  networkId: null,
-});
-
-async function prepareChildConnector(
-  deps: FleetPrepareDeps,
-  run: FleetRun,
-  args: Record<string, unknown>,
-): Promise<FleetPrepared> {
-  const connectorName = text(args.connector_name);
-  if (!connectorName) return refuse("Pass connector_name.");
-  const child = await resolveBot(deps.prisma, run, args);
-  if ("error" in child) return child;
-  if (child.id === run.botId) return refuse("You already have your own connectors; pick a teammate.");
-  const servers = await deps.prisma.mcpServer.findMany({
-    where: { ...assignableConnectorWhere(run), name: connectorName },
-    select: { id: true, name: true, healthStatus: true, healthMessage: true },
-    take: 2,
-  });
-  if (servers.length > 1) {
-    return refuse(`More than one connector is named "${connectorName}". Ask the owner to rename one.`);
-  }
-  const server = servers[0];
-  if (!server) {
-    const available = await deps.prisma.mcpServer.findMany({
-      where: assignableConnectorWhere(run),
-      select: { name: true },
-      orderBy: { name: "asc" },
-      take: 20,
-    });
-    return refuse(
-      available.length
-        ? `No enabled connector is named "${connectorName}". Available: ${available.map((row) => row.name).join(", ")}.`
-        : "The owner has no connector that can be assigned.",
-    );
-  }
-  const already = await deps.prisma.botMcpServer.findFirst({
-    where: { botId: child.id, serverId: server.id, spaceId: run.spaceId, userId: run.userId },
-    select: { id: true },
-  });
-  if (already) return refuse(`${singleLine(child.name)} already has that connector.`);
-  const lines = [
-    `Connector: ${cardName(server.name)}`,
-    "Access: all of its tools",
-    ...(server.healthStatus === "error"
-      ? [`Warning: its last check failed${server.healthMessage ? ` (${cardName(server.healthMessage).slice(0, 120)})` : ""}`]
-      : []),
-  ];
-  return {
-    ok: true,
-    canonical: {
-      botId: child.id,
-      botName: child.name,
-      serverId: server.id,
-      serverName: server.name,
-    },
-    summary: {
-      title: `Give ${cardName(child.name)} the connector “${cardName(server.name)}”?`,
-      lines,
-    },
-  };
-}
-
-/** Assign the approved connector to the approved bot, rechecking both still qualify. */
-export async function assignChildConnector(
-  deps: Pick<FleetDeps, "prisma">,
-  run: FleetRun,
-  canonical: Record<string, unknown>,
-): Promise<{ ok: true; botId: string; name: string; connector: string } | { error: string }> {
-  const serverId = text(canonical.serverId);
-  if (!serverId) return { error: "The approved request is incomplete." };
-  const child = await resolveBot(deps.prisma, run, { bot_id: canonical.botId });
-  if ("error" in child) return { error: child.error };
-  const server = await deps.prisma.mcpServer.findFirst({
-    where: { ...assignableConnectorWhere(run), id: serverId },
-    select: { id: true, name: true },
-  });
-  if (!server) return { error: "That connector is no longer available; ask again." };
-  await deps.prisma.botMcpServer.upsert({
-    where: { botId_serverId: { botId: child.id, serverId: server.id } },
-    create: {
-      spaceId: run.spaceId,
-      userId: run.userId,
-      botId: child.id,
-      serverId: server.id,
-      allowAllTools: true,
-      allowedTools: [],
-    },
-    update: {},
-  });
-  return { ok: true, botId: child.id, name: singleLine(child.name), connector: singleLine(server.name) };
 }
 
 async function prepareChildRoutine(

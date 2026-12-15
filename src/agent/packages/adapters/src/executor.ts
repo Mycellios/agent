@@ -386,7 +386,6 @@ import { decisionModel } from "./decision-models.js";
 import { resolveDeploymentModel } from "./deployment-model.js";
 import type { FleetPrepareDeps, FleetRun } from "./fleet-tools.js";
 import {
-  assignChildConnector,
   createChildRoutine,
   createFleetGroup,
   isFleetApprovalTool,
@@ -9768,9 +9767,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (name === "set_child_bot_model") {
             const modelDeps = { ...fleetPrepareDeps(deps, run), events: deps.events };
             return finish(await setChildBotModel(modelDeps, fleetRun, args));
-          }
-          if (name === "assign_child_connector") {
-            return finish(await assignChildConnector(deps, fleetRun, args));
           }
           if (name === "create_child_routine") {
             return finish(await createChildRoutine(deps, fleetRun, args));
