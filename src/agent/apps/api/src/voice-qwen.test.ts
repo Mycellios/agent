@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { realtimeCallsFromEnv } from "./env.js";
 import { callRecap, CallTranscript } from "./voice-call-history.js";
-import { CallLink, mountQwenCalls, QwenCall } from "./voice-qwen.js";
+import { CallLink, mountQwenCalls, QwenCall, qwenInputPcm } from "./voice-qwen.js";
 
 function fixture(voice?: "default" | "brisa" | "albor") {
   const upstream = Object.assign(new EventEmitter(), {
@@ -324,4 +324,86 @@ it("finishes the spoken wrap-up before hanging up and lets fresh speech cancel i
     expect(peer.send.mock.calls.some(([data]) => data === '{"type":"hang_up"}')).toBe(!interrupt);
     call.close();
   }
+});
+
+it("converts the whole 40 ms browser frame to 16 kHz mono signed little-endian input", () => {
+  const frame = Buffer.alloc(1920);
+  frame.writeInt16LE(-32768, 0);
+  frame.writeInt16LE(-32768, 2);
+  frame.writeInt16LE(32767, 1916);
+  frame.writeInt16LE(32767, 1918);
+  const pcm = qwenInputPcm(frame);
+  expect(pcm.length).toBe(1280);
+  expect(pcm.readInt16LE(0)).toBe(-32768);
+  expect(pcm.readInt16LE(2)).toBe(-10923);
+  expect(pcm.readInt16LE(1278)).toBe(32767);
+  expect(() => qwenInputPcm(Buffer.alloc(1919))).toThrow();
+  const { call, upstream } = fixture();
+  const append = upstream.send.mock.calls.map(([raw]) => JSON.parse(raw)).find(e => e.type === "input_audio_buffer.append");
+  expect(Buffer.from(append.audio, "base64")).toEqual(Buffer.alloc(1280));
+  call.close();
+});
+
+it("keeps an unfinished utterance when the client reconnects mid-sentence", () => {
+  const { call, emit, peer } = fixture();
+  emit("input_audio_buffer.speech_started");
+  call.reattached();
+  emit("input_audio_buffer.committed", { item_id: "first" });
+  expect(peer.send).toHaveBeenCalledWith(JSON.stringify({ type: "committed", id: "first" }));
+  call.reattached();
+  emit("response.output_audio.delta", { delta: "AQI=" });
+  expect(peer.send).not.toHaveBeenCalledWith(expect.any(ArrayBuffer));
+  call.close();
+});
+
+function startupFixture() {
+  const socket = () => Object.assign(new EventEmitter(), { bufferedAmount: 0, terminate: vi.fn(), send: vi.fn() });
+  const first = socket(), second = socket();
+  const reopen = vi.fn(() => second as never);
+  const peer = { send: vi.fn(), close: vi.fn() }, finish = vi.fn();
+  const call = new QwenCall(first as never, peer, "Ada", 0.1, finish, undefined, "brisa", reopen);
+  return { call, first, second, reopen, peer, finish };
+}
+
+it("recovers one broken provider handshake in the same hold, ignoring all late events", () => {
+  const { first, second, reopen, peer, finish } = startupFixture();
+  first.emit("error", new Error("Unexpected server response: 503"));
+  first.emit("close", 1006);
+  first.emit("message", '{"type":"session.updated"}');
+  expect(peer.send).not.toHaveBeenCalled();
+  expect(finish).not.toHaveBeenCalled();
+  second.emit("message", '{"type":"session.created","session":{"id":"replacement"}}');
+  expect(JSON.parse(second.send.mock.calls[0]![0]).session.voice).toMatch(/brisa/);
+  second.emit("message", '{"type":"session.updated"}');
+  expect(peer.send).toHaveBeenCalledOnce();
+  second.emit("close", 1006);
+  expect(reopen).toHaveBeenCalledOnce();
+  expect(finish).toHaveBeenCalledExactlyOnceWith(0, 0, "replacement");
+});
+
+it.each([401, 403, 429])("does not retry provider rejection %s", status => {
+  const { first, reopen, finish } = startupFixture();
+  first.emit("error", new Error(`Unexpected server response: ${status}`));
+  expect(reopen).not.toHaveBeenCalled();
+  expect(finish).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("waits for late farewell confirmation without guessing (confirmed: %s)", confirmed => {
+  vi.useFakeTimers();
+  const { call, emit, peer, cost, upstream } = fixture();
+  emit("input_audio_buffer.speech_started");
+  emit("input_audio_buffer.committed", { item_id: "bye" });
+  emit("response.done", { response: { status: "completed", output: [
+    { type: "function_call", name: "end_call", call_id: "end", arguments: "{}" },
+  ] } });
+  cost(0.001);
+  vi.advanceTimersByTime(2100);
+  expect(upstream.send).not.toHaveBeenCalledWith(expect.stringContaining("function_call_output"));
+  if (confirmed) emit("conversation.item.input_audio_transcription.completed", { item_id: "bye", transcript: "Cuelga" });
+  else vi.advanceTimersByTime(2000);
+  expect(upstream.send).toHaveBeenCalledWith(expect.stringContaining(confirmed ? "Call ending" : "NOT SENT"));
+  emit("response.done", { response: { status: "completed" } });
+  cost(0.002);
+  expect(peer.send.mock.calls.some(([data]) => data === '{"type":"hang_up"}')).toBe(confirmed);
+  call.close();
 });

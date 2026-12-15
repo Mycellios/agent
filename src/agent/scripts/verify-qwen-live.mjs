@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import WebSocket from "ws";
-import { qwenSession } from "../apps/api/src/voice-qwen.ts";
+import { qwenInputPcm, qwenSession } from "../apps/api/src/voice-qwen.ts";
 
 // Optional --direct expects a synthetic question about the capital of France.
 const direct = process.argv[3] === "--direct";
@@ -43,7 +43,7 @@ socket.on("message", (data) => {
       timer = setInterval(() => {
         const chunk = Buffer.alloc(1920);
         audio.copy(chunk, 0, Math.min(offset, audio.length), offset + chunk.length);
-        send("input_audio_buffer.append", { audio: chunk.toString("base64") });
+        send("input_audio_buffer.append", { audio: qwenInputPcm(chunk).toString("base64") });
         offset += chunk.length;
         if (offset >= audio.length) ended ??= performance.now();
         if (offset >= audio.length + 57_600) clearInterval(timer);

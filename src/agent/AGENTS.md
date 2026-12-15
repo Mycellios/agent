@@ -1786,7 +1786,10 @@
   wallet exclusively there. Standalone deployments can use Agent billing.
   Respect explicit voice choices and MYCELLIOS_REALTIME_CALLS=false. Authenticate
   /api/voice/realtime/qwen and check Origin and owned Mico before streaming
-  mono PCM16 at 24 kHz in 40 ms frames. Reserve up to half the balance or
+  mono PCM16 at 24 kHz in 40 ms frames from the browser. Convert microphone
+  frames to 16 kHz in the relay and live probe. Preserve 24 kHz playback.
+  Retry a transient upstream handshake only once before ready within the
+  original deadline and hold. Reserve up to half the balance or
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
