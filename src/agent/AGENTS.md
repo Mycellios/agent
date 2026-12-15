@@ -1790,6 +1790,10 @@
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
+  Qwen streams ordinary conversation directly with automatic tool selection.
+  Route private data, live lookups and actions through the existing tools only
+  with fresh speech from the same turn. Disable tools while voicing a result
+  or notice and restore automatic selection on completion or interruption.
   On Qwen hangup, save final user transcripts and completed spoken replies in
   a separate private task thread. Link it from an extractive recap in the owned
   Mico main chat in the same transaction. Never persist audio or tool payloads.
@@ -1809,7 +1813,9 @@
   or notice. Interruptions discard pending speech without retrying the work.
   For the separate paid Qwen probe only, set OPENROUTER_API_KEY and run
   `node --conditions=development --import tsx scripts/verify-qwen-live.mjs <synthetic.pcm>`
-  with a synthetic Spanish calendar question (24 kHz mono PCM16). This verifies
+  with a synthetic Spanish calendar question (24 kHz mono PCM16). For direct
+  speech use a synthetic question about the capital of France and append
+  `--direct`. This verifies
   the provider against fixture data, not an installed call transport.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
   read of saved replies, never speech from unconfirmed drafts. Live calls return

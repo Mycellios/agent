@@ -16,7 +16,18 @@ import {
 } from "./voice-realtime-credits.js";
 
 const provider = "openrouter-realtime";
-const lookup = { output_modalities: ["text"], tool_choice: "required" };
+const conversation = { output_modalities: ["audio"], tool_choice: "auto" };
+export function qwenSession(micoName: string) {
+  return {
+    ...conversation,
+    instructions: realtimeCallInstructions({ micoName, direct: true }),
+    tools: REALTIME_CALL_TOOLS.map(tool => tool.name === "ask_mico" ? {
+      ...tool,
+      description: "Fetch personal or current information, check tasks, calendar or briefings, or perform an action. Pass the user's request faithfully. Answer general questions directly.",
+    } : tool),
+  };
+}
+
 const maxSessions = 64;
 const maxDuration = 15 * 60_000;
 type Peer = { send(data: string | ArrayBuffer): void; close(code?: number): void };
@@ -28,7 +39,13 @@ export class QwenCall {
   private ready = false;
   private closed = false;
   private spoken?: { id: string; text: string };
-  private mutedReply = true;
+  private mode: "idle" | "direct" | "report" = "idle";
+  private turnId?: string;
+  private words = false;
+  private responseId?: string;
+  private waiting?: { id: string; name: string; args: string };
+  private transcriptTimer?: NodeJS.Timeout;
+  private callingTool = false;
   private interrupted = false;
   private pending?: string;
   private cost?: number;
@@ -64,13 +81,16 @@ export class QwenCall {
           return;
         }
         if (this.draining && event.type !== "openrouter.session.cost") return;
+        // A cancelled response can finish after the next utterance has started.
+        // Still meter it, but do not play it or let it spend the new turn.
+        if (event.response_id && event.response_id !== this.responseId) return;
         switch (event.type) {
+          case "response.created":
+            this.responseId = event.response?.id;
+            break;
           case "session.created":
             if (typeof event.session?.id === "string") this.sessionId = event.session.id;
-            this.send("session.update", { session: {
-              ...lookup, tools: REALTIME_CALL_TOOLS,
-              instructions: realtimeCallInstructions({ micoName: name }),
-            } });
+            this.send("session.update", { session: qwenSession(name) });
             break;
           case "session.updated":
             if (this.ready) break;
@@ -88,6 +108,12 @@ export class QwenCall {
             break;
           case "input_audio_buffer.committed":
             this.hasTurn = true;
+            if (this.interrupted) break;
+            if (typeof event.item_id !== "string" || !event.item_id) return this.close(1011);
+            this.mode = "direct";
+            this.turnId = event.item_id;
+            this.words = false;
+            this.callingTool = false;
             this.transcript.committed(event.item_id);
             this.emit({ type: "committed", id: event.item_id });
             break;
@@ -95,10 +121,17 @@ export class QwenCall {
           case "conversation.item.input_audio_transcription.failed":
             if (event.type === "conversation.item.input_audio_transcription.completed")
               this.transcript.final(event.item_id, "user", event.transcript);
-            this.emit({ type: "user", id: event.item_id, text: event.transcript ?? "" });
+            if (!this.turnId || event.item_id !== this.turnId || this.words) break;
+            const text = event.type.endsWith(".completed") ? event.transcript?.trim() : "";
+            this.words = Boolean(text);
+            this.emit({ type: "user", id: event.item_id, text: text || "" });
+            if (this.waiting) this.deliverTool();
+            break;
+          case "response.output_item.added":
+            if (event.item?.type === "function_call") this.callingTool = true;
             break;
           case "response.output_audio.delta":
-            if (!this.mutedReply && !this.interrupted) {
+            if (this.mode !== "idle" && !this.callingTool && !this.interrupted) {
               const pcm = Buffer.from(event.delta, "base64");
               if (pcm.length % 2) return this.close(1011);
               for (let i = 0; i < pcm.length; i += 48_000)
@@ -106,7 +139,7 @@ export class QwenCall {
             }
             break;
           case "response.output_audio_transcript.done":
-            if (!this.mutedReply && !this.interrupted) {
+            if (this.mode !== "idle" && !this.callingTool && !this.interrupted) {
               this.spoken = { id: event.item_id, text: event.transcript };
               this.emit({ type: "bot", text: event.transcript });
             }
@@ -114,21 +147,30 @@ export class QwenCall {
           case "response.done": {
             // Do not continue a paid conversation when metering stops.
             this.costTimer ??= setTimeout(() => this.close(1011), 3000);
-            if (this.spoken && event.response?.status === "completed" && !this.interrupted)
-              this.transcript.final(this.spoken.id, "bot", this.spoken.text);
-            this.spoken = undefined;
-            if (event.response?.status === "cancelled" || this.interrupted) break;
-            if (!this.mutedReply) {
-              this.silent();
-              this.busy = false;
-              this.flushNotice();
+            const response = event.response;
+            if (response?.id && response.id !== this.responseId) break;
+            this.responseId = undefined;
+            if (this.interrupted || this.mode === "idle") break;
+            const tools = response?.output?.filter((item: { type: string }) => item.type === "function_call") ?? [];
+            const tool = tools[0];
+            if (response?.status === "completed" && tool) {
+              if (this.mode !== "direct" || tools.length !== 1 || !tool.call_id ||
+                  !REALTIME_CALL_TOOLS.some(t => t.name === tool.name)) return this.close(1011);
+              this.mode = "idle";
+              this.spoken = undefined;
+              this.waiting = { id: tool.call_id, name: tool.name, args: tool.arguments };
+              if (this.words) this.deliverTool();
+              else this.transcriptTimer = setTimeout(() => {
+                try { this.deliverTool(); } catch { this.close(1011); }
+              }, 1500);
               break;
             }
-            const tool = event.response?.output?.find((item: { type: string }) => item.type === "function_call");
-            if (event.response?.status !== "completed" || !tool?.call_id ||
-                !REALTIME_CALL_TOOLS.some((t) => t.name === tool.name)) return this.close(1011);
-            this.pending = tool.call_id;
-            this.emit({ type: "tool", id: tool.call_id, name: tool.name, args: tool.arguments });
+            if (this.spoken && response?.status === "completed")
+              this.transcript.final(this.spoken.id, "bot", this.spoken.text);
+            this.spoken = undefined;
+            this.listen();
+            this.busy = false;
+            this.flushNotice();
             break;
           }
           case "openrouter.session.cost": {
@@ -156,23 +198,52 @@ export class QwenCall {
 
   private emit(message: object) { this.peer.send(JSON.stringify(message)); }
 
-  private silent() {
-    if (!this.mutedReply) this.send("session.update", { session: lookup });
-    this.mutedReply = true;
+  // A direct answer leaves unspent words in older clients. Never let those
+  // authorize a later action when that turn's recognition failed or timed out.
+  private deliverTool() {
+    const tool = this.waiting;
+    if (!tool) return;
+    clearTimeout(this.transcriptTimer);
+    this.waiting = undefined;
+    this.pending = tool.id;
+    if (this.words) this.emit({ type: "tool", ...tool });
+    else this.result("NOT SENT: no clear speech. Ask the person to repeat.");
+  }
+
+  private listen() {
+    if (this.mode === "report") this.send("session.update", { session: conversation });
+    this.mode = "idle";
+    this.callingTool = false;
   }
 
   private interrupt() {
+    clearTimeout(this.transcriptTimer);
+    this.waiting = undefined;
+    if (this.turnId && !this.words) this.emit({ type: "user", id: this.turnId, text: "" });
+    this.turnId = undefined;
+    this.responseId = undefined;
     this.spoken = undefined;
     this.pending = undefined;
     this.interrupted = true;
-    this.silent();
+    this.listen();
   }
 
   private speak() {
-    this.mutedReply = false;
-    // Qwen ignores response-only modality changes. Set audio for this answer only.
+    this.mode = "report";
+    this.callingTool = false;
+    // A result or notice cannot initiate another action.
     this.send("session.update", { session: { output_modalities: ["audio"], tool_choice: "none" } });
     this.send("response.create");
+  }
+
+  private result(output: string) {
+    this.send("conversation.item.create", { item: {
+      type: "function_call_output", call_id: this.pending, output: output.slice(0, 8000),
+    } });
+    this.pending = undefined;
+    if (output.startsWith("STILL WORKING:") || output.startsWith("ANSWERED: allowed"))
+      this.noticesDue++;
+    this.speak();
   }
 
   private flushNotice() {
@@ -204,23 +275,19 @@ export class QwenCall {
       }
       if (message.type !== "result" || !this.pending || message.id !== this.pending ||
           typeof message.output !== "string") return;
-      this.send("conversation.item.create", { item: {
-        type: "function_call_output", call_id: this.pending, output: message.output.slice(0, 8000),
-      } });
-      this.pending = undefined;
-      if (message.output.startsWith("STILL WORKING:") || message.output.startsWith("ANSWERED: allowed"))
-        this.noticesDue++;
-      this.speak();
+      this.result(message.output);
     } catch { this.close(1008); }
   }
 
   close(code = 1000) {
     if (this.closed) return;
     if (code === 1000 && this.costTimer) {
+      clearTimeout(this.transcriptTimer);
       this.draining = true;
       return;
     }
     this.closed = true;
+    clearTimeout(this.transcriptTimer);
     clearTimeout(this.costTimer);
     clearTimeout(this.timer);
     this.socket.terminate();
