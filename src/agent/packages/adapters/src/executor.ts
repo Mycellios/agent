@@ -579,8 +579,8 @@ import {
   removeScratchpadItemFromTool,
   updateScratchpadItemFromTool,
 } from "./scratchpad-tools.js";
-import { ensurePendingReviewRoutine, isPendingReviewRun } from "./pending-review.js";
-import { evaluateScheduledLook, isProactiveLookRun, pauseProactiveLook } from "./proactive-look.js";
+import { ensurePendingReviewRoutine } from "./pending-review.js";
+import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
   finishedShellToolResult,
@@ -3927,6 +3927,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         select: {
           active: true,
           crons: true,
+          createdByTokenName: true,
           nextRunAt: true,
           bot: { select: { archivedAt: true } },
         },
@@ -3939,6 +3940,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const notifyAbandonedRetry = () =>
         notifyFailedRoutineRun(deps, failed, { retryOnFailure: true });
       if (routine && routineNextRunIsNear(routine.nextRunAt, Date.now())) {
+        await notifyAbandonedRetry();
+        return;
+      }
+      // A look is never retried on its own: a retry would skip the switch and the budget, and
+      // lose a manual run's identity. The next scheduled look comes soon enough.
+      if (routine?.createdByTokenName === PROACTIVE_LOOK_SOURCE) {
         await notifyAbandonedRetry();
         return;
       }
@@ -4536,9 +4543,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const memberRun = Boolean(memberUserId);
         const restrictedRun = messagingChannelRun || memberRun;
         // The daily pending review only tidies the Mico's own list: no other tool or account.
-        const reviewRun = run.trigger === "routine" && await isPendingReviewRun(deps.prisma, run);
+        // Classified once, so the routine being deleted between two reads cannot free the run.
+        const managedRoutineRun = await classifyManagedRoutineRun(deps.prisma, run);
+        const reviewRun = managedRoutineRun === "review";
         // A proactive look only reads: its own list plus connector tools that declare themselves read-only.
-        const lookRun = run.trigger === "routine" && !reviewRun && await isProactiveLookRun(deps.prisma, run);
+        const lookRun = managedRoutineRun === "look";
         // How the history was read, logged with run.prepared: state:reused/read rows.
         let warmHistory = "off";
         const [

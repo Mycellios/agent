@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  isManagedRoutineSource,
   PROACTIVE_LOOK_IDLE_MS,
+  PROACTIVE_LOOK_SOURCE,
   PROACTIVE_LOOK_TOOL_NAMES,
   PROACTIVE_LOOKS_PER_DAY_DEFAULT,
   PROACTIVE_LOOKS_PER_DAY_MAX,
@@ -124,5 +126,20 @@ describe("proactiveLookGate", () => {
     expect(proactiveLookGate({ ...base, raised: [{ answered: false }, { answered: true }] })).toEqual({ run: true });
     // Only the newest two matter.
     expect(proactiveLookGate({ ...base, raised: [{ answered: true }, { answered: false }, { answered: false }] })).toEqual({ run: true });
+  });
+});
+
+describe("focus and managed routines", () => {
+  it("cannot expand a mention from the focus", () => {
+    const text = proactiveLookPrompt("revisa @MiHabilidad hoy");
+    expect(text).not.toContain("@MiHabilidad");
+    expect(text).toContain("＠MiHabilidad");
+  });
+
+  it("names the look and the pending review as managed routines", () => {
+    expect(isManagedRoutineSource(PROACTIVE_LOOK_SOURCE)).toBe(true);
+    expect(isManagedRoutineSource("mycellios:pending-review")).toBe(true);
+    expect(isManagedRoutineSource("some token")).toBe(false);
+    expect(isManagedRoutineSource(null)).toBe(false);
   });
 });

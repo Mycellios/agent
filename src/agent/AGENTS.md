@@ -305,7 +305,11 @@
   budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
   two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
   only logged, and the two safety stops pause the routine with the reason. Check
-  `proactive-look`, `routine-scheduling`, `executor-readonly-approval` (look turns), API
+  Managed routines (look and pending review) are classified once by provenance for every trigger
+  (a webhook wired to one gets the same limits; a vanished routine fails closed), are never edited
+  or deleted by the model's schedule tools and are never auto-retried. The person's activity is
+  counted from turns they started (`user`, `call_end`), never from stored webhook or messaging
+  messages. Check `proactive-look`, `routine-scheduling`, `executor-readonly-approval` (look turns), API
   `proactive-look` and web `ProactiveLooksSettings` tests.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system

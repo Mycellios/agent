@@ -79,7 +79,8 @@ export function proactiveLooksPerDay(env: Record<string, string | undefined> = p
 
 /** What the look turn is told. The focus is the person's own words, escaped, and only data. */
 export function proactiveLookPrompt(focus?: string): string {
-  const cleaned = focus?.replace(/\s+/g, " ").trim().slice(0, 200) ?? "";
+  // "@" would let the person's wording expand a mention (a skill) outside the data block.
+  const cleaned = focus?.replace(/@/g, "＠").replace(/\s+/g, " ").trim().slice(0, 200) ?? "";
   return [
     "Proactive look. Look at what you can read: your connected apps (read-only tools), your open scratchpad items, your waits and the recent conversation.",
     "In this turn you cannot change anything outside your own scratchpad: no messages to others, no files, no commands, no other tool.",
@@ -132,4 +133,9 @@ export function proactiveLookGate(input: ProactiveLookGateInput): ProactiveLookG
   }
   if (input.looksInWindow >= input.dailyLimit) return { run: false, reason: "budget" };
   return { run: true };
+}
+
+/** Routines the product manages itself: the model's schedule tools never edit or delete them. */
+export function isManagedRoutineSource(createdByTokenName: string | null | undefined): boolean {
+  return createdByTokenName === PROACTIVE_LOOK_SOURCE || createdByTokenName === "mycellios:pending-review";
 }

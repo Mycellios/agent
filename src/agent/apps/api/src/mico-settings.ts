@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { readMicoDefaults, readMicoOverrides, type Actor, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
+import { MicoOverrides, readMicoDefaults, readMicoOverrides, type Actor, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
 import type { Prisma, PrismaClient } from "@mycellios/db";
 import { appendEventInTransaction, withTransactionRetry } from "@mycellios/db";
 
@@ -38,7 +38,13 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
         // by this read of the whole preferences object.
         await tx.$queryRaw`SELECT id FROM bots WHERE id = ${bot.id} FOR UPDATE`;
         const fresh = await tx.bot.findUniqueOrThrow({ where: { id: bot.id }, select: { micoPreferences: true } });
-        const preferences = readMicoOverrides(fresh.micoPreferences);
+        // Preferences this server cannot read are never rewritten: that would erase the person's other settings.
+        const readable = fresh.micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(fresh.micoPreferences);
+        if (!readable.success) {
+          if (input.kind === "bot") throw new ORPCError("CONFLICT", { message: "This Mico's preferences were saved by a newer version. Update the app and try again." });
+          continue;
+        }
+        const preferences = readable.data;
         if (input.value === null) delete preferences[input.key];
         else preferences[input.key] = input.value;
         await tx.bot.update({ where: { id: bot.id, userId: actor.userId, spaceId: actor.spaceId }, data: { micoPreferences: preferences } });

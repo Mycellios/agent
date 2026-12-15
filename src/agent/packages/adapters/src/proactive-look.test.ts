@@ -2,6 +2,7 @@ import {
   PROACTIVE_LOOK_CLAIM_TTL_MS,
   PROACTIVE_LOOK_IDLE_MS,
   PROACTIVE_LOOK_ROUTINE_NAME,
+  PENDING_REVIEW_SOURCE,
   PROACTIVE_LOOK_SOURCE,
   proactiveLookPrompt,
   ROUTINE_TEST_NONCE_PREFIX,
@@ -9,6 +10,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   evaluateScheduledLook,
+  classifyManagedRoutineRun,
   isProactiveLookRun,
   pauseProactiveLook,
   proactiveLookStatus,
@@ -35,7 +37,8 @@ type Row = {
   nextRunAt?: Date | null;
 };
 type RunRow = { createdAt: Date; clientNonce: string | null; status: string; quiet: boolean };
-type MessageRow = { createdAt: Date; threadId: string; authorUserId: string | null; role: string };
+/** A turn that started in a chat: only the person's own triggers count as using the product. */
+type MessageRow = { createdAt: Date; threadId: string; trigger: string };
 
 /**
  * One in-memory Mico. Transactions only take turns through the row lock the code asks for with
@@ -83,11 +86,9 @@ function mico(start: { prefs?: unknown; routines?: Row[]; botMissing?: boolean; 
         );
         return orderBy ? [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()) : rows;
       }),
-    },
-    message: {
-      findFirst: vi.fn(async ({ where }: { where: { threadId?: string } }) => {
+      findFirst: vi.fn(async ({ where }: { where: { threadId?: string; trigger: { in: string[] } } }) => {
         const rows = db.messages
-          .filter((message) => message.role === "user" && message.authorUserId === null && (!where.threadId || message.threadId === where.threadId))
+          .filter((turn) => where.trigger.in.includes(turn.trigger) && (!where.threadId || turn.threadId === where.threadId))
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
         return rows[0] ?? null;
       }),
@@ -294,7 +295,7 @@ describe("proactiveLookStatus", () => {
 describe("evaluateScheduledLook", () => {
   const routine = { id: "r1", spaceId: "s1", userId: "u1", botId: "b1", threadId: "t1" };
   const timer = (age: number, quiet = true): RunRow => ({ createdAt: ago(age), clientNonce: "routine-timer:r1:z", status: "completed", quiet });
-  const userSaid = (age: number): MessageRow => ({ createdAt: ago(age), threadId: "t1", authorUserId: null, role: "user" });
+  const userSaid = (age: number): MessageRow => ({ createdAt: ago(age), threadId: "t1", trigger: "user" });
   const evaluate = (m: ReturnType<typeof mico>, prefs: unknown, env = on) => evaluateScheduledLook(m.prisma as never, routine, prefs, env, NOW);
 
   it("starts a look when the person is active and nothing holds it back", async () => {
@@ -327,8 +328,8 @@ describe("evaluateScheduledLook", () => {
     expect(await evaluate(recent, prefs)).toEqual({ run: true });
   });
 
-  it("a message in a Space member's or an outside chat is not the person using the product", async () => {
-    const m = mico({ messages: [{ ...userSaid(HOUR), authorUserId: "someone-else" }] });
+  it("a webhook or messaging payload stored as a message is not the person using the product", async () => {
+    const m = mico({ messages: [{ ...userSaid(HOUR), trigger: "webhook" }, { ...userSaid(2 * HOUR), trigger: "routine" }] });
     const prefs = { proactive: proactive({ since: ago(PROACTIVE_LOOK_IDLE_MS + 2 * HOUR).toISOString() }) };
     expect(await evaluate(m, prefs)).toMatchObject({ pause: true, reason: "inactive" });
   });
@@ -386,5 +387,32 @@ describe("isProactiveLookRun", () => {
     expect(await isProactiveLookRun(prismaWith({ ...row, botId: "b2" }), run)).toBe(false);
     expect(await isProactiveLookRun(prismaWith(null), run)).toBe(false);
     expect(await isProactiveLookRun({} as never, { ...run, routineId: null })).toBe(false);
+  });
+});
+
+describe("classifyManagedRoutineRun", () => {
+  const run = { routineId: "r1", trigger: "webhook", spaceId: "s1", userId: "u1", botId: "b1" };
+  const row = { spaceId: "s1", userId: "u1", botId: "b1", createdByTokenName: PROACTIVE_LOOK_SOURCE };
+  const prismaWith = (value: object | null) => {
+    const findUnique = vi.fn(async () => value);
+    return { prisma: { routine: { findUnique } } as never, findUnique };
+  };
+
+  it("restricts a webhook-started turn of the managed look, whatever the trigger", async () => {
+    expect(await classifyManagedRoutineRun(prismaWith(row).prisma, run)).toBe("look");
+    expect(await classifyManagedRoutineRun(prismaWith({ ...row, createdByTokenName: PENDING_REVIEW_SOURCE }).prisma, run)).toBe("review");
+  });
+
+  it("reads once and fails closed when the routine is already gone", async () => {
+    const gone = prismaWith(null);
+    expect(await classifyManagedRoutineRun(gone.prisma, run)).toBe("review");
+    expect(gone.findUnique).toHaveBeenCalledTimes(1);
+    expect(await classifyManagedRoutineRun({} as never, { ...run, trigger: "routine", routineId: null })).toBe("review");
+  });
+
+  it("leaves an ordinary run, another owner's routine and a run without a routine alone", async () => {
+    expect(await classifyManagedRoutineRun(prismaWith({ ...row, createdByTokenName: null }).prisma, run)).toBeNull();
+    expect(await classifyManagedRoutineRun(prismaWith({ ...row, userId: "u2" }).prisma, run)).toBeNull();
+    expect(await classifyManagedRoutineRun({} as never, { ...run, trigger: "user", routineId: null })).toBeNull();
   });
 });

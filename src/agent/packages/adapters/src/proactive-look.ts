@@ -14,6 +14,7 @@ import {
   proactiveLooksPerDay,
   ROUTINE_TEST_NONCE_PREFIX,
   type ProactiveLookGate,
+  PENDING_REVIEW_SOURCE,
 } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -192,6 +193,9 @@ export async function updateProactiveLook(
 }
 
 /** Scheduled looks of this routine in the last 24 hours; a run the person asked for never counts. */
+/** Triggers of a turn the person themselves started (see isOwnerStartedRun). */
+const OWNER_RUN_TRIGGERS = ["user", "call_end"] as const;
+
 export async function countScheduledLooks(prisma: PrismaClient, routineId: string, now: Date): Promise<number> {
   const rows = await prisma.run.findMany({
     where: { routineId, createdAt: { gte: new Date(now.getTime() - PROACTIVE_LOOK_WINDOW_MS) } },
@@ -256,8 +260,10 @@ export async function evaluateScheduledLook(
   const sinceValid = since !== null && Number.isFinite(since.getTime()) ? since : null;
   const [looksInWindow, lastMessage, raisedRuns, lastReply] = await Promise.all([
     countScheduledLooks(prisma, routine.id, now),
-    prisma.message.findFirst({
-      where: { role: "user", authorUserId: null, thread: { spaceId: routine.spaceId, userId: routine.userId, externalConversationId: null } },
+    // Only a run the person started counts as activity: a webhook or messaging payload is also
+    // stored as a user message, but never starts a run with these triggers.
+    prisma.run.findFirst({
+      where: { spaceId: routine.spaceId, userId: routine.userId, trigger: { in: [...OWNER_RUN_TRIGGERS] } },
       orderBy: { createdAt: "desc" },
       select: { createdAt: true },
     }),
@@ -273,8 +279,8 @@ export async function evaluateScheduledLook(
       take: 10,
     }),
     routine.threadId
-      ? prisma.message.findFirst({
-          where: { threadId: routine.threadId, role: "user", authorUserId: null },
+      ? prisma.run.findFirst({
+          where: { threadId: routine.threadId, userId: routine.userId, trigger: { in: [...OWNER_RUN_TRIGGERS] } },
           orderBy: { createdAt: "desc" },
           select: { createdAt: true },
         })
@@ -314,24 +320,34 @@ export async function pauseProactiveLook(
 }
 
 /**
- * True when this run belongs to the managed look of its Mico (by provenance, so a rename or a
- * routine that merely shares the name changes nothing): its turn is read-only. A run whose routine
- * is gone is not decided here; the pending review's fail-closed rule already limits it.
+ * Classifies a run against the managed routines in ONE read, so a deletion between two reads can
+ * never leave a run unrestricted. "review" = the pending review (also the answer for a run whose
+ * routine is gone or never linked while it was a routine run: fail closed, narrowest tools);
+ * "look" = the read-only proactive look; null = an ordinary run. Any trigger counts: a webhook
+ * wired to the managed routine runs with the routine's restrictions too.
  */
-export async function isProactiveLookRun(
+export async function classifyManagedRoutineRun(
   prisma: PrismaClient,
-  run: { routineId: string | null; spaceId: string; userId: string; botId: string },
-): Promise<boolean> {
-  if (!run.routineId) return false;
+  run: { routineId: string | null; trigger: string; spaceId: string; userId: string; botId: string },
+): Promise<"review" | "look" | null> {
+  if (!run.routineId) return run.trigger === "routine" ? "review" : null;
   const routine = await prisma.routine.findUnique({
     where: { id: run.routineId },
     select: { spaceId: true, userId: true, botId: true, createdByTokenName: true },
   });
-  return (
-    routine !== null &&
-    routine.spaceId === run.spaceId &&
-    routine.userId === run.userId &&
-    routine.botId === run.botId &&
-    routine.createdByTokenName === PROACTIVE_LOOK_SOURCE
-  );
+  if (!routine) return "review";
+  if (routine.spaceId !== run.spaceId || routine.userId !== run.userId || routine.botId !== run.botId) {
+    return null;
+  }
+  if (routine.createdByTokenName === PENDING_REVIEW_SOURCE) return "review";
+  if (routine.createdByTokenName === PROACTIVE_LOOK_SOURCE) return "look";
+  return null;
+}
+
+/** True for the managed look of its Mico (by provenance, never by name). */
+export async function isProactiveLookRun(
+  prisma: PrismaClient,
+  run: { routineId: string | null; spaceId: string; userId: string; botId: string },
+): Promise<boolean> {
+  return (await classifyManagedRoutineRun(prisma, { ...run, trigger: "" })) === "look";
 }

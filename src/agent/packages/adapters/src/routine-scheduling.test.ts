@@ -253,8 +253,9 @@ describe("a proactive look's scheduled wake-up", () => {
         // The gate reads this Mico's recent looks: all runs for the window, the completed ones for what was raised.
         findMany: vi.fn(async ({ where }: { where: { status?: string } }) =>
           (options.runs ?? []).filter((run) => where.status === undefined || (run as { status: string }).status === where.status)),
+        // The person's own started turns (not stored webhook or messaging messages) are their activity.
+        findFirst: vi.fn(async () => (lastSaid ? { createdAt: lastSaid } : null)),
       },
-      message: { findFirst: vi.fn(async () => (lastSaid ? { createdAt: lastSaid } : null)) },
       $transaction: vi.fn(async (callback: (client: unknown) => Promise<unknown>) => callback(tx)),
     };
     const enqueue = vi.fn(async (_job: BackgroundJob) => undefined);

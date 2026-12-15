@@ -452,6 +452,7 @@ interface RetryScenario {
   enqueueFails?: boolean;
   routineNotify?: boolean;
   missingRoutine?: boolean;
+  proactiveLook?: boolean;
   missingTask?: boolean;
   pausedBeforeCreate?: boolean;
   archivedBeforeCreate?: boolean;
@@ -537,6 +538,7 @@ function retryHarness(scenario: RetryScenario = {}) {
           ? null
           : {
               notify: scenario.routineNotify ?? true,
+              createdByTokenName: scenario.proactiveLook ? "mycellios:proactive-look" : null,
               active: scenario.active ?? true,
               crons: scenario.oneShot ? ["@once"] : ["0 9 * * *"],
               nextRunAt:
@@ -574,6 +576,7 @@ describe("running a routine retry", () => {
       if (failure === "preference lookup") {
         prisma.routine.findUnique.mockResolvedValueOnce({
           notify: true,
+          createdByTokenName: null,
           active: false,
           crons: ["0 9 * * *"],
           nextRunAt: null,
@@ -618,6 +621,16 @@ describe("running a routine retry", () => {
       );
     },
   );
+
+  it("never retries a failed proactive look on its own", async () => {
+    const { executor, prisma, send } = retryHarness({ proactiveLook: true });
+
+    await executor.retryRoutineRun("run-1");
+
+    // No retry run is created (it would skip the switch and the budget); the failure is still told.
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 
   it("respects the routine's notification preference when a paused retry is abandoned", async () => {
     const { executor, send } = retryHarness({ active: false, routineNotify: false });
