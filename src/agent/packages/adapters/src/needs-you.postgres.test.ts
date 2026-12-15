@@ -48,7 +48,9 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
   });
 
   async function thread(who: { userId: string; spaceId: string }, data: Record<string, unknown>) {
-    return system.thread.create({ data: { userId: who.userId, spaceId: who.spaceId, ...data } });
+    // A side conversation is the full triple taskBotId + taskKey + projectKey (threads_task_project_chk).
+    const sideKeys = data.taskBotId ? { taskKey: randomUUID(), projectKey: randomUUID() } : {};
+    return system.thread.create({ data: { userId: who.userId, spaceId: who.spaceId, ...sideKeys, ...data } });
   }
 
   async function run(who: { userId: string; spaceId: string; botId: string }, threadId: string, data: Record<string, unknown>) {
