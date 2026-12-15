@@ -17,11 +17,11 @@ vi.mock("@mycellios/ui-web/components/ui/sheet", () => ({
   SheetDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
   SheetClose: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
 }));
-import { NeedsYouOverview, needsYouItemPath } from "./NeedsYouOverview";
+import { NeedsYouOverview, needsYouItemPath, needsYouUnavailable } from "./NeedsYouOverview";
 
 let root: Root, el: HTMLDivElement;
 beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); el = document.createElement("div"); document.body.append(el); root = createRoot(el); });
-afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
+afterEach(async () => { await act(async () => root.unmount()); el.remove(); vi.useRealTimers(); });
 
 const item = (patch: Partial<NeedsYouItem>): NeedsYouItem => ({
   key: "k", kind: "question", level: "now", botId: "bot1", botName: "Ana", botColor: "green", detail: null, count: 1,
@@ -29,8 +29,8 @@ const item = (patch: Partial<NeedsYouItem>): NeedsYouItem => ({
 });
 const list = (patch: Partial<NeedsYouList>): NeedsYouList => ({ available: true, items: [], counts: { now: 0, today: 0 }, nextCursor: null, ...patch });
 
-async function render(answer: NeedsYouList, openChat = vi.fn()) {
-  const rpc = { needsYou: { list: vi.fn(async () => answer) } };
+async function render(answer: NeedsYouList | null, openChat = vi.fn()) {
+  const rpc = { needsYou: { list: vi.fn(async (_input?: unknown): Promise<NeedsYouList | null> => answer) } };
   await act(async () => root.render(<NeedsYouOverview rpc={rpc as never} openChat={openChat} />));
   return { rpc, openChat };
 }
@@ -71,15 +71,71 @@ it("says so when nothing needs the person", async () => {
   expect(el.querySelector("[data-testid=needs-you-overview-empty]")?.textContent).toBe("Nothing needs you right now.");
 });
 
+const showMore = () => [...el.querySelectorAll("button")].find((button) => button.textContent === "Show more");
+const keys = () => [...el.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label"));
+const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
 it("loads the next page on request", async () => {
-  const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "1" }));
+  const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
   rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "b", kind: "takeover" })], counts: { now: 2, today: 0 } }));
   await act(async () => openButton()!.click());
-  const more = [...el.querySelectorAll("button")].find((button) => button.textContent === "Show more")!;
-  await act(async () => more.click());
-  expect(rpc.needsYou.list).toHaveBeenLastCalledWith({ cursor: "1" });
+  await act(async () => showMore()!.click());
+  expect(rpc.needsYou.list).toHaveBeenLastCalledWith({ cursor: "question|1|a" });
   expect(el.querySelectorAll("li")).toHaveLength(2);
-  expect([...el.querySelectorAll("button")].some((button) => button.textContent === "Show more")).toBe(false);
+  expect(showMore()).toBeUndefined();
+});
+
+it("keeps the pages the person opened when the list refreshes, without repeating items", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
+  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } }));
+  await act(async () => openButton()!.click());
+  await act(async () => showMore()!.click());
+  expect(keys()).toEqual(["Ana: Waiting for your answer", "Leo: Waiting for your answer"]);
+  // The refresh reads the first page again, then the next one, until what was on screen is back.
+  rpc.needsYou.list
+    .mockResolvedValueOnce(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }))
+    .mockResolvedValueOnce(list({ items: [item({ key: "a" }), item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } }));
+  await tick(60_000);
+  expect(rpc.needsYou.list.mock.calls.slice(-2).map(([input]) => input)).toEqual([{}, { cursor: "question|1|a", limit: 1 }]);
+  expect(keys()).toEqual(["Ana: Waiting for your answer", "Leo: Waiting for your answer"]);
+});
+
+it("drops a page that arrives after the list was read again", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { rpc } = await render(list({ items: [item({ key: "a" })], counts: { now: 2, today: 0 }, nextCursor: "question|1|a" }));
+  let deliver: (value: NeedsYouList) => void = () => {};
+  rpc.needsYou.list.mockImplementationOnce(() => new Promise<NeedsYouList>((resolve) => { deliver = resolve; }));
+  await act(async () => openButton()!.click());
+  await act(async () => showMore()!.click());
+  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "c", botName: "Mia" })], counts: { now: 1, today: 0 } }));
+  await tick(60_000);
+  await act(async () => deliver(list({ items: [item({ key: "b", botName: "Leo" })], counts: { now: 2, today: 0 } })));
+  expect(keys()).toEqual(["Mia: Waiting for your answer"]);
+});
+
+it("keeps trying after a failed first read, and stops only when the list is not offered", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { rpc } = await render(null);
+  expect(el.innerHTML).toBe("");
+  rpc.needsYou.list.mockResolvedValueOnce(null);
+  await tick(5_000);
+  expect(el.innerHTML).toBe("");
+  rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "a" })], counts: { now: 1, today: 0 } }));
+  await tick(10_000);
+  expect(openButton()).not.toBeNull();
+  expect(rpc.needsYou.list).toHaveBeenCalledTimes(3);
+  expect(needsYouUnavailable({ code: "NOT_FOUND" })).toBe(true);
+  expect(needsYouUnavailable({ code: "FORBIDDEN" })).toBe(true);
+  expect(needsYouUnavailable({ code: "INTERNAL_SERVER_ERROR" })).toBe(false);
+  expect(needsYouUnavailable(new TypeError("Failed to fetch"))).toBe(false);
+});
+
+it("stops asking once the server says the list is not offered", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { rpc } = await render(list({ available: false }));
+  await tick(5 * 60_000);
+  expect(rpc.needsYou.list).toHaveBeenCalledTimes(1);
 });
 
 it("leads to the main chat for items without a conversation", () => {

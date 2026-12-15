@@ -8689,3 +8689,7 @@ msgstr ""
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "1日以上手つかずの未完了項目: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "あなたの承認を待っています"

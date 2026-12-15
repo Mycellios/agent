@@ -3573,7 +3573,7 @@ msgstr "Devralma bekliyor"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "Sana ihtiyaç var"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -8689,3 +8689,7 @@ msgstr ""
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "Bir gündür dokunulmayan açık öğe: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "Onayını bekliyor"

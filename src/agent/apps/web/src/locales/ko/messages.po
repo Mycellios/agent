@@ -3573,7 +3573,7 @@ msgstr "인수 필요"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "확인 필요"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -8689,3 +8689,7 @@ msgstr ""
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "하루 동안 손대지 않은 열린 항목: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "승인을 기다리는 중"

@@ -33,6 +33,8 @@ export type NeedsYouLevel = z.infer<typeof NeedsYouLevel>;
 /** At most this many items in one page. */
 export const NEEDS_YOU_PAGE_MAX = 100;
 export const NEEDS_YOU_PAGE_DEFAULT = 50;
+/** The longest cursor: a kind, a time and an item key. */
+export const NEEDS_YOU_CURSOR_MAX = 256;
 /** The longest `detail` an item carries. */
 export const NEEDS_YOU_DETAIL_MAX = 240;
 
@@ -62,8 +64,11 @@ export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
 export const NeedsYouListInput = z.object({
   limit: z.number().int().min(1).max(NEEDS_YOU_PAGE_MAX).optional(),
-  /** Opaque: the `nextCursor` of the previous page. */
-  cursor: z.string().max(16).optional(),
+  /**
+   * Opaque: the `nextCursor` of the previous page. It names the sort position of the last item
+   * shown (not an index), so a list read again in between neither repeats nor skips items.
+   */
+  cursor: z.string().max(NEEDS_YOU_CURSOR_MAX).optional(),
 });
 export type NeedsYouListInput = z.infer<typeof NeedsYouListInput>;
 

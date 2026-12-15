@@ -5,6 +5,7 @@ import {
   mergeNeedsYou,
   NEEDS_YOU_LEVELS,
   needsYouDetail,
+  needsYouCursor,
   pageNeedsYou,
   type NeedsYouCandidate,
 } from "./needs-you.js";
@@ -107,7 +108,7 @@ describe("pages", () => {
     const first = pageNeedsYou(items, { limit: 3 });
     expect(first.items.map((item) => item.key)).toEqual(["k0", "k1", "k2"]);
     expect(first.counts).toEqual({ now: 3, today: 4 });
-    expect(first.nextCursor).toBe("3");
+    expect(first.nextCursor).toBe(needsYouCursor(first.items[2]!));
     const second = pageNeedsYou(items, { limit: 3, cursor: first.nextCursor! });
     expect(second.items.map((item) => item.key)).toEqual(["k3", "k4", "k5"]);
     const last = pageNeedsYou(items, { limit: 3, cursor: second.nextCursor! });
@@ -115,10 +116,27 @@ describe("pages", () => {
     expect(last.nextCursor).toBeNull();
   });
 
+  it("continues after the last item shown even when the list changed before it", () => {
+    const first = pageNeedsYou(items, { limit: 3 });
+    // k0 was answered and a new question arrived ahead of the cursor: an index would skip k3 and repeat k2.
+    const changed = mergeNeedsYou([
+      candidate("question", "new", "2026-12-15T00:30:00.000Z"),
+      ...Array.from({ length: 6 }, (_, index) =>
+        candidate(index + 1 < 3 ? "question" : "forgotten", `k${index + 1}`, `2026-12-15T0${index + 1}:00:00.000Z`)),
+    ]);
+    const second = pageNeedsYou(changed, { limit: 3, cursor: first.nextCursor! });
+    expect(second.items.map((item) => item.key)).toEqual(["k3", "k4", "k5"]);
+    // The item the cursor names is gone: the page still starts at the next position.
+    const gone = mergeNeedsYou(changed.filter((item) => item.key !== "k2").map((item) => ({ ...item, since: new Date(item.since) })));
+    expect(pageNeedsYou(gone, { limit: 3, cursor: first.nextCursor! }).items.map((item) => item.key)).toEqual(["k3", "k4", "k5"]);
+  });
+
   it("caps the page size and answers an invalid cursor with an empty page", () => {
     expect(pageNeedsYou(items, { limit: 10_000 }).items).toHaveLength(7);
     expect(pageNeedsYou(items, { cursor: "-1" }).items).toEqual([]);
     expect(pageNeedsYou(items, { cursor: "abc" })).toMatchObject({ items: [], nextCursor: null });
-    expect(pageNeedsYou(items, { cursor: "99" }).items).toEqual([]);
+    expect(pageNeedsYou(items, { cursor: "3" }).items).toEqual([]);
+    expect(pageNeedsYou(items, { cursor: "unknown|1|k0" }).items).toEqual([]);
+    expect(pageNeedsYou(items, { cursor: "forgotten|9999999999999|zz" }).items).toEqual([]);
   });
 });

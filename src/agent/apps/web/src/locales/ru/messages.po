@@ -8690,3 +8690,7 @@ msgstr ""
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "Открытый пункт без изменений больше суток: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "Ждёт вашего одобрения"

@@ -3574,7 +3574,7 @@ msgstr "नियंत्रण लेना ज़रूरी"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "आपकी ज़रूरत है"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -8690,3 +8690,7 @@ msgstr ""
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "एक दिन से अछूता खुला आइटम: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "आपकी स्वीकृति की प्रतीक्षा"

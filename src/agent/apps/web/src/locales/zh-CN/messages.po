@@ -3573,7 +3573,7 @@ msgstr "需要接管"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "需要你处理"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -8689,3 +8689,7 @@ msgstr ""
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "待办事项已一天未处理:{title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "等待你的批准"

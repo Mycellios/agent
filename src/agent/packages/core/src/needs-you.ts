@@ -55,6 +55,22 @@ export function needsYouDetail(value: string | null | undefined): string | null 
   return text.length > NEEDS_YOU_DETAIL_MAX ? `${text.slice(0, NEEDS_YOU_DETAIL_MAX - 1)}…` : text;
 }
 
+/** Where an item sits in the ranked order; a cursor carries the same position. */
+type NeedsYouPosition = { kind: NeedsYouKind; at: number; key: string };
+
+const LEVEL_RANK: Readonly<Record<NeedsYouLevel, number>> = { now: 0, today: 1 };
+
+/** Now before Today, then by kind (KIND_RANK), then the longest waiting first, then by key. */
+function comparePositions(a: NeedsYouPosition, b: NeedsYouPosition): number {
+  return LEVEL_RANK[NEEDS_YOU_LEVELS[a.kind]] - LEVEL_RANK[NEEDS_YOU_LEVELS[b.kind]]
+    || KIND_RANK[a.kind] - KIND_RANK[b.kind]
+    || a.at - b.at
+    || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+}
+
+const positionOf = (item: Pick<NeedsYouItem, "kind" | "since" | "key">): NeedsYouPosition =>
+  ({ kind: item.kind, at: Date.parse(item.since), key: item.key });
+
 /**
  * Merges the sources into one list: a key seen twice keeps its first, an invalid time is dropped,
  * and the result is ranked Now before Today, then by kind (KIND_RANK), then the longest waiting
@@ -81,11 +97,7 @@ export function mergeNeedsYou(candidates: readonly NeedsYouCandidate[]): NeedsYo
       at,
     });
   }
-  merged.sort((a, b) =>
-    (a.level === b.level ? 0 : a.level === "now" ? -1 : 1)
-    || KIND_RANK[a.kind] - KIND_RANK[b.kind]
-    || a.at - b.at
-    || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  merged.sort(comparePositions);
   return merged.map(({ at: _at, ...item }) => item);
 }
 
@@ -95,19 +107,47 @@ export type NeedsYouPage = {
   nextCursor: string | null;
 };
 
+const CURSOR_PATTERN = /^([a-z_]{1,20})\|(\d{1,15})\|(.{1,200})$/s;
+
+/** The cursor after an item: its sort position (kind, time, key), not an index. */
+export function needsYouCursor(item: Pick<NeedsYouItem, "kind" | "since" | "key">): string {
+  const { kind, at, key } = positionOf(item);
+  return `${kind}|${at}|${key}`;
+}
+
+function parseCursor(cursor: string): NeedsYouPosition | null {
+  const match = CURSOR_PATTERN.exec(cursor);
+  if (!match) return null;
+  const kind = match[1] as NeedsYouKind;
+  if (!Object.hasOwn(NEEDS_YOU_LEVELS, kind)) return null;
+  const at = Number(match[2]);
+  return Number.isSafeInteger(at) ? { kind, at, key: match[3]! } : null;
+}
+
 /**
- * One bounded page of the ranked list. The cursor is the position of the next item; an invalid
- * or past-the-end cursor gives an empty page rather than an error.
+ * One bounded page of the ranked list. The cursor is the sort position of the last item shown, so
+ * the next page starts strictly after it even when the list was read again in between: items that
+ * came or went before it never shift the next page, and nothing is shown twice in one walk unless
+ * the item itself moved. An invalid cursor gives an empty page rather than an error.
  */
 export function pageNeedsYou(items: readonly NeedsYouItem[], input: { limit?: number; cursor?: string } = {}): NeedsYouPage {
   const limit = Math.min(Math.max(1, Math.floor(input.limit ?? NEEDS_YOU_PAGE_DEFAULT)), NEEDS_YOU_PAGE_MAX);
-  const start = input.cursor === undefined ? 0 : /^\d{1,6}$/.test(input.cursor) ? Number(input.cursor) : items.length;
+  const after = input.cursor === undefined ? null : parseCursor(input.cursor);
+  const start = input.cursor === undefined
+    ? 0
+    : after === null
+      ? items.length
+      : (() => {
+          const index = items.findIndex((item) => comparePositions(positionOf(item), after) > 0);
+          return index === -1 ? items.length : index;
+        })();
   const page = items.slice(start, start + limit);
   const end = start + page.length;
   const now = items.filter((item) => item.level === "now").length;
+  const last = page.at(-1);
   return {
     items: page,
     counts: { now, today: items.length - now },
-    nextCursor: end < items.length ? String(end) : null,
+    nextCursor: end < items.length && last ? needsYouCursor(last) : null,
   };
 }

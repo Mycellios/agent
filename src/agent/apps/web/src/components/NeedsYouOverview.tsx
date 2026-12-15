@@ -1,16 +1,39 @@
 import { useLingui } from "@lingui/react/macro";
-import type { NeedsYouItem, NeedsYouList, NeedsYouLevel } from "@mycellios/contracts";
+import { NEEDS_YOU_PAGE_DEFAULT, NEEDS_YOU_PAGE_MAX, type NeedsYouItem, type NeedsYouList, type NeedsYouLevel } from "@mycellios/contracts";
 import { BotAvatar, Button } from "@mycellios/ui-web";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@mycellios/ui-web/components/ui/sheet";
 import { ListTodo, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { formatRelativeTime } from "../lib/relative-time";
 import type { RpcClient } from "../lib/rpc";
 
 /** While the list is offered, how often it is read again (only while the page is visible). */
 const NEEDS_YOU_POLL_MS = 60_000;
+/** After a failed read: the first retry, doubled each time up to the normal interval. */
+const NEEDS_YOU_RETRY_MS = 5_000;
+/** A refresh reads back at most this many extra pages to keep what the person already opened. */
+const NEEDS_YOU_REFRESH_PAGES = 5;
 
 type NeedsYouClient = { needsYou: Pick<RpcClient["needsYou"], "list"> };
+
+/**
+ * An explicit "not offered" answer: an older server without the list, or a caller who may not read
+ * it (a Space member). Anything else (network, timeout, server error) is retried.
+ */
+export function needsYouUnavailable(cause: unknown): boolean {
+  const code = cause && typeof cause === "object" && "code" in cause ? (cause as { code: unknown }).code : null;
+  return code === "NOT_FOUND" || code === "FORBIDDEN" || code === "UNAUTHORIZED";
+}
+
+const isList = (value: unknown): value is NeedsYouList =>
+  !!value && typeof value === "object" && typeof (value as NeedsYouList).available === "boolean"
+  && Array.isArray((value as NeedsYouList).items) && !!(value as NeedsYouList).counts;
+
+/** Appends a page, keeping the first of any key seen twice. */
+function appendItems(current: readonly NeedsYouItem[], page: readonly NeedsYouItem[]): NeedsYouItem[] {
+  const seen = new Set(current.map((item) => item.key));
+  return [...current, ...page.filter((item) => !seen.has(item.key) && seen.add(item.key))];
+}
 
 /** Where an item leads: the chat (or conversation) to act in; a question opens its answer box. */
 export function needsYouItemPath(item: Pick<NeedsYouItem, "botId" | "kind" | "threadId">): string {
@@ -20,6 +43,8 @@ export function needsYouItemPath(item: Pick<NeedsYouItem, "botId" | "kind" | "th
   const query = params.toString();
   return `/app/${encodeURIComponent(item.botId)}${query ? `?${query}` : ""}`;
 }
+
+type View = { client: NeedsYouClient; available: boolean; counts: NeedsYouList["counts"]; items: NeedsYouItem[]; nextCursor: string | null };
 
 /**
  * The merged "Needs you" list (specs/proactive-micos, phase 3): one place, grouped Now and Today,
@@ -34,58 +59,92 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
 }) {
   const { t } = useLingui();
   const headingPrefix = useId();
-  const [list, setList] = useState<{ client: NeedsYouClient; data: NeedsYouList } | null>(null);
-  const [more, setMore] = useState<NeedsYouItem[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [view, setView] = useState<View | null>(null);
   const [open, setOpen] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
+  /** Each read takes a new number; an answer that is no longer the newest read is dropped. */
+  const generation = useRef(0);
+  /** How many items the person has on screen, so a refresh keeps the pages they opened. */
+  const visible = useRef(0);
+  const shown = view?.client === rpc ? view.items.length : 0;
+  useEffect(() => {
+    visible.current = shown;
+  }, [shown]);
 
   useEffect(() => {
     let live = true;
     let loaded = false;
+    let failures = 0;
     let timer: number | undefined;
+    const schedule = (ms: number) => {
+      if (live) timer = window.setTimeout(() => void load(), ms);
+    };
     const load = async () => {
-      if (document.visibilityState === "visible") {
-        try {
-          const data = await rpc.needsYou.list({});
-          if (!live) return;
-          loaded = true;
-          setList({ client: rpc, data });
-          setMore([]);
-          setCursor(data.nextCursor);
-          setError(false);
-          // Not offered on this server: stop asking until the page is opened again.
-          if (!data.available) return;
-        } catch {
-          // A server that never answered (an older one without the list) is not asked again.
-          if (!live || !loaded) return;
-          setError(true);
+      if (document.visibilityState !== "visible") return schedule(NEEDS_YOU_POLL_MS);
+      const mine = ++generation.current;
+      const want = visible.current;
+      try {
+        const first: unknown = await rpc.needsYou.list(want > NEEDS_YOU_PAGE_DEFAULT ? { limit: Math.min(want, NEEDS_YOU_PAGE_MAX) } : {});
+        if (!isList(first)) throw new Error("needs_you_invalid_answer");
+        let items = first.items;
+        let nextCursor = first.nextCursor;
+        for (let pages = 0; first.available && nextCursor && items.length < want && pages < NEEDS_YOU_REFRESH_PAGES; pages += 1) {
+          const page: unknown = await rpc.needsYou.list({ cursor: nextCursor, limit: Math.min(want - items.length, NEEDS_YOU_PAGE_MAX) });
+          if (!isList(page)) throw new Error("needs_you_invalid_answer");
+          items = appendItems(items, page.items);
+          nextCursor = page.nextCursor;
         }
+        if (!live) return;
+        loaded = true;
+        failures = 0;
+        // A newer read (or a "Show more") started meanwhile: its answer wins; keep polling.
+        if (mine === generation.current) {
+          setView({ client: rpc, available: first.available, counts: first.counts, items, nextCursor });
+          setError(false);
+        }
+        // Not offered on this server: stop asking until the page is opened again.
+        if (!first.available) return;
+        schedule(NEEDS_YOU_POLL_MS);
+      } catch (cause) {
+        if (!live) return;
+        if (needsYouUnavailable(cause)) {
+          setView({ client: rpc, available: false, counts: { now: 0, today: 0 }, items: [], nextCursor: null });
+          return;
+        }
+        failures += 1;
+        // Shown only once the list was there; before that it simply has not appeared yet.
+        if (loaded) setError(true);
+        schedule(Math.min(NEEDS_YOU_POLL_MS, NEEDS_YOU_RETRY_MS * 2 ** (failures - 1)));
       }
-      if (live) timer = window.setTimeout(() => void load(), NEEDS_YOU_POLL_MS);
     };
     void load();
     return () => {
       live = false;
+      generation.current += 1;
       window.clearTimeout(timer);
     };
   }, [rpc]);
 
-  const data = list?.client === rpc ? list.data : null;
+  const data = view?.client === rpc ? view : null;
   if (!data?.available) return null;
-  const items = [...data.items, ...more];
+  const { items, nextCursor: cursor } = data;
   const total = data.counts.now + data.counts.today;
 
   async function loadMore() {
     if (!cursor || loadingMore) return;
+    const mine = ++generation.current;
     setLoadingMore(true);
     try {
-      const page = await rpc.needsYou.list({ cursor });
-      setMore((current) => [...current, ...page.items]);
-      setCursor(page.nextCursor);
+      const page: unknown = await rpc.needsYou.list({ cursor });
+      if (!isList(page)) throw new Error("needs_you_invalid_answer");
+      // A refresh replaced the list meanwhile: this page belongs to the old one.
+      if (mine !== generation.current) return;
+      setView((current) => current && current.client === rpc
+        ? { ...current, items: appendItems(current.items, page.items), nextCursor: page.nextCursor }
+        : current);
     } catch {
-      setError(true);
+      if (mine === generation.current) setError(true);
     } finally {
       setLoadingMore(false);
     }

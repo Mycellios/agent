@@ -36,17 +36,30 @@ describe("needsYou.list", () => {
     const client = fixture();
     const first = await client.needsYou.list({ limit: 2 });
     expect(adapters.collectNeedsYou).toHaveBeenCalledWith(expect.anything(), { spaceId: "space", userId: "owner" });
-    expect(first).toMatchObject({ available: true, counts: { now: 2, today: 1 }, nextCursor: "2" });
+    expect(first).toMatchObject({ available: true, counts: { now: 2, today: 1 }, nextCursor: "question|1797321600000|b" });
     expect(first.items.map((entry) => entry.key)).toEqual(["a", "b"]);
-    const second = await client.needsYou.list({ limit: 2, cursor: "2" });
+    const second = await client.needsYou.list({ limit: 2, cursor: first.nextCursor! });
     expect(second.items.map((entry) => entry.key)).toEqual(["c"]);
     expect(second.nextCursor).toBeNull();
   });
 
-  it("refuses an unbounded page", async () => {
+  it("continues after the last item shown when the list changed between pages", async () => {
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
+    adapters.collectNeedsYou.mockResolvedValue([item("a", "now"), item("b", "now"), item("c", "today")]);
+    const client = fixture();
+    const first = await client.needsYou.list({ limit: 2 });
+    // "a" was answered meanwhile: an index cursor would skip "c".
+    adapters.collectNeedsYou.mockResolvedValue([item("b", "now"), item("c", "today")]);
+    const second = await client.needsYou.list({ limit: 2, cursor: first.nextCursor! });
+    expect(second.items.map((entry) => entry.key)).toEqual(["c"]);
+  });
+
+  it("refuses an unbounded page or cursor", async () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "1");
     adapters.collectNeedsYou.mockResolvedValue([]);
-    await expect(fixture().needsYou.list({ limit: 1000 })).rejects.toBeTruthy();
+    const client = fixture();
+    const outcomes = await Promise.allSettled([client.needsYou.list({ limit: 1000 }), client.needsYou.list({ cursor: "x".repeat(300) })]);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["rejected", "rejected"]);
     expect(adapters.collectNeedsYou).not.toHaveBeenCalled();
   });
 

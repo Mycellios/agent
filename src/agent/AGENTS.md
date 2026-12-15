@@ -315,14 +315,22 @@
 - The merged "Needs you" list (`specs/proactive-micos/spec.md`, phase 3, first slice) is off unless
   `MYCELLIOS_CHIEF_OF_STAFF` is set; while off, `needsYou.list` answers `available: false` without
   reading and the web hides it. Read-only and deterministic (no model, no writes): `collectNeedsYou`
-  reads the caller's own Micos in the request's Space (owner role only), never a Space member's turn,
-  a member's conversation, an outside chat or anything archived, with every read bounded; the
-  core's `mergeNeedsYou` ranks it. The level comes only from the kind (`NEEDS_YOU_LEVELS`): Now =
-  approval, question, takeover, failed person work; Today = failed routine run, unanswered raised
-  look, forgotten scratchpad items. `detail` carries only text the person already sees elsewhere
-  (an ordinary question, a routine name, a scratchpad title), never approvals, secrets, errors or
-  model output. Marking items done or feedback needs storage and is not built. Check core, adapters
-  and API `needs-you` and web `NeedsYouOverview` tests.
+  reads the caller's own Micos in the request's Space (owner role only), never a Space member's turn
+  (looks included), a member's conversation, an outside chat, a group chat (archived on the group and
+  not openable from the list) or anything archived, only in a Mico's main chat or its conversations.
+  Every read is bounded only after the query has excluded what is not listed and ordered the rest by
+  the list's priority (replaced failures, "Run now" looks and other Micos' items never take a slot;
+  forgotten items are counted per Mico); one ask per waiting run, from its own thread, with a stable
+  tie-break. The core's `mergeNeedsYou` ranks it; pages use a sort-position cursor, never an index,
+  and the web keeps opened pages across refreshes, drops stale answers and retries failed reads
+  (only NOT_FOUND/FORBIDDEN/UNAUTHORIZED or `available: false` stop it). The level comes only from
+  the kind (`NEEDS_YOU_LEVELS`): Now = approval (paid backup cards included), question, takeover,
+  failed person work; Today = failed routine run (also when the routine was deleted), unanswered
+  raised look, forgotten scratchpad items. `detail` carries only text the person already sees
+  elsewhere (an ordinary question, a routine name, a scratchpad title), never approvals, secrets,
+  errors or model output. Marking items done or feedback needs storage and is not built. Check core,
+  adapters and API `needs-you` and web `NeedsYouOverview` tests; `needs-you.postgres.test.ts` needs
+  `VERIFY_DATABASE=1` on isolated PostgreSQL.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.
