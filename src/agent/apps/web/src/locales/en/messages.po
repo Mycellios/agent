@@ -20175,3 +20175,12 @@ msgstr "Automatic control"
 
 msgid "Outside automatic control"
 msgstr "Outside automatic control"
+
+msgid "Checking the screen…"
+msgstr "Checking the screen…"
+
+msgid "Ready for your next request"
+msgstr "Ready for your next request"
+
+msgid "Share your entire screen. Lens can take several steps per request. Speak to interrupt."
+msgstr "Share your entire screen. Lens can take several steps per request. Speak to interrupt."

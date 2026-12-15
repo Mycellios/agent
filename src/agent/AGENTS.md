@@ -1776,15 +1776,18 @@
   MYCELLIOS_DIVE_API_KEY on the server. Use a free-quota-only Singapore key.
   Separate from calls, Credits, chat history and human-only PC sharing. Use
   browser-selected display capture, 16 kHz PCM and one JPEG per speech start
-  in messages below 64 KiB. Stop at 10 minutes, 40 turns or USD 0.10 reported
+  (256,000 base64 characters max, in messages below 64 KiB). Stop at 10 minutes, 40 turns or USD 0.10 reported
   list cost. Reserve ten attempts per local Dev data directory across restarts
   (per API process elsewhere). These checks are not an account billing guarantee.
   In a seeded, stopped Mycellios Dev profile, pipe the key on stdin to
   `npm run dev:desktop -- --headless --dive-stdin`. Only that preview owner
   can use Mycellios Lens. Never inherit provider keys into the development environment.
   Full-screen control is opt-in only for the local seeded Mac/Windows preview.
-  Keep the desktop tool absent from hosted and view-only sessions. Validate one
-  action per fresh spoken frame only with explicit session opt-in (control=auto).
+  Keep the desktop tool absent from hosted and view-only sessions. With explicit
+  control=sequence opt-in, allow up to eight steps per spoken task. Between steps
+  require a fresh local frame and one-use continuation token. Return only listed
+  navigation labels and opaque indices to the model, never post-turn images or
+  arbitrary UI text. Revalidate target names locally before every follow-up click.
   No per-action prompts. Revoke on pointer takeover during animation. Abort on
   interrupt, pause, mute, revoke or disconnect. No shell, arbitrary URLs or keys.
   Bind each action and its arguments to a single response ID. Late captures

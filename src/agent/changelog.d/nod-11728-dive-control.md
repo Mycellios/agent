@@ -1,5 +1,7 @@
 ### Added
 
+- Lens can now follow a spoken request through up to eight steps, checking the screen between actions. Speak again to interrupt.
+
 - Lens shows an animated pointer and marks the destination before moving or activating a control.
 
 - In local Mycellios Dev on Mac and Windows, Mycellios Lens can act on spoken requests after you enable automatic control and share the entire screen. Moving the mouse during the animation returns Lens to view only.

@@ -1,3 +1,4 @@
+import { macObserve, parseTargets } from "./dive-observe.js";
 import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
 import { describeAction, macPrompt, windowsPrompt } from "./dive-desktop.js";
@@ -23,7 +24,7 @@ function mac(change: string, action: "move" | "click" = "click") {
     orderOut: vi.fn(), get close() { close(); return true; },
   };
   const api = Object.assign((s:string) => s, {
-    NSString:{alloc:{initWithDataEncoding:()=>JSON.stringify(describeAction({action,x:500,y:300}))}},
+    NSString:{alloc:{initWithDataEncoding:()=>JSON.stringify(describeAction({action,x:500,y:300,expectedName:change==="differentTarget"?"home":undefined}))}},
     NSFileHandle:{fileHandleWithStandardInput:{}}, NSScreen:{screens:{count:change==="multi"?"2":"1"}},
     CGDisplayBounds:()=>({size:{width:1440,height:900}}), CGMainDisplayID:()=>1,
     CGPointMake:(x:number,y:number)=>({x,y}), AXIsProcessTrusted:()=>change!=="permissions",
@@ -113,3 +114,42 @@ it.each(["Enviar", "Pay", "Delete", "Confirmar", "Permitir", "Aceptar", "Setting
     const {navigation} = describeAction({action:"click",x:500,y:500});
     expect(navigation).not.toContain(name.toLowerCase());
   });
+
+it("rejects an observed target whose label changed before the click", () => {
+  const f = mac("differentTarget");
+  expect(f.result).toBe("denied");
+  expect(f.press).not.toHaveBeenCalled();
+  expect(f.positions).toHaveLength(0);
+});
+
+it("keeps only known, on-screen navigation targets and drops arbitrary text", () => {
+  expect(parseTargets(JSON.stringify([
+    {name:"buscar",x:200,y:300,title:"private"},
+    {name:"send",x:10,y:20}, {name:"home",x:1001,y:20}, {name:"menu",x:null,y:5}
+  ]))).toEqual([{name:"buscar",x:200,y:300}]);
+});
+
+it("reads a fresh Mac navigation target without invoking it", () => {
+  const button = { AXRole:"AXButton",AXTitle:"Buscar",AXEnabled:true,AXPosition:{x:90,y:180},AXSize:{width:20,height:40} };
+  const window = {AXRole:"AXWindow",AXChildren:{count:1,objectAtIndex:()=>button}};
+  const api = Object.assign((s:string)=>s, {
+    NSString:{alloc:{initWithDataEncoding:()=>JSON.stringify(["buscar"])}},
+    NSFileHandle:{fileHandleWithStandardInput:{}}, NSScreen:{screens:{count:1}},
+    NSWorkspace:{sharedWorkspace:{frontmostApplication:{processIdentifier:1}}},
+    AXIsProcessTrusted:()=>true,CGDisplayBounds:()=>({size:{width:1001,height:1001}}),
+    CGMainDisplayID:()=>1, CGPointMake:vi.fn(),CGSizeMake:vi.fn(),
+    AXUIElementCreateApplication:()=>({AXFocusedWindow:window}),
+    AXUIElementCreateSystemWide:()=>({}), CFEqual:Object.is,
+    AXUIElementCopyAttributeValue:(element:Record<string,unknown>,key:string,out:unknown[])=>{
+      out[0]=element[key];return 0;
+    },
+    AXValueGetValue:(value:unknown,_type:number,out:unknown[])=>{out[0]=value;return true;},
+    AXUIElementCopyElementAtPosition:(_:unknown,x:number,y:number,out:unknown[])=>{
+      out[0]=button;return x===100 && y===200 ? 0 : 1;
+    },
+  });
+  const result = runInNewContext(macObserve+"\nrun()", {
+    $:api,ObjC:{import:vi.fn(),unwrap:(x:unknown)=>x},Ref:()=>[],
+  });
+  expect(parseTargets(result)).toEqual([{name:"buscar",x:100,y:200}]);
+});

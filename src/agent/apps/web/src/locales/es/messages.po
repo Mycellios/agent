@@ -20513,3 +20513,12 @@ msgstr "Control automático"
 
 msgid "Outside automatic control"
 msgstr "Fuera del control automático"
+
+msgid "Checking the screen…"
+msgstr "Comprobando la pantalla…"
+
+msgid "Ready for your next request"
+msgstr "Listo para tu próxima petición"
+
+msgid "Share your entire screen. Lens can take several steps per request. Speak to interrupt."
+msgstr "Comparte toda la pantalla. Lens puede dar varios pasos por orden. Habla para interrumpir."

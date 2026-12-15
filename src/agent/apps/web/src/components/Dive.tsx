@@ -72,7 +72,8 @@ export function Dive({ bot, space }: {
     revoking: t`Turning off control…`,
     active: t`Control on`,
     pending: t`Working…`,
-    sent: t`Action sent · Speak again to share the result`,
+    checking: t`Checking the screen…`,
+    sent: t`Ready for your next request`,
     denied: t`Outside automatic control`,
     failed: t`Action blocked. Check the target, use one screen and allow Accessibility on Mac.`,
     off: t`View only`,
@@ -156,7 +157,7 @@ export function Dive({ bot, space }: {
               <Switch checked={control} onCheckedChange={setControl} aria-label={t`Automatic control`} />
             </label>
             {control && <p className="lens-reveal mb-2 text-xs leading-5 text-muted-foreground">
-              {t`Share your entire screen. Lens acts on voice requests without asking again.`}
+              {t`Share your entire screen. Lens can take several steps per request. Speak to interrupt.`}
             </p>}
           </>}
           <Button className="mt-3 h-11 w-full rounded-xl" onClick={start}>

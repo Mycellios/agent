@@ -2,7 +2,7 @@ import { appPath } from "./app-path";
 
 export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" | "failed" | "permission" | "receipt" | "tool" | "provider";
 
-export type DiveActionStatus = "active" | "retry" | "revoking" | "off" | "pending" | "sent" | "denied" | "failed";
+export type DiveActionStatus = "active" | "checking" | "retry" | "revoking" | "off" | "pending" | "sent" | "denied" | "failed";
 export function startDive(bot: string, space: string | undefined, state: (value: DiveState) => void,
   cost: (usd: number) => void, control?: (status: DiveActionStatus) => void) {
   let display: MediaStream | undefined;
@@ -92,7 +92,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     url.searchParams.set("v", "1");
     url.searchParams.set("bot", bot);
     if (controlling && !sameDisplay()) revoke();
-    if (controlling) url.searchParams.set("control", "auto");
+    if (controlling) url.searchParams.set("control", "sequence");
     if (space) url.searchParams.set("space", space);
     const ws = socket = new WebSocket(url);
     handshake = setTimeout(() => stop("failed"), 20_000);
@@ -140,10 +140,14 @@ export function startDive(bot: string, space: string | undefined, state: (value:
         } else if (data.startsWith("cost:")) {
           cost(Number(data.slice(5)) / 1e8);
         } else if (data.startsWith("frame:")) {
-          stopAudio();
+          const followUp = Number(data.slice(6)) > 40;
+          if (followUp && !controlling) return;
           if (controlling && !sameDisplay()) return revoke();
-          if (controlling) control?.("active");
-          state("live");
+          if (!followUp) {
+            stopAudio();
+            if (controlling) control?.("active");
+            state("live");
+          }
           const track = display?.getVideoTracks()[0];
           if (paused || muted || !track?.enabled || track.muted || video.readyState < 2) return;
           const scale = Math.min(1, 1280 / video.videoWidth, 900 / video.videoHeight);
@@ -153,9 +157,15 @@ export function startDive(bot: string, space: string | undefined, state: (value:
           if (!surface) return stop("failed");
           surface.drawImage(video, 0, 0, canvas.width, canvas.height);
           let jpeg = canvas.toDataURL("image/jpeg", 0.8).split(",")[1]!;
-          if (jpeg.length > 400_000) jpeg = canvas.toDataURL("image/jpeg", 0.45).split(",")[1]!;
+          if (jpeg.length > 256_000) jpeg = canvas.toDataURL("image/jpeg", 0.45).split(",")[1]!;
+          if (jpeg.length > 256_000) {
+            canvas.width = Math.round(canvas.width * 0.6);
+            canvas.height = Math.round(canvas.height * 0.6);
+            surface.drawImage(video, 0, 0, canvas.width, canvas.height);
+            jpeg = canvas.toDataURL("image/jpeg", 0.4).split(",")[1]!;
+          }
           canvas.width = 0;
-          if (jpeg.length > 400_000) return stop("failed");
+          if (jpeg.length > 256_000) return stop("failed");
           for (let offset = 0; offset < jpeg.length; offset += 60_000) {
             const end = offset + 60_000;
             ws.send(data.slice(6) + (end < jpeg.length ? ":+" : ":.") + jpeg.slice(offset, end));

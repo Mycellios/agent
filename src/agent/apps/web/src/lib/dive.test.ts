@@ -77,7 +77,7 @@ it("sends only requested frames, respects pause and mute, and releases tracks wh
 it.each(["browser", "window", "monitor"])("requires full screen and revokes control once on pause for %s", async surface => {
   const { ws, session } = setup(surface);
   await vi.waitFor(() => expect(WebSocket).toHaveBeenCalled());
-  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=auto")).toBe(surface === "monitor");
+  expect(vi.mocked(WebSocket).mock.calls[0]![0].toString().includes("control=sequence")).toBe(surface === "monitor");
   ws.onmessage({ data: "ready" });
   session.pause(true);
   session.pause(false);
@@ -141,5 +141,17 @@ it("revokes control before sending a frame from a changed surface", async () => 
   ws.onmessage({ data: "frame:1" });
   expect(ws.send.mock.calls).toEqual([["control:off"]]);
   expect(encode).not.toHaveBeenCalled();
+  session.stop();
+});
+
+it("captures follow-ups only under active control and never after revocation", async () => {
+  const { ws, session, encode } = setup("monitor");
+  await vi.waitFor(()=>expect(WebSocket).toHaveBeenCalled());
+  ws.onmessage({data:"ready"});
+  ws.onmessage({data:"frame:41"});
+  expect(encode).toHaveBeenCalledOnce();
+  session.revoke();
+  ws.onmessage({data:"frame:42"});
+  expect(encode).toHaveBeenCalledOnce();
   session.stop();
 });

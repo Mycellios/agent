@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { reserveDiveTrial } from "./dive-trials.js";
 import { EventEmitter } from "node:events";
-import { DiveSession, diveCost, type DiveControl } from "@mycellios/adapters";
+import { DiveSession, diveCost, type DiveControl, type DiveObserve } from "@mycellios/adapters";
 import { Hono } from "hono";
 import { expect, it, vi } from "vitest";
 import { mountDive } from "./dive.js";
@@ -14,13 +14,13 @@ const usage = {
   output_tokens_details: { text_tokens: 11, audio_tokens: 33 },
 };
 
-function fixture(control?: DiveControl) {
+function fixture(control?: DiveControl, observe?: DiveObserve) {
   const socket = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, readyState: 1, send: vi.fn(), terminate: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const release = vi.fn();
-  const session = new DiveSession(socket as never, peer, "Mico", release, control);
+  const session = new DiveSession(socket as never, peer, "Mico", release, control, observe);
   const emit = (type: string, response?: object) => socket.emit("message", JSON.stringify({ type, response }));
   emit("session.updated");
   return { socket, session, emit, peer, release };
@@ -202,9 +202,9 @@ it("binds a missing tool name to its own output item only", async () => {
   }
 });
 
-function stream() {
+function stream(observe?: DiveObserve) {
   const run = vi.fn<DiveControl>().mockResolvedValue("sent");
-  const f = fixture(run);
+  const f = fixture(run, observe);
   const send = (type: string, fields: object) => f.socket.emit("message", JSON.stringify({type,...fields}));
   function start(n: number, frame = true) {
     f.emit("input_audio_buffer.speech_started");
@@ -371,4 +371,89 @@ it("revokes control for the session after a native pointer takeover", async () =
   expect(f.peer.send).not.toHaveBeenCalledWith("action:sent");
   expect(JSON.parse(f.socket.send.mock.calls.at(-1)![0]).session.tools).toEqual([]);
   f.session.close();
+});
+
+function sequence() {
+  const observe = vi.fn<DiveObserve>().mockResolvedValue([{name:"buscar",x:100,y:200}]);
+  const f = stream(observe);
+  f.start(1); f.call(1); f.done(1);
+  const next = (i: number, args: object) => {
+    f.emit("response.created", {id:"r"+i});
+    f.send("response.function_call_arguments.done", {response_id:"r"+i,name:"desktop",
+      call_id:"c"+i, arguments:JSON.stringify(args)});
+    f.done(i);
+  };
+  const capture = async (i:number, image = "BBBB") => {
+    await vi.advanceTimersByTimeAsync(600);
+    expect(f.peer.send).toHaveBeenCalledWith("frame:"+(40+i));
+    f.session.receive((40+i)+":./9j/"+image);
+    await vi.advanceTimersByTimeAsync(1);
+    const output = JSON.parse(f.socket.send.mock.calls.at(-2)![0]).item.output;
+    return JSON.parse(output);
+  };
+  return {...f,observe,next,capture};
+}
+
+it("chains browser, navigation and scroll on a single utterance with fresh local checks", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = sequence();
+    const first = await f.capture(1);
+    expect(first.controls).toEqual([{target:0,name:"buscar"}]);
+    f.next(2,{action:"click",resume:first.next,target:0});
+    expect(f.run.mock.calls[1]![0]).toEqual({action:"click",x:100,y:200,expectedName:"buscar"});
+    const second = await f.capture(2,"CCCC");
+    expect(second.next).not.toEqual(first.next);
+    f.next(3,{action:"scroll_down",resume:second.next});
+    expect(f.run).toHaveBeenCalledTimes(3);
+    await f.capture(3,"DDDD");
+    f.emit("response.created",{id:"final"});
+    f.emit("response.done",{id:"final",status:"completed",usage});
+    expect(f.peer.send).toHaveBeenCalledWith("action:sent");
+    expect(f.socket.send.mock.calls.filter(([m])=>m.includes("input_image_buffer"))).toHaveLength(1);
+    f.next(4,{action:"files",resume:second.next});
+    expect(f.run).toHaveBeenCalledTimes(3);
+    f.session.close();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+it.each(["repeated","token","coordinate","unknown","stale","unchanged","revoked","interrupted","timeout","closed"])(
+  "stops a sequence on %s", async mode => {
+    vi.useFakeTimers();
+    try {
+      const f = sequence();
+      if (["revoked","interrupted","timeout","closed"].includes(mode)) {
+        await vi.advanceTimersByTimeAsync(600);
+        if (mode==="revoked") f.session.receive("control:off");
+        if (mode==="interrupted") f.emit("input_audio_buffer.speech_started");
+        if (mode==="closed") f.session.close();
+        await vi.advanceTimersByTimeAsync(3000);
+        f.session.receive("41:./9j/BBBB");
+        expect(f.observe).not.toHaveBeenCalled();
+      } else {
+        const result = await f.capture(1,mode==="unchanged"?"AAAA":"BBBB");
+        if(mode==="unchanged") expect(result.next).toBeUndefined();
+        if(mode==="stale") vi.advanceTimersByTime(16000);
+        f.next(2,{action: mode==="repeated"?"browser":mode==="coordinate"||mode==="unknown"?"click":"files",
+          resume:mode==="token"?"old":result.next,...(mode==="coordinate"?{x:200,y:100}:mode==="unknown"?{target:1}:{})});
+      }
+      expect(f.run).toHaveBeenCalledOnce();
+      f.session.close();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+it("stops after eight steps even when the display keeps changing", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = sequence();
+    for(let i=1;i<=8;i++) {
+      const result = await f.capture(i,"AAA"+i);
+      if(i===8) expect(result.next).toBeUndefined();
+      f.next(i+1,{action:"scroll_down",resume:result.next});
+    }
+    expect(f.run).toHaveBeenCalledTimes(8);
+    f.session.close();
+  } finally { vi.useRealTimers(); }
 });

@@ -14,18 +14,20 @@ const fake = vi.hoisted(() => ({open:vi.fn(),control:vi.fn()}));
 vi.mock("@mycellios/adapters", async original => ({
   ...await original<typeof import("@mycellios/adapters")>(), openDive:fake.open,
 }));
-vi.mock("./dive-desktop.js", () => ({controlDesktop:fake.control}));
+vi.mock("./dive-desktop.js", () => ({controlDesktop:fake.control, navigation:[]}));
 
-it.each(["auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
+vi.mock("./dive-observe.js", () => ({observeDesktop:async()=>[{name:"buscar",x:250,y:300}]}));
+
+it.each(["sequence","auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
   fake.open.mockClear();
-  fake.control.mockClear();
+  fake.control.mockReset();
   const dir = mkdtempSync(join(tmpdir(),"dive-wire-"));
   const provider = Object.assign(new EventEmitter(), {
     readyState:1, bufferedAmount:0, send:vi.fn(), terminate:vi.fn(),
   });
   const upstream = (type:string, fields={}) => provider.emit("message",JSON.stringify({type,...fields}));
   fake.open.mockReturnValue(provider);
-  fake.control.mockResolvedValue("denied");
+  fake.control.mockResolvedValueOnce("sent").mockResolvedValue("denied");
   const app = new Hono();
   const original = Object.getOwnPropertyDescriptor(process,"platform")!;
   let origin = "";
@@ -50,7 +52,7 @@ it.each(["auto","1","off"])("requires explicit automatic control on the local We
   try {
     await once(ws,"open");
     expect(fake.open).toHaveBeenCalledOnce();
-    if (mode !== "auto") {
+    if (mode !== "sequence") {
       upstream("session.created", {session:{model:"qwen3.8-omni-flash-realtime"}});
       expect(JSON.parse(provider.send.mock.calls[0]![0]).session.tools).toBeUndefined();
       expect(fake.control).not.toHaveBeenCalled();
@@ -71,8 +73,21 @@ it.each(["auto","1","off"])("requires explicit automatic control on the local We
       input_tokens:10,output_tokens:3,total_tokens:13,input_tokens_details:{text_tokens:5,audio_tokens:5},
       output_tokens_details:{text_tokens:3},
     }}});
-    await vi.waitFor(()=>expect(messages).toContain("action:denied"));
+    await vi.waitFor(()=>expect(messages).toContain("frame:41"), {timeout:3000});
     expect(fake.control).toHaveBeenCalledExactlyOnceWith({action:"browser"},expect.any(AbortSignal));
+    ws.send("41:./9j/BBBB");
+    await vi.waitFor(()=>expect(provider.send.mock.calls.at(-1)![0]).toContain("response.create"));
+    const {next} = JSON.parse(JSON.parse(provider.send.mock.calls.at(-2)![0]).item.output);
+    expect(next).toMatch(/^[0-9a-f]{12}$/);
+    upstream("response.created",{response:{id:"followup"}});
+    upstream("response.function_call_arguments.done",{response_id:"followup",call_id:"second",
+      name:"desktop",arguments:JSON.stringify({action:"click",target:0,resume:next})});
+    upstream("response.done",{response:{id:"followup",status:"completed",usage:{
+      input_tokens:10,output_tokens:3,total_tokens:13,input_tokens_details:{text_tokens:5,audio_tokens:5},
+      output_tokens_details:{text_tokens:3},
+    }}});
+    await vi.waitFor(()=>expect(messages).toContain("action:denied"));
+    expect(fake.control).toHaveBeenLastCalledWith({action:"click",x:250,y:300,expectedName:"buscar"},expect.any(AbortSignal));
     ws.send("control:off");
     await vi.waitFor(()=>expect(messages).toContain("control:off"));
     expect(ws.readyState).toBe(WebSocket.OPEN);

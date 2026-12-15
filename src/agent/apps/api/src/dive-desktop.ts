@@ -5,7 +5,7 @@ import type { DiveAction, DiveControl } from "@mycellios/adapters";
 const run = promisify(execFile);
 // Limit automatic activation to navigation controls. The model cannot supply
 // its own labels or extend this list via text in a screenshot.
-const navigation = [
+export const navigation = [
   "back", "atrás", "volver", "forward", "adelante", "home", "inicio", "reload", "recargar",
   "refresh", "actualizar página", "new tab", "nueva pestaña", "search", "buscar",
   "settings", "ajustes", "configuración", "preferences", "preferencias", "help", "ayuda",
@@ -133,6 +133,7 @@ function run() {
   const before = click ? target() : null;
   if (click && (!before || typeof before.name !== "string" || !before.name.trim() ||
       before.name.length > 100 || /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(before.name))) return "failed";
+  if (click && req.expectedName && before.name.trim().toLowerCase() !== req.expectedName) return "denied";
   if (click && req.navigation.indexOf(before.name.trim().toLowerCase()) < 0) return "denied";
   if (req.pointer) {
     if (!showCursor()) return "interrupted";
@@ -259,6 +260,7 @@ public static class DiveMouse {
         Kind=$info.ControlType.ProgrammaticName; Id=($element.GetRuntimeId() -join ',') }
     }
     $before = Get-DiveTarget
+    if ($r.expectedName -and $before.Name.Trim().ToLowerInvariant() -cne $r.expectedName) { return 'denied' }
     if ($before.Name.Trim().ToLowerInvariant() -cnotin $r.navigation) { return 'denied' }
   }
   if ([Windows.Forms.Screen]::AllScreens.Count -ne 1) { return 'failed' }
@@ -287,7 +289,7 @@ export function describeAction(request: DiveAction) {
   const { action } = request;
   const scroll = action.startsWith("scroll_");
   const pointer = "x" in request || scroll;
-  return { action, pointer, navigation, cursor: pointer ? lensCursor(scroll, action === "click") : undefined,
+  return { action, pointer, navigation, expectedName: request.expectedName, cursor: pointer ? lensCursor(scroll, action === "click") : undefined,
     x: "x" in request ? request.x : 0, y: "y" in request ? request.y : 0 };
 }
 
