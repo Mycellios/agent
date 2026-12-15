@@ -20504,3 +20504,12 @@ msgstr "Comparte toda la pantalla. Confirma cada apertura de app, búsqueda o ac
 
 msgid "Microphone muted · Screen paused"
 msgstr "Micro silenciado · Pantalla en pausa"
+
+msgid "Share your entire screen. Lens acts on voice requests without asking again."
+msgstr "Comparte toda la pantalla. Lens actuará por voz sin volver a preguntar."
+
+msgid "Automatic control"
+msgstr "Control automático"
+
+msgid "Outside automatic control"
+msgstr "Fuera del control automático"

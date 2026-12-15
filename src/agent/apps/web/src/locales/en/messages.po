@@ -20166,3 +20166,12 @@ msgstr "Share your entire screen. Confirm each app launch, search or mouse actio
 
 msgid "Microphone muted · Screen paused"
 msgstr "Microphone muted · Screen paused"
+
+msgid "Share your entire screen. Lens acts on voice requests without asking again."
+msgstr "Share your entire screen. Lens acts on voice requests without asking again."
+
+msgid "Automatic control"
+msgstr "Automatic control"
+
+msgid "Outside automatic control"
+msgstr "Outside automatic control"

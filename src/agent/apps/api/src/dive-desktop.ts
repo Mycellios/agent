@@ -3,26 +3,36 @@ import { promisify } from "node:util";
 import type { DiveAction, DiveControl } from "@mycellios/adapters";
 
 const run = promisify(execFile);
-const labels = {
-  browser: process.platform === "darwin" ? "Abrir Google Chrome" : "Abrir Microsoft Edge", calculator: "Abrir la calculadora", files: "Abrir el explorador de archivos",
-  editor: "Abrir el editor de texto", scroll_up: "Desplazar hacia arriba", scroll_down: "Desplazar hacia abajo",
-  move: "Mover el puntero", click: "Hacer un clic", search: "Buscar en Google",
-};
+// Limit automatic activation to navigation controls. The model cannot supply
+// its own labels or extend this list via text in a screenshot.
+const navigation = [
+  "back", "atrás", "volver", "forward", "adelante", "home", "inicio", "reload", "recargar",
+  "refresh", "actualizar página", "new tab", "nueva pestaña", "search", "buscar",
+  "settings", "ajustes", "configuración", "preferences", "preferencias", "help", "ayuda",
+  "menu", "menú", "zoom in", "zoom out", "acercar", "alejar", "previous", "anterior",
+  "next page", "página siguiente", "previous page", "página anterior",
+];
 
 // Send only fixed geometry and easing samples, never executable model input.
 // Both overlays use a top-left hotspot and finish before native hit testing.
-export function lensCursor(scroll: boolean) {
+export function lensCursor(scroll: boolean, click: boolean) {
   const travel = scroll ? 0 : 18;
   return {
-    arrow: [[0,0],[9,25],[13,16],[23,13]],
+    arrow: [[0,0],[5,23],[10,17],[15,25],[19,23],[14,15],[23,14]],
     frames: Array.from({ length: travel + 13 }, (_, i) => {
       const t = travel ? Math.min(1, i / travel) : 1;
-      return { progress: t * t * (3 - 2 * t), radius: i < travel ? 0 : 5 + (i - travel) * 1.5 };
+      const pulse = Math.max(0, i - travel) / 12;
+      return {
+        progress: t * t * t * (10 - 15 * t + 6 * t * t),
+        radius: i < travel || (!click && !scroll) ? 0 : 4 + 21 * pulse * (2 - pulse),
+        scale: click ? 1 - 0.22 * Math.sin(Math.PI * pulse) : 1,
+        weight: 3 - 2 * pulse,
+      };
     }),
   };
 }
 
-// Native prompts belong to the signed-in desktop, never to the shared page.
+// Only the opted-in local preview may start these native overlays.
 // Only data goes through stdin. No model-supplied programs, paths, keys or script source.
 export const macPrompt = String.raw`
 ObjC.import("AppKit");
@@ -31,14 +41,18 @@ ObjC.import("CoreGraphics");
 function run() {
   const req = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(
     $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, $.NSUTF8StringEncoding)));
-  const app = Application.currentApplication();
-  app.includeStandardAdditions = true;
+  const origin = $.NSEvent.mouseLocation;
+  function interrupted() {
+    const now = $.NSEvent.mouseLocation;
+    return Math.abs(now.x-origin.x)>3 || Math.abs(now.y-origin.y)>3 ||
+      $.CGEventSourceKeyState(1,53) || Number($.NSEvent.pressedMouseButtons) !== 0;
+  }
   const size = $.CGDisplayBounds($.CGMainDisplayID()).size;
   const point = $.CGPointMake(Math.round((size.width-1)*req.x/1000),Math.round((size.height-1)*req.y/1000));
   function mouse(type) { $.CGEventPost(0,$.CGEventCreateMouseEvent(null,type,point,0)); }
   if (req.pointer && (Number($.NSScreen.screens.count) !== 1 || !$.AXIsProcessTrusted())) return "failed";
   function showCursor() {
-    const start = $.NSEvent.mouseLocation;
+    const start = origin;
     const scroll = req.action.indexOf("scroll_") === 0;
     const end = scroll ? start : $.NSMakePoint(point.x, size.height - point.y);
     const flipX = end.x > size.width - 30 ? -1 : 1;
@@ -56,21 +70,22 @@ function run() {
       const view = $.NSImageView.alloc.initWithFrame($.NSMakeRect(0,0,64,64));
       panel.contentView = view;
       const mint = $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.18,0.86,0.64,1);
-      const arrow = $.NSBezierPath.bezierPath;
-      req.cursor.arrow.forEach(function(p,i) {
-        const v = $.NSMakePoint(32 + flipX*p[0],32 + flipY*p[1]);
-        if (!i) arrow.moveToPoint(v); else arrow.lineToPoint(v);
-      });
-      arrow.closePath;
-      arrow.lineJoinStyle = 1;
-      function draw(radius) {
+      function draw(f) {
+        const radius = f.radius;
+        const arrow = $.NSBezierPath.bezierPath;
+        req.cursor.arrow.forEach(function(p,i) {
+          const v = $.NSMakePoint(32 + flipX*p[0]*f.scale,32 + flipY*p[1]*f.scale);
+          if (!i) arrow.moveToPoint(v); else arrow.lineToPoint(v);
+        });
+        arrow.closePath;
+        arrow.lineJoinStyle = 1;
         const image = $.NSImage.alloc.initWithSize($.NSMakeSize(64,64));
         image.lockFocus;
         try {
           if (radius) {
             const ring = $.NSBezierPath.bezierPathWithOvalInRect($.NSMakeRect(32-radius,32-radius,2*radius,2*radius));
             mint.setStroke;
-            ring.lineWidth = 2;
+            ring.lineWidth = f.weight;
             ring.stroke;
           }
           $.NSColor.whiteColor.setStroke;
@@ -88,12 +103,14 @@ function run() {
       const reduced = $.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
       for (let i = reduced ? frames.length-1 : 0; i < frames.length; i++) {
         const f = frames[i];
-        if (!i || f.radius) draw(f.radius);
+        if (interrupted()) return false;
+        if (!i || reduced || f.radius) draw(f);
         panel.setFrameOrigin($.NSMakePoint(start.x+(end.x-start.x)*f.progress-32,start.y+(end.y-start.y)*f.progress-32));
         if (!i || reduced) panel.orderFrontRegardless;
         panel.displayIfNeeded;
         delay(reduced ? 0.15 : 0.016);
       }
+      return !interrupted();
     } finally { panel.orderOut(null); panel.close; }
   }
   const click = req.action === "click";
@@ -116,14 +133,9 @@ function run() {
   const before = click ? target() : null;
   if (click && (!before || typeof before.name !== "string" || !before.name.trim() ||
       before.name.length > 100 || /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(before.name))) return "failed";
-  if (click) req.label += "\nElemento: «" + before.name + "»";
-  const result = app.displayDialog(req.label, {withTitle:"Mycellios Lens · Una acción", buttons:["Cancelar","Permitir"],
-    defaultButton:"Cancelar", cancelButton:"Cancelar", givingUpAfter:22});
-  if (result.gaveUp || result.buttonReturned !== "Permitir") return "denied";
+  if (click && req.navigation.indexOf(before.name.trim().toLowerCase()) < 0) return "denied";
   if (req.pointer) {
-    delay(0.25);
-    if (Number($.NSScreen.screens.count) !== 1) return "failed";
-    showCursor();
+    if (!showCursor()) return "interrupted";
     const current = $.CGDisplayBounds($.CGMainDisplayID()).size;
     if (Number($.NSScreen.screens.count) !== 1 || current.width !== size.width || current.height !== size.height) return "failed";
     if (req.action === "move") mouse(5);
@@ -131,6 +143,7 @@ function run() {
       const after = target();
       if (!after || !$.CFEqual(before.element,after.element) || !$.CFEqual(before.window,after.window) ||
           before.role !== after.role || before.name !== after.name) return "failed";
+      if (interrupted()) return "interrupted";
       if ($.AXUIElementPerformAction(before.element,$("AXPress")) !== 0) return "failed";
     }
     else $.CGEventPost(0,$.CGEventCreateScrollWheelEvent(null,1,1,req.action==="scroll_up" ? 5 : -5));
@@ -152,7 +165,7 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 public sealed class LensPointer : Form {
   public Point[] Arrow;
-  public float Radius;
+  public float Radius, Weight, Factor;
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override CreateParams CreateParams {
     get {
@@ -174,12 +187,15 @@ public sealed class LensPointer : Form {
   protected override void OnPaint(PaintEventArgs e) {
     var g = e.Graphics;
     var mint = Color.FromArgb(46,219,163);
-    using (var ring = new Pen(mint,2))
+    using (var ring = new Pen(mint,Weight))
     using (var edge = new Pen(Color.White,5))
     using (var ink = new Pen(Color.Black,3))
     using (var fill = new SolidBrush(mint)) {
       if (Radius > 0) g.DrawEllipse(ring,32-Radius,32-Radius,2*Radius,2*Radius);
       edge.LineJoin = ink.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+      g.TranslateTransform(32,32);
+      g.ScaleTransform(Factor,Factor);
+      g.TranslateTransform(-32,-32);
       g.DrawPolygon(edge,Arrow);
       g.DrawPolygon(ink,Arrow);
       g.FillPolygon(fill,Arrow);
@@ -188,6 +204,12 @@ public sealed class LensPointer : Form {
 }
 public static class DiveMouse {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+  public static bool Interrupted(Point start) {
+    var p = Cursor.Position;
+    return Math.Abs(p.X-start.X)>3 || Math.Abs(p.Y-start.Y)>3 ||
+      GetAsyncKeyState(27)<0 || Control.MouseButtons != MouseButtons.None;
+  }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
   [DllImport("user32.dll")] public static extern void mouse_event(int flags,int x,int y,int amount,int extra);
 }
@@ -196,8 +218,8 @@ public static class DiveMouse {
   if ([Windows.Forms.Screen]::AllScreens.Count -ne 1) { return 'failed' }
   $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   function Point-Dive { if(![DiveMouse]::SetCursorPos(($bounds.Width-1)*$r.x/1000,($bounds.Height-1)*$r.y/1000)){throw 'cursor'} }
+  $start = [Windows.Forms.Cursor]::Position
   function Show-LensCursor {
-    $start = [Windows.Forms.Cursor]::Position
     $x = [math]::Round(($bounds.Width-1)*$r.x/1000)
     $y = [math]::Round(($bounds.Height-1)*$r.y/1000)
     if ($r.action -like 'scroll_*') { $x = $start.X; $y = $start.Y }
@@ -213,7 +235,10 @@ public static class DiveMouse {
       if (!$motion) { $frames = @($frames[-1]) }
       foreach ($f in $frames) {
         $overlay.Location = [Drawing.Point]::new(($start.X+($x-$start.X)*$f.progress-32),($start.Y+($y-$start.Y)*$f.progress-32))
+        if ([DiveMouse]::Interrupted($start)) { return 'interrupted' }
         $overlay.Radius = $f.radius
+        $overlay.Weight = $f.weight
+        $overlay.Factor = $f.scale
         if (!$overlay.Visible) { $overlay.Show() }
         $overlay.Refresh()
         if ($motion) { [Threading.Thread]::Sleep(16) } else { [Threading.Thread]::Sleep(150) }
@@ -234,15 +259,11 @@ public static class DiveMouse {
         Kind=$info.ControlType.ProgrammaticName; Id=($element.GetRuntimeId() -join ',') }
     }
     $before = Get-DiveTarget
-    $r.label += [Environment]::NewLine + 'Elemento: ' + $before.Name
+    if ($before.Name.Trim().ToLowerInvariant() -cnotin $r.navigation) { return 'denied' }
   }
-}
-$answer = [Windows.Forms.MessageBox]::Show($r.label,'Mycellios Lens', 'YesNo','Question','Button2','DefaultDesktopOnly')
-if ($answer -ne 'Yes') { return 'denied' }
-if ($r.pointer) {
-  Start-Sleep -Milliseconds 250
   if ([Windows.Forms.Screen]::AllScreens.Count -ne 1) { return 'failed' }
-  Show-LensCursor
+  $result = Show-LensCursor
+  if ($result -eq 'interrupted' -or [DiveMouse]::Interrupted($start)) { return 'interrupted' }
   if ([Windows.Forms.Screen]::AllScreens.Count -ne 1 -or [Windows.Forms.Screen]::PrimaryScreen.Bounds -ne $bounds) { return 'failed' }
   switch ($r.action) {
     move { Point-Dive }
@@ -251,7 +272,9 @@ if ($r.pointer) {
       if (!$before.Id -or $before.Id -cne $after.Id -or $before.Pid -ne $after.Pid -or
           $before.Kind -cne $after.Kind -or $before.Bounds -ne $after.Bounds -or $before.Name -cne $after.Name -or
           ![Windows.Automation.Automation]::Compare($before.Element,$after.Element)) { return 'failed' }
-      $before.Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+      $pattern = $before.Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+      if ([DiveMouse]::Interrupted($start)) { return 'interrupted' }
+      $pattern.Invoke()
     }
     scroll_up { [DiveMouse]::mouse_event(2048,0,0,480,0) }
     scroll_down { [DiveMouse]::mouse_event(2048,0,0,-480,0) }
@@ -262,12 +285,9 @@ if ($r.pointer) {
 
 export function describeAction(request: DiveAction) {
   const { action } = request;
-  const target = "x" in request ? " (" + request.x/10 + "% horizontal, " + request.y/10 + "% vertical)" : "";
-  const label = labels[action] + target + ("query" in request ? " «" + request.query + "»" : "") +
-    (action === "click" ? "\nRevisa el elemento. Cancela si la pantalla ha cambiado." : "");
   const scroll = action.startsWith("scroll_");
-  const pointer = !!target || scroll;
-  return { action, label, pointer, cursor: pointer ? lensCursor(scroll) : undefined,
+  const pointer = "x" in request || scroll;
+  return { action, pointer, navigation, cursor: pointer ? lensCursor(scroll, action === "click") : undefined,
     x: "x" in request ? request.x : 0, y: "y" in request ? request.y : 0 };
 }
 
@@ -276,16 +296,18 @@ export const controlDesktop: DiveControl = async (request, signal) => {
   const mac = process.platform === "darwin";
   const details = describeAction(request);
   try {
-    const prompt = mac
-      ? run("/usr/bin/osascript", ["-l","JavaScript","-e",macPrompt], { signal, timeout: 25_000 })
-      : run("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-        ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windowsPrompt,"utf16le").toString("base64")],
-        { signal, timeout: 25_000, windowsHide: true });
-    prompt.child.stdin?.on("error", () => {}).end(JSON.stringify(details));
-    const answer = (await prompt).stdout.trim();
-    if (answer === "failed") return "failed";
-    if (signal.aborted || answer !== "approved") return "denied";
-    if (details.pointer) return "sent";
+    if (details.pointer) {
+      const prompt = mac
+        ? run("/usr/bin/osascript", ["-l","JavaScript","-e",macPrompt], { signal, timeout: 8000 })
+        : run("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+          ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windowsPrompt,"utf16le").toString("base64")],
+          { signal, timeout: 8000, windowsHide: true });
+      prompt.child.stdin?.on("error", () => {}).end(JSON.stringify(details));
+      const answer = (await prompt).stdout.trim();
+      if (answer === "failed" || answer === "interrupted") return answer;
+      if (signal.aborted || answer !== "approved") return "denied";
+      return "sent";
+    }
     const url = "query" in request ? "https://www.google.com/search?q=" + encodeURIComponent(request.query) : undefined;
     const options = { signal, timeout: 6000, windowsHide: true };
     if (mac) {

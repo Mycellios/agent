@@ -92,7 +92,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     url.searchParams.set("v", "1");
     url.searchParams.set("bot", bot);
     if (controlling && !sameDisplay()) revoke();
-    if (controlling) url.searchParams.set("control", "1");
+    if (controlling) url.searchParams.set("control", "auto");
     if (space) url.searchParams.set("space", space);
     const ws = socket = new WebSocket(url);
     handshake = setTimeout(() => stop("failed"), 20_000);

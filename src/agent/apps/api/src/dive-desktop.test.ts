@@ -4,23 +4,21 @@ import { describeAction, macPrompt, windowsPrompt } from "./dive-desktop.js";
 
 // Run the shipped JXA program with a fake Accessibility tree, no OS events.
 function mac(change: string, action: "move" | "click" = "click") {
-  const initial = { AXRole:"AXButton", AXTitle:"Aceptar", AXEnabled:true, AXWindow:{} };
+  const initial = { AXRole:"AXButton", AXTitle:change==="sensitive" ? "Enviar" : "Buscar", AXEnabled:true, AXWindow:{} };
   const element = change === "replaced" ? {...initial} : initial;
   const press = vi.fn(() => 0), post = vi.fn();
-  let confirmed = false;
-  const prompt = vi.fn(() => {
-    confirmed = true;
-    if (change === "renamed") element.AXTitle = "Eliminar";
-    if (change === "window") element.AXWindow = {};
-    if (change === "disabled") element.AXEnabled = false;
-    return {buttonReturned:change === "cancel" ? "Cancelar" : "Permitir"};
-  });
+  let second = false;
+  const prompt = vi.fn();
   const positions: number[][] = [];
   const close = vi.fn();
   const panel = {
     setFrameOrigin: (value: {x:number,y:number}) => {
       positions.push([value.x,value.y]);
-      if (change === "during") initial.AXTitle = "Otro";
+      second = true;
+      if (change === "renamed") element.AXTitle = "Eliminar";
+      if (change === "window") element.AXWindow = {};
+      if (change === "disabled") element.AXEnabled = false;
+      if (change === "during") initial.AXTitle = "Inicio";
     },
     orderOut: vi.fn(), get close() { close(); return true; },
   };
@@ -29,7 +27,8 @@ function mac(change: string, action: "move" | "click" = "click") {
     NSFileHandle:{fileHandleWithStandardInput:{}}, NSScreen:{screens:{count:change==="multi"?"2":"1"}},
     CGDisplayBounds:()=>({size:{width:1440,height:900}}), CGMainDisplayID:()=>1,
     CGPointMake:(x:number,y:number)=>({x,y}), AXIsProcessTrusted:()=>change!=="permissions",
-    NSEvent: { mouseLocation: {x:32, y:32} },
+    NSEvent: { pressedMouseButtons: 0, get mouseLocation() { return {x: change==="takeover" && second ? 55 : 32, y:32}; } },
+    CGEventSourceKeyState: () => change==="escape" && second,
     NSMakePoint: (x:number, y:number) => ({x,y}), NSMakeRect: vi.fn(), NSMakeSize: vi.fn(),
     NSPanel: {alloc:{initWithContentRectStyleMaskBackingDefer:()=>panel}},
     NSImageView: {alloc:{initWithFrame:()=>({})}}, NSImage:{alloc:{initWithSize:()=>({})}},
@@ -39,8 +38,8 @@ function mac(change: string, action: "move" | "click" = "click") {
     CGEventCreateMouseEvent: (_: unknown,type:number) => type,
     AXUIElementCreateSystemWide:()=>({}),
     AXUIElementCopyElementAtPosition:(_:unknown,x:number,y:number,out:unknown[])=>{
-      out[0]=confirmed ? element : initial;
-      return change==="gone" && confirmed ? 1 : 0;
+      out[0]=second ? element : initial;
+      return change==="gone" && second ? 1 : 0;
     },
     AXUIElementCopyAttributeValue:(e:Record<string,unknown>,k:string,out:unknown[])=>{
       out[0]=e[k]; return 0;
@@ -54,17 +53,18 @@ function mac(change: string, action: "move" | "click" = "click") {
   return {result,press,post,prompt,initial,positions,close};
 }
 
-it.each(["replaced","renamed","window","disabled","gone","during","cancel","multi","permissions"])(
-  "rejects unsafe or unconfirmed clicks when %s", change => {
+it.each(["replaced","renamed","window","disabled","gone","during","takeover","escape","sensitive","multi","permissions"])(
+  "rejects unsafe or interrupted clicks when %s", change => {
     const {result,press,post}=mac(change);
     expect(result).not.toBe("approved");
     expect(press).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
   });
-it("invokes the confirmed button once without a coordinate click", () => {
+it("invokes a navigation button automatically once without a coordinate click", () => {
   const {result,press,prompt,post,initial}=mac("stable");
   expect(result).toBe("approved");
-  expect(prompt).toHaveBeenCalledWith(expect.stringContaining("Aceptar"),expect.anything());
+  expect(prompt).not.toHaveBeenCalled();
+  expect(windowsPrompt).not.toContain("MessageBox");
   expect(press).toHaveBeenCalledExactlyOnceWith(initial,"AXPress");
   expect(post).not.toHaveBeenCalled();
   expect(windowsPrompt).toContain("Automation]::Compare");
@@ -79,7 +79,7 @@ it("slides the Lens pointer, pulses at the target and removes it before pressing
   expect(positions[9]).toEqual([344,299]);
   expect(positions.slice(18)).toEqual(Array(13).fill([688,598]));
   expect(close).toHaveBeenCalledBefore(press);
-  expect(mac("cancel").positions).toHaveLength(0);
+  expect(mac("sensitive").positions).toHaveLength(0);
   expect(mac("reduced").positions).toEqual([[688,598]]);
 });
 
@@ -95,6 +95,21 @@ it("only marks the current location for scroll and skips markers for app launche
   expect(frames.every(f => f.progress === 1)).toBe(true);
   expect(frames.at(-1)!.radius).toBeGreaterThan(frames[0]!.radius);
   expect(describeAction({action:"browser"}).cursor).toBeUndefined();
-  expect(windowsPrompt.indexOf("  Show-LensCursor\n")).toBeLessThan(windowsPrompt.indexOf("$after = Get-DiveTarget"));
+  expect(windowsPrompt.indexOf("$result = Show-LensCursor\n")).toBeLessThan(windowsPrompt.indexOf("$after = Get-DiveTarget"));
   expect(Buffer.from(windowsPrompt,"utf16le").toString("base64").length).toBeLessThan(32000);
 });
+
+it("compresses the pointer on click and eases the ring out without moving its tip", () => {
+  const click = describeAction({action:"click",x:500,y:500}).cursor!.frames;
+  expect(click[24]!.scale).toBeCloseTo(0.78);
+  expect(click[30]!.scale).toBeCloseTo(1);
+  expect(click[30]!.weight).toBeLessThan(click[18]!.weight);
+  expect(click.slice(18).every(frame => frame.progress === 1)).toBe(true);
+  expect(describeAction({action:"move",x:500,y:500}).cursor!.frames.every(f=> !f.radius)).toBe(true);
+});
+
+it.each(["Enviar", "Pay", "Delete", "Confirmar", "Permitir", "Aceptar", "Settings and pay"])(
+  "excludes ambiguous and sensitive controls like %s from automatic clicks", name => {
+    const {navigation} = describeAction({action:"click",x:500,y:500});
+    expect(navigation).not.toContain(name.toLowerCase());
+  });

@@ -42,7 +42,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
         trials++;
         try {
           session = new DiveSession(openDive(key), ws, bot.name, () => { current = undefined; },
-            local && c.req.query("control") === "1" ? controlDesktop : undefined);
+            local && c.req.query("control") === "auto" ? controlDesktop : undefined);
           current = session;
         } catch { ws.close(4003); }
       },

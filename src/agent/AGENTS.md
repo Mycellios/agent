@@ -1784,11 +1784,12 @@
   can use Mycellios Lens. Never inherit provider keys into the development environment.
   Full-screen control is opt-in only for the local seeded Mac/Windows preview.
   Keep the desktop tool absent from hosted and view-only sessions. Validate one
-  action per fresh spoken frame, require a native confirmation, and abort on
+  action per fresh spoken frame only with explicit session opt-in (control=auto).
+  No per-action prompts. Revoke on pointer takeover during animation. Abort on
   interrupt, pause, mute, revoke or disconnect. No shell, arbitrary URLs or keys.
   Bind each action and its arguments to a single response ID. Late captures
   never enter a closed audio buffer or authorize pointer actions. Click only
-  a named button/link reidentified after approval via AX or UI Automation.
+  a listed navigation button/link reidentified after animation via AX or UI Automation.
   Show the click-through Lens pointer only after consent and dismiss it before
   the final target check. Keep the stationary marker for reduced motion.
   Check dive*.test.ts on API/web and the Qwen call regressions.

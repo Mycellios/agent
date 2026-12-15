@@ -71,9 +71,9 @@ export function Dive({ bot, space }: {
     retry: t`Action skipped. Hold the screen steady and repeat your request.`,
     revoking: t`Turning off control…`,
     active: t`Control on`,
-    pending: t`Check the action on your computer. Cancel if the target changed.`,
+    pending: t`Working…`,
     sent: t`Action sent · Speak again to share the result`,
-    denied: t`Action cancelled`,
+    denied: t`Outside automatic control`,
     failed: t`Action blocked. Check the target, use one screen and allow Accessibility on Mac.`,
     off: t`View only`,
   };
@@ -152,11 +152,11 @@ export function Dive({ bot, space }: {
           {available && <>
             <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 font-medium">
               <MousePointer2 aria-hidden size={16} />
-              <span className="flex-1">{t`Computer control`}</span>
-              <Switch checked={control} onCheckedChange={setControl} aria-label={t`Computer control`} />
+              <span className="flex-1">{t`Automatic control`}</span>
+              <Switch checked={control} onCheckedChange={setControl} aria-label={t`Automatic control`} />
             </label>
             {control && <p className="lens-reveal mb-2 text-xs leading-5 text-muted-foreground">
-              {t`Share your entire screen. Confirm each app launch, search or mouse action.`}
+              {t`Share your entire screen. Lens acts on voice requests without asking again.`}
             </p>}
           </>}
           <Button className="mt-3 h-11 w-full rounded-xl" onClick={start}>

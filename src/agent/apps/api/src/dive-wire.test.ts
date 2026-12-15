@@ -16,7 +16,9 @@ vi.mock("@mycellios/adapters", async original => ({
 }));
 vi.mock("./dive-desktop.js", () => ({controlDesktop:fake.control}));
 
-it("relays a real loopback WebSocket without provider or desktop access", async () => {
+it.each(["auto","1","off"])("requires explicit automatic control on the local WebSocket (%s)", async mode => {
+  fake.open.mockClear();
+  fake.control.mockClear();
   const dir = mkdtempSync(join(tmpdir(),"dive-wire-"));
   const provider = Object.assign(new EventEmitter(), {
     readyState:1, bufferedAmount:0, send:vi.fn(), terminate:vi.fn(),
@@ -42,12 +44,18 @@ it("relays a real loopback WebSocket without provider or desktop access", async 
     websocket:{server:createNoServerWebSocketServer()}});
   await once(server,"listening");
   origin="http://127.0.0.1:"+(server.address() as AddressInfo).port;
-  const ws=new WebSocket(origin.replace("http:","ws:")+"/api/dive/live?v=1&control=1&bot=mico",{origin});
+  const ws=new WebSocket(origin.replace("http:","ws:")+"/api/dive/live?v=1&control="+mode+"&bot=mico",{origin});
   const messages:string[]=[];
   ws.on("message",m=>messages.push(m.toString()));
   try {
     await once(ws,"open");
     expect(fake.open).toHaveBeenCalledOnce();
+    if (mode !== "auto") {
+      upstream("session.created", {session:{model:"qwen3.8-omni-flash-realtime"}});
+      expect(JSON.parse(provider.send.mock.calls[0]![0]).session.tools).toBeUndefined();
+      expect(fake.control).not.toHaveBeenCalled();
+      return;
+    }
     upstream("session.updated");
     upstream("input_audio_buffer.speech_started");
     await vi.waitFor(()=>expect(messages).toContain("frame:1"));

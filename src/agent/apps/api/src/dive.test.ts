@@ -361,3 +361,14 @@ it("reports an exhausted preview before asking for screen and microphone again",
     expect(await status()).toMatchObject({ enabled: true, limited: true });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+it("revokes control for the session after a native pointer takeover", async () => {
+  const f = desktop(vi.fn<DiveControl>().mockResolvedValue("interrupted"));
+  f.speech();
+  f.request({ action:"move", x:500, y:300 });
+  f.done();
+  await vi.waitFor(() => expect(f.peer.send).toHaveBeenCalledWith("control:off"));
+  expect(f.peer.send).not.toHaveBeenCalledWith("action:sent");
+  expect(JSON.parse(f.socket.send.mock.calls.at(-1)![0]).session.tools).toEqual([]);
+  f.session.close();
+});
