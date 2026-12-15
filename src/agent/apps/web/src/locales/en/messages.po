@@ -20223,6 +20223,10 @@ msgid "Could not save this change. Try again."
 msgstr "Could not save this change. Try again."
 
 #: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "This item changed since you looked, so the list was updated. Check it and try again."
+
+#: src/components/NeedsYouOverview.tsx
 msgid "Held back"
 msgstr "Held back"
 

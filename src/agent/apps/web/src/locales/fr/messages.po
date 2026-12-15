@@ -8724,6 +8724,10 @@ msgid "Could not save this change. Try again."
 msgstr "Impossible d'enregistrer cette modification. Réessayez."
 
 #: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "Cet élément a changé depuis que vous l’avez consulté ; la liste a donc été mise à jour. Vérifiez-le et réessayez."
+
+#: src/components/NeedsYouOverview.tsx
 msgid "Held back"
 msgstr "Mis de côté"
 

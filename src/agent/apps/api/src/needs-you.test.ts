@@ -102,7 +102,7 @@ describe("needsYou.list", () => {
 });
 
 describe("needsYou.update", () => {
-  const input = { key: "run:abc", since: "2026-12-15T08:00:00.000Z", action: "done" as const };
+  const input = { key: "run:abc", since: "2026-12-15T08:00:00.000Z", action: "done" as const, kind: "question" as const, count: 1 };
 
   it("answers not available and touches nothing while the operator switch is off", async () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "");
@@ -117,7 +117,9 @@ describe("needsYou.update", () => {
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
     const prisma = emptyDatabase();
     await expect(fixture(prisma).needsYou.update(input)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(prisma.needsYouItemState.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { spaceId: "space", userId: "owner" } }));
+    // The caller's own list was read; no saved choice was read, locked or written.
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(prisma.needsYouItemState.findMany).not.toHaveBeenCalled();
     expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(prisma.needsYouItemState.deleteMany).not.toHaveBeenCalled();
   });
@@ -131,8 +133,11 @@ describe("needsYou.update", () => {
       client.needsYou.update({ ...input, key: "secret:abc" }),
       client.needsYou.update({ ...input, since: "yesterday" }),
       client.needsYou.update({ ...input, action: "delete" as never }),
+      client.needsYou.update({ ...input, kind: "secret" as never }),
+      client.needsYou.update({ ...input, count: 0 }),
+      client.needsYou.update({ key: input.key, since: input.since, action: input.action } as never),
     ]);
-    expect(outcomes.map((outcome) => outcome.status)).toEqual(["rejected", "rejected", "rejected", "rejected"]);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(Array(7).fill("rejected"));
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
@@ -143,9 +148,9 @@ describe("needsYou.update", () => {
     for (let index = 0; index < NEEDS_YOU_UPDATES_PER_MINUTE; index += 1) {
       await expect(client.needsYou.update(input)).rejects.toMatchObject({ code: "NOT_FOUND" });
     }
-    const reads = prisma.needsYouItemState.findMany.mock.calls.length;
+    const reads = prisma.$queryRaw.mock.calls.length;
     await expect(client.needsYou.update(input)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
-    expect(prisma.needsYouItemState.findMany.mock.calls.length).toBe(reads);
+    expect(prisma.$queryRaw.mock.calls.length).toBe(reads);
   });
 
   it("is not reachable for a Space member", () => {

@@ -342,8 +342,15 @@
   (one additive migration, tenant RLS, listed in ROW_SECURITY_MODELS, bot FK cascade): one row per person,
   Space, item key and `since`, with kind, Mico, `done|raised`, `useful|not_useful` and times, never content.
   No Mico, routine or model tool reaches it. The key and `since` must name an item of the caller's own
-  freshly collected list (kind and Mico come from that item); repeats change nothing. `applyNeedsYouStates`
-  (core) leaves out a done item while `since` matches and its count has not grown, never hides for feedback,
+  freshly collected list (Mico comes from that item); the caller also sends the kind and count it was shown,
+  and another kind, a larger count or an item hidden by done is refused as changed (CONFLICT; the web reads
+  the list again and says so). Repeating what the row already says changes nothing and is no error. A row
+  applies only to the item of its own kind (a done on an unreadable approval shown as a question never hides
+  the approval). Writes run in one transaction under a per-person-and-Space advisory lock: delete rows older
+  than 60 days, then rows of items gone, then count the cap, then upsert the whole row; done stores the exact
+  count now. The 30 per minute limit is per API process (not shared between instances; accepted). `applyNeedsYouStates`
+  (core) leaves out a done item while `since` and kind match and its count has not grown (a done that no
+  longer holds can be raised anyway again), never hides for feedback,
   and holds back only `raised_look`/`forgotten` (NEEDS_YOU_HOLDABLE_KINDS) of one Mico after 2 Not useful
   in 14 days unless the newest is Useful; held items come apart in `held` (max 50) and `raise_anyway` (only
   on a held item) shows that occurrence again. Each write deletes rows untouched for 60 days and rows of items

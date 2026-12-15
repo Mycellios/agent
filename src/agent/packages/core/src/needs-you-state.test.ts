@@ -4,10 +4,12 @@ import { describe, expect, it } from "vitest";
 import { NEEDS_YOU_LEVELS } from "./needs-you.js";
 import {
   applyNeedsYouStates,
+  effectiveNeedsYouState,
   heldNeedsYouGroups,
   isNeedsYouItemHeld,
   NEEDS_YOU_HOLD_WINDOW_MS,
   NEEDS_YOU_STATE_RETENTION_MS,
+  NeedsYouItemChangedError,
   NeedsYouNotHeldError,
   nextNeedsYouState,
   staleNeedsYouStateIds,
@@ -103,25 +105,74 @@ describe("applyNeedsYouStates", () => {
 });
 
 describe("nextNeedsYouState", () => {
+  const ask = (entry: NeedsYouItem, action: "done" | "useful" | "not_useful" | "raise_anyway") => ({ action, kind: entry.kind, count: entry.count });
+
   it("is idempotent", () => {
-    const done = row({ itemKey: "run:a", state: "done", stateAt: ago(1000), itemCount: 2 });
-    expect(nextNeedsYouState(done, item("run:a", "question", "bot1", undefined, 2), "done", false, now)).toBeNull();
-    const useful = row({ itemKey: "run:a", feedback: "useful", feedbackAt: ago(1000) });
-    expect(nextNeedsYouState(useful, item("run:a", "question"), "useful", false, now)).toBeNull();
+    const done = row({ itemKey: "run:a", kind: "question", state: "done", stateAt: ago(1000), itemCount: 2 });
+    const two = item("run:a", "question", "bot1", undefined, 2);
+    expect(nextNeedsYouState(done, two, ask(two, "done"), false, now)).toBeNull();
+    const useful = row({ itemKey: "run:a", kind: "question", feedback: "useful", feedbackAt: ago(1000) });
+    expect(nextNeedsYouState(useful, item("run:a", "question"), ask(item("run:a", "question"), "useful"), false, now)).toBeNull();
     const raised = row({ itemKey: "look:a", state: "raised", stateAt: ago(1000) });
-    expect(nextNeedsYouState(raised, item("look:a", "raised_look"), "raise_anyway", false, now)).toBeNull();
+    expect(nextNeedsYouState(raised, item("look:a", "raised_look"), ask(item("look:a", "raised_look"), "raise_anyway"), false, now)).toBeNull();
   });
 
   it("keeps feedback when marking done and replaces feedback with the newer one", () => {
-    const useful = row({ itemKey: "run:a", feedback: "useful", feedbackAt: ago(1000) });
-    expect(nextNeedsYouState(useful, item("run:a", "question"), "done", false, now)).toMatchObject({ state: "done", stateAt: now, feedback: "useful" });
-    expect(nextNeedsYouState(useful, item("run:a", "question"), "not_useful", false, now)).toMatchObject({ state: null, feedback: "not_useful", feedbackAt: now });
+    const useful = row({ itemKey: "run:a", kind: "question", feedback: "useful", feedbackAt: ago(1000) });
+    const question = item("run:a", "question");
+    expect(nextNeedsYouState(useful, question, ask(question, "done"), false, now)).toMatchObject({ state: "done", stateAt: now, feedback: "useful" });
+    expect(nextNeedsYouState(useful, question, ask(question, "not_useful"), false, now)).toMatchObject({ state: null, feedback: "not_useful", feedbackAt: now });
   });
 
   it("raises anyway only a held-back raised look or forgotten item", () => {
-    expect(nextNeedsYouState(null, item("look:a", "raised_look"), "raise_anyway", true, now)).toMatchObject({ state: "raised" });
-    expect(() => nextNeedsYouState(null, item("look:a", "raised_look"), "raise_anyway", false, now)).toThrow(NeedsYouNotHeldError);
-    expect(() => nextNeedsYouState(null, item("run:a", "approval"), "raise_anyway", true, now)).toThrow(NeedsYouNotHeldError);
+    const look = item("look:a", "raised_look");
+    expect(nextNeedsYouState(null, look, ask(look, "raise_anyway"), true, now)).toMatchObject({ state: "raised" });
+    expect(() => nextNeedsYouState(null, look, ask(look, "raise_anyway"), false, now)).toThrow(NeedsYouNotHeldError);
+    const approval = item("run:a", "approval");
+    expect(() => nextNeedsYouState(null, approval, ask(approval, "raise_anyway"), true, now)).toThrow(NeedsYouNotHeldError);
+  });
+
+  // Review finding 1: an approval that could not be opened for a while lists as a question.
+  it("never lets a done on the question hide the approval it turns back into", () => {
+    const doneAsQuestion = row({ itemKey: "run:a", kind: "question", state: "done", stateAt: ago(1000) });
+    const approval = item("run:a", "approval");
+    expect(applyNeedsYouStates([approval], [doneAsQuestion], now).items.map((entry) => entry.kind)).toEqual(["approval"]);
+    // A click from the screen that still showed the question is refused as changed.
+    expect(() => nextNeedsYouState(null, approval, { action: "done", kind: "question", count: 1 }, false, now)).toThrow(NeedsYouItemChangedError);
+    // The question's row is not the approval's: marking the approval done writes a fresh row.
+    expect(nextNeedsYouState(doneAsQuestion, approval, ask(approval, "done"), false, now)).toMatchObject({ state: "done", feedback: null });
+  });
+
+  // Review finding 3: raised anyway, marked done, then more things.
+  it("lets a done that no longer holds be raised anyway again", () => {
+    const rows = [notUseful("forgotten:old1", "forgotten", ago(2 * DAY)), notUseful("forgotten:old2", "forgotten", ago(DAY))];
+    const marked = row({ itemKey: "forgotten:bot1", kind: "forgotten", state: "done", stateAt: ago(1000), itemCount: 1 });
+    const grown = item("forgotten:bot1", "forgotten", "bot1", undefined, 2);
+    const view = applyNeedsYouStates([grown], [...rows, marked], now);
+    expect(view.held.map((entry) => entry.key)).toEqual(["forgotten:bot1"]);
+    expect(effectiveNeedsYouState(grown, marked)).toBeNull();
+    expect(nextNeedsYouState(marked, grown, ask(grown, "raise_anyway"), true, now)).toMatchObject({ state: "raised", itemCount: 2 });
+  });
+
+  // Review finding 4: done stores the exact count, and a stale count is refused.
+  it("stores the exact count when marking done and refuses a count older than the item", () => {
+    const rated = row({ itemKey: "forgotten:bot1", kind: "forgotten", feedback: "useful", feedbackAt: ago(1000), itemCount: 2 });
+    const one = item("forgotten:bot1", "forgotten", "bot1", undefined, 1);
+    expect(nextNeedsYouState(rated, one, ask(one, "done"), false, now)).toMatchObject({ state: "done", itemCount: 1 });
+    const two = item("forgotten:bot1", "forgotten", "bot1", undefined, 2);
+    expect(() => nextNeedsYouState(rated, two, { action: "done", kind: "forgotten", count: 1 }, false, now)).toThrow(NeedsYouItemChangedError);
+    // An item with fewer things than shown can still be marked: what is left is stored.
+    expect(nextNeedsYouState(rated, one, { action: "done", kind: "forgotten", count: 2 }, false, now)).toMatchObject({ itemCount: 1 });
+  });
+
+  // Review finding 5: an item hidden by done takes no new choice, but a repeat is not an error.
+  it("refuses a new choice on an item hidden by done and accepts a repeat of what the row says", () => {
+    const hidden = row({ itemKey: "run:a", kind: "question", state: "done", stateAt: ago(1000), feedback: "useful", feedbackAt: ago(2000) });
+    const question = item("run:a", "question");
+    expect(() => nextNeedsYouState(hidden, question, ask(question, "not_useful"), false, now)).toThrow(NeedsYouItemChangedError);
+    expect(() => nextNeedsYouState(hidden, question, ask(question, "raise_anyway"), true, now)).toThrow(NeedsYouItemChangedError);
+    expect(nextNeedsYouState(hidden, question, ask(question, "useful"), false, now)).toBeNull();
+    expect(nextNeedsYouState(hidden, question, ask(question, "done"), false, now)).toBeNull();
   });
 });
 

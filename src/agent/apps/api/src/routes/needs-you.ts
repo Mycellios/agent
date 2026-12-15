@@ -1,5 +1,5 @@
 import { NeedsYouItemNotFoundError, NeedsYouStateLimitError, needsYouView, updateNeedsYouItem } from "@mycellios/adapters";
-import { chiefOfStaffEnabled, NeedsYouNotHeldError, pageNeedsYou } from "@mycellios/core";
+import { chiefOfStaffEnabled, NeedsYouItemChangedError, NeedsYouNotHeldError, pageNeedsYou } from "@mycellios/core";
 import { ORPCError } from "@orpc/server";
 import type { RouterContext } from "./context.js";
 
@@ -10,7 +10,11 @@ const MINUTE_MS = 60_000;
 const RATE_ENTRIES_MAX = 10_000;
 const recentUpdates = new Map<string, number[]>();
 
-/** A fixed per-process limit per person and Space; never shared with other procedures. */
+/**
+ * A fixed per-process limit per person and Space; never shared with other procedures. Each API
+ * instance counts on its own, so with several instances a person may make up to this many per
+ * instance (accepted: the cap on stored rows and the per-person lock still bound the writes).
+ */
 function allowUpdate(key: string, now: number): boolean {
   const recent = (recentUpdates.get(key) ?? []).filter((at) => now - at < MINUTE_MS);
   if (recent.length >= NEEDS_YOU_UPDATES_PER_MINUTE) {
@@ -56,7 +60,8 @@ export function needsYouRoutes(ctx: RouterContext) {
           return { available: true, changed };
         } catch (error) {
           if (error instanceof NeedsYouItemNotFoundError) throw new ORPCError("NOT_FOUND", { message: error.message });
-          if (error instanceof NeedsYouNotHeldError) throw new ORPCError("CONFLICT", { message: error.message });
+          // The screen is behind what the person would see now: it reads the list again.
+          if (error instanceof NeedsYouNotHeldError || error instanceof NeedsYouItemChangedError) throw new ORPCError("CONFLICT", { message: error.message });
           if (error instanceof NeedsYouStateLimitError) throw new ORPCError("TOO_MANY_REQUESTS", { message: error.message });
           throw error;
         }

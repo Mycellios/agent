@@ -8724,6 +8724,10 @@ msgid "Could not save this change. Try again."
 msgstr "यह बदलाव सहेजा नहीं जा सका। फिर से कोशिश करें।"
 
 #: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "आपके देखने के बाद यह आइटम बदल गया, इसलिए सूची अपडेट कर दी गई है। इसे जाँचें और फिर से कोशिश करें।"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "Held back"
 msgstr "रोके गए"
 

@@ -8722,6 +8722,10 @@ msgid "Could not save this change. Try again."
 msgstr "לא ניתן היה לשמור את השינוי. נסו שוב."
 
 #: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "הפריט השתנה מאז שצפית בו, ולכן הרשימה עודכנה. בדוק אותו ונסה שוב."
+
+#: src/components/NeedsYouOverview.tsx
 msgid "Held back"
 msgstr "מעוכבים"
 

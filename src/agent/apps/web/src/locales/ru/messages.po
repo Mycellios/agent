@@ -8724,6 +8724,10 @@ msgid "Could not save this change. Try again."
 msgstr "Не удалось сохранить это изменение. Попробуйте ещё раз."
 
 #: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "Этот элемент изменился с тех пор, как вы его просматривали, поэтому список обновлён. Проверьте его и попробуйте снова."
+
+#: src/components/NeedsYouOverview.tsx
 msgid "Held back"
 msgstr "Отложенные"
 

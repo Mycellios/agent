@@ -122,6 +122,13 @@ export const NeedsYouUpdateInput = z.object({
   /** The item's `since`, exactly as the list gave it: the change applies to that occurrence only. */
   since: z.string().datetime({ offset: false }).max(40),
   action: NeedsYouAction,
+  /**
+   * The item's kind and count as the list showed them. The action applies only while the item is
+   * still that: another kind or more things since then is refused as changed, so a click never
+   * dismisses what arrived after the person looked.
+   */
+  kind: NeedsYouKind,
+  count: z.number().int().positive().max(2_147_483_647),
 });
 export type NeedsYouUpdateInput = z.infer<typeof NeedsYouUpdateInput>;
 

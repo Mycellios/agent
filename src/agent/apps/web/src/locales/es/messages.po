@@ -20559,6 +20559,10 @@ msgid "Could not save this change. Try again."
 msgstr "No se pudo guardar este cambio. Inténtalo de nuevo."
 
 #: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "Este elemento cambió desde que lo viste, así que la lista se ha actualizado. Revísalo e inténtalo de nuevo."
+
+#: src/components/NeedsYouOverview.tsx
 msgid "Held back"
 msgstr "Retenidos"
 

@@ -8723,6 +8723,10 @@ msgid "Could not save this change. Try again."
 msgstr "无法保存此更改。请重试。"
 
 #: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "此项目在你查看后已发生变化，因此列表已更新。请检查后重试。"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "Held back"
 msgstr "已暂缓"
 

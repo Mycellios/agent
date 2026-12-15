@@ -6,9 +6,11 @@ import { NEEDS_YOU_HELD_MAX } from "@mycellios/contracts";
  * anyway, Useful / Not useful. Pure and deterministic; the adapter reads and writes the rows. Only
  * the person writes them (`needsYou.update`, owner role): no Mico, routine or model tool can.
  *
- * A row stands for one occurrence of an item: its stable key plus the `since` the list gave it. An
- * item that comes back later (a run that asks again, a new oldest forgotten item) has a new `since`,
- * so it is new and shows again.
+ * A row stands for one occurrence of an item: its stable key, the `since` the list gave it and its
+ * kind. An item that comes back later (a run that asks again, a new oldest forgotten item) has a new
+ * `since`, so it is new and shows again; an item whose kind changed (an approval that could not be
+ * opened for a while lists as a question) is another item too, so a choice made on one never hides
+ * or rates the other. A "done" holds only while the item stands for no more things than when marked.
  */
 
 /** Only these kinds can be held back; approvals, questions, takeovers and failures never are. */
@@ -38,13 +40,15 @@ export type NeedsYouStateRow = {
   updatedAt: Date;
 };
 
-const occurrence = (key: string, since: number) => `${since}|${key}`;
+/** Where the row of an item is stored (one row per key and `since`, whatever its kind). */
+const slot = (key: string, since: number) => `${since}|${key}`;
+const occurrence = (key: string, since: number, kind: string) => `${kind}|${since}|${key}`;
 const holdGroup = (kind: string, botId: string) => `${kind}|${botId}`;
 
 /** The row of an item's current occurrence, if any. */
 function rowsByOccurrence(rows: readonly NeedsYouStateRow[]): Map<string, NeedsYouStateRow> {
   const map = new Map<string, NeedsYouStateRow>();
-  for (const row of rows) map.set(occurrence(row.itemKey, row.itemSince.getTime()), row);
+  for (const row of rows) map.set(occurrence(row.itemKey, row.itemSince.getTime(), row.kind), row);
   return map;
 }
 
@@ -72,9 +76,19 @@ export function heldNeedsYouGroups(rows: readonly NeedsYouStateRow[], now: Date)
     && group.newest?.feedback === "not_useful").map(([key]) => key));
 }
 
-/** Whether a stored "done" still hides the item: same occurrence and no more things than when marked. */
-function hiddenAsDone(item: NeedsYouItem, row: NeedsYouStateRow | undefined): boolean {
-  return row?.state === "done" && item.count <= row.itemCount;
+/** The row of this very item (same key, `since` and kind), or null. */
+export function needsYouRowOf(item: Pick<NeedsYouItem, "key" | "since" | "kind">, rows: readonly NeedsYouStateRow[]): NeedsYouStateRow | null {
+  const since = Date.parse(item.since);
+  return rows.find((row) => row.itemKey === item.key && row.itemSince.getTime() === since && row.kind === item.kind) ?? null;
+}
+
+/**
+ * The state that holds now: a "done" only while the item stands for no more things than when it
+ * was marked (more things make it show again, and it can be raised anyway again); "raised" as stored.
+ */
+export function effectiveNeedsYouState(item: Pick<NeedsYouItem, "count">, row: NeedsYouStateRow | null | undefined): NeedsYouStateValue | null {
+  if (row?.state === "done") return item.count <= row.itemCount ? "done" : null;
+  return row?.state ?? null;
 }
 
 export type NeedsYouView = { items: NeedsYouItem[]; held: NeedsYouItem[]; heldTruncated: boolean };
@@ -91,10 +105,11 @@ export function applyNeedsYouStates(items: readonly NeedsYouItem[], rows: readon
   const visible: NeedsYouItem[] = [];
   const held: NeedsYouItem[] = [];
   for (const item of items) {
-    const row = byOccurrence.get(occurrence(item.key, Date.parse(item.since)));
-    if (hiddenAsDone(item, row)) continue;
+    const row = byOccurrence.get(occurrence(item.key, Date.parse(item.since), item.kind));
+    const state = effectiveNeedsYouState(item, row);
+    if (state === "done") continue;
     const withFeedback = { ...item, feedback: row?.feedback ?? null };
-    if (NEEDS_YOU_HOLDABLE_KINDS.has(item.kind) && heldGroups.has(holdGroup(item.kind, item.botId)) && row?.state !== "raised") {
+    if (NEEDS_YOU_HOLDABLE_KINDS.has(item.kind) && heldGroups.has(holdGroup(item.kind, item.botId)) && state !== "raised") {
       held.push(withFeedback);
     } else {
       visible.push(withFeedback);
@@ -103,7 +118,7 @@ export function applyNeedsYouStates(items: readonly NeedsYouItem[], rows: readon
   return { items: visible, held: held.slice(0, NEEDS_YOU_HELD_MAX), heldTruncated: held.length > NEEDS_YOU_HELD_MAX };
 }
 
-/** What a write stores for one occurrence; null when nothing changes (the call is idempotent). */
+/** The whole row a write stores for one occurrence; null when nothing changes (the call is idempotent). */
 export type NeedsYouStateChange = {
   state: NeedsYouStateValue | null;
   stateAt: Date | null;
@@ -119,18 +134,35 @@ export class NeedsYouNotHeldError extends Error {
   }
 }
 
+/** The item is no longer what the person saw: another kind, more things, or already done. */
+export class NeedsYouItemChangedError extends Error {
+  constructor() {
+    super("This item changed since you saw it; the list is shown again.");
+    this.name = "NeedsYouItemChangedError";
+  }
+}
+
+/** What the person acted on: the action, plus the kind and count the list showed them. */
+export type NeedsYouRequest = { action: NeedsYouAction; kind: NeedsYouKind; count: number };
+
 /**
- * The row after an action. `done` records the item's current count (a growing count shows it
- * again); feedback replaces earlier feedback; `raise_anyway` needs the item to be held back now
- * (or already raised) and never overrides a done. Returns null when the row already says so.
+ * The row after an action, checked against what the person sees now. The action applies only to
+ * the item as they saw it: the same kind and no more things than the count they were shown, and
+ * not hidden by a "done" (a hidden item takes no new choice). Repeating exactly what the row
+ * already says changes nothing and is not an error. `done` stores the item's exact count now (a
+ * growing count shows it again); feedback replaces earlier feedback; `raise_anyway` needs the item
+ * to be held back now (or already raised). `current` must be this very item's row (same kind).
  */
 export function nextNeedsYouState(
   current: NeedsYouStateRow | null,
   item: Pick<NeedsYouItem, "kind" | "count">,
-  action: NeedsYouAction,
+  request: NeedsYouRequest,
   isHeld: boolean,
   now: Date,
 ): NeedsYouStateChange | null {
+  if (request.kind !== item.kind || item.count > request.count) throw new NeedsYouItemChangedError();
+  if (current && current.kind !== item.kind) current = null;
+  const state = effectiveNeedsYouState(item, current);
   const base: NeedsYouStateChange = {
     state: current?.state ?? null,
     stateAt: current?.stateAt ?? null,
@@ -138,18 +170,23 @@ export function nextNeedsYouState(
     feedbackAt: current?.feedbackAt ?? null,
     itemCount: current?.itemCount ?? item.count,
   };
+  const { action } = request;
+  if (state === "done") {
+    // Hidden: only a repeat of what the row already says is accepted, and it changes nothing.
+    if (action === "done" || action === current?.feedback) return null;
+    throw new NeedsYouItemChangedError();
+  }
   switch (action) {
     case "done":
-      if (current?.state === "done" && current.itemCount >= item.count) return null;
-      return { ...base, state: "done", stateAt: now, itemCount: Math.max(1, item.count) };
+      return { ...base, state: "done", stateAt: now, itemCount: item.count };
     case "useful":
     case "not_useful":
       if (current?.feedback === action) return null;
       return { ...base, feedback: action, feedbackAt: now };
     case "raise_anyway":
-      if (current?.state === "raised" || current?.state === "done") return null;
+      if (state === "raised") return null;
       if (!NEEDS_YOU_HOLDABLE_KINDS.has(item.kind) || !isHeld) throw new NeedsYouNotHeldError();
-      return { ...base, state: "raised", stateAt: now };
+      return { ...base, state: "raised", stateAt: now, itemCount: item.count };
   }
 }
 
@@ -169,12 +206,12 @@ export function staleNeedsYouStateIds(
   truncated: boolean,
   now: Date,
 ): string[] {
-  const present = new Set(items.map((item) => occurrence(item.key, Date.parse(item.since))));
+  const present = new Set(items.map((item) => slot(item.key, Date.parse(item.since))));
   const expired = now.getTime() - NEEDS_YOU_STATE_RETENTION_MS;
   const holdSince = now.getTime() - NEEDS_YOU_HOLD_WINDOW_MS;
   return rows.filter((row) => {
     if (row.updatedAt.getTime() < expired) return true;
-    if (truncated || present.has(occurrence(row.itemKey, row.itemSince.getTime()))) return false;
+    if (truncated || present.has(slot(row.itemKey, row.itemSince.getTime()))) return false;
     return !row.feedbackAt || row.feedbackAt.getTime() < holdSince;
   }).map((row) => row.id);
 }

@@ -273,7 +273,7 @@ describe("the person's own actions", () => {
     const rpc = await renderActions(withActions({ items: [item({ key: "run:a" }), item({ key: "run:b", kind: "approval" })], counts: { now: 2, today: 0 } }));
     rpc.needsYou.list.mockResolvedValueOnce(withActions({ items: [item({ key: "run:b", kind: "approval" })], counts: { now: 1, today: 0 } }));
     await act(async () => actionButton("run:a", "Mark as done")!.click());
-    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "run:a", since: "2026-12-15T08:00:00.000Z", action: "done" });
+    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "run:a", since: "2026-12-15T08:00:00.000Z", kind: "question", count: 1, action: "done" });
     expect(el.querySelector('[data-needs-you-actions="run:a"]')).toBeNull();
     expect(el.querySelector('[data-needs-you-actions="run:b"]')).not.toBeNull();
   });
@@ -284,7 +284,7 @@ describe("the person's own actions", () => {
     expect(actionButton("run:a", "Not useful")?.getAttribute("aria-pressed")).toBe("false");
     rpc.needsYou.list.mockResolvedValueOnce(withActions({ items: [item({ key: "run:a", feedback: "not_useful" })], counts: { now: 1, today: 0 } }));
     await act(async () => actionButton("run:a", "Not useful")!.click());
-    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "run:a", since: "2026-12-15T08:00:00.000Z", action: "not_useful" });
+    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "run:a", since: "2026-12-15T08:00:00.000Z", kind: "question", count: 1, action: "not_useful" });
     expect(actionButton("run:a", "Not useful")?.getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -301,6 +301,24 @@ describe("the person's own actions", () => {
     expect(actionButton("run:a", "Mark as done")?.disabled).toBe(false);
   });
 
+  it("reads the list again and says so when the item changed since the person looked", async () => {
+    // Refused as changed (now an approval); the rejection is already handled, so none is left behind.
+    const changed = () => {
+      const call = Promise.reject(Object.assign(new Error("changed"), { code: "CONFLICT" }));
+      call.catch(() => undefined);
+      return call;
+    };
+    const rpc = await renderActions(withActions({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 } }), changed);
+    rpc.needsYou.list.mockResolvedValueOnce(withActions({ items: [item({ key: "run:a", kind: "approval" })], counts: { now: 1, today: 0 } }));
+    const reads = rpc.needsYou.list.mock.calls.length;
+    await act(async () => actionButton("run:a", "Mark as done")!.click());
+    expect(rpc.needsYou.list.mock.calls.length).toBe(reads + 1);
+    expect(el.querySelector("[data-testid=needs-you-overview-changed]")?.textContent)
+      .toBe("This item changed since you looked, so the list was updated. Check it and try again.");
+    expect(el.querySelector("[role=alert]")).toBeNull();
+    expect(el.querySelector('[data-needs-you-item="approval"]')).not.toBeNull();
+  });
+
   it("lists held-back items apart and raises one anyway", async () => {
     const held = item({ key: "look:h", kind: "raised_look", level: "today" });
     const rpc = await renderActions(withActions({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 }, held: [held] }));
@@ -310,7 +328,7 @@ describe("the person's own actions", () => {
     rpc.needsYou.list.mockResolvedValueOnce(withActions({ items: [item({ key: "run:a" }), held], counts: { now: 1, today: 1 } }));
     const raise = [...section.querySelectorAll("button")].find((button) => button.textContent === "Raise anyway")!;
     await act(async () => raise.click());
-    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "look:h", since: "2026-12-15T08:00:00.000Z", action: "raise_anyway" });
+    expect(rpc.needsYou.update).toHaveBeenCalledWith({ key: "look:h", since: "2026-12-15T08:00:00.000Z", kind: "raised_look", count: 1, action: "raise_anyway" });
     expect(el.querySelector("[data-testid=needs-you-overview-held]")).toBeNull();
     expect(el.querySelector('[data-needs-you-level=today] [data-needs-you-actions="look:h"]')).not.toBeNull();
   });

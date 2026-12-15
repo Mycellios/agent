@@ -8723,6 +8723,10 @@ msgid "Could not save this change. Try again."
 msgstr "Bu değişiklik kaydedilemedi. Tekrar dene."
 
 #: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "Bu öğe siz baktıktan sonra değişti, bu yüzden liste güncellendi. Kontrol edip yeniden deneyin."
+
+#: src/components/NeedsYouOverview.tsx
 msgid "Held back"
 msgstr "Bekletilenler"
 

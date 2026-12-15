@@ -1,8 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import type { NeedsYouAction, NeedsYouItem } from "@mycellios/contracts";
+import { NEEDS_YOU_STATE_MAX, NEEDS_YOU_STATE_RETENTION_MS } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
-import { asSystem, createDb, drainUnscopedDatabaseAccess, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
+import {
+  asSystem, createDb, drainUnscopedDatabaseAccess, LocalKeyProvider, masterKeysFromEnv, provisionMessagingIdentity, runAsSystem, runAsTenant,
+} from "@mycellios/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { NeedsYouItemNotFoundError, needsYouView, updateNeedsYouItem } from "./needs-you-state.js";
+import { NeedsYouItemNotFoundError, NeedsYouStateLimitError, needsYouView, updateNeedsYouItem } from "./needs-you-state.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe.sequential : describe.skip;
@@ -23,6 +27,7 @@ describePostgres("Needs you choices (PostgreSQL)", () => {
   const now = new Date();
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const HOUR = 60 * 60_000;
+  const DAY = 24 * HOUR;
 
   async function provision(): Promise<Identity> {
     const address = `needs-you-state-${randomUUID()}@mycellios.test`;
@@ -34,15 +39,36 @@ describePostgres("Needs you choices (PostgreSQL)", () => {
   }
 
   const scopeOf = (who: Identity) => ({ spaceId: who.spaceId, userId: who.userId });
-  const view = (who: Identity) => runAsTenant(scopeOf(who), () => needsYouView(db.prisma, scopeOf(who), now));
-  const update = (who: Identity, key: string, since: string, action: "done" | "useful" | "not_useful" | "raise_anyway") =>
-    runAsTenant(scopeOf(who), () => updateNeedsYouItem(db.prisma, scopeOf(who), { key, since, action }, now));
+  const view = (who: Identity, prisma: PrismaClient = db.prisma) => runAsTenant(scopeOf(who), () => needsYouView(prisma, scopeOf(who), now));
+  /** The person's action on an item as the list showed it (its kind and count included). */
+  const act = (who: Identity, item: Pick<NeedsYouItem, "key" | "since" | "kind" | "count">, action: NeedsYouAction, prisma: PrismaClient = db.prisma) =>
+    runAsTenant(scopeOf(who), () => updateNeedsYouItem(prisma, scopeOf(who), { key: item.key, since: item.since, kind: item.kind, count: item.count, action }, now));
+  /** The same, by key and time, for an item whose kind and count the caller reads from the list now. */
+  const update = async (who: Identity, key: string, since: string, action: NeedsYouAction) => {
+    const { items, held } = await view(who);
+    const shown = [...items, ...held].find((entry) => entry.key === key && entry.since === since);
+    return act(who, shown ?? { key, since, kind: "question", count: 1 }, action);
+  };
+  const keysOf = (list: readonly NeedsYouItem[]) => list.map((entry) => entry.key);
   /** True when this connection's role ignores row security (superuser, BYPASSRLS or table owner). */
   async function bypassesRowSecurity(): Promise<boolean> {
     const [row] = await system.$queryRaw<Array<{ bypass: boolean }>>`
       SELECT (r.rolsuper OR r.rolbypassrls OR c.relowner = r.oid) AS bypass
       FROM pg_roles r, pg_class c WHERE r.rolname = current_user AND c.relname = 'needs_you_item_states'`;
     return row?.bypass === true;
+  }
+
+  async function pad(who: Identity, updatedAt: Date, title = "Call the bank") {
+    return system.scratchpadItem.create({ data: { spaceId: who.spaceId, botId: who.botId, userId: who.userId, title, status: "open", updatedAt } });
+  }
+
+  /** Rows of absent items that still count towards a hold, so the write's cleanup keeps them. */
+  async function savedChoices(who: Identity, count: number, updatedAt: Date, feedbackAt: Date | null = updatedAt) {
+    await system.needsYouItemState.createMany({ data: Array.from({ length: count }, (_, index) => ({
+      id: randomUUID(), spaceId: who.spaceId, userId: who.userId, botId: who.botId, itemKey: `run:saved-${index}`, itemSince: ago(DAY),
+      kind: "question", feedback: feedbackAt ? "useful" : null, feedbackAt, state: feedbackAt ? null : "done", stateAt: feedbackAt ? null : updatedAt,
+      createdAt: updatedAt, updatedAt,
+    })) });
   }
 
   async function waiting(who: Identity, updatedAt: Date) {
@@ -151,5 +177,142 @@ describePostgres("Needs you choices (PostgreSQL)", () => {
     await system.scratchpadItem.deleteMany({ where: { botId: bot.id } });
     await system.bot.delete({ where: { id: bot.id } });
     expect(await system.needsYouItemState.count({ where: { botId: bot.id } })).toBe(0);
+  });
+  // Review finding 1: an approval that cannot be opened for a while lists as a question.
+  it("never lets a done on the unreadable question hide the approval once it can be opened again", async () => {
+    const owner = await provision();
+    const sealed = createDb(url!, { encryptContent: true,
+      keyProvider: new LocalKeyProvider([{ id: `needs-you-state-${randomUUID()}`, key: randomBytes(32) }, ...masterKeysFromEnv()]) });
+    try {
+      const writer = asSystem(sealed.prisma);
+      const backup = await waiting(owner, ago(HOUR));
+      const card = await writer.message.create({ data: { threadId: owner.threadId, runId: backup.id, seq: 1, role: "bot", blocks: [{
+        kind: "ask", status: "pending", text: "Continue with Big Model on OpenRouter for $3?", actions: [{ id: "allow-backup", label: "Continue" }],
+      }] as never } });
+      expect((await view(owner, sealed.prisma)).items.map((item) => item.kind)).toEqual(["approval"]);
+      const [stored] = await writer.$queryRaw<Array<{ sealed: string }>>`SELECT blocks->0->>'$sealed' AS sealed FROM messages WHERE id = ${card.id}`;
+      const tampered = `${stored!.sealed.slice(0, -4)}${stored!.sealed.endsWith("AAAA") ? "BBBB" : "AAAA"}`;
+      await writer.$executeRaw`UPDATE messages SET blocks = jsonb_set(blocks, '{0,$sealed}', to_jsonb(${tampered}::text)) WHERE id = ${card.id}`;
+
+      // While it cannot be opened it is a question; the person marks that question done.
+      const [question] = (await view(owner, sealed.prisma)).items;
+      expect(question).toMatchObject({ key: `run:${backup.id}`, kind: "question" });
+      expect(await act(owner, question!, "done", sealed.prisma)).toEqual({ changed: true });
+      expect((await view(owner, sealed.prisma)).items).toEqual([]);
+
+      // Readable again: the approval is back, and a click from the old question screen is refused.
+      await writer.$executeRaw`UPDATE messages SET blocks = jsonb_set(blocks, '{0,$sealed}', to_jsonb(${stored!.sealed}::text)) WHERE id = ${card.id}`;
+      const [approval] = (await view(owner, sealed.prisma)).items;
+      expect(approval).toMatchObject({ key: `run:${backup.id}`, kind: "approval", since: question!.since });
+      await expect(act(owner, question!, "done", sealed.prisma)).rejects.toMatchObject({ name: "NeedsYouItemChangedError" });
+      expect(keysOf((await view(owner, sealed.prisma)).items)).toEqual([approval!.key]);
+      // Marking the approval itself done takes the same row over for the approval.
+      expect(await act(owner, approval!, "done", sealed.prisma)).toEqual({ changed: true });
+      expect((await view(owner, sealed.prisma)).items).toEqual([]);
+      expect(await system.needsYouItemState.findMany({ where: { userId: owner.userId }, select: { kind: true, state: true } }))
+        .toEqual([{ kind: "approval", state: "done" }]);
+    } finally {
+      await sealed.prisma.$disconnect();
+      await sealed.pool.end();
+    }
+  });
+
+  // Review finding 2: two writes at once, and rows past the cap after 60 days.
+  it("never passes the cap with writes at once on separate connections", async () => {
+    const owner = await provision();
+    const WRITERS = 6;
+    const ROOM = 2;
+    await savedChoices(owner, NEEDS_YOU_STATE_MAX - ROOM, ago(HOUR));
+    for (let index = 0; index < WRITERS; index += 1) await waiting(owner, ago((index + 1) * HOUR));
+    const clients = Array.from({ length: WRITERS }, () => createDb(url!));
+    try {
+      // Every client has its own connection, opened before the writes start.
+      const items = (await Promise.all(clients.map((client) => view(owner, client.prisma))))[0]!.items;
+      expect(items).toHaveLength(WRITERS);
+      const outcomes = await Promise.allSettled(items.map((item, index) => act(owner, item, "useful", clients[index]!.prisma)));
+      expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(ROOM);
+      for (const outcome of outcomes) {
+        if (outcome.status === "rejected") expect(outcome.reason).toBeInstanceOf(NeedsYouStateLimitError);
+      }
+    } finally {
+      await Promise.all(clients.map(async (client) => {
+        await client.prisma.$disconnect();
+        await client.pool.end();
+      }));
+    }
+    expect(await system.needsYouItemState.count({ where: { userId: owner.userId } })).toBe(NEEDS_YOU_STATE_MAX);
+  });
+
+  it("cleans rows untouched for 60 days before counting the cap, even past it", async () => {
+    const owner = await provision();
+    const old = ago(NEEDS_YOU_STATE_RETENTION_MS + DAY);
+    await savedChoices(owner, NEEDS_YOU_STATE_MAX + 1, old, old);
+    await waiting(owner, ago(HOUR));
+    const [item] = (await view(owner)).items;
+    expect(await act(owner, item!, "done")).toEqual({ changed: true });
+    expect(await system.needsYouItemState.count({ where: { userId: owner.userId } })).toBe(1);
+  });
+
+  // Review finding 3: raised anyway, marked done, then more things.
+  it("lets a held-back item be raised anyway again once it stands for more than when it was marked done", async () => {
+    const owner = await provision();
+    const oldest = await pad(owner, ago(48 * HOUR));
+    const first = (await view(owner)).items[0]!;
+    expect(await act(owner, first, "not_useful")).toEqual({ changed: true });
+    await system.scratchpadItem.update({ where: { id: oldest.id }, data: { updatedAt: ago(36 * HOUR) } });
+    const again = (await view(owner)).items[0]!;
+    expect(await act(owner, again, "not_useful")).toEqual({ changed: true });
+    const held = (await view(owner)).held[0]!;
+    expect(held.key).toBe(`forgotten:${owner.botId}`);
+    expect(await act(owner, held, "raise_anyway")).toEqual({ changed: true });
+    const raised = (await view(owner)).items[0]!;
+    expect(await act(owner, raised, "done")).toEqual({ changed: true });
+    expect(await view(owner)).toMatchObject({ items: [], held: [] });
+
+    // One more forgotten thing (newer than the oldest, so the same occurrence): held again, and raisable.
+    await pad(owner, ago(30 * HOUR), "Pay the rent");
+    const grown = await view(owner);
+    expect(grown.items).toEqual([]);
+    expect(grown.held.map((item) => [item.key, item.count])).toEqual([[held.key, 2]]);
+    expect(await act(owner, grown.held[0]!, "raise_anyway")).toEqual({ changed: true });
+    expect((await view(owner)).items.map((item) => [item.key, item.count])).toEqual([[held.key, 2]]);
+  });
+
+  // Review finding 4: done stores the exact count; a stale count is refused.
+  it("marks done with the exact count now and refuses a click that would dismiss things that arrived after", async () => {
+    const owner = await provision();
+    await pad(owner, ago(48 * HOUR), "Oldest");
+    const newer = await pad(owner, ago(40 * HOUR), "Newer");
+    const two = (await view(owner)).items[0]!;
+    expect(two.count).toBe(2);
+    expect(await act(owner, two, "useful")).toEqual({ changed: true });
+    await system.scratchpadItem.delete({ where: { id: newer.id } });
+    const one = (await view(owner)).items[0]!;
+    expect([one.count, one.since]).toEqual([1, two.since]);
+    expect(await act(owner, one, "done")).toEqual({ changed: true });
+    expect((await view(owner)).items).toEqual([]);
+
+    // A new forgotten thing shows the item again, with two.
+    await pad(owner, ago(30 * HOUR), "Another");
+    const back = (await view(owner)).items[0]!;
+    expect(back.count).toBe(2);
+    // A third arrives before the click: "done" from the screen that showed two is refused.
+    await pad(owner, ago(26 * HOUR), "Third");
+    await expect(act(owner, back, "done")).rejects.toMatchObject({ name: "NeedsYouItemChangedError" });
+    expect((await view(owner)).items.map((item) => item.count)).toEqual([3]);
+  });
+
+  // Review finding 5: an item hidden by done takes no new choice; a repeat is no error.
+  it("refuses a new choice on an item hidden by done and accepts a repeat of the same action", async () => {
+    const owner = await provision();
+    await waiting(owner, ago(HOUR));
+    const [question] = (await view(owner)).items;
+    expect(await act(owner, question!, "useful")).toEqual({ changed: true });
+    expect(await act(owner, question!, "done")).toEqual({ changed: true });
+    await expect(act(owner, question!, "not_useful")).rejects.toMatchObject({ name: "NeedsYouItemChangedError" });
+    expect(await act(owner, question!, "done")).toEqual({ changed: false });
+    expect(await act(owner, question!, "useful")).toEqual({ changed: false });
+    expect(await system.needsYouItemState.findFirst({ where: { userId: owner.userId }, select: { state: true, feedback: true } }))
+      .toEqual({ state: "done", feedback: "useful" });
   });
 });

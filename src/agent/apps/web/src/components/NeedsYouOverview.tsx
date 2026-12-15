@@ -79,6 +79,8 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
   /** The item being changed (one at a time) and the item whose last change failed. */
   const [pending, setPending] = useState<{ key: string; action: NeedsYouAction } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  /** The last change was refused because the item is no longer what the screen showed. */
+  const [changed, setChanged] = useState(false);
   /**
    * Each read takes a new number. Only the newest read may change anything: its answer, its
    * failure, a "not offered" answer and the next timer. An older read's outcome is dropped whole.
@@ -179,19 +181,26 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
   }
 
   /**
-   * The person's own action on one item. On success the list is read again (a done item leaves it,
-   * a raised one comes back); an item that is gone, or a list no longer offered, is read again too.
+   * The person's own action on one item, sent with the kind and count the screen shows, so it
+   * applies only to what they saw. On success the list is read again (a done item leaves it, a
+   * raised one comes back); an item that is gone, a list no longer offered or an item that changed
+   * since (another kind, more things, already done) is read again too, and a change says so.
    */
   async function act(item: NeedsYouItem, action: NeedsYouAction) {
     const update = rpc.needsYou.update;
     if (!update || pending) return;
     setPending({ key: item.key, action });
     setActionError(null);
+    setChanged(false);
     try {
-      await update({ key: item.key, since: item.since, action });
+      await update({ key: item.key, since: item.since, kind: item.kind, count: item.count, action });
       await reload.current?.();
     } catch (cause) {
-      if (needsYouUnavailable(cause)) await reload.current?.();
+      const code = cause && typeof cause === "object" && "code" in cause ? (cause as { code: unknown }).code : null;
+      if (code === "CONFLICT") {
+        setChanged(true);
+        await reload.current?.();
+      } else if (needsYouUnavailable(cause)) await reload.current?.();
       else setActionError(item.key);
     } finally {
       setPending(null);
@@ -297,6 +306,9 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
             {t`What your Micos need from you, without opening each chat. Each item says which Mico raised it.`}
           </SheetDescription>
           {error ? <p role="alert" className="text-xs text-destructive">{t`Could not refresh this list.`}</p> : null}
+          {changed ? <p role="status" data-testid="needs-you-overview-changed" className="text-xs text-muted-foreground">
+            {t`This item changed since you looked, so the list was updated. Check it and try again.`}
+          </p> : null}
           {incomplete ? <p data-testid="needs-you-overview-incomplete" className="text-xs text-muted-foreground">
             {t`This list is incomplete: some items only appear in each Mico's chat.`}
           </p> : null}
