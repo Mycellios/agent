@@ -8581,3 +8581,11 @@ msgstr "Verbinden met Composio"
 #: src/pages/settings/DeviceVoiceSettings.tsx
 msgid "Credits at cost · up to {0} min per call"
 msgstr "Credits tegen kostprijs · tot {0} min per gesprek"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Wandelmodus · scherm aanhouden"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Geluid dempen"

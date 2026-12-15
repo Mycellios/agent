@@ -8582,3 +8582,11 @@ msgstr "Se connecter avec Composio"
 #: src/pages/settings/DeviceVoiceSettings.tsx
 msgid "Credits at cost · up to {0} min per call"
 msgstr "Crédits à prix coûtant · jusqu’à {0} min par appel"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Mode marche · garder l’écran allumé"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Couper le son"

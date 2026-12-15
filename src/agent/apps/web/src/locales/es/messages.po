@@ -20429,3 +20429,11 @@ msgstr "Conectar con Composio"
 #: src/pages/settings/DeviceVoiceSettings.tsx
 msgid "Credits at cost · up to {0} min per call"
 msgstr "Créditos a precio de coste · hasta {0} min por llamada"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Modo paseo · pantalla activa"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Silenciar audio"
