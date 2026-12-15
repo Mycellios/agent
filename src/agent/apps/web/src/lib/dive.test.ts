@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { startDive } from "./dive";
+
+vi.mock("./app-path", () => ({ appPath: (path: string) => path }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function setup() {
+  const track = () => ({ enabled: true, muted: false, stop: vi.fn(), onended: () => {} });
+  const screen = track(), audio = track();
+  const display = { getTracks: () => [screen], getVideoTracks: () => [screen] };
+  const devices = {
+    getDisplayMedia: vi.fn(async () => display),
+    getUserMedia: vi.fn(async () => ({ getTracks: () => [audio], getAudioTracks: () => [audio] })),
+  };
+  vi.stubGlobal("navigator", { mediaDevices: devices });
+  vi.spyOn(HTMLVideoElement.prototype, "play").mockResolvedValue();
+  vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as never);
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL")
+    .mockReturnValue("data:image/jpeg;base64,/9j/" + "A".repeat(80_000));
+  const ws = {
+    send: vi.fn(), close: vi.fn(), readyState: 1, bufferedAmount: 0,
+    onmessage: (_: { data: string }) => {},
+  };
+  const port = { onmessage: (_: { data: ArrayBuffer }) => {} };
+  vi.stubGlobal("WebSocket", Object.assign(vi.fn(function () { return ws; }), { OPEN: 1 }));
+  vi.stubGlobal("AudioWorkletNode", class { port = port; disconnect() {} });
+  vi.stubGlobal("AudioContext", class {
+    resume = async () => {};
+    close = async () => {};
+    audioWorklet = { addModule: async () => {} };
+    createMediaStreamSource() { return { connect: vi.fn() }; }
+  });
+  const state = vi.fn();
+  const session = startDive("bot", "space", state, vi.fn());
+  return { ws, screen, audio, devices, session, port, state, encode };
+}
+
+it("stops a late display permission result before requesting the microphone", async () => {
+  const { session, devices, screen } = setup();
+  session.stop();
+  await vi.waitFor(() => expect(screen.stop).toHaveBeenCalledOnce());
+  expect(devices.getUserMedia).not.toHaveBeenCalled();
+});
+
+it("sends only requested frames, respects pause and mute, and releases tracks when sharing ends", async () => {
+  const { session, ws, screen, audio, encode, port, state } = setup();
+  await vi.waitFor(() => expect(WebSocket).toHaveBeenCalledOnce());
+  ws.onmessage({ data: "ready" });
+  expect(encode).not.toHaveBeenCalled();
+  ws.onmessage({ data: "frame:1" });
+  expect(ws.send).toHaveBeenCalledTimes(2);
+  expect(ws.send.mock.calls[0]![0].length).toBeLessThan(65536);
+  expect(ws.send.mock.calls[1]![0].startsWith("1:.")).toBe(true);
+  session.pause(true);
+  expect(screen.enabled).toBe(false);
+  ws.onmessage({ data: "frame:2" });
+  session.pause(false);
+  session.mute(true);
+  expect(audio.enabled).toBe(false);
+  ws.onmessage({ data: "frame:3" });
+  expect(encode).toHaveBeenCalledOnce();
+  port.onmessage({ data: new Uint8Array(1280).fill(1).buffer });
+  expect(new Uint8Array(ws.send.mock.calls[2]![0]).every(v => v === 0)).toBe(true);
+  screen.onended();
+  session.stop();
+  expect(ws.close).toHaveBeenCalledOnce();
+  expect(audio.stop).toHaveBeenCalledOnce();
+  expect(screen.stop).toHaveBeenCalledOnce();
+  expect(state).toHaveBeenLastCalledWith("ended");
+});

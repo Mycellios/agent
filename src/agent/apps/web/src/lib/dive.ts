@@ -1,0 +1,129 @@
+import { appPath } from "./app-path";
+
+export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" | "failed" | "permission";
+
+export function startDive(bot: string, space: string | undefined, state: (value: DiveState) => void,
+  cost: (usd: number) => void) {
+  let display: MediaStream | undefined;
+  let mic: MediaStream | undefined;
+  let context: AudioContext | undefined;
+  let capture: AudioWorkletNode | undefined;
+  let socket: WebSocket | undefined;
+  let ready = false, closed = false, paused = false, muted = false, next = 0;
+  const playing = new Set<AudioBufferSourceNode>();
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  const canvas = document.createElement("canvas");
+  const stopAudio = () => {
+    for (const node of playing) node.stop();
+    playing.clear();
+    next = 0;
+  };
+  const stop = (result: DiveState = "ended") => {
+    if (closed) return;
+    closed = true;
+    window.removeEventListener("pagehide", leave);
+    stopAudio();
+    socket?.close();
+    capture?.disconnect();
+    void context?.close();
+    video.srcObject = null;
+    for (const stream of [display, mic]) stream?.getTracks().forEach(track => track.stop());
+    state(result);
+  };
+  const leave = () => stop();
+  window.addEventListener("pagehide", leave);
+  const watch = (stream: MediaStream) => {
+    for (const track of stream.getTracks()) {
+      if (closed) track.stop();
+      else track.onended = leave;
+    }
+    return !closed;
+  };
+  async function open() {
+    const ctx = context = new AudioContext();
+    void ctx.resume().catch(leave);
+    display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    if (!watch(display)) return;
+    video.srcObject = display;
+    await video.play();
+    if (closed) return;
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (!watch(mic)) return;
+    await ctx.audioWorklet.addModule(appPath("/audio/pcm16-capture-v1.js"));
+    if (closed) return;
+    capture = new AudioWorkletNode(ctx, "pcm16-capture", { numberOfOutputs: 0, processorOptions: { chunkSamples: 640 } });
+    ctx.createMediaStreamSource(mic).connect(capture);
+    const url = new URL(appPath("/api/dive/live"), location.href);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    url.searchParams.set("v", "1");
+    url.searchParams.set("bot", bot);
+    if (space) url.searchParams.set("space", space);
+    const ws = socket = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+      if (!ready || closed || ws.readyState !== WebSocket.OPEN) return;
+      if (ws.bufferedAmount > 512_000) return stop("failed");
+      ws.send(muted ? new ArrayBuffer(1280) : data);
+    };
+    ws.onclose = event => stop(event.code === 4001 ? "limit" : "failed");
+    ws.onerror = () => stop("failed");
+    ws.onmessage = ({ data }) => {
+      if (closed) return;
+      try {
+        if (data === "ready") {
+          ready = true;
+          state("live");
+        } else if (data instanceof ArrayBuffer) {
+          const pcm = new Int16Array(data);
+          const buffer = ctx.createBuffer(1, pcm.length, 24000);
+          const channel = buffer.getChannelData(0);
+          for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i]! / 32768;
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(ctx.destination);
+          if (!playing.size) state("speaking");
+          playing.add(source);
+          source.onended = () => { if (playing.delete(source) && !playing.size && !closed) state("live"); };
+          next = Math.max(ctx.currentTime, next);
+          source.start(next);
+          next += buffer.duration;
+        } else if (data.startsWith("cost:")) {
+          cost(Number(data.slice(5)) / 1e8);
+        } else if (data.startsWith("frame:")) {
+          stopAudio();
+          state("live");
+          const track = display?.getVideoTracks()[0];
+          if (paused || muted || !track?.enabled || track.muted || video.readyState < 2) return;
+          const scale = Math.min(1, 1280 / video.videoWidth, 900 / video.videoHeight);
+          canvas.width = Math.round(video.videoWidth * scale);
+          canvas.height = Math.round(video.videoHeight * scale);
+          const surface = canvas.getContext("2d");
+          if (!surface) return stop("failed");
+          surface.drawImage(video, 0, 0, canvas.width, canvas.height);
+          let jpeg = canvas.toDataURL("image/jpeg", 0.8).split(",")[1]!;
+          if (jpeg.length > 400_000) jpeg = canvas.toDataURL("image/jpeg", 0.45).split(",")[1]!;
+          canvas.width = 0;
+          if (jpeg.length > 400_000) return stop("failed");
+          for (let offset = 0; offset < jpeg.length; offset += 60_000) {
+            const end = offset + 60_000;
+            ws.send(data.slice(6) + (end < jpeg.length ? ":+" : ":.") + jpeg.slice(offset, end));
+          }
+        }
+      } catch { stop("failed"); }
+    };
+  }
+  void open().catch(e => stop(e?.name === "NotAllowedError" || e?.name === "AbortError" ? "permission" : "failed"));
+  return {
+    stop: leave,
+    mute(value: boolean) {
+      muted = value;
+      mic?.getAudioTracks().forEach(track => { track.enabled = !value; });
+    },
+    pause(value: boolean) {
+      paused = value;
+      display?.getVideoTracks().forEach(track => { track.enabled = !value; });
+    },
+  };
+}

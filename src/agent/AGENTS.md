@@ -1771,6 +1771,14 @@
   stays unknown. Workflow condition branches retain the existing worker semantics.
   Verify scripts/verify-workspace-sync-db.ts and verify-workspace-sync-ui.mjs;
   the browser fixture uses synthetic RPCs and does not qualify real agent execution.
+- Mycellios Dive is an independent web pilot. Only the configured
+  MYCELLIOS_DIVE_USER_ID can open /api/dive/live with an owned Mico and
+  MYCELLIOS_DIVE_API_KEY on the server. Use a free-quota-only Singapore key.
+  Separate from calls, Credits, chat history and human-only PC sharing. Use
+  browser-selected display capture, 16 kHz PCM and one JPEG per speech start
+  in messages below 64 KiB. Stop at 10 minutes, 40 turns or USD 0.10 reported
+  list cost. The ten attempts per API process are not a billing guarantee.
+  Check both dive.test.ts suites and the Qwen call regressions.
 - Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
   when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.
   Hosted calls use MYCELLIOS_VOICE_WALLET_SECRET shared only by the API and

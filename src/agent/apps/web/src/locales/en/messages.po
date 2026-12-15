@@ -20060,3 +20060,51 @@ msgstr "Reconnect {service}"
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr "Open Integrations"
+
+msgid "Choose a window or tab. Dive sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
+msgstr "Choose a window or tab. Dive sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
+
+msgid "Connecting to Dive…"
+msgstr "Connecting to Dive…"
+
+msgid "Screen paused"
+msgstr "Screen paused"
+
+msgid "Microphone muted"
+msgstr "Microphone muted"
+
+msgid "Listening · Screen shared"
+msgstr "Listening · Screen shared"
+
+msgid "Speaking · Screen shared"
+msgstr "Speaking · Screen shared"
+
+msgid "Allow screen sharing and microphone access to start Dive."
+msgstr "Allow screen sharing and microphone access to start Dive."
+
+msgid "Dive disconnected. Check your connection and try again."
+msgstr "Dive disconnected. Check your connection and try again."
+
+msgid "Dive ended"
+msgstr "Dive ended"
+
+msgid "Dive is busy or a trial limit was reached."
+msgstr "Dive is busy or a trial limit was reached."
+
+msgid "Unmute microphone"
+msgstr "Unmute microphone"
+
+msgid "Resume screen sharing"
+msgstr "Resume screen sharing"
+
+msgid "Pause screen sharing"
+msgstr "Pause screen sharing"
+
+msgid "Trial · 10 min · Stop at $0.10 reported usage"
+msgstr "Trial · 10 min · Stop at $0.10 reported usage"
+
+msgid "Choose what to share"
+msgstr "Choose what to share"
+
+msgid "End Dive"
+msgstr "End Dive"

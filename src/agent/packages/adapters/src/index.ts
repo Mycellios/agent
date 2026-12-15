@@ -129,6 +129,7 @@ export * from "./model-connect-check.js";
 export { hostedModelCreditObserver } from "./model-credit-observer.js";
 export * from "./model-credit-reconciler.js";
 export * from "./realtime-sideband.js";
+export * from "./dive.js";
 export * from "./gemini-live-transcription.js";
 export * from "./live-transcript-assembler.js";
 export * from "./live-transcription-factory.js";

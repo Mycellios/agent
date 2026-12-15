@@ -20396,3 +20396,51 @@ msgstr "Reconectar {service}"
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr "Abrir Integraciones"
+
+msgid "Choose a window or tab. Dive sends microphone audio and a snapshot when you speak to Alibaba Cloud. Hide sensitive information first."
+msgstr "Elige una ventana o pestaña. Dive envía tu voz a Alibaba Cloud y una captura cada vez que hablas. Oculta antes los datos sensibles."
+
+msgid "Connecting to Dive…"
+msgstr "Conectando con Dive…"
+
+msgid "Screen paused"
+msgstr "Pantalla en pausa"
+
+msgid "Microphone muted"
+msgstr "Micrófono silenciado"
+
+msgid "Listening · Screen shared"
+msgstr "Escuchando · Pantalla compartida"
+
+msgid "Speaking · Screen shared"
+msgstr "Hablando · Pantalla compartida"
+
+msgid "Allow screen sharing and microphone access to start Dive."
+msgstr "Permite compartir pantalla y acceder al micrófono para iniciar Dive."
+
+msgid "Dive disconnected. Check your connection and try again."
+msgstr "Se ha desconectado Dive. Comprueba la conexión y vuelve a intentarlo."
+
+msgid "Dive ended"
+msgstr "Dive ha finalizado"
+
+msgid "Dive is busy or a trial limit was reached."
+msgstr "Dive está ocupado o has alcanzado un límite de la prueba."
+
+msgid "Unmute microphone"
+msgstr "Activar micrófono"
+
+msgid "Resume screen sharing"
+msgstr "Reanudar pantalla"
+
+msgid "Pause screen sharing"
+msgstr "Pausar pantalla"
+
+msgid "Trial · 10 min · Stop at $0.10 reported usage"
+msgstr "Prueba · 10 min · Corte al registrar 0,10 USD"
+
+msgid "Choose what to share"
+msgstr "Elegir qué compartir"
+
+msgid "End Dive"
+msgstr "Finalizar Dive"
