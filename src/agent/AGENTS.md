@@ -320,13 +320,15 @@
   not openable from the list) or anything archived, only in a Mico's main chat or its conversations.
   Every read starts from what needs the person (joined to the caller's own non-archived Micos; names
   read afterwards, never a bounded Mico list) and is bounded only after the query has excluded what
-  is not listed and ordered the rest by the list's priority (replaced failures, "Run now" looks and
-  other Micos' items never take a slot); every waiting answer within its bound is opened and
+  is not listed and ordered the rest by the list's priority (replaced failures, "Run now" looks,
+  answered looks and other Micos' items never take a slot); every waiting answer within its bound is opened and
   classified before any cut (old questions never hide an approval); forgotten items are counted per
   Mico and titled by one row per Mico (DISTINCT ON, id tie-break). A read past its bound sets
-  `truncated` and the panel says the list is incomplete. One ask per waiting run, from its own
+  `truncated` and the panel says the list is incomplete (never the empty state). One ask per waiting run, from its own
   thread, with a stable tie-break; the Leadflow decision card (`isLeadflowDecisionWait`, the db's
-  rule) is a question without text. The core's `mergeNeedsYou` ranks it; pages use a sort-position
+  rule) is a question without text, and so is a sealed message that cannot be opened
+  (`isUnreadableMessageError`; read one by one, the rest still listed, a database failure still
+  fails). The core's `mergeNeedsYou` ranks it; pages use a sort-position
   cursor, never an index (an item that changes kind between pages can be missed or met again), so
   the web never shows a key twice and rebuilds its visible extent from the first page on every
   refresh and "Show more". Only the newest read changes state or the timer; NOT_FOUND/FORBIDDEN/

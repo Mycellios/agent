@@ -218,8 +218,9 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
           {incomplete ? <p data-testid="needs-you-overview-incomplete" className="text-xs text-muted-foreground">
             {t`This list is incomplete: some items only appear in each Mico's chat.`}
           </p> : null}
+          {/* An incomplete list never says that nothing needs the person: the notice above stands instead. */}
           {items.length === 0
-            ? <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>
+            ? incomplete ? null : <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>
             : levels.map(({ level, title, hint }) => {
               const inLevel = items.filter((item) => item.level === level);
               if (inLevel.length === 0) return null;

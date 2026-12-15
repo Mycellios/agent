@@ -10,9 +10,15 @@ import {
   WAITING_ON_USER_RUN_STATUSES,
   type NeedsYouCandidate,
 } from "@mycellios/core";
-import { FAILED_WORK_WINDOW_DAYS, isLeadflowDecisionWait, isOrdinaryMicoScriptQuestion, Prisma, type PrismaClient } from "@mycellios/db";
+import {
+  ContentDecryptionError,
+  FAILED_WORK_WINDOW_DAYS,
+  isLeadflowDecisionWait,
+  isOrdinaryMicoScriptQuestion,
+  Prisma,
+  type PrismaClient,
+} from "@mycellios/db";
 import type { NeedsYouItem } from "@mycellios/contracts";
-import { ownerStartedTurns } from "./proactive-look.js";
 import { isBackupApprovalMessage } from "./server-failover.js";
 
 /**
@@ -105,9 +111,23 @@ export function classifyNeedsYouAsk(blocks: unknown): { kind: "approval" | "ques
 }
 
 /**
+ * A sealed message that cannot be opened: its ciphertext fails authentication, names a key that is
+ * gone, or opens to something that is not JSON. Only such a message is left out; a database or
+ * connection failure is not this and still fails the read.
+ */
+export function isUnreadableMessageError(error: unknown): boolean {
+  return error instanceof ContentDecryptionError || error instanceof SyntaxError || error instanceof TypeError;
+}
+
+/** How many waiting messages are opened at once when they have to be read one by one. */
+const ONE_BY_ONE_BATCH = 10;
+
+/**
  * Per waiting run, the newest bot message of that run (in the run's own thread) that still holds an
  * unanswered ask. One row per run, ties broken by id; `kind` and `status` stay readable beside the
  * sealed block, and the chosen rows are then read through the client so their content is opened.
+ * One message that cannot be opened never takes the list down: the messages are then read one by
+ * one and the unreadable one is left out, so its run is a question without text (never an approval).
  */
 async function newestAsks(prisma: PrismaClient, runIds: string[]): Promise<Map<string, unknown>> {
   if (!runIds.length) return new Map();
@@ -122,11 +142,25 @@ async function newestAsks(prisma: PrismaClient, runIds: string[]): Promise<Map<s
     LIMIT ${runIds.length}`;
   const rows = Array.isArray(picked) ? picked : [];
   if (!rows.length) return new Map();
-  const messages = await prisma.message.findMany({
-    where: { id: { in: rows.map((row) => row.id) }, runId: { in: runIds }, role: "bot" },
-    take: rows.length,
+  const read = (ids: string[]) => prisma.message.findMany({
+    where: { id: { in: ids }, runId: { in: runIds }, role: "bot" },
+    take: ids.length,
     select: { runId: true, blocks: true },
   });
+  let messages: Array<{ runId: string | null; blocks: unknown }>;
+  try {
+    messages = await read(rows.map((row) => row.id));
+  } catch (error) {
+    if (!isUnreadableMessageError(error)) throw error;
+    messages = [];
+    for (let start = 0; start < rows.length; start += ONE_BY_ONE_BATCH) {
+      const batch = await Promise.all(rows.slice(start, start + ONE_BY_ONE_BATCH).map((row) => read([row.id]).catch((cause: unknown) => {
+        if (isUnreadableMessageError(cause)) return [];
+        throw cause;
+      })));
+      messages.push(...batch.flat());
+    }
+  }
   return new Map(messages.flatMap((message) => (message.runId ? [[message.runId, message.blocks] as const] : [])));
 }
 
@@ -257,8 +291,11 @@ type LookRow = ThreadRow & { id: string; botId: string; createdAt: Date; updated
 /**
  * Phase 2: each Mico's newest raised look (completed, not quiet, not a person's "Run now", not a
  * member's turn) in the last days, while the person has not started a turn in that chat since.
- * The query picks one look per Mico before its bound (DISTINCT ON), so manual runs never hide a
- * scheduled look, and the bound then cuts the most recent looks first.
+ * The query picks one look per Mico (DISTINCT ON) and leaves out the answered ones before its
+ * bound, so neither manual runs nor answered looks ever hide one that waits; the bound then cuts
+ * the most recent looks first. A turn the person started is counted as `ownerStartedTurns` counts
+ * it (`user`, `call_end`, or a follow-up from a user message; never a Space member's), in the
+ * look's own chat, which is never an outside chat.
  */
 async function raisedLookItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
   const since = new Date(now.getTime() - NEEDS_YOU_RAISED_LOOK_WINDOW_MS);
@@ -279,17 +316,14 @@ async function raisedLookItems(prisma: PrismaClient, scope: Scope, now: Date): P
         AND ${ownThreadSql(scope.userId)}
       ORDER BY r."botId", r."createdAt" DESC, r.id DESC
     ) l
+    WHERE NOT EXISTS (SELECT 1 FROM runs p
+      LEFT JOIN messages sm ON sm.id = p."sourceMessageId"
+      WHERE p."threadId" = l."threadId" AND p."userId" = ${scope.userId} AND p."createdAt" > l."createdAt"
+        AND (p.trigger IN ('user', 'call_end') OR (p.trigger = 'follow_up' AND sm.role = 'user'))
+        AND (p."requestedByUserId" IS NULL OR p."requestedByUserId" = ${scope.userId}))
     ORDER BY l."updatedAt" ASC, l.id ASC
     LIMIT ${NEEDS_YOU_LOOK_LIMIT + 1}`, NEEDS_YOU_LOOK_LIMIT);
-  if (!rows.length) return { found: [], truncated };
-  const replies = await prisma.run.groupBy({
-    by: ["threadId"],
-    where: { userId: scope.userId, threadId: { in: [...new Set(rows.map((run) => run.threadId))] }, ...ownerStartedTurns(scope.userId) },
-    _max: { createdAt: true },
-  });
-  const lastReply = new Map(replies.map((row) => [row.threadId, row._max.createdAt?.getTime() ?? 0]));
   const found = rows.flatMap((run): Found[] => {
-    if ((lastReply.get(run.threadId) ?? 0) > run.createdAt.getTime()) return [];
     const threadId = threadOf(run.botId, run);
     if (threadId === undefined) return [];
     return [{ key: `look:${run.id}`, kind: "raised_look", botId: run.botId, count: 1, since: run.updatedAt, threadId, detail: null }];

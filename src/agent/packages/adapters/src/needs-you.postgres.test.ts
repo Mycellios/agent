@@ -1,9 +1,18 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { PROACTIVE_LOOK_SOURCE, ROUTINE_TEST_NONCE_PREFIX } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
-import { asSystem, createDb, createSpaceForMember, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
+import {
+  asSystem,
+  createDb,
+  createSpaceForMember,
+  LocalKeyProvider,
+  masterKeysFromEnv,
+  provisionMessagingIdentity,
+  runAsSystem,
+  runAsTenant,
+} from "@mycellios/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { collectNeedsYou, NEEDS_YOU_WAITING_LIMIT } from "./needs-you.js";
+import { collectNeedsYou, NEEDS_YOU_LOOK_LIMIT, NEEDS_YOU_WAITING_LIMIT } from "./needs-you.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe.sequential : describe.skip;
@@ -38,9 +47,9 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
     return identity;
   }
 
-  const list = (who: { userId: string; spaceId: string }) => {
+  const list = (who: { userId: string; spaceId: string }, prisma: PrismaClient = db.prisma) => {
     const scope = { spaceId: who.spaceId, userId: who.userId };
-    return runAsTenant(scope, () => collectNeedsYou(db.prisma, scope, now));
+    return runAsTenant(scope, () => collectNeedsYou(prisma, scope, now));
   };
 
   beforeAll(() => {
@@ -228,5 +237,63 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
     const third = await list(me);
     expect(third.truncated).toBe(true);
     expect(third.items.filter((item) => item.kind === "question" || item.kind === "approval")).toHaveLength(NEEDS_YOU_WAITING_LIMIT);
+  });
+
+  it("leaves answered looks out before the bound: 200 answered looks never hide the one that waits", async () => {
+    const me = await provision();
+    const count = NEEDS_YOU_LOOK_LIMIT + 1;
+    const micos = Array.from({ length: count }, (_, index) => ({ bot: `bot-${randomUUID()}`, thread: randomUUID(), routine: randomUUID(),
+      look: randomUUID(), reply: randomUUID(), index }));
+    await system.bot.createMany({ data: micos.map((mico) => ({ id: mico.bot, userId: me.userId, spaceId: me.spaceId, name: `Look ${mico.index}`, color: "green" })) });
+    await system.thread.createMany({ data: micos.map((mico) => ({ id: mico.thread, userId: me.userId, spaceId: me.spaceId, botId: mico.bot })) });
+    await system.routine.createMany({ data: micos.map((mico) => ({ id: mico.routine, spaceId: me.spaceId, botId: mico.bot, userId: me.userId,
+      name: "Look", prompt: "look", crons: [], createdByTokenName: PROACTIVE_LOOK_SOURCE })) });
+    // The first 200 looks are the longest standing and were answered; the last one waits.
+    const answered = micos.slice(0, NEEDS_YOU_LOOK_LIMIT);
+    const waiting = micos.at(-1)!;
+    const rows = [
+      ...micos.map((mico) => ({ id: mico.look, botId: mico.bot, threadId: mico.thread, trigger: "routine", routineId: mico.routine, status: "completed",
+        createdAt: ago((60 - mico.index / 10) * HOUR), updatedAt: ago((60 - mico.index / 10) * HOUR) })),
+      ...answered.map((mico) => ({ id: mico.reply, botId: mico.bot, threadId: mico.thread, trigger: "user", status: "completed", createdAt: ago(HOUR) })),
+    ];
+    await system.task.createMany({ data: rows.map((row) => ({ id: `task-${row.id}`, userId: me.userId, spaceId: me.spaceId, botId: row.botId,
+      threadId: row.threadId, prompt: "fixture", status: "queued" })) });
+    await system.run.createMany({ data: rows.map((row) => ({ userId: me.userId, spaceId: me.spaceId, taskId: `task-${row.id}`, ...row })) });
+
+    const { items, truncated } = await list(me);
+    expect(truncated).toBe(false);
+    expect(items.filter((item) => item.kind === "raised_look").map((item) => item.key)).toEqual([`look:${waiting.look}`]);
+  });
+
+  it("lists the rest when one sealed message cannot be opened, and shows that one as a question without text", async () => {
+    const me = await provision();
+    // A client that seals what it writes, as production does, with a key of its own.
+    const sealed = createDb(url!, { encryptContent: true,
+      keyProvider: new LocalKeyProvider([{ id: `needs-you-${randomUUID()}`, key: randomBytes(32) }, ...masterKeysFromEnv()]) });
+    try {
+      const writer = asSystem(sealed.prisma);
+      const healthy = await run(me, me.threadId, { status: "waiting_input", updatedAt: ago(2 * HOUR) });
+      await writer.message.create({ data: { threadId: me.threadId, runId: healthy.id, seq: 1, role: "bot",
+        blocks: [{ kind: "ask", text: "Which date works?", status: "pending" }] as never } });
+      const corrupt = await run(me, me.threadId, { status: "waiting_input", updatedAt: ago(HOUR) });
+      const card = await writer.message.create({ data: { threadId: me.threadId, runId: corrupt.id, seq: 2, role: "bot", blocks: backupCard as never } });
+      const failed = await run(me, (await thread(me, { taskBotId: me.botId })).id, { status: "failed" });
+      // The card's ciphertext loses its authentication tag; its readable kind and status stay.
+      const [stored] = await writer.$queryRaw<Array<{ sealed: string | null }>>`SELECT blocks->0->>'$sealed' AS sealed FROM messages WHERE id = ${card.id}`;
+      expect(stored?.sealed).toMatch(/^rkz1:/);
+      const tampered = `${stored!.sealed!.slice(0, -4)}${stored!.sealed!.endsWith("AAAA") ? "BBBB" : "AAAA"}`;
+      await writer.$executeRaw`UPDATE messages SET blocks = jsonb_set(blocks, '{0,$sealed}', to_jsonb(${tampered}::text)) WHERE id = ${card.id}`;
+
+      const { items } = await list(me, sealed.prisma);
+      expect(Object.fromEntries(items.map((item) => [item.key, [item.kind, item.detail]]))).toEqual({
+        [`run:${corrupt.id}`]: ["question", null],
+        [`run:${healthy.id}`]: ["question", "Which date works?"],
+        [`failed:${failed.id}`]: ["failed_work", null],
+      });
+      expect(JSON.stringify(items)).not.toMatch(/OpenRouter|Big Model|rkz1/);
+    } finally {
+      await sealed.prisma.$disconnect();
+      await sealed.pool.end();
+    }
   });
 });

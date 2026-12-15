@@ -206,6 +206,13 @@ it("says so when the list is incomplete", async () => {
   expect(el.querySelector("[data-testid=needs-you-overview-incomplete]")?.textContent).toBe("This list is incomplete: some items only appear in each Mico's chat.");
 });
 
+it("never says that nothing needs the person when an incomplete list came back empty", async () => {
+  await render(list({ truncated: true }));
+  await act(async () => openButton()!.click());
+  expect(el.querySelector("[data-testid=needs-you-overview-empty]")).toBeNull();
+  expect(el.querySelector("[data-testid=needs-you-overview-incomplete]")?.textContent).toBe("This list is incomplete: some items only appear in each Mico's chat.");
+});
+
 it("does not say so when the list is complete", async () => {
   await render(list({ items: [item({ key: "a" })], counts: { now: 1, today: 0 } }));
   await act(async () => openButton()!.click());

@@ -1,8 +1,10 @@
 import { PROACTIVE_LOOK_SOURCE, ROUTINE_TEST_NONCE_PREFIX } from "@mycellios/core";
 import { Prisma, type PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
+import { ContentDecryptionError } from "@mycellios/db";
 import {
   classifyNeedsYouAsk,
+  isUnreadableMessageError,
   collectNeedsYou as collect,
   NEEDS_YOU_FAILED_LIMIT,
   NEEDS_YOU_FORGOTTEN_LIMIT,
@@ -40,16 +42,13 @@ function fake(data: {
   messages?: Array<{ runId: string; blocks: unknown }>;
   failed?: Raw[];
   looks?: Raw[];
-  replies?: Array<{ threadId: string; at: Date }>;
   forgotten?: Array<{ botId: string; count: number; oldest: Date; title?: string }>;
 }) {
   const bots = data.bots ?? [{ id: "b1", name: "Ana", color: "green" }];
   const limited = <T,>(rows: T[], values: unknown[]) => rows.slice(0, Number(values.at(-1)));
   const prisma = {
     bot: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => bots.filter((bot) => where.id.in.includes(bot.id))) },
-    run: {
-      groupBy: vi.fn(async () => (data.replies ?? []).map((row) => ({ threadId: row.threadId, _max: { createdAt: row.at } }))),
-    },
+    run: { groupBy: vi.fn() },
     $queryRaw: vi.fn(async (...args: unknown[]) => {
       const { text, values } = sqlOf(args);
       if (text.includes("FROM messages")) return data.picked ?? (data.messages ?? []).map((message, index) => ({ id: `m${index}`, runId: message.runId }));
@@ -168,7 +167,10 @@ describe("merged Needs you list", () => {
     const [forgotten] = f.raw("FROM scratchpad_items");
     expect(forgotten!.text).toContain(`JOIN bots b ON b.id = s."botId" AND b."spaceId" = ? AND b."userId" = ? AND b."archivedAt" IS NULL`);
     expect(forgotten!.text).toContain(`s."spaceId" = ? AND s."userId" = ?`);
-    expect(f.prisma.run.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: "u1" }) }));
+    // Answered looks are left out by the same query, counting only the caller's own turns.
+    expect(look!.text).toContain(`p."userId" = ? AND p."createdAt" > l."createdAt"`);
+    expect(look!.text).toContain(`(p."requestedByUserId" IS NULL OR p."requestedByUserId" = ?)`);
+    expect(f.prisma.run.groupBy).not.toHaveBeenCalled();
   });
 
   it("never lists a group chat, nor a thread that is not the Mico's main chat or one of its conversations", async () => {
@@ -206,7 +208,8 @@ describe("merged Needs you list", () => {
     expect(look.text).toContain(`SELECT DISTINCT ON (r."botId")`);
     expect(look.text).toContain(`(r."clientNonce" IS NULL OR r."clientNonce" NOT LIKE `);
     expect(look.values).toContain(`${ROUTINE_TEST_NONCE_PREFIX}%`);
-    expect(look.text).toContain(`ORDER BY r."botId", r."createdAt" DESC, r.id DESC ) l ORDER BY l."updatedAt" ASC, l.id ASC LIMIT ?`);
+    expect(look.text).toContain(`ORDER BY r."botId", r."createdAt" DESC, r.id DESC ) l WHERE NOT EXISTS`);
+    expect(look.text).toContain(`ORDER BY l."updatedAt" ASC, l.id ASC LIMIT ?`);
     expect(look.values.at(-1)).toBe(NEEDS_YOU_LOOK_LIMIT + 1);
   });
 
@@ -325,11 +328,32 @@ describe("merged Needs you list", () => {
     expect(f.prisma.message.findMany).not.toHaveBeenCalled();
   });
 
-  it("lists a raised look until the person starts a turn in that chat", async () => {
-    const looks = [row("raised", { createdAt: ago(3 * HOUR), updatedAt: ago(3 * HOUR) })];
-    const unanswered = await collectNeedsYou(fake({ looks, replies: [{ threadId: "main1", at: ago(5 * HOUR) }] }).client, scope, NOW);
-    expect(unanswered.map((item) => item.key)).toEqual(["look:raised"]);
-    const answered = await collectNeedsYou(fake({ looks, replies: [{ threadId: "main1", at: ago(2 * HOUR) }] }).client, scope, NOW);
-    expect(answered).toEqual([]);
+  it("leaves answered looks out in the query, before its bound, so 200 answered looks never hide one that waits", async () => {
+    const f = fake({ looks: [row("raised", { createdAt: ago(3 * HOUR), updatedAt: ago(3 * HOUR) })] });
+    const items = await collectNeedsYou(f.client, scope, NOW);
+    expect(items.map((item) => item.key)).toEqual(["look:raised"]);
+    const look = f.raw("r.status = 'completed'")[0]!.text;
+    const answered = `WHERE NOT EXISTS (SELECT 1 FROM runs p LEFT JOIN messages sm ON sm.id = p."sourceMessageId" WHERE p."threadId" = l."threadId"`;
+    expect(look).toContain(answered);
+    expect(look).toContain(`(p.trigger IN ('user', 'call_end') OR (p.trigger = 'follow_up' AND sm.role = 'user'))`);
+    // Outside the one-look-per-Mico pick, so a Mico's newest look is still the one that counts.
+    expect(look.indexOf(") l")).toBeLessThan(look.indexOf(answered));
+    expect(look.indexOf(answered)).toBeLessThan(look.indexOf("LIMIT"));
+  });
+
+  it("shows a waiting run whose message cannot be opened as a question without text, never as an approval", async () => {
+    const f = fake({ waiting: [waiting("sealed"), waiting("ok", { updatedAt: ago(2 * HOUR) })],
+      picked: [{ id: "m-sealed", runId: "sealed" }, { id: "m-ok", runId: "ok" }],
+      // The unreadable message is left out by the read; the other is opened as usual.
+      messages: [{ runId: "ok", blocks: [{ kind: "ask", text: "Which date?", status: "pending" }] }] });
+    const items = await collectNeedsYou(f.client, scope, NOW);
+    expect(items.map((item) => [item.key, item.kind, item.detail])).toEqual([
+      ["run:ok", "question", "Which date?"],
+      ["run:sealed", "question", null],
+    ]);
+    // Only a message that cannot be opened is left out; a database failure still fails the read.
+    expect(isUnreadableMessageError(new ContentDecryptionError())).toBe(true);
+    expect(isUnreadableMessageError(new SyntaxError("bad json"))).toBe(true);
+    expect(isUnreadableMessageError(Object.assign(new Error("connection lost"), { code: "P1001" }))).toBe(false);
   });
 });
