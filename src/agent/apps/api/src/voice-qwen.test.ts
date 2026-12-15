@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { realtimeCallsFromEnv } from "./env.js";
+import { callRecap, CallTranscript } from "./voice-call-history.js";
 import { mountQwenCalls, QwenCall } from "./voice-qwen.js";
 
 function fixture() {
@@ -10,7 +11,8 @@ function fixture() {
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const finish = vi.fn();
-  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish);
+  const transcript = new CallTranscript();
+  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript);
   const emit = (type: string, data: object = {}) => upstream.emit("message", JSON.stringify({ type, ...data }));
   emit("session.created", { session: { id: "origin" } });
   emit("session.updated");
@@ -23,12 +25,56 @@ function fixture() {
     ] } });
   };
   const cost = (cost_dollars: number) => emit("openrouter.session.cost", { cost_dollars });
-  return { call, emit, finish, upstream, peer, cost, tool };
+  return { call, transcript, emit, finish, upstream, peer, cost, tool };
 }
 
 afterEach(() => vi.useRealTimers());
 
 describe("Qwen voice", () => {
+  it("keeps late transcripts in order without speculative, interrupted or duplicate speech", () => {
+    const { call, emit, transcript, tool, cost } = fixture();
+    tool();
+    cost(0.001);
+    const reply = (item_id: string) => emit("response.output_audio_transcript.done", { item_id, transcript: item_id });
+    reply("guess");
+    call.receive(JSON.stringify({ type: "result", id: "ask", output: "REPLY: Laura" }));
+    reply("Laura");
+    emit("response.done", { response: { status: "completed" } });
+    cost(0.002);
+    const user = (transcript: string) => emit("conversation.item.input_audio_transcription.completed", { item_id: "turn", transcript });
+    user("¿Con quién?");
+    user("duplicate");
+    emit("input_audio_buffer.speech_started");
+    reply("interrupted");
+    call.close();
+    expect(transcript.lines()).toEqual([
+      { role: "user", text: "¿Con quién?" }, { role: "bot", text: "Laura" },
+    ]);
+  });
+
+  it("drops cancelled answers and accepts final user speech while settling", () => {
+    const { call, emit, transcript, tool, cost } = fixture();
+    tool();
+    cost(0.001);
+    call.receive(JSON.stringify({ type: "result", id: "ask", output: "REPLY: Laura" }));
+    emit("response.output_audio_transcript.done", { item_id: "reply", transcript: "Laura" });
+    emit("response.done", { response: { status: "cancelled" } });
+    call.close();
+    emit("conversation.item.input_audio_transcription.completed", { item_id: "turn", transcript: "Hola" });
+    cost(0.002);
+    expect(transcript.lines()).toEqual([{ role: "user", text: "Hola" }]);
+  });
+
+  it("highlights mid-call commitments and redacts credentials before storage", () => {
+    const transcript = new CallTranscript();
+    for (let i = 0; i < 10; i++)
+      transcript.final(String(i), "user", i === 4 ? "Mi contraseña es abc123. Mañana haré el informe." : "Gracias");
+    expect(JSON.stringify(transcript.lines())).not.toContain("abc123");
+    const recap = callRecap(transcript.lines(), true);
+    expect(recap).toContain("Mañana haré el informe.");
+    expect(recap.match(/Tú ·/g)).toHaveLength(4);
+  });
+
   it("needs a dedicated key and respects the server kill switch", () => {
     const source = { MYCELLIOS_QWEN_VOICE_API_KEY: "test" };
     expect(realtimeCallsFromEnv({ OPENROUTER_API_KEY: "other" })).toBeUndefined();
@@ -41,7 +87,7 @@ describe("Qwen voice", () => {
     const auth = vi.fn(async () => null);
     mountQwenCalls(app, {
       env: { realtimeCalls: realtimeCallsFromEnv({ MYCELLIOS_QWEN_VOICE_API_KEY: "test" }) },
-      prisma: {} as never, secrets: {} as never, trustedOrigin: origin => origin === "https://app.example",
+      events: {} as never, jobs: {} as never, prisma: {} as never, secrets: {} as never, trustedOrigin: origin => origin === "https://app.example",
     }, auth);
     const request = (origin: string) => app.request("/api/voice/realtime/qwen?v=1&bot=ada", {
       headers: { origin, upgrade: "websocket", connection: "Upgrade" },

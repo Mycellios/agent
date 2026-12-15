@@ -1782,6 +1782,11 @@
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
+  On Qwen hangup, save final user transcripts and completed spoken replies in
+  a separate private task thread. Link it from an extractive recap in the owned
+  Mico main chat in the same transaction. Never persist audio or tool payloads.
+  Use the existing memory review policy and budget. Check voice-call-history
+  on isolated PostgreSQL alongside voice-qwen.
   The opt-in WebRTC route (specs/realtime-mico-calls/spec.md) uses the
   person's OpenAI voice key or MYCELLIOS_REALTIME_CREDITS_API_KEY with a
   server control socket metering OpenAI usage at list price. Never another
