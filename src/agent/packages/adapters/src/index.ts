@@ -230,7 +230,7 @@ export * from "./live-activity-push.js";
 export * from "./live-activity-service.js";
 export * from "./task-reminders.js";
 
-export { reconcileLocalMemoryReviews, scheduleLocalMemoryReview } from "./local-memory-review.js";
+export { reconcileLocalMemoryReviews, sanitizeReviewText, scheduleLocalMemoryReview } from "./local-memory-review.js";
 export { idleCompactionThread, manualCompactionStart, MANUAL_COMPACTION_RECENT_MESSAGES } from "./history-compaction.js";
 export { isMissingPcWorkspaceError, PC_WORKSPACE_MISSING } from "./workspace-transfer.js";
 export { isMissingWorkspaceFile } from "./workspace-file-search.js";

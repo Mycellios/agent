@@ -1,3 +1,5 @@
+import { CallTranscript, saveCallHistory } from "./voice-call-history.js";
+import type { RouterDeps } from "./router.js";
 import { reserveVoiceWallet } from "./voice-wallet.js";
 import { ownedMycelliosConnection } from "./mycellios-owned-connection.js";
 import { upgradeWebSocket } from "@hono/node-server";
@@ -25,6 +27,7 @@ type Socket = ReturnType<typeof openQwenVoice>;
 export class QwenCall {
   private ready = false;
   private closed = false;
+  private spoken?: { id: string; text: string };
   private mutedReply = true;
   private interrupted = false;
   private pending?: string;
@@ -47,6 +50,7 @@ export class QwenCall {
     name: string,
     limit: number,
     private finish: (cost: number | undefined, reports: number, id?: string) => void,
+    private transcript = new CallTranscript(),
   ) {
     this.timer = setTimeout(() => this.close(1011), 14_000);
     socket.on("error", () => this.close(1011));
@@ -55,6 +59,10 @@ export class QwenCall {
       if (this.closed) return;
       try {
         const event = JSON.parse(raw.toString());
+        if (this.draining && event.type === "conversation.item.input_audio_transcription.completed") {
+          this.transcript.final(event.item_id, "user", event.transcript);
+          return;
+        }
         if (this.draining && event.type !== "openrouter.session.cost") return;
         switch (event.type) {
           case "session.created":
@@ -80,10 +88,13 @@ export class QwenCall {
             break;
           case "input_audio_buffer.committed":
             this.hasTurn = true;
+            this.transcript.committed(event.item_id);
             this.emit({ type: "committed", id: event.item_id });
             break;
           case "conversation.item.input_audio_transcription.completed":
           case "conversation.item.input_audio_transcription.failed":
+            if (event.type === "conversation.item.input_audio_transcription.completed")
+              this.transcript.final(event.item_id, "user", event.transcript);
             this.emit({ type: "user", id: event.item_id, text: event.transcript ?? "" });
             break;
           case "response.output_audio.delta":
@@ -95,12 +106,17 @@ export class QwenCall {
             }
             break;
           case "response.output_audio_transcript.done":
-            if (!this.mutedReply && !this.interrupted)
+            if (!this.mutedReply && !this.interrupted) {
+              this.spoken = { id: event.item_id, text: event.transcript };
               this.emit({ type: "bot", text: event.transcript });
+            }
             break;
           case "response.done": {
             // Do not continue a paid conversation when metering stops.
             this.costTimer ??= setTimeout(() => this.close(1011), 3000);
+            if (this.spoken && event.response?.status === "completed" && !this.interrupted)
+              this.transcript.final(this.spoken.id, "bot", this.spoken.text);
+            this.spoken = undefined;
             if (event.response?.status === "cancelled" || this.interrupted) break;
             if (!this.mutedReply) {
               this.silent();
@@ -146,6 +162,7 @@ export class QwenCall {
   }
 
   private interrupt() {
+    this.spoken = undefined;
     this.pending = undefined;
     this.interrupted = true;
     this.silent();
@@ -240,12 +257,13 @@ export async function settleQwenCall(
 }
 
 export function mountQwenCalls(
-  app: Hono, deps: LiveTranscriptionRouteDeps & {
+  app: Hono, deps: LiveTranscriptionRouteDeps & Pick<RouterDeps, "jobs" | "events"> & {
     accountToken?: (headers: Headers, userId: string) => Promise<string | null>;
   }, authenticate: (request: Request) => Promise<Actor | null>,
 ) {
   const key = deps.env?.realtimeCalls?.qwenKey;
   const sessions = new Map<string, () => void>();
+  const histories = new Set<Promise<void>>();
   let stopping = false;
   if (key) app.get("/api/voice/realtime/qwen", async (c) => {
     const refused = liveUpgradeRefusal(c.req.raw, deps.trustedOrigin);
@@ -258,6 +276,21 @@ export function mountQwenCalls(
       select: { name: true },
     }));
     if (!bot) return c.json({ error: "Not found" }, 404);
+    const transcript = new CallTranscript();
+    const es = /^es\b/i.test(c.req.header("accept-language") ?? "");
+    // Track the full lifetime, including the final metering wait after peer disconnect.
+    const start = (peer: Peer, limit: number, finish: ConstructorParameters<typeof QwenCall>[4]) => {
+      let saved!: () => void;
+      const history = new Promise<void>(resolve => { saved = resolve; });
+      const live = new QwenCall(openQwenVoice(key), peer, bot.name, limit, (...args) => {
+        void saveCallHistory(deps, actor, botId, transcript.lines(), es)
+          .catch(() => getLogger().error("Failed to save voice history"))
+          .finally(() => { histories.delete(history); saved(); });
+        finish(...args);
+      }, transcript);
+      histories.add(history);
+      return live;
+    };
     let call: QwenCall | undefined;
     let gone = false;
     const close = () => {
@@ -294,7 +327,7 @@ export function mountQwenCalls(
             };
             if (gone) return finish(0);
             wallet = reservation;
-            call = new QwenCall(openQwenVoice(key), ws, bot.name, reservation.limit, finish);
+            call = start(ws, reservation.limit, finish);
             return;
           }
           const payer = await realtimeCreditsPayer(deps.prisma, actor);
@@ -314,7 +347,7 @@ export function mountQwenCalls(
             await releaseRealtimeHold(deps, reservation);
             return;
           }
-          call = new QwenCall(openQwenVoice(key), ws, bot.name, holdUsd, (cost, reports, id) => {
+          call = start(ws, holdUsd, (cost, reports, id) => {
             close();
             void settleQwenCall(deps, actor, botId, reservation, holdUsd, cost, reports, id)
               .catch(() => getLogger().error("Voice settlement pending", { callId: reservation.callId }));
@@ -333,8 +366,11 @@ export function mountQwenCalls(
       onError: close,
     }, { onError: close });
   });
-  return { closeAll() {
-    stopping = true;
-    for (const end of sessions.values()) end();
-  } };
+  return {
+    closeAll() {
+      stopping = true;
+      for (const end of sessions.values()) end();
+    },
+    async drainHistory() { await Promise.all(histories); },
+  };
 }

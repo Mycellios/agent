@@ -1366,6 +1366,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     return actor;
   });
   const qwenCalls = mountQwenCalls(app, {
+    jobs, events,
     accountToken: (headers, userId) => auth.oidcAccessToken(headers, userId),
     prisma, secrets, env, trustedOrigin: (origin) => isTrustedOrigin(origin, env),
   }, sessionActor);
@@ -1841,6 +1842,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       await email?.drain?.();
       await reconciler?.stop();
       await oauthTokenUpgrade;
+      await qwenCalls.drainHistory();
       await jobs.close();
       await secrets.close();
       await realtime.close();
