@@ -855,6 +855,7 @@ it.each(["stop","right and enter","stale","task:stop","control:off","repeat","in
       if(reason==="repeat") {
         f.session.receive("43:./9j/0001");
         await vi.advanceTimersByTimeAsync(1);
+        expect(f.events().at(-5).session.instructions).toContain("left, up, down or stop");
         f.answer("fourth","right");
       }
       expect(f.run).toHaveBeenCalledTimes(reason==="repeat"?3:again?2:1);
