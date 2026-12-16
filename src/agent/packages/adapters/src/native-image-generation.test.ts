@@ -145,6 +145,12 @@ describe("native computer image generation", () => {
       "private provider text",
     );
   });
+  it("names the refused request when Codex answered with an error", async () => {
+    const f = fixture({ error: "generation_failed", stage: "refused_turn_params" }, 1);
+    await expect(f.provider.generateImage({ prompt: "draw" }, context)).rejects.toThrow(
+      "(stopped at: refused_turn_params)",
+    );
+  });
   it("does not try again once cancelled", async () => {
     const controller = new AbortController();
     const f = fixture({ error: "generation_failed" }, 1);

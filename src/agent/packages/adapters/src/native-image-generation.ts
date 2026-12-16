@@ -18,6 +18,8 @@ const STAGES = new Set([
   "request_timeout", "codex_start", "codex_closed", "bad_message", "bad_file", "no_data",
   "too_large", "bad_image",
 ]);
+const REFUSED_STAGE = /^refused_(initialize|account|models|config|thread|turn|other)_(invalid|nomethod|params|internal|other)$/;
+const knownStage = (stage: unknown): stage is string => typeof stage === "string" && (STAGES.has(stage) || REFUSED_STAGE.test(stage));
 // Failures Codex gave no reason for. One more try is safe: it spends only the owner's own plan.
 const UNEXPLAINED = new WeakSet<Error>();
 function nativeFailure(code: unknown, stage?: unknown): MediaGenerationError {
@@ -46,7 +48,7 @@ function nativeFailure(code: unknown, stage?: unknown): MediaGenerationError {
                 ? `The connected computer lost its connection to Codex while making the image. Check its internet connection and try again; ${retry}.`
                 : code === "timeout"
                   ? `Making the image took longer than 8 minutes and was stopped. Try again; ${retry}.`
-                  : `Image generation on the connected computer failed and Codex did not report why${typeof stage === "string" && STAGES.has(stage) ? ` (stopped at: ${stage})` : ""}. It is not a sign-in or usage-limit problem, so another try can work; ${retry}.`;
+                  : `Image generation on the connected computer failed and Codex did not report why${knownStage(stage) ? ` (stopped at: ${stage})` : ""}. It is not a sign-in or usage-limit problem, so another try can work; ${retry}.`;
   if (error.message.includes("did not report why")) UNEXPLAINED.add(error);
   return error;
 }
