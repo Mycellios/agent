@@ -23,12 +23,11 @@ import {
   morningBriefContentGate,
   morningBriefCron,
   morningBriefEnabled,
-  morningBriefFingerprint,
-  morningBriefJitterMinute,
   morningBriefNote,
   morningBriefScheduleGate,
   type MorningBriefScheduleInput,
 } from "./index.js";
+import { morningBriefFingerprint, morningBriefJitterMinute } from "./node/morning-brief-hash.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 // Monday 2026-12-14, 08:05 in Madrid (07:05 UTC).

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { MorningBriefDays, NeedsYouItem } from "@mycellios/contracts";
 import { chiefOfStaffEnabled } from "./needs-you.js";
 import { PROACTIVE_LOOK_IDLE_MS } from "./proactive-look.js";
@@ -91,12 +90,6 @@ export function morningBriefEngineAllowed(agentEngine: string | null | undefined
   return (agentEngine ?? "pi") === "pi";
 }
 
-/** 1..14 minutes after the hour, the same every day for one person in one Space. */
-export function morningBriefJitterMinute(userId: string, spaceId: string): number {
-  const digest = createHash("sha256").update(`morning-brief\u0000${userId}\u0000${spaceId}`).digest();
-  return 1 + (digest.readUInt32BE(0) % MORNING_BRIEF_JITTER_MINUTES);
-}
-
 /** The routine's timing: minute and hour in the person's time zone, weekdays or every day. */
 export function morningBriefCron(hour: number, minute: number, days: MorningBriefDays): string {
   return `${minute} ${hour} * * ${days === "weekdays" ? "1-5" : "*"}`;
@@ -129,15 +122,6 @@ export function localClock(now: Date, timeZone: string): LocalClock | null {
   const hour = Number(part("hour")), minute = Number(part("minute"));
   if (!weekday || !Number.isInteger(hour) || !Number.isInteger(minute)) return null;
   return { date: `${part("year")}-${part("month")}-${part("day")}`, weekday, minutes: (hour % 24) * 60 + minute };
-}
-
-/**
- * A fingerprint of the list as the person would see it: each item's key, kind, `since` and count,
- * sorted. The same list on another day has the same fingerprint, so the brief stays quiet.
- */
-export function morningBriefFingerprint(items: readonly Pick<NeedsYouItem, "key" | "kind" | "since" | "count">[]): string {
-  const lines = items.map((item) => `${item.key}\u0000${item.kind}\u0000${item.since}\u0000${item.count}`).sort();
-  return createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 16);
 }
 
 export type MorningBriefScheduleInput = {

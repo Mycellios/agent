@@ -4,10 +4,9 @@ import {
   MORNING_BRIEF_PROMPT,
   MORNING_BRIEF_ROUTINE_NAME,
   MORNING_BRIEF_SOURCE,
-  morningBriefFingerprint,
-  morningBriefJitterMinute,
   morningBriefRunNonce,
 } from "@mycellios/core";
+import { morningBriefFingerprint, morningBriefJitterMinute } from "@mycellios/core/node/morning-brief-hash";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   claimMorningBriefRun,

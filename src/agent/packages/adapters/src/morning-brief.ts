@@ -24,10 +24,8 @@ import {
   morningBriefDelivery,
   morningBriefEnabled,
   morningBriefEngineAllowed,
-  morningBriefFingerprint,
   morningBriefFirstOfDay,
   morningBriefIdle,
-  morningBriefJitterMinute,
   morningBriefNote,
   morningBriefRunNonce,
   morningBriefSameDay,
@@ -37,6 +35,7 @@ import {
   type MorningBriefDelivery,
   type MorningBriefSkip,
 } from "@mycellios/core";
+import { morningBriefFingerprint, morningBriefJitterMinute } from "@mycellios/core/node/morning-brief-hash";
 import { Prisma, runAsSystem, runAsSystemInTransaction, type PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { routineRunModelPin } from "./model-selection.js";
