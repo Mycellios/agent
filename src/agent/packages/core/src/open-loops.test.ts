@@ -106,6 +106,32 @@ describe("asksThePerson", () => {
   });
 });
 
+describe("asksThePerson and Markdown code or emphasis", () => {
+  const tick = (n: number) => "`".repeat(n);
+  it.each([
+    ["a tilde fence", '~~~js\nconst label = "VENUE?";\n~~~'],
+    ["a longer backtick fence", "````\nWhich one?\n````"],
+    ["an unclosed tilde fence", "~~~\nok?"],
+    ["an indented code line", '    console.log("Venue?")'],
+    ["a tab-indented code line", "\tconsole.log(\"Venue?\")"],
+    ["a double-backtick span", `${tick(2)}Venue?${tick(2)}`],
+    ["a double-backtick span with a backtick inside", `${tick(2)}a ${tick(1)} b?${tick(2)}`],
+    ["a triple-backtick span on one line", `${tick(3)}ok?${tick(3)}`],
+  ])("finds no question inside %s", (_label, text) => {
+    expect(asksThePerson(text)).toBe(false);
+    expect(openLoopCandidate([{ speaker: "mico", text, createdAt: new Date(0) }], new Date(3 * 3600_000))).toBeNull();
+  });
+  it.each([
+    ["in bold", "**¿Envío el informe?**"],
+    ["in italics", "*Shall I send it?*"],
+    ["with underscores", "__Shall I send it?__"],
+    ["after a tilde fence", "~~~\nconst a = 1;\n~~~\n\nShould I deploy?"],
+    ["in a nested list item", "Next steps:\n\n- Draft\n    - Shall I send it?"],
+  ])("finds a question %s", (_label, text) => {
+    expect(asksThePerson(text)).toBe(true);
+  });
+});
+
 describe("openLoopCandidate", () => {
   it("is a candidate when the Mico asked and nothing came for more than 2 hours", () => {
     expect(openLoopCandidate([person("Plan the trip", ago(5 * H)), mico("Which dates?", ago(3 * H))], now)).toBe("idle");
@@ -259,8 +285,8 @@ describe("openLoopsNote", () => {
     expect(note).not.toContain("Context sentence. ".repeat(40));
   });
 
-  it("tells a Run now to answer in one line when nothing is open", () => {
-    expect(openLoopsNote({ threads: [], items: [], now, manual: true })).toContain("asked for this check");
-    expect(openLoopsNote({ threads: [], items: [], now, manual: false })).not.toContain("asked for this check");
+  it("gives a Run now the same data and the same silence as a scheduled check (exactly NO_RESPONSE posts nothing)", () => {
+    expect(openLoopsNote({ threads: [], items: [], now, manual: true })).toBe(openLoopsNote({ threads: [], items: [], now, manual: false }));
+    expect(openLoopsNote({ threads: [], items: [], now, manual: true })).not.toContain("instead of NO_RESPONSE");
   });
 });

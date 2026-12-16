@@ -726,7 +726,8 @@ export class PiAgentRuntime implements AgentRuntime {
           onSwitch: async (target, resetAt) => {
             if (request.onModelChange) {
               const messages = [...agent.state.messages];
-              const checkpoint = messages.length && !unresolvedTurnCheckpointCalls(messages).length
+              // A private turn never hands a transcript to be saved (phase 5).
+              const checkpoint = !request.privateContent && messages.length && !unresolvedTurnCheckpointCalls(messages).length
                 ? serializeTurnCheckpoint({
                     version: 1,
                     restartInterrupted: true,
@@ -925,7 +926,8 @@ export class PiAgentRuntime implements AgentRuntime {
         // Retain completed siblings separately so a pause can include them now.
         const finishedCalls = new Map<string, Message>();
         host.captureCheckpoint = async (toolCallId, executionId) => {
-          if (!request.onCheckpoint) return;
+          // A turn with private text from other chats is never saved to resume (phase 5).
+          if (!request.onCheckpoint || request.privateContent) return;
           const messages = sentContext
             ? [
                 ...sentContext.context.messages,
@@ -1451,7 +1453,7 @@ export class PiAgentRuntime implements AgentRuntime {
           : agent.state.errorMessage || providerFailure;
         if (error && !budgetExceeded && (!host.pausePending || signal.aborted)) {
           const resetAt = terminalMessage?.role === "assistant" ? quotaRefusals.get(terminalMessage.content) : undefined;
-          if (resetAt !== undefined && request.onQuotaWait && !signal.aborted && !host.pausePending &&
+          if (resetAt !== undefined && request.onQuotaWait && !request.privateContent && !signal.aborted && !host.pausePending &&
               !trackedBudget.inFlight && !unresolvedTurnCheckpointCalls(agent.state.messages).length) {
             await request.onQuotaWait(resetAt, serializeTurnCheckpoint({
               version: 1,

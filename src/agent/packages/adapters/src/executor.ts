@@ -582,7 +582,8 @@ import {
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
-import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, prepareOpenLoopsTurn } from "./open-loops.js";
+import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
+import { PRIVATE_TURN_ERROR, PRIVATE_TURN_FAILURE_CODE, privateTurnRequest } from "./private-turn.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
   finishedShellToolResult,
@@ -4714,6 +4715,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             where: { id: run.botId },
             include: { computer: true },
           }),
+          // The evening check of open loops reads no chat history at all: its bounded data travels
+          // in its instructions, read by its own pre-filter (phase 5).
+          loopsRun ? Promise.resolve([] as never[]) :
           // A group member answers the person's message from its own view: other members'
           // replies to that same message stay out of its history until it has answered.
           (thread.groupId ? samePromptPeerRunIds(deps.prisma, run) : Promise.resolve([])).then((hiddenRunIds) =>
@@ -5075,9 +5079,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           peerMessage?.repliesToRequest,
         );
         const personRequestedRoutineRun = isPersonRequestedRoutineRun(run);
+        // An evening check, scheduled or Run now, ends quiet on an exact NO_RESPONSE (phase 5).
         const allowSilentEmptyRun =
           allowSilentPeerMessage ||
           messagingChannelRun ||
+          loopsRun ||
           (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun);
         const finishCheck = memberRun || thread.groupId || thread.externalConversationId || messagingChannelRun
           ? undefined
@@ -5141,6 +5147,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const requester: ModelCallRequester | undefined = memberUserId
           ? { userId: memberUserId, botId: bot.id, runId, ...(sharedChannel ? { channelThreadId: thread.id } : {}) }
           : undefined;
+        // Every Credit hold of the evening check is made only while this worker holds the run (phase 5).
+        const loopsLease = loopsRun ? { runLease: { runId, leaseOwner: workerId, leaseFence: fence } } : {};
         const resolvedEarly = !modelSelectionError && !nativeEngine && runModelProvider && runModelId
           ? startedEarly(() => resolveModelKey(
               deps,
@@ -5151,8 +5159,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               runModelId,
               (values) => runSecrets.push(...values),
               turnModel?.credentialId
-                ? { requireStoredSecret: true, preservePayer: true, requester }
-                : { requester },
+                ? { requireStoredSecret: true, preservePayer: true, requester, ...loopsLease }
+                : { requester, ...loopsLease },
             ))
           : undefined;
         // Reads the prompt and the instructions need once the tools are built (reply context,
@@ -5252,18 +5260,30 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // The check likewise: switch, its admitted run, its routine, the Mico, its evening and
         // something still open, read again now. Its data travels with the instructions, never stored.
         const loopsTurnPromise = loopsRun ? prepareOpenLoopsTurn(deps.prisma, run) : null;
-        // Set when a check found nothing open any more before one of its later model calls: the turn
-        // then ends quiet, whatever it had produced (nothing is posted).
+        // Set when a check's turn may not go on before one of its later model calls or before it
+        // publishes: the turn then ends quiet, whatever it had produced (nothing is posted).
         let loopsClosedReason: string | undefined;
-        // Before EVERY model call of the check (helpers, finish checks and compaction included) the
-        // same checks run again with fresh data; once something fails, no further call is made.
+        // The loops this turn holds (set once its data is read below).
+        let loopsGiven: OpenLoopsGiven = { threads: [], items: [] };
+        // Before EVERY model call of the check (helpers, finish checks and compaction included) and
+        // right before it publishes: this worker still holds the running run under its own fence, the
+        // check is still admitted and every loop it was given is still open at the version it was read
+        // (an answer to any of them ends it: the model already read that excerpt). Once something
+        // fails, no further call is made; a lost lease ends this worker's part without any write.
         const loopsModelGate = loopsRun
           ? async () => {
               if (!loopsClosedReason) {
-                const turn = await prepareOpenLoopsTurn(deps.prisma, run);
-                if (turn.ok) return;
-                loopsClosedReason = turn.reason;
-                getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: turn.reason, during: "turn" });
+                const lease = await deps.prisma.run.findUnique({
+                  where: { id: runId },
+                  select: { status: true, leaseOwner: true, leaseFence: true },
+                });
+                const reason = !lease || lease.status !== "running" || lease.leaseOwner !== workerId || lease.leaseFence !== fence
+                  ? "lease_lost"
+                  : await recheckOpenLoopsTurn(deps.prisma, run, loopsGiven).then((turn) => (turn.ok ? undefined : turn.reason));
+                if (!reason) return;
+                loopsClosedReason = reason;
+                if (reason === "lease_lost") leaseValid = false;
+                getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason, during: "turn" });
               }
               throw new Error("The evening check has nothing open any more.");
             }
@@ -5314,6 +5334,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
             return;
           }
+          loopsGiven = loopsTurn.given ?? loopsGiven;
         }
         if (briefTurnPromise) {
           const briefTurn = await briefTurnPromise;
@@ -5392,8 +5413,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 runModelId,
                 (values) => runSecrets.push(...values),
                 turnModel?.credentialId
-                  ? { requireStoredSecret: true, preservePayer: true, requester }
-                  : { requester },
+                  ? { requireStoredSecret: true, preservePayer: true, requester, ...loopsLease }
+                  : { requester, ...loopsLease },
               );
         } catch (error) {
           // A dead or account-switched credential is already deleted. Retrying
@@ -10552,7 +10573,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
 
         const pauseForRestart = () => restartPause ??= (async (): Promise<ApprovalPausedToolResult> => {
           restartPausePending = true;
-          const capture = [...pendingTurnCheckpoints.values()].at(-1) ?? latestRestartCapture;
+          // The evening check is never resumed: nothing of its turn is saved (phase 5).
+          const capture = loopsRun ? undefined : [...pendingTurnCheckpoints.values()].at(-1) ?? latestRestartCapture;
           if (capture) {
             const saved = JSON.parse(capture());
             saved.effectOccurrences = effectOccurrences;
@@ -11288,7 +11310,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           );
           let nativeNextPrompt: string | null | undefined;
           let nativeNextPromptPending = false;
-          const runtimeEvents = runWithProviderBackup(
+          // The evening check of open loops gets only what the one private mode allows: deny by
+          // default, the projection drops every other field (private-turn.ts, phase 5).
+          const restrictPrivateTurn = (request: AgentRunRequest) =>
+            loopsRun ? privateTurnRequest(request, OPEN_LOOPS_TOOL_NAMES) : request;
+          const runtimeEvents = runWithProviderBackup(restrictPrivateTurn(
             {
               botId: bot.id,
               agentEngine,
@@ -11625,7 +11651,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 );
               },
             },
-          );
+          ));
           async function* runWithProviderBackup(runtimeRequest: AgentRunRequest) {
             // An explicit request opens the same reviewed card without spending a
             // model turn. A resumed turn has an answer, never the original command.
@@ -12378,6 +12404,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               skipEmptyFallback: !mustReply && (publishedTerminalSubagent || publishedMidTurnUserMessage),
             });
           }
+          // Right before publishing, the check's gate runs once more: an answer that arrived during
+          // its last model call, or a lost lease, posts nothing.
+          if (loopsModelGate && !loopsClosedReason) await loopsModelGate().catch(() => undefined);
+          if (loopsClosedReason === "lease_lost") return;
           // A check that found nothing open any more before a later model call posts nothing.
           if (loopsClosedReason) {
             await settleRunningHelpers();
@@ -12388,7 +12418,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ? []
             : finalBlocksAfterMidTurnProgress(
                 redactBlocks(completionBlocks, runSecrets),
-                publishedMidTurnUserMessage ||
+                publishedMidTurnUserMessage || loopsRun ||
                   (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun),
               );
           let finalBlocks = proposedFinalBlocks;
@@ -12576,9 +12606,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           } catch (error) {
             getLogger().error("history.compact enqueue failed", error);
           }
-          if(!restrictedRun)await scheduleLocalMemoryReview({prisma:deps.prisma,jobs:deps.jobs},thread.id).catch(error=>getLogger().error("memory.review enqueue failed",error));
+          // The evening check of open loops reads private excerpts: nothing of its turn feeds memory.
+          if(!restrictedRun && !loopsRun)await scheduleLocalMemoryReview({prisma:deps.prisma,jobs:deps.jobs},thread.id).catch(error=>getLogger().error("memory.review enqueue failed",error));
         } catch (caughtError) {
-          // The check's gate stopped a model call: the turn ends quiet, never failed (phase 5).
+          // The check's gate stopped a model call: the turn ends quiet, never failed (phase 5). A
+          // worker that lost the run's lease writes nothing at all.
+          if (loopsClosedReason === "lease_lost") return;
           if (loopsClosedReason) {
             await settleRunningHelpers();
             await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
@@ -12586,6 +12619,47 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           if (approvalPausePending || pcPausePending) return;
           if (desktopUpdateRequested || deps.shutdownSignal?.aborted) { await pauseForRestart(); return; }
+          // The evening check fails with one fixed, content-free text in every sink (the run's
+          // failure, the log, the notification and the escalation): a provider's error can echo the
+          // private excerpts it was sent. No failover, recovery, retry or resume: it started once.
+          if (loopsRun) {
+            await settleRunningHelpers();
+            const failed = await deps.events.finalizeRun({
+              spaceId: run.spaceId,
+              threadId: thread.id,
+              botId: bot.id,
+              runId,
+              taskId: run.taskId,
+              attemptId: attempt.id,
+              leaseOwner: workerId,
+              leaseFence: fence,
+              outcome: "failed",
+              error: PRIVATE_TURN_ERROR,
+            });
+            if (!failed) return;
+            getLogger().warn("open_loops.failed", {
+              "run.id": runId,
+              "run.outcome": "failed",
+              "run.failure": caughtError instanceof Error ? caughtError.name : "unknown",
+              code: PRIVATE_TURN_FAILURE_CODE,
+              ...activeModel,
+            });
+            if (failed.continuationRunId) {
+              await deps.jobs
+                .enqueue(runContinueJob(failed.continuationRunId))
+                .catch((error) => getLogger().error("steering continuation enqueue", error));
+            }
+            await afterAgentTaskTurn(deps, run, failed);
+            if (runSendsFinishNotification(run.trigger) && !failed.continuationRunId) {
+              await notifyRun(deps, run, {
+                ...failureNotice(bot.name, PRIVATE_TURN_ERROR, { trigger: run.trigger }),
+                botId: bot.id,
+                threadId: thread.id,
+              });
+              await escalateFailureToPrincipal(deps, run, bot, PRIVATE_TURN_ERROR);
+            }
+            return;
+          }
           const desktopFailure = caughtError instanceof Error ? parseDesktopDiagnostic(caughtError.message) : undefined;
           // Recover one new segment from actual tool context. A cold replay could
           // repeat a command whose result was lost with the server connection.
@@ -15103,7 +15177,7 @@ async function resolveModelKey(...args: Parameters<typeof resolveModelKeyMateria
   );
   const callObserver = freeChannelObserver ??
     (!credential && billingEnabled
-      ? await hostedModelCreditObserver(deps.prisma, scope, args[7]?.requester)
+      ? await hostedModelCreditObserver(deps.prisma, scope, args[7]?.requester, undefined, args[7]?.runLease)
       : undefined);
   return { ...material, apiKey: material.apiKey ?? runtimeKey, callObserver };
 }
@@ -15159,6 +15233,8 @@ async function resolveModelKeyMaterial(
     preservePayer?: boolean;
     /** A Space member's turn: metered calls check their access and allowance (resolveModelKey). */
     requester?: ModelCallRequester;
+    /** Holds every metered call to this worker's lease on its run (the evening check of open loops). */
+    runLease?: { runId: string; leaseOwner: string; leaseFence: number };
   } = {},
 ): Promise<{
   pairedAntseed?: { connection: NonNullable<AgentRunRequest["model"]["pairedAntseed"]>; modelId: string };

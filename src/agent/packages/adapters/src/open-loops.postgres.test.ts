@@ -14,6 +14,7 @@ import {
   openLoopsStatus,
   prepareOpenLoopsTurn,
   queueManualOpenLoops,
+  recheckOpenLoopsTurn,
   realignOpenLoopsTimezone,
   staleOpenLoopItems,
   updateOpenLoops,
@@ -484,6 +485,42 @@ describePostgres("Open loops (PostgreSQL)", () => {
     expect(await turn(new Date(now.getTime() + 2 * MINUTE))).toEqual({ ok: false, reason: "nothing" });
     // Past the evening window: quiet too.
     expect(await turn(new Date(now.getTime() + 4 * HOUR))).toEqual({ ok: false, reason: "outside_window" });
+  });
+
+  it("invalidates the loops a turn was given: an answer to one ends it, its own writes and new loops do not", async () => {
+    const owner = await provision();
+    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+    const { routine, scheduledAt } = await due(owner);
+    await openQuestion(owner);
+    const side = await thread(owner, { taskBotId: owner.botId });
+    await say(side.id, "mico", "Should I order the tags?", 3 * 60);
+    const item = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA Confirm the venue", status: "open", notes: "", updatedAt: ago(5 * HOUR) } });
+    const claimed = await claim(owner, { ...routine, timezone: routine.timezone }, scheduledAt);
+    const check = (claimed as { run: Parameters<typeof prepareOpenLoopsTurn>[1] }).run;
+    const when = new Date(now.getTime() + MINUTE);
+    const ready = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+    if (!ready.ok) throw new Error(`not ready: ${ready.reason}`);
+    expect(ready.given.threads.map((given) => given.threadId).sort()).toEqual([owner.threadId, side.id].sort());
+    expect(ready.given.items).toEqual([item.id]);
+    const recheck = () => runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, ready.given, on, when));
+    expect(await recheck()).toEqual({ ok: true });
+    // The check rewords its own item (it is no longer three hours old): still the same loop.
+    await system.scratchpadItem.update({ where: { id: item.id }, data: { title: "\u21BA Confirm the venue and time" } });
+    // A new loop appears elsewhere: not one it was given, nothing to invalidate.
+    const other = await thread(owner, { taskBotId: owner.botId });
+    await say(other.id, "mico", "Do you want the blue one?", 3 * 60);
+    expect(await recheck()).toEqual({ ok: true });
+    // The person answers one of the two questions: what the turn holds is out of date, it stops.
+    await say(side.id, "person", "No tags this time", 0);
+    expect(await recheck()).toEqual({ ok: false, reason: "answered" });
+    // An item it was given that the owner completed invalidates it too.
+    await system.scratchpadItem.update({ where: { id: item.id }, data: { updatedAt: ago(5 * HOUR) } });
+    const fresh = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+    if (!fresh.ok) throw new Error(`not ready: ${fresh.reason}`);
+    await system.scratchpadItem.update({ where: { id: item.id }, data: { status: "done" } });
+    expect(await runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, fresh.given, on, when))).toEqual({ ok: false, reason: "answered" });
+    // The switch turned off in between: never another model call.
+    expect(await runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, fresh.given, {}, when))).toEqual({ ok: false, reason: "off" });
   });
 
   it("keeps each Mico's day its own: deleting one Mico neither frees nor spends another's", async () => {

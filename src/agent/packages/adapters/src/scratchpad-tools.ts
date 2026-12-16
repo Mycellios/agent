@@ -1,4 +1,4 @@
-import { isOpenLoopItem, openLoopsEnabled, withOpenLoopMarker } from "@mycellios/core";
+import { isOpenLoopItem, OPEN_LOOP_MARKER, openLoopsEnabled, withOpenLoopMarker } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 
 export const SCRATCHPAD_STATUSES = ["open", "parked", "done"] as const;
@@ -23,7 +23,11 @@ export const SCRATCHPAD_TOOL_LIST_MAX = 100;
 export type ScratchpadWriteLimit = { openLoopOnly?: boolean };
 
 const OPEN_LOOP_ONLY_ERROR = "In the evening check of open loops you can only add one-line open loops and reword or park existing open loops; no notes, no other items and nothing marked done.";
+const OPEN_LOOP_EMPTY_ERROR = "An open loop needs a title that says what is waiting.";
+const OPEN_LOOP_CHANGED_ERROR = "This item changed since it was read, so it was left as it is.";
 const multiLine = (value: string) => /[\r\n\u2028\u2029]/.test(value);
+/** Whether a title says something once the marker and the spaces around it are taken away. */
+const saysSomething = (title: string) => title.trim().replace(new RegExp(`^${OPEN_LOOP_MARKER}`), "").trim().length > 0;
 
 export type ScratchpadToolDeps = {
   prisma: PrismaClient;
@@ -104,6 +108,7 @@ export async function addScratchpadItemFromTool(
       (input.status !== undefined && input.status !== "open")) {
       return { error: OPEN_LOOP_ONLY_ERROR };
     }
+    if (!saysSomething(input.title)) return { error: OPEN_LOOP_EMPTY_ERROR };
     const marked = withOpenLoopMarker(input.title);
     if (marked.length > TITLE_MAX) return { error: `title must be at most ${TITLE_MAX} characters.` };
     input = { ...input, title: marked, status: "open", notes: "" };
@@ -175,8 +180,11 @@ export async function updateScratchpadItemFromTool(
     if (title.length > TITLE_MAX)
       return { error: `title must be at most ${TITLE_MAX} characters.` };
     // An open loop keeps its marker when the Mico rewords it (phase 5, while its switch is on), so
-    // a new wording never turns it back into an ordinary item with the slower reminder.
-    data.title = (limit.openLoopOnly || openLoopsEnabled()) && isOpenLoopItem(existing) ? withOpenLoopMarker(title).slice(0, TITLE_MAX) : title;
+    // a new wording never turns it back into an ordinary item with the slower reminder. A wording
+    // that is only the marker says nothing: refused.
+    const keepsMarker = (limit.openLoopOnly || openLoopsEnabled()) && isOpenLoopItem(existing);
+    if (keepsMarker && !saysSomething(title)) return { error: OPEN_LOOP_EMPTY_ERROR };
+    data.title = keepsMarker ? withOpenLoopMarker(title).slice(0, TITLE_MAX) : title;
   }
   if (input.status !== undefined) {
     if (!isScratchpadStatus(input.status)) {
@@ -194,12 +202,16 @@ export async function updateScratchpadItemFromTool(
     return { error: "Provide title, status, and/or notes to update." };
   }
 
-  // The scope is part of the write, so the item cannot change hands between the read and it.
+  // The scope is part of the write, so the item cannot change hands between the read and it. In the
+  // evening check the write also carries the version it read (one compare-and-set statement): if the
+  // owner renamed, completed or otherwise touched the item in between, their edit wins.
   const [row] = await deps.prisma.scratchpadItem.updateManyAndReturn({
-    where: scratchpadItemScope(input, existing.id),
+    where: limit.openLoopOnly
+      ? { ...scratchpadItemScope(input, existing.id), title: existing.title, status: existing.status, updatedAt: existing.updatedAt }
+      : scratchpadItemScope(input, existing.id),
     data,
   });
-  if (!row) return { error: "Scratchpad item not found." };
+  if (!row) return { error: limit.openLoopOnly ? OPEN_LOOP_CHANGED_ERROR : "Scratchpad item not found." };
   return { item: mapScratchpadItem(row) };
 }
 

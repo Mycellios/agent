@@ -1,8 +1,8 @@
 import { routineJobKey, routineWakeupJob } from "@mycellios/adapter-kit";
 import {
+  MessageBlock,
   MicoOverrides,
   OPEN_LOOPS_DEFAULT_HOUR,
-  type MessageBlock,
   type OpenLoopsSetting,
   type OpenLoopsState,
 } from "@mycellios/contracts";
@@ -21,6 +21,7 @@ import {
   OPEN_LOOPS_LOOKBACK_MS,
   OPEN_LOOPS_MANUAL_NONCE_SUFFIX,
   OPEN_LOOPS_MAX_ITEMS,
+  OPEN_LOOPS_MAX_THREADS,
   OPEN_LOOPS_MAX_THREADS_SCANNED,
   OPEN_LOOPS_MESSAGES_SCANNED,
   OPEN_LOOPS_PROMPT,
@@ -41,6 +42,7 @@ import {
   type OpenLoopMessage,
   type OpenLoopsSkip,
   type OpenLoopThread,
+  isOpenLoopItem,
 } from "@mycellios/core";
 import { morningBriefJitterMinute } from "@mycellios/core/node/morning-brief-hash";
 import { organizationForMember, Prisma, type PrismaClient } from "@mycellios/db";
@@ -158,20 +160,21 @@ type ScannedThread = { id: string; threadBotId: string | null; last: Date };
 type ScannedMessage = { id: string; threadId: string; createdAt: Date; seq: number; speaker: "person" | "mico" | "other" };
 
 /**
- * What one opened message says, or null when it is malformed (not a list of blocks, a block without
- * a kind, a text block without text): such a chat is never guessed at. A message without text (a
- * file or a picture) still says something: the person's file in reply is an answer.
+ * What one opened message says, or null when it is malformed: not a list of blocks, or any block
+ * that does not meet the full message-block contract (an unknown kind, a file or picture without its
+ * fields, a text block without text). Such a chat is never guessed at. A message without text (a
+ * valid file or picture) still says something: the person's file in reply is an answer.
  */
 function readBlocks(blocks: unknown): { text: string; attachment: "file" | "image" | "other" | null } | null {
   if (!Array.isArray(blocks) || blocks.length === 0) return null;
   const texts: string[] = [];
   let attachment: "file" | "image" | "other" | null = null;
-  for (const block of blocks as MessageBlock[]) {
-    if (!block || typeof block !== "object" || typeof (block as { kind?: unknown }).kind !== "string") return null;
-    if (block.kind === "text") {
-      if (typeof (block as { text?: unknown }).text !== "string") return null;
-      texts.push((block as { text: string }).text);
-    } else if (block.kind === "file" || block.kind === "image") attachment ??= block.kind;
+  for (const raw of blocks) {
+    const parsed = MessageBlock.safeParse(raw);
+    if (!parsed.success) return null;
+    const block = parsed.data;
+    if (block.kind === "text") texts.push(block.text);
+    else if (block.kind === "file" || block.kind === "image") attachment ??= block.kind;
     else attachment ??= "other";
   }
   return { text: texts.join("\n").trim(), attachment };
@@ -193,7 +196,10 @@ const ATTACHMENT_TEXT = { file: "(sent a file)", image: "(sent a picture)", othe
  * with a message that cannot be opened or is malformed is left out (fail closed); a person's reply
  * that is only a file or a picture counts as a reply. Nothing is stored or logged.
  */
-export async function collectOpenLoopThreads(prisma: PrismaClient, scope: BotScope, now: Date = new Date()): Promise<OpenLoopThread[]> {
+/** A candidate chat and its version: the id of its newest message the pre-filter read. */
+export type CollectedOpenLoopThread = OpenLoopThread & { version: string };
+
+export async function collectOpenLoopThreads(prisma: PrismaClient, scope: BotScope, now: Date = new Date()): Promise<CollectedOpenLoopThread[]> {
   const since = new Date(now.getTime() - OPEN_LOOPS_LOOKBACK_MS);
   const threads = await prisma.$queryRaw<ScannedThread[]>`
     SELECT t.id, t."botId" AS "threadBotId", MAX(m."createdAt") AS last
@@ -243,7 +249,7 @@ export async function collectOpenLoopThreads(prisma: PrismaClient, scope: BotSco
   const opened = await openMessages(prisma, messages.map((row) => row.id));
   const byThread = new Map<string, ScannedMessage[]>();
   for (const row of messages) byThread.set(row.threadId, [...(byThread.get(row.threadId) ?? []), row]);
-  const found: OpenLoopThread[] = [];
+  const found: CollectedOpenLoopThread[] = [];
   for (const thread of scanned) {
     const list = byThread.get(thread.id) ?? [];
     // A message that could not be opened, or is malformed, leaves its whole chat out: nothing
@@ -261,7 +267,7 @@ export async function collectOpenLoopThreads(prisma: PrismaClient, scope: BotSco
       return read.text ? [{ speaker: "mico", text: read.text, createdAt }] : [];
     });
     const reason = openLoopCandidate(chat, now);
-    if (reason) found.push({ threadId: thread.id, botId: scope.botId, main: thread.threadBotId === scope.botId, reason, messages: chat });
+    if (reason) found.push({ threadId: thread.id, botId: scope.botId, main: thread.threadBotId === scope.botId, reason, messages: chat, version: list.at(-1)!.id });
   }
   return found;
 }
@@ -310,6 +316,13 @@ export async function openLoopsStatus(
   env: Env = process.env,
   now: Date = new Date(),
 ): Promise<OpenLoopsState | null> {
+  // With the switch off nothing is read at all: the section only says the check is off here.
+  if (!openLoopsEnabled(env)) {
+    return {
+      available: false, enabled: false, hour: OPEN_LOOPS_DEFAULT_HOUR, timezone: null, pausedReason: null,
+      routineId: null, nextRunAt: null, lastCheckAt: null, unreadable: false,
+    };
+  }
   const bot = await prisma.bot.findFirst({
     where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
     select: { micoPreferences: true, agentEngine: true },
@@ -325,7 +338,7 @@ export async function openLoopsStatus(
   else if (enabled && !timezone) pausedReason = "no_timezone";
   else if (enabled && openLoopsIdle(await lastOwnerActivity(prisma, scope), validDate(setting?.since), now)) pausedReason = "inactive";
   return {
-    available: openLoopsEnabled(env),
+    available: true,
     enabled,
     hour: setting?.hour ?? OPEN_LOOPS_DEFAULT_HOUR,
     timezone,
@@ -683,24 +696,28 @@ export async function queueManualOpenLoops(
   });
 }
 
+/**
+ * The loops one turn was given: each candidate chat with the version it was read at, and the ids of
+ * the open-loop items listed. Only what the note shows (at most OPEN_LOOPS_MAX_THREADS chats and
+ * OPEN_LOOPS_MAX_ITEMS items) is given.
+ */
+export type OpenLoopsGiven = { threads: Array<{ threadId: string; version: string }>; items: string[] };
+
 export type OpenLoopsTurn =
-  | { ok: true; note: string }
-  | { ok: false; reason: "off" | "not_admitted" | "routine_gone" | "paused" | "engine" | "not_owner" | "no_timezone" | "outside_window" | "nothing" };
+  | { ok: true; note: string; given: OpenLoopsGiven }
+  | { ok: false; reason: OpenLoopsTurnRefusal };
+
+type OpenLoopsTurnRefusal = "off" | "not_admitted" | "routine_gone" | "paused" | "engine" | "not_owner" | "no_timezone" | "outside_window" | "nothing";
+
+type CheckRun = { id: string; spaceId: string; userId: string; botId: string; routineId: string | null; trigger: string; clientNonce: string | null; createdAt: Date };
 
 /**
- * Checked when a check's turn is about to call the model (first start, after a usage-limit wait, any
- * resume): it reaches the model only while the switch is on, the run is this Mico's admitted check
- * (its nonce names this Mico; a scheduled one is the record's attempt), its routine is still managed
- * and on, the Mico is still the owner's and on the Pi loop, a scheduled check is still in its local
- * evening (one asked for: within three hours) and something is still open. Otherwise the turn ends
- * quiet with no model. The data it gets is read now, on the server, and never stored.
+ * Whether an admitted check may still reach the model, without reading any chat: the switch is on,
+ * the run is this Mico's admitted check (its nonce names this Mico; a scheduled one is the record's
+ * attempt), its routine is still managed and on, the Mico is still the owner's and on the Pi loop and
+ * a scheduled check is still in its local evening (one asked for: within three hours).
  */
-export async function prepareOpenLoopsTurn(
-  prisma: PrismaClient,
-  run: { id: string; spaceId: string; userId: string; botId: string; routineId: string | null; trigger: string; clientNonce: string | null; createdAt: Date },
-  env: Env = process.env,
-  now: Date = new Date(),
-): Promise<OpenLoopsTurn> {
+async function admitOpenLoopsTurn(prisma: PrismaClient, run: CheckRun, env: Env, now: Date): Promise<{ ok: true; manual: boolean } | { ok: false; reason: OpenLoopsTurnRefusal }> {
   if (!openLoopsEnabled(env)) return { ok: false, reason: "off" };
   if (!isOpenLoopsRun(run) || !(run.clientNonce ?? "").startsWith(`${OPEN_LOOPS_RUN_NONCE_PREFIX}${run.botId}:`)) return { ok: false, reason: "not_admitted" };
   const manual = isManualOpenLoopsRun(run);
@@ -730,10 +747,68 @@ export async function prepareOpenLoopsTurn(
   if (!openLoopsTurnInWindow({ manual, createdAt: run.createdAt, now, timezone: timezone ?? routine.timezone, hour: setting.hour })) {
     return { ok: false, reason: "outside_window" };
   }
+  return { ok: true, manual };
+}
+
+/**
+ * Checked when a check's turn is about to start (first start, after a usage-limit wait, any resume):
+ * admitted as above and something still open. Otherwise the turn ends quiet with no model. The data
+ * it gets is read now, on the server, and never stored; `given` says which loops it holds.
+ */
+export async function prepareOpenLoopsTurn(
+  prisma: PrismaClient,
+  run: CheckRun,
+  env: Env = process.env,
+  now: Date = new Date(),
+): Promise<OpenLoopsTurn> {
+  const admitted = await admitOpenLoopsTurn(prisma, run, env, now);
+  if (!admitted.ok) return admitted;
   const scope = { spaceId: run.spaceId, userId: run.userId, botId: run.botId };
   const work = await openLoopsWork(prisma, scope, now);
   if (!work.gate.run) return { ok: false, reason: "nothing" };
-  return { ok: true, note: openLoopsNote({ threads: work.threads, items: work.items, now, manual }) };
+  return {
+    ok: true,
+    note: openLoopsNote({ threads: work.threads, items: work.items, now, manual: admitted.manual }),
+    given: {
+      threads: work.threads.slice(0, OPEN_LOOPS_MAX_THREADS).map((thread) => ({ threadId: thread.threadId, version: thread.version })),
+      items: work.items.slice(0, OPEN_LOOPS_MAX_ITEMS).map((item) => item.id),
+    },
+  };
+}
+
+/**
+ * Before every later model call and right before publishing: the check is still admitted, and what
+ * it holds is still true. Each chat it was given is still a candidate at the same version (any new
+ * message there, the person's answer included, makes the excerpt it holds out of date) and each item
+ * it was given is still an open loop that is open or parked (its own rewording keeps it). A loop that
+ * appeared since is not one it holds, so it changes nothing. Out of date: the turn ends quiet, since
+ * the model already read the answered excerpt and no later call could unread it.
+ */
+export async function recheckOpenLoopsTurn(
+  prisma: PrismaClient,
+  run: CheckRun,
+  given: OpenLoopsGiven,
+  env: Env = process.env,
+  now: Date = new Date(),
+): Promise<{ ok: true } | { ok: false; reason: OpenLoopsTurnRefusal | "answered" }> {
+  const admitted = await admitOpenLoopsTurn(prisma, run, env, now);
+  if (!admitted.ok) return admitted;
+  if (!given.threads.length && !given.items.length) return { ok: false, reason: "nothing" };
+  const scope = { spaceId: run.spaceId, userId: run.userId, botId: run.botId };
+  if (given.threads.length) {
+    const current = new Map((await collectOpenLoopThreads(prisma, scope, now)).map((thread) => [thread.threadId, thread.version]));
+    if (given.threads.some((thread) => current.get(thread.threadId) !== thread.version)) return { ok: false, reason: "answered" };
+  }
+  if (given.items.length) {
+    const rows = await prisma.scratchpadItem.findMany({
+      where: { id: { in: given.items }, ...scope, status: { in: ["open", "parked"] } },
+      select: { id: true, title: true },
+      take: given.items.length,
+    });
+    const still = new Set(rows.filter((row) => isOpenLoopItem(row)).map((row) => row.id));
+    if (given.items.some((id) => !still.has(id))) return { ok: false, reason: "answered" };
+  }
+  return { ok: true };
 }
 
 /**

@@ -456,13 +456,23 @@
   and are never retried: an attempt that finds the run's `startedAt` already stamped (an earlier lease expired) ends
   it quiet before any reservation or model call. The check runs only on the server's Pi loop (`serverLoop`, no PC
   away check, presence or workspace; a Mico whose model is on its PC ends quiet). `prepareOpenLoopsTurn` runs before
-  the turn and again before every model call (`AgentRunRequest.beforeModelCall`, also helpers, finish checks and
-  compaction); once it fails the turn ends quiet and posts nothing. It passes at most 8 chats × 6 messages (a long
-  message keeps its start and its end) and 5 listed items as escaped data; the request sets `privateContent`, so no
-  session transcript is written and telemetry exports metadata only. The turn gets only `OPEN_LOOPS_TOOL_NAMES`
-  (read tools plus scratchpad add/update with `openLoopOnly`: add one-line titles, always marked, no notes, status
-  open; update only marked items, title or open/parked, never notes or done), no connectors, the 4,096-token
-  ceiling, and ends quiet without Credits. `scratchpad_list` returns at most `SCRATCHPAD_TOOL_LIST_MAX` (100) items,
+  the turn and returns what it handed over (chats by newest message id, item ids); before every model call
+  (`AgentRunRequest.beforeModelCall`, compaction included) and again right before publishing, the executor checks
+  the run's lease and `recheckOpenLoopsTurn` (admission again, and every handed chat and item still open and
+  unchanged); once either fails the turn ends quiet and posts nothing (a lost lease writes nothing). It passes at
+  most 8 chats × 6 messages (a long message keeps its start and its end) and 5 listed items as escaped data. The
+  runtime request goes through `privateTurnRequest` (`private-turn.ts`), deny by default: only its listed fields,
+  no general history, checkpoints, quota waits, backups or model switches, work plan, steering or helpers, and
+  `privateContent` (no session transcript, metadata-only telemetry); the tools sent to the provider are exactly
+  `OPEN_LOOPS_TOOL_NAMES` (read tools plus scratchpad add/update with `openLoopOnly`: add one-line titles that say
+  something besides the marker, always marked, no notes, status open; update only marked items, title or
+  open/parked, never notes or done, compare-and-set on the title, status and version it read). Every failure
+  records, logs, notifies and escalates only `PRIVATE_TURN_ERROR` (no failover, automatic recovery or retry), a
+  restart saves nothing to resume, and the turn schedules no memory review. Its Credit reservations carry
+  `runLease`: `reserveModelCredits` re-reads the run's status, owner, fence and expiry under the run row lock in the
+  same transaction (account first, then run) and throws `RunLeaseLostError` otherwise. No connectors, the
+  4,096-token ceiling, and it ends quiet without Credits; `NO_RESPONSE` is consumed in Run now too. With the switch
+  off, `openLoopsStatus` answers a fixed state without any query. `scratchpad_list` returns at most `SCRATCHPAD_TOOL_LIST_MAX` (100) items,
   marked `truncated` beyond that; other readers of the list are unbounded as before. Check core
   `open-loops`, adapters `open-loops`, `executor-readonly-approval` (open-loops turns), `executor-agent-tasks`
   (standing rule), `needs-you`, `scratchpad-tools`, API `open-loops`, web `OpenLoopsSettings` tests;

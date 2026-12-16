@@ -83,12 +83,12 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
         options={bots.map((item) => ({ value: item.id, label: item.name }))} onValueChange={(value) => setBotId(value)} />}
       {state && !available && <p role="status" className="text-sm text-muted-foreground">{t`The evening check is turned off on this server.`}</p>}
       {state?.unreadable && <p role="status" className="text-sm text-muted-foreground">{t`This Mico's saved preferences could not be read, so they are not changed.`}</p>}
-      {state && !timezone && <p role="status" className="text-sm">{t`Save your time zone in your profile so the check runs in your evening.`}</p>}
-      {state && (!onServer || state.pausedReason === "engine") && <p role="status" className="text-sm">{t`The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer.`}</p>}
+      {state && available && !timezone && <p role="status" className="text-sm">{t`Save your time zone in your profile so the check runs in your evening.`}</p>}
+      {state && available && (!onServer || state.pausedReason === "engine") && <p role="status" className="text-sm">{t`The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer.`}</p>}
       {state?.pausedReason === "inactive" && <p role="status" className="text-sm">{t`Paused: you have not used Mycellios for two weeks. It starts again after your next message.`}</p>}
     </div>
     <SettingsRow label={t`Check open loops in the evening`}
-      description={state ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
+      description={state && available ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
       control={<Switch aria-label={t`Check open loops in the evening`} checked={state?.enabled ?? false}
         disabled={!canSwitch} onCheckedChange={(enabled) => void change({ enabled })} />} />
     <SettingsRow label={t`Evening time`}

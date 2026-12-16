@@ -15,7 +15,8 @@ const guidance = `Complete the authorized request before ending your turn. For w
 
 /** Silence controls delivery, not whether durable authorized work may finish. */
 export function workContinuationEnabled(request: AgentRunRequest): boolean {
-  if (request.script || request.ephemeral ||
+  // A turn with private text from other chats keeps no plan and is never continued (phase 5).
+  if (request.script || request.ephemeral || request.privateContent ||
       (request.usageOperationKind && !['answer', 'subagent'].includes(request.usageOperationKind))) return false;
   // Internal one-shot generations and FYI-only wakes do not acquire a work loop.
   // The executor supplies persistence for real work; routineId also admits native routines.

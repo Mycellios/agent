@@ -127,8 +127,19 @@ export function openLoopsEngineAllowed(agentEngine: string | null | undefined): 
   return (agentEngine ?? "pi") === "pi";
 }
 
-/** Code (fenced or inline) and links (without their trailing punctuation): a question mark inside them is never a question. */
-const NOT_PROSE = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\b(?:https?|ftp):\/\/[^\s<>"'`]*[^\s<>"'`)\].,!?:;\uFF1F\u061F]|\bwww\.[^\s<>"'`]*[^\s<>"'`)\].,!?:;\uFF1F\u061F]/gi;
+/**
+ * Fenced code of either kind (``` or ~~~, three or more, closed by a fence of the same character at
+ * least as long, or open to the end of the message).
+ */
+const FENCED_CODE = /(^|\n)[ \t]{0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?)?(?:\n[ \t]{0,3}\2[`~]*[ \t]*(?=\n|$)|$)/g;
+/** An indented code line (four spaces or a tab), but not an indented list item. */
+const INDENTED_CODE = /(^|\n)(?: {4,}|\t)(?![ \t]*(?:[-*+]|\d+[.)])[ \t])[^\n]*/g;
+/** Inline code of any backtick length: a run of backticks closed by a run of the same length. */
+const INLINE_CODE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+/** Links, without their trailing punctuation. */
+const LINKS = /\b(?:https?|ftp):\/\/[^\s<>"'`]*[^\s<>"'`)\].,!?:;\uFF1F\u061F]|\bwww\.[^\s<>"'`]*[^\s<>"'`)\].,!?:;\uFF1F\u061F]/gi;
+/** Emphasis markers (bold, italics, strikethrough) next to text: they never end a sentence. */
+const EMPHASIS = /(?:\*{1,3}|_{1,3}|~~)(?=[^\s*_~])|(?<=[^\s*_~])(?:\*{1,3}|_{1,3}|~~)/g;
 /**
  * A question mark of any script that ends a sentence: right after sentence text (a letter, digit,
  * closing quote or bracket, or an emoji-free space before it), and followed by the end, a space or
@@ -136,9 +147,18 @@ const NOT_PROSE = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\b(?:https?|ftp):\/\/[^\s<>"'`
  */
 const SENTENCE_QUESTION = /[\p{L}\p{N}\p{Pe}\p{Pf}"'][\s\u00A0]?[?\uFF1F\u061F\u037E\u2E2E\u055E\u1367]+(?=$|[\s\p{Pe}\p{Pf}"'.!,…]|\p{Extended_Pictographic})/u;
 
-/** The message with its code and links taken out, so only prose remains. */
+/**
+ * The message with its code (fenced, indented or inline) and links taken out and its emphasis
+ * markers dropped, so only prose remains: a question mark inside code is never a question, and a
+ * question in bold still is one.
+ */
 function proseOnly(text: string): string {
-  return text.replace(NOT_PROSE, " ");
+  return text
+    .replace(FENCED_CODE, "$1 ")
+    .replace(INDENTED_CODE, "$1 ")
+    .replace(INLINE_CODE, " ")
+    .replace(LINKS, " ")
+    .replace(EMPHASIS, "");
 }
 
 /**
@@ -328,6 +348,7 @@ export function openLoopsNote(input: {
     if (input.items.length > items.length) lines.push(`- …and ${input.items.length - items.length} more`);
   }
   if (!lines.length) lines.push("(nothing found)");
-  if (input.manual) lines.push("The person asked for this check now: if nothing is still waiting, say so in one short line instead of NO_RESPONSE.");
+  // A check the person asked for (Run now) ends like any other: exactly NO_RESPONSE posts nothing
+  // (the settings already told them that the Mico writes only when something is still waiting).
   return `<open_loops>\n${lines.join("\n")}\n</open_loops>`;
 }

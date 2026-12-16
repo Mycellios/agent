@@ -82,6 +82,16 @@ it("disables turning on and says why while the operator has it off, but still le
   expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(true);
 });
 
+it("says only that the check is off while the server reads nothing for it", async () => {
+  // With the switch off the server answers a fixed state without reading the Mico's preferences.
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ available: false, enabled: false, timezone: null, routineId: null })), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("The evening check is turned off on this server.");
+  expect(el.textContent).not.toContain("Save your time zone");
+  expect(el.textContent).not.toContain("No time zone saved");
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(true);
+});
+
 it("asks for a time zone before it can be turned on (never a UTC guess)", async () => {
   mocked.client = { openLoops: { status: vi.fn(async () => state({ timezone: null })), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
   await render();

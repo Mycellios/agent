@@ -110,7 +110,32 @@ type ModelCreditAttribution = {
   model?: string;
   requestedByUserId?: string;
   desktopTool?: { botId: string; leaseOwner: string; leaseFence: number };
+  /**
+   * The worker's lease on the run this call belongs to (the evening check of open loops): the hold
+   * is made only while that worker still holds the running run, checked under the run's row lock in
+   * the same transaction that debits, so a replaced or finished attempt reserves nothing.
+   */
+  runLease?: { runId: string; leaseOwner: string; leaseFence: number };
 };
+
+/** A reservation for a run whose lease this worker no longer holds. */
+export class RunLeaseLostError extends Error {
+  constructor() {
+    super("This run is no longer held by this worker; no Credits were reserved.");
+  }
+}
+
+async function checkRunLease(tx: Prisma.TransactionClient, attribution: ModelCreditAttribution, now: Date) {
+  const lease = attribution.runLease!;
+  if (!attribution.runId || attribution.runId !== lease.runId) throw new RunLeaseLostError();
+  // The wallet lock is held by the caller (the same order as the Desktop check above).
+  await tx.$queryRaw`SELECT id FROM runs WHERE id = ${lease.runId} FOR UPDATE`;
+  const run = await tx.run.findFirst({
+    where: { id: lease.runId, status: "running", leaseOwner: lease.leaseOwner, leaseFence: lease.leaseFence, leaseExpiresAt: { gt: now } },
+    select: { id: true },
+  });
+  if (!run) throw new RunLeaseLostError();
+}
 
 async function checkDesktopToolCredits(
   tx: Prisma.TransactionClient,
@@ -261,7 +286,7 @@ export async function reserveModelCredits(
   const amountMicros = BigInt(Math.ceil(maxCostUsd * MICROS_PER_DOLLAR));
   const callId = attribution?.callId ?? randomUUID();
   const source = "call:" + callId;
-  const { desktopTool, ...entryAttribution } = attribution ?? {};
+  const { desktopTool, runLease, ...entryAttribution } = attribution ?? {};
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "organizationId" FROM model_credit_accounts WHERE "organizationId"=${organizationId} FOR UPDATE`;
     const existing = await tx.modelCreditEntry.findUnique({ where: { callId } });
@@ -271,6 +296,7 @@ export async function reserveModelCredits(
       if (desktopTool || existing.desktopTool) throw new Error("Desktop tool model call already admitted");
       return existing.id;
     }
+    if (runLease && attribution) await checkRunLease(tx, attribution, now);
     if (desktopTool && attribution) await checkDesktopToolCredits(tx, organizationId, attribution, amountMicros, now);
     if (allowance && "kind" in allowance) {
       if (!callId.startsWith(hostedWebModelCallPrefix(allowance.siteId, allowance.userId)))

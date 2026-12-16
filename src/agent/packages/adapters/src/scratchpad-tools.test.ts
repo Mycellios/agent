@@ -281,6 +281,40 @@ describe("scratchpad tools store", () => {
       expect(result).toHaveProperty("error");
       expect(updateManyAndReturn).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ["blank", "   "],
+      ["only the marker", "\u21BA"],
+      ["the marker and spaces", " \u21BA   "],
+    ])("refuses to add a title that is %s: nothing is written", async (_label, title) => {
+      const { result, create } = await addWith({ title });
+      expect(result).toHaveProperty("error");
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it.each([["blank", "   "], ["only the marker", "\u21BA "]])("refuses to reword a marked item to a title that is %s", async (_label, title) => {
+      const { result, updateManyAndReturn } = await updateWith("\u21BA Confirm the venue", { title });
+      expect(result).toHaveProperty("error");
+      expect(updateManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it("writes only if the item is still the marked one it read: an owner's edit in between wins", async () => {
+      // Read as a marked open loop; the owner renames it to an ordinary item and closes it before the write.
+      const read = row({ id: "item-1", title: "\u21BA Venue", status: "open" });
+      const latest = { ...read, title: "Ordinary", status: "done", updatedAt: new Date("2026-08-25T12:05:00.000Z") };
+      const updateManyAndReturn = vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        const matches = Object.entries(where).every(([key, value]) =>
+          value instanceof Date ? (latest as Record<string, unknown>)[key] instanceof Date && ((latest as Record<string, unknown>)[key] as Date).getTime() === value.getTime()
+            : (latest as Record<string, unknown>)[key] === value || ["spaceId", "botId", "userId"].includes(key));
+        return matches ? [Object.assign(latest, data)] : [];
+      });
+      const prisma = { scratchpadItem: { findFirst: vi.fn(async () => ({ ...read })), updateManyAndReturn } };
+      const result = await updateScratchpadItemFromTool({ prisma: prisma as never }, { ...scope, itemId: "item-1", title: "Venue again", status: "open" }, { openLoopOnly: true });
+      expect(result).toHaveProperty("error");
+      expect([latest.title, latest.status]).toEqual(["Ordinary", "done"]);
+      // The write itself carries the version it read (one statement, no read-then-write gap).
+      expect(updateManyAndReturn.mock.calls[0]![0].where).toMatchObject({ id: "item-1", title: "\u21BA Venue", status: "open", updatedAt: read.updatedAt });
+    });
   });
 });
 
