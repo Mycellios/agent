@@ -408,14 +408,18 @@ export class DiveSession {
         if (result === "sent" && this.observe && !controller.signal.aborted && turn === this.turn && this.controlEnabled) {
           this.peer.send("action:checking");
           const before = this.snapshot;
+          // Start synthesizing the first follow-up while the browser paints.
+          const prompt = renderDirection && moves > 1 && !this.direction
+            ? renderDirection("Siguiente dirección.",controller.signal).catch(() => undefined)
+            : undefined;
           const captured = await this.freshScreen(controller.signal, sequence);
           if (captured && !controller.signal.aborted) {
             const controls = sequence ? [] : await this.observe(controller.signal);
             if (renderDirection && moves > 1 && !controller.signal.aborted) {
               let audio = this.direction?.audio;
               if (!audio) {
-                const pcm = await renderDirection("Siguiente dirección.",controller.signal);
-                if (pcm.length > 320000 || pcm.length % 2 || !pcm.some(Boolean)) throw Error("audio");
+                const pcm = await prompt;
+                if (!pcm || pcm.length > 320000 || pcm.length % 2 || !pcm.some(Boolean)) throw Error("audio");
                 audio = pcm.toString("base64");
               }
               if (controller.signal.aborted) throw Error("aborted");
@@ -426,7 +430,9 @@ export class DiveSession {
               this.step = { token: this.direction?.token ?? randomBytes(6).toString("hex"), controls };
               this.awaitingStep = true;
             }
-            feedback = { changed, next: this.step?.token, controls: controls.map(({name}, target) => ({target,name})) };
+            // A direction is bound locally to the frame. Publishing a second
+            // continuation token can elicit both a word and a duplicate tool call.
+            feedback = sequence ? { changed } : { changed, next: this.step?.token, controls: controls.map(({name}, target) => ({target,name})) };
           } else feedback = { captured: false };
         }
       }

@@ -830,7 +830,9 @@ it("chains twelve fresh browser moves with one tool call and restores normal inp
       await f.frame(i);
     }
     expect(f.run).toHaveBeenCalledTimes(12);
-    expect(f.events().filter(e=>e.type==="conversation.item.create")).toHaveLength(1);
+    const receipts=f.events().filter(e=>e.type==="conversation.item.create");
+    expect(receipts).toHaveLength(1);
+    expect(JSON.parse(receipts[0].item.output)).toEqual({result:"sent",changed:true});
     expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(12);
     f.answer("step12","left");
     expect(f.run).toHaveBeenCalledTimes(12);
