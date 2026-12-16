@@ -6928,9 +6928,14 @@ describe("routine run place", () => {
       }
       expect(save).not.toHaveBeenCalled();
     }
-    // The person can still rename or silence it.
-    const { client } = fixture("main", null, "mycellios:proactive-look");
+    // The person can still rename or silence it, and every save switches an older row's outside triggers off.
+    const { client, save } = fixture("main", null, "mycellios:proactive-look");
     await expect(client.routines.update({ routineId: "routine-1", notify: false })).resolves.toMatchObject({ runIn: "chat" });
+    expect(save.mock.calls[0]![0].data).toMatchObject({ webhookEnabled: false, githubEnabled: false, messageProvider: null });
+    // An ordinary routine keeps what the person chose.
+    const ordinary = fixture("main", null, null);
+    await ordinary.client.routines.update({ routineId: "routine-1", notify: false });
+    expect(ordinary.save.mock.calls[0]![0].data).toMatchObject({ webhookEnabled: undefined, githubEnabled: undefined, messageProvider: undefined });
   });
 
   it("never swaps a managed routine's schedule for a change trigger, another schedule, time zone, place or instructions", async () => {

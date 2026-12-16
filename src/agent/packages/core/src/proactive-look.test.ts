@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
+  MANAGED_ROUTINE_SOURCES,
   managedRoutineSource,
+  unmanagedRoutineWhere,
   PROACTIVE_LOOK_IDLE_MS,
   PROACTIVE_LOOK_SOURCE,
   PROACTIVE_LOOK_TOOL_NAMES,
@@ -143,5 +146,32 @@ describe("focus and managed routines", () => {
     expect(managedRoutineSource({ createdByTokenName: null, createdByTokenId: null })).toBeNull();
     // An older routine an outside credential made under a reserved name is ordinary on every path.
     expect(managedRoutineSource({ createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: "tok-1" })).toBeNull();
+  });
+});
+
+describe("outside entries never reach a managed routine", () => {
+  // The filter every outside entry uses, evaluated as SQL would (a null name never matches NOT IN).
+  const matches = (row: { createdByTokenName: string | null; createdByTokenId: string | null }) => {
+    const [credential, unnamed, other] = unmanagedRoutineWhere().OR;
+    void credential; void unnamed;
+    return row.createdByTokenId !== null || row.createdByTokenName === null ||
+      !other.createdByTokenName.notIn.includes(row.createdByTokenName);
+  };
+
+  it("is exactly the negation of managedRoutineSource", () => {
+    // Before: only the change trigger (watch) was checked, so an older managed routine with a webhook,
+    // GitHub or a messaging trigger switched on could start from it outside its schedule and budget.
+    const names = [...MANAGED_ROUTINE_SOURCES, "some token", "mycellios:other", null];
+    for (const createdByTokenName of names) {
+      for (const createdByTokenId of [null, "tok-1"]) {
+        const row = { createdByTokenName, createdByTokenId };
+        expect(matches(row)).toBe(managedRoutineSource(row) === null);
+      }
+    }
+    expect(MANAGED_ROUTINE_SOURCES).toEqual([PROACTIVE_LOOK_SOURCE, "mycellios:pending-review", "mycellios:morning-brief"]);
+  });
+
+  it("switches every outside trigger off when a managed routine is saved", () => {
+    expect(MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS).toEqual({ webhookEnabled: false, githubEnabled: false, messageProvider: null });
   });
 });

@@ -40,6 +40,7 @@ import {
   resolveAskChoice,
   STEERING_CONTINUATION_PROMPT,
   sanitizeJsonValue,
+  unmanagedRoutineWhere,
 } from "@mycellios/core";
 import { isSiteFetchTool, urlSite } from "@mycellios/core/egress";
 import { approvalEffectKey } from "@mycellios/core/node/approval-effect-key";
@@ -556,6 +557,8 @@ export async function sendUserMessage(
           spaceId: input.spaceId, userId: input.userId, bot: { archivedAt: null },
           ...(input.routineTestEvent && input.routineWebhookSource === "webhook" ? {} : { active: true }),
           ...(input.routineWebhookSource === "github" ? { githubEnabled: true } : { webhookEnabled: true }),
+          // Never a managed routine: it runs only on its own schedule (an older row may still say otherwise).
+          AND: [unmanagedRoutineWhere()],
         }, select: { id: true } });
         if (!routine) throw new IsolationError();
       }

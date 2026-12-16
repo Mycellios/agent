@@ -17,6 +17,7 @@ import {
   PENDING_REVIEW_SOURCE,
   MORNING_BRIEF_SOURCE,
   isMorningBriefRun,
+  MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
   managedRoutineSource,
 } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
@@ -188,6 +189,8 @@ export async function updateProactiveLook(
       prompt: proactiveLookPrompt(outcome.setting.focus),
       active,
       nextRunAt,
+      // An older row with an outside trigger switched on normalizes itself on every save.
+      ...MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
       ...(patch.enabled === undefined ? {} : { pausedByRunId: null, pausedByRunAt: null }),
     },
   });

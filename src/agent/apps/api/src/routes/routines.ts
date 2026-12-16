@@ -17,6 +17,7 @@ import {
   isOneShotRoutineCrons,
   PROACTIVE_LOOK_SOURCE,
   MORNING_BRIEF_SOURCE,
+  MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
   managedRoutineSource,
   morningBriefEnabled,
   pendingReviewEnabled,
@@ -202,10 +203,13 @@ export function routinesRoutes(ctx: RouterContext) {
         const active = input.active ?? existing.active;
         const crons = input.crons ?? existing.crons;
         const timezone = input.timezone ?? existing.timezone;
-        const webhookEnabled = input.webhookEnabled ?? existing.webhookEnabled;
-        const githubEnabled = input.githubEnabled ?? existing.githubEnabled;
-        const messageProvider =
-          input.messageProvider === undefined ? existing.messageProvider : input.messageProvider;
+        // A managed routine keeps no outside trigger: an older row loses it on this save (its outside
+        // entries refuse it anyway).
+        const webhookEnabled = managed ? false : input.webhookEnabled ?? existing.webhookEnabled;
+        const githubEnabled = managed ? false : input.githubEnabled ?? existing.githubEnabled;
+        const messageProvider = managed
+          ? null
+          : input.messageProvider === undefined ? existing.messageProvider : input.messageProvider;
         const modelProvider =
           input.modelProvider === undefined ? existing.modelProvider : input.modelProvider;
         const modelId = input.modelId === undefined ? existing.modelId : input.modelId;
@@ -356,6 +360,7 @@ export function routinesRoutes(ctx: RouterContext) {
               webhookEnabled: input.webhookEnabled,
               githubEnabled: input.githubEnabled,
               messageProvider: input.messageProvider,
+              ...(managed ? MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS : {}),
               // A routine a routine API token created leaves that token's reach once the owner edits it.
               ...(existing.createdByTokenId ? { ownerEditedAt: new Date() } : {}),
               // The person chose the state now; a run's own pause no longer explains it.

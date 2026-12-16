@@ -5,7 +5,7 @@ import {
   ROUTINE_PC_WAITING_EVENT_LIMIT,
   RoutineEventFiltersSchema,
 } from "@mycellios/contracts";
-import { routineEventMatch } from "@mycellios/core";
+import { routineEventMatch, unmanagedRoutineWhere } from "@mycellios/core";
 import { getLogger } from "@mycellios/logging";
 import type { PrismaClient } from "./client.js";
 
@@ -88,7 +88,8 @@ export async function claimRoutineEvent(
   return prisma.$transaction(async (tx): Promise<RoutineEventClaim> => {
     await tx.$queryRaw`SELECT id FROM routines WHERE id = ${input.routineId} FOR UPDATE`;
     const routine = await tx.routine.findFirst({
-      where: { id: input.routineId, webhookEnabled: true, bot: { archivedAt: null } },
+      // A managed routine (look, review, brief) never takes an outside event, whatever an older row says.
+      where: { id: input.routineId, webhookEnabled: true, bot: { archivedAt: null }, AND: [unmanagedRoutineWhere()] },
       select: {
         ...routineEventRoutineSelect,
         active: true,

@@ -5,7 +5,7 @@ import {
   MessageBlock,
   type MicoScriptMessageInput,
 } from "@mycellios/contracts";
-import { escapePromptData, inboundRoutineBlock, isApprovalAskBlock, isSecretAskBlock } from "@mycellios/core";
+import { escapePromptData, inboundRoutineBlock, isApprovalAskBlock, isSecretAskBlock, unmanagedRoutineWhere } from "@mycellios/core";
 import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
 import { lockOwnedMico } from "./mico-script-credentials.js";
 import { runAsSystem } from "./row-security.js";
@@ -160,7 +160,8 @@ export async function admitMicoScriptRun(
     await tx.$queryRaw`SELECT id FROM routines WHERE id = ${input.routineId} AND "botId" = ${scope.botId}
       AND "userId" = ${scope.userId} AND "spaceId" = ${scope.spaceId} FOR UPDATE`;
     routine = await tx.routine.findFirst({
-      where: { ...scope, id: input.routineId },
+      // A credential never runs a managed routine (look, review, brief): only its own schedule does.
+      where: { ...scope, id: input.routineId, AND: [unmanagedRoutineWhere()] },
       select: { id: true, name: true, prompt: true, modelProvider: true, modelId: true, thinkingLevel: true },
     });
     if (!routine) throw new MicoScriptAdmission("unavailable");

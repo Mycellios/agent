@@ -12,7 +12,9 @@ import {
   isManualMorningBriefRun,
   isMorningBriefRun,
   localClock,
+  MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
   managedRoutineSource,
+  MORNING_BRIEF_MANUAL_NONCE_SUFFIX,
   MORNING_BRIEF_PROMPT,
   MORNING_BRIEF_ROUTINE_NAME,
   MORNING_BRIEF_RUN_NONCE_PREFIX,
@@ -133,7 +135,7 @@ function briefRoutines(db: Pick<PrismaClient, "routine"> | Tx, scope: Person) {
   return db.routine.findMany({
     where: { spaceId: scope.spaceId, userId: scope.userId, createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: null },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true, botId: true, active: true, nextRunAt: true, timezone: true, crons: true },
+    select: { id: true, botId: true, active: true, nextRunAt: true, timezone: true, crons: true, name: true, notify: true },
     take: 10,
   });
 }
@@ -285,13 +287,29 @@ class UpdateRefusal extends Error {
 export async function updateMorningBrief(
   deps: ScheduleToolDeps,
   scope: Person,
-  patch: { botId?: string; enabled?: boolean; hour?: number; days?: MorningBriefDays },
+  patch: {
+    botId?: string;
+    enabled?: boolean;
+    hour?: number;
+    days?: MorningBriefDays;
+    /**
+     * The routine the caller read (the routine list's edit): checked inside the transaction, under
+     * the person's lock, so an edit of a brief that was moved meanwhile is refused (not_found) and
+     * never lands on the other Mico. With it, the edit's name and notifications go in the same
+     * transaction: all of the edit or none of it.
+     */
+    routineId?: string;
+    name?: string;
+    notify?: boolean;
+  },
   env: Env = process.env,
   now: Date = new Date(),
 ): Promise<MorningBriefUpdateResult> {
   const prisma = deps.prisma;
-  // Without the operator switches the only change allowed is turning the brief off.
-  if (!morningBriefEnabled(env) && patch.enabled !== false) return { ok: false, code: "off" };
+  // Without the operator switches the only change allowed is turning the brief off (or renaming it).
+  if (!morningBriefEnabled(env) && patch.enabled !== false && (patch.enabled !== undefined || patch.hour !== undefined || patch.days !== undefined || patch.botId !== undefined)) {
+    return { ok: false, code: "off" };
+  }
 
   const outcome = await prisma.$transaction(async (tx): Promise<UpdateOutcome> => {
     await lockPerson(tx, scope.userId);
@@ -299,6 +317,8 @@ export async function updateMorningBrief(
     if (patch.enabled === true && !timezone) return { ok: false, code: "no_timezone" };
     const routines = await briefRoutines(tx, scope);
     const routine = routines[0] ?? null;
+    // The routine list edits the routine it read: moved or deleted meanwhile, nothing of the edit applies.
+    if (patch.routineId !== undefined && routine?.id !== patch.routineId) return { ok: false, code: "not_found" };
     // Leftovers of an older release that raced: only the newest stays, removed in this same change.
     const leftovers = routines.slice(1);
     const botId = patch.botId ?? routine?.botId;
@@ -311,6 +331,20 @@ export async function updateMorningBrief(
       select: { agentEngine: true, thread: { select: { id: true } } },
     });
     if (!destination) return { ok: false, code: "not_found" };
+    const settingsChange = Boolean(moving) || patch.enabled !== undefined || patch.hour !== undefined || patch.days !== undefined;
+    const target = routine && routine.botId === botId ? routine : null;
+    if (!settingsChange && target) {
+      // Only the name or notifications: those columns, nothing of the schedule or the record.
+      const name = patch.name !== undefined && patch.name !== target.name ? patch.name : undefined;
+      const notify = patch.notify !== undefined && patch.notify !== target.notify ? patch.notify : undefined;
+      if (name !== undefined || notify !== undefined) {
+        await tx.routine.update({
+          where: { id: target.id },
+          data: { ...(name !== undefined ? { name } : {}), ...(notify !== undefined ? { notify } : {}) },
+        });
+      }
+      return { ok: true, wake: null, cancel: [], created: null };
+    }
     // A CLI engine cannot hold the brief's output ceiling: it is never set up there (turning off always works).
     if (patch.enabled !== false && !morningBriefEngineAllowed(destination.agentEngine)) return { ok: false, code: "engine" };
     let carried: MorningBriefSetting | null = null;
@@ -319,7 +353,6 @@ export async function updateMorningBrief(
       if (old === "unreadable") return { ok: false, code: "unreadable" };
       if (typeof old === "object") carried = old.result;
     }
-    const target = routine && routine.botId === botId ? routine : null;
     const cron = (setting: MorningBriefSetting) => morningBriefCron(setting.hour, morningBriefJitterMinute(scope.userId, scope.spaceId), setting.days);
     const written = await withBriefRecord<UpdateOutcome>(tx, { ...scope, botId }, async (current) => {
       // Moving carries the origin's record (day, attempt and delivery; a residual one on the destination is stale).
@@ -340,6 +373,10 @@ export async function updateMorningBrief(
           where: { id: target.id },
           data: {
             crons: [routineCron], timezone: zone, active, nextRunAt,
+            // An older row with an outside trigger switched on normalizes itself on every save.
+            ...MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.notify !== undefined ? { notify: patch.notify } : {}),
             ...(patch.enabled !== undefined ? { pausedByRunId: null, pausedByRunAt: null } : {}),
           },
         });
@@ -353,7 +390,8 @@ export async function updateMorningBrief(
         where: { spaceId: scope.spaceId, botId, active: true, id: { notIn: routines.map((row) => row.id) } },
         select: { id: true, name: true, thread: { select: { groupId: true } } },
       });
-      const sameName = active.find((row) => !row.thread?.groupId && row.name.trim().toLowerCase() === MORNING_BRIEF_ROUTINE_NAME.toLowerCase());
+      const routineName = patch.name ?? moving?.name ?? MORNING_BRIEF_ROUTINE_NAME;
+      const sameName = active.find((row) => !row.thread?.groupId && row.name.trim().toLowerCase() === routineName.trim().toLowerCase());
       if (sameName) throw new UpdateRefusal({ ok: false, code: "failed", message: `An active routine named "${sameName.name}" already exists.` });
       if (setting.enabled && active.length >= MAX_ACTIVE_ROUTINES_PER_BOT) {
         throw new UpdateRefusal({ ok: false, code: "failed", message: `This Mico already has ${MAX_ACTIVE_ROUTINES_PER_BOT} active routines.` });
@@ -362,8 +400,9 @@ export async function updateMorningBrief(
       const row = await tx.routine.create({
         data: {
           spaceId: scope.spaceId, botId, userId: scope.userId, threadId,
-          name: MORNING_BRIEF_ROUTINE_NAME, prompt: MORNING_BRIEF_PROMPT,
-          crons: [routineCron], timezone, notify: true,
+          // A move keeps the name and notifications the person gave the brief's routine.
+          name: routineName, prompt: MORNING_BRIEF_PROMPT,
+          crons: [routineCron], timezone, notify: patch.notify ?? moving?.notify ?? true,
           active: setting.enabled, nextRunAt,
           createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: null,
         },
@@ -551,7 +590,8 @@ export async function claimMorningBriefRun(
             status: "queued",
             trigger: "routine",
             routineId: routine.id,
-            clientNonce: morningBriefRunNonce(routine.userId, clock.date),
+            // The instant, never the local date: a zone change can make two local days share one.
+            clientNonce: morningBriefRunNonce(routine.userId, now),
             ...(currentModel ? routineRunModelPin(currentModel) : {}),
           },
         });
@@ -565,10 +605,29 @@ export async function claimMorningBriefRun(
       return outcome.result;
     });
   } catch (error) {
-    // The day's nonce already exists in this Space: a brief of this day was made. Nothing committed.
+    // The same instant's nonce already exists in this Space (a duplicate delivery): nothing committed.
     if ((error as { code?: unknown })?.code === "P2002") return { skipped: "same_day", advanced: false };
     throw error;
   }
+}
+
+/**
+ * The person's Run now of this routine on the local day of `now` in the zone in force, if one exists:
+ * a repeat press returns it. Judged from each run's instant, never from its nonce, so after a zone
+ * change a run that now falls on yesterday is never handed back as today's.
+ */
+async function manualRunOfDay(db: Db | Tx, input: { person: Person; routineId: string; timezone: string; date: string; now: Date }) {
+  const rows = await db.run.findMany({
+    where: {
+      spaceId: input.person.spaceId, userId: input.person.userId, routineId: input.routineId, trigger: "routine",
+      clientNonce: { startsWith: `${MORNING_BRIEF_RUN_NONCE_PREFIX}${input.person.userId}:`, endsWith: MORNING_BRIEF_MANUAL_NONCE_SUFFIX },
+      createdAt: { gte: new Date(input.now.getTime() - SAME_DAY_LOOKBACK_MS) },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, createdAt: true },
+    take: 50,
+  });
+  return rows.find((row) => localClock(row.createdAt, input.timezone)?.date === input.date) ?? null;
 }
 
 export type ManualMorningBriefResult =
@@ -604,16 +663,17 @@ export async function queueManualMorningBrief(
   const view = await needsYouView(prisma, person, now);
   if (view.items.length === 0) return { ok: false, code: "nothing" };
   const fingerprint = morningBriefFingerprint(view.items);
-  const nonce = morningBriefRunNonce(person.userId, clock.date, true);
+  const day = { person, routineId: routine.id, timezone, date: clock.date, now };
   const replay = async () => {
-    const existing = await prisma.run.findFirst({ where: { spaceId: person.spaceId, userId: person.userId, routineId: routine.id, clientNonce: nonce }, select: { id: true } });
+    const existing = await manualRunOfDay(prisma, day);
     return existing ? ({ ok: true, runId: existing.id, created: false } as const) : null;
   };
   try {
     return await prisma.$transaction(async (tx): Promise<ManualMorningBriefResult> => {
       await lockPerson(tx, person.userId);
       const outcome = await withBriefRecord<ManualMorningBriefResult>(tx, { ...person, botId: routine.botId }, async (current) => {
-        const existing = await tx.run.findFirst({ where: { spaceId: person.spaceId, userId: person.userId, routineId: routine.id, clientNonce: nonce }, select: { id: true } });
+        // A repeat press of today (zone in force) returns today's run.
+        const existing = await manualRunOfDay(tx, day);
         if (existing) return { result: { ok: true, runId: existing.id, created: false } };
         if (!current?.enabled) return { result: { ok: false, code: "paused" } };
         const engine = await tx.bot.findFirst({ where: { id: routine.botId }, select: { agentEngine: true } });
@@ -635,7 +695,8 @@ export async function queueManualMorningBrief(
           data: {
             createdAt: now,
             spaceId: person.spaceId, botId: routine.botId, threadId: input.threadId, taskId: task.id, userId: person.userId,
-            status: "queued", trigger: "routine", routineId: routine.id, clientNonce: nonce, ...routineRunModelPin(row),
+            status: "queued", trigger: "routine", routineId: routine.id,
+            clientNonce: morningBriefRunNonce(person.userId, now, true), ...routineRunModelPin(row),
           },
           select: { id: true },
         });

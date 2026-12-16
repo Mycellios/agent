@@ -8771,6 +8771,10 @@ msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that 
 msgstr "已暂停：这个 Mico 现在通过电脑上的 CLI 回答。请选择一个通过服务器上的模型回答的 Mico。"
 
 #: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "要更改时间或日期，请选择一个使用服务器上的模型回复的 Mico。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
 msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
 msgstr "晨间简报需要一个通过服务器上的模型回答的 Mico，而不是通过电脑上的 CLI。"
 

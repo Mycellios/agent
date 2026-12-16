@@ -53,11 +53,13 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown>): 
   return Object.entries(where).every(([key, condition]) => {
     const value = row[key];
     if (condition && typeof condition === "object" && !(condition instanceof Date)) {
-      const c = condition as { in?: unknown[]; notIn?: unknown[]; gte?: Date; startsWith?: string; not?: unknown };
+      const c = condition as { in?: unknown[]; notIn?: unknown[]; gte?: Date; startsWith?: string; endsWith?: string; not?: unknown };
       if (c.in) return c.in.includes(value);
       if (c.notIn) return !c.notIn.includes(value);
       if (c.gte) return value instanceof Date && value >= c.gte;
-      if (c.startsWith !== undefined) return typeof value === "string" && value.startsWith(c.startsWith);
+      if (c.startsWith !== undefined || c.endsWith !== undefined) {
+        return typeof value === "string" && value.startsWith(c.startsWith ?? "") && value.endsWith(c.endsWith ?? "");
+      }
       return true;
     }
     if (condition === null) return value === null || value === undefined;
@@ -203,7 +205,7 @@ describe("evaluateMorningBrief", () => {
   });
 
   it("counts a brief the person already had today in another Space or Mico, or asked for themselves", async () => {
-    const elsewhere = runRow({ id: "other", spaceId: "s2", botId: "b9", routineId: "r9", clientNonce: morningBriefRunNonce("u1", "2026-12-14"), createdAt: new Date(NOW.getTime() - 30 * 60_000) });
+    const elsewhere = runRow({ id: "other", spaceId: "s2", botId: "b9", routineId: "r9", clientNonce: morningBriefRunNonce("u1", NOW), createdAt: new Date(NOW.getTime() - 30 * 60_000) });
     const w = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}], runs: [elsewhere] });
     expect(await evaluateMorningBrief(w.prisma as never, routineOf(w), w.db.bots.get("b1"), on, NOW)).toEqual({ run: false, reason: "same_day" });
   });
@@ -408,6 +410,43 @@ describe("updateMorningBrief", () => {
     expect(await updateMorningBrief(off.deps, person, { enabled: false }, on, NOW)).toEqual({ ok: true });
     expect(routineOf(off).active).toBe(false);
   });
+
+  it("refuses the routine list's edit of a brief that moved meanwhile, and changes nothing on the new Mico", async () => {
+    // Before: the edit's on/off went through without the routine it read, so after a move it turned
+    // the OTHER Mico's brief off while its name and notifications were refused with NOT_FOUND.
+    const w = make({ bots: { b1: {}, b2: { morningBrief: setting() } }, routines: [{ id: "moved-here", botId: "b2", name: "Morning brief", notify: true } as never] });
+    expect(await updateMorningBrief(w.deps, person, { routineId: "original", enabled: false, notify: false, name: "Brief" }, on, NOW))
+      .toEqual({ ok: false, code: "not_found" });
+    expect(routineOf(w)).toMatchObject({ id: "moved-here", active: true, notify: true, name: "Morning brief" });
+    expect(w.record("b2")).toEqual(setting());
+    expect(w.jobs.cancel).not.toHaveBeenCalled();
+  });
+
+  it("applies the whole routine list's edit (on/off, name, notifications) in the one change, or none of it", async () => {
+    const w = make({ bots: { b1: { morningBrief: setting() } }, routines: [{ name: "Morning brief", notify: true } as never] });
+    expect(await updateMorningBrief(w.deps, person, { routineId: "r1", enabled: false, notify: false, name: "Brief" }, on, NOW)).toEqual({ ok: true });
+    expect(routineOf(w)).toMatchObject({ active: false, notify: false, name: "Brief", nextRunAt: null });
+    expect(w.record()?.enabled).toBe(false);
+    // Only the name: those columns, never the schedule or the record (works on a CLI Mico and while off too).
+    const rename = make({ bots: { b1: { morningBrief: setting() } }, routines: [{ name: "Morning brief", notify: true, nextRunAt: NOW } as never], engines: { b1: "codex" } });
+    expect(await updateMorningBrief(rename.deps, person, { routineId: "r1", name: "Daily" }, {}, NOW)).toEqual({ ok: true });
+    expect(routineOf(rename)).toMatchObject({ name: "Daily", nextRunAt: NOW, active: true });
+    expect(rename.prisma.bot.update).not.toHaveBeenCalled();
+  });
+
+  it("switches an older row's outside triggers off whenever the brief is saved", async () => {
+    // Before: only the change trigger was checked; an older brief routine with a webhook, GitHub or a
+    // messaging trigger kept it after every save.
+    const w = make({ bots: { b1: { morningBrief: setting() } }, routines: [{ webhookEnabled: true, githubEnabled: true, messageProvider: "telegram" } as never] });
+    expect(await updateMorningBrief(w.deps, person, { hour: 9 }, on, NOW)).toEqual({ ok: true });
+    expect(routineOf(w)).toMatchObject({ webhookEnabled: false, githubEnabled: false, messageProvider: null });
+  });
+
+  it("keeps the name and notifications the person gave the brief's routine when it moves", async () => {
+    const w = make({ bots: { b1: { morningBrief: setting() }, b2: {} }, routines: [{ name: "Mañanas", notify: false } as never] });
+    expect(await updateMorningBrief(w.deps, person, { botId: "b2" }, on, NOW)).toEqual({ ok: true });
+    expect(w.db.routines).toEqual([expect.objectContaining({ botId: "b2", name: "Mañanas", notify: false })]);
+  });
 });
 
 describe("morningBriefStatus", () => {
@@ -457,7 +496,7 @@ describe("the turn's data", () => {
 
   it("keeps a brief run read-only after its routine was deleted: its own nonce says brief, never a review", async () => {
     const gone = { routine: { findUnique: vi.fn(async () => null) } };
-    const orphan = { routineId: null, trigger: "routine", spaceId: "s1", userId: "u1", botId: "b1", clientNonce: morningBriefRunNonce("u1", "2026-12-14") };
+    const orphan = { routineId: null, trigger: "routine", spaceId: "s1", userId: "u1", botId: "b1", clientNonce: morningBriefRunNonce("u1", NOW) };
     // Before: routineId null with trigger routine was classified "review" (it may change and remove items).
     expect(await classifyManagedRoutineRun(gone as never, orphan)).toBe("brief");
     expect(gone.routine.findUnique).not.toHaveBeenCalled();
@@ -474,10 +513,10 @@ describe("claimMorningBriefRun", () => {
   });
   const SCHEDULED = new Date("2026-12-14T07:05:00.000Z");
 
-  it("claims the schedule, makes the run with the day's nonce and records the attempt in one go", async () => {
+  it("claims the schedule, makes the run with its instant's nonce and records the attempt in one go", async () => {
     const w = world({ bots: { b1: { morningBrief: setting() } }, routines: [{ nextRunAt: SCHEDULED }] });
     const claim = await claimMorningBriefRun(w.prisma as never, claimInput(w));
-    expect(claim && "run" in claim ? claim.run.clientNonce : null).toBe(morningBriefRunNonce("u1", "2026-12-14"));
+    expect(claim && "run" in claim ? claim.run.clientNonce : null).toBe(morningBriefRunNonce("u1", NOW));
     expect(routineOf(w).nextRunAt).toEqual(new Date(SCHEDULED.getTime() + DAY));
     expect(w.record()).toMatchObject({ lastDate: "2026-12-14", lastAt: NOW.toISOString(), attemptRunId: "run-1", attemptFingerprint: morningBriefFingerprint([item()]) });
     // The person's lock first, then the Mico's row.
@@ -495,7 +534,7 @@ describe("claimMorningBriefRun", () => {
   });
 
   it("checks the day again under the lock: a brief made meanwhile in another Space wins", async () => {
-    const elsewhere = runRow({ id: "other", spaceId: "s2", clientNonce: morningBriefRunNonce("u1", "2026-12-14"), createdAt: new Date(NOW.getTime() - 60_000) });
+    const elsewhere = runRow({ id: "other", spaceId: "s2", clientNonce: morningBriefRunNonce("u1", NOW), createdAt: new Date(NOW.getTime() - 60_000) });
     const w = world({ bots: { b1: { morningBrief: setting() } }, routines: [{ nextRunAt: SCHEDULED }], runs: [elsewhere] });
     expect(await claimMorningBriefRun(w.prisma as never, claimInput(w))).toEqual({ skipped: "same_day", advanced: true });
     expect(w.db.runs).toHaveLength(1);
@@ -540,13 +579,28 @@ describe("queueManualMorningBrief", () => {
     expect(await queue(w)).toEqual({ ok: true, runId: "run-1", created: true });
     expect(w.record()).toMatchObject({ attemptRunId: "run-1", lastDate: "2026-12-14", lastAt: NOW.toISOString() });
     // Its own nonce says the person asked for it (the history shows Run now, not scheduled).
-    expect(w.db.runs[0]!.clientNonce).toBe(morningBriefRunNonce("u1", "2026-12-14", true));
+    expect(w.db.runs[0]!.clientNonce).toBe(morningBriefRunNonce("u1", NOW, true));
     // A repeat in this Space returns today's run; no second turn.
     expect(await queue(w)).toEqual({ ok: true, runId: "run-1", created: false });
     expect(w.db.runs).toHaveLength(1);
-    const elsewhere = runRow({ id: "other", spaceId: "s2", clientNonce: morningBriefRunNonce("u1", "2026-12-14"), createdAt: new Date(NOW.getTime() - 60_000) });
+    const elsewhere = runRow({ id: "other", spaceId: "s2", clientNonce: morningBriefRunNonce("u1", NOW), createdAt: new Date(NOW.getTime() - 60_000) });
     const second = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}], runs: [elsewhere] });
     expect(await queue(second)).toEqual({ ok: false, code: "same_day" });
+  });
+
+  it("returns only a run of today in the zone in force on a repeat press, never yesterday's after a zone change", async () => {
+    // Before: the repeat was found by a nonce naming the local date, so a Run now at 00:30 in London
+    // (23:30 the day before in the Azores) was handed back as today's after the zone became the Azores.
+    const londonAsk = new Date("2026-12-16T00:30:00.000Z");
+    const azoresAsk = new Date("2026-12-16T09:00:00.000Z");
+    const yesterday = runRow({ id: "london", clientNonce: morningBriefRunNonce("u1", londonAsk, true), createdAt: londonAsk });
+    const w = world({ bots: { b1: { morningBrief: setting({ lastAt: londonAsk.toISOString(), attemptRunId: "london" }) } }, routines: [{}], runs: [yesterday], timezone: "Atlantic/Azores" });
+    const press = () => queueManualMorningBrief(w.prisma as never, { person, routine, threadId: "t-b1", prompt: MORNING_BRIEF_PROMPT, env: on, now: azoresAsk });
+    expect(await press()).toEqual({ ok: true, runId: "run-2", created: true });
+    expect(w.db.runs[1]!.clientNonce).toBe(morningBriefRunNonce("u1", azoresAsk, true));
+    // A second press the same Azores day returns that run.
+    expect(await press()).toEqual({ ok: true, runId: "run-2", created: false });
+    expect(w.db.runs).toHaveLength(2);
   });
 
   it("refuses on a Mico that answers with a CLI engine, before any run", async () => {
@@ -557,7 +611,7 @@ describe("queueManualMorningBrief", () => {
 });
 
 describe("prepareMorningBriefTurn", () => {
-  const nonce = morningBriefRunNonce("u1", "2026-12-14");
+  const nonce = morningBriefRunNonce("u1", NOW);
   const run = (patch: Record<string, unknown> = {}) => ({
     id: "brief-1", spaceId: "s1", userId: "u1", botId: "b1", routineId: "r1", trigger: "routine", clientNonce: nonce, createdAt: NOW, ...patch,
   });
@@ -598,7 +652,7 @@ describe("prepareMorningBriefTurn", () => {
     const w = world({ bots: { b1: { morningBrief: record } }, routines: [{}] });
     expect(await prepareMorningBriefTurn(w.prisma as never, run(), on, at)).toEqual({ ok: false, reason: "unchanged" });
     const asked = world({ bots: { b1: { morningBrief: record } }, routines: [{}] });
-    const manualTurn = await prepareMorningBriefTurn(asked.prisma as never, run({ clientNonce: morningBriefRunNonce("u1", "2026-12-14", true) }), on, at);
+    const manualTurn = await prepareMorningBriefTurn(asked.prisma as never, run({ clientNonce: morningBriefRunNonce("u1", NOW, true) }), on, at);
     expect(manualTurn.ok).toBe(true);
   });
 
@@ -607,16 +661,16 @@ describe("prepareMorningBriefTurn", () => {
     // its own at 01:10 UTC (00:10 on the 16th there). Before: both reached the model on the 16th.
     const londonRun = new Date("2026-12-16T00:30:00.000Z");
     const azoresRun = new Date("2026-12-16T01:10:00.000Z");
-    const first = runRow({ id: "brief-1", clientNonce: morningBriefRunNonce("u1", "2026-12-16", true), createdAt: londonRun, status: "queued" });
-    const other = runRow({ id: "brief-9", spaceId: "s2", botId: "b9", routineId: "r9", clientNonce: morningBriefRunNonce("u1", "2026-12-16", true), createdAt: azoresRun, status: "running" });
+    const first = runRow({ id: "brief-1", clientNonce: morningBriefRunNonce("u1", londonRun, true), createdAt: londonRun, status: "queued" });
+    const other = runRow({ id: "brief-9", spaceId: "s2", botId: "b9", routineId: "r9", clientNonce: morningBriefRunNonce("u1", azoresRun, true), createdAt: azoresRun, status: "running" });
     const record = { ...admitted, lastDate: "2026-12-16", lastAt: londonRun.toISOString() };
     const w = world({ bots: { b1: { morningBrief: record } }, routines: [{}], runs: [first, other], timezone: "Atlantic/Azores" });
     // The London run was the 15th in the Azores: another day, quiet.
     expect(await prepareMorningBriefTurn(w.prisma as never, run({ clientNonce: first.clientNonce, createdAt: londonRun }), on, new Date("2026-12-16T01:12:00.000Z")))
       .toEqual({ ok: false, reason: "outside_window" });
     // Under London both are the 16th: only the earlier one, so the later one ends quiet.
-    const later = runRow({ id: "brief-1", clientNonce: morningBriefRunNonce("u1", "2026-12-16", true), createdAt: azoresRun, status: "queued" });
-    const earlier = runRow({ id: "brief-9", spaceId: "s2", botId: "b9", routineId: "r9", clientNonce: morningBriefRunNonce("u1", "2026-12-16", true), createdAt: londonRun });
+    const later = runRow({ id: "brief-1", clientNonce: morningBriefRunNonce("u1", azoresRun, true), createdAt: azoresRun, status: "queued" });
+    const earlier = runRow({ id: "brief-9", spaceId: "s2", botId: "b9", routineId: "r9", clientNonce: morningBriefRunNonce("u1", londonRun, true), createdAt: londonRun });
     const london = world({ bots: { b1: { morningBrief: { ...admitted, lastAt: azoresRun.toISOString() } } }, routines: [{}], runs: [later, earlier], timezone: "Europe/London" });
     expect(await prepareMorningBriefTurn(london.prisma as never, run({ clientNonce: later.clientNonce, createdAt: azoresRun }), on, new Date("2026-12-16T01:12:00.000Z")))
       .toEqual({ ok: false, reason: "same_day" });

@@ -60,12 +60,16 @@ export function morningBriefEnabled(env: Record<string, string | undefined> = pr
 export const MORNING_BRIEF_MANUAL_NONCE_SUFFIX = ":manual";
 
 /**
- * The nonce of the person's brief run of one local day: its provenance (a brief) and whether the
- * person asked for it (Run now), both on the run itself. Unique per Space (runs' own constraint); the
- * one-a-day rule itself is kept by the person's lock and the check of their brief runs in every Space.
+ * The nonce of one brief run: its provenance (a brief), the instant it was admitted and whether the
+ * person asked for it (Run now), all on the run itself. It never names a local date: a date depends on
+ * the zone in force, so after a zone change two different local days could share one and the second
+ * brief would be refused by the runs' unique key (or a Run now would return yesterday's run). Which
+ * day a run belongs to is always judged from its instant, under the person's lock, in the zone in
+ * force; the one-a-day rule is kept by that lock and the check of their brief runs in every Space.
+ * Runs of earlier releases end in a local date instead; they are still briefs (same prefix).
  */
-export function morningBriefRunNonce(userId: string, localDate: string, manual = false): string {
-  return `${MORNING_BRIEF_RUN_NONCE_PREFIX}${userId}:${localDate}${manual ? MORNING_BRIEF_MANUAL_NONCE_SUFFIX : ""}`;
+export function morningBriefRunNonce(userId: string, at: Date, manual = false): string {
+  return `${MORNING_BRIEF_RUN_NONCE_PREFIX}${userId}:${at.toISOString()}${manual ? MORNING_BRIEF_MANUAL_NONCE_SUFFIX : ""}`;
 }
 
 /** A run the brief admitted: a routine run with the brief's nonce (never a person's own message). */

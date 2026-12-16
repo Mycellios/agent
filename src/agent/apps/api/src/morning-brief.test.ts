@@ -124,17 +124,31 @@ describe("morning brief API", () => {
     adapters.updateMorningBrief.mockResolvedValue({ ok: true });
     const f = fixture();
     await f.client.routines.update({ routineId: "r1", active: false });
-    expect(adapters.updateMorningBrief).toHaveBeenCalledWith(expect.anything(), { spaceId: "space", userId: "owner" }, { enabled: false });
-    expect(f.prisma.routine.update).not.toHaveBeenCalled();
-    // A name or notification change touches only those columns.
-    await f.client.routines.update({ routineId: "r1", name: "Buenos días", notify: false });
-    expect(f.prisma.routine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "r1" }), data: { name: "Buenos días", notify: false } }));
+    expect(adapters.updateMorningBrief).toHaveBeenCalledWith(expect.anything(), { spaceId: "space", userId: "owner" }, { routineId: "r1", enabled: false });
     expect(f.prisma.routine.update).not.toHaveBeenCalled();
     // Its refusals are the brief's own (switches, time zone, engine).
     adapters.updateMorningBrief.mockResolvedValue({ ok: false, code: "engine" });
     const paused = { ...(await f.prisma.routine.findFirst()), active: false };
     f.prisma.routine.findFirst.mockResolvedValueOnce(paused);
     await expect(f.client.routines.update({ routineId: "r1", active: true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(adapters.updateMorningBrief).toHaveBeenLastCalledWith(expect.anything(), { spaceId: "space", userId: "owner" }, { enabled: true });
+    expect(adapters.updateMorningBrief).toHaveBeenLastCalledWith(expect.anything(), { spaceId: "space", userId: "owner" }, { routineId: "r1", enabled: true });
+  });
+
+  it("sends the whole edit (routine read, on/off, name, notifications) as one change, and a refused one changes nothing", async () => {
+    // Before: on/off went first without the routine it read, then the name and notifications in their own
+    // write: after a move the other Mico's brief was turned off while the edit answered NOT_FOUND.
+    adapters.updateMorningBrief.mockResolvedValue({ ok: true });
+    const f = fixture();
+    await f.client.routines.update({ routineId: "r1", active: false, name: "Buenos días", notify: false });
+    expect(adapters.updateMorningBrief).toHaveBeenCalledTimes(1);
+    expect(adapters.updateMorningBrief).toHaveBeenCalledWith(expect.anything(), { spaceId: "space", userId: "owner" },
+      { routineId: "r1", enabled: false, name: "Buenos días", notify: false });
+    expect(f.prisma.routine.updateMany).not.toHaveBeenCalled();
+    expect(f.prisma.routine.update).not.toHaveBeenCalled();
+    adapters.updateMorningBrief.mockClear();
+    adapters.updateMorningBrief.mockResolvedValue({ ok: false, code: "not_found" });
+    await expect(f.client.routines.update({ routineId: "r1", active: false, notify: false })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(adapters.updateMorningBrief).toHaveBeenCalledTimes(1);
+    expect(f.prisma.routine.updateMany).not.toHaveBeenCalled();
   });
 });

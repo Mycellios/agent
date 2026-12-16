@@ -79,6 +79,12 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
   }
   const available = state?.available ?? false;
   const locked = !state || saving || !available || state.unreadable;
+  // The sending Mico now answers with a CLI: the server refuses a new time or days until the brief
+  // goes to a Mico on the server's model (the "Sent by" choice stays open for that).
+  const sender = exists ? bots.find((bot) => bot.id === state!.botId) : undefined;
+  const senderOnCli = Boolean(sender && !morningBriefBotAllowed(sender));
+  const scheduleLocked = locked || senderOnCli;
+  const scheduleHint = senderOnCli ? t`Pick a Mico that answers with a model on the server to change the time or days.` : undefined;
   const timezone = state?.timezone ?? null;
   // Turning on needs the server's switches and a time zone; turning an existing brief off is always
   // possible, also while the server has it off, so it cannot start again unexpectedly later.
@@ -106,12 +112,12 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
     {senders.length > 1 && botId && <SettingsRow label={t`Sent by`}
       control={<OptionSelect aria-label={t`Sent by`} value={botId} disabled={locked}
         options={senders.map((bot) => ({ value: bot.id, label: bot.name }))} onValueChange={(value) => void change({ botId: value })} />} />}
-    <SettingsRow label={t`Time`}
-      control={<OptionSelect aria-label={t`Time`} value={String(hour)} disabled={locked}
+    <SettingsRow label={t`Time`} description={scheduleHint}
+      control={<OptionSelect aria-label={t`Time`} value={String(hour)} disabled={scheduleLocked}
         options={HOURS.map((value) => ({ value: String(value), label: `${value}:00` }))}
         onValueChange={(value) => { const next = HOURS.find((item) => String(item) === value); if (next !== undefined) void change({ hour: next }); }} />} />
-    <SettingsRow label={t`Days`}
-      control={<OptionSelect aria-label={t`Days`} value={days} disabled={locked}
+    <SettingsRow label={t`Days`} description={scheduleHint}
+      control={<OptionSelect aria-label={t`Days`} value={days} disabled={scheduleLocked}
         options={dayOptions} onValueChange={(value) => { const next = dayOptions.find((item) => item.value === value)?.value; if (next) void change({ days: next }); }} />} />
     {error && <div className="px-4 py-3"><p role="alert" className="text-sm text-destructive">{error}</p></div>}
   </SettingsGroup>;

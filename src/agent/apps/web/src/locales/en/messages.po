@@ -20271,6 +20271,10 @@ msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that 
 msgstr "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 
 #: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "Pick a Mico that answers with a model on the server to change the time or days."
+
+#: src/pages/settings/MorningBriefSettings.tsx
 msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
 msgstr "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
 

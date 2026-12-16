@@ -8772,6 +8772,10 @@ msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that 
 msgstr "На паузе: этот Mico теперь отвечает через CLI на компьютере. Выберите Mico, который отвечает моделью на сервере."
 
 #: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "Чтобы изменить время или дни, выберите Mico, который отвечает моделью на сервере."
+
+#: src/pages/settings/MorningBriefSettings.tsx
 msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
 msgstr "Для утренней сводки нужен Mico, который отвечает моделью на сервере, а не через CLI на компьютере."
 

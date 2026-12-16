@@ -32,6 +32,21 @@ vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   provisionComputer: async () => ({ id: "computer-1", kind: "desktop" }),
 }));
 
+// The PC check runs as it does in production unless a test makes it answer (a brief must never reach it).
+const checkPcAwaySpy = vi.hoisted(() => ({ next: null as null | { action: string } , calls: 0 }));
+vi.mock("./pc-away.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./pc-away.js")>();
+  return {
+    ...original,
+    checkPcAway: async (...args: Parameters<typeof original.checkPcAway>) => {
+      checkPcAwaySpy.calls += 1;
+      const answer = checkPcAwaySpy.next;
+      checkPcAwaySpy.next = null;
+      return answer ? (answer as Awaited<ReturnType<typeof original.checkPcAway>>) : original.checkPcAway(...args);
+    },
+  };
+});
+
 // Group writes run against Postgres in the journeys; here only the dispatch is under test.
 const createFleetGroupMock = vi.hoisted(() => vi.fn());
 const createScheduleMock = vi.hoisted(() =>
@@ -2986,6 +3001,29 @@ describe("morning brief turns", () => {
     await f.run(false, false);
     expect(f.runtimeRun).not.toHaveBeenCalled();
     expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet on a CLI engine before its PC is asked, so it never waits for an away PC", async () => {
+    // Before: the PC was checked first; with the PC away the brief parked to wait for it, and only
+    // after the wait was it refused for its engine.
+    checkPcAwaySpy.calls = 0;
+    checkPcAwaySpy.next = { action: "parked" };
+    const f = fixture({ trigger: "routine", routineRow: brief, agentEngine: "claude" });
+    await f.run(false, false);
+    expect(checkPcAwaySpy.calls).toBe(0);
+    checkPcAwaySpy.next = null;
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("still asks the PC for an ordinary routine on a CLI engine", async () => {
+    checkPcAwaySpy.calls = 0;
+    checkPcAwaySpy.next = { action: "parked" };
+    const f = fixture({ trigger: "routine", routineRow: { createdByTokenName: null }, agentEngine: "claude" });
+    await f.run(false, false);
+    expect(checkPcAwaySpy.calls).toBe(1);
+    checkPcAwaySpy.next = null;
+    expect(f.finalizeRun).not.toHaveBeenCalled();
   });
 
   it("keeps the same output ceiling on its backup models, not only on the primary", async () => {

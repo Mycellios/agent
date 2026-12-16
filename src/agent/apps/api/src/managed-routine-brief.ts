@@ -9,9 +9,12 @@ import { routineDtoInclude } from "./routines.js";
 
 /**
  * The generic routine edit of the person's morning brief, once managedRoutineEditRefusal allowed it:
- * only its name, notifications and on/off. On/off is the brief's own change (updateMorningBrief,
- * under the person's lock, with the switches, the time zone and the engine checked), so the routine
- * list's toggle is never a second switch that a move of the brief could lose or undo.
+ * only its name, notifications and on/off. The whole edit is ONE change of the brief
+ * (updateMorningBrief, under the person's lock, with the switches, the time zone and the engine
+ * checked): the routine it read is checked inside that transaction, so an edit of a brief that was
+ * moved to another Mico meanwhile is refused (NOT_FOUND) and changes nothing anywhere, and the name,
+ * notifications and on/off are applied together or not at all. The routine list's toggle is never a
+ * second switch that a move of the brief could lose or undo.
  */
 export async function updateBriefRoutine(
   ctx: Pick<RouterContext, "deps">,
@@ -22,31 +25,21 @@ export async function updateBriefRoutine(
 ) {
   const { deps } = ctx;
   const scope = { spaceId: actor.spaceId, userId: actor.userId };
-  if (input.active !== undefined && input.active !== existing.active) {
-    const result = await updateMorningBrief(deps, scope, { enabled: input.active });
+  const enabled = input.active !== undefined && input.active !== existing.active ? input.active : undefined;
+  const name = input.name !== undefined && input.name !== existing.name ? input.name : undefined;
+  const notify =
+    input.notify !== undefined && input.notify !== existing.notify ? input.notify : undefined;
+  if (enabled !== undefined || name !== undefined || notify !== undefined) {
+    const result = await updateMorningBrief(deps, scope, {
+      routineId: existing.id,
+      ...(enabled !== undefined ? { enabled } : {}),
+      ...(name !== undefined ? { name } : {}),
+      ...(notify !== undefined ? { notify } : {}),
+    });
     if (!result.ok) {
       const [code, message] = MORNING_BRIEF_REFUSALS[result.code];
       throw new ORPCError(code, { message });
     }
-  }
-  const name = input.name !== undefined && input.name !== existing.name ? input.name : undefined;
-  const notify =
-    input.notify !== undefined && input.notify !== existing.notify ? input.notify : undefined;
-  if (name !== undefined || notify !== undefined) {
-    // Only these columns: the schedule and the switch stay as the brief's own change left them.
-    const renamed = await deps.prisma.routine.updateMany({
-      where: {
-        id: existing.id,
-        spaceId: actor.spaceId,
-        userId: actor.userId,
-        bot: { archivedAt: null },
-      },
-      data: {
-        ...(name !== undefined ? { name } : {}),
-        ...(notify !== undefined ? { notify } : {}),
-      },
-    });
-    if (renamed.count !== 1) throw new ORPCError("NOT_FOUND");
   }
   const row = await deps.prisma.routine.findFirst({
     where: { id: existing.id, spaceId: actor.spaceId, userId: actor.userId },

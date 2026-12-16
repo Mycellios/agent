@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -4249,6 +4249,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           Boolean(await resolveMemberMainModel(deps, run).catch(() => null)));
       if (leaseTarget.computerSwitching) {
         await requeueComputerRun(deps, runId, workerId, fence, resumeCheckpoint, heldForTakeover);
+        return;
+      }
+      // A morning brief whose Mico now answers with an engine that cannot hold its output ceiling (a
+      // CLI) ends quiet here, by its provenance, before its PC is even asked: it never waits for an
+      // away PC only to be refused when the PC comes back.
+      if (!morningBriefEngineAllowed(agentEngine) && (isMorningBriefRun(current) || current.routineId) &&
+        (await classifyManagedRoutineRun(deps.prisma, current)) === "brief") {
+        const claimed = await deps.prisma.run.updateMany({
+          where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
+          data: { waitingForDevice: null },
+        });
+        if (claimed.count !== 1) return;
+        const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
+        getLogger().info("morning_brief.quiet_before_model", { "run.id": runId, reason: "engine" });
+        await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
         return;
       }
       // Unattended work of a This PC Mico waits for its home PC while it is away, before any
@@ -12960,6 +12975,7 @@ async function scheduleRoutineRetry(
     trigger: string;
     routineId: string | null;
     retryOfRunId: string | null;
+    clientNonce?: string | null;
   },
   error: unknown,
 ): Promise<boolean> {
@@ -12967,6 +12983,8 @@ async function scheduleRoutineRetry(
     run.trigger !== "routine" ||
     !run.routineId ||
     run.retryOfRunId ||
+    // A brief run keeps its provenance on itself, also after its routine is gone or replaced.
+    isMorningBriefRun(run) ||
     !(error instanceof TransientModelError)
   ) {
     return false;
@@ -12976,7 +12994,7 @@ async function scheduleRoutineRetry(
     const [routine, toolCalls, botMessages] = await Promise.all([
       deps.prisma.routine.findUnique({
         where: { id: run.routineId },
-        select: { nextRunAt: true },
+        select: { nextRunAt: true, createdByTokenName: true, createdByTokenId: true },
       }),
       deps.prisma.event.count({ where: { runId: run.id, type: "agent.tool.called" } }),
       deps.prisma.message.count({
@@ -12984,6 +13002,9 @@ async function scheduleRoutineRetry(
       }),
     ]);
     if (!routine || toolCalls > 0 || botMessages > 0) return false;
+    // A managed routine (look, pending review, morning brief) is never retried: no retry job is queued
+    // for its consumer to drop later, so the failure is told now, once.
+    if (managedRoutineSource(routine)) return false;
     if (routineNextRunIsNear(routine.nextRunAt, retryAt)) return false;
     await deps.jobs.enqueue(routineRetryJob(run.id, new Date(retryAt)));
     return true;

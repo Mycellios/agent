@@ -160,7 +160,7 @@ describe("one brief a day", () => {
 
 describe("the brief run's own provenance", () => {
   it("is the server's nonce on a routine run, never a person's message", () => {
-    const nonce = morningBriefRunNonce("user-1", "2026-12-14");
+    const nonce = morningBriefRunNonce("user-1", new Date("2026-12-14T07:05:00.000Z"));
     expect(nonce.startsWith(MORNING_BRIEF_RUN_NONCE_PREFIX)).toBe(true);
     expect(isMorningBriefRun({ trigger: "routine", clientNonce: nonce })).toBe(true);
     expect(isMorningBriefRun({ trigger: "user", clientNonce: nonce })).toBe(false);
@@ -170,8 +170,8 @@ describe("the brief run's own provenance", () => {
 
   it("keeps whether the person asked for it on the run, so its history says Run now, not scheduled", () => {
     // Before: Run now got the scheduled nonce, so the history showed it as scheduled.
-    const scheduled = { trigger: "routine", clientNonce: morningBriefRunNonce("user-1", "2026-12-14") };
-    const asked = { trigger: "routine", clientNonce: morningBriefRunNonce("user-1", "2026-12-14", true) };
+    const scheduled = { trigger: "routine", clientNonce: morningBriefRunNonce("user-1", new Date("2026-12-14T07:05:00.000Z")) };
+    const asked = { trigger: "routine", clientNonce: morningBriefRunNonce("user-1", new Date("2026-12-14T07:05:00.000Z"), true) };
     expect(isMorningBriefRun(asked)).toBe(true);
     expect(isManualMorningBriefRun(asked)).toBe(true);
     expect(isManualMorningBriefRun(scheduled)).toBe(false);
@@ -181,6 +181,19 @@ describe("the brief run's own provenance", () => {
     expect(routineRunSource(scheduled, { watch: { kind: "pending" } })).toBe("schedule");
     expect(isPersonRequestedRoutineRun(asked)).toBe(true);
     expect(isPersonRequestedRoutineRun(scheduled)).toBe(false);
+    // A run of an earlier release (a local date in its nonce) is still a brief.
+    expect(isMorningBriefRun({ trigger: "routine", clientNonce: "mycellios:morning-brief:user-1:2026-12-14" })).toBe(true);
+    expect(isManualMorningBriefRun({ trigger: "routine", clientNonce: "mycellios:morning-brief:user-1:2026-12-14:manual" })).toBe(true);
+  });
+
+  it("names the instant, never a local date, so two local days in different zones never share a nonce", () => {
+    // Before: the nonce ended in the local date, so after Tokyo then Los Angeles the second day's brief
+    // collided with the first's in the same Space and was refused by the runs' unique key.
+    const tokyo = new Date("2026-12-15T23:05:00.000Z"); // Wednesday 08:05 in Tokyo
+    const losAngeles = new Date("2026-12-16T16:05:00.000Z"); // Wednesday 08:05 in Los Angeles
+    expect(morningBriefRunNonce("user-1", tokyo)).not.toBe(morningBriefRunNonce("user-1", losAngeles));
+    expect(morningBriefRunNonce("user-1", tokyo)).toBe("mycellios:morning-brief:user-1:2026-12-15T23:05:00.000Z");
+    expect(morningBriefRunNonce("user-1", tokyo, true)).toBe("mycellios:morning-brief:user-1:2026-12-15T23:05:00.000Z:manual");
   });
 });
 

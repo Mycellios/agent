@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { isMorningBriefRun, localClock, MORNING_BRIEF_SOURCE } from "@mycellios/core";
+import { isMorningBriefRun, localClock, MORNING_BRIEF_SOURCE, PROACTIVE_LOOK_SOURCE, unmanagedRoutineWhere } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
-import { asSystem, createDb, createSpaceForMember, failedWorkByBot, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
+import { asSystem, claimRoutineEvent, createDb, createSpaceForMember, failedWorkByBot, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   claimMorningBriefRun,
@@ -12,6 +12,7 @@ import {
   queueManualMorningBrief,
   updateMorningBrief,
 } from "./morning-brief.js";
+import { archiveBot, destroyBot } from "./child-bots.js";
 import { collectNeedsYou } from "./needs-you.js";
 import { classifyManagedRoutineRun } from "./proactive-look.js";
 
@@ -188,7 +189,7 @@ describePostgres("Morning brief (PostgreSQL)", () => {
     expect(await recordOf(owner.botId)).not.toHaveProperty("lastDate");
     const claimed = await claim(owner, await due(owner), { fingerprint: passed.run ? passed.fingerprint : "" });
     const brief = runOf(claimed)!;
-    expect(brief).toMatchObject({ trigger: "routine", routineId: routine.id, clientNonce: `mycellios:morning-brief:${owner.userId}:${today}`, status: "queued" });
+    expect(brief).toMatchObject({ trigger: "routine", routineId: routine.id, clientNonce: `mycellios:morning-brief:${owner.userId}:${now.toISOString()}`, status: "queued" });
     expect(await recordOf(owner.botId)).toMatchObject({ lastDate: today, lastAt: now.toISOString(), attemptRunId: brief.id });
     expect((await routineOf(owner)).nextRunAt).toEqual(at(1, occurrence));
     expect(await gate(new Date(now.getTime() + 30 * MINUTE))).toEqual({ run: false, reason: "same_day" });
@@ -497,5 +498,157 @@ describePostgres("Morning brief (PostgreSQL)", () => {
     const results = await Promise.all([0, 1, 2].map(() => update(owner, { botId: owner.botId, enabled: true })));
     expect(results.filter((result) => result.ok)).not.toHaveLength(0);
     expect(await system.routine.count({ where: { userId: owner.userId, createdByTokenName: MORNING_BRIEF_SOURCE } })).toBe(1);
+  });
+
+  it("judges a zone change by instants: Tokyo then Los Angeles admits the new local day, and Run now never returns yesterday's run", async () => {
+    // Before: the run's nonce named the local date. Tokyo then Los Angeles: the second day's brief was
+    // admitted and then refused by the runs' unique key (same date string in the same Space). London then
+    // the Azores: a Run now returned the earlier run although it was yesterday in the zone in force.
+    const tokyo = await provision("Asia/Tokyo");
+    await run(tokyo, { status: "waiting_input", createdAt: at(-8) });
+    const lastWeek = plusDays(today, -7);
+    const tokyoAt = localMoment(lastWeek, "Asia/Tokyo", 8, 5);
+    await update(tokyo, { botId: tokyo.botId, enabled: true }, tokyoAt);
+    expect(runOf(await claim(tokyo, await due(tokyo, tokyoAt), { scheduledAt: tokyoAt, at: tokyoAt }))).toBeTruthy();
+    await system.user.update({ where: { id: tokyo.userId }, data: { timezone: "America/Los_Angeles" } });
+    const routine = await routineOf(tokyo);
+    await system.routine.update({ where: { id: routine.id }, data: { timezone: "America/Los_Angeles" } });
+    const laAt = localMoment(lastWeek, "America/Los_Angeles", 8, 5);
+    expect(localDate(laAt, "America/Los_Angeles")).toBe(localDate(tokyoAt, "Asia/Tokyo"));
+    expect(localDate(tokyoAt, "America/Los_Angeles")).not.toBe(localDate(laAt, "America/Los_Angeles"));
+    const second = await claim(tokyo, { ...(await due(tokyo, laAt)), timezone: "America/Los_Angeles" }, { scheduledAt: laAt, at: laAt, fingerprint: LIST_2 });
+    expect(runOf(second)).toBeTruthy();
+    expect(await briefRuns(tokyo.userId)).toHaveLength(2);
+
+    const london = await provision("Europe/London");
+    const londonAsk = localMoment(today, "Europe/London", 0, 30);
+    const azoresAsk = localMoment(today, "Atlantic/Azores", 0, 10);
+    await run(london, { status: "waiting_input", createdAt: new Date(londonAsk.getTime() - 30 * MINUTE) });
+    await update(london, { botId: london.botId, enabled: true }, londonAsk);
+    const briefRoutine = await routineOf(london);
+    const first = await manual(london, briefRoutine, londonAsk);
+    expect(first).toMatchObject({ ok: true, created: true });
+    await system.user.update({ where: { id: london.userId }, data: { timezone: "Atlantic/Azores" } });
+    expect(localDate(londonAsk, "Atlantic/Azores")).not.toBe(localDate(azoresAsk, "Atlantic/Azores"));
+    const again = await manual(london, briefRoutine, azoresAsk);
+    expect(again).toMatchObject({ ok: true, created: true });
+    expect(again.ok && first.ok && again.runId).not.toBe(first.ok ? first.runId : "");
+    // A repeat press the same Azores day returns that day's run.
+    expect(await manual(london, briefRoutine, new Date(azoresAsk.getTime() + MINUTE))).toEqual({ ok: true, runId: again.ok ? again.runId : "", created: false });
+  });
+
+  it("never deadlocks archiving a Mico against turning its brief off or moving it (ten times each)", async () => {
+    // Before: archiving locked the routines and then the Mico, the brief the Mico and then the routine,
+    // so the two at once could deadlock (P2034).
+    const lifecycle = () => ({ ...deps(), sandbox: {} as never, home: {} as never });
+    const context = (who: Identity) => ({ operationId: randomUUID(), traceId: randomUUID(), spaceId: who.spaceId, userId: who.userId, botId: who.botId, signal: new AbortController().signal });
+    for (let round = 0; round < 10; round += 1) {
+      const owner = await provision();
+      const other = await mico(owner);
+      await waiting(owner);
+      expect(await update(owner, { botId: owner.botId, enabled: true })).toEqual({ ok: true });
+      const bot = await system.bot.findUniqueOrThrow({ where: { id: owner.botId } });
+      const change = round % 2 === 0 ? update(owner, { enabled: false }) : update(owner, { botId: other.botId });
+      const [archived, changed] = await Promise.allSettled([
+        runAsTenant(scopeOf(owner), () => archiveBot(lifecycle() as never, { ...bot, archivedAt: null }, context(owner))),
+        change,
+      ]);
+      expect(archived.status).toBe("fulfilled");
+      expect(changed.status).toBe("fulfilled");
+      const routines = await system.routine.findMany({ where: { userId: owner.userId, createdByTokenName: MORNING_BRIEF_SOURCE } });
+      expect(routines.length).toBeLessThanOrEqual(1);
+      // Whatever went first, nothing of the brief runs on the archived Mico.
+      for (const row of routines) if (row.botId === owner.botId) expect(row.active).toBe(false);
+    }
+    // Deleting the Mico takes the same order.
+    for (let round = 0; round < 10; round += 1) {
+      const owner = await provision();
+      await mico(owner);
+      expect(await update(owner, { botId: owner.botId, enabled: true })).toEqual({ ok: true });
+      const bot = await system.bot.findUniqueOrThrow({ where: { id: owner.botId } });
+      const [deleted, changed] = await Promise.allSettled([
+        runAsTenant(scopeOf(owner), () => destroyBot(lifecycle() as never, { ...bot, archivedAt: null }, context(owner), { deleteMemories: true })),
+        update(owner, { enabled: false }),
+      ]);
+      expect(deleted.status).toBe("fulfilled");
+      expect(changed.status).toBe("fulfilled");
+      expect(await system.bot.count({ where: { id: owner.botId } })).toBe(0);
+    }
+  });
+
+  it("applies an edit from the routine list all or nothing when the brief moves at the same time (ten times)", async () => {
+    // Before: the edit turned the brief off without the routine it read, so after a move it turned the
+    // new Mico's brief off and then answered NOT_FOUND for its name and notifications.
+    for (let round = 0; round < 10; round += 1) {
+      const owner = await provision();
+      const other = await mico(owner);
+      expect(await update(owner, { botId: owner.botId, enabled: true })).toEqual({ ok: true });
+      const original = await routineOf(owner);
+      const [moved, edited] = await Promise.all([
+        update(owner, { botId: other.botId }),
+        update(owner, { routineId: original.id, enabled: false, notify: false, name: "Brief" }),
+      ]);
+      expect(moved).toEqual({ ok: true });
+      const final = await routineOf(owner);
+      expect(final.botId).toBe(other.botId);
+      if (edited.ok) {
+        // The edit went first: the move carried all of it.
+        expect(final).toMatchObject({ active: false, notify: false, name: "Brief" });
+        expect(await recordOf(other.botId)).toMatchObject({ enabled: false });
+      } else {
+        // The move went first: nothing of the edit landed on the new Mico.
+        expect(edited).toEqual({ ok: false, code: "not_found" });
+        expect(final).toMatchObject({ active: true, notify: true, name: "Morning brief" });
+        expect(await recordOf(other.botId)).toMatchObject({ enabled: true });
+      }
+    }
+  });
+
+  it("keeps every outside entry away from a managed routine, an older one with a webhook included", async () => {
+    // Before: only the change trigger was checked; an older look or brief with its webhook on took signed
+    // events outside its schedule and budget.
+    const owner = await provision();
+    await update(owner, { botId: owner.botId, enabled: true });
+    const brief = await routineOf(owner);
+    const base = { spaceId: owner.spaceId, userId: owner.userId, botId: owner.botId, prompt: "x", crons: ["0 9 * * *"], timezone: "UTC", active: true, webhookEnabled: true };
+    const look = await system.routine.create({ data: { ...base, name: "Look", createdByTokenName: PROACTIVE_LOOK_SOURCE } });
+    const tokenRoutine = await system.routine.create({ data: { ...base, name: "Token", createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: "tok-1" } });
+    const ordinary = await system.routine.create({ data: { ...base, name: "Ordinary" } });
+    const named = await system.routine.create({ data: { ...base, name: "Named", createdByTokenName: "some token" } });
+    await system.routine.update({ where: { id: brief.id }, data: { webhookEnabled: true } });
+    // The filter every outside entry uses, as PostgreSQL evaluates it (a null name stays ordinary).
+    const open = await system.routine.findMany({ where: { userId: owner.userId, AND: [unmanagedRoutineWhere()] }, select: { id: true } });
+    expect(open.map((row) => row.id).sort()).toEqual([tokenRoutine.id, ordinary.id, named.id].sort());
+    // A signed event for the older managed rows is refused before anything is recorded.
+    for (const routine of [brief, look]) {
+      await system.routineWebhookSecret.create({ data: { id: randomUUID(), spaceId: owner.spaceId, userId: owner.userId, routineId: routine.id, ciphertext: "x" } });
+      const secret = await system.routineWebhookSecret.findFirstOrThrow({ where: { routineId: routine.id } });
+      const claimed = await runAsTenant(scopeOf(owner), () => claimRoutineEvent(db.prisma, { routineId: routine.id, secretId: secret.id, keyDigest: "a".repeat(64), payload: {} }));
+      expect(claimed).toEqual({ kind: "refused" });
+      expect(await system.routineEventReceipt.count({ where: { routineId: routine.id } })).toBe(0);
+    }
+    // Saving the brief switches its outside triggers off.
+    expect(await update(owner, { hour: 9 })).toEqual({ ok: true });
+    expect(await system.routine.findUniqueOrThrow({ where: { id: brief.id } })).toMatchObject({ webhookEnabled: false, githubEnabled: false, messageProvider: null });
+  });
+
+  // KNOWN GAP (review round 3, finding 1): deleting the Mico that sent today's brief deletes its runs and
+  // its record (Run and Bot cascade), so a brief turned on in another Mico the same day passes every
+  // check and makes a second billable turn. Fixing it needs evidence per person that survives deleting
+  // the Mico and its Space, which the schema has nowhere to keep without a migration (see the spec).
+  // This test states the intended behaviour and is expected to fail until that store exists.
+  it.fails("makes no second brief the same day after the Mico that sent the first is deleted (known gap)", async () => {
+    const owner = await provision();
+    const other = await mico(owner);
+    await waiting(owner);
+    await run(other, { status: "waiting_input", createdAt: new Date(now.getTime() - 30 * MINUTE) });
+    expect(await update(owner, { botId: owner.botId, enabled: true })).toEqual({ ok: true });
+    const first = runOf(await claim(owner, await due(owner)))!;
+    await system.run.update({ where: { id: first.id }, data: { status: "completed", quiet: false } });
+    await system.bot.delete({ where: { id: owner.botId } });
+    expect(await update(other, { botId: other.botId, enabled: true })).toEqual({ ok: true });
+    const later = new Date(now.getTime() + 10 * MINUTE);
+    const second = await claim(other, await due(other, later), { scheduledAt: later, at: later, fingerprint: LIST_2 });
+    expect(second).toMatchObject({ skipped: "same_day" });
   });
 });

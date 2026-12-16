@@ -159,3 +159,25 @@ it("explains a brief paused because its Mico moved to a CLI engine, and can stil
   await act(async () => control("Send a morning brief").click());
   expect(update).toHaveBeenLastCalledWith({ enabled: false });
 });
+
+it("locks the time and days while the sending Mico answers with a CLI, and says how to change them", async () => {
+  // Before: the time and days stayed editable and the server refused the change for its engine.
+  const mixed = [{ id: "cli", name: "Mico CLI", color: "green", agentEngine: "codex" }, { id: "pi", name: "Mico Pi", color: "purple", agentEngine: "pi" }] as Bot[];
+  for (const current of [state({ enabled: true, botId: "cli", pausedReason: "engine" }), state({ enabled: false, botId: "cli" })]) {
+    const update = vi.fn(async () => current);
+    mocked.client = { morningBrief: { status: vi.fn(async () => current), update } } as unknown as RpcClient;
+    await act(async () => root.render(<MorningBriefSettings bots={mixed} />));
+    expect((control("Time") as HTMLSelectElement).disabled).toBe(true);
+    expect((control("Days") as HTMLSelectElement).disabled).toBe(true);
+    expect(el.textContent).toContain("Pick a Mico that answers with a model on the server to change the time or days.");
+    // Moving the brief to a Mico on the server stays possible.
+    expect((control("Sent by") as HTMLSelectElement).disabled).toBe(false);
+    await act(async () => root.unmount());
+    root = createRoot(el);
+  }
+  // On a Mico on the server they stay open, without the hint.
+  mocked.client = { morningBrief: { status: vi.fn(async () => state({ enabled: true, botId: "pi" })), update: vi.fn() } } as unknown as RpcClient;
+  await act(async () => root.render(<MorningBriefSettings bots={mixed} />));
+  expect((control("Time") as HTMLSelectElement).disabled).toBe(false);
+  expect(el.textContent).not.toContain("to change the time or days");
+});

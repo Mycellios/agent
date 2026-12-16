@@ -3,6 +3,7 @@ import type { NotificationMessage } from "@mycellios/adapter-kit";
 import { ModelAccountError, SandboxRateLimitError, TransientModelError } from "@mycellios/adapter-kit";
 import type * as DbModule from "@mycellios/db";
 import { countUnreadInboxChats } from "@mycellios/db";
+import { PENDING_REVIEW_SOURCE, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
@@ -45,6 +46,8 @@ interface Scenario {
   attempts?: number;
   /** The run goes back to the queue instead of failing. */
   recovers?: boolean;
+  /** The routine's provenance (a managed routine's source, no credential behind it). */
+  routineSource?: string;
 }
 
 async function failRun(scenario: Scenario) {
@@ -102,6 +105,9 @@ async function failRun(scenario: Scenario) {
     routine: {
       findUnique: vi.fn(async () => ({
         notify: scenario.routineNotify ?? true,
+        ...(scenario.routineSource
+          ? { spaceId: "space-1", userId: "user-1", botId: "bot-1", createdByTokenName: scenario.routineSource, createdByTokenId: null }
+          : {}),
         nextRunAt:
           scenario.nextRunAt === undefined
             ? new Date(NOW.getTime() + 24 * 60 * MINUTE)
@@ -364,6 +370,17 @@ describe("retrying a routine run after a transient model failure", () => {
       expect.anything(),
     );
   });
+
+  it.each([PROACTIVE_LOOK_SOURCE, PENDING_REVIEW_SOURCE])(
+    "never queues a retry for a managed routine (%s): the failure is told now, once",
+    async (source) => {
+      // Before: the retry job was queued and its consumer dropped it later, so the notice came late.
+      const { retries, send } = await failRun({ error: overloaded(), routineSource: source });
+      expect(retries).toEqual([]);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: "failure" }), expect.anything());
+    },
+  );
 
   it("does not schedule a routine retry for a chat run", async () => {
     const { retries } = await failRun({ error: overloaded(), trigger: "user" });

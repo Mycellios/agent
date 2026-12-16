@@ -8771,6 +8771,10 @@ msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that 
 msgstr "Duraklatıldı: Bu Mico artık bir bilgisayardaki CLI ile yanıt veriyor. Sunucudaki bir modelle yanıt veren bir Mico seçin."
 
 #: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "Saati veya günleri değiştirmek için sunucudaki bir modelle yanıt veren bir Mico seçin."
+
+#: src/pages/settings/MorningBriefSettings.tsx
 msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
 msgstr "Sabah özeti, bilgisayardaki bir CLI ile değil, sunucudaki bir modelle yanıt veren bir Mico gerektirir."
 

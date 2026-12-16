@@ -454,7 +454,7 @@ describe("the morning brief's scheduled wake-up", () => {
     await wake(f);
     expect(f.tx.run.create).toHaveBeenCalledTimes(1);
     expect(f.tx.run.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ trigger: "routine", routineId: "routine-1", clientNonce: morningBriefRunNonce("user-1", "2026-12-14") }),
+      data: expect.objectContaining({ trigger: "routine", routineId: "routine-1", clientNonce: morningBriefRunNonce("user-1", new Date(scheduledAt.getTime() + 1_000)) }),
     }));
     expect(f.state.prefs).toMatchObject({ morningBrief: { lastDate: "2026-12-14", attemptRunId: "new-1" } });
     // Claimed in the same transaction as the run: the skip path never moved the schedule.

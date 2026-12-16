@@ -154,6 +154,38 @@ export function managedRoutineSource(
     : null;
 }
 
+/** Every managed routine's source name (see managedRoutineSource). */
+export const MANAGED_ROUTINE_SOURCES = [PROACTIVE_LOOK_SOURCE, "mycellios:pending-review", "mycellios:morning-brief"] as const;
+
+/**
+ * A database filter for routines that are NOT managed (the negation of managedRoutineSource, written
+ * so a null name or a credential keeps a routine ordinary). Every outside entry (signed routine
+ * events, the bot's webhook, GitHub, messaging, Mico scripts and API keys) selects routines with it,
+ * so a managed routine runs only on its own schedule: an old row that still has an outside trigger
+ * switched on never starts from it, outside its switches and budget.
+ */
+export function unmanagedRoutineWhere(): {
+  OR: [{ createdByTokenId: { not: null } }, { createdByTokenName: null }, { createdByTokenName: { notIn: string[] } }];
+} {
+  return {
+    OR: [
+      { createdByTokenId: { not: null } },
+      { createdByTokenName: null },
+      { createdByTokenName: { notIn: [...MANAGED_ROUTINE_SOURCES] } },
+    ],
+  };
+}
+
+/**
+ * The outside triggers a managed routine never keeps: written whenever one is saved or turned on, so
+ * an older row normalizes itself (its outside entries refuse it anyway, by unmanagedRoutineWhere).
+ */
+export const MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS = {
+  webhookEnabled: false,
+  githubEnabled: false,
+  messageProvider: null,
+} as const;
+
 /**
  * Whether a managed routine still has only its own trigger: the look and the morning brief run on
  * their schedule (no change trigger), the pending review on its own `pending` watch. The scheduler

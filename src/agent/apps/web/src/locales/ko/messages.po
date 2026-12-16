@@ -8771,6 +8771,10 @@ msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that 
 msgstr "일시 중지됨: 이 Mico는 이제 컴퓨터의 CLI로 답합니다. 서버의 모델로 답하는 Mico를 선택하세요."
 
 #: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "시간이나 요일을 바꾸려면 서버의 모델로 답하는 Mico를 선택하세요."
+
+#: src/pages/settings/MorningBriefSettings.tsx
 msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
 msgstr "아침 브리핑에는 컴퓨터의 CLI가 아니라 서버의 모델로 답하는 Mico가 필요합니다."
 
