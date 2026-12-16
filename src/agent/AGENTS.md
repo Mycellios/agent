@@ -308,7 +308,10 @@
   Managed routines (look, pending review and morning brief) are classified once by provenance for every trigger
   with one helper, `managedRoutineSource` (reserved name AND `createdByTokenId = null`; a credential's routine
   with that name is ordinary everywhere). A webhook wired to one gets the same limits; a vanished routine fails
-  closed. They are never edited or deleted by the model's schedule tools, never auto-retried or rerun after a
+  closed. Every outside entry (signed routine events, the bot's webhook, GitHub, messaging, Mico scripts and API
+  keys) selects routines with `unmanagedRoutineWhere()`, so a managed routine never starts from one even if an older
+  row still has the trigger on, and every save of one writes `MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS`. They are never
+  edited or deleted by the model's schedule tools, never auto-retried (no retry job is even queued) or rerun after a
   reconnect, and the generic routine edit never changes their schedule, zone, place or trigger (no webhook, GitHub
   or messaging trigger; the review keeps only its pending watch, the look and the brief no watch and no prompt
   change; the brief changes there only name, notifications and on/off, the last through `updateMorningBrief`).
@@ -373,9 +376,11 @@
   `createdByTokenId = null` (never by name; credential names starting with `mycellios:` are refused at issue and
   by the routine API), runs in the main chat of the Mico the person picked; its settings are the `morningBrief`
   record in that Mico's `Bot.micoPreferences` (no schema change), written only by the owner's `morningBrief.update`
-  and the brief's own admission and turn. Every change (`updateMorningBrief`, the routine list's on/off and delete)
+  and the brief's own admission and turn. Every change (`updateMorningBrief`, the routine list's edit and delete)
   is one transaction under the person's advisory lock (across Spaces), then the Mico rows in id order (also in the
-  bulk preferences update), then routine rows: a move makes the destination's routine with the origin's record
+  bulk preferences update, archiving and deleting a Mico, which re-read its runs under that lock), then routine rows.
+  The routine list's edit passes the routine it read (`routineId`, checked in the transaction) with its on/off, name and
+  notifications, all or nothing; a move keeps the routine's name and notifications: a move makes the destination's routine with the origin's record
   (day, attempt, delivery) and removes the origin in the same transaction, so a concurrent change waits its turn and
   is never lost (no claims, no "busy"); a refusal rolls everything back. Only Micos on the server's Pi engine send
   it (the only engine that enforces the 4,096-token output ceiling): the screen lists only those and explains a
@@ -383,8 +388,10 @@
   chosen local hour (6..11, default 8) plus a fixed 1..14 minute per person, weekdays by default, in the person's
   saved `User.timezone`; without one it is neither made nor sent (no UTC guess); a changed zone realigns the routine.
   The day is judged only by instants in the zone in force (`lastDate` is display only). Runs carry their provenance
-  in `Run.clientNonce` (`mycellios:morning-brief:<userId>:<local date>`, `:manual` appended for Run now, so its
-  history says Run now; unique per Space): a run whose routine was deleted stays a brief (`isMorningBriefRun`),
+  in `Run.clientNonce` (`mycellios:morning-brief:<userId>:<admission instant, ISO>`, `:manual` appended for Run now, so
+  its history says Run now; never a local date, which a zone change could make two days share; runs of earlier
+  releases end in a date and stay briefs); a repeat Run now returns the person's manual run of this routine whose
+  instant falls on today in the zone in force: a run whose routine was deleted stays a brief (`isMorningBriefRun`),
   never a review. One model turn a day per person across all Spaces and Micos, scheduled or asked for:
   `evaluateMorningBrief` (pure, in `wakeRoutine`) skips without writing; `claimMorningBriefRun` claims the
   occurrence, re-checks and writes the run and the day in one transaction (of two wake-ups only one claims), and Run
@@ -396,7 +403,8 @@
   [hour, hour+3h) window of the run's own local day in the zone in force (Run now: 3 h from its creation), the
   person's first brief run of that day across Spaces (a zone change can admit two; the earlier keeps the day), a
   non-empty list and, for scheduled runs, a list different from the last delivery; otherwise the run ends quiet
-  with no model call. The turn gets only `MORNING_BRIEF_TOOL_NAMES`, no connector tools, enforced on the built-in
+  with no model call. Before its PC is asked, the executor ends quiet a brief (by provenance) whose engine is not Pi,
+  so it never waits for an away PC. The turn gets only `MORNING_BRIEF_TOOL_NAMES`, no connector tools, enforced on the built-in
   selection, the final list and at dispatch, the output ceiling on the primary and every backup model, and the
   merged list as escaped data (the same `needsYouView` as the API). A brief run never counts as the later run that
   replaces a failure in the list or the sidebar (`COALESCE(clientNonce, '')`, so a run without a nonce still does).
@@ -404,7 +412,10 @@
   `executor-routine-failure`, API `morning-brief`, `router` (managed edits), `routine-rerun`, `mico-settings-unreadable`
   and `mico-routines-http`, contracts `mico-credential-name` and web `MorningBriefSettings` tests;
   `morning-brief.postgres.test.ts` (real concurrency, dates relative to the database's now()) needs
-  `VERIFY_DATABASE=1`, also as a role without superuser or BYPASSRLS.
+  `VERIFY_DATABASE=1`, also as a role without superuser or BYPASSRLS. Known gap: deleting the Mico (or Space) that
+  sent today's brief deletes its runs and record (cascade), so a brief turned on elsewhere the same day can make a
+  second billable turn; closing it needs per-person evidence that survives that deletion, which needs a migration
+  (the suite keeps it as an expected failure). Keep both switches off in production until it is closed.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.
