@@ -56,18 +56,35 @@ export function morningBriefEnabled(env: Record<string, string | undefined> = pr
   return (value === "1" || value === "true") && chiefOfStaffEnabled(env);
 }
 
+/** Ends the nonce of a brief the person asked for (Run now), so its history says so. */
+export const MORNING_BRIEF_MANUAL_NONCE_SUFFIX = ":manual";
+
 /**
- * The nonce of the person's brief run of one local day. Unique per Space (runs' own constraint), so
- * a second brief of the same day in the same Space cannot even be written; across Spaces the
- * person's lock and the check of their brief runs keep it to one.
+ * The nonce of the person's brief run of one local day: its provenance (a brief) and whether the
+ * person asked for it (Run now), both on the run itself. Unique per Space (runs' own constraint); the
+ * one-a-day rule itself is kept by the person's lock and the check of their brief runs in every Space.
  */
-export function morningBriefRunNonce(userId: string, localDate: string): string {
-  return `${MORNING_BRIEF_RUN_NONCE_PREFIX}${userId}:${localDate}`;
+export function morningBriefRunNonce(userId: string, localDate: string, manual = false): string {
+  return `${MORNING_BRIEF_RUN_NONCE_PREFIX}${userId}:${localDate}${manual ? MORNING_BRIEF_MANUAL_NONCE_SUFFIX : ""}`;
 }
 
 /** A run the brief admitted: a routine run with the brief's nonce (never a person's own message). */
 export function isMorningBriefRun(run: { trigger: string; clientNonce?: string | null }): boolean {
   return run.trigger === "routine" && (run.clientNonce ?? "").startsWith(MORNING_BRIEF_RUN_NONCE_PREFIX);
+}
+
+/** A brief the person asked for (Run now), read from its own nonce. */
+export function isManualMorningBriefRun(run: { trigger: string; clientNonce?: string | null }): boolean {
+  return isMorningBriefRun(run) && (run.clientNonce ?? "").endsWith(MORNING_BRIEF_MANUAL_NONCE_SUFFIX);
+}
+
+/**
+ * The only agent engine whose output ceiling the brief can enforce: the server's Pi loop passes
+ * MORNING_BRIEF_MAX_OUTPUT_TOKENS on every model call. A CLI engine (Codex, Claude Code and the
+ * others) takes no such limit from us, so the brief is never set up or run on one.
+ */
+export function morningBriefEngineAllowed(agentEngine: string | null | undefined): boolean {
+  return (agentEngine ?? "pi") === "pi";
 }
 
 /** 1..14 minutes after the hour, the same every day for one person in one Space. */
@@ -128,12 +145,10 @@ export type MorningBriefScheduleInput = {
   routineTimezone: string;
   hour: number;
   days: MorningBriefDays;
-  /** Local date of the last brief started, from the record. */
-  lastDate: string | null;
   /**
    * When the last brief started (the record), and when each of the person's brief runs in any
-   * Space was made: a day is judged in the zone in force now, so a brief made under another zone
-   * still counts for today.
+   * Space was made: a day is judged only by instants in the zone in force now (never by a stored
+   * date string), so every Space and Run now apply the same rule.
    */
   lastAt?: Date | null;
   briefRunsAt?: readonly Date[];
@@ -154,11 +169,12 @@ export type MorningBriefSkip =
   | "inactive"
   | "not_owner"
   | "nothing"
-  | "unchanged";
+  | "unchanged"
+  | "engine";
 
 export type MorningBriefScheduleGate =
   | { run: true; clock: LocalClock }
-  | { run: false; reason: Exclude<MorningBriefSkip, "not_owner" | "nothing" | "unchanged"> };
+  | { run: false; reason: Exclude<MorningBriefSkip, "not_owner" | "nothing" | "unchanged" | "engine"> };
 
 /**
  * The checks that need no list: switches, the person's setting, the time zone, the local day and
@@ -176,7 +192,7 @@ export function morningBriefScheduleGate(input: MorningBriefScheduleInput): Morn
   if (clock.minutes < start || clock.minutes >= start + MORNING_BRIEF_WINDOW_MS / 60_000) {
     return { run: false, reason: "outside_window" };
   }
-  if (morningBriefSameDay({ timezone: input.timezone, date: clock.date, lastDate: input.lastDate, lastAt: input.lastAt ?? null, briefRunsAt: input.briefRunsAt ?? [] })) {
+  if (morningBriefSameDay({ timezone: input.timezone, date: clock.date, lastAt: input.lastAt ?? null, briefRunsAt: input.briefRunsAt ?? [] })) {
     return { run: false, reason: "same_day" };
   }
   if (morningBriefIdle(input.lastActivityAt, input.since, input.now)) return { run: false, reason: "inactive" };
@@ -184,17 +200,16 @@ export function morningBriefScheduleGate(input: MorningBriefScheduleInput): Morn
 }
 
 /**
- * A brief already started on this local day: the record's day, or the record's instant or any of
- * the person's brief runs (all Spaces, asked for or scheduled) on this date in the zone in force.
+ * A brief already started on this local day: the record's instant or any of the person's brief
+ * runs (all Spaces, asked for or scheduled) falls on this date in the zone in force. The one rule
+ * of the day: instants, compared in the zone in force, never a date string saved under another zone.
  */
 export function morningBriefSameDay(input: {
   timezone: string;
   date: string;
-  lastDate: string | null;
   lastAt: Date | null;
   briefRunsAt: readonly Date[];
 }): boolean {
-  if (input.lastDate === input.date) return true;
   const instants = [input.lastAt, ...input.briefRunsAt].filter((value): value is Date => value instanceof Date && Number.isFinite(value.getTime()));
   return instants.some((instant) => localClock(instant, input.timezone)?.date === input.date);
 }
@@ -247,13 +262,13 @@ export function morningBriefDelivery(
 
 /**
  * Whether an admitted brief may still reach the model when its turn starts (a queued turn, one that
- * waited for a usage limit, a retry of its attempt): a scheduled brief only inside its local
- * morning window on the day it was admitted, one the person asked for only within the window's
- * length after they asked and on the same local day. Anything else ends quiet, without a model.
+ * waited for a usage limit, a retry of its attempt): only on the local day its run was made, judged
+ * now in the zone in force (the same rule as admission); a scheduled brief only inside its local
+ * morning window, one the person asked for only within the window's length after they asked.
+ * Anything else ends quiet, without a model.
  */
 export function morningBriefTurnInWindow(input: {
   manual: boolean;
-  admittedDate: string | null;
   createdAt: Date;
   now: Date;
   timezone: string;
@@ -261,7 +276,7 @@ export function morningBriefTurnInWindow(input: {
   days: MorningBriefDays;
 }): boolean {
   const clock = localClock(input.now, input.timezone);
-  if (!clock || !input.admittedDate || clock.date !== input.admittedDate) return false;
+  if (!clock || localClock(input.createdAt, input.timezone)?.date !== clock.date) return false;
   if (input.manual) {
     const age = input.now.getTime() - input.createdAt.getTime();
     return age >= 0 && age < MORNING_BRIEF_WINDOW_MS;
@@ -269,6 +284,24 @@ export function morningBriefTurnInWindow(input: {
   if (input.days === "weekdays" && clock.weekday > 5) return false;
   const start = input.hour * 60;
   return clock.minutes >= start && clock.minutes < start + MORNING_BRIEF_WINDOW_MS / 60_000;
+}
+
+/**
+ * Whether this brief run is the person's first of its local day (zone in force, all Spaces): only
+ * that one may reach the model. Two runs can share a day only when the zone changed between them
+ * (each was admitted under its own zone); the earlier one (then the smaller id) keeps the day.
+ */
+export function morningBriefFirstOfDay(
+  run: { id: string; createdAt: Date },
+  others: readonly { id: string; createdAt: Date }[],
+  timezone: string,
+): boolean {
+  const day = localClock(run.createdAt, timezone)?.date;
+  if (!day) return false;
+  return !others.some((other) => other.id !== run.id &&
+    localClock(other.createdAt, timezone)?.date === day &&
+    (other.createdAt.getTime() < run.createdAt.getTime() ||
+      (other.createdAt.getTime() === run.createdAt.getTime() && other.id < run.id)));
 }
 
 /** What the brief's turn is told; the list follows in its instructions as data. */

@@ -37,13 +37,14 @@ export type MorningBriefDays = z.infer<typeof MorningBriefDays>;
 const BriefFingerprint = z.string().regex(/^[0-9a-f]{16}$/);
 /**
  * The person's morning brief, stored on the Mico that sends it. Written only by the server: the
- * owner's switch, local hour and days; `since` is when the person last turned it on, `creatingAt`
- * a short-lived claim while its routine is being made. The last ATTEMPT (a brief admitted to run):
- * `lastDate`/`lastAt` its local day and instant, `attemptRunId` its run, `attemptFingerprint` the
- * list it was given and `attemptManual` whether the person asked for it. The last DELIVERY (an
- * attempt whose run completed with a message): `deliveredRunId`, `deliveredFingerprint` and
- * `deliveredAt`, promoted from the attempt only after its run completed. `lastFingerprint` is the
- * earlier single field, read as nothing and dropped on the next write.
+ * owner's switch, local hour and days; `since` is when the person last turned it on. The last
+ * ATTEMPT (a brief admitted to run): `lastAt` its instant (the day is always judged from instants in
+ * the zone in force; `lastDate` is kept for reading only), `attemptRunId` its run and
+ * `attemptFingerprint` the list it was given (whether the person asked for it is on the run's own
+ * nonce). The last DELIVERY (an attempt whose run completed with a message): `deliveredRunId`,
+ * `deliveredFingerprint` and `deliveredAt`, promoted from the attempt only after its run completed.
+ * `creatingAt` and `attemptManual` (earlier releases) and `lastFingerprint` (the earlier single field)
+ * are read as nothing and dropped on the next write.
  */
 export const MorningBriefSetting = z.object({
   enabled: z.boolean(),
@@ -174,7 +175,7 @@ export const ProactiveLookUpdate = z.object({
 export type ProactiveLookUpdate = z.infer<typeof ProactiveLookUpdate>;
 
 /** Why the morning brief is not sending right now, although it is on. */
-export const MorningBriefPausedReason = z.enum(["inactive", "no_timezone"]);
+export const MorningBriefPausedReason = z.enum(["inactive", "no_timezone", "engine"]);
 export type MorningBriefPausedReason = z.infer<typeof MorningBriefPausedReason>;
 /** What the settings screen shows about the person's morning brief in this Space. */
 export const MorningBriefState = z.object({
@@ -187,7 +188,10 @@ export const MorningBriefState = z.object({
   days: MorningBriefDays,
   /** The time zone it follows: the one saved in the person's profile, or null when none is. */
   timezone: z.string().nullable(),
-  /** Stopped by itself: two weeks without the person, or no time zone. It resumes on its own. */
+  /**
+   * Not sending although on: two weeks without the person or no time zone (it resumes on its own),
+   * or its Mico now answers with a CLI engine, which cannot hold the brief's output ceiling.
+   */
   pausedReason: MorningBriefPausedReason.nullable(),
   nextRunAt: z.string().nullable(),
   /** When the last brief was started, if any. */

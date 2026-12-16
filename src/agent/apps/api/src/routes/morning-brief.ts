@@ -2,12 +2,12 @@ import { ORPCError } from "@orpc/server";
 import { morningBriefStatus, updateMorningBrief } from "@mycellios/adapters";
 import type { RouterContext } from "./context.js";
 
-const REFUSALS = {
+export const MORNING_BRIEF_REFUSALS = {
   off: ["BAD_REQUEST", "The morning brief is turned off on this server."],
   not_found: ["NOT_FOUND", "Mico not found."],
   no_timezone: ["BAD_REQUEST", "Save your time zone in your profile first."],
   unreadable: ["CONFLICT", "This Mico's saved preferences could not be read, so they were not changed."],
-  busy: ["CONFLICT", "The morning brief is being set up. Try again in a moment."],
+  engine: ["BAD_REQUEST", "This Mico answers with a CLI engine. The morning brief needs a Mico that answers with a model on the server."],
   failed: ["BAD_REQUEST", "The morning brief could not be set up. Try again."],
 } as const;
 
@@ -24,7 +24,7 @@ export function morningBriefRoutes(ctx: RouterContext) {
       update: authed.morningBrief.update.handler(async ({ context, input }) => {
         const result = await updateMorningBrief(deps, scopeOf(context.actor), input);
         if (!result.ok) {
-          const [code, message] = REFUSALS[result.code];
+          const [code, message] = MORNING_BRIEF_REFUSALS[result.code];
           throw new ORPCError(code, { message });
         }
         return morningBriefStatus(deps.prisma, scopeOf(context.actor));

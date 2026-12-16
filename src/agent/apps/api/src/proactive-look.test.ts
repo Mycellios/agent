@@ -92,7 +92,9 @@ describe("proactive look API", () => {
       const none = fixture({ routine: null });
       await expect(none.client.proactive.runNow({ botId: "bot1" })).rejects.toMatchObject({ code: "NOT_FOUND" });
       expect(none.prisma.routine.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-        where: expect.objectContaining({ spaceId: "space", userId: "owner", botId: "bot1", createdByTokenName: PROACTIVE_LOOK_SOURCE }),
+        // Managed means the source AND no credential behind it, as on every other path: an older routine
+        // a credential made under this name is never chosen as the look (it would then run as ordinary).
+        where: expect.objectContaining({ spaceId: "space", userId: "owner", botId: "bot1", createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null }),
       }));
     });
   });

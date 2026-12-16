@@ -125,3 +125,37 @@ it("can still be turned off (never on) while the server has it off", async () =>
   expect((control("Send a morning brief") as HTMLButtonElement).disabled).toBe(true);
   expect((control("Time") as HTMLSelectElement).disabled).toBe(true);
 });
+
+it("offers only Micos that answer with a model on the server, and says why when there is none", async () => {
+  // Before: any Mico could send it, also one on a CLI engine, where the brief's output ceiling is not enforced.
+  const mixed = [{ id: "cli", name: "Mico CLI", color: "green", agentEngine: "codex" }, { id: "pi", name: "Mico Pi", color: "purple", agentEngine: "pi" }, { id: "default", name: "Mico Default", color: "ink" }] as Bot[];
+  const update = vi.fn(async (input: Record<string, unknown>) => state({ enabled: true, botId: String(input.botId) }));
+  mocked.client = { morningBrief: { status: vi.fn(async () => state()), update } } as unknown as RpcClient;
+  await act(async () => root.render(<MorningBriefSettings bots={mixed} />));
+  expect([...(control("Sent by") as HTMLSelectElement).options].map((option) => option.value)).toEqual(["pi", "default"]);
+  await act(async () => control("Send a morning brief").click());
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({ botId: "pi", enabled: true }));
+
+  // With only CLI Micos there is nobody to send it: it cannot be turned on, and the screen says why.
+  mocked.client = { morningBrief: { status: vi.fn(async () => state()), update: vi.fn() } } as unknown as RpcClient;
+  await act(async () => root.unmount());
+  root = createRoot(el);
+  await act(async () => root.render(<MorningBriefSettings bots={[mixed[0]!]} />));
+  expect(el.textContent).toContain("The morning brief needs a Mico that answers with a model on the server");
+  expect((control("Send a morning brief") as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("explains a brief paused because its Mico moved to a CLI engine, and can still turn it off", async () => {
+  const mixed = [{ id: "cli", name: "Mico CLI", color: "green", agentEngine: "codex" }, { id: "pi", name: "Mico Pi", color: "purple", agentEngine: "pi" }] as Bot[];
+  let current = state({ enabled: true, botId: "cli", pausedReason: "engine" });
+  const update = vi.fn(async (input: Record<string, unknown>) => (current = { ...current, ...input, pausedReason: null } as MorningBriefState));
+  mocked.client = { morningBrief: { status: vi.fn(async () => current), update } } as unknown as RpcClient;
+  await act(async () => root.render(<MorningBriefSettings bots={mixed} />));
+  expect(el.textContent).toContain("Paused: this Mico now answers with a CLI on a computer.");
+  // The current sender stays listed so the move to a server Mico is one choice.
+  expect([...(control("Sent by") as HTMLSelectElement).options].map((option) => option.value)).toEqual(["cli", "pi"]);
+  await choose("Sent by", "pi");
+  expect(update).toHaveBeenLastCalledWith({ botId: "pi" });
+  await act(async () => control("Send a morning brief").click());
+  expect(update).toHaveBeenLastCalledWith({ enabled: false });
+});

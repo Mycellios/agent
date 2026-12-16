@@ -8768,6 +8768,14 @@ msgid "Paused: you have not used Mycellios for two weeks. It starts again after 
 msgstr "Приостановлено: вы не пользовались Mycellios две недели. Она возобновится после вашего следующего сообщения."
 
 #: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "На паузе: этот Mico теперь отвечает через CLI на компьютере. Выберите Mico, который отвечает моделью на сервере."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "Для утренней сводки нужен Mico, который отвечает моделью на сервере, а не через CLI на компьютере."
+
+#: src/pages/settings/MorningBriefSettings.tsx
 msgid "Send a morning brief"
 msgstr "Отправлять утреннюю сводку"
 

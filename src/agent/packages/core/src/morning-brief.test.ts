@@ -1,11 +1,16 @@
 import type { NeedsYouItem } from "@mycellios/contracts";
 import { describe, expect, it } from "vitest";
 import {
-  isManagedRoutineSource,
+  isManualMorningBriefRun,
   isMorningBriefRun,
   localClock,
   managedRoutineSource,
+  managedRoutineTriggerValid,
   MORNING_BRIEF_RUN_NONCE_PREFIX,
+  morningBriefEngineAllowed,
+  morningBriefFirstOfDay,
+  routineRunSource,
+  isPersonRequestedRoutineRun,
   morningBriefDelivery,
   morningBriefRunNonce,
   morningBriefSameDay,
@@ -37,7 +42,6 @@ function input(patch: Partial<MorningBriefScheduleInput> = {}): MorningBriefSche
     routineTimezone: "Europe/Madrid",
     hour: 8,
     days: "weekdays",
-    lastDate: null,
     lastActivityAt: new Date(mondayMorning.getTime() - DAY),
     since: null,
     now: mondayMorning,
@@ -107,8 +111,8 @@ describe("local weekday morning", () => {
 
 describe("one brief a day", () => {
   it("never starts twice on the same local day", () => {
-    expect(morningBriefScheduleGate(input({ lastDate: "2026-12-14" }))).toEqual({ run: false, reason: "same_day" });
-    expect(morningBriefScheduleGate(input({ lastDate: "2026-12-11" }))).toMatchObject({ run: true });
+    expect(morningBriefScheduleGate(input({ lastAt: new Date(mondayMorning.getTime() - 60 * 60_000) }))).toEqual({ run: false, reason: "same_day" });
+    expect(morningBriefScheduleGate(input({ lastAt: new Date(mondayMorning.getTime() - 3 * DAY) }))).toMatchObject({ run: true });
   });
 
   it("judges an earlier brief's instant in the zone in force, so a zone change never gives a second one the same local day", () => {
@@ -118,15 +122,39 @@ describe("one brief a day", () => {
     const bangkokMorning = new Date("2026-12-15T01:05:00Z");
     const moved = { timezone: "Asia/Bangkok", routineTimezone: "Asia/Bangkok", now: bangkokMorning };
     // Before: only the record's local date ("2026-12-14", Honolulu's) was compared, and it differs.
-    expect(morningBriefScheduleGate(input({ ...moved, lastDate: "2026-12-14", lastAt: honolulu }))).toEqual({ run: false, reason: "same_day" });
-    expect(morningBriefScheduleGate(input({ ...moved, lastDate: null, briefRunsAt: [honolulu] }))).toEqual({ run: false, reason: "same_day" });
+    expect(morningBriefScheduleGate(input({ ...moved, lastAt: honolulu }))).toEqual({ run: false, reason: "same_day" });
+    expect(morningBriefScheduleGate(input({ ...moved, briefRunsAt: [honolulu] }))).toEqual({ run: false, reason: "same_day" });
     // The day before in Bangkok is another day.
     expect(morningBriefScheduleGate(input({ ...moved, lastAt: new Date(honolulu.getTime() - DAY) }))).toMatchObject({ run: true });
   });
 
   it("counts the person's brief runs of every Space, asked for or scheduled", () => {
-    expect(morningBriefSameDay({ timezone: "Europe/Madrid", date: "2026-12-14", lastDate: null, lastAt: null, briefRunsAt: [new Date("2026-12-14T05:30:00Z")] })).toBe(true);
-    expect(morningBriefSameDay({ timezone: "Europe/Madrid", date: "2026-12-14", lastDate: null, lastAt: null, briefRunsAt: [new Date("2026-12-13T22:30:00Z")] })).toBe(false);
+    expect(morningBriefSameDay({ timezone: "Europe/Madrid", date: "2026-12-14", lastAt: null, briefRunsAt: [new Date("2026-12-14T05:30:00Z")] })).toBe(true);
+    expect(morningBriefSameDay({ timezone: "Europe/Madrid", date: "2026-12-14", lastAt: null, briefRunsAt: [new Date("2026-12-13T22:30:00Z")] })).toBe(false);
+  });
+
+  it("judges the day by instants in the zone in force only, the same in every Space (never a date string saved under another zone)", () => {
+    // Run now at 00:30 UTC in London (16 December there), then the zone becomes the Azores, where that
+    // instant was 23:30 on the 15th. At 01:10 UTC (00:10 on the 16th in the Azores) the record's instant
+    // and the other Space's run agree: the 16th has no brief yet. Before: one Space compared the saved
+    // date "2026-12-16" (London's) and the other the instant, so they disagreed.
+    const londonRun = new Date("2026-12-16T00:30:00Z");
+    expect(morningBriefSameDay({ timezone: "Atlantic/Azores", date: "2026-12-16", lastAt: londonRun, briefRunsAt: [] })).toBe(false);
+    expect(morningBriefSameDay({ timezone: "Atlantic/Azores", date: "2026-12-16", lastAt: null, briefRunsAt: [londonRun] })).toBe(false);
+    expect(morningBriefSameDay({ timezone: "Atlantic/Azores", date: "2026-12-15", lastAt: londonRun, briefRunsAt: [] })).toBe(true);
+  });
+
+  it("lets only the person's first brief run of a local day (zone in force, all Spaces) reach the model", () => {
+    const a = { id: "run-a", createdAt: new Date("2026-12-16T00:30:00Z") };
+    const b = { id: "run-b", createdAt: new Date("2026-12-16T01:10:00Z") };
+    // In London both are the 16th: only the earlier one. In the Azores they are two days: each its own.
+    expect(morningBriefFirstOfDay(a, [a, b], "Europe/London")).toBe(true);
+    expect(morningBriefFirstOfDay(b, [a, b], "Europe/London")).toBe(false);
+    expect(morningBriefFirstOfDay(b, [a, b], "Atlantic/Azores")).toBe(true);
+    // The same instant: the smaller id keeps the day.
+    const twin = { id: "run-0", createdAt: b.createdAt };
+    expect(morningBriefFirstOfDay(b, [b, twin], "Europe/London")).toBe(false);
+    expect(morningBriefFirstOfDay(twin, [b, twin], "Europe/London")).toBe(true);
   });
 });
 
@@ -139,10 +167,25 @@ describe("the brief run's own provenance", () => {
     expect(isMorningBriefRun({ trigger: "routine", clientNonce: "routine-timer:r1:2026-12-14T07:05:00.000Z" })).toBe(false);
     expect(isMorningBriefRun({ trigger: "routine", clientNonce: null })).toBe(false);
   });
+
+  it("keeps whether the person asked for it on the run, so its history says Run now, not scheduled", () => {
+    // Before: Run now got the scheduled nonce, so the history showed it as scheduled.
+    const scheduled = { trigger: "routine", clientNonce: morningBriefRunNonce("user-1", "2026-12-14") };
+    const asked = { trigger: "routine", clientNonce: morningBriefRunNonce("user-1", "2026-12-14", true) };
+    expect(isMorningBriefRun(asked)).toBe(true);
+    expect(isManualMorningBriefRun(asked)).toBe(true);
+    expect(isManualMorningBriefRun(scheduled)).toBe(false);
+    expect(routineRunSource(asked)).toBe("manual");
+    expect(routineRunSource(scheduled)).toBe("schedule");
+    // Even with a change trigger on the routine, a scheduled brief reads as scheduled (never "watch").
+    expect(routineRunSource(scheduled, { watch: { kind: "pending" } })).toBe("schedule");
+    expect(isPersonRequestedRoutineRun(asked)).toBe(true);
+    expect(isPersonRequestedRoutineRun(scheduled)).toBe(false);
+  });
 });
 
 describe("a turn that waited", () => {
-  const base = { manual: false, admittedDate: "2026-12-14", createdAt: mondayMorning, timezone: "Europe/Madrid", hour: 8, days: "weekdays" as const };
+  const base = { manual: false, createdAt: mondayMorning, timezone: "Europe/Madrid", hour: 8, days: "weekdays" as const };
   it("reaches the model only inside its morning window on the day it was admitted", () => {
     expect(morningBriefTurnInWindow({ ...base, now: new Date(mondayMorning.getTime() + 60 * 60_000) })).toBe(true);
     // A usage-limit wait that ends at noon, or the next day: quiet.
@@ -155,7 +198,24 @@ describe("a turn that waited", () => {
     const manual = { ...base, manual: true, createdAt: asked };
     expect(morningBriefTurnInWindow({ ...manual, now: new Date(asked.getTime() + 60_000) })).toBe(true);
     expect(morningBriefTurnInWindow({ ...manual, now: new Date(asked.getTime() + 3 * 60 * 60_000) })).toBe(false);
-    expect(morningBriefTurnInWindow({ ...manual, admittedDate: "2026-12-13", now: new Date(asked.getTime() + 60_000) })).toBe(false);
+  });
+
+  it("judges the day the run was made in the zone in force when its turn starts", () => {
+    // Asked for at 00:30 UTC under London (the 16th there): after the move to the Azores that instant
+    // is the 15th, so a turn starting at 01:10 UTC (the 16th in the Azores) is another day: quiet.
+    // Before: the record's London date "2026-12-16" was compared and the turn reached the model.
+    const asked = new Date("2026-12-16T00:30:00Z");
+    const manual = { ...base, manual: true, createdAt: asked };
+    expect(morningBriefTurnInWindow({ ...manual, timezone: "Atlantic/Azores", now: new Date("2026-12-16T01:10:00Z") })).toBe(false);
+    expect(morningBriefTurnInWindow({ ...manual, timezone: "Europe/London", now: new Date("2026-12-16T01:10:00Z") })).toBe(true);
+  });
+});
+
+describe("the engine", () => {
+  it("allows only the server's Pi loop, which enforces the output ceiling; never a CLI engine", () => {
+    expect(morningBriefEngineAllowed("pi")).toBe(true);
+    expect(morningBriefEngineAllowed(null)).toBe(true);
+    for (const engine of ["codex", "claude", "opencode", "gemini", "cursor", "kimi", "acp"]) expect(morningBriefEngineAllowed(engine)).toBe(false);
   });
 });
 
@@ -226,9 +286,13 @@ describe("the turn", () => {
     expect(MORNING_BRIEF_PROMPT).toContain("NO_RESPONSE");
   });
 
-  it("is a managed routine the model's schedule tools never touch", () => {
-    expect(isManagedRoutineSource(MORNING_BRIEF_SOURCE)).toBe(true);
-    expect(isManagedRoutineSource("Morning brief")).toBe(false);
+  it("runs only on its own schedule: a change trigger on it is never valid", () => {
+    expect(managedRoutineTriggerValid(MORNING_BRIEF_SOURCE, { watch: null })).toBe(true);
+    expect(managedRoutineTriggerValid(MORNING_BRIEF_SOURCE, { watch: { kind: "tool" } })).toBe(false);
+    expect(managedRoutineTriggerValid("mycellios:proactive-look", { watch: { kind: "files" } })).toBe(false);
+    expect(managedRoutineTriggerValid("mycellios:pending-review", { watch: { kind: "pending", everyMinutes: 60 } })).toBe(true);
+    expect(managedRoutineTriggerValid("mycellios:pending-review", { watch: { kind: "command" } })).toBe(false);
+    expect(managedRoutineTriggerValid("mycellios:pending-review", { watch: null })).toBe(false);
   });
 
   it("is managed only without a credential behind it, so an outside token's routine is never taken for one", () => {

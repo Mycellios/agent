@@ -1,5 +1,6 @@
 import { MicoOverrides } from "@mycellios/contracts";
 import {
+  managedRoutineSource,
   PENDING_REVIEW_CLAIM_TTL_MS,
   PENDING_REVIEW_EVERY_MINUTES,
   PENDING_REVIEW_PROMPT,
@@ -136,13 +137,13 @@ export async function isPendingReviewRun(
   if (!run.routineId) return true;
   const routine = await prisma.routine.findUnique({
     where: { id: run.routineId },
-    select: { spaceId: true, userId: true, botId: true, createdByTokenName: true },
+    select: { spaceId: true, userId: true, botId: true, createdByTokenName: true, createdByTokenId: true },
   });
   if (!routine) return true;
   return (
     routine.spaceId === run.spaceId &&
     routine.userId === run.userId &&
     routine.botId === run.botId &&
-    routine.createdByTokenName === PENDING_REVIEW_SOURCE
+    managedRoutineSource(routine) === PENDING_REVIEW_SOURCE
   );
 }

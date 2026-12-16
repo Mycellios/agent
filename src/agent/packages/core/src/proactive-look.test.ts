@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  isManagedRoutineSource,
+  managedRoutineSource,
   PROACTIVE_LOOK_IDLE_MS,
   PROACTIVE_LOOK_SOURCE,
   PROACTIVE_LOOK_TOOL_NAMES,
@@ -137,9 +137,11 @@ describe("focus and managed routines", () => {
   });
 
   it("names the look and the pending review as managed routines", () => {
-    expect(isManagedRoutineSource(PROACTIVE_LOOK_SOURCE)).toBe(true);
-    expect(isManagedRoutineSource("mycellios:pending-review")).toBe(true);
-    expect(isManagedRoutineSource("some token")).toBe(false);
-    expect(isManagedRoutineSource(null)).toBe(false);
+    expect(managedRoutineSource({ createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null })).toBe(PROACTIVE_LOOK_SOURCE);
+    expect(managedRoutineSource({ createdByTokenName: "mycellios:pending-review", createdByTokenId: null })).toBe("mycellios:pending-review");
+    expect(managedRoutineSource({ createdByTokenName: "some token", createdByTokenId: null })).toBeNull();
+    expect(managedRoutineSource({ createdByTokenName: null, createdByTokenId: null })).toBeNull();
+    // An older routine an outside credential made under a reserved name is ordinary on every path.
+    expect(managedRoutineSource({ createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: "tok-1" })).toBeNull();
   });
 });

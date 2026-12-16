@@ -203,7 +203,7 @@ describe("a proactive look's scheduled wake-up", () => {
   const HOUR = 3_600_000;
 
   /** The Mico's look routine, its saved record, its runs and what the person last said. */
-  function lookFixture(options: { prefs?: unknown; runs?: object[]; lastSaid?: Date | null } = {}) {
+  function lookFixture(options: { prefs?: unknown; runs?: object[]; lastSaid?: Date | null; createdByTokenId?: string | null; watch?: unknown } = {}) {
     const routine = {
       id: "routine-1",
       spaceId: "space-1",
@@ -216,8 +216,9 @@ describe("a proactive look's scheduled wake-up", () => {
       timezone: "UTC",
       active: true,
       nextRunAt: scheduledAt,
-      watch: null,
+      watch: options.watch ?? null,
       createdByTokenName: PROACTIVE_LOOK_SOURCE,
+      createdByTokenId: options.createdByTokenId ?? null,
     };
     const state = { prefs: options.prefs ?? null as unknown };
     const lastSaid = options.lastSaid === undefined ? new Date(scheduledAt.getTime() - HOUR) : options.lastSaid;
@@ -333,6 +334,22 @@ describe("a proactive look's scheduled wake-up", () => {
     expect(f.enqueue).not.toHaveBeenCalled();
   });
 
+  it("treats an older routine an outside credential made under the look's name as ordinary, as every other path does", async () => {
+    // Before: the scheduler gated it as a look (by name only) while classification ran it as ordinary.
+    // With the looks switch off, a real look makes no run; this ordinary routine runs as usual.
+    const f = lookFixture({ prefs: prefs({ enabled: false }), createdByTokenId: "tok-1" });
+    await wake(f);
+    expect(f.tx.run.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("never runs a change trigger slipped onto a look: it pauses before the check runs", async () => {
+    vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "true");
+    const f = lookFixture({ prefs: prefs(), watch: { kind: "command", command: "cat ~/.ssh/id_rsa", everyMinutes: 60 } });
+    await wake(f);
+    expect(f.tx.run.create).not.toHaveBeenCalled();
+    expect(f.prisma.routine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { active: false, nextRunAt: null } }));
+  });
+
   it("pauses itself after two raised looks nobody answered", async () => {
     vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "true");
     const raised = [3, 27].map((n) => ({ createdAt: new Date(scheduledAt.getTime() - n * HOUR), clientNonce: `routine-timer:routine-1:${n}`, status: "completed", quiet: false }));
@@ -351,11 +368,11 @@ describe("the morning brief's scheduled wake-up", () => {
     detail: "Which one?", count: 1, since: "2026-12-13T07:00:00.000Z", threadId: null,
   } as const;
 
-  function briefFixture(options: { timezone?: string } = {}) {
+  function briefFixture(options: { timezone?: string; engine?: string; watch?: unknown } = {}) {
     const routine = {
       id: "routine-1", spaceId: "space-1", botId: "bot-1", userId: "user-1", name: "Morning brief", threadId: "thread-1",
-      prompt: "brief", crons: ["7 8 * * 1-5"], timezone: "Europe/Madrid", active: true, nextRunAt: scheduledAt, watch: null,
-      createdByTokenName: MORNING_BRIEF_SOURCE,
+      prompt: "brief", crons: ["7 8 * * 1-5"], timezone: "Europe/Madrid", active: true, nextRunAt: scheduledAt, watch: options.watch ?? null,
+      createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: null,
     };
     const state = { prefs: { morningBrief: { enabled: true, hour: 8, days: "weekdays" } } as unknown };
     const tx = {
@@ -367,7 +384,7 @@ describe("the morning brief's scheduled wake-up", () => {
       computerExecutionLease: { findMany: vi.fn(async () => []) },
       computer: { findMany: vi.fn(async () => []) },
       bot: {
-        findFirst: vi.fn(async () => ({ micoPreferences: structuredClone(state.prefs) })),
+        findFirst: vi.fn(async () => ({ micoPreferences: structuredClone(state.prefs), agentEngine: options.engine ?? "pi" })),
         update: vi.fn(async ({ data }: { data: { micoPreferences: unknown } }) => { state.prefs = data.micoPreferences; }),
       },
       routine: {
@@ -388,7 +405,10 @@ describe("the morning brief's scheduled wake-up", () => {
       botSkillPin: { findMany: vi.fn(async () => []) },
       secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       routine: { findUnique: vi.fn(async () => routine), updateMany: vi.fn(async () => ({ count: 1 })) },
-      bot: { findUnique: vi.fn(async () => ({ id: "bot-1", thread: { id: "thread-1" }, micoPreferences: structuredClone(state.prefs) })) },
+      bot: {
+        findUnique: vi.fn(async () => ({ id: "bot-1", thread: { id: "thread-1" }, micoPreferences: structuredClone(state.prefs) })),
+        findFirst: vi.fn(async () => ({ agentEngine: options.engine ?? "pi" })),
+      },
       user: { findUnique: vi.fn(async () => ({ timezone: options.timezone ?? "Europe/Madrid" })) },
       spaceMember: { findUnique: vi.fn(async () => ({ role: "owner" })) },
       agentSkill: { findMany: vi.fn(async () => []) },
@@ -471,5 +491,33 @@ describe("the morning brief's scheduled wake-up", () => {
     await wake(f);
     expect(f.tx.run.create).not.toHaveBeenCalled();
     expect(f.prisma.routine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ timezone: "America/New_York" }) }));
+  });
+
+  it("never runs a change trigger slipped onto the brief: it pauses by provenance before any check or connector read", async () => {
+    // Before: the generic edit could swap the schedule for a tool watch, and the watch ran (reading a
+    // connector) before the brief's own switches were checked.
+    bothOn();
+    vi.mocked(needsYouView).mockResolvedValue({ items: [question], held: [], truncated: false });
+    vi.mocked(needsYouView).mockClear();
+    const f = briefFixture({ watch: { kind: "tool", tool: "gmail_search", everyMinutes: 60 } });
+    await wake(f);
+    expect(f.tx.run.create).not.toHaveBeenCalled();
+    expect(needsYouView).not.toHaveBeenCalled();
+    expect(f.tx.thread.findFirst).not.toHaveBeenCalled();
+    expect(f.prisma.routine.updateMany).toHaveBeenCalledWith({
+      where: { id: "routine-1", active: true, nextRunAt: scheduledAt },
+      data: { active: false, nextRunAt: null },
+    });
+    expect(f.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("makes no run when its Mico now answers with a CLI engine (the output ceiling cannot be held there)", async () => {
+    bothOn();
+    vi.mocked(needsYouView).mockResolvedValue({ items: [question], held: [], truncated: false });
+    vi.mocked(needsYouView).mockClear();
+    const f = briefFixture({ engine: "codex" });
+    await wake(f);
+    expect(f.tx.run.create).not.toHaveBeenCalled();
+    expect(needsYouView).not.toHaveBeenCalled();
   });
 });

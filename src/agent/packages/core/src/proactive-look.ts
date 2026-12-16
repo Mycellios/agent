@@ -136,13 +136,16 @@ export function proactiveLookGate(input: ProactiveLookGateInput): ProactiveLookG
 }
 
 /**
- * The managed routine a row is, by provenance: its source name AND no credential behind it. A
- * routine an outside credential (routine token or API key) made carries that credential's id, so
- * even a credential name that collides with a source (refused since, kept by older rows) never
- * makes it managed, and a cleanup of managed duplicates can never remove it.
+ * The managed routine a row is, by provenance: its source name AND no credential behind it. The
+ * one test of "managed" for every path (choosing, settings, the scheduler, cleanup, the model's
+ * schedule tools, classification of a run), so a row is never managed on one path and ordinary on
+ * another. A routine an outside credential (routine token or API key) made carries that credential's
+ * id, so even a credential name that collides with a source (refused since, kept by older rows)
+ * never makes it managed, and a cleanup of managed duplicates can never remove it. Both fields are
+ * required, so no caller can forget to read the credential.
  */
 export function managedRoutineSource(
-  row: { createdByTokenName: string | null | undefined; createdByTokenId?: string | null | undefined },
+  row: { createdByTokenName: string | null | undefined; createdByTokenId: string | null | undefined },
 ): "mycellios:pending-review" | typeof PROACTIVE_LOOK_SOURCE | "mycellios:morning-brief" | null {
   if (row.createdByTokenId != null) return null;
   const source = row.createdByTokenName;
@@ -151,11 +154,16 @@ export function managedRoutineSource(
     : null;
 }
 
-/** Routines the product manages itself: the model's schedule tools never edit or delete them. */
-export function isManagedRoutineSource(createdByTokenName: string | null | undefined): boolean {
-  return (
-    createdByTokenName === PROACTIVE_LOOK_SOURCE ||
-    createdByTokenName === "mycellios:pending-review" ||
-    createdByTokenName === "mycellios:morning-brief"
-  );
+/**
+ * Whether a managed routine still has only its own trigger: the look and the morning brief run on
+ * their schedule (no change trigger), the pending review on its own `pending` watch. The scheduler
+ * checks this by provenance before any watch runs, so an edit that slipped another trigger in never
+ * reads a connector or a file on a managed routine's behalf.
+ */
+export function managedRoutineTriggerValid(
+  source: NonNullable<ReturnType<typeof managedRoutineSource>>,
+  routine: { watch: unknown },
+): boolean {
+  const kind = routine.watch != null && typeof routine.watch === "object" ? (routine.watch as { kind?: unknown }).kind : undefined;
+  return source === "mycellios:pending-review" ? kind === "pending" : routine.watch == null;
 }

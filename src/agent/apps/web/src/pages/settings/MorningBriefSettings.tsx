@@ -19,6 +19,11 @@ export function morningBriefMissing(cause: unknown): boolean {
   return Boolean(cause && typeof cause === "object" && "code" in cause && (cause as { code?: unknown }).code === "NOT_FOUND");
 }
 
+/** Only a Mico on the server's Pi loop can hold the brief's output ceiling; CLI engines cannot. */
+export function morningBriefBotAllowed(bot: Pick<Bot, "agentEngine">): boolean {
+  return (bot.agentEngine ?? "pi") === "pi";
+}
+
 const HOURS = Array.from({ length: MORNING_BRIEF_HOUR_MAX - MORNING_BRIEF_HOUR_MIN + 1 }, (_, index) => MORNING_BRIEF_HOUR_MIN + index);
 
 /**
@@ -52,7 +57,9 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
   if (!brief || bots.length === 0 || missing === client) return null;
   // The routine exists once the brief was turned on; before that the choices are kept here.
   const exists = state?.botId != null && bots.some((bot) => bot.id === state.botId);
-  const botId = (exists ? state!.botId! : draft.botId && bots.some((bot) => bot.id === draft.botId) ? draft.botId : bots[0]!.id);
+  // Only Micos that answer with a model on the server can send it (the one sending it now stays listed).
+  const senders = bots.filter((bot) => morningBriefBotAllowed(bot) || (exists && bot.id === state!.botId));
+  const botId = exists ? state!.botId! : draft.botId && senders.some((bot) => bot.id === draft.botId) ? draft.botId : senders[0]?.id;
   const hour = exists ? state!.hour : draft.hour ?? state?.hour ?? MORNING_BRIEF_DEFAULT_HOUR;
   const days = exists ? state!.days : draft.days ?? state?.days ?? "weekdays";
   async function change(patch: Omit<MorningBriefUpdate, "botId"> & { botId?: string }) {
@@ -60,6 +67,7 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
     // While the server has it off, the only change is turning an existing brief off (never on).
     if (!state.available && !(exists && patch.enabled === false)) return;
     if (!exists && patch.enabled !== true) { setDraft((current) => ({ ...current, ...patch })); return; }
+    if (!botId) return;
     lock.current = true; setSaving(true); setError("");
     try {
       const input: MorningBriefUpdate = exists ? patch : { botId, hour, days, ...patch };
@@ -75,7 +83,8 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
   // Turning on needs the server's switches and a time zone; turning an existing brief off is always
   // possible, also while the server has it off, so it cannot start again unexpectedly later.
   const canSwitch = Boolean(state) && !saving && !state!.unreadable &&
-    (state!.enabled ? available || exists : available && Boolean(timezone));
+    (state!.enabled ? available || exists : available && Boolean(timezone) && Boolean(botId) &&
+      senders.some((bot) => bot.id === botId && morningBriefBotAllowed(bot)));
   const dayOptions: { value: MorningBriefDays; label: string }[] = [
     { value: "weekdays", label: t`Monday to Friday` },
     { value: "every_day", label: t`Every day` },
@@ -87,14 +96,16 @@ export function MorningBriefSettings({ bots }: { bots: Bot[] }) {
       {state?.unreadable && <p role="status" className="text-sm text-muted-foreground">{t`This Mico's saved preferences could not be read, so they are not changed.`}</p>}
       {state && !timezone && <p role="status" className="text-sm">{t`Save your time zone in your profile so the brief arrives in your morning.`}</p>}
       {state?.pausedReason === "inactive" && <p role="status" className="text-sm">{t`Paused: you have not used Mycellios for two weeks. It starts again after your next message.`}</p>}
+      {state?.pausedReason === "engine" && <p role="status" className="text-sm">{t`Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server.`}</p>}
+      {state && senders.length === 0 && <p role="status" className="text-sm">{t`The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer.`}</p>}
     </div>
     <SettingsRow label={t`Send a morning brief`}
       description={state ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
       control={<Switch aria-label={t`Send a morning brief`} checked={state?.enabled ?? false}
         disabled={!canSwitch} onCheckedChange={(enabled) => void change({ enabled })} />} />
-    {bots.length > 1 && <SettingsRow label={t`Sent by`}
+    {senders.length > 1 && botId && <SettingsRow label={t`Sent by`}
       control={<OptionSelect aria-label={t`Sent by`} value={botId} disabled={locked}
-        options={bots.map((bot) => ({ value: bot.id, label: bot.name }))} onValueChange={(value) => void change({ botId: value })} />} />}
+        options={senders.map((bot) => ({ value: bot.id, label: bot.name }))} onValueChange={(value) => void change({ botId: value })} />} />}
     <SettingsRow label={t`Time`}
       control={<OptionSelect aria-label={t`Time`} value={String(hour)} disabled={locked}
         options={HOURS.map((value) => ({ value: String(value), label: `${value}:00` }))}

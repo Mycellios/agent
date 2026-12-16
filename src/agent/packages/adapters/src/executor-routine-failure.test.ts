@@ -453,6 +453,8 @@ interface RetryScenario {
   routineNotify?: boolean;
   missingRoutine?: boolean;
   proactiveLook?: boolean;
+  source?: string;
+  tokenId?: string;
   missingTask?: boolean;
   pausedBeforeCreate?: boolean;
   archivedBeforeCreate?: boolean;
@@ -538,7 +540,8 @@ function retryHarness(scenario: RetryScenario = {}) {
           ? null
           : {
               notify: scenario.routineNotify ?? true,
-              createdByTokenName: scenario.proactiveLook ? "mycellios:proactive-look" : null,
+              createdByTokenName: scenario.source ?? (scenario.proactiveLook ? "mycellios:proactive-look" : null),
+              createdByTokenId: scenario.tokenId ?? null,
               active: scenario.active ?? true,
               crons: scenario.oneShot ? ["@once"] : ["0 9 * * *"],
               nextRunAt:
@@ -577,6 +580,7 @@ describe("running a routine retry", () => {
         prisma.routine.findUnique.mockResolvedValueOnce({
           notify: true,
           createdByTokenName: null,
+          createdByTokenId: null,
           active: false,
           crons: ["0 9 * * *"],
           nextRunAt: null,
@@ -630,6 +634,20 @@ describe("running a routine retry", () => {
     // No retry run is created (it would skip the switch and the budget); the failure is still told.
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("never retries any managed routine on its own (pending review and brief too), but retries an older credential's routine under such a name", async () => {
+    // Before: only the look and the brief were matched, by name alone: the pending review was retried,
+    // and an outside credential's routine named like a look was treated as one.
+    for (const source of ["mycellios:pending-review", "mycellios:morning-brief"]) {
+      const { executor, prisma, send } = retryHarness({ source });
+      await executor.retryRoutineRun("run-1");
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+    const legacy = retryHarness({ source: "mycellios:proactive-look", tokenId: "tok-1" });
+    await legacy.executor.retryRoutineRun("run-1");
+    expect(legacy.prisma.$transaction).toHaveBeenCalled();
   });
 
   it("respects the routine's notification preference when a paused retry is abandoned", async () => {

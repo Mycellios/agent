@@ -6,7 +6,6 @@ import {
   connectionMatchesRoutineService,
   expandSkillReferencesInPrompt,
   managedRoutineSource,
-  MORNING_BRIEF_SOURCE,
   parseRoutineFailureReason,
   routineTestRunNonce,
 } from "@mycellios/core";
@@ -176,7 +175,8 @@ export async function rerunRoutinesAfterReconnect(
       select: { id: true, botId: true, prompt: true, createdByTokenName: true, createdByTokenId: true },
     });
     // The morning brief is never rerun outside its own daily admission (and it uses no connection).
-    if (!routine || managedRoutineSource(routine) === MORNING_BRIEF_SOURCE) continue;
+    // Managed routines (look, pending review, morning brief) are never rerun on their own.
+    if (!routine || managedRoutineSource(routine) !== null) continue;
     const { run: queued, created } = await queueRoutineRun(ctx, actor, routine, `reconnect:${run.id}`);
     if (created) {
       await deps.jobs.enqueue(runContinueJob(queued.id)).catch((error) => {

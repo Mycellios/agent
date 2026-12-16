@@ -118,7 +118,10 @@ function fixture({
   routineRow: routineRowOption,
   noReadOnlyFlag = false,
   catalogEntryReadOnly,
+  agentEngine,
 }: {
+  /** The Mico's agent engine (default: the server's Pi loop). */
+  agentEngine?: string;
   /** Sets a read-only flag on the catalog's own execute tool (the resolved tool keeps `readOnly`). */
   catalogEntryReadOnly?: boolean;
   /** The routine this routine run belongs to (its provenance decides if the run is restricted). */
@@ -313,6 +316,7 @@ function fixture({
         description: bot.description,
         disabledBuiltinTools,
         fleetManagement,
+        ...(agentEngine ? { agentEngine } : {}),
         ...(pcPasswords !== undefined || pcT3 !== undefined ? { userId: botOwner ?? run.userId } : {}),
         computerId: "computer-1",
         computer:
@@ -2972,6 +2976,14 @@ describe("morning brief turns", () => {
     const f = fixture({ trigger: "routine", routineRow: brief });
     await f.run(false, false);
     // Before: the turn still called the model, only telling it the list was unavailable.
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet without any model call on a CLI engine, which cannot hold the output ceiling", async () => {
+    // Before: the executor kept the Mico's CLI engine and the native adapter ignored the 4,096 ceiling.
+    const f = fixture({ trigger: "routine", routineRow: brief, agentEngine: "codex" });
+    await f.run(false, false);
     expect(f.runtimeRun).not.toHaveBeenCalled();
     expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
   });

@@ -55,7 +55,9 @@ const TEST_NONCE_PATTERN = `${ROUTINE_TEST_NONCE_PREFIX.replace(/[\\%_]/g, (char
  */
 const MORNING_BRIEF_RUN_PATTERN = `${MORNING_BRIEF_RUN_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 function morningBriefRunSql(alias: string) {
-  return Prisma.sql`(${Prisma.raw(alias)}.trigger = 'routine' AND ${Prisma.raw(alias)}."clientNonce" LIKE ${MORNING_BRIEF_RUN_PATTERN})`;
+  // COALESCE: a run without a nonce is no brief. Without it the NOT around this test would be
+  // unknown (NULL) for an ordinary routine run, so that later run would never replace a failure.
+  return Prisma.sql`(${Prisma.raw(alias)}.trigger = 'routine' AND COALESCE(${Prisma.raw(alias)}."clientNonce", '') LIKE ${MORNING_BRIEF_RUN_PATTERN})`;
 }
 
 /** The Mico `alias` of a row is the caller's own, in this Space, and not archived. */

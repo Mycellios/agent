@@ -6,7 +6,7 @@ import {
   cronFromPreset,
   formatCron,
   isOneShotRoutineCron,
-  isManagedRoutineSource,
+  managedRoutineSource,
   isOneShotRoutineCrons,
   nextCronDate,
   nextCronDateAcross,
@@ -647,7 +647,7 @@ export async function updateScheduleFromTool(
     where: { ...scope, id: routineId, bot: { archivedAt: null } },
   });
   if (!existing) return { error: "Schedule not found." };
-  if (isManagedRoutineSource(existing.createdByTokenName)) return { error: MANAGED_ROUTINE_ERROR };
+  if (managedRoutineSource(existing)) return { error: MANAGED_ROUTINE_ERROR };
 
   let timezone = existing.timezone;
   if (input.timezone !== undefined) {
@@ -851,7 +851,7 @@ export async function cancelScheduleFromTool(
     where: { ...scope, ...(routineId ? { id: routineId } : { name: name! }) },
   });
   if (!existing) return { error: "Schedule not found." };
-  if (isManagedRoutineSource(existing.createdByTokenName)) return { error: MANAGED_ROUTINE_ERROR };
+  if (managedRoutineSource(existing)) return { error: MANAGED_ROUTINE_ERROR };
 
   // The scope is part of the delete, so the routine cannot change hands between the read and it.
   // Its own conversation is archived in the same transaction and stays readable.

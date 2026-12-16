@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isMorningBriefRun, MORNING_BRIEF_SOURCE } from "@mycellios/core";
+import { isMorningBriefRun, localClock, MORNING_BRIEF_SOURCE } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { asSystem, createDb, createSpaceForMember, failedWorkByBot, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -26,10 +26,29 @@ const MINUTE = 60_000;
 const LIST_1 = "0123456789abcdef";
 const LIST_2 = "fedcba9876543210";
 const DAY = 24 * 60 * MINUTE;
-// Wednesday 2026-12-16 08:05 in Madrid; the brief's occurrence was at 08:00.
-const now = new Date("2026-12-16T07:05:00.000Z");
-const occurrence = new Date("2026-12-16T07:00:00.000Z");
+/**
+ * Every instant is relative to the database's own clock (some reads use now() in SQL), so the suite
+ * never expires: `now` is the latest Wednesday 08:05 in Madrid at or before the database's now, the
+ * occurrence five minutes earlier, and `today` its local date. Set in beforeAll.
+ */
+let now: Date;
+let occurrence: Date;
+let today: string;
 const at = (days: number, from = now) => new Date(from.getTime() + days * DAY);
+const localDate = (instant: Date, zone = "Europe/Madrid") => localClock(instant, zone)!.date;
+
+/** The instant of hh:mm local time in a zone on a local date (YYYY-MM-DD), searched around that date. */
+function localMoment(date: string, zone: string, hour: number, minute: number): Date {
+  const midnightUtc = Date.parse(`${date}T00:00:00.000Z`);
+  for (let delta = -18 * 60; delta <= 42 * 60; delta += 1) {
+    const candidate = new Date(midnightUtc + delta * MINUTE);
+    const clock = localClock(candidate, zone)!;
+    if (clock.date === date && clock.minutes === hour * 60 + minute) return candidate;
+  }
+  throw new Error("no such local moment");
+}
+/** The local date `days` after a local date. */
+const plusDays = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00.000Z`) + days * DAY).toISOString().slice(0, 10);
 
 /**
  * The morning brief against real PostgreSQL, inside the owner's tenant context as the worker and
@@ -68,8 +87,8 @@ describePostgres("Morning brief (PostgreSQL)", () => {
     jobs: { enqueue: vi.fn(async () => undefined), cancel: vi.fn(async () => undefined), close: vi.fn(async () => undefined) },
     events: { append: vi.fn(async () => ({ seq: 1 })), notify: vi.fn(async () => undefined) },
   });
-  const update = (who: Identity, patch: Parameters<typeof updateMorningBrief>[2]) =>
-    runAsTenant(scopeOf(who), () => updateMorningBrief(deps() as never, scopeOf(who), patch, on, now));
+  const update = (who: Identity, patch: Parameters<typeof updateMorningBrief>[2], when: Date = now) =>
+    runAsTenant(scopeOf(who), () => updateMorningBrief(deps() as never, scopeOf(who), patch, on, when));
   async function run(who: Identity, data: Record<string, unknown>) {
     const task = await system.task.create({ data: { userId: who.userId, spaceId: who.spaceId, botId: who.botId, threadId: who.threadId, prompt: "fixture", status: "queued" } });
     return system.run.create({ data: { userId: who.userId, spaceId: who.spaceId, botId: who.botId, threadId: who.threadId, taskId: task.id, trigger: "user", status: "queued", ...data } });
@@ -108,10 +127,32 @@ describePostgres("Morning brief (PostgreSQL)", () => {
   }
   const runOf = (claimed: Awaited<ReturnType<typeof claim>>) => (claimed && "run" in claimed ? claimed.run : null);
 
-  beforeAll(() => {
+  beforeAll(async () => {
     db = createDb(url!);
     system = asSystem(db.prisma);
+    const clock = (await system.$queryRaw<{ clock: Date }[]>`SELECT now() AS clock`)[0]!.clock;
+    // The latest Wednesday 08:05 in Madrid at or before the database's clock.
+    for (let back = 0; back <= 8; back += 1) {
+      const candidate = localMoment(plusDays(localDate(clock), -back), "Europe/Madrid", 8, 5);
+      if (candidate.getTime() <= clock.getTime() && localClock(candidate, "Europe/Madrid")!.weekday === 3) {
+        now = candidate;
+        break;
+      }
+    }
+    occurrence = new Date(now.getTime() - 5 * MINUTE);
+    today = localDate(now);
   });
+
+  /** A Madrid 08:05 within the last 23 hours of the database's clock (for reads that use SQL now()). */
+  async function recentMorning(): Promise<Date> {
+    const clock = (await system.$queryRaw<{ clock: Date }[]>`SELECT now() AS clock`)[0]!.clock;
+    const from = new Date(clock.getTime() - 23 * 60 * MINUTE);
+    for (const offset of [0, 1]) {
+      const candidate = localMoment(plusDays(localDate(from), offset), "Europe/Madrid", 8, 5);
+      if (candidate.getTime() > from.getTime()) return candidate;
+    }
+    throw new Error("no recent morning");
+  }
 
   afterAll(async () => {
     if (system) {
@@ -143,12 +184,12 @@ describePostgres("Morning brief (PostgreSQL)", () => {
     // A question waits: the gate says run and writes nothing; the claim consumes the day with the run.
     await waiting(owner);
     const passed = await gate();
-    expect(passed).toEqual({ run: true, fingerprint: expect.any(String), date: "2026-12-16" });
+    expect(passed).toEqual({ run: true, fingerprint: expect.any(String), date: today });
     expect(await recordOf(owner.botId)).not.toHaveProperty("lastDate");
     const claimed = await claim(owner, await due(owner), { fingerprint: passed.run ? passed.fingerprint : "" });
     const brief = runOf(claimed)!;
-    expect(brief).toMatchObject({ trigger: "routine", routineId: routine.id, clientNonce: `mycellios:morning-brief:${owner.userId}:2026-12-16`, status: "queued" });
-    expect(await recordOf(owner.botId)).toMatchObject({ lastDate: "2026-12-16", lastAt: now.toISOString(), attemptRunId: brief.id });
+    expect(brief).toMatchObject({ trigger: "routine", routineId: routine.id, clientNonce: `mycellios:morning-brief:${owner.userId}:${today}`, status: "queued" });
+    expect(await recordOf(owner.botId)).toMatchObject({ lastDate: today, lastAt: now.toISOString(), attemptRunId: brief.id });
     expect((await routineOf(owner)).nextRunAt).toEqual(at(1, occurrence));
     expect(await gate(new Date(now.getTime() + 30 * MINUTE))).toEqual({ run: false, reason: "same_day" });
 
@@ -170,19 +211,39 @@ describePostgres("Morning brief (PostgreSQL)", () => {
 
   it("keeps listing a failure in the sender's main chat after the brief that reports it", async () => {
     // Before: the brief's own run, newer in the same chat, made the failure look replaced.
+    // The sidebar counts failures of the last day by the database's clock: this test lives near it.
+    const morning = await recentMorning();
     const owner = await provision();
-    const failed = await run(owner, { status: "failed", createdAt: new Date(now.getTime() - 20 * MINUTE) });
-    const list = () => runAsTenant(scopeOf(owner), () => collectNeedsYou(db.prisma, scopeOf(owner), new Date(now.getTime() + 10 * MINUTE)));
+    const failed = await run(owner, { status: "failed", createdAt: new Date(morning.getTime() - 20 * MINUTE) });
+    const list = () => runAsTenant(scopeOf(owner), () => collectNeedsYou(db.prisma, scopeOf(owner), new Date(morning.getTime() + 10 * MINUTE)));
+    const sidebar = () => runAsTenant(scopeOf(owner), () => failedWorkByBot(db.prisma, owner.userId, [{ botId: owner.botId, threadId: owner.threadId }]));
     expect((await list()).items.map((item) => item.key)).toEqual([`failed:${failed.id}`]);
-    await update(owner, { botId: owner.botId, enabled: true });
-    const brief = runOf(await claim(owner, await due(owner)))!;
+    await update(owner, { botId: owner.botId, enabled: true, days: "every_day" }, morning);
+    const routine = await due(owner, new Date(morning.getTime() - 5 * MINUTE));
+    const brief = runOf(await claim(owner, routine, { scheduledAt: routine.nextRunAt, at: morning }))!;
     await system.run.update({ where: { id: brief.id }, data: { status: "completed", quiet: false } });
     expect((await list()).items.map((item) => item.key)).toEqual([`failed:${failed.id}`]);
-    const sidebar = await runAsTenant(scopeOf(owner), () => failedWorkByBot(db.prisma, owner.userId, [{ botId: owner.botId, threadId: owner.threadId }]));
-    expect(sidebar.get(owner.botId)).toMatchObject({ count: 1, latestRunId: failed.id });
+    expect((await sidebar()).get(owner.botId)).toMatchObject({ count: 1, latestRunId: failed.id });
     // A turn the person starts afterwards still replaces it, as before.
-    await run(owner, { status: "completed", createdAt: new Date(now.getTime() + 5 * MINUTE) });
+    await run(owner, { status: "completed", createdAt: new Date(morning.getTime() + 5 * MINUTE) });
     expect((await list()).items).toEqual([]);
+    expect((await sidebar()).get(owner.botId)).toBeUndefined();
+  });
+
+  it("lets an ordinary routine run without a nonce replace a failure, in the list and in the sidebar", async () => {
+    // Before: the brief's exclusion tested the nonce with LIKE, and NOT (TRUE AND NULL) is unknown, so a
+    // later routine run with no nonce never counted as newer and the failure stayed listed.
+    const morning = await recentMorning();
+    const owner = await provision();
+    const failed = await run(owner, { status: "failed", createdAt: new Date(morning.getTime() - 20 * MINUTE) });
+    const list = () => runAsTenant(scopeOf(owner), () => collectNeedsYou(db.prisma, scopeOf(owner), new Date(morning.getTime() + 10 * MINUTE)));
+    const sidebar = () => runAsTenant(scopeOf(owner), () => failedWorkByBot(db.prisma, owner.userId, [{ botId: owner.botId, threadId: owner.threadId }]));
+    expect((await list()).items.map((item) => item.key)).toEqual([`failed:${failed.id}`]);
+    expect((await sidebar()).get(owner.botId)).toMatchObject({ latestRunId: failed.id });
+    const later = await run(owner, { trigger: "routine", clientNonce: null, status: "completed", createdAt: new Date(morning.getTime() - 10 * MINUTE) });
+    expect(later.clientNonce).toBeNull();
+    expect((await list()).items).toEqual([]);
+    expect((await sidebar()).get(owner.botId)).toBeUndefined();
   });
 
   it("makes one run when two wake-ups of the same occurrence race", async () => {
@@ -195,7 +256,7 @@ describePostgres("Morning brief (PostgreSQL)", () => {
     expect(made).toHaveLength(1);
     expect(results.filter((result) => result === null)).toHaveLength(2);
     expect(await briefRuns(owner.userId)).toHaveLength(1);
-    expect(await recordOf(owner.botId)).toMatchObject({ lastDate: "2026-12-16", attemptRunId: made[0]!.id });
+    expect(await recordOf(owner.botId)).toMatchObject({ lastDate: today, attemptRunId: made[0]!.id });
     expect((await routineOf(owner)).nextRunAt).toEqual(at(1, occurrence));
   });
 
@@ -279,32 +340,111 @@ describePostgres("Morning brief (PostgreSQL)", () => {
     const noChat = await mico(owner, owner.spaceId, false);
     expect(await update(owner, { botId: noChat.botId })).toMatchObject({ ok: false, code: "failed" });
     expect((await routineOf(owner)).botId).toBe(owner.botId);
-    expect(await recordOf(owner.botId)).toMatchObject({ enabled: true, lastDate: "2026-12-16", attemptRunId: first.id });
+    expect(await recordOf(owner.botId)).toMatchObject({ enabled: true, lastDate: today, attemptRunId: first.id });
     expect(await recordOf(noChat.botId)).toBeUndefined();
 
     // Before: the origin's record was dropped, so the new Mico could send a second brief the same day.
     expect(await update(owner, { botId: other.botId })).toEqual({ ok: true });
     const moved = await routineOf(owner);
     expect(moved.botId).toBe(other.botId);
-    expect(await recordOf(other.botId)).toMatchObject({ enabled: true, lastDate: "2026-12-16", attemptRunId: first.id });
+    expect(await recordOf(other.botId)).toMatchObject({ enabled: true, lastDate: today, attemptRunId: first.id });
     expect(await recordOf(owner.botId)).toBeUndefined();
     expect(await claim(owner, await due(owner))).toMatchObject({ skipped: "same_day" });
 
-    // Simultaneous changes take turns on the person's lock: no deadlock, one routine, one record, on the same Mico.
+    // Simultaneous changes take turns on the person's lock (one transaction each): no deadlock, no
+    // "busy", one routine, one record, on the same Mico.
     const results = await Promise.all([
       update(owner, { botId: owner.botId }),
       update(owner, { hour: 9 }),
       update(owner, { botId: other.botId, days: "every_day" }),
       update(owner, { botId: owner.botId }),
     ]);
-    for (const result of results) if (!result.ok) expect(result.code).toBe("busy");
+    expect(results).toEqual([{ ok: true }, { ok: true }, { ok: true }, { ok: true }]);
     const routines = await system.routine.findMany({ where: { userId: owner.userId, createdByTokenName: MORNING_BRIEF_SOURCE } });
     expect(routines).toHaveLength(1);
     const holder = routines[0]!.botId;
     const away = holder === owner.botId ? other.botId : owner.botId;
-    expect(await recordOf(holder)).toMatchObject({ lastDate: "2026-12-16" });
+    expect(await recordOf(holder)).toMatchObject({ lastDate: today, hour: 9 });
     expect(await recordOf(away)).toBeUndefined();
     expect(await recordOf(holder)).not.toHaveProperty("creatingAt");
+  });
+
+  it("never loses a turn-off that races a move to another Mico (ten times)", async () => {
+    // Before: the move made the destination in one transaction and removed the origin in another, so a
+    // turn-off committed in between was dropped and the brief stayed on, on the new Mico.
+    for (let round = 0; round < 10; round += 1) {
+      const owner = await provision();
+      const other = await mico(owner);
+      expect(await update(owner, { botId: owner.botId, enabled: true })).toEqual({ ok: true });
+      const results = await Promise.all([update(owner, { botId: other.botId }), update(owner, { enabled: false })]);
+      expect(results).toEqual([{ ok: true }, { ok: true }]);
+      const routines = await system.routine.findMany({ where: { userId: owner.userId, createdByTokenName: MORNING_BRIEF_SOURCE } });
+      expect(routines).toHaveLength(1);
+      expect(routines[0]).toMatchObject({ active: false, nextRunAt: null });
+      const holder = routines[0]!.botId;
+      expect(await recordOf(holder)).toMatchObject({ enabled: false });
+      expect(await recordOf(holder === owner.botId ? other.botId : owner.botId)).toBeUndefined();
+    }
+  });
+
+  it("lets one brief a local day reach the model when a time zone change admitted two in different Spaces (ten times)", async () => {
+    // Run now in London at 00:30 (Space 1); the zone becomes the Azores, where that was yesterday, so a
+    // second Run now at 00:10 Azores time (Space 2) is admitted; the zone goes back to London, where
+    // both are the same day. Before: each turn only checked its own Space's record, so both reached the model.
+    for (let round = 0; round < 10; round += 1) {
+      const owner = await provision("Europe/London");
+      const secondSpace = (await runAsSystem("morning-brief fixture", () =>
+        createSpaceForMember(db.prisma, { currentSpaceId: owner.spaceId, userId: owner.userId, name: "Second" }))).id;
+      spaces.push(secondSpace);
+      const there = await mico(owner, secondSpace);
+      const londonAsk = localMoment(today, "Europe/London", 0, 30);
+      const azoresAsk = localMoment(today, "Atlantic/Azores", 0, 10);
+      expect(localDate(londonAsk, "Atlantic/Azores")).not.toBe(localDate(azoresAsk, "Atlantic/Azores"));
+      for (const who of [owner, there]) await run(who, { status: "waiting_input", createdAt: new Date(londonAsk.getTime() - 30 * MINUTE) });
+      await update(owner, { botId: owner.botId, enabled: true }, londonAsk);
+      await update(there, { botId: there.botId, enabled: true }, londonAsk);
+      expect(await manual(owner, await routineOf(owner), londonAsk)).toMatchObject({ ok: true, created: true });
+      await system.user.update({ where: { id: owner.userId }, data: { timezone: "Atlantic/Azores" } });
+      expect(await manual(there, await routineOf(there), azoresAsk)).toMatchObject({ ok: true, created: true });
+      await system.user.update({ where: { id: owner.userId }, data: { timezone: "Europe/London" } });
+      const [first, second] = await briefRuns(owner.userId);
+      expect(first!.spaceId).toBe(owner.spaceId);
+      const turnAt = new Date(azoresAsk.getTime() + 2 * MINUTE);
+      const turns = await Promise.all([
+        runAsTenant(scopeOf(there), () => prepareMorningBriefTurn(db.prisma, second!, on, turnAt)),
+        runAsTenant(scopeOf(owner), () => prepareMorningBriefTurn(db.prisma, first!, on, turnAt)),
+      ]);
+      expect(turns.filter((turn) => turn.ok)).toHaveLength(1);
+      expect(turns[1]).toMatchObject({ ok: true });
+      expect(turns[0]).toEqual({ ok: false, reason: "same_day" });
+    }
+  });
+
+  it("ends a scheduled brief quiet when the list went back to the one already told after admission", async () => {
+    // Before: the list was checked only at admission, so a turn whose list had since gone back to the
+    // delivered one still reached the model (and was billed) to say nothing new.
+    const owner = await provision();
+    await waiting(owner);
+    await update(owner, { botId: owner.botId, enabled: true });
+    const routine = await routineOf(owner);
+    const gate = (when: Date) => runAsTenant(scopeOf(owner), async () => {
+      const bot = await db.prisma.bot.findUniqueOrThrow({ where: { id: owner.botId }, select: { micoPreferences: true } });
+      return evaluateMorningBrief(db.prisma, routine, bot.micoPreferences, on, when);
+    });
+    const told = await gate(now);
+    const wednesday = runOf(await claim(owner, await due(owner), { fingerprint: told.run ? told.fingerprint : "" }))!;
+    await system.run.update({ where: { id: wednesday.id }, data: { status: "completed", quiet: false } });
+    // Thursday something new waits, so the brief is admitted with the new list...
+    const extra = await waiting(owner);
+    const fresh = await gate(at(1));
+    expect(fresh).toMatchObject({ run: true });
+    const thursdayAt = at(1, occurrence);
+    const thursday = runOf(await claim(owner, await due(owner, thursdayAt), { scheduledAt: thursdayAt, at: at(1), fingerprint: fresh.run ? fresh.fingerprint : "" }))!;
+    expect(thursday).toBeTruthy();
+    // ...but it is answered before the turn starts: the list is Wednesday's again.
+    await system.run.update({ where: { id: extra.id }, data: { status: "completed" } });
+    expect(await runAsTenant(scopeOf(owner), () => prepareMorningBriefTurn(db.prisma, thursday, on, new Date(at(1).getTime() + 2 * MINUTE))))
+      .toEqual({ ok: false, reason: "unchanged" });
   });
 
   it("keeps a brief run a brief after its routine is deleted, and its turn never reaches the model", async () => {
@@ -328,13 +468,14 @@ describePostgres("Morning brief (PostgreSQL)", () => {
     await waiting(owner);
     await update(owner, { botId: owner.botId, enabled: true });
     // Wednesday 08:00 in Honolulu is Thursday 01:00 in Bangkok.
-    const honolulu = new Date("2026-12-16T18:00:00.000Z");
+    const honolulu = localMoment(today, "Pacific/Honolulu", 8, 0);
     expect(runOf(await claim(owner, await due(owner, honolulu), { scheduledAt: honolulu, at: new Date(honolulu.getTime() + 5 * MINUTE) }))).toBeTruthy();
     await system.user.update({ where: { id: owner.userId }, data: { timezone: "Asia/Bangkok" } });
     const routine = await routineOf(owner);
     await system.routine.update({ where: { id: routine.id }, data: { timezone: "Asia/Bangkok" } });
     // Thursday 08:00 in Bangkok, the same Bangkok day as that brief.
-    const bangkok = new Date("2026-12-17T01:00:00.000Z");
+    const bangkok = localMoment(plusDays(today, 1), "Asia/Bangkok", 8, 0);
+    expect(localDate(bangkok, "Asia/Bangkok")).toBe(localDate(honolulu, "Asia/Bangkok"));
     expect(await claim(owner, { ...(await due(owner, bangkok)), timezone: "Asia/Bangkok" }, { scheduledAt: bangkok, at: new Date(bangkok.getTime() + 5 * MINUTE) }))
       .toMatchObject({ skipped: "same_day" });
     expect(await briefRuns(owner.userId)).toHaveLength(1);

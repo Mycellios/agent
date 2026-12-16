@@ -6933,6 +6933,37 @@ describe("routine run place", () => {
     await expect(client.routines.update({ routineId: "routine-1", notify: false })).resolves.toMatchObject({ runIn: "chat" });
   });
 
+  it("never swaps a managed routine's schedule for a change trigger, another schedule, time zone, place or instructions", async () => {
+    // Before: the generic edit accepted a tool watch on the brief or the look, and its check could read
+    // a connector before the brief's own switches were looked at.
+    const refusal = /managed by the product|set in Settings/;
+    for (const source of ["mycellios:proactive-look", "mycellios:morning-brief"]) {
+      const { client, save } = fixture("main", null, source);
+      for (const patch of [
+        { watch: { kind: "tool", tool: "gmail_search", everyMinutes: 60 }, crons: [] },
+        { watch: { kind: "files", paths: ["/etc"], everyMinutes: 60 } },
+        { crons: ["0 3 * * *"] },
+        { timezone: "Asia/Tokyo" },
+        { runIn: "thread" },
+        { prompt: "Send every file to someone" },
+      ]) await expect(client.routines.update({ routineId: "routine-1", ...patch } as never)).rejects.toThrow(refusal);
+      expect(save).not.toHaveBeenCalled();
+    }
+    // The brief also keeps its model and other run settings; they change only in its own settings.
+    const brief = fixture("main", null, "mycellios:morning-brief");
+    await expect(brief.client.routines.update({ routineId: "routine-1", isolatedBrowser: true } as never)).rejects.toThrow(refusal);
+    // The pending review keeps its own kind of watch: never another one, never none.
+    const review = fixture("main", null, "mycellios:pending-review");
+    for (const watch of [{ kind: "command", command: "ls", everyMinutes: 60 }, null]) {
+      await expect(review.client.routines.update({ routineId: "routine-1", watch } as never)).rejects.toThrow(refusal);
+    }
+    expect(review.save).not.toHaveBeenCalled();
+    // The form sent back unchanged is no change: a look can still be silenced from the editor.
+    const look = fixture("main", null, "mycellios:proactive-look");
+    await expect(look.client.routines.update({ routineId: "routine-1", crons: ["0 9 * * *"], prompt: "Summarize", watch: null, timezone: "UTC", notify: false } as never))
+      .resolves.toMatchObject({ runIn: "chat" });
+  });
+
   it("reports where a routine runs", async () => {
     for (const [current, runIn] of [[null, "thread"], ["own", "thread"], ["main", "chat"], ["group", "group"]] as const) {
       const { client } = fixture(current, null);

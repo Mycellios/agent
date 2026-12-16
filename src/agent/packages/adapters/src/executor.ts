@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isPersonRequestedRoutineRun, managedRoutineSource, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -3673,6 +3673,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       }
       if (!bot?.thread) return;
       const primaryThreadId = bot.thread.id;
+      // A managed routine is known by provenance before anything runs: the look and the brief only on
+      // their schedule, the pending review only on its own watch. Another trigger (an older edit)
+      // never runs, not even its check (which could read a connector): the routine pauses instead.
+      const managedSource = managedRoutineSource(routine);
+      if (managedSource && !managedRoutineTriggerValid(managedSource, routine)) {
+        getLogger().warn("managed_routine.invalid_trigger", { "routine.id": routine.id, source: managedSource });
+        await deps.prisma.routine.updateMany({
+          where: { id: routine.id, active: true, nextRunAt: scheduledAt },
+          data: { active: false, nextRunAt: null },
+        });
+        return;
+      }
       // A change trigger checks first, without a model; only news becomes a run, and only a run
       // brings an archived routine conversation back.
       const thread = await ensureRoutineThread(deps.prisma, routine, routine.id, { reopen: routine.watch == null });
@@ -3703,7 +3715,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             );
       // A proactive look starts only when its checks allow it. A skipped look makes no model turn
       // and costs nothing: the schedule just moves on, and the reason is logged.
-      if (routine.createdByTokenName === PROACTIVE_LOOK_SOURCE) {
+      if (managedSource === PROACTIVE_LOOK_SOURCE) {
         const gate = await evaluateScheduledLook(deps.prisma, routine, bot.micoPreferences);
         if (!gate.run) {
           getLogger().info("proactive_look.skipped", { "routine.id": routine.id, reason: gate.reason });
@@ -3737,7 +3749,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         });
         if (moved.count === 1 && next) await deps.jobs.enqueue(routineWakeupJob(routine.id, next));
       };
-      if (managedRoutineSource(routine) === MORNING_BRIEF_SOURCE) {
+      if (managedSource === MORNING_BRIEF_SOURCE) {
         const gate = await evaluateMorningBrief(deps.prisma, routine, bot.micoPreferences);
         if (!gate.run) {
           await skipBrief(gate.reason, gate.realignTimezone);
@@ -3977,6 +3989,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           active: true,
           crons: true,
           createdByTokenName: true,
+          createdByTokenId: true,
           nextRunAt: true,
           bot: { select: { archivedAt: true } },
         },
@@ -3992,9 +4005,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         await notifyAbandonedRetry();
         return;
       }
-      // A look is never retried on its own: a retry would skip the switch and the budget, and
-      // lose a manual run's identity. The next scheduled look comes soon enough.
-      if (routine?.createdByTokenName === PROACTIVE_LOOK_SOURCE || routine?.createdByTokenName === MORNING_BRIEF_SOURCE) {
+      // A managed routine (look, pending review, morning brief) is never retried on its own: a retry
+      // would skip its switches and limits and lose a manual run's identity. Its next time comes soon enough.
+      if (routine && managedRoutineSource(routine)) {
         await notifyAbandonedRetry();
         return;
       }
@@ -5191,8 +5204,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         markPrepared("recall");
         if (briefTurnPromise) {
           const briefTurn = await briefTurnPromise;
-          if (!briefTurn.ok) {
-            getLogger().info("morning_brief.quiet_before_model", { "run.id": runId, reason: briefTurn.reason });
+          // The engine of this very turn decides too: only the Pi loop passes the brief's output ceiling.
+          if (!briefTurn.ok || !morningBriefEngineAllowed(agentEngine)) {
+            getLogger().info("morning_brief.quiet_before_model", { "run.id": runId, reason: briefTurn.ok ? "engine" : briefTurn.reason });
             await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
             return;
           }

@@ -8767,6 +8767,14 @@ msgid "Paused: you have not used Mycellios for two weeks. It starts again after 
 msgstr "Duraklatıldı: Mycellios'u iki haftadır kullanmadın. Bir sonraki mesajından sonra yeniden başlar."
 
 #: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "Duraklatıldı: Bu Mico artık bir bilgisayardaki CLI ile yanıt veriyor. Sunucudaki bir modelle yanıt veren bir Mico seçin."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "Sabah özeti, bilgisayardaki bir CLI ile değil, sunucudaki bir modelle yanıt veren bir Mico gerektirir."
+
+#: src/pages/settings/MorningBriefSettings.tsx
 msgid "Send a morning brief"
 msgstr "Sabah özeti gönder"
 

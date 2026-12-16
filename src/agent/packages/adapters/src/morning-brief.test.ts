@@ -20,9 +20,7 @@ import {
 } from "./morning-brief.js";
 import { needsYouView } from "./needs-you-state.js";
 import { classifyManagedRoutineRun } from "./proactive-look.js";
-import { createScheduleFromTool } from "./schedule-tools.js";
 
-vi.mock("./schedule-tools.js", () => ({ createScheduleFromTool: vi.fn() }));
 vi.mock("./needs-you-state.js", () => ({ needsYouView: vi.fn() }));
 
 const on = { MYCELLIOS_CHIEF_OF_STAFF: "true", MYCELLIOS_MORNING_BRIEF: "true" };
@@ -34,7 +32,7 @@ const DAY = 24 * 3_600_000;
 type Routine = {
   id: string; botId: string; spaceId: string; userId: string; active: boolean; createdAt: Date;
   createdByTokenName: string | null; createdByTokenId: string | null; timezone: string; crons: string[]; nextRunAt: Date | null;
-  name?: string;
+  name?: string; threadId?: string | null; prompt?: string;
 };
 type RunRow = {
   id: string; routineId: string | null; status: string; createdAt: Date; clientNonce: string | null; quiet: boolean;
@@ -55,8 +53,9 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown>): 
   return Object.entries(where).every(([key, condition]) => {
     const value = row[key];
     if (condition && typeof condition === "object" && !(condition instanceof Date)) {
-      const c = condition as { in?: unknown[]; gte?: Date; startsWith?: string; not?: unknown };
+      const c = condition as { in?: unknown[]; notIn?: unknown[]; gte?: Date; startsWith?: string; not?: unknown };
       if (c.in) return c.in.includes(value);
+      if (c.notIn) return !c.notIn.includes(value);
       if (c.gte) return value instanceof Date && value >= c.gte;
       if (c.startsWith !== undefined) return typeof value === "string" && value.startsWith(c.startsWith);
       return true;
@@ -75,6 +74,10 @@ function world(start: {
   timezone?: string | null;
   role?: string | null;
   activity?: Date | null;
+  /** Agent engine per Mico (default pi). */
+  engines?: Record<string, string>;
+  /** Micos without a main chat. */
+  noChat?: string[];
 } = {}) {
   const db = {
     bots: new Map(Object.entries(start.bots ?? { b1: {} }).map(([id, prefs]) => [id, structuredClone(prefs)])),
@@ -94,7 +97,13 @@ function world(start: {
     thread: { findFirst: vi.fn(async ({ where }: { where: { botId: string } }) => ({ id: `t-${where.botId}` })) },
     bot: {
       findFirst: vi.fn(async ({ where }: { where: { id: string } }) =>
-        db.bots.has(where.id) ? { micoPreferences: structuredClone(db.bots.get(where.id)) } : null),
+        db.bots.has(where.id)
+          ? {
+              micoPreferences: structuredClone(db.bots.get(where.id)),
+              agentEngine: start.engines?.[where.id] ?? "pi",
+              thread: start.noChat?.includes(where.id) ? null : { id: `t-${where.id}` },
+            }
+          : null),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: { micoPreferences: unknown } }) => {
         db.bots.set(where.id, structuredClone(data.micoPreferences));
       }),
@@ -106,6 +115,11 @@ function world(start: {
       findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) => db.routines.find((row) => matches(row, where)) ?? null),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<Routine> }) => {
         Object.assign(db.routines.find((row) => row.id === where.id)!, data);
+      }),
+      create: vi.fn(async ({ data }: { data: Partial<Routine> }) => {
+        const row = { id: `new-${db.routines.length + 1}`, createdAt: new Date(NOW.getTime() + db.routines.length), ...data } as Routine;
+        db.routines.push(row);
+        return { id: row.id };
       }),
       updateMany: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Partial<Routine> }) => {
         const rows = db.routines.filter((row) => matches(row, where));
@@ -135,12 +149,22 @@ function world(start: {
       db.statements.push(Array.isArray(strings) ? strings.join("?") : String((strings as { strings?: string[] }).strings?.join("?") ?? strings));
       return [];
     }),
-    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
+    // A failed transaction leaves nothing behind, as in PostgreSQL.
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      const saved = { bots: structuredClone(db.bots), routines: structuredClone(db.routines), runs: structuredClone(db.runs) };
+      try {
+        return await fn(prisma);
+      } catch (error) {
+        Object.assign(db, saved);
+        throw error;
+      }
+    },
   };
   const jobs = { enqueue: vi.fn(async () => undefined), cancel: vi.fn(async () => undefined) };
-  const deps = { prisma: prisma as never, jobs: jobs as never, events: { append: vi.fn(async () => undefined) } as never };
+  const events = { append: vi.fn(async () => undefined) };
+  const deps = { prisma: prisma as never, jobs: jobs as never, events: events as never };
   const record = (botId = "b1") => (db.bots.get(botId) as { morningBrief?: MorningBriefSetting } | null)?.morningBrief;
-  return { db, prisma, deps, jobs, record };
+  return { db, prisma, deps, jobs, events, record };
 }
 
 const routineOf = (w: ReturnType<typeof world>) => w.db.routines[0]!;
@@ -148,7 +172,6 @@ const routineOf = (w: ReturnType<typeof world>) => w.db.routines[0]!;
 beforeEach(() => {
   vi.mocked(needsYouView).mockReset();
   vi.mocked(needsYouView).mockResolvedValue({ items: [item()], held: [], truncated: false });
-  vi.mocked(createScheduleFromTool).mockReset();
 });
 
 describe("evaluateMorningBrief", () => {
@@ -174,7 +197,7 @@ describe("evaluateMorningBrief", () => {
     const w = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}] });
     expect(await evaluateMorningBrief(w.prisma as never, routineOf(w), w.db.bots.get("b1"), on, saturday)).toEqual({ run: false, reason: "outside_window" });
     expect(await evaluateMorningBrief(w.prisma as never, routineOf(w), w.db.bots.get("b1"), on, new Date("2026-12-14T13:00:00.000Z"))).toEqual({ run: false, reason: "outside_window" });
-    const done = world({ bots: { b1: { morningBrief: setting({ lastDate: "2026-12-14" }) } }, routines: [{}] });
+    const done = world({ bots: { b1: { morningBrief: setting({ lastDate: "2026-12-14", lastAt: new Date(NOW.getTime() - 60_000).toISOString() }) } }, routines: [{}] });
     expect(await evaluateMorningBrief(done.prisma as never, routineOf(done), done.db.bots.get("b1"), on, NOW)).toEqual({ run: false, reason: "same_day" });
     expect(needsYouView).not.toHaveBeenCalled();
   });
@@ -239,25 +262,17 @@ describe("evaluateMorningBrief", () => {
     const none = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}], timezone: null });
     expect(await evaluateMorningBrief(none.prisma as never, routineOf(none), none.db.bots.get("b1"), on, NOW)).toEqual({ run: false, reason: "no_timezone" });
   });
+
+  it("skips, without reading the list, when its Mico now answers with a CLI engine", async () => {
+    const cli = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}], engines: { b1: "codex" } });
+    expect(await evaluateMorningBrief(cli.prisma as never, routineOf(cli), cli.db.bots.get("b1"), on, NOW)).toEqual({ run: false, reason: "engine" });
+    expect(needsYouView).not.toHaveBeenCalled();
+  });
 });
 
 describe("updateMorningBrief", () => {
-  beforeEach(() => {
-    vi.mocked(createScheduleFromTool).mockImplementation(async (deps, input) => {
-      const db = (deps.prisma as unknown as { __db: ReturnType<typeof world>["db"] }).__db;
-      db.routines.push({
-        id: `new-${db.routines.length + 1}`, botId: input.botId, spaceId: input.spaceId, userId: input.userId, active: true,
-        createdAt: new Date(NOW.getTime() + db.routines.length), createdByTokenName: input.provenance?.createdByTokenName ?? null, createdByTokenId: input.provenance?.createdByTokenId ?? null,
-        timezone: input.timezone ?? "UTC", crons: [String(input.schedule.cron)], nextRunAt: NOW,
-      });
-      return { ok: true, routineId: `new-${db.routines.length}` } as never;
-    });
-  });
-  const make = (start: Parameters<typeof world>[0] = {}) => {
-    const w = world(start);
-    Object.assign(w.prisma, { __db: w.db });
-    return w;
-  };
+  const make = world;
+  const managed = (w: ReturnType<typeof world>) => w.db.routines.filter((row) => row.createdByTokenName === MORNING_BRIEF_SOURCE && !row.createdByTokenId);
 
   it("refuses to turn on while a switch is off, and turning off is always allowed", async () => {
     const w = make({ bots: { b1: { morningBrief: setting() } }, routines: [{}] });
@@ -270,19 +285,23 @@ describe("updateMorningBrief", () => {
   it("needs a saved time zone to turn on", async () => {
     const w = make({ timezone: null });
     expect(await updateMorningBrief(w.deps, person, { botId: "b1", enabled: true }, on, NOW)).toEqual({ ok: false, code: "no_timezone" });
-    expect(createScheduleFromTool).not.toHaveBeenCalled();
+    expect(w.db.routines).toHaveLength(0);
   });
 
-  it("makes one managed routine in the chosen Mico's main chat, in the person's time zone, under the person's lock", async () => {
+  it("makes one managed routine in the chosen Mico's main chat, in the person's time zone, in one transaction under the person's lock", async () => {
     const w = make();
     expect(await updateMorningBrief(w.deps, person, { botId: "b1", enabled: true, hour: 9, days: "every_day" }, on, NOW)).toEqual({ ok: true });
     const minute = morningBriefJitterMinute("u1", "s1");
-    expect(createScheduleFromTool).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      botId: "b1", threadId: "t-b1", runIn: "chat", name: MORNING_BRIEF_ROUTINE_NAME, prompt: MORNING_BRIEF_PROMPT,
-      timezone: "Europe/Madrid", schedule: { cron: `${minute} 9 * * *` }, provenance: { createdByTokenName: MORNING_BRIEF_SOURCE },
-    }));
+    expect(w.db.routines).toEqual([expect.objectContaining({
+      botId: "b1", threadId: "t-b1", name: MORNING_BRIEF_ROUTINE_NAME, prompt: MORNING_BRIEF_PROMPT, active: true,
+      timezone: "Europe/Madrid", crons: [`${minute} 9 * * *`], createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: null,
+      nextRunAt: expect.any(Date),
+    })]);
     expect(w.record()).toEqual({ enabled: true, hour: 9, days: "every_day", since: NOW.toISOString() });
-    expect(w.db.statements.some((sql) => sql.includes("pg_advisory_xact_lock"))).toBe(true);
+    expect(w.db.statements[0]).toContain("pg_advisory_xact_lock");
+    // The wake-up and the chat signal come after the commit.
+    expect(w.jobs.enqueue).toHaveBeenCalledTimes(1);
+    expect(w.events.append).toHaveBeenCalledWith(expect.objectContaining({ threadId: "t-b1", type: "routine.created" }));
   });
 
   it("never rewrites a Mico's preferences it cannot read", async () => {
@@ -290,13 +309,15 @@ describe("updateMorningBrief", () => {
     const w = make({ bots: { b1: broken } });
     expect(await updateMorningBrief(w.deps, person, { botId: "b1", enabled: true }, on, NOW)).toEqual({ ok: false, code: "unreadable" });
     expect(w.db.bots.get("b1")).toEqual(broken);
-    expect(createScheduleFromTool).not.toHaveBeenCalled();
+    expect(w.db.routines).toHaveLength(0);
   });
 
-  it("is busy while another change is making the routine", async () => {
-    const w = make({ bots: { b1: { morningBrief: setting({ creatingAt: new Date(NOW.getTime() - 60_000).toISOString() }) } } });
-    expect(await updateMorningBrief(w.deps, person, { botId: "b1", enabled: true }, on, NOW)).toEqual({ ok: false, code: "busy" });
-    expect(createScheduleFromTool).not.toHaveBeenCalled();
+  it("drops a creation claim an older release left behind and never waits for it (there is no claim any more)", async () => {
+    const w = make({ bots: { b1: { morningBrief: setting({ creatingAt: new Date(NOW.getTime() - 60_000).toISOString(), attemptManual: true }) } } });
+    expect(await updateMorningBrief(w.deps, person, { botId: "b1", enabled: true }, on, NOW)).toEqual({ ok: true });
+    expect(w.record()).not.toHaveProperty("creatingAt");
+    expect(w.record()).not.toHaveProperty("attemptManual");
+    expect(managed(w)).toHaveLength(1);
   });
 
   it("moves the brief to another Mico: the old routine and record go, the hour and days come along", async () => {
@@ -317,24 +338,32 @@ describe("updateMorningBrief", () => {
     expect(w.record("b1")).toBeUndefined();
   });
 
-  it("keeps the brief where it was when the new Mico refuses its routine (a routine of the same name, a limit)", async () => {
+  it("keeps the brief where it was when the new Mico refuses its routine: a routine of the same name, a limit, no main chat", async () => {
     const own = setting({ hour: 10, lastDate: "2026-12-14", attemptRunId: "brief-1", attemptFingerprint: "a".repeat(16) });
     const stale = setting({ enabled: false, hour: 6 });
-    const w = make({ bots: { b1: { morningBrief: own }, b2: { morningBrief: stale } }, routines: [{}] });
-    vi.mocked(createScheduleFromTool).mockImplementationOnce(async () => ({ error: "A routine named Morning brief already exists." }) as never);
-    expect(await updateMorningBrief(w.deps, person, { botId: "b2" }, on, NOW)).toMatchObject({ ok: false, code: "failed" });
-    // Before: the origin's routine and record were deleted before the destination existed.
-    expect(w.db.routines.map((row) => row.id)).toEqual(["r1"]);
-    expect(w.record("b1")).toEqual(own);
-    expect(w.record("b2")).toEqual(stale);
-    expect(w.jobs.cancel).not.toHaveBeenCalledWith(expect.stringContaining("r1"));
+    const refusals: Parameters<typeof world>[0][] = [
+      { bots: { b1: { morningBrief: own }, b2: { morningBrief: stale } }, routines: [{}, { id: "same", botId: "b2", name: "morning brief", createdByTokenName: null }] },
+      { bots: { b1: { morningBrief: own }, b2: { morningBrief: stale } }, routines: [{}, ...Array.from({ length: 50 }, (_, index) => ({ id: `busy-${index}`, botId: "b2", name: `R${index}`, createdByTokenName: null }))] },
+      { bots: { b1: { morningBrief: own }, b2: { morningBrief: stale } }, routines: [{}], noChat: ["b2"] },
+    ];
+    for (const start of refusals) {
+      const w = make(start);
+      const before = w.db.routines.map((row) => row.id);
+      expect(await updateMorningBrief(w.deps, person, { botId: "b2" }, on, NOW)).toMatchObject({ ok: false, code: "failed", message: expect.any(String) });
+      // Before: the origin's routine and record were deleted before the destination existed.
+      expect(w.db.routines.map((row) => row.id)).toEqual(before);
+      expect(w.record("b1")).toEqual(own);
+      expect(w.record("b2")).toEqual(stale);
+      expect(w.jobs.cancel).not.toHaveBeenCalled();
+      expect(w.jobs.enqueue).not.toHaveBeenCalled();
+    }
   });
 
   it("never schedules a routine without a saved time zone (no UTC guess), even when moving it while off", async () => {
     const w = make({ bots: { b1: { morningBrief: setting({ enabled: false }) }, b2: {} }, routines: [{ active: false }], timezone: null });
     expect(await updateMorningBrief(w.deps, person, { botId: "b2" }, on, NOW)).toEqual({ ok: false, code: "no_timezone" });
-    expect(createScheduleFromTool).not.toHaveBeenCalled();
     expect(w.db.routines.map((row) => row.botId)).toEqual(["b1"]);
+    expect(w.record("b1")).toEqual(setting({ enabled: false }));
     expect(w.record("b2")).toBeUndefined();
   });
 
@@ -360,16 +389,24 @@ describe("updateMorningBrief", () => {
     expect(w.record()?.hour).toBe(7);
   });
 
-  it("keeps only the newest routine if two were made at once", async () => {
-    const w = make({ bots: { b1: {}, b2: {} } });
-    // A racing change on another Mico made its routine while this one was being made.
-    vi.mocked(createScheduleFromTool).mockImplementationOnce(async () => {
-      const base = { spaceId: "s1", userId: "u1", active: true, createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: null, timezone: "Europe/Madrid", crons: [], nextRunAt: NOW };
-      w.db.routines.push({ ...base, id: "mine", botId: "b1", createdAt: NOW }, { ...base, id: "racing", botId: "b2", createdAt: new Date(NOW.getTime() + 10_000) });
-      return { ok: true, routineId: "mine" } as never;
-    });
-    expect(await updateMorningBrief(w.deps, person, { botId: "b1", enabled: true }, on, NOW)).toEqual({ ok: true });
-    expect(w.db.routines.map((row) => row.id)).toEqual(["racing"]);
+  it("removes leftover routines an older release made in a race, and their records, in the same change", async () => {
+    const w = make({ bots: { b1: { morningBrief: setting() }, b2: { morningBrief: setting({ hour: 6 }) } }, routines: [{ id: "newest", botId: "b1", createdAt: NOW }, { id: "older", botId: "b2" }] });
+    expect(await updateMorningBrief(w.deps, person, { hour: 9 }, on, NOW)).toEqual({ ok: true });
+    expect(w.db.routines.map((row) => row.id)).toEqual(["newest"]);
+    expect(w.record("b2")).toBeUndefined();
+    expect(w.jobs.cancel).toHaveBeenCalledWith(expect.stringContaining("older"));
+  });
+
+  it("is never set up on a Mico that answers with a CLI engine (it cannot hold the output ceiling); turning off still works", async () => {
+    const fresh = make({ engines: { b1: "claude" } });
+    expect(await updateMorningBrief(fresh.deps, person, { botId: "b1", enabled: true }, on, NOW)).toEqual({ ok: false, code: "engine" });
+    expect(fresh.db.routines).toHaveLength(0);
+    const move = make({ bots: { b1: { morningBrief: setting() }, b2: {} }, routines: [{}], engines: { b2: "codex" } });
+    expect(await updateMorningBrief(move.deps, person, { botId: "b2" }, on, NOW)).toEqual({ ok: false, code: "engine" });
+    expect(move.db.routines.map((row) => row.botId)).toEqual(["b1"]);
+    const off = make({ bots: { b1: { morningBrief: setting() } }, routines: [{}], engines: { b1: "codex" } });
+    expect(await updateMorningBrief(off.deps, person, { enabled: false }, on, NOW)).toEqual({ ok: true });
+    expect(routineOf(off).active).toBe(false);
   });
 });
 
@@ -384,6 +421,8 @@ describe("morningBriefStatus", () => {
     expect((await morningBriefStatus(idle.prisma as never, person, on, NOW)).pausedReason).toBe("inactive");
     const noZone = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}], timezone: null });
     expect(await morningBriefStatus(noZone.prisma as never, person, on, NOW)).toMatchObject({ pausedReason: "no_timezone", timezone: null });
+    const cli = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}], engines: { b1: "codex" } });
+    expect(await morningBriefStatus(cli.prisma as never, person, on, NOW)).toMatchObject({ enabled: true, pausedReason: "engine" });
   });
 
   it("is off when the routine was deleted, and says when the preferences cannot be read", async () => {
@@ -470,6 +509,12 @@ describe("claimMorningBriefRun", () => {
     await claimMorningBriefRun(w.prisma as never, claimInput(w));
     expect(w.record()).toMatchObject({ attemptRunId: "run-2", deliveredRunId: "brief-1", deliveredFingerprint: "a".repeat(16), deliveredAt: "2026-12-11T07:05:00.000Z" });
   });
+
+  it("moves the schedule on without a run when its Mico now answers with a CLI engine", async () => {
+    const w = world({ bots: { b1: { morningBrief: setting() } }, routines: [{ nextRunAt: SCHEDULED }], engines: { b1: "opencode" } });
+    expect(await claimMorningBriefRun(w.prisma as never, claimInput(w))).toEqual({ skipped: "engine", advanced: true });
+    expect(w.db.runs).toHaveLength(0);
+  });
 });
 
 describe("queueManualMorningBrief", () => {
@@ -493,13 +538,21 @@ describe("queueManualMorningBrief", () => {
   it("shares the person's one turn a day with the schedule and every other Space", async () => {
     const w = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}] });
     expect(await queue(w)).toEqual({ ok: true, runId: "run-1", created: true });
-    expect(w.record()).toMatchObject({ attemptRunId: "run-1", attemptManual: true, lastDate: "2026-12-14" });
+    expect(w.record()).toMatchObject({ attemptRunId: "run-1", lastDate: "2026-12-14", lastAt: NOW.toISOString() });
+    // Its own nonce says the person asked for it (the history shows Run now, not scheduled).
+    expect(w.db.runs[0]!.clientNonce).toBe(morningBriefRunNonce("u1", "2026-12-14", true));
     // A repeat in this Space returns today's run; no second turn.
     expect(await queue(w)).toEqual({ ok: true, runId: "run-1", created: false });
     expect(w.db.runs).toHaveLength(1);
     const elsewhere = runRow({ id: "other", spaceId: "s2", clientNonce: morningBriefRunNonce("u1", "2026-12-14"), createdAt: new Date(NOW.getTime() - 60_000) });
     const second = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}], runs: [elsewhere] });
     expect(await queue(second)).toEqual({ ok: false, code: "same_day" });
+  });
+
+  it("refuses on a Mico that answers with a CLI engine, before any run", async () => {
+    const w = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}], engines: { b1: "claude" } });
+    expect(await queue(w)).toEqual({ ok: false, code: "engine" });
+    expect(w.db.runs).toHaveLength(0);
   });
 });
 
@@ -533,6 +586,46 @@ describe("prepareMorningBriefTurn", () => {
     expect(await prepareMorningBriefTurn(noZone.prisma as never, run(), on, at)).toEqual({ ok: false, reason: "no_timezone" });
     vi.mocked(needsYouView).mockResolvedValueOnce({ items: [], held: [], truncated: false });
     expect(await prepareMorningBriefTurn(w.prisma as never, run(), on, at)).toEqual({ ok: false, reason: "nothing" });
+  });
+
+  it("ends a scheduled brief quiet when the list went back to the one already delivered; one the person asked for is told", async () => {
+    // Before: only the admission compared with the last delivery. A question arrived (new list), the
+    // brief was admitted, the question was answered before the turn: the list was the delivered one
+    // again and the model was still called (and billed).
+    const fingerprint = morningBriefFingerprint([item()]);
+    const record = { ...admitted, attemptFingerprint: "d".repeat(16), deliveredRunId: "brief-0", deliveredFingerprint: fingerprint };
+    const at = new Date(NOW.getTime() + 60_000);
+    const w = world({ bots: { b1: { morningBrief: record } }, routines: [{}] });
+    expect(await prepareMorningBriefTurn(w.prisma as never, run(), on, at)).toEqual({ ok: false, reason: "unchanged" });
+    const asked = world({ bots: { b1: { morningBrief: record } }, routines: [{}] });
+    const manualTurn = await prepareMorningBriefTurn(asked.prisma as never, run({ clientNonce: morningBriefRunNonce("u1", "2026-12-14", true) }), on, at);
+    expect(manualTurn.ok).toBe(true);
+  });
+
+  it("lets only the person's first brief run of the day (any Space, zone in force) reach the model", async () => {
+    // Asked for at 00:30 UTC under London, then the zone became the Azores and another Space admitted
+    // its own at 01:10 UTC (00:10 on the 16th there). Before: both reached the model on the 16th.
+    const londonRun = new Date("2026-12-16T00:30:00.000Z");
+    const azoresRun = new Date("2026-12-16T01:10:00.000Z");
+    const first = runRow({ id: "brief-1", clientNonce: morningBriefRunNonce("u1", "2026-12-16", true), createdAt: londonRun, status: "queued" });
+    const other = runRow({ id: "brief-9", spaceId: "s2", botId: "b9", routineId: "r9", clientNonce: morningBriefRunNonce("u1", "2026-12-16", true), createdAt: azoresRun, status: "running" });
+    const record = { ...admitted, lastDate: "2026-12-16", lastAt: londonRun.toISOString() };
+    const w = world({ bots: { b1: { morningBrief: record } }, routines: [{}], runs: [first, other], timezone: "Atlantic/Azores" });
+    // The London run was the 15th in the Azores: another day, quiet.
+    expect(await prepareMorningBriefTurn(w.prisma as never, run({ clientNonce: first.clientNonce, createdAt: londonRun }), on, new Date("2026-12-16T01:12:00.000Z")))
+      .toEqual({ ok: false, reason: "outside_window" });
+    // Under London both are the 16th: only the earlier one, so the later one ends quiet.
+    const later = runRow({ id: "brief-1", clientNonce: morningBriefRunNonce("u1", "2026-12-16", true), createdAt: azoresRun, status: "queued" });
+    const earlier = runRow({ id: "brief-9", spaceId: "s2", botId: "b9", routineId: "r9", clientNonce: morningBriefRunNonce("u1", "2026-12-16", true), createdAt: londonRun });
+    const london = world({ bots: { b1: { morningBrief: { ...admitted, lastAt: azoresRun.toISOString() } } }, routines: [{}], runs: [later, earlier], timezone: "Europe/London" });
+    expect(await prepareMorningBriefTurn(london.prisma as never, run({ clientNonce: later.clientNonce, createdAt: azoresRun }), on, new Date("2026-12-16T01:12:00.000Z")))
+      .toEqual({ ok: false, reason: "same_day" });
+  });
+
+  it("ends quiet when its Mico now answers with a CLI engine", async () => {
+    const w = world({ bots: { b1: { morningBrief: admitted } }, routines: [{}], engines: { b1: "codex" } });
+    expect(await prepareMorningBriefTurn(w.prisma as never, run(), on, new Date(NOW.getTime() + 60_000))).toEqual({ ok: false, reason: "engine" });
+    expect(needsYouView).not.toHaveBeenCalled();
   });
 
   it("keeps the list it gives in the attempt, so the next morning compares the right one", async () => {

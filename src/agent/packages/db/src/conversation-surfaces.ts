@@ -276,7 +276,7 @@ export async function failedWorkByBot(
     WHERE f."userId" = ${userId} AND f."botId" IN (${Prisma.join([...botIds])})
       AND f.status = 'failed' AND f."createdAt" > now() - (${Prisma.raw(String(FAILED_WORK_WINDOW_DAYS))} * interval '1 day')
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = f."threadId" AND n."createdAt" > f."createdAt"
-        AND NOT (n.trigger = 'routine' AND n."clientNonce" LIKE ${MORNING_BRIEF_RUN_PATTERN}))
+        AND NOT (n.trigger = 'routine' AND COALESCE(n."clientNonce", '') LIKE ${MORNING_BRIEF_RUN_PATTERN}))
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = f.id)
       AND NOT (f."routineId" IS NOT NULL AND EXISTS (
         SELECT 1 FROM runs n WHERE n."routineId" = f."routineId" AND n."createdAt" > f."createdAt" AND n.status = 'completed'))

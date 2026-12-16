@@ -8767,6 +8767,14 @@ msgid "Paused: you have not used Mycellios for two weeks. It starts again after 
 msgstr "一時停止中：2 週間 Mycellios を使用していません。次のメッセージの後に再開します。"
 
 #: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "一時停止中：この Mico は現在コンピューター上の CLI で応答します。サーバー上のモデルで応答する Mico を選んでください。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "朝のブリーフィングには、コンピューター上の CLI ではなく、サーバー上のモデルで応答する Mico が必要です。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
 msgid "Send a morning brief"
 msgstr "朝のブリーフィングを送る"
 

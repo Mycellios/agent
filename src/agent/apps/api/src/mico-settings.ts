@@ -31,7 +31,9 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
           ...(paidBackup ? { paidBackup: true } : {}) } } });
     } else {
       const bots = await tx.bot.findMany({ where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null,
-        ...(input.kind === "bot" ? { id: input.botId } : {}) }, select: { id: true, micoPreferences: true } });
+        ...(input.kind === "bot" ? { id: input.botId } : {}) }, select: { id: true, micoPreferences: true },
+        // Rows are locked in id order, as the morning brief locks them, so two writers never cross.
+        orderBy: { id: "asc" } });
       if (input.kind === "bot" && bots.length !== 1) throw new ORPCError("NOT_FOUND");
       for (const bot of bots) {
         // Same row lock as the pending-review record, so a concurrent writer is not overwritten

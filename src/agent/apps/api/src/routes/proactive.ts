@@ -46,7 +46,9 @@ export function proactiveRoutes(ctx: RouterContext) {
             spaceId: context.actor.spaceId,
             userId: context.actor.userId,
             botId: input.botId,
+            // Managed by provenance AND no credential behind it, as everywhere else (managedRoutineSource).
             createdByTokenName: PROACTIVE_LOOK_SOURCE,
+            createdByTokenId: null,
             bot: { archivedAt: null },
           },
           select: { id: true, botId: true, prompt: true },
