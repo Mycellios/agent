@@ -298,17 +298,25 @@ export async function listRecentThreadFiles(
 }
 
 /**
- * The newest attachments across the last `maxTurns` user turns that carry any, plus the pictures and
+ * The newest attachments across the last `maxTurns` user turns that carry any, then the pictures and
  * videos the Mico itself made since the last `maxTurns` user messages. Both are copied to the
- * computer the same way, so a generated image is found next to the files the user sent.
+ * computer the same way, so a generated image is found next to the files the user sent. Files the
+ * user sent keep their place; generated ones only fill what is left, and a malformed block (no
+ * artifact id) is ignored so one bad message cannot break the lookup.
  */
 function recentAttachmentBlocks(
   history: ReadonlyArray<{ id?: string; role: string }>,
   messages: ReadonlyArray<{ id: string; blocks: MessageBlock[] }>,
   input: { skipMessageId?: string | null; maxTurns: number },
 ): Array<Extract<MessageBlock, { kind: "file" | "image" }>> {
+  type Block = Extract<MessageBlock, { kind: "file" | "image" }>;
   const blocksByMessageId = new Map(messages.map((message) => [message.id, message.blocks]));
-  const selected = new Map<string, Extract<MessageBlock, { kind: "file" | "image" }>>();
+  const sent = new Map<string, Block>();
+  const generated = new Map<string, Block>();
+  const usable = (id: string) =>
+    attachmentBlocks(blocksByMessageId.get(id))
+      .filter((block) => typeof block.artifactId === "string" && block.artifactId.length > 0)
+      .reverse();
   let turns = 0;
   let userMessages = 0;
   for (
@@ -320,22 +328,24 @@ function recentAttachmentBlocks(
     if (!entry?.id) continue;
     if (entry.role === "assistant") {
       if (userMessages >= input.maxTurns) continue;
-      for (const block of attachmentBlocks(blocksByMessageId.get(entry.id)).reverse()) {
-        if (!selected.has(block.artifactId)) selected.set(block.artifactId, block);
+      for (const block of usable(entry.id)) {
+        if (!generated.has(block.artifactId)) generated.set(block.artifactId, block);
       }
       continue;
     }
     if (entry.role !== "user" || entry.id === input.skipMessageId) continue;
     userMessages += 1;
     if (turns >= input.maxTurns) continue;
-    const attached = attachmentBlocks(blocksByMessageId.get(entry.id));
+    const attached = usable(entry.id);
     if (!attached.length) continue;
     turns += 1;
-    for (const block of attached.reverse()) {
-      if (!selected.has(block.artifactId)) selected.set(block.artifactId, block);
+    for (const block of attached) {
+      if (!sent.has(block.artifactId)) sent.set(block.artifactId, block);
     }
   }
-  return [...selected.values()];
+  for (const id of sent.keys()) generated.delete(id);
+  // Bounded: the callers stop at ATTACHMENT_MAX_COUNT copies, and a few unreadable ones may be skipped.
+  return [...sent.values(), ...generated.values()].slice(0, ATTACHMENT_MAX_COUNT * 2);
 }
 
 function fileLine(file: MaterializedThreadFile): string {

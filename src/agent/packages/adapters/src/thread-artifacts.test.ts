@@ -670,8 +670,50 @@ describe("pictures the Mico generated are found next to the files it was sent", 
       { context, skipMessageId: "u2", maxTurns: 3 },
     );
     expect(files.map((file) => file.path)).toEqual([
-      "attachments/gen-1.png",
       "attachments/up-1.png",
+      "attachments/gen-1.png",
     ]);
+  });
+
+  it("never lets a generated picture push out a file the user sent", async () => {
+    const uploads = Array.from({ length: 20 }, (_, index) => row(`up-${index}`, `f${index}.png`));
+    const files = await listRecentThreadFiles(
+      { prisma: prisma([...uploads, row("gen-1", "generated-1.png")]) },
+      [
+        { id: "u1", role: "user" },
+        { id: "a1", role: "assistant" },
+        { id: "u2", role: "user" },
+      ],
+      [
+        { id: "u1", blocks: uploads.map((item) => image(item.id, item.name)) },
+        { id: "a1", blocks: [image("gen-1", "generated-1.png")] },
+        { id: "u2", blocks: [] },
+      ],
+      { context, skipMessageId: "u2", maxTurns: 3 },
+    );
+    expect(files).toHaveLength(20);
+    expect(files.every((file) => file.path.startsWith("attachments/up-"))).toBe(true);
+  });
+
+  it("ignores a generated block without an artifact id instead of failing the lookup", async () => {
+    const files = await listRecentThreadFiles(
+      { prisma: prisma([row("gen-1", "generated-1.png")]) },
+      [
+        { id: "a1", role: "assistant" },
+        { id: "u1", role: "user" },
+      ],
+      [
+        {
+          id: "a1",
+          blocks: [
+            { kind: "image", name: "broken.png" } as unknown as MessageBlock,
+            image("gen-1", "generated-1.png"),
+          ],
+        },
+        { id: "u1", blocks: [] },
+      ],
+      { context, skipMessageId: "u1", maxTurns: 3 },
+    );
+    expect(files.map((file) => file.path)).toEqual(["attachments/gen-1.png"]);
   });
 });
