@@ -26,7 +26,12 @@ export async function reserveVoiceWallet(secret: string, token: string, transpor
   const limit = micros / 1e6;
   return { id, limit, async settle(cost: number | undefined) {
     if (cost === undefined) throw new Error("Voice cost missing");
-    const usd = String(Math.min(limit, cost));
+    if (!Number.isFinite(cost) || cost < 0) throw new Error("Invalid voice cost");
+    // A cumulative provider total can have more than the coordinator's 18
+    // fractional digits. Keep ordinary decimal strings exact (including the cap).
+    const amount = Math.min(limit, cost);
+    const raw = String(amount);
+    const usd = /^0(?:\.\d{1,18})?$/.test(raw) ? raw : Math.max(1e-18, amount).toFixed(18);
     // Settlement is idempotent. Never retry opening a paid session.
     const charged = await submit(usd).catch(() => submit(usd));
     if (charged === null || charged > micros) throw new Error("Voice settlement pending");
