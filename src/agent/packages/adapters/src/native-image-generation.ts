@@ -12,7 +12,15 @@ import { mediaPromptSchema } from "./media-generation-provider.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const PNG_HEADER = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-function nativeFailure(code: unknown): MediaGenerationError {
+// Where an unexplained failure stopped: fixed words from the worker, never Codex's own text.
+const STAGES = new Set([
+  "turn_error", "item_failed", "two_images", "turn_not_completed", "no_image", "request_refused",
+  "request_timeout", "codex_start", "codex_closed", "bad_message", "bad_file", "no_data",
+  "too_large", "bad_image",
+]);
+// Failures Codex gave no reason for. One more try is safe: it spends only the owner's own plan.
+const UNEXPLAINED = new WeakSet<Error>();
+function nativeFailure(code: unknown, stage?: unknown): MediaGenerationError {
   const error = new MediaGenerationError(
     code === "authentication"
       ? "authentication"
@@ -38,7 +46,8 @@ function nativeFailure(code: unknown): MediaGenerationError {
                 ? `The connected computer lost its connection to Codex while making the image. Check its internet connection and try again; ${retry}.`
                 : code === "timeout"
                   ? `Making the image took longer than 8 minutes and was stopped. Try again; ${retry}.`
-                  : `Image generation on the connected computer failed and Codex did not report why. It is not a sign-in or usage-limit problem, so another try can work; ${retry}.`;
+                  : `Image generation on the connected computer failed and Codex did not report why${typeof stage === "string" && STAGES.has(stage) ? ` (stopped at: ${stage})` : ""}. It is not a sign-in or usage-limit problem, so another try can work; ${retry}.`;
+  if (error.message.includes("did not report why")) UNEXPLAINED.add(error);
   return error;
 }
 
@@ -56,11 +65,33 @@ export class NativeComputerImageProvider implements MediaGenerationProvider {
     context.signal.throwIfAborted();
     const computer = await this.options.computer();
     const environment = await this.options.sandbox.environment?.(computer, context);
+    try {
+      return await this.attempt(parsed.data, computer, environment, context);
+    } catch (error) {
+      if (!(error instanceof Error) || !UNEXPLAINED.has(error)) throw error;
+      context.signal.throwIfAborted();
+      const again = await this.attempt(parsed.data, computer, environment, context).catch(
+        (second: unknown) => {
+          if (second instanceof Error && UNEXPLAINED.has(second))
+            second.message = second.message.replace("failed and", "failed twice and");
+          throw second;
+        },
+      );
+      return again;
+    }
+  }
+
+  private async attempt(
+    parsed: { prompt: string; aspectRatio?: string },
+    computer: ComputerRef,
+    environment: Awaited<ReturnType<NonNullable<SandboxProvider["environment"]>>> | undefined,
+    context: AdapterContext,
+  ): Promise<GeneratedMedia> {
     const nonce = randomBytes(16).toString("hex");
     const encoded = Buffer.from(JSON.stringify({
-        prompt: parsed.data.prompt,
+        prompt: parsed.prompt,
         nonce,
-        aspectRatio: parsed.data.aspectRatio ?? "square",
+        aspectRatio: parsed.aspectRatio ?? "square",
       })).toString(
       "base64",
     );
@@ -98,7 +129,8 @@ export class NativeComputerImageProvider implements MediaGenerationProvider {
       const result: unknown = JSON.parse(output);
       if (!result || typeof result !== "object" || !("nonce" in result) || result.nonce !== nonce)
         throw nativeFailure("generation_failed");
-      if ("error" in result) throw nativeFailure(result.error);
+      if ("error" in result)
+        throw nativeFailure(result.error, "stage" in result ? result.stage : undefined);
       if (
         exit !== 0 ||
         !("mimeType" in result) ||
