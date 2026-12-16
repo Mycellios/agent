@@ -1778,8 +1778,8 @@
   browser-selected display capture and 16 kHz PCM. Request a JPEG at speech
   start and refresh during active voice control at most once every 1.1 seconds
   (256,000 base64 characters max, in messages below 64 KiB). Stop at 10 minutes, 40 turns or USD 0.10 reported
-  list cost. Reserve ten attempts per local Dev data directory across restarts
-  (per API process elsewhere). These checks are not an account billing guarantee.
+  list cost. Dev has no attempt count limit. Keep the hosted pilot at ten
+  attempts per API process and allow only one concurrent session in either mode. These checks are not an account billing guarantee.
   In a seeded, stopped Mycellios Dev profile, pipe the key on stdin to
   `npm run dev:desktop -- --headless --dive-stdin`. Only that preview owner
   can use Mycellios Lens. Never inherit provider keys into the development environment.

@@ -1,25 +1,14 @@
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
-export const trialLimit = 10;
-
-export function hasDiveTrial(directory: string) {
-  for (let slot = 1; slot <= trialLimit; slot++) {
-    if (!existsSync(join(directory, "dive-trial-" + slot))) return true;
-  }
-  return false;
-}
-
-// Reserve before opening the provider socket, even if the process subsequently
-// crashes. The preview data directory is isolated and owned by Desktop.
-export function reserveDiveTrial(directory: string): boolean {
-  for (let slot = 1; slot <= trialLimit; slot++) {
-    try {
-      writeFileSync(join(directory, "dive-trial-" + slot), "", { flag: "wx", mode: 0o600 });
+// Only the hosted pilot counts attempts. Dev keeps the per-session cost,
+// time and concurrency limits, regardless of its old on-disk trial markers.
+export function diveAttempts(previewDir?: string) {
+  let remaining = 10;
+  return {
+    available: () => !!previewDir || remaining > 0,
+    reserve() {
+      if (previewDir) return true;
+      if (!remaining) return false;
+      remaining--;
       return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return false;
-    }
-  }
-  return false;
+    },
+  };
 }

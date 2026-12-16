@@ -2,7 +2,7 @@ import { fileDrop } from "./dive-files.js";
 import { focusLens, watchLensOpen, watchLensStop } from "./dive-stop.js";
 import { renderInstruction } from "./dive-speech.js";
 import { observeDesktop } from "./dive-observe.js";
-import { hasDiveTrial, reserveDiveTrial, trialLimit } from "./dive-trials.js";
+import { diveAttempts } from "./dive-trials.js";
 import { controlDesktop } from "./dive-desktop.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { DiveSession, openDive } from "@mycellios/adapters";
@@ -19,13 +19,13 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
   let current: DiveSession | undefined;
   let shortcut: (()=>void) | undefined;
   let stopped = false;
-  let trials = 0;
+  const attempts = diveAttempts(previewDir);
   const enabled = () => Boolean(key && owner && !stopped);
   app.get("/api/dive/status", async c => {
     c.header("Cache-Control", "private, no-store");
     const allowed = enabled() && (await authenticate(withQuerySpace(c.req.raw)))?.userId === owner;
     if (!allowed) return c.json({ enabled: false });
-    const limited = current || trials >= trialLimit || (previewDir && !hasDiveTrial(previewDir));
+    const limited = current || !attempts.available();
     return c.json({ enabled: true, ...(local ? { control: true } : {}), ...(limited ? { limited: true } : {}) });
   });
   app.get("/api/dive/live", async c => {
@@ -73,8 +73,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
     const end = () => session?.close();
     return upgradeWebSocket(c, {
       onOpen: (_, ws) => {
-        if (!enabled() || trials >= trialLimit || current || (previewDir && !reserveDiveTrial(previewDir))) return ws.close(4001);
-        trials++;
+        if (!enabled() || current || !attempts.reserve()) return ws.close(4001);
         try {
           const sequence = local && c.req.query("control") === "workspace";
           const hybrid = local && c.req.query("input") === "hybrid";

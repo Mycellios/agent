@@ -15,7 +15,7 @@
 
 - Lens on macOS shows its animated pointer, recognizes supported navigation buttons and checks their labels again before clicking.
 
-- Mycellios Lens now cancels interrupted requests and checks that the same button or link is present after the pointer animation. Local trial attempts carry over when you restart Dev.
+- Mycellios Lens now cancels interrupted requests and checks that the same button or link is present after the pointer animation. Dev now allows repeated sessions without a ten-attempt cutoff.
 
 - Lens can follow a sequence of browser arrow moves, checking the screen after each step.
 

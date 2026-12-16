@@ -1,7 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reserveDiveTrial } from "./dive-trials.js";
 import { EventEmitter } from "node:events";
 import { DiveSession, diveCost, type DiveControl, type DiveObserve } from "@mycellios/adapters";
 import { Hono } from "hono";
@@ -348,18 +347,17 @@ it.each([false, true])("drops interrupted audio while billing once, control=%s",
   session.close();
 });
 
-it("reports an exhausted preview before asking for screen and microphone again", async () => {
+it("ignores old attempt markers when reopening a Dev profile", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dive-status-"));
   try {
+    for (let n = 1; n <= 10; n++) writeFileSync(join(dir, "dive-trial-" + n), "");
     const app = new Hono();
     mountDive(app, { prisma: {} as never, trustedOrigin: () => true },
       async () => ({ userId: "owner" } as never),
       { MYCELLIOS_DIVE_API_KEY: "test", MYCELLIOS_DIVE_USER_ID: "owner" }, dir);
     const status = async () => (await app.request("/api/dive/status")).json();
-    for (let n = 0; n < 9; n++) expect(reserveDiveTrial(dir)).toBe(true);
+    expect(await status()).toMatchObject({ enabled: true });
     expect(await status()).not.toHaveProperty("limited");
-    expect(reserveDiveTrial(dir)).toBe(true);
-    expect(await status()).toMatchObject({ enabled: true, limited: true });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
