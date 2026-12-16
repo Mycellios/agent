@@ -86,7 +86,10 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
               indicator?.send(data);
               ws.send(data);
             },
-            close(code?:number) { ws.close(code); },
+            close(code?:number) {
+              if (code===4001) { indicator?.limit(); indicator=undefined; }
+              ws.close(code);
+            },
           };
           session = new DiveSession(openDive(key), peer, bot.name, () => {
             indicator?.stop(); indicator=undefined; remove(); unwatch?.(); current = undefined;

@@ -34,7 +34,7 @@ function run() {
   label.font=$.NSFont.systemFontOfSizeWeight(13,0.28);
   label.textColor=$.NSColor.whiteColor;
   view.addSubview(label);
-  const states=["Escuchando","Te oigo","Pensando…","Actuando","Comprobando","Hablando","Sin respuesta","Acción bloqueada","Repite la orden","Modo texto","Sin micrófono"];
+  const states=["Escuchando","Te oigo","Pensando…","Actuando","Comprobando","Hablando","Sin respuesta","Acción bloqueada","Repite la orden","Modo texto","Sin micrófono","Límite alcanzado"];
   const reduced=$.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   const input=$.NSFileHandle.fileHandleWithStandardInput;
   let last=-1;
@@ -46,7 +46,7 @@ function run() {
       const s=ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data,$.NSUTF8StringEncoding));
       const n=s.charCodeAt(s.length-1)-65;
       if(!states[n])return;
-      const warn=n===6||n===7||n===8||n===10;
+      const warn=n===6||n===7||n===8||n>=10;
       $.CATransaction.begin;
       $.CATransaction.setDisableActions(true);
       if(last!==n){
@@ -60,6 +60,7 @@ function run() {
       panel.displayIfNeeded;
       $.CATransaction.commit;
       $.CATransaction.flush;
+      if(n===11){ $.NSThread.sleepForTimeInterval(5); return; }
     }
   } finally {panel.orderOut(null)}
 }
@@ -114,5 +115,9 @@ export function startLensIndicator() {
   const stop=()=>{clearInterval(timer);panel.stdin.end();};
   panel.on("error",stop).on("exit",stop);
   panel.stdin.on("error",stop);
-  return {...activity,stop};
+  function limit() {
+    clearInterval(timer);
+    if (!panel.stdin.destroyed) panel.stdin.end("L");
+  }
+  return {...activity,stop,limit};
 }
