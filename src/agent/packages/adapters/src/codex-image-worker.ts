@@ -9,10 +9,11 @@ const MAX = 8 * 1024 * 1024;
 const SHAPES = {square:'Make the picture square (1:1).', portrait:'Make the picture taller than it is wide (portrait).', landscape:'Make the picture wider than it is tall (landscape).'};
 const input = JSON.parse(Buffer.from(process.argv[1], 'base64').toString('utf8'));
 let child, directory, sequence = 0, pending = new Map(), buffer = '', threadId, turnId, image;
-let settled = false, finishTurn, failTurn;
+let settled = false, finishTurn, failTurn, stage;
 const completion = new Promise((resolve, reject) => { finishTurn = resolve; failTurn = reject; });
 completion.catch(() => {});
-const fail = code => { if (!settled) { settled = true; failTurn(new Error(code)); } };
+// Where it stopped is a fixed word, never Codex's text, so a failure with no reason can still be told apart.
+const fail = (code, where) => { if (!settled) { settled = true; stage ??= where; failTurn(new Error(code)); } };
 // Codex names why a turn or an image failed; only these known kinds become a fixed reason, its text never does.
 const reasonOf = info => { const kind = typeof info === 'string' ? info : info && typeof info === 'object' ? (info.type ?? Object.keys(info)[0]) : undefined;
   return kind === 'usageLimitExceeded' ? 'usage_limit' : kind === 'serverOverloaded' ? 'overloaded' : kind === 'unauthorized' ? 'authentication'
@@ -21,7 +22,7 @@ const send = value => { if (!child.stdin.destroyed) child.stdin.write(JSON.strin
 function request(method, params) {
   const id = ++sequence;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error('unavailable')); }, 30000);
+    const timer = setTimeout(() => { pending.delete(id); stage ??= 'request_timeout'; reject(new Error('unavailable')); }, 30000);
     pending.set(id, {resolve, reject, timer}); send({jsonrpc:'2.0', id, method, params});
   });
 }
@@ -29,7 +30,7 @@ function receive(message) {
   if (message.id !== undefined && !message.method) {
     const waiter = pending.get(message.id); if (!waiter) return;
     pending.delete(message.id); clearTimeout(waiter.timer);
-    message.error ? waiter.reject(new Error('unavailable')) : waiter.resolve(message.result);
+    message.error ? (stage ??= 'request_refused', waiter.reject(new Error('unavailable'))) : waiter.resolve(message.result);
     return;
   }
   if (message.id !== undefined) {
@@ -40,14 +41,15 @@ function receive(message) {
   if (message.method === 'turn/started' && p.threadId === threadId && !turnId) turnId = p.turn?.id;
   if (!threadId || !turnId || p.threadId !== threadId || (p.turnId ?? p.turn?.id) !== turnId) return;
   // A spent ChatGPT plan is not a failed generation: say so, so nobody retries in vain.
-  if (message.method === 'error' && p.willRetry !== true) { const reason = reasonOf(p.error?.codexErrorInfo); if (reason !== 'generation_failed') { fail(reason); return; } }
+  if (message.method === 'error' && p.willRetry !== true) { const reason = reasonOf(p.error?.codexErrorInfo); if (reason !== 'generation_failed') { fail(reason, 'turn_error'); return; } }
   if (message.method === 'item/completed' && ['imageGeneration','image_generation_call'].includes(p.item?.type)) {
-    if (p.item.status !== 'completed' || p.item.failure || p.item.error) { fail(reasonOf(p.item.failure?.type ?? p.item.failure?.codexErrorInfo ?? p.item.error?.codexErrorInfo)); return; }
-    if (image && image.id !== p.item.id) { fail('generation_failed'); return; }
+    if (p.item.status !== 'completed' || p.item.failure || p.item.error) { fail(reasonOf(p.item.failure?.type ?? p.item.failure?.codexErrorInfo ?? p.item.error?.codexErrorInfo), 'item_failed'); return; }
+    if (image && image.id !== p.item.id) { fail('generation_failed', 'two_images'); return; }
     image = p.item;
   }
   if (message.method === 'turn/completed') {
-    if (p.turn?.status !== 'completed' || !image) { fail('generation_failed'); return; }
+    if (p.turn?.status !== 'completed') { fail('generation_failed', 'turn_not_completed'); return; }
+    if (!image) { fail('generation_failed', 'no_image'); return; }
     if (!settled) { settled = true; finishTurn(image); }
   }
 }
@@ -74,8 +76,8 @@ async function main() {
   child = spawn(executable.file, [...executable.args, 'app-server', '--stdio'],
     {cwd:directory, env:{...env,ELECTRON_RUN_AS_NODE:'1'}, stdio:'pipe',windowsHide:true});
   child.stderr.resume();
-  child.on('error', () => fail('unavailable'));
-  child.on('close', () => { for (const v of pending.values()) { clearTimeout(v.timer); v.reject(new Error('unavailable')); } pending.clear(); fail('unavailable'); });
+  child.on('error', () => fail('unavailable', 'codex_start'));
+  child.on('close', () => { for (const v of pending.values()) { clearTimeout(v.timer); v.reject(new Error('unavailable')); } pending.clear(); fail('unavailable', 'codex_closed'); });
   child.stdin.on('error', () => fail('unavailable'));
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', chunk => {
@@ -84,7 +86,7 @@ async function main() {
       const end = buffer.indexOf('\n'); if (end < 0) break;
       const line = buffer.slice(0,end); buffer = buffer.slice(end+1);
       if (!line.trim()) continue;
-      try { receive(JSON.parse(line)); } catch { fail('generation_failed'); }
+      try { receive(JSON.parse(line)); } catch { fail('generation_failed', 'bad_message'); }
     }
   });
   await request('initialize', {clientInfo:{name:'mycellios-image',version:'1'},capabilities:{experimentalApi:true}});
@@ -119,9 +121,10 @@ async function main() {
     bytes = Buffer.from(encoded,'base64');
   } else if (typeof generated.savedPath === 'string') {
     const file = path.resolve(generated.savedPath), info = await fs.lstat(file);
-    if (!file.startsWith(directory+path.sep) || info.isSymbolicLink() || !info.isFile() || info.size > MAX || await fs.realpath(file) !== file) throw new Error('generation_failed');
+    if (!file.startsWith(directory+path.sep) || info.isSymbolicLink() || !info.isFile() || info.size > MAX || await fs.realpath(file) !== file) { stage ??= 'bad_file'; throw new Error('generation_failed'); }
     bytes = await fs.readFile(file);
   }
+  if (!bytes) stage ??= 'no_data'; else if (bytes.length > MAX) stage ??= 'too_large'; else stage ??= 'bad_image';
   if (!bytes || bytes.length < 8 || bytes.length > MAX || !bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('generation_failed');
   return {mimeType:'image/png',data:bytes.toString('base64')};
 }
@@ -137,6 +140,6 @@ async function stop() {
 }
 (async () => {
   try { const result = await Promise.race([main(),completion.then(() => new Promise(() => {}))]); await stop(); process.stdout.write(JSON.stringify({nonce:input.nonce,...result})+'\n'); }
-  catch (error) { await stop(); const code = ['not_installed','authentication','invalid_input','output_limit','timeout','usage_limit','overloaded','connection'].includes(error.message) ? error.message : 'generation_failed'; process.stdout.write(JSON.stringify({nonce:input.nonce,error:code})+'\n'); process.exitCode=1; }
+  catch (error) { await stop(); const code = ['not_installed','authentication','invalid_input','output_limit','timeout','usage_limit','overloaded','connection'].includes(error.message) ? error.message : 'generation_failed'; const where = code === 'generation_failed' && ['turn_error','item_failed','two_images','turn_not_completed','no_image','request_refused','request_timeout','codex_start','codex_closed','bad_message','bad_file','no_data','too_large','bad_image'].includes(stage) ? stage : undefined; process.stdout.write(JSON.stringify({nonce:input.nonce,error:code,...(where ? {stage:where} : {})})+'\n'); process.exitCode=1; }
 })();
 `;
