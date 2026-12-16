@@ -11,7 +11,11 @@
 
 - In local Mycellios Dev on Mac and Windows, Mycellios Lens can act on spoken requests after you enable automatic control and share the entire screen. Moving the mouse during the animation returns Lens to view only.
 
+- On Mac, Lens shows when it hears you, works or stalls above the active window during automatic control.
+
 ### Fixed
+
+- Follow-up voice searches open in Chrome on Mac. Lens asks for missing flight details before searching.
 
 - Lens on macOS shows its animated pointer, recognizes supported navigation buttons and checks their labels again before clicking.
 

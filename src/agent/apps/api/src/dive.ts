@@ -1,3 +1,4 @@
+import { startLensIndicator } from "./lens-indicator.js";
 import { fileDrop } from "./dive-files.js";
 import { focusLens, watchLensOpen, watchLensStop } from "./dive-stop.js";
 import { renderInstruction } from "./dive-speech.js";
@@ -67,6 +68,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
       }, {onError:()=>dispose?.()});
     }
     let session: DiveSession | undefined;
+    let indicator: ReturnType<typeof startLensIndicator>;
     let unwatch: (() => void) | undefined;
     let clear: (()=>void) | undefined;
     const remove = () => { clear?.(); };
@@ -77,7 +79,18 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
         try {
           const sequence = local && c.req.query("control") === "workspace";
           const hybrid = local && c.req.query("input") === "hybrid";
-          session = new DiveSession(openDive(key), ws, bot.name, () => { remove(); unwatch?.(); current = undefined; },
+          const peer = {
+            send(data:string|ArrayBuffer) {
+              if (sequence && hybrid && data==="ready") indicator=startLensIndicator();
+              if (data==="control:off") { indicator?.stop(); indicator=undefined; }
+              indicator?.send(data);
+              ws.send(data);
+            },
+            close(code?:number) { ws.close(code); },
+          };
+          session = new DiveSession(openDive(key), peer, bot.name, () => {
+            indicator?.stop(); indicator=undefined; remove(); unwatch?.(); current = undefined;
+          },
             sequence ? (request, signal) => {
               remove();
               if (request.action === "file_drop") {
@@ -103,6 +116,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
         } catch { ws.close(4003); }
       },
       onMessage: ({ data }) => {
+        if (typeof data === "string" || data instanceof ArrayBuffer) indicator?.receive(data);
         if (data === "control:off" || data === "task:stop" || data === "note:clear") {
           remove();
           if (data === "control:off") unwatch?.();

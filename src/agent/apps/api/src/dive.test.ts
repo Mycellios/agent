@@ -135,7 +135,18 @@ it("only offers tools to a control session and waits for the native decision", a
   f.session.close();
 });
 
-it.each([{action:"shell"}, {action:"click", x:1001, y:200}, {action:"browser",url:"file:///"},
+it("accepts spoken flight dates without allowing arbitrary search URLs", async () => {
+  const control = vi.fn<DiveControl>().mockResolvedValue("sent");
+  const f = desktop(control);
+  f.speech();
+  f.request({action:"search",query:"Vuelos Madrid Lisboa 22/01/2027"});
+  f.done();
+  await vi.waitFor(() => expect(control).toHaveBeenCalledWith(
+    {action:"search",query:"Vuelos Madrid Lisboa 22-01-2027"}, expect.any(AbortSignal)));
+  f.session.close();
+});
+
+it.each([{action:"search",query:"https://example.com"}, {action:"shell"}, {action:"click", x:1001, y:200}, {action:"browser",url:"file:///"},
   {action:"search", query:"abc\nother"}, {action:"move", x:-1, y:0}])("rejects unsafe actions %j", args => {
   const control = vi.fn<DiveControl>();
   const f = desktop(control);

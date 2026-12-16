@@ -182,6 +182,7 @@ it("switches to voice and back without reopening capture or keeping the mic",asy
   ws.onmessage({data:"ready"});
   expect(devices.getUserMedia).not.toHaveBeenCalled();
   expect(await session.keyboard(false)).toBe(true);
+  expect(ws.send).toHaveBeenLastCalledWith("mode:voice");
   expect(session.submit("stale")).toBe(false);
   expect(devices.getUserMedia).toHaveBeenCalledOnce();
   port.onmessage({data:new ArrayBuffer(1280)});
@@ -189,7 +190,7 @@ it("switches to voice and back without reopening capture or keeping the mic",asy
   expect(await session.keyboard(true)).toBe(true);
   expect(audio.stop).toHaveBeenCalledOnce();
   port.onmessage({data:new ArrayBuffer(1280)});
-  expect(ws.send).toHaveBeenLastCalledWith("task:stop");
+  expect(ws.send.mock.calls.slice(-2)).toEqual([["task:stop"],["mode:text"]]);
   expect(session.submit("prueba")).toBe(true);
   expect(devices.getDisplayMedia).toHaveBeenCalledOnce();
   expect(screen.stop).not.toHaveBeenCalled();

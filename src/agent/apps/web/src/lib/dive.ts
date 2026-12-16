@@ -133,6 +133,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
         if (data === "ready") {
           clearTimeout(handshake);
           ready = true;
+          if (controlling && hybridStatus && keyboard) ws.send("mode:text");
           if (controlling) control?.("active");
           state("live");
         } else if (data instanceof ArrayBuffer) {
@@ -230,6 +231,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
         }
         muted = false;
         keyboard = value;
+        if (controlling) socket.send(value ? "mode:text" : "mode:voice");
         return true;
       } catch { return false; }
       finally { switching = false; }

@@ -1818,6 +1818,8 @@
   unwrapping them. Verify native button detection and cancellation on macOS.
   Show the click-through Lens pointer only after consent and dismiss it before
   the final target check. Keep the stationary marker for reduced motion.
+  Mac Dev shows a click-through status panel during hybrid full-screen control.
+  Pass only state codes to the panel and stop it on revocation or disconnect.
   Check dive*.test.ts on API/web and the Qwen call regressions.
 - Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
   when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.
