@@ -511,7 +511,10 @@ export const controlDesktop = async (request: DiveAction, signal: AbortSignal, s
       const ids = { browser:"com.google.Chrome", calculator:"com.apple.calculator", editor:"com.apple.TextEdit", files:"com.apple.finder" };
       const id = ids[request.action as keyof typeof ids];
       if (!id && !url) return "denied";
-      await run("/usr/bin/open", url ? ["-b", ids.browser, url] : ["-b", id], options);
+      // The preview itself runs in Chrome. Activating its bundle alone can
+      // bring the Lens window back instead of opening a browser tab.
+      const target = request.action === "browser" ? "about:blank" : url;
+      await run("/usr/bin/open", target ? ["-b", ids.browser, target] : ["-b", id], options);
     } else {
       const program = request.action === "calculator" ? "System32\\calc.exe" :
         request.action === "editor" ? "System32\\notepad.exe" : "explorer.exe";

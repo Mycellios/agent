@@ -15,6 +15,8 @@
 
 ### Fixed
 
+- Lens detects the pause after a command over steady background noise and opens a new Chrome tab on Mac even when the preview is in front.
+
 - Follow-up voice searches open in Chrome on Mac. Lens asks for missing flight details before searching.
 
 - Lens on macOS shows its animated pointer, recognizes supported navigation buttons and checks their labels again before clicking.

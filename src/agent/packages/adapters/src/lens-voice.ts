@@ -6,10 +6,16 @@ export class LensVoice {
   private onset = 0;
   private quiet = 0;
   private length = 0;
+  private peak = 0;
+  private tail: number[] = [];
+  private steadyFrames = 0;
   get active() { return this.length > 0; }
 
   reset() {
     this.lead = [];
+    this.peak = 0;
+    this.tail = [];
+    this.steadyFrames = 0;
     this.onset = this.quiet = this.length = 0;
   }
 
@@ -21,15 +27,36 @@ export class LensVoice {
     if (!this.active) {
       this.lead.push(pcm);
       if (this.lead.length > 8) this.lead.shift();
-      if (!voiced) this.floor = Math.min(450, this.floor*0.93 + level*0.07);
+      if (!voiced) this.floor = Math.min(650, this.floor*0.93 + level*0.07);
       this.onset = voiced ? this.onset+1 : 0;
       if (this.onset < 3) return;
       const audio = Buffer.concat(this.lead);
       this.lead = [];
       this.length = 3;
+      this.peak = level;
       return { kind:"start" as const, audio };
     }
+    // A fan or microphone gain adjustment can raise the noise floor mid-turn.
+    // Accept a stable, quieter tail even when it never reaches absolute silence.
+    this.peak = Math.max(level, this.peak * 0.985);
+    this.tail.push(level);
+    if (this.tail.length > 12) this.tail.shift();
     this.quiet = voiced ? 0 : this.quiet+1;
+    if (this.tail.length === 12) {
+      const mean = this.tail.reduce((sum, x) => sum + x, 0) / this.tail.length;
+      const steady = this.tail.every(x => Math.abs(x - mean) <= mean * 0.32);
+      this.steadyFrames = steady ? this.steadyFrames + 1 : 0;
+      if (steady && mean < 900 && (mean < this.peak * 0.36 ||
+          (this.steadyFrames >= 9 && mean < this.peak * 0.65))) {
+        this.floor = Math.min(650, mean);
+        this.quiet = 10;
+      } else if (this.steadyFrames >= 30 && mean < 900) {
+        // Steady noise from the first frame: recalibrate without submitting it.
+        this.floor = Math.min(650, mean);
+        this.reset();
+        return {kind:"timeout" as const};
+      }
+    }
     if (++this.length >= 750) { this.reset(); return {kind:"timeout" as const}; }
     if (this.quiet >= 10) { this.reset(); return {kind:"end" as const, audio:pcm}; }
     return { kind:"audio" as const, audio:pcm };

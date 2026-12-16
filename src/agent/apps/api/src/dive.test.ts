@@ -717,6 +717,36 @@ it.each([false,true])("closes an interrupted tool once before a correction, alre
   } finally { f.session.close(); vi.useRealTimers(); }
 });
 
+it("recalibrates after continuous microphone noise without submitting a turn", () => {
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.voice(65,320);
+    expect(f.events().some(e=>e.type==="response.create")).toBe(false);
+    expect(f.events().some(e=>e.type==="input_audio_buffer.clear")).toBe(true);
+    f.voice(10,1900);
+    f.session.receive("2:./9j/AAAA");
+    f.voice(12,320);
+    expect(f.events().at(-1).type).toBe("response.create");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it("commits a command over fan noise and does not interrupt it with the same noise", () => {
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.voice(8,25);
+    f.voice(12,1800);
+    f.session.receive("1:./9j/AAAA");
+    f.voice(18,270);
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(1);
+    f.voice(30,290);
+    expect(f.peer.send).not.toHaveBeenCalledWith("frame:2");
+    f.voice(5,1700);
+    expect(f.peer.send).toHaveBeenCalledWith("frame:2");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
 it("streams a spoken turn before the pause and shows the result to the model after acting", async () => {
   vi.useFakeTimers();
   const f=hybridSession();
