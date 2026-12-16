@@ -220,14 +220,26 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   function leaveLive(reason: string) {
     live.current?.close(); live.current = null;
     setIsLive(false); setLevel(0);
-    wantsLive.current = false; setLiveChosen(false);
     if (!alive.current) return;
+    if (realtime?.qwen) {
+      // A saved standard provider may have different credentials and billing.
+      setReconnecting(false);
+      setCaption("");
+      setHint(reason);
+      setPhase("ready");
+      return;
+    }
+    wantsLive.current = false; setLiveChosen(false);
     setHint(`${reason} ${t`Continuing with standard voice.`}`);
     void startTurnBased();
   }
   /** The reason live voice could not start, in the person's language. */
   function liveFailure(failure: unknown) {
-    const message = errorText(failure, "");
+    if (failure instanceof Error && failure.message === "Managed voice busy")
+      return t`Mycellios network voice is busy. Try again later or choose local voice.`;
+    if (failure instanceof Error && failure.message === "Managed voice unavailable")
+      return t`Mycellios network voice is unavailable. Try again later or choose local voice.`;
+    const message = failure instanceof Error ? failure.message : errorText(failure, "");
     if (/microphone/i.test(message)) return t`Could not use the microphone.`;
     if (/not enabled on this server/i.test(message)) return t`Live voice is not available on this server.`;
     if (/OpenAI voice key/i.test(message)) return t`Live voice needs an OpenAI voice key in Voice settings.`;
@@ -235,7 +247,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     return t`Live voice could not connect.`;
   }
   async function startLive() {
-    setPhase("starting"); setError(null); setReconnecting(false);
+    setPhase("starting"); setHint(null); setError(null); setReconnecting(false);
     const own = generation.current;
     // The call's tools act on this conversation (a side conversation keeps its thread).
     connecting.current = new AbortController();
@@ -554,13 +566,14 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   }
   // While live (or connecting to it) nothing on this PC is needed.
   const waitingForStatus = !group && !realtime;
-  const turnBased = !waitingForStatus && !isLive && !(wantsLive.current && phase === "starting");
+  const retryLive = liveChosen && realtime?.qwen && phase === "ready" && hint ? () => void startLive() : undefined;
+  const turnBased = !retryLive && !waitingForStatus && !isLive && !(wantsLive.current && phase === "starting");
   const needsModels = turnBased && Boolean(native && !modelsReady(model));
   const canStart = native ? modelsReady(model) : canCapture;
   const download = localReplies ? model : model?.models?.asr ?? model;
   const listening = phase === "listening" && !muted;
   const audible = listening || phase === "speaking";
-  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } if (waitingForStatus || (wantsLive.current && phase === "starting")) return; silence(); if (!mute.current) void listen(); }
+  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } if (retryLive || waitingForStatus || (wantsLive.current && phase === "starting")) return; silence(); if (!mute.current) void listen(); }
   const status = phase === "listening" ? (muted ? t`Microphone off` : t`Listening`) : phase === "speaking" ? t`Speaking` : phase === "thinking" ? t`Thinking` : phase === "preparing" ? t`Preparing local voice…` : phase === "starting" ? t`Starting voice…` : t`Voice`;
   const downloaded = download?.total ? Math.min(1, (download.downloaded ?? 0) / download.total) : 0;
   const note = needsModels && phase !== "preparing"
@@ -597,7 +610,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const expanded = immersive && !compact;
   return <>
   {immersive && <div hidden={hidden || compact}>
-    <LiveCall bot={bot} phase={reconnecting ? "reconnecting" : phase} status={reconnecting ? t`Reconnecting` : status}
+    <LiveCall retry={retryLive} bot={bot} phase={reconnecting ? "reconnecting" : phase} status={reconnecting ? t`Reconnecting` : status}
       caption={hint ?? (caption ? overlayTail(caption, 135) : "")} level={audible ? level : 0} muted={muted}
       controller={live.current} mute={toggleMute} minimize={() => setCompact(true)} end={end} settings={onSettings} standard={toggleLive} />
   </div>}
@@ -624,7 +637,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       {group ? <span data-testid="voice-member" className="max-w-24 shrink truncate text-xs font-medium">{voice.name}</span> : null}
       <span aria-live="polite" className="sr-only">{status}</span>
       <div className={`flex h-8 items-center justify-center px-1.5 ${liveChosen && realtime?.qwen ? "w-[136px] min-w-0 overflow-hidden" : "w-[136px] shrink-0"}`}>
-        {needsModels
+        {retryLive ? <Button size="sm" className="h-7 w-full rounded-full px-3 text-xs" onClick={retryLive}>{t`Retry`}</Button> : needsModels
           ? phase === "preparing"
             ? <div role="progressbar" aria-label={t`Preparing local voice…`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(downloaded * 100)}
                 className="relative flex h-7 w-full items-center justify-center overflow-hidden rounded-full bg-background/60 text-[11px] tabular-nums text-muted-foreground">

@@ -1820,7 +1820,9 @@
   ordinary thread RPCs and the call's client nonce. A send needs new transcribed words
   since the previous send, runs once per provider call id and is never retried when
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
-  person's own last words. A failed realtime start continues on the turn-based call.
+  person's own last words. A failed WebRTC start continues on the turn-based call.
+  For Qwen in VoiceConversation, offer a manual live retry and switch to standard
+  voice only on request. Separate operator rejection (4014) from user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
   Request audio only for the current turn after all tool outputs, or for a greeting
   or notice. Interruptions discard pending speech without retrying the work.

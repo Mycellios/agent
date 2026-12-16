@@ -381,10 +381,11 @@ it("recovers one broken provider handshake in the same hold, ignoring all late e
   expect(finish).toHaveBeenCalledExactlyOnceWith(0, 0, "replacement");
 });
 
-it.each([401, 403, 429])("does not retry provider rejection %s", status => {
-  const { first, reopen, finish } = startupFixture();
+it.each([401, 402, 403, 429])("does not retry provider rejection %s", status => {
+  const { first, reopen, finish, peer } = startupFixture();
   first.emit("error", new Error(`Unexpected server response: ${status}`));
   expect(reopen).not.toHaveBeenCalled();
+  expect(peer.close).toHaveBeenCalledWith(4014);
   expect(finish).toHaveBeenCalledOnce();
 });
 
