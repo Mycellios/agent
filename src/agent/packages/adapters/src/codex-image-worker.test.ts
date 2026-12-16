@@ -18,6 +18,7 @@ async function fixture(
     stale?: boolean;
     savedPath?: string;
     usageLimit?: boolean;
+    refuse?: { method: string; code: number };
     turnError?: string | Record<string, unknown>;
     itemFailure?: Record<string, unknown>;
   } = {},
@@ -48,6 +49,18 @@ async function fixture(
                 : message.method === "turn/start"
                   ? { turn: { id: "turn" } }
                   : {};
+        if (options.refuse?.method === message.method) {
+          queueMicrotask(() =>
+            child.stdout.emit(
+              "data",
+              JSON.stringify({
+                id: message.id,
+                error: { code: options.refuse!.code, message: "private provider text" },
+              }) + "\n",
+            ),
+          );
+          return;
+        }
         queueMicrotask(() => {
           child.stdout.emit("data", JSON.stringify({ id: message.id, result }) + "\n");
           if (message.method !== "turn/start") return;
@@ -235,6 +248,15 @@ describe("native image protocol", () => {
       expect(JSON.stringify(f.result)).not.toContain("private");
     },
   );
+  it.each([
+    ["turn/start", -32602, "refused_turn_params"],
+    ["thread/start", -32603, "refused_thread_internal"],
+    ["turn/start", 7, "refused_turn_other"],
+  ] as const)("names the refused request and error kind, never Codex's text", async (method, code, stage) => {
+    const f = await fixture({ refuse: { method, code } });
+    expect(f.result).toEqual({ nonce: "a".repeat(32), error: "generation_failed", stage });
+    expect(JSON.stringify(f.result)).not.toContain("private");
+  });
   it("never reads an arbitrary provider-supplied path", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "image-path-fixture-"));
     try {

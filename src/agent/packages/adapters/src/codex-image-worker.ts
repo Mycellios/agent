@@ -23,14 +23,17 @@ function request(method, params) {
   const id = ++sequence;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { pending.delete(id); stage ??= 'request_timeout'; reject(new Error('unavailable')); }, 30000);
-    pending.set(id, {resolve, reject, timer}); send({jsonrpc:'2.0', id, method, params});
+    pending.set(id, {resolve, reject, timer, method}); send({jsonrpc:'2.0', id, method, params});
   });
 }
+// Which request Codex refused and the kind of JSON-RPC error: fixed words only, never its message.
+const METHODS = {'initialize':'initialize','account/read':'account','model/list':'models','config/read':'config','thread/start':'thread','turn/start':'turn'};
+const refusal = (method, code) => 'refused_' + (METHODS[method] ?? 'other') + '_' + (code === -32600 ? 'invalid' : code === -32601 ? 'nomethod' : code === -32602 ? 'params' : code === -32603 ? 'internal' : 'other');
 function receive(message) {
   if (message.id !== undefined && !message.method) {
     const waiter = pending.get(message.id); if (!waiter) return;
     pending.delete(message.id); clearTimeout(waiter.timer);
-    message.error ? (stage ??= 'request_refused', waiter.reject(new Error('unavailable'))) : waiter.resolve(message.result);
+    message.error ? (stage ??= refusal(waiter.method, message.error.code), waiter.reject(new Error('unavailable'))) : waiter.resolve(message.result);
     return;
   }
   if (message.id !== undefined) {
@@ -140,6 +143,6 @@ async function stop() {
 }
 (async () => {
   try { const result = await Promise.race([main(),completion.then(() => new Promise(() => {}))]); await stop(); process.stdout.write(JSON.stringify({nonce:input.nonce,...result})+'\n'); }
-  catch (error) { await stop(); const code = ['not_installed','authentication','invalid_input','output_limit','timeout','usage_limit','overloaded','connection'].includes(error.message) ? error.message : 'generation_failed'; const where = code === 'generation_failed' && ['turn_error','item_failed','two_images','turn_not_completed','no_image','request_refused','request_timeout','codex_start','codex_closed','bad_message','bad_file','no_data','too_large','bad_image'].includes(stage) ? stage : undefined; process.stdout.write(JSON.stringify({nonce:input.nonce,error:code,...(where ? {stage:where} : {})})+'\n'); process.exitCode=1; }
+  catch (error) { await stop(); const code = ['not_installed','authentication','invalid_input','output_limit','timeout','usage_limit','overloaded','connection'].includes(error.message) ? error.message : 'generation_failed'; const where = code === 'generation_failed' && (/^refused_(initialize|account|models|config|thread|turn|other)_(invalid|nomethod|params|internal|other)$/.test(stage) || ['turn_error','item_failed','two_images','turn_not_completed','no_image','request_refused','request_timeout','codex_start','codex_closed','bad_message','bad_file','no_data','too_large','bad_image'].includes(stage)) ? stage : undefined; process.stdout.write(JSON.stringify({nonce:input.nonce,error:code,...(where ? {stage:where} : {})})+'\n'); process.exitCode=1; }
 })();
 `;
