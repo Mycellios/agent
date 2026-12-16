@@ -26,6 +26,15 @@ function fixture(control?: DiveControl, observe?: DiveObserve, speech?: (text: s
   return { socket, session, emit, peer, release };
 }
 
+it.each([{code:"AllocationQuota.FreeTierOnly"}, {type:"error",error:{code:"AllocationQuota.FreeTierOnly"}}])(
+  "reports exhausted free quota before the transport disconnects", event => {
+    const f = fixture();
+    f.socket.emit("message",JSON.stringify(event));
+    f.socket.emit("close");
+    expect(f.peer.close).toHaveBeenCalledExactlyOnceWith(4007);
+    expect(f.release).toHaveBeenCalledOnce();
+  });
+
 it("requires an explicit owner and key and checks origin before credentials", async () => {
   const app = new Hono();
   const auth = vi.fn(async () => ({ userId: "other" } as never));

@@ -20421,6 +20421,9 @@ msgstr "Se ha desconectado Lens. Comprueba la conexión y vuelve a intentarlo."
 msgid "Lens ended"
 msgstr "Lens ha finalizado"
 
+msgid "Lens free quota exhausted."
+msgstr "Se ha agotado la cuota gratuita de Lens."
+
 msgid "Lens is busy or a trial limit was reached."
 msgstr "Lens está ocupado o has alcanzado un límite de la prueba."
 

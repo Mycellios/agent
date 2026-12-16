@@ -111,13 +111,13 @@ it.each([true,false])("waits for server revocation or ends the session, ack=%s",
   } finally { vi.useRealTimers(); }
 });
 
-it("prefers the specific close reason over the generic websocket error",async ()=>{
+it.each([[4004,"receipt"],[4007,"quota"]] as const)("prefers close reason %i over the generic websocket error",async (code,reason)=>{
   const {ws,state}=setup();
   await vi.waitFor(()=>expect(WebSocket).toHaveBeenCalled());
   const events=ws as unknown as {onerror():void;onclose(e:{code:number}):void};
   events.onerror();
-  events.onclose({code:4004});
-  expect(state).toHaveBeenLastCalledWith("receipt");
+  events.onclose({code});
+  expect(state).toHaveBeenLastCalledWith(reason);
 });
 
 it("releases both devices when the server never becomes ready", async () => {

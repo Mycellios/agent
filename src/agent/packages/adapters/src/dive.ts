@@ -123,6 +123,10 @@ export class DiveSession {
       if (this.closed) return;
       try {
         const event = JSON.parse(data.toString());
+        // Quota errors may arrive before session.updated without an event type.
+        if (event.code === "AllocationQuota.FreeTierOnly" ||
+            (event.type === "error" && event.error?.code === "AllocationQuota.FreeTierOnly"))
+          return this.close(4007);
         switch (event.type) {
           case "error": return this.close(4006);
           case "session.created":

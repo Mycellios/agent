@@ -1,6 +1,6 @@
 import { appPath } from "./app-path";
 
-export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" | "failed" | "permission" | "receipt" | "tool" | "provider";
+export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" | "failed" | "permission" | "receipt" | "tool" | "provider" | "quota";
 
 export type DiveActionStatus = "active" | "checking" | "retry" | "revoking" | "off" | "pending" | "sent" | "denied" | "failed";
 export function startDive(bot: string, space: string | undefined, state: (value: DiveState) => void,
@@ -120,7 +120,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     const ws = socket = new WebSocket(url);
     handshake = setTimeout(() => stop("failed"), 20_000);
     ws.binaryType = "arraybuffer";
-    const reasons: Record<number, DiveState> = { 4001: "limit", 4004: "receipt", 4005: "tool", 4006: "provider" };
+    const reasons: Record<number, DiveState> = { 4001: "limit", 4004: "receipt", 4005: "tool", 4006: "provider", 4007: "quota" };
     ws.onclose = event => stop(reasons[event.code] ?? "failed");
     ws.onerror = () => {
       if (closed) return;

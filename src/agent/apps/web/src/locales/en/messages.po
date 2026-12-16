@@ -20083,6 +20083,9 @@ msgstr "Lens disconnected. Check your connection and try again."
 msgid "Lens ended"
 msgstr "Lens ended"
 
+msgid "Lens free quota exhausted."
+msgstr "Lens free quota exhausted."
+
 msgid "Lens is busy or a trial limit was reached."
 msgstr "Lens is busy or a trial limit was reached."
 

@@ -15,6 +15,8 @@
 
 ### Fixed
 
+- Lens distinguishes exhausted free quota from a connection failure.
+
 - Lens detects the pause after a command over steady background noise and opens a new Chrome tab on Mac even when the preview is in front.
 
 - Follow-up voice searches open in Chrome on Mac. Lens asks for missing flight details before searching.

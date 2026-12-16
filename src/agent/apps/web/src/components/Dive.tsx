@@ -195,6 +195,7 @@ export function Dive({ bot, space }: {
     permission: available && keyboard ? t`Allow screen sharing to start Lens.` : t`Allow screen sharing and microphone access to start Lens.`,
     failed: t`Lens disconnected. Check your connection and try again.`,
     ended: t`Lens ended`,
+    quota: t`Lens free quota exhausted.`,
     limit: t`Lens is busy or a trial limit was reached.`,
   };
   function start() {
