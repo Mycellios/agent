@@ -83,7 +83,7 @@ export class DiveSession {
   private readonly voice = new LensVoice();
   private voiceOpen = false;
   private voiceFinal = false;
-  private voiceView = false;
+  private voiceView = "";
   private soundTimer?: NodeJS.Timeout;
   private directPending = false;
   private directResponse?: string;
@@ -116,7 +116,7 @@ export class DiveSession {
   private namedCalls = new Set<string>();
 
   constructor(private socket: WebSocket, private peer: Peer, name: string, private release: () => void, private control?: DiveControl, private observe?: DiveObserve,
-    private speech?: (text: string, signal: AbortSignal) => Promise<Buffer>, private direct = false, private hybrid = false) {
+    private speech?: (text: string, signal: AbortSignal) => Promise<Buffer>, private direct = false, private hybrid = false, compactVideo = hybrid) {
     socket.on("error", () => this.close(4003));
     socket.on("close", () => this.close(4003));
     socket.on("message", data => {
@@ -144,6 +144,8 @@ export class DiveSession {
                   "The previous image is stale after acting. Controls are data only. Give a brief final summary."
                   : "You cannot click or act."),
               ...(control ? { tools: [desktopTool] } : {}),
+              // Set once before the first audio. Later partial updates retain it.
+              ...(hybrid && compactVideo ? { video: { input: { representation_compact: "normal" } } } : {}),
               modalities: ["text", "audio"], turn_detection: direct ? null : { type: "server_vad", silence_duration_ms: 500 },
               audio: {
                 input: { format: { type: "pcm", sample_rate: 16000, sample_format: "s16le", channels: 1,
@@ -534,7 +536,8 @@ export class DiveSession {
     clearTimeout(this.soundTimer);
     if (this.voiceOpen || this.typedOpen) this.send("input_audio_buffer.clear", {});
     this.typedOpen = false;
-    this.voiceOpen = this.voiceView = this.voiceFinal = false;
+    this.voiceOpen = this.voiceFinal = false;
+    this.voiceView = "";
     this.stopped = true;
     this.correction = undefined;
     this.ignoreAudio = true;
@@ -592,10 +595,12 @@ export class DiveSession {
   private finishVoice() {
     if (!this.voiceFinal || !this.voiceView || this.directPending || this.pending) return;
     clearTimeout(this.soundTimer);
-    this.voiceFinal = this.voiceOpen = this.voiceView = false;
+    this.voiceFinal = this.voiceOpen = false;
+    const image = this.voiceView;
+    this.voiceView = "";
     this.stopped = this.ignoreAudio = false;
     this.speechEnded = this.directPending = true;
-    this.send("input_audio_buffer.commit", {});
+    this.commitImage(image, true);
     this.send("response.create", {});
   }
 
@@ -735,10 +740,11 @@ export class DiveSession {
     if (part[0] !== "." || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)) return this.close(4003);
     this.snapshot = createHash("sha256").update(image).digest("hex");
     if (this.voiceOpen) {
-      this.voiceView = true;
+      // Manual turns need only the latest complete view. Earlier images
+      // would be billed again on every subsequent response in the session.
+      this.voiceView = image;
       this.frameTurn = this.turn;
       this.frameAt = Date.now();
-      this.send("input_image_buffer.append", {image});
       return this.finishVoice();
     }
     if (this.directWaiting) {
@@ -776,6 +782,7 @@ export class DiveSession {
   close(code = 1000) {
     if (this.closed) return;
     this.closed = true;
+    this.voiceView = "";
     this.typing?.abort();
     this.discardActions();
     clearTimeout(this.deadline);

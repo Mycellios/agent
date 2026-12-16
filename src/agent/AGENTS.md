@@ -1791,7 +1791,9 @@
   uses manual turns for both voice and typed requests. Render typed turns with
   local speech and retain exact spelling. Never submit silence for a new request.
   Stream voice only during
-  local speech detection, commit after a pause, and send a fresh screen after
+  local speech detection. In hybrid mode keep only the latest complete JPEG
+  locally until the pause, then commit it with the speech. Hybrid defaults to
+  compact video (MYCELLIOS_LENS_VIDEO_DETAIL=full for fine detail). Send a fresh screen after
   each action with a separate PCM prefix. Keep hosted VAD post-turn frames local.
   Drain and bill the previous reply before a correction. Switching to text
   releases the microphone without reopening screen sharing.

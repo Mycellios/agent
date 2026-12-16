@@ -1,5 +1,7 @@
 ### Added
 
+- Lens Dev sends only the latest screen per spoken request and uses compact video to reduce repeated image charges. Checks after actions remain enabled.
+
 - Lens can use the four arrow keys in a supported browser and check the screen after each move.
 
 - In local Lens, switch between speech and typing with Ctrl/Command+D. Voice tasks see the screen after each step. Pin a marker, format or revise text and use supported shortcuts. Under More information you can enable Ctrl+Alt+Space to open the panel, or separately allow moving a selected document or media file into an existing subfolder.

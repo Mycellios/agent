@@ -756,6 +756,34 @@ it("commits a command over fan noise and does not interrupt it with the same noi
   } finally { f.session.close(); vi.useRealTimers(); }
 });
 
+it("enables compact video before hybrid audio and keeps hosted sessions unchanged", () => {
+  const f=hybridSession();
+  expect(f.events()[0].session.video.input.representation_compact).toBe("normal");
+  f.session.close();
+  const hosted=fixture();
+  hosted.socket.emit("message",JSON.stringify({type:"session.created",session:{model:"qwen3.8-omni-flash-realtime"}}));
+  expect(JSON.parse(hosted.socket.send.mock.calls[0]![0]).session.video).toBeUndefined();
+  hosted.session.close();
+});
+
+it("waits for a pending refresh and never uploads a cancelled voice frame", () => {
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.voice(5);
+    f.session.receive("1:./9j/AAAA");
+    f.session.receive("task:stop");
+    f.voice(5);
+    f.session.receive("2:./9j/BBBB");
+    f.voice(27);
+    f.voice(10,0);
+    expect(f.events().some(e=>e.type==="input_image_buffer.append")).toBe(false);
+    f.session.receive("41:./9j/CCCC");
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append").map(e=>e.image)).toEqual(["/9j/CCCC"]);
+    expect(f.events().at(-1).type).toBe("response.create");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
 it("streams a spoken turn before the pause and shows the result to the model after acting", async () => {
   vi.useFakeTimers();
   const f=hybridSession();
@@ -766,10 +794,11 @@ it("streams a spoken turn before the pause and shows the result to the model aft
     f.session.receive("1:./9j/AAAA");
     f.voice(28);
     f.session.receive("41:./9j/BBBB");
-    expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(2);
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(0);
     expect(f.events().some(e=>e.type==="response.create")).toBe(false);
     f.voice(10,0);
     expect(f.events().at(-1).type).toBe("response.create");
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append").map(e=>e.image)).toEqual(["/9j/BBBB"]);
     f.emit("response.created",{id:"voice"});
     f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
       response_id:"voice",call_id:"open",arguments:'{"action":"browser"}'}));

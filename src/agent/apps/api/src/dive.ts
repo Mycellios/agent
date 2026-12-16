@@ -109,7 +109,7 @@ export function mountDive(app: Hono, deps: Pick<LiveTranscriptionRouteDeps, "pri
               });
             } : undefined, sequence ? observeDesktop : undefined,
             local && ["hybrid","direct","text"].includes(c.req.query("input") ?? "") ? renderInstruction : undefined,
-            hybrid || (local && c.req.query("input") === "direct"), hybrid);
+            hybrid || (local && c.req.query("input") === "direct"), hybrid, env.MYCELLIOS_LENS_VIDEO_DETAIL !== "full");
           current = session;
           if (sequence) unwatch = watchLensStop(() => {
             remove();
