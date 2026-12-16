@@ -1801,6 +1801,9 @@
   selected ordinary file from Desktop, Documents or Downloads into an existing
   child directory, with exclusive creation and no overwrite. Shortcuts use
   fixed commands for supported apps only. Browser arrows are unmodified keys.
+  For requested browser arrow sequences, bind one billed direction to each
+  fresh frame in manual mode. Disable other tools during the sequence and restore
+  the normal session settings on the next request. Respect explicit move counts.
   Recheck focus and reject duplicate screen/direction pairs. Close pinned markers on revocation.
   Document PiP shares the live session. Ctrl+Alt+L stops local control while
   available. The optional Ctrl+Alt+Space listener uses the authenticated local

@@ -17,4 +17,6 @@
 
 - Mycellios Lens now cancels interrupted requests and checks that the same button or link is present after the pointer animation. Local trial attempts carry over when you restart Dev.
 
+- Lens can follow a sequence of browser arrow moves, checking the screen after each step.
+
 - Lens uses a compact screen sharing panel with optional computer control, a speaking indicator and a retry action.

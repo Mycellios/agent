@@ -788,3 +788,104 @@ it.runIf(process.platform==="win32")("detects a Spanish request from the install
   }
   expect(events).toEqual(["start","end"]);
 },15000);
+
+async function arrowSequence(text: string, moves?: number) {
+  const f = hybridSession();
+  if (text) {
+    f.session.receive("text:"+text);
+    await vi.advanceTimersByTimeAsync(0);
+  } else f.voice(5);
+  f.session.receive("1:./9j/AAAA");
+  if (!text) f.voice(12,0);
+  f.emit("response.created",{id:"first"});
+  f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+    response_id:"first",call_id:"arrow",arguments:JSON.stringify({action:"shortcut",command:"arrow_left",moves})}));
+  f.emit("response.done",{id:"first",status:"completed",usage});
+  const frame = async (n:number) => {
+    await vi.advanceTimersByTimeAsync(600);
+    f.session.receive((40+n)+":./9j/"+String(n).padStart(4,"0"));
+    await vi.advanceTimersByTimeAsync(1);
+  };
+  const answer = (id:string,delta:string,response_id=id) => {
+    f.emit("response.created",{id});
+    f.socket.emit("message",JSON.stringify({type:"response.text.delta",response_id,delta}));
+    f.emit("response.done",{id,status:"completed",usage});
+  };
+  await frame(1);
+  return {...f,frame,answer};
+}
+
+it("chains twelve fresh browser moves with one tool call and restores normal input", async()=>{
+  vi.useFakeTimers();
+  try {
+    const f=await arrowSequence("Haz 12 movimientos con las flechas");
+    for(let i=2;i<=12;i++){
+      expect(f.events().at(-5).session.tools).toEqual([]);
+      expect(f.events().at(-4).audio).toEqual(Buffer.alloc(8000,1).toString("base64"));
+      expect(f.events().at(-1).response.modalities).toEqual(["text"]);
+      f.answer("step"+i,i%2?"Arriba.":"right");
+      await f.frame(i);
+    }
+    expect(f.run).toHaveBeenCalledTimes(12);
+    expect(f.events().filter(e=>e.type==="conversation.item.create")).toHaveLength(1);
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(12);
+    f.answer("step12","left");
+    expect(f.run).toHaveBeenCalledTimes(12);
+    f.session.receive("text:Abre el navegador");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.events().at(-2).session.tools).toHaveLength(1);
+    expect(f.events().at(-2).session.modalities).toEqual(["text","audio"]);
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
+
+it.each(["stop","right and enter","stale","task:stop","control:off","repeat","interrupted"])(
+  "stops an automatic arrow sequence on %s",async reason=>{
+    vi.useFakeTimers();
+    try {
+      const f=await arrowSequence("Juega automáticamente");
+      expect(f.run.mock.calls[0]?.[0]).toEqual({action:"shortcut",command:"arrow_left"});
+      if(reason==="task:stop" || reason==="control:off") f.session.receive(reason);
+      if(reason==="interrupted") f.run.mockResolvedValueOnce("interrupted");
+      const again=reason==="repeat" || reason==="interrupted";
+      f.answer("second",again || reason==="stale"?"right":reason,reason==="stale"?"other":"second");
+      if(reason==="repeat") {
+        await f.frame(2);
+        f.answer("third","up");
+      }
+      await vi.advanceTimersByTimeAsync(610);
+      if(reason==="repeat") {
+        f.session.receive("43:./9j/0001");
+        await vi.advanceTimersByTimeAsync(1);
+        f.answer("fourth","right");
+      }
+      expect(f.run).toHaveBeenCalledTimes(reason==="repeat"?3:again?2:1);
+      expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(reason==="repeat"?4:2);
+      if(reason==="interrupted") expect(f.peer.send).toHaveBeenCalledWith("control:off");
+      f.session.close();
+    } finally { vi.useRealTimers(); }
+  });
+
+it("respects a single requested move even when the model proposes automatic play",async()=>{
+  vi.useFakeTimers();
+  try {
+    const f=await arrowSequence("Haz una jugada",0);
+    expect(f.run).toHaveBeenCalledTimes(1);
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(1);
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
+
+it("continues a spoken arrow sequence and stops on a new utterance",async()=>{
+  vi.useFakeTimers();
+  try {
+    const f=await arrowSequence("",0);
+    f.answer("second","down");
+    await f.frame(2);
+    expect(f.run).toHaveBeenCalledTimes(2);
+    f.voice(6);
+    f.answer("late","up");
+    expect(f.run).toHaveBeenCalledTimes(2);
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
