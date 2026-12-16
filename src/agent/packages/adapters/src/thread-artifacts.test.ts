@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   attachWorkspaceFileToThread,
   currentTurnFilesInstruction,
+  listRecentThreadFiles,
   materializeCurrentTurnFiles,
   materializeRecentThreadFiles,
   recentThreadFilesInstruction,
@@ -574,5 +575,103 @@ describe("recent thread files", () => {
         '- "screenshot.png" (image/png, 3 bytes): "attachments/image-1.png"',
       ].join("\n"),
     );
+  });
+});
+
+describe("pictures the Mico generated are found next to the files it was sent", () => {
+  const context = {
+    operationId: "run",
+    traceId: "run",
+    spaceId: "space",
+    userId: "user",
+    botId: "bot",
+    signal: new AbortController().signal,
+  };
+  const row = (id: string, name: string) => ({ id, name, mimeType: "image/png", size: 3 });
+  const prisma = (rows: ReturnType<typeof row>[]) =>
+    ({
+      artifact: {
+        findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+          rows.filter((item) => where.id.in.includes(item.id)),
+        ),
+      },
+    }) as unknown as PrismaClient;
+  const image = (artifactId: string, name: string) =>
+    ({ kind: "image", artifactId, name }) as unknown as MessageBlock;
+
+  it("lists an image the Mico made in answer to a message that had no attachment", async () => {
+    const files = await listRecentThreadFiles(
+      { prisma: prisma([row("gen-1", "generated-1.png")]) },
+      [
+        { id: "u1", role: "user" },
+        { id: "a1", role: "assistant" },
+        { id: "u2", role: "user" },
+      ],
+      [
+        { id: "u1", blocks: [] },
+        { id: "a1", blocks: [image("gen-1", "generated-1.png")] },
+        { id: "u2", blocks: [] },
+      ],
+      { context, skipMessageId: "u2", maxTurns: 3 },
+    );
+    expect(files.map((file) => file.path)).toEqual(["attachments/gen-1.png"]);
+  });
+
+  it("only looks back as far as the last user messages, so a long chat does not copy every old picture", async () => {
+    const history = [
+      { id: "a0", role: "assistant" },
+      { id: "u1", role: "user" },
+      { id: "a1", role: "assistant" },
+      { id: "u2", role: "user" },
+      { id: "a2", role: "assistant" },
+      { id: "u3", role: "user" },
+      { id: "a3", role: "assistant" },
+      { id: "u4", role: "user" },
+    ];
+    const messages = [
+      { id: "a0", blocks: [image("old", "old.png")] },
+      { id: "a1", blocks: [image("gen-1", "generated-1.png")] },
+      { id: "a2", blocks: [image("gen-2", "generated-2.png")] },
+      { id: "a3", blocks: [image("gen-3", "generated-3.png")] },
+    ];
+    const files = await listRecentThreadFiles(
+      {
+        prisma: prisma([
+          row("old", "old.png"),
+          row("gen-1", "generated-1.png"),
+          row("gen-2", "generated-2.png"),
+          row("gen-3", "generated-3.png"),
+        ]),
+      },
+      history,
+      messages,
+      { context, skipMessageId: "u4", maxTurns: 3 },
+    );
+    expect(files.map((file) => file.path)).toEqual([
+      "attachments/gen-3.png",
+      "attachments/gen-2.png",
+      "attachments/gen-1.png",
+    ]);
+  });
+
+  it("keeps the user's own attachments counted as before alongside generated ones", async () => {
+    const files = await listRecentThreadFiles(
+      { prisma: prisma([row("up-1", "photo.png"), row("gen-1", "generated-1.png")]) },
+      [
+        { id: "u1", role: "user" },
+        { id: "a1", role: "assistant" },
+        { id: "u2", role: "user" },
+      ],
+      [
+        { id: "u1", blocks: [image("up-1", "photo.png")] },
+        { id: "a1", blocks: [image("gen-1", "generated-1.png")] },
+        { id: "u2", blocks: [] },
+      ],
+      { context, skipMessageId: "u2", maxTurns: 3 },
+    );
+    expect(files.map((file) => file.path)).toEqual([
+      "attachments/gen-1.png",
+      "attachments/up-1.png",
+    ]);
   });
 });

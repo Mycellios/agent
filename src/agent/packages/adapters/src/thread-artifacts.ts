@@ -297,7 +297,11 @@ export async function listRecentThreadFiles(
     .slice(0, ATTACHMENT_MAX_COUNT);
 }
 
-/** The newest attachments across the last `maxTurns` user turns that carry any. */
+/**
+ * The newest attachments across the last `maxTurns` user turns that carry any, plus the pictures and
+ * videos the Mico itself made since the last `maxTurns` user messages. Both are copied to the
+ * computer the same way, so a generated image is found next to the files the user sent.
+ */
 function recentAttachmentBlocks(
   history: ReadonlyArray<{ id?: string; role: string }>,
   messages: ReadonlyArray<{ id: string; blocks: MessageBlock[] }>,
@@ -306,9 +310,24 @@ function recentAttachmentBlocks(
   const blocksByMessageId = new Map(messages.map((message) => [message.id, message.blocks]));
   const selected = new Map<string, Extract<MessageBlock, { kind: "file" | "image" }>>();
   let turns = 0;
-  for (let index = history.length - 1; index >= 0 && turns < input.maxTurns; index -= 1) {
+  let userMessages = 0;
+  for (
+    let index = history.length - 1;
+    index >= 0 && (turns < input.maxTurns || userMessages < input.maxTurns);
+    index -= 1
+  ) {
     const entry = history[index];
-    if (!entry?.id || entry.role !== "user" || entry.id === input.skipMessageId) continue;
+    if (!entry?.id) continue;
+    if (entry.role === "assistant") {
+      if (userMessages >= input.maxTurns) continue;
+      for (const block of attachmentBlocks(blocksByMessageId.get(entry.id)).reverse()) {
+        if (!selected.has(block.artifactId)) selected.set(block.artifactId, block);
+      }
+      continue;
+    }
+    if (entry.role !== "user" || entry.id === input.skipMessageId) continue;
+    userMessages += 1;
+    if (turns >= input.maxTurns) continue;
     const attached = attachmentBlocks(blocksByMessageId.get(entry.id));
     if (!attached.length) continue;
     turns += 1;
