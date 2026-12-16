@@ -537,7 +537,7 @@ export class PiAgentRuntime implements AgentRuntime {
         let piSession: PiSessionHandle | undefined;
         // Never write an unscoped transcript. Production requests carry userId;
         // callers without an authenticated context simply skip optional recording.
-        if (this.sessionRecorder && context?.userId && !request.ephemeral) {
+        if (this.sessionRecorder && context?.userId && !request.ephemeral && !request.privateContent) {
           try {
             piSession = await this.sessionRecorder.start({
               runId: request.runId,
@@ -582,6 +582,7 @@ export class PiAgentRuntime implements AgentRuntime {
           prepareContext,
           imageTokens: estimatePiImageTokens,
           recordUsage: request.onUsage,
+          beforeModelCall: request.beforeModelCall,
           onUsage: (usage: AgentUsage) => {
             contextPolicy.onUsage(usage);
             const decision = contextPolicy.getDecision();
@@ -631,6 +632,9 @@ export class PiAgentRuntime implements AgentRuntime {
               history: [],
               tools: [],
               allowSilentEmpty: true,
+              // A summary of private text stays as private as the turn it serves.
+              ...(request.privateContent ? { privateContent: true } : {}),
+              ...(request.beforeModelCall ? { beforeModelCall: request.beforeModelCall } : {}),
               model: { ...target.config, contextWindow: target.model.contextWindow, maxTokens, thinkingLevel: "off" },
               onUsage: request.onUsage ? async (event) => {
                 await request.onUsage!(event);
@@ -880,7 +884,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   }, target.config.callObserver ?? this.modelCallObserver,
                   { operationKind: "answer", userId: context?.userId, runId: request.runId,
                     allowPrivateEndpoint: target.config.allowPrivateEndpoint },
-                  { recordUsage: request.onUsage }
+                  { recordUsage: request.onUsage, beforeModelCall: request.beforeModelCall }
                 )).result()).then((message) => message.stopReason === "stop"
                   ? finishCheckGap(assistantText(message)) : undefined).catch(() => undefined);
                 if (gap && !reviewSignal.aborted && !await request.steeringPending?.().catch(() => true)) {
@@ -2567,6 +2571,7 @@ async function executeSubagent(host: ToolHost, executionId: string, args: Record
                 withToolCallBudget(contextPolicy.prepareContext(context, model), nestedHost.toolCallBudget),
               imageTokens: estimatePiImageTokens,
               recordUsage: host.request.onUsage,
+              beforeModelCall: host.request.beforeModelCall,
               onProviderError: (message) => providerFailures.add(message.content),
               onUsage: (usage) => {
                 contextPolicy.onUsage(usage);

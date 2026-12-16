@@ -3,13 +3,42 @@ import type { SpanAttributes, TelemetryContext, TelemetrySpan } from "@earendil-
 import type { AgentRunRequest } from "@mycellios/adapter-kit";
 
 const current = new AsyncLocalStorage<TelemetryContext>();
+/** Set inside a run whose request carries private text: content is never recorded there. */
+const privateRun = new AsyncLocalStorage<true>();
+
+/** Attributes that carry content; a private run exports none of them. */
+const CONTENT_ATTRIBUTES = new Set(["pi.ai.prompt", "pi.ai.response", "pi.agent.tool.arguments", "pi.agent.tool.result"]);
+
+function withoutContent(values: SpanAttributes | undefined): SpanAttributes | undefined {
+  if (!values) return values;
+  return Object.fromEntries(Object.entries(values).filter(([key]) => !CONTENT_ATTRIBUTES.has(key)));
+}
+
+/** A context whose spans (and their children) never carry content attributes. */
+function metadataOnly(context: TelemetryContext): TelemetryContext {
+  return {
+    startSpan: (options, callback) =>
+      context.startSpan({ ...options, attributes: withoutContent(options.attributes) }, (span) => callback(metadataOnlySpan(span))),
+  };
+}
+
+function metadataOnlySpan(span: TelemetrySpan): TelemetrySpan {
+  return {
+    ...metadataOnly(span),
+    addEvent: (name, attributes) => span.addEvent(name, withoutContent(attributes)),
+    setAttributes: (attributes) => span.setAttributes(withoutContent(attributes) ?? {}),
+    setStatus: (status) => span.setStatus(status),
+  };
+}
 let exporter: Promise<{ context: TelemetryContext; shutdown(): Promise<void> }> | undefined;
 
 /** Disabled deployments never load or initialize the OTel SDK. */
 export async function withPiTelemetry<T>(
-  request: Pick<AgentRunRequest, "botId" | "runId" | "routineId">,
+  request: Pick<AgentRunRequest, "botId" | "runId" | "routineId" | "privateContent">,
   work: (span?: TelemetrySpan) => Promise<T>,
 ): Promise<T> {
+  // A run with private text records metadata only, in every span it starts (privateContent).
+  if (request.privateContent && !privateRun.getStore()) return privateRun.run(true, () => withPiTelemetry(request, work));
   if (!process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim()) return work();
   exporter ??= import("./pi-telemetry-otel.js").then(({ createPiTelemetryExporter }) =>
     createPiTelemetryExporter(),
@@ -17,6 +46,7 @@ export async function withPiTelemetry<T>(
   let telemetry: TelemetryContext;
   try {
     telemetry = (await exporter).context;
+    if (privateRun.getStore()) telemetry = metadataOnly(telemetry);
   } catch {
     // Invalid optional observability configuration must not fail a run or log headers.
     return work();
@@ -60,7 +90,7 @@ export function recordPiTelemetryContent(
   key: string,
   value: unknown,
 ): void {
-  if (!span || process.env.OTEL_CAPTURE_CONTENT !== "true") return;
+  if (!span || process.env.OTEL_CAPTURE_CONTENT !== "true" || privateRun.getStore()) return;
   try {
     span.setAttributes({ [key]: JSON.stringify(value) });
   } catch {

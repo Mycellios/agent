@@ -428,8 +428,10 @@
   second billable turn; closing it needs per-person evidence that survives that deletion, which needs a migration
   (the suite keeps it as an expected failure). Keep both switches off in production until it is closed.
 - Open loops (`specs/proactive-micos/spec.md`, phase 5) are off unless `MYCELLIOS_OPEN_LOOPS` is set. With it on,
-  only the owner's own private chats with a Mico (never a group, outside chat, Space member's or shared conversation,
-  or a managed routine's turn) get `openLoopsInstruction`: write an unanswered question or unfinished task with
+  only turns the owner started themselves (`isOwnerStartedRun`: never a webhook, routine or introduction turn) in
+  their own private chats with a Mico (never a group, outside chat, Space member's or shared conversation, an
+  archived or deleting one, or a managed routine's turn), and only when the turn's final tool list offers
+  `scratchpad_add`, get `openLoopsInstruction`: write an unanswered question or unfinished task with
   `scratchpad_add`, title prefixed by `OPEN_LOOP_MARKER` (`↺`, no schema change; `scratchpad_update` keeps it), and
   mark it done when resolved; with the switch off the instructions are unchanged. Marked items count as forgotten
   after 3 hours (`OPEN_LOOP_STALE_MS`, `ltrim(title) LIKE '↺%'`) in the pending review and the Needs you forgotten
@@ -438,18 +440,30 @@
   `openLoops.*` procedures; settings are the strict `openLoops` record in that Mico's `Bot.micoPreferences`
   (hour 16..21, default 19, plus `since`, `lastAt`, `attemptRunId`), written under the Mico row lock (then the
   routine row; no person lock). Needs a saved `User.timezone` (no UTC guess; a zone change realigns it with
-  `realignOpenLoopsTimezone`) and the Pi engine. `evaluateOpenLoops` (in `wakeRoutine`, no writes) checks switch,
+  `realignOpenLoopsTimezone`, only while the switch and that Mico's setting are on) and the Pi engine. The routine
+  editor changes only its name and notifications directly; on/off goes through `updateOpenLoops`
+  (`updateOpenLoopsRoutine`), which alone computes its schedule from the saved zone. `evaluateOpenLoops` (in `wakeRoutine`, no writes) checks switch,
   setting, engine, zone, the [hour, hour+3h) local window, one scheduled check per local day of this Mico (record and
   this Mico's own scheduled runs), 14 days of inactivity, then the deterministic pre-filter (`openLoopsWork`: no model,
   zero cost): `collectOpenLoopThreads` reads at most 20 of the owner's chats with this Mico active in the last 24 h
-  (12 newest messages each, only the person's own and this Mico's non-managed replies, opened server-side; a chat
-  with an unreadable message is skipped) for a Mico question left unanswered 2 h or followed by a topic change, plus
-  marked items older than 3 h. `claimOpenLoopsRun` claims the occurrence and writes run and day in one transaction;
+  (12 newest messages each of the last 24 h after `contextStartSeq`, both applied in SQL before anything is opened;
+  only the person's own and this Mico's non-managed replies, opened server-side; a chat with an unreadable or
+  malformed message is skipped; a person's reply that is only a file or picture counts as a reply) for a Mico
+  question (`asksThePerson`: a sentence-ending question mark in prose, never inside a link or code) left unanswered
+  2 h or followed by a topic change, plus marked items older than 3 h. `claimOpenLoopsRun` claims the occurrence and writes run and day in one transaction;
   Run now (`queueManualOpenLoops`, nonce suffix `:manual`) never spends the day and starts nothing when nothing is
   open. Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
-  and are never retried. `prepareOpenLoopsTurn` re-checks before every model call and passes at most 8 chats × 6
-  messages and 5 listed items as escaped data; the turn gets only `OPEN_LOOPS_TOOL_NAMES` (read tools plus
-  scratchpad add/update), no connectors, the 4,096-token ceiling, and ends quiet without Credits. Check core
+  and are never retried: an attempt that finds the run's `startedAt` already stamped (an earlier lease expired) ends
+  it quiet before any reservation or model call. The check runs only on the server's Pi loop (`serverLoop`, no PC
+  away check, presence or workspace; a Mico whose model is on its PC ends quiet). `prepareOpenLoopsTurn` runs before
+  the turn and again before every model call (`AgentRunRequest.beforeModelCall`, also helpers, finish checks and
+  compaction); once it fails the turn ends quiet and posts nothing. It passes at most 8 chats × 6 messages (a long
+  message keeps its start and its end) and 5 listed items as escaped data; the request sets `privateContent`, so no
+  session transcript is written and telemetry exports metadata only. The turn gets only `OPEN_LOOPS_TOOL_NAMES`
+  (read tools plus scratchpad add/update with `openLoopOnly`: add one-line titles, always marked, no notes, status
+  open; update only marked items, title or open/parked, never notes or done), no connectors, the 4,096-token
+  ceiling, and ends quiet without Credits. `scratchpad_list` returns at most `SCRATCHPAD_TOOL_LIST_MAX` (100) items,
+  marked `truncated` beyond that; other readers of the list are unbounded as before. Check core
   `open-loops`, adapters `open-loops`, `executor-readonly-approval` (open-loops turns), `executor-agent-tasks`
   (standing rule), `needs-you`, `scratchpad-tools`, API `open-loops`, web `OpenLoopsSettings` tests;
   `open-loops.postgres.test.ts` needs `VERIFY_DATABASE=1`, also as a role without superuser or BYPASSRLS.

@@ -157,24 +157,41 @@ const MORNING_BRIEF_RUN_PATTERN = `${escapeLike(MORNING_BRIEF_RUN_NONCE_PREFIX)}
 type ScannedThread = { id: string; threadBotId: string | null; last: Date };
 type ScannedMessage = { id: string; threadId: string; createdAt: Date; seq: number; speaker: "person" | "mico" | "other" };
 
-function blocksText(blocks: unknown): string {
-  if (!Array.isArray(blocks)) return "";
-  return (blocks as MessageBlock[])
-    .flatMap((block) => (block && typeof block === "object" && block.kind === "text" && typeof (block as { text?: unknown }).text === "string" ? [(block as { text: string }).text] : []))
-    .join("\n")
-    .trim();
+/**
+ * What one opened message says, or null when it is malformed (not a list of blocks, a block without
+ * a kind, a text block without text): such a chat is never guessed at. A message without text (a
+ * file or a picture) still says something: the person's file in reply is an answer.
+ */
+function readBlocks(blocks: unknown): { text: string; attachment: "file" | "image" | "other" | null } | null {
+  if (!Array.isArray(blocks) || blocks.length === 0) return null;
+  const texts: string[] = [];
+  let attachment: "file" | "image" | "other" | null = null;
+  for (const block of blocks as MessageBlock[]) {
+    if (!block || typeof block !== "object" || typeof (block as { kind?: unknown }).kind !== "string") return null;
+    if (block.kind === "text") {
+      if (typeof (block as { text?: unknown }).text !== "string") return null;
+      texts.push((block as { text: string }).text);
+    } else if (block.kind === "file" || block.kind === "image") attachment ??= block.kind;
+    else attachment ??= "other";
+  }
+  return { text: texts.join("\n").trim(), attachment };
 }
+
+/** How a person's message without text is shown to the check. */
+const ATTACHMENT_TEXT = { file: "(sent a file)", image: "(sent a picture)", other: "(sent something without text)" } as const;
 
 /**
  * The owner's private chats with this Mico that may end on an open loop, read without any model:
  * the Mico's main chat and its own conversations (never a group, an outside chat, a Space member's
  * conversation, a shared channel, a routine's own conversation, an archived or deleting one), with
  * activity in the last day; the most recently active first, at most OPEN_LOOPS_MAX_THREADS_SCANNED,
- * each read to its OPEN_LOOPS_MESSAGES_SCANNED newest messages. Only the person's own messages (not a
- * member's, not a webhook, messaging or script payload) and this Mico's replies (not those of a
- * managed check, brief, look or review, which would otherwise feed the next evening) count; only
- * they are opened, on the server. A chat with a message that cannot be opened is left out (fail
- * closed). Nothing is stored or logged.
+ * each read to its OPEN_LOOPS_MESSAGES_SCANNED newest messages of the last day after its context
+ * boundary ("New chat"): both limits are applied in SQL, so nothing older and nothing before the
+ * boundary is ever opened. Only the person's own messages (not a member's, not a webhook, messaging
+ * or script payload) and this Mico's replies (not those of a managed check, brief, look or review,
+ * which would otherwise feed the next evening) count; only they are opened, on the server. A chat
+ * with a message that cannot be opened or is malformed is left out (fail closed); a person's reply
+ * that is only a file or a picture counts as a reply. Nothing is stored or logged.
  */
 export async function collectOpenLoopThreads(prisma: PrismaClient, scope: BotScope, now: Date = new Date()): Promise<OpenLoopThread[]> {
   const since = new Date(now.getTime() - OPEN_LOOPS_LOOKBACK_MS);
@@ -182,7 +199,7 @@ export async function collectOpenLoopThreads(prisma: PrismaClient, scope: BotSco
     SELECT t.id, t."botId" AS "threadBotId", MAX(m."createdAt") AS last
     FROM threads t
     JOIN bots b ON b.id = ${scope.botId} AND b."spaceId" = ${scope.spaceId} AND b."userId" = ${scope.userId} AND b."archivedAt" IS NULL
-    JOIN messages m ON m."threadId" = t.id AND m."createdAt" >= ${since}
+    JOIN messages m ON m."threadId" = t.id AND m."createdAt" >= ${since} AND m.seq >= t."contextStartSeq"
     WHERE t."spaceId" = ${scope.spaceId} AND t."userId" = ${scope.userId}
       AND (t."botId" = ${scope.botId} OR t."taskBotId" = ${scope.botId})
       AND t."externalConversationId" IS NULL AND t."memberUserId" IS NULL AND t."groupId" IS NULL
@@ -215,7 +232,9 @@ export async function collectOpenLoopThreads(prisma: PrismaClient, scope: BotSco
         END AS speaker,
         row_number() OVER (PARTITION BY m."threadId" ORDER BY m.seq DESC) AS rn
       FROM messages m
+      JOIN threads mt ON mt.id = m."threadId"
       WHERE m."threadId" IN (${Prisma.join(scanned.map((thread) => thread.id))})
+        AND m."createdAt" >= ${since} AND m.seq >= mt."contextStartSeq"
     ) x
     WHERE x.rn <= ${OPEN_LOOPS_MESSAGES_SCANNED}
     ORDER BY x."threadId", x.seq ASC`;
@@ -227,19 +246,28 @@ export async function collectOpenLoopThreads(prisma: PrismaClient, scope: BotSco
   const found: OpenLoopThread[] = [];
   for (const thread of scanned) {
     const list = byThread.get(thread.id) ?? [];
-    // A message that could not be opened leaves its whole chat out: nothing partial reaches the model.
-    if (!list.length || list.some((row) => !opened.has(row.id))) continue;
-    const chat: OpenLoopMessage[] = list
-      .map((row) => ({ speaker: row.speaker as "person" | "mico", text: opened.get(row.id) ?? "", createdAt: new Date(row.createdAt) }))
-      .filter((message) => message.text.length > 0);
+    // A message that could not be opened, or is malformed, leaves its whole chat out: nothing
+    // partial or guessed reaches the model.
+    if (!list.length || list.some((row) => !opened.get(row.id))) continue;
+    const chat: OpenLoopMessage[] = list.flatMap((row): OpenLoopMessage[] => {
+      const read = opened.get(row.id)!;
+      const createdAt = new Date(row.createdAt);
+      if (row.speaker === "person") {
+        // A reply without text (the invoice itself) is still the person's reply.
+        const text = read.text || ATTACHMENT_TEXT[read.attachment ?? "other"];
+        return [{ speaker: "person", text, createdAt }];
+      }
+      // A Mico message without text asks nothing and answers nothing.
+      return read.text ? [{ speaker: "mico", text: read.text, createdAt }] : [];
+    });
     const reason = openLoopCandidate(chat, now);
     if (reason) found.push({ threadId: thread.id, botId: scope.botId, main: thread.threadBotId === scope.botId, reason, messages: chat });
   }
   return found;
 }
 
-/** Opens the chosen messages on the server; one that cannot be opened is simply absent from the result. */
-async function openMessages(prisma: PrismaClient, ids: string[]): Promise<Map<string, string>> {
+/** Opens the chosen messages on the server; one that cannot be opened is absent, a malformed one is null. */
+async function openMessages(prisma: PrismaClient, ids: string[]): Promise<Map<string, ReturnType<typeof readBlocks>>> {
   const read = (batch: string[]) => prisma.message.findMany({ where: { id: { in: batch } }, take: batch.length, select: { id: true, blocks: true } });
   let rows: Array<{ id: string; blocks: unknown }>;
   try {
@@ -254,7 +282,7 @@ async function openMessages(prisma: PrismaClient, ids: string[]): Promise<Map<st
       }));
     }
   }
-  return new Map(rows.map((row) => [row.id, blocksText(row.blocks)]));
+  return new Map(rows.map((row) => [row.id, readBlocks(row.blocks)]));
 }
 
 /** This Mico's open loops untouched for 3 hours, oldest first (one more than shown, to count). */
@@ -427,13 +455,17 @@ export async function updateOpenLoops(
 /**
  * After the person's saved time zone changed or was cleared: every check routine of theirs that is
  * on follows it, under each Mico's row lock (in id order, then the routine row). Without a zone it
- * stays on but holds no next time (never a UTC guess); with one, it is realigned from now.
+ * stays on but holds no next time (never a UTC guess); with one, it is realigned from now. Only while
+ * the server switch is on, and only for a Mico whose own setting is on: otherwise nothing is written
+ * or woken (a check turned back on later is realigned by its own wake-up or its settings).
  */
 export async function realignOpenLoopsTimezone(
   deps: Pick<ScheduleToolDeps, "prisma" | "jobs">,
   userId: string,
   now: Date = new Date(),
+  env: Env = process.env,
 ): Promise<{ wake: Array<{ routineId: string; at: Date }>; cancel: string[] }> {
+  if (!openLoopsEnabled(env)) return { wake: [], cancel: [] };
   const outcome = await deps.prisma.$transaction(async (tx) => {
     const timezone = await morningBriefTimeZone(tx, userId);
     const candidates = await tx.routine.findMany({
@@ -442,10 +474,20 @@ export async function realignOpenLoopsTimezone(
       orderBy: { botId: "asc" },
       take: 200,
     });
-    for (const botId of [...new Set(candidates.map((row) => row.botId))].sort()) await lockBot(tx, botId);
+    const botIds = [...new Set(candidates.map((row) => row.botId))].sort();
+    for (const botId of botIds) await lockBot(tx, botId);
+    // Read under the locks: a Mico whose setting is off (or unreadable) is left exactly as it is.
+    const settingOn = new Set((await tx.bot.findMany({
+      where: { id: { in: botIds }, userId, archivedAt: null },
+      select: { id: true, micoPreferences: true },
+    })).filter((bot) => {
+      const parsed = parsePreferences(bot.micoPreferences);
+      return parsed.success && parsed.data.openLoops?.enabled === true;
+    }).map((bot) => bot.id));
     const wake: Array<{ routineId: string; at: Date }> = [];
     const cancel: string[] = [];
-    for (const { id } of candidates) {
+    for (const { id, botId } of candidates) {
+      if (!settingOn.has(botId)) continue;
       const routine = await tx.routine.findFirst({ where: { id, userId, active: true }, select: { id: true, timezone: true, crons: true, nextRunAt: true } });
       if (!routine) continue;
       if (!timezone) {

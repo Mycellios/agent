@@ -8,7 +8,7 @@ import type {
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
 import type { ModelRoleSettings } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
+import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_RUN_NONCE_PREFIX, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
 import type { PrismaClient } from "@mycellios/db";
 import { createPendingSteeringRun, sendUserMessage } from "@mycellios/db";
@@ -145,9 +145,15 @@ function fixture({
   noReadOnlyFlag = false,
   catalogEntryReadOnly,
   agentEngine,
+  runFields,
+  botModelProvider,
 }: {
   /** The Mico's agent engine (default: the server's Pi loop). */
   agentEngine?: string;
+  /** Extra fields of the run row (its nonce, an earlier attempt's start, ...). */
+  runFields?: Record<string, unknown>;
+  /** The Mico's own model provider (e.g. a model that lives on its PC). */
+  botModelProvider?: string;
   /** Sets a read-only flag on the catalog's own execute tool (the resolved tool keeps `readOnly`). */
   catalogEntryReadOnly?: boolean;
   /** The routine this routine run belongs to (its provenance decides if the run is restricted). */
@@ -250,6 +256,7 @@ function fixture({
     sourceMessageId: sourceRole ? "source-1" : null,
     leaseFence: 0,
     ...(routineRow !== undefined ? { routineId: "routine-look" } : {}),
+    ...runFields,
   };
   const externalEffect = {
     findMany: vi.fn(
@@ -343,6 +350,7 @@ function fixture({
         disabledBuiltinTools,
         fleetManagement,
         ...(agentEngine ? { agentEngine } : {}),
+        ...(botModelProvider ? { modelProvider: botModelProvider, modelId: "local-model" } : {}),
         ...(pcPasswords !== undefined || pcT3 !== undefined ? { userId: botOwner ?? run.userId } : {}),
         computerId: "computer-1",
         computer:
@@ -3065,6 +3073,9 @@ describe("morning brief turns", () => {
 
 describe("evening check of open loops turns", () => {
   const loops = { createdByTokenName: OPEN_LOOPS_SOURCE };
+  beforeEach(() => {
+    loopsTurnMock.mockClear();
+  });
 
   it("offers only reading tools and its own scratchpad add and update: nothing that acts or reaches out", async () => {
     const f = fixture({ trigger: "routine", routineRow: loops });
@@ -3114,6 +3125,94 @@ describe("evening check of open loops turns", () => {
     await f.run(false, false);
     expect(f.runtimeRun).not.toHaveBeenCalled();
     expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  const nonce = `${OPEN_LOOPS_RUN_NONCE_PREFIX}bot-1:2026-12-16T18:00:00.000Z`;
+
+  it("never starts the check again once an earlier attempt started it (an expired lease is not a retry)", async () => {
+    // A worker that took the check, stamped its start and then lost its lease: the next worker that
+    // claims the run must end it quiet before any reservation or model call.
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce, startedAt: new Date("2026-12-16T18:00:05Z") } });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(loopsTurnMock).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("starts a check that no attempt started yet", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+    await f.run();
+    expect(f.runtimeRun).toHaveBeenCalledOnce();
+  });
+
+  it("runs only on the server, never handing its private excerpts to the PC", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, pcAppControl: true, runFields: { clientNonce: nonce } });
+    await f.run();
+    const context = f.runtimeRun.mock.calls[0]![1 as never] as { serverLoop?: boolean } | undefined;
+    expect(context?.serverLoop).toBe(true);
+    // An ordinary routine of the same This PC Mico is unchanged.
+    const ordinary = fixture({ trigger: "routine", pcAppControl: true });
+    await ordinary.run();
+    expect((ordinary.runtimeRun.mock.calls[0]![1 as never] as { serverLoop?: boolean } | undefined)?.serverLoop).toBeUndefined();
+  });
+
+  it("ends quiet without any model call when its Mico's model lives on its PC", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, pcAppControl: true, botModelProvider: "device", runFields: { clientNonce: nonce } });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("keeps its turn out of session recordings and telemetry content", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    await f.run();
+    expect(f.lastRequest()!.privateContent).toBe(true);
+    const ordinary = fixture({ trigger: "routine" });
+    await ordinary.run();
+    expect(ordinary.lastRequest()!.privateContent).toBeUndefined();
+  });
+
+  it("checks again before every model call and ends quiet once nothing is open any more", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    let secondCallAdmitted: boolean | undefined;
+    f.runtimeRun.mockImplementationOnce(async function* (request: AgentRunRequest) {
+      // First model call: still open. The person answers while the scratchpad is read.
+      await request.beforeModelCall!();
+      loopsTurnMock.mockResolvedValueOnce({ ok: false, reason: "nothing" });
+      secondCallAdmitted = await request.beforeModelCall!().then(() => true, () => false);
+      // The runtime reports what it had; nothing of it may be posted.
+      yield { type: "done" as const, text: "You still owe me an answer about the venue." };
+    });
+    await f.run(false, true);
+    expect(secondCallAdmitted).toBe(false);
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+    expect(JSON.stringify(f.finalizeRun.mock.calls)).not.toContain("venue");
+  });
+
+  it.each([
+    ["adds a one-line open loop with the marker", { name: "scratchpad_add", args: { title: "Confirm the venue" } }, true],
+    ["refuses notes on a new item", { name: "scratchpad_add", args: { title: "Confirm the venue", notes: "private chat text" } }, false],
+    ["refuses a title on several lines", { name: "scratchpad_add", args: { title: "A\nB" } }, false],
+    ["refuses to complete an ordinary item", { name: "scratchpad_update", args: { itemId: "item-1", status: "done" } }, false],
+    ["refuses notes on an item", { name: "scratchpad_update", args: { itemId: "item-1", notes: "private chat text" } }, false],
+  ])("limits its scratchpad writes: %s", async (_label, call, allowed) => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    const create = vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: "new", botId: "bot-1", title: String(data.title), status: String(data.status), notes: String(data.notes), createdAt: new Date(), updatedAt: new Date() }));
+    const updateManyAndReturn = vi.fn(async () => []);
+    Object.assign(f.prisma.scratchpadItem, {
+      create,
+      findFirst: vi.fn(async () => ({ id: "item-1", botId: "bot-1", title: "Draft the report", status: "open", notes: "", createdAt: new Date(), updatedAt: new Date() })),
+      updateManyAndReturn,
+    });
+    f.setCalls([{ ...call, executionId: "call-1" }]);
+    await f.run();
+    if (allowed) {
+      expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ title: "\u21BA Confirm the venue", notes: "" }) });
+    } else {
+      expect(f.results[0]).toHaveProperty("error");
+      expect(create).not.toHaveBeenCalled();
+      expect(updateManyAndReturn).not.toHaveBeenCalled();
+    }
   });
 
   it("restricts a webhook-triggered turn of the check routine the same way", async () => {

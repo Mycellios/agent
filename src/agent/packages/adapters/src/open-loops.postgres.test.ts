@@ -14,6 +14,7 @@ import {
   openLoopsStatus,
   prepareOpenLoopsTurn,
   queueManualOpenLoops,
+  realignOpenLoopsTimezone,
   staleOpenLoopItems,
   updateOpenLoops,
 } from "./open-loops.js";
@@ -266,6 +267,82 @@ describePostgres("Open loops (PostgreSQL)", () => {
       await sealed.prisma.$disconnect();
       await sealed.pool.end();
     }
+  });
+
+  it("reads only the last day of a chat after its context boundary, filtered before anything is opened", async () => {
+    const owner = await provision();
+    // A question before "New chat" (the boundary) never comes back, even with later activity.
+    const reset = await thread(owner, { taskBotId: owner.botId });
+    await say(reset.id, "mico", "Shall I cancel the old plan?", 5 * 60);
+    await say(reset.id, "person", "Start over please", 4 * 60);
+    await system.thread.update({ where: { id: reset.id }, data: { contextStartSeq: seqs.get(reset.id)! + 1 } });
+    await say(reset.id, "mico", "New chat started.", 3 * 60);
+    // Text older than a day is never read, even among a chat's newest messages.
+    await say(owner.threadId, "person", "My old private note from two days ago", 48 * 60);
+    await say(owner.threadId, "mico", "Shall I renew the domain?", 3 * 60);
+    const sealed = createDb(url!, { encryptContent: true,
+      keyProvider: new LocalKeyProvider([{ id: `open-loops-${randomUUID()}`, key: randomBytes(32) }, ...masterKeysFromEnv()]) });
+    try {
+      // A message outside the window that cannot be opened: had it been opened, its chat would be
+      // left out (fail closed), so finding the chat proves nothing outside the window was opened.
+      const writer = asSystem(sealed.prisma);
+      const late = await thread(owner, { taskBotId: owner.botId });
+      const old = await say(late.id, "person", "Ancient sealed text", 30 * 60, {}, writer);
+      const [stored] = await writer.$queryRaw<Array<{ sealed: string | null }>>`SELECT blocks->0->>'$sealed' AS sealed FROM messages WHERE id = ${old.id}`;
+      const tampered = `${stored!.sealed!.slice(0, -4)}${stored!.sealed!.endsWith("AAAA") ? "BBBB" : "AAAA"}`;
+      await writer.$executeRaw`UPDATE messages SET blocks = jsonb_set(blocks, '{0,$sealed}', to_jsonb(${tampered}::text)) WHERE id = ${old.id}`;
+      await say(late.id, "mico", "Do you want the receipt?", 3 * 60, {}, writer);
+
+      const found = await collect(owner, sealed.prisma);
+      expect(found.map((entry) => entry.threadId).sort()).toEqual([owner.threadId, late.id].sort());
+      expect(JSON.stringify(found)).not.toMatch(/old plan|Start over|old private note|Ancient/);
+      expect(found.find((entry) => entry.threadId === late.id)!.messages.map((message) => message.text)).toEqual(["Do you want the receipt?"]);
+    } finally {
+      await sealed.prisma.$disconnect();
+      await sealed.pool.end();
+    }
+  });
+
+  it("counts a reply that is only a file as an answer, and leaves out a chat it cannot read", async () => {
+    const owner = await provision();
+    // "Can you send me the invoice?" answered with the invoice itself: no open loop.
+    await say(owner.threadId, "mico", "Can you send me the invoice?", 5 * 60);
+    const seq = (seqs.get(owner.threadId) ?? 0) + 1;
+    seqs.set(owner.threadId, seq);
+    await system.message.create({ data: { threadId: owner.threadId, seq, role: "user", createdAt: ago(4 * HOUR),
+      blocks: [{ kind: "file", name: "invoice.pdf", mimeType: "application/pdf", size: 1200, artifactId: "artifact-1" }] as never } });
+    // A chat whose message is malformed is never guessed at.
+    const malformed = await thread(owner, { taskBotId: owner.botId });
+    await say(malformed.id, "mico", "Shall I order more paper?", 5 * 60);
+    const badSeq = (seqs.get(malformed.id) ?? 0) + 1;
+    seqs.set(malformed.id, badSeq);
+    await system.message.create({ data: { threadId: malformed.id, seq: badSeq, role: "user", createdAt: ago(4 * HOUR), blocks: { kind: "text", text: "not a list" } as never } });
+    expect(await collect(owner)).toEqual([]);
+  });
+
+  it("follows a new saved zone only while the switch and the Mico's own setting are on", async () => {
+    const owner = await provision();
+    const leo = await mico(owner);
+    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+    expect(await update(leo, { enabled: true })).toEqual({ ok: true });
+    // Leo's setting is off while its routine row still says on (an older or interrupted write).
+    const leoPrefs = (await prefsOf(leo.botId)) as { openLoops: Record<string, unknown> };
+    await system.bot.update({ where: { id: leo.botId }, data: { micoPreferences: { ...leoPrefs, openLoops: { ...leoPrefs.openLoops, enabled: false } } } });
+    await system.user.update({ where: { id: owner.userId }, data: { timezone: "America/New_York" } });
+    const realign = (env: Record<string, string | undefined>) => {
+      const jobs = deps().jobs;
+      return runAsTenant(tenant(owner), () => realignOpenLoopsTimezone({ prisma: db.prisma, jobs } as never, owner.userId, now, env)).then((outcome) => ({ outcome, jobs }));
+    };
+    // Switch off: nothing is realigned and nothing is woken.
+    const off = await realign({});
+    expect(off.outcome).toEqual({ wake: [], cancel: [] });
+    expect(off.jobs.enqueue).not.toHaveBeenCalled();
+    expect((await routineOf(owner)).timezone).toBe("Europe/Madrid");
+    // Switch on: only the Mico whose setting is on follows the zone.
+    const onOutcome = await realign(on);
+    expect(onOutcome.outcome.wake.map((entry) => entry.routineId)).toEqual([(await routineOf(owner)).id]);
+    expect((await routineOf(owner)).timezone).toBe("America/New_York");
+    expect((await routineOf(leo)).timezone).toBe("Europe/Madrid");
   });
 
   it("lists an open loop as forgotten after three hours only while the switch is on, under the usual key, and takes Done and Useful", async () => {

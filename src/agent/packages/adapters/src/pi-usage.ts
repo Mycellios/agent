@@ -309,6 +309,8 @@ export function observedPiStream(
     recordUsage?: (event: Extract<AgentRuntimeEvent, { type: "usage" }>) => void | Promise<void>;
     /** Provider failures only; excludes context, reservations and usage settlement. */
     onProviderError?: (message: AssistantMessage) => void;
+    /** The caller's gate before this call: first, before compaction, reservation or request. */
+    beforeModelCall?: () => Promise<void>;
   },
 ) {
   const stream = createAssistantMessageEventStream();
@@ -388,6 +390,11 @@ export function observedPiStream(
         // A tool-budget or cancellation stop can reach Pi's next-turn hook after
         // aborting. It is not a model invocation and must not create unknown usage.
         options?.signal?.throwIfAborted();
+        // The caller may stop this call before anything is prepared, reserved or sent.
+        if (hooks?.beforeModelCall) {
+          await hooks.beforeModelCall();
+          options?.signal?.throwIfAborted();
+        }
         // Reject an unsupported declared control before reserving or making any request.
         const cacheRetention = resolvePiCacheRetention(model, options?.cacheRetention);
         const prepared = prepareModelContextBudget(

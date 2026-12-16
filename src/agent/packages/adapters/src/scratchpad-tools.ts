@@ -9,6 +9,22 @@ export const OPEN_SCRATCHPAD_STATUSES: ScratchpadStatus[] = ["open", "parked"];
 const TITLE_MAX = 200;
 const NOTES_MAX = 4_000;
 
+/**
+ * The most items scratchpad_list returns (most recently updated first). Longer lists are cut and
+ * marked `truncated`, so one call can neither read a whole huge list nor return megabytes.
+ */
+export const SCRATCHPAD_TOOL_LIST_MAX = 100;
+
+/**
+ * During the evening check of open loops (phase 5) the Mico may only write open loops down: add a
+ * one-line item that always carries the marker, and reword or park an item that already carries it.
+ * Never notes (they could copy a private chat), never an ordinary item, never done here.
+ */
+export type ScratchpadWriteLimit = { openLoopOnly?: boolean };
+
+const OPEN_LOOP_ONLY_ERROR = "In the evening check of open loops you can only add one-line open loops and reword or park existing open loops; no notes, no other items and nothing marked done.";
+const multiLine = (value: string) => /[\r\n\u2028\u2029]/.test(value);
+
 export type ScratchpadToolDeps = {
   prisma: PrismaClient;
 };
@@ -50,6 +66,8 @@ export async function listScratchpadItems(
     botId: string;
     status?: ScratchpadStatus;
     includeDone?: boolean;
+    /** At most this many rows (the most recently updated); omitted reads every item. */
+    take?: number;
   },
 ) {
   const statusFilter = input.status
@@ -64,6 +82,7 @@ export async function listScratchpadItems(
       ...statusFilter,
     },
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+    ...(input.take !== undefined ? { take: input.take } : {}),
   });
   return rows.map(mapScratchpadItem);
 }
@@ -78,7 +97,17 @@ export async function addScratchpadItemFromTool(
     status?: string;
     notes?: string;
   },
+  limit: ScratchpadWriteLimit = {},
 ) {
+  if (limit.openLoopOnly) {
+    if (multiLine(input.title) || (input.notes !== undefined && input.notes.trim() !== "") ||
+      (input.status !== undefined && input.status !== "open")) {
+      return { error: OPEN_LOOP_ONLY_ERROR };
+    }
+    const marked = withOpenLoopMarker(input.title);
+    if (marked.length > TITLE_MAX) return { error: `title must be at most ${TITLE_MAX} characters.` };
+    input = { ...input, title: marked, status: "open", notes: "" };
+  }
   const title = input.title.trim();
   if (!title) return { error: "title is required." };
   if (title.length > TITLE_MAX) return { error: `title must be at most ${TITLE_MAX} characters.` };
@@ -124,14 +153,20 @@ export async function updateScratchpadItemFromTool(
     status?: string;
     notes?: string;
   },
+  limit: ScratchpadWriteLimit = {},
 ) {
   const itemId = input.itemId.trim();
   if (!itemId) return { error: "itemId is required." };
+  if (limit.openLoopOnly && (input.notes !== undefined || (input.status !== undefined && input.status !== "open" && input.status !== "parked") ||
+    (input.title !== undefined && multiLine(input.title)))) {
+    return { error: OPEN_LOOP_ONLY_ERROR };
+  }
 
   const existing = await deps.prisma.scratchpadItem.findFirst({
     where: scratchpadItemScope(input, itemId),
   });
   if (!existing) return { error: "Scratchpad item not found." };
+  if (limit.openLoopOnly && !isOpenLoopItem(existing)) return { error: OPEN_LOOP_ONLY_ERROR };
 
   const data: { title?: string; status?: string; notes?: string } = {};
   if (input.title !== undefined) {
@@ -141,7 +176,7 @@ export async function updateScratchpadItemFromTool(
       return { error: `title must be at most ${TITLE_MAX} characters.` };
     // An open loop keeps its marker when the Mico rewords it (phase 5, while its switch is on), so
     // a new wording never turns it back into an ordinary item with the slower reminder.
-    data.title = openLoopsEnabled() && isOpenLoopItem(existing) ? withOpenLoopMarker(title).slice(0, TITLE_MAX) : title;
+    data.title = (limit.openLoopOnly || openLoopsEnabled()) && isOpenLoopItem(existing) ? withOpenLoopMarker(title).slice(0, TITLE_MAX) : title;
   }
   if (input.status !== undefined) {
     if (!isScratchpadStatus(input.status)) {
@@ -219,6 +254,13 @@ export async function listScratchpadItemsFromTool(
     spaceId: input.spaceId,
     botId: input.botId,
     includeDone: input.includeDone,
+    take: SCRATCHPAD_TOOL_LIST_MAX + 1,
   });
-  return { items };
+  // A short list keeps exactly its earlier output; a longer one says it was cut.
+  if (items.length <= SCRATCHPAD_TOOL_LIST_MAX) return { items };
+  return {
+    items: items.slice(0, SCRATCHPAD_TOOL_LIST_MAX),
+    truncated: true as const,
+    note: `Showing the ${SCRATCHPAD_TOOL_LIST_MAX} most recently updated items; older ones are not listed.`,
+  };
 }

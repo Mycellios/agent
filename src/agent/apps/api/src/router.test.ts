@@ -363,8 +363,16 @@ describe("account preferences", () => {
     const response = await updatePreferences(setup, { timezone: null });
     expect(response.status).toBe(200);
     expect(setup.update).toHaveBeenLastCalledWith({ where: { id: "user-1" }, data: { timezone: null } });
-    // One transaction for the brief, one for the open-loops checks (each under its own locks).
-    expect(transaction).toHaveBeenCalledTimes(2);
+    // The open-loops switch is off: only the brief follows the zone; no check is touched or woken.
+    expect(transaction).toHaveBeenCalledTimes(1);
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    try {
+      expect((await updatePreferences(setup, { timezone: "Europe/Madrid" })).status).toBe(200);
+      // One transaction for the brief, one for the open-loops checks (each under its own locks).
+      expect(transaction).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it.each([null, "Europe/London"])(

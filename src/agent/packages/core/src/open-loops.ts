@@ -127,17 +127,30 @@ export function openLoopsEngineAllowed(agentEngine: string | null | undefined): 
   return (agentEngine ?? "pi") === "pi";
 }
 
-const QUESTION_MARKS = /[?\uFF1F\u061F\u037E\u2E2E\u055E\u1367]/;
+/** Code (fenced or inline) and links (without their trailing punctuation): a question mark inside them is never a question. */
+const NOT_PROSE = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\b(?:https?|ftp):\/\/[^\s<>"'`]*[^\s<>"'`)\].,!?:;\uFF1F\u061F]|\bwww\.[^\s<>"'`]*[^\s<>"'`)\].,!?:;\uFF1F\u061F]/gi;
+/**
+ * A question mark of any script that ends a sentence: right after sentence text (a letter, digit,
+ * closing quote or bracket, or an emoji-free space before it), and followed by the end, a space or
+ * closing punctuation.
+ */
+const SENTENCE_QUESTION = /[\p{L}\p{N}\p{Pe}\p{Pf}"'][\s\u00A0]?[?\uFF1F\u061F\u037E\u2E2E\u055E\u1367]+(?=$|[\s\p{Pe}\p{Pf}"'.!,…]|\p{Extended_Pictographic})/u;
+
+/** The message with its code and links taken out, so only prose remains. */
+function proseOnly(text: string): string {
+  return text.replace(NOT_PROSE, " ");
+}
 
 /**
- * Whether a Mico message asks the person something: its last paragraph (at most 300 characters)
- * holds a question mark of any script. A cheap, deterministic test: the model decides afterwards
- * whether it is really still open, so a false positive costs at most the day's one bounded turn.
+ * Whether a Mico message asks the person something: its last paragraph of prose (at most 300
+ * characters; code and links do not count) ends a sentence with a question mark of any script. A
+ * cheap, deterministic test: the model decides afterwards whether it is really still open, so a
+ * false positive costs at most the day's one bounded turn.
  */
 export function asksThePerson(text: string): boolean {
-  const paragraphs = text.trim().split(/\n\s*\n/);
+  const paragraphs = proseOnly(text).trim().split(/\n\s*\n/);
   const last = (paragraphs.at(-1) ?? "").trim().slice(-300);
-  return last.length > 0 && QUESTION_MARKS.test(last);
+  return last.length > 0 && SENTENCE_QUESTION.test(last);
 }
 
 export type OpenLoopMessage = { speaker: "person" | "mico"; text: string; createdAt: Date };
@@ -278,6 +291,20 @@ function age(now: Date, at: Date): string {
 
 const clean = (text: string, max: number) => escapePromptData(text.replace(/\s+/g, " ").trim().slice(0, max));
 
+/** Characters kept from the start of a long Mico message; the rest of the room goes to its end. */
+const MESSAGE_HEAD_CHARS = 150;
+
+/**
+ * A long message keeps its start and its end (where a question usually is), so shortening it
+ * never cuts off the question the check is about.
+ */
+function shortened(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return escapePromptData(flat);
+  const tail = max - MESSAGE_HEAD_CHARS - 3;
+  return escapePromptData(`${flat.slice(0, MESSAGE_HEAD_CHARS).trimEnd()} … ${flat.slice(-tail).trimStart()}`);
+}
+
 /** The check's data: candidate chats and open-loop items, escaped and bounded, inside one tag. */
 export function openLoopsNote(input: {
   threads: readonly OpenLoopThread[];
@@ -290,7 +317,7 @@ export function openLoopsNote(input: {
     const path = `/app/${encodeURIComponent(thread.botId)}${thread.main ? "" : `?task=${encodeURIComponent(thread.threadId)}`}`;
     lines.push(`<thread chat="${escapePromptData(path)}" signal="${thread.reason === "idle" ? "question unanswered for over 2 hours" : "the person went on to other things"}">`);
     for (const message of thread.messages.slice(-OPEN_LOOPS_MESSAGES_SHOWN)) {
-      lines.push(`- ${message.speaker === "person" ? "Person" : "You"} (${age(input.now, message.createdAt)}): ${clean(message.text, OPEN_LOOPS_MESSAGE_CHARS)}`);
+      lines.push(`- ${message.speaker === "person" ? "Person" : "You"} (${age(input.now, message.createdAt)}): ${shortened(message.text, OPEN_LOOPS_MESSAGE_CHARS)}`);
     }
     lines.push("</thread>");
   }

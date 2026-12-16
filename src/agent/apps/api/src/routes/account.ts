@@ -60,7 +60,8 @@ export function accountRoutes(ctx: RouterContext) {
   // The saved zone changed or was cleared: the person's morning brief follows it (no zone, no next
   // time). The profile is already saved; a failure here is logged and the brief's wake-up still
   // refuses to run without a zone.
-  // The evening checks of open loops (phase 5) follow the same zone, each under its Mico's lock.
+  // The evening checks of open loops (phase 5) follow the same zone, each under its Mico's lock, and
+  // only while their switch and each Mico's own setting are on (nothing is written or woken otherwise).
   const realignBrief = (userId: string) => Promise.all([
     realignMorningBriefTimezone(deps, userId).then(() => undefined, (error: unknown) => {
       getLogger().warn("morning_brief.realign_failed", { error: error instanceof Error ? error.name : "failed" });

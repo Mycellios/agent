@@ -165,6 +165,33 @@ describe("Pi OpenTelemetry", () => {
     );
   });
 
+  it("exports only metadata for a run that carries private text, even with content capture on", async () => {
+    const { output, provider } = setup(true);
+    vi.stubEnv("OTEL_CAPTURE_CONTENT", "true");
+    await withPiTelemetry({ ...ids, privateContent: true }, () =>
+      withPiTelemetrySpan(
+        "pi.ai.request",
+        { "pi.ai.prompt": "private prompt", "pi.ai.model": "fixture" },
+        async (span) => {
+          span?.setAttributes({ "pi.ai.response": "private response", "pi.ai.usage.input_tokens": 3 });
+          span?.addEvent("fixture", { "pi.agent.tool.result": "private result" });
+          recordPiTelemetryContent(span, "pi.ai.response", "private response");
+          await withPiTelemetrySpan("pi.agent.tool", { "pi.agent.tool.arguments": "private args", "pi.agent.tool.name": "scratchpad_add" }, async (tool) => {
+            recordPiTelemetryContent(tool, "pi.agent.tool.result", "private result");
+          });
+        },
+      ),
+    );
+    await provider.forceFlush();
+    const spans = output.getFinishedSpans();
+    expect(spans.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(spans.map((span) => [span.attributes, span.events.map((event) => event.attributes)]))).not.toContain("private");
+    const request = spans.find((span) => span.name === "pi.ai.request")!;
+    expect(request.attributes["pi.ai.model"]).toBe("fixture");
+    expect(request.attributes["pi.ai.usage.input_tokens"]).toBe(3);
+    expect(request.attributes["rakazo.run.id"]).toBe(ids.runId);
+  });
+
   it("marks failures without exporting exception content and preserves the exception", async () => {
     const { output, provider } = setup();
     const error = new Error("private error with fake credential");

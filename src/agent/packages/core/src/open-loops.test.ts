@@ -93,6 +93,17 @@ describe("asksThePerson", () => {
     expect(asksThePerson("All done.")).toBe(false);
     expect(asksThePerson("")).toBe(false);
   });
+
+  it("needs a real question: a question mark inside a link or code is not one", () => {
+    expect(asksThePerson("Here is the report: https://example.com/report?id=42")).toBe(false);
+    expect(asksThePerson("Open www.example.com/search?q=loops when you can.")).toBe(false);
+    expect(asksThePerson("Run `curl https://api.example.com/v1?x=1` to check.")).toBe(false);
+    expect(asksThePerson("Done:\n\n```\nconst ok = a ? b : c;\n```")).toBe(false);
+    expect(asksThePerson("The pattern is `a?b` and it matched.")).toBe(false);
+    // A real question next to a link still counts.
+    expect(asksThePerson("I found https://example.com/a?b=1 — should I book it?")).toBe(true);
+    expect(asksThePerson("Should I use the link (https://example.com/?x=1)?")).toBe(true);
+  });
 });
 
 describe("openLoopCandidate", () => {
@@ -235,6 +246,17 @@ describe("openLoopsNote", () => {
     expect(note).toContain("?task=t1");
     expect(note.length).toBeLessThan(40_000);
     expect(OPEN_LOOPS_MAX_ITEMS_LISTED).toBe(5);
+  });
+
+  it("keeps the question at the end of a long message when it shortens it", () => {
+    const longQuestion = `${"Context sentence. ".repeat(80)}Do you want me to book the 9:00 train?`;
+    const note = openLoopsNote({
+      threads: [{ threadId: "t", botId: "bot", main: true, reason: "idle", messages: [mico(longQuestion, ago(3 * H))] }],
+      items: [], now, manual: false,
+    });
+    expect(note).toContain("Do you want me to book the 9:00 train?");
+    expect(note).toContain("Context sentence.");
+    expect(note).not.toContain("Context sentence. ".repeat(40));
   });
 
   it("tells a Run now to answer in one line when nothing is open", () => {

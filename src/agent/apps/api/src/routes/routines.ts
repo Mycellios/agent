@@ -53,6 +53,7 @@ import { queueMorningBriefRun, queueOpenLoopsRun, queueRoutineRun } from "../rou
 import { OPEN_LOOPS_REFUSALS } from "./open-loops.js";
 import { managedRoutineEditRefusal } from "../managed-routine-edit.js";
 import { updateBriefRoutine } from "../managed-routine-brief.js";
+import { updateOpenLoopsRoutine } from "../managed-routine-open-loops.js";
 
 /** Why the morning brief's Run now did not start a turn (nothing reached the model). */
 const MORNING_BRIEF_RUN_REFUSALS = {
@@ -202,6 +203,8 @@ export function routinesRoutes(ctx: RouterContext) {
           if (refusal) throw new ORPCError("BAD_REQUEST", { message: refusal });
           // The brief's on/off is the brief's own change, under the person's lock (never a second switch).
           if (managed === MORNING_BRIEF_SOURCE) return mapRoutine(await updateBriefRoutine(ctx, context.actor, existing, bot, input));
+          // So is the evening check's: its own setting, switch and saved zone, never the generic schedule.
+          if (managed === OPEN_LOOPS_SOURCE) return mapRoutine(await updateOpenLoopsRoutine(ctx, context.actor, existing, bot, input));
         }
         const active = input.active ?? existing.active;
         const crons = input.crons ?? existing.crons;

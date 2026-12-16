@@ -37,7 +37,7 @@ function fixture(options: { routine?: object | null } = {}) {
     bot: { findFirst: vi.fn(async () => ({ id: "bot1", thread: { id: "main" }, micoPreferences: null })) },
     routine: {
       findFirst: vi.fn(async () => (options.routine === null ? null : options.routine ?? ROUTINE)),
-      update: vi.fn(async () => ({})),
+      update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ ...ROUTINE, ...(options.routine ?? {}), ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) })),
       updateMany: vi.fn(async () => ({ count: 1 })),
       findMany: vi.fn(async () => []),
     },
@@ -134,6 +134,38 @@ describe("open loops API", () => {
     await expect(f.client.routines.testRun({ routineId: "r1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(queued.queueOpenLoopsRun).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: "owner", spaceId: "space" }), expect.objectContaining({ id: "r1", botId: "bot1" }));
     expect(queued.queueRoutineRun).not.toHaveBeenCalled();
+  });
+
+  it("changes only the check's notifications from the routine editor, never its schedule (no saved zone, no next time)", async () => {
+    const f = fixture();
+    f.prisma.user.findUnique.mockResolvedValue({ timezone: null } as never);
+    await f.client.routines.update({ routineId: "r1", notify: false });
+    const writes = [...f.prisma.routine.update.mock.calls, ...f.prisma.routine.updateMany.mock.calls].map((call) => (call as unknown as [{ data: Record<string, unknown> }])[0].data);
+    expect(writes.length).toBeGreaterThan(0);
+    for (const data of writes) {
+      expect(data).not.toHaveProperty("nextRunAt");
+      expect(data).not.toHaveProperty("timezone");
+      expect(data).not.toHaveProperty("crons");
+      expect(data).not.toHaveProperty("active");
+    }
+    expect(writes).toContainEqual(expect.objectContaining({ notify: false }));
+    expect(f.jobs.enqueue).not.toHaveBeenCalled();
+    expect(adapters.updateOpenLoops).not.toHaveBeenCalled();
+  });
+
+  it("turns the check on or off from the routine editor only through its own setting, switch and saved zone", async () => {
+    const f = fixture({ routine: { ...ROUTINE, active: false } });
+    adapters.updateOpenLoops.mockResolvedValueOnce({ ok: false, code: "off" });
+    await expect(f.client.routines.update({ routineId: "r1", active: true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(adapters.updateOpenLoops).toHaveBeenCalledWith(expect.anything(), { spaceId: "space", userId: "owner", botId: "bot1" }, { enabled: true });
+    // The generic edit never switches it on behind the setting's back.
+    for (const call of [...f.prisma.routine.update.mock.calls, ...f.prisma.routine.updateMany.mock.calls]) {
+      expect((call as unknown as [{ data: Record<string, unknown> }])[0].data).not.toHaveProperty("active");
+    }
+    const on = fixture();
+    adapters.updateOpenLoops.mockResolvedValueOnce({ ok: true });
+    await on.client.routines.update({ routineId: "r1", active: false });
+    expect(adapters.updateOpenLoops).toHaveBeenLastCalledWith(expect.anything(), { spaceId: "space", userId: "owner", botId: "bot1" }, { enabled: false });
   });
 
   it("never lets the routine editor change the check's schedule, trigger, place, instructions or model", () => {

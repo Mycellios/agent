@@ -4289,11 +4289,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         await requeueComputerRun(deps, runId, workerId, fence, resumeCheckpoint, heldForTakeover);
         return;
       }
+      // Which managed routine this run belongs to, if any (its nonce or its routine's provenance).
+      // Classified once, so the routine being deleted between two reads cannot free the run.
+      const managedRoutineKind = await classifyManagedRoutineRun(deps.prisma, current);
+      // The evening check of open loops (phase 5) reads the owner's private chats: server only.
+      const loopsTurn = managedRoutineKind === "loops";
       // A morning brief whose Mico now answers with an engine that cannot hold its output ceiling (a
       // CLI) ends quiet here, by its provenance, before its PC is even asked: it never waits for an
       // away PC only to be refused when the PC comes back.
-      if (!morningBriefEngineAllowed(agentEngine) && (isMorningBriefRun(current) || isOpenLoopsRun(current) || current.routineId) &&
-        ["brief", "loops"].includes((await classifyManagedRoutineRun(deps.prisma, current)) ?? "")) {
+      if (!morningBriefEngineAllowed(agentEngine) && (managedRoutineKind === "brief" || loopsTurn)) {
         const claimed = await deps.prisma.run.updateMany({
           where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
           data: { waitingForDevice: null },
@@ -4304,9 +4308,28 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
         return;
       }
+      // The evening check is never started twice: an earlier attempt stamped its start (startedAt,
+      // written under its own lease fence before any reservation or model call), so a worker that
+      // claims it again after that lease expired ends it quiet instead of paying for it again. And
+      // it never reaches the PC: a Mico whose model lives on its PC cannot run it, so it ends quiet.
+      const loopsQuietReason = !loopsTurn ? null
+        : current.startedAt ? "already_started"
+        : [turnModel?.provider, current.modelProvider, leaseTarget.modelProvider].some(isDeviceModelProvider) ? "device_model"
+        : null;
+      if (loopsQuietReason) {
+        const claimed = await deps.prisma.run.updateMany({
+          where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
+          data: { waitingForDevice: null },
+        });
+        if (claimed.count !== 1) return;
+        const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
+        getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: loopsQuietReason });
+        await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
+        return;
+      }
       // Unattended work of a This PC Mico waits for its home PC while it is away, before any
       // attempt, workspace or engine (specs/pc-away-work). Member turns never use the PC.
-      const pcAway = memberUserId || workflowCorrection ? undefined : await checkPcAway(deps, {
+      const pcAway = memberUserId || workflowCorrection || loopsTurn ? undefined : await checkPcAway(deps, {
         run: current,
         routine: current.routine,
         computer: leaseTarget.computer,
@@ -4346,7 +4369,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       if (backupOnServer) agentEngine = "pi";
       // A Pi turn that started while its PC was away keeps its loop on the server, also after a
       // pause; awayPc names the PC that was away when this attempt started (specs/pc-away-work).
-      const serverLoop = pcAway?.action === "server" || Boolean(current.serverLoop && agentEngine === "pi");
+      // The evening check of open loops always keeps its loop here: its excerpts never go to a PC.
+      const serverLoop = loopsTurn || pcAway?.action === "server" || Boolean(current.serverLoop && agentEngine === "pi");
       const awayPc = pcAway?.action === "server" ? pcAway.device : undefined;
       // A paused step that continues now that its PC is back: when it began to wait, for its note.
       const stepWait = serverLoop && pausedForPc(current) && current.waitingSince
@@ -4458,7 +4482,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // A side conversation of a Mico with lanes (Pi, or Codex, Claude Code and OpenCode while the
       // operator enables native concurrency) reserves the computer only before its first computer,
       // file or command tool and never shares it with another run. Every other turn reserves it here.
-      const privateLane = Boolean(memberUserId) || (!isolatedProjectRun &&
+      // The evening check of open loops never uses a computer, so it never holds the Mico's.
+      const privateLane = Boolean(memberUserId) || loopsTurn || (!isolatedProjectRun &&
         (enginePiFallback || micoRunsLanes({ agentEngine: turnModel?.agentEngine ?? leaseTarget.agentEngine })) &&
         Boolean(await (laneThreadPromise ?? deps.prisma.thread.findFirst({
         where: { id: run.threadId, taskBotId: run.botId, spaceId: run.spaceId, userId: run.userId }, select: { id: true },
@@ -4658,8 +4683,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const memberRun = Boolean(memberUserId);
         const restrictedRun = messagingChannelRun || memberRun;
         // The daily pending review only tidies the Mico's own list: no other tool or account.
-        // Classified once, so the routine being deleted between two reads cannot free the run.
-        const managedRoutineRun = await classifyManagedRoutineRun(deps.prisma, run);
+        // Classified once (above), so the routine being deleted between two reads cannot free the run.
+        const managedRoutineRun = managedRoutineKind;
         const reviewRun = managedRoutineRun === "review";
         // A proactive look only reads: its own list plus connector tools that declare themselves read-only.
         const lookRun = managedRoutineRun === "look";
@@ -4893,7 +4918,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // each is taken where it was read before, so a turn waits for the slowest of them only.
         // A turn that starts while its PC is away keeps the PC as its computer without asking it.
         const provisionKindPromise = startedEarly(() =>
-          memberRun ? Promise.resolve(undefined)
+          memberRun || loopsRun ? Promise.resolve(undefined)
             : awayPc ? Promise.resolve("desktop" as const)
             : Promise.resolve(deps.sandbox.provisionKind?.(context)),
         );
@@ -5227,6 +5252,22 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // The check likewise: switch, its admitted run, its routine, the Mico, its evening and
         // something still open, read again now. Its data travels with the instructions, never stored.
         const loopsTurnPromise = loopsRun ? prepareOpenLoopsTurn(deps.prisma, run) : null;
+        // Set when a check found nothing open any more before one of its later model calls: the turn
+        // then ends quiet, whatever it had produced (nothing is posted).
+        let loopsClosedReason: string | undefined;
+        // Before EVERY model call of the check (helpers, finish checks and compaction included) the
+        // same checks run again with fresh data; once something fails, no further call is made.
+        const loopsModelGate = loopsRun
+          ? async () => {
+              if (!loopsClosedReason) {
+                const turn = await prepareOpenLoopsTurn(deps.prisma, run);
+                if (turn.ok) return;
+                loopsClosedReason = turn.reason;
+                getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: turn.reason, during: "turn" });
+              }
+              throw new Error("The evening check has nothing open any more.");
+            }
+          : undefined;
         const [
           discovered,
           currentTurnImages,
@@ -5449,7 +5490,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // The PC's answer (shell, home, consents) is a relay round trip. Ask now, while the rest
         // of the turn is prepared, instead of waiting for it in line. A group turn asks later,
         // once its shared folders are known, since they travel with the request.
-        const readHostEnvironment = () => computerKind === "desktop" && !memberRun && !awayPc
+        const readHostEnvironment = () => computerKind === "desktop" && !memberRun && !awayPc && !loopsRun
           ? Promise.resolve(deps.sandbox.environment?.(
               {
                 id: storedComputer.providerRef ?? storedComputer.id,
@@ -8940,7 +8981,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               title: String(args.title ?? ""),
               status: args.status ? String(args.status) : undefined,
               notes: args.notes !== undefined ? String(args.notes) : undefined,
-            });
+            }, { openLoopOnly: loopsRun });
             if ("item" in created && ownerStartedRun)
               await ensurePendingReviewRoutine(deps, {
                 spaceId: run.spaceId,
@@ -8960,7 +9001,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               title: args.title !== undefined ? String(args.title) : undefined,
               status: args.status !== undefined ? String(args.status) : undefined,
               notes: args.notes !== undefined ? String(args.notes) : undefined,
-            });
+            }, { openLoopOnly: loopsRun });
             return finish(updated);
           }
           if (name === "scratchpad_complete") {
@@ -11136,14 +11177,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const runInstructions = [
             ...userTurnInstructions({
               botInstructions: [runIdentityInstruction(bot, run.trigger), micoBehaviorInstructions(micoOwner.micoDefaults, bot.micoPreferences),
-                // Phase 5: the standing rule to write open loops down, only in the owner's own private
-                // chat with this Mico (never a group, outside chat, member or shared conversation, or a
-                // managed routine's turn). Empty with the switch off, so the instructions are unchanged.
+                // Phase 5: the standing rule to write open loops down, only in a turn the owner started
+                // themselves (no webhook, routine, introduction or other unattended turn) in their own
+                // private chat with this Mico (never a group, outside chat, member or shared
+                // conversation, an archived one or one waiting to be deleted), and only when this turn
+                // is really offered scratchpad_add. Empty with the switch off: instructions unchanged.
                 openLoopsInstruction({
                   switchOn: openLoopsEnabled(),
-                  ownerPrivate: !memberRun && !messagingChannelRun && !thread.groupId && !thread.externalConversationId &&
-                    !thread.memberUserId && !isSharedChannelThread(thread) && thread.userId === run.userId && managedRoutineRun === null,
-                  scratchpadAddOffered: builtinAgentTools.some((tool) => tool.name === "scratchpad_add"),
+                  ownerPrivate: ownerStartedRun && !memberRun && !messagingChannelRun && !thread.groupId && !thread.externalConversationId &&
+                    !thread.memberUserId && !isSharedChannelThread(thread) && thread.userId === run.userId && managedRoutineRun === null &&
+                    !thread.archivedAt && !thread.deleteAfter,
+                  scratchpadAddOffered: tools.some((tool) => tool.name === "scratchpad_add"),
                 }),
                 thread.contextStartSeq > 0 ? `Conversation context begins at sequence ${thread.contextStartSeq}. Earlier chat messages are outside this conversation; persistent memories and workspace files remain available.` : "",
                 nativeEngine && thread.historyCompactionGeneration > 0 ? `Conversation context revision: ${thread.historyCompactionGeneration}.` : ""].filter(Boolean).join("\n"),
@@ -11284,6 +11328,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               threadId: thread.id,
               runId,
               routineId: run.routineId,
+              // The check's private excerpts stay out of transcripts and telemetry content, and every
+              // one of its model calls is checked again first (phase 5).
+              ...(loopsModelGate ? { privateContent: true, beforeModelCall: loopsModelGate } : {}),
               workState: task.workPlan,
               waitingForTasks: awaitingDelegatedWork || awaitingEvent || awaitingPeerReplies,
               finishCheck,
@@ -12331,6 +12378,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               skipEmptyFallback: !mustReply && (publishedTerminalSubagent || publishedMidTurnUserMessage),
             });
           }
+          // A check that found nothing open any more before a later model call posts nothing.
+          if (loopsClosedReason) {
+            await settleRunningHelpers();
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            return;
+          }
           const proposedFinalBlocks = handedOff || parkWithoutReply()
             ? []
             : finalBlocksAfterMidTurnProgress(
@@ -12525,6 +12578,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           if(!restrictedRun)await scheduleLocalMemoryReview({prisma:deps.prisma,jobs:deps.jobs},thread.id).catch(error=>getLogger().error("memory.review enqueue failed",error));
         } catch (caughtError) {
+          // The check's gate stopped a model call: the turn ends quiet, never failed (phase 5).
+          if (loopsClosedReason) {
+            await settleRunningHelpers();
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            return;
+          }
           if (approvalPausePending || pcPausePending) return;
           if (desktopUpdateRequested || deps.shutdownSignal?.aborted) { await pauseForRestart(); return; }
           const desktopFailure = caughtError instanceof Error ? parseDesktopDiagnostic(caughtError.message) : undefined;

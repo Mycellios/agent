@@ -35,6 +35,8 @@ type ThreadShape = {
   userId?: string;
   groupId?: string | null;
   memberUserId?: string | null;
+  archivedAt?: Date | null;
+  deleteAfter?: Date | null;
 };
 
 const MAIN: ThreadShape = { id: "main", botId: "bot-1", taskBotId: null, startedBy: null, projectKey: null, taskKey: null };
@@ -381,6 +383,25 @@ describe("the standing rule to write open loops down (phase 5)", () => {
     for (const thread of [
       { ...MAIN, userId: "someone-else" },
       { ...AGENT_TASK, id: "member-thread", startedBy: "user", taskKey: "mico-task:bot-1:member", userId: "user-1", memberUserId: "member-1" },
+    ]) {
+      const { offered } = await turn(thread);
+      expect(offered.instructions).not.toContain("Open loops:");
+    }
+  });
+
+  it("is given only in a turn the owner started themselves, never in an unattended or introduction turn", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    for (const trigger of ["webhook", "routine", "created"]) {
+      const { offered } = await turn({ ...MAIN, userId: "user-1" }, { trigger });
+      expect(offered.instructions, trigger).not.toContain("Open loops:");
+    }
+  });
+
+  it("is never given in an archived conversation or one waiting to be deleted", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    for (const thread of [
+      { ...MAIN, userId: "user-1", archivedAt: new Date("2026-12-01T00:00:00Z") },
+      { ...MAIN, userId: "user-1", deleteAfter: new Date("2026-12-30T00:00:00Z") },
     ]) {
       const { offered } = await turn(thread);
       expect(offered.instructions).not.toContain("Open loops:");
