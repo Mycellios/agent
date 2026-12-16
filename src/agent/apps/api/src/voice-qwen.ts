@@ -38,6 +38,19 @@ export function qwenInputPcm(frame: Buffer): Buffer {
   return out;
 }
 
+// Only skip near-silence at the start of the first 24 kHz PCM16 packet.
+// Retain 50 ms before any sound and at least 120 ms of playback to absorb
+// jitter. Never wait for another packet or compress pauses inside speech.
+function trimReplyStart(pcm: Buffer): Buffer {
+  const bytesPerMs = 48;
+  const keep = 50 * bytesPerMs;
+  const maxSkip = Math.min(180 * bytesPerMs, pcm.length - 120 * bytesPerMs);
+  if (maxSkip <= 0) return pcm;
+  let offset = 0;
+  while (offset < maxSkip + keep && Math.abs(pcm.readInt16LE(offset)) <= 24) offset += 2;
+  return pcm.subarray(Math.max(0, offset - keep));
+}
+
 export function qwenSession(micoName: string, selected: QwenVoice = "default") {
   const voice = providerVoice[qwenVoice(selected)];
   return {
@@ -98,6 +111,7 @@ export class QwenCall {
   private turnId?: string;
   private words = false;
   private responseId?: string;
+  private firstAudio = true;
   private waiting?: { id: string; name: string; args: string };
   private transcriptTimer?: NodeJS.Timeout;
   private callingTool = false;
@@ -169,6 +183,7 @@ export class QwenCall {
         switch (event.type) {
           case "response.created":
             this.responseId = event.response?.id;
+            this.firstAudio = true;
             break;
           case "session.created":
             if (typeof event.session?.id === "string") this.sessionId = event.session.id;
@@ -216,8 +231,11 @@ export class QwenCall {
             break;
           case "response.output_audio.delta":
             if (this.mode !== "idle" && !this.callingTool && !this.interrupted) {
-              const pcm = Buffer.from(event.delta, "base64");
-              if (pcm.length % 2) return this.close(1011);
+              const raw = Buffer.from(event.delta, "base64");
+              if (raw.length % 2) return this.close(1011);
+              if (!raw.length) break;
+              const pcm = this.firstAudio && !this.greeting ? trimReplyStart(raw) : raw;
+              this.firstAudio = false;
               for (let i = 0; i < pcm.length; i += 48_000)
                 this.peer.send(Uint8Array.from(pcm.subarray(i, i + 48_000)).buffer);
             }

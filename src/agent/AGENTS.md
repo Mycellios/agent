@@ -1788,6 +1788,8 @@
   /api/voice/realtime/qwen and check Origin and owned Mico before streaming
   mono PCM16 at 24 kHz in 40 ms frames from the browser. Convert microphone
   frames to 16 kHz in the relay and live probe. Preserve 24 kHz playback.
+  Trim only leading near-silence in the first Qwen reply packet. Preserve
+  the full greeting, quiet speech onsets and all subsequent packets.
   Retry a transient upstream handshake only once before ready within the
   original deadline and hold. Reserve up to half the balance or
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
