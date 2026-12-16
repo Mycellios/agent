@@ -407,3 +407,48 @@ it.each([true, false])("waits for late farewell confirmation without guessing (c
   expect(peer.send.mock.calls.some(([data]) => data === '{"type":"hang_up"}')).toBe(confirmed);
   call.close();
 });
+
+it("trims only the quiet start of the first audio packet and preserves soft attacks and pauses", () => {
+  const { call, emit, peer } = fixture();
+  emit("input_audio_buffer.speech_started");
+  emit("input_audio_buffer.committed", { item_id: "q" });
+  const packet = (id: string, data: Buffer) =>
+    emit("response.output_audio.delta", { response_id: id, delta: data.toString("base64") });
+  const start = (id: string) => emit("response.created", { response: { id } });
+  const audio = () => peer.send.mock.calls.flatMap(([data]) =>
+    data instanceof ArrayBuffer ? [Buffer.from(data)] : []);
+  const pcm = Buffer.alloc(400 * 48);
+  pcm.writeInt16LE(-25, 200 * 48);
+  start("a");
+  packet("a", Buffer.alloc(0));
+  packet("a", pcm);
+  packet("a", pcm);
+  expect(audio()).toEqual([pcm.subarray(150 * 48), pcm]);
+  start("b");
+  packet("b", Buffer.alloc(400 * 48));
+  expect(audio()[2]?.length).toBe(220 * 48);
+  start("c");
+  packet("c", Buffer.alloc(150 * 48));
+  expect(audio()[3]?.length).toBe(120 * 48);
+  start("d");
+  pcm.writeInt16LE(26, 10 * 48);
+  packet("d", pcm);
+  expect(audio()[4]).toEqual(pcm);
+  start("e");
+  packet("e", Buffer.alloc(80 * 48));
+  expect(audio()[5]?.length).toBe(80 * 48);
+  call.close();
+});
+
+it("retains the greeting's startup buffer while the audio stream warms up", () => {
+  const { call, emit, peer } = fixture();
+  call.receive(JSON.stringify({ type: "greet", language: "es" }));
+  emit("response.created", { response: { id: "hello" } });
+  const raw = Buffer.alloc(400 * 48);
+  raw.writeInt16LE(300, 220 * 48);
+  emit("response.output_audio.delta", { response_id: "hello", delta: raw.toString("base64") });
+  expect(peer.send).toHaveBeenCalledWith(expect.any(ArrayBuffer));
+  const data = peer.send.mock.calls.find(([frame]) => frame instanceof ArrayBuffer)![0];
+  expect(Buffer.from(data)).toEqual(raw);
+  call.close();
+});
