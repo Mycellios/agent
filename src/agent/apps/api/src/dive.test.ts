@@ -588,6 +588,10 @@ it("pairs exact typed requests with local speech and uses silence only after an 
     await vi.advanceTimersByTimeAsync(600);
     f.session.receive("41:./9j/BBBB");
     await vi.advanceTimersByTimeAsync(1);
+    const receipt=JSON.parse(events().at(-6).item.output);
+    const followup=events().at(-5).session.instructions;
+    expect(followup).toContain(JSON.stringify({resume:receipt.next}));
+    expect(followup).toContain("mañana 08:02");
     expect(events().at(-4).audio).toBe(Buffer.alloc(8000).toString("base64"));
     expect(events().at(-3).image).toBe("/9j/BBBB");
     expect(events().at(-1).type).toBe("response.create");
