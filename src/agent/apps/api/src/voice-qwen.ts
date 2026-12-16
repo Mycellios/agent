@@ -149,10 +149,10 @@ export class QwenCall {
     // deadline. Never replace an established session or resend its audio.
     const connect = (socket: Socket, retry?: () => Socket) => {
       let retired = false;
-      const lost = (transient: boolean) => {
+      const lost = (transient: boolean, code = 1011) => {
         if (retired || this.closed) return;
         retired = true;
-        if (this.ready || !transient || !retry) return this.close(1011);
+        if (this.ready || !transient || !retry) return this.close(code);
         socket.terminate();
         this.sessionId = undefined;
         try {
@@ -162,6 +162,11 @@ export class QwenCall {
       };
       socket.on("error", error => {
         const status = /Unexpected server response: (\d+)/i.exec(error.message)?.[1];
+        // Operator account errors must never be presented as a user's wallet or key error.
+        if (!retired && !this.closed && !this.ready && status && ["401", "402", "403", "429"].includes(status)) {
+          getLogger().warn("Managed voice handshake rejected", { status: Number(status) });
+          return lost(false, status === "402" ? 4015 : 4014);
+        }
         lost(!status || /^5/.test(status) || status === "408");
       });
       socket.on("close", code => lost(code === 1006 || code === 1011 || code === 1012));

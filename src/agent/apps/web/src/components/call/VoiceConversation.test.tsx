@@ -497,3 +497,33 @@ it("keeps a Qwen walk active when minimized and releases the screen on hangup", 
     expect(release).toHaveBeenCalledOnce();
   } finally { setGeneralPreferences({ realtimeCalls: false }); }
 });
+
+it.each([
+  ["Live voice unavailable", "Live voice could not connect."],
+  ["Managed voice unavailable", "Mycellios network voice is unavailable."],
+  ["Managed voice funding", "Mycellios live voice is temporarily unavailable. Your Credits were not charged."],
+  ["Managed voice busy", "Mycellios network voice is busy."],
+  ["Not enough Credits", "Not enough Credits for live voice."],
+])("retries Qwen without switching providers after %s", async (failure, message) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })));
+  const controller = { setMuted: vi.fn(), close: vi.fn() };
+  realtime.connect.mockRejectedValueOnce(new Error(failure)).mockResolvedValueOnce(controller);
+  const host = document.createElement("div");
+  root = createRoot(host);
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    const client = { threads: { get: vi.fn().mockResolvedValue({ messages: [] }) } } as unknown as RpcClient;
+    await act(async () => root!.render(<VoiceConversation rpc={client} bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} transcribe />));
+    expect(audio.listen).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(message);
+    const retry = Array.from(host.querySelectorAll("button")).find(b => b.textContent === "Retry");
+    expect(retry).toBeDefined();
+    await act(async () => retry!.click());
+    expect(realtime.connect).toHaveBeenCalledTimes(2);
+    expect(realtime.connect.mock.calls[1]![0].qwen).toBe(true);
+    expect(host.querySelector(".mico-live")?.getAttribute("data-phase")).toBe("listening");
+    expect(host.textContent).not.toContain(message);
+    expect(audio.listen).not.toHaveBeenCalled();
+  } finally { setGeneralPreferences({ realtimeCalls: false }); }
+});
