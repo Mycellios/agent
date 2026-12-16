@@ -240,6 +240,42 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
     expect(third.items.filter((item) => item.kind === "question" || item.kind === "approval")).toHaveLength(NEEDS_YOU_WAITING_LIMIT);
   });
 
+  it("keeps both ends of a long wait: 300 old questions never hide a recent approval, nor 300 new ones an old approval", async () => {
+    const question = [{ kind: "ask", text: "Which date works?", status: "pending" }];
+    let seq = 10;
+    const askAll = (who: Identity, ids: string[]) => system.message.createMany({ data: ids.map((runId) => ({ threadId: who.threadId, runId, seq: seq++, role: "bot", blocks: question as never })) });
+
+    // 300 questions waiting for days, a paid backup card from five minutes ago and two recent questions.
+    const me = await provision();
+    const old = await runs(me, me.threadId, Array.from({ length: 300 }, (_, index) => ({ status: "waiting_input", updatedAt: ago((400 - index / 10) * HOUR) })));
+    await askAll(me, old);
+    const [approval] = await runs(me, me.threadId, [{ status: "waiting_input", updatedAt: ago(5 * MINUTE) }]);
+    await ask(me.threadId, approval!, seq++, backupCard);
+    const recent = await runs(me, me.threadId, [{ status: "waiting_input", updatedAt: ago(2 * MINUTE) }, { status: "waiting_input", updatedAt: ago(MINUTE) }]);
+    await askAll(me, recent);
+    const first = await list(me);
+    expect(first.truncated).toBe(true);
+    expect(first.items[0]).toMatchObject({ key: `run:${approval}`, kind: "approval" });
+    const keys = first.items.map((item) => item.key);
+    expect(keys).toEqual(expect.arrayContaining(recent.map((id) => `run:${id}`)));
+    // The longest waiting stay too; only the ones in between are left out.
+    expect(keys).toContain(`run:${old[0]}`);
+    expect(first.items).toHaveLength(NEEDS_YOU_WAITING_LIMIT);
+
+    // The reverse: an approval waiting for days under 300 newer questions.
+    const you = await provision();
+    const [oldApproval] = await runs(you, you.threadId, [{ status: "waiting_input", updatedAt: ago(300 * HOUR) }]);
+    await ask(you.threadId, oldApproval!, 1, [{ kind: "ask", status: "pending", text: "Send it?", approvalEffectId: "effect-1",
+      actions: [{ id: "approve", label: "Approve" }] }]);
+    const fresh = await runs(you, you.threadId, Array.from({ length: 300 }, (_, index) => ({ status: "waiting_input", updatedAt: ago((300 - index) * MINUTE) })));
+    await askAll(you, fresh);
+    const second = await list(you);
+    expect(second.truncated).toBe(true);
+    expect(second.items[0]).toMatchObject({ key: `run:${oldApproval}`, kind: "approval" });
+    expect(second.items.map((item) => item.key)).toContain(`run:${fresh.at(-1)}`);
+    expect(second.items).toHaveLength(NEEDS_YOU_WAITING_LIMIT);
+  });
+
   it("leaves answered looks out before the bound: 200 answered looks never hide the one that waits", async () => {
     const me = await provision();
     const count = NEEDS_YOU_LOOK_LIMIT + 1;

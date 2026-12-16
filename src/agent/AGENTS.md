@@ -118,6 +118,11 @@
 
 # AGENTS.md
 
+- The web imports the `@mycellios/core` and `@mycellios/contracts` barrels. A server module reachable from
+  either (node builtins, pg, Prisma, the db or adapters packages) becomes a Vite browser stub that throws at
+  load or fails the production build; put server-only helpers under core `src/node/` with a `./node/*` export.
+  `packages/core/src/browser-barrel.test.ts` walks both barrels and fails on one; check the web build too.
+
 - Manual context compaction is for idle, owned Pi chats and side conversations.
   The background job checks the message sequence, summary cursor, generation and
   queue before summarizing and again before replacing the local summary. Keep
@@ -329,7 +334,10 @@
   read afterwards, never a bounded Mico list) and is bounded only after the query has excluded what
   is not listed and ordered the rest by the list's priority (replaced failures, "Run now" looks,
   answered looks and other Micos' items never take a slot); every waiting answer within its bound is opened and
-  classified before any cut (old questions never hide an approval); forgotten items are counted per
+  classified before any cut (old questions never hide an approval). The ask is sealed (approvals cannot be told
+  apart in SQL), so the waiting bound is a mixed window (`waitingWindow`: half the longest waiting, half the newest,
+  ranked from both ends in one query, never overlapping): 200+ old questions never hide a recent approval nor 200+
+  new ones an old approval; past the bound the ones in between are left out and `truncated` is set; forgotten items are counted per
   Mico and titled by one row per Mico (DISTINCT ON, id tie-break). A read past its bound sets
   `truncated` and the panel says the list is incomplete (never the empty state). One ask per waiting run, from its own
   thread, with a stable tie-break; the Leadflow decision card (`isLeadflowDecisionWait`, the db's
@@ -387,6 +395,9 @@
   pause, the API refuses another engine (`engine`), and admission and the turn end quiet on one. The cron is the
   chosen local hour (6..11, default 8) plus a fixed 1..14 minute per person, weekdays by default, in the person's
   saved `User.timezone`; without one it is neither made nor sent (no UTC guess); a changed zone realigns the routine.
+  Saving or clearing the zone (`preferences.update`, `adoptTimezone`) calls `realignMorningBriefTimezone` (person's
+  lock, every Space): cleared, each brief routine stays on with no `nextRunAt` and its wake-up cancelled (status
+  `no_timezone`, no next time; a wake-up without a zone also clears it, never a run); saved, it follows the zone from now.
   The day is judged only by instants in the zone in force (`lastDate` is display only). Runs carry their provenance
   in `Run.clientNonce` (`mycellios:morning-brief:<userId>:<admission instant, ISO>`, `:manual` appended for Run now, so
   its history says Run now; never a local date, which a zone change could make two days share; runs of earlier

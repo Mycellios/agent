@@ -10,7 +10,9 @@ import {
   LiveActivitySessionEndedError,
   LiveActivityUnavailableError,
   PushSessionEndedError,
+  realignMorningBriefTimezone,
 } from "@mycellios/adapters";
+import { getLogger } from "@mycellios/logging";
 import { normalizedWebPushEndpoint, type ActionApprovalRule, type Actor, type Me, type SettingsScope } from "@mycellios/contracts";
 import { approvalModeFromPreference, approvalPreferenceFromMode } from "@mycellios/core";
 import {
@@ -54,6 +56,12 @@ import { micoSettingsState, updateMicoSettings, applyMicoBusyMode } from "../mic
 
 export function accountRoutes(ctx: RouterContext) {
   const { deps, os, authed } = ctx;
+  // The saved zone changed or was cleared: the person's morning brief follows it (no zone, no next
+  // time). The profile is already saved; a failure here is logged and the brief's wake-up still
+  // refuses to run without a zone.
+  const realignBrief = (userId: string) => realignMorningBriefTimezone(deps, userId).then(() => undefined, (error: unknown) => {
+    getLogger().warn("morning_brief.realign_failed", { error: error instanceof Error ? error.name : "failed" });
+  });
   return {
     aiConsent: {
       status: authed.aiConsent.status.handler(({ context, input }) =>
@@ -113,15 +121,17 @@ export function accountRoutes(ctx: RouterContext) {
           // An avatar style from an older app is accepted and ignored: there is only one.
           data: input.timezone === undefined ? {} : { timezone: input.timezone },
         });
+        if (input.timezone !== undefined) await realignBrief(context.actor.userId);
         return meDto(deps, context.actor);
       }),
       adoptTimezone: authed.preferences.adoptTimezone.handler(
         async ({ context, input }): Promise<Me> => {
           // Conditional in one statement: a concurrent explicit save always wins.
-          await deps.prisma.user.updateMany({
+          const adopted = await deps.prisma.user.updateMany({
             where: { id: context.actor.userId, timezone: null },
             data: { timezone: input.timezone },
           });
+          if (adopted.count === 1) await realignBrief(context.actor.userId);
           return meDto(deps, context.actor);
         },
       ),

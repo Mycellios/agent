@@ -56,7 +56,12 @@ function fake(data: {
       if (text.includes("FROM messages")) return data.picked ?? (data.messages ?? []).map((message, index) => ({ id: `m${index}`, runId: message.runId }));
       if (text.includes("r.status = ?")) {
         const status = values.find((value) => value === "waiting_input" || value === "waiting_takeover");
-        return limited((data.waiting ?? []).filter((run) => (run.status ?? "waiting_input") === status), values);
+        // As PostgreSQL would: ranked from both ends, the window's own WHERE (its two bounds are the last values).
+        const runs = (data.waiting ?? []).filter((run) => (run.status ?? "waiting_input") === status)
+          .sort((a, b) => (a.updatedAt as Date).getTime() - (b.updatedAt as Date).getTime() || String(a.id).localeCompare(String(b.id)));
+        const [oldest, newest] = [Number(values.at(-2)), Number(values.at(-1))];
+        return runs.map((run, index) => ({ ...run, oldestRank: index + 1, newestRank: runs.length - index }))
+          .filter((run) => run.oldestRank <= oldest || run.newestRank <= newest);
       }
       if (text.includes("r.status = 'failed'")) return limited(data.failed ?? [], values);
       if (text.includes("r.status = 'completed'")) return limited(data.looks ?? [], values);
@@ -189,11 +194,16 @@ describe("merged Needs you list", () => {
     const f = fake({ waiting: [waiting("q1")], failed: [row("f1")], looks: [row("l1")] });
     await collectNeedsYou(f.client, scope, NOW);
     const waits = f.raw("r.status = ?");
-    expect(waits.map((query) => [query.values[4], query.values.at(-1)])).toEqual([
-      ["waiting_input", NEEDS_YOU_WAITING_LIMIT + 1],
-      ["waiting_takeover", NEEDS_YOU_TAKEOVER_LIMIT + 1],
+    // A mixed window: half the longest waiting, half (and one extra) the newest.
+    expect(waits.map((query) => [query.values[4], query.values.at(-2), query.values.at(-1)])).toEqual([
+      ["waiting_input", NEEDS_YOU_WAITING_LIMIT / 2, NEEDS_YOU_WAITING_LIMIT / 2 + 1],
+      ["waiting_takeover", NEEDS_YOU_TAKEOVER_LIMIT / 2, NEEDS_YOU_TAKEOVER_LIMIT / 2 + 1],
     ]);
-    for (const query of waits) expect(query.text).toContain(`ORDER BY r."updatedAt" ASC, r.id ASC LIMIT ?`);
+    for (const query of waits) {
+      expect(query.text).toContain(`ROW_NUMBER() OVER (ORDER BY r."updatedAt" ASC, r.id ASC)`);
+      expect(query.text).toContain(`ROW_NUMBER() OVER (ORDER BY r."updatedAt" DESC, r.id DESC)`);
+      expect(query.text).toContain(`WHERE w."oldestRank" <= ? OR w."newestRank" <= ? ORDER BY w."updatedAt" ASC, w.id ASC`);
+    }
     const failed = f.raw("r.status = 'failed'")[0]!.text;
     const bound = failed.indexOf("LIMIT");
     for (const clause of [
@@ -231,6 +241,31 @@ describe("merged Needs you list", () => {
     expect(truncated).toBe(false);
   });
 
+  it("keeps both ends of a long wait: 300 old questions never hide a recent approval, nor 300 new ones an old approval", async () => {
+    const ask = (runId: string, extra: Record<string, unknown> = {}) => ({ runId, blocks: [{ kind: "ask", text: "Which date?", status: "pending", ...extra }] });
+    const old = Array.from({ length: 300 }, (_, index) => waiting(`old${index}`, { updatedAt: ago((1000 - index) * HOUR) }));
+    const recent = [waiting("recent1", { updatedAt: ago(2 * 60_000) }), waiting("recent2", { updatedAt: ago(60_000) })];
+    const f = fake({
+      waiting: [...old, waiting("approval", { updatedAt: ago(5 * 60_000) }), ...recent],
+      messages: [...[...old, ...recent].map((run) => ask(run.id)), ask("approval", { actions: [{ id: "allow-backup", label: "Pay" }] })],
+    });
+    const first = await collect(f.client, scope, NOW);
+    expect(first.truncated).toBe(true);
+    expect(first.items[0]).toMatchObject({ key: "run:approval", kind: "approval" });
+    expect(first.items.map((item) => item.key)).toEqual(expect.arrayContaining(["run:recent1", "run:recent2", "run:old0"]));
+    expect(first.items).toHaveLength(NEEDS_YOU_WAITING_LIMIT);
+
+    const fresh = Array.from({ length: 300 }, (_, index) => waiting(`new${index}`, { updatedAt: ago((300 - index) * 60_000) }));
+    const g = fake({
+      waiting: [waiting("approval", { updatedAt: ago(900 * HOUR) }), ...fresh],
+      messages: [...fresh.map((run) => ask(run.id)), ask("approval", { approvalEffectId: "e1" })],
+    });
+    const second = await collect(g.client, scope, NOW);
+    expect(second.truncated).toBe(true);
+    expect(second.items[0]).toMatchObject({ key: "run:approval", kind: "approval" });
+    expect(second.items.map((item) => item.key)).toContain("run:new299");
+  });
+
   it("says the list is incomplete when any source had more than its bound", async () => {
     const many = (count: number, make: (index: number) => Raw) => Array.from({ length: count }, (_, index) => make(index));
     const cases: Array<[string, Parameters<typeof fake>[0]]> = [
@@ -247,6 +282,9 @@ describe("merged Needs you list", () => {
     const exact = await collect(fake({ failed: many(NEEDS_YOU_FAILED_LIMIT, (index) => row(`f${index}`)) }).client, scope, NOW);
     expect(exact).toMatchObject({ truncated: false });
     expect(exact.items).toHaveLength(NEEDS_YOU_FAILED_LIMIT);
+    const full = await collect(fake({ waiting: many(NEEDS_YOU_WAITING_LIMIT, (index) => waiting(`q${index}`, { updatedAt: ago((index + 1) * HOUR) })) }).client, scope, NOW);
+    expect(full).toMatchObject({ truncated: false });
+    expect(full.items).toHaveLength(NEEDS_YOU_WAITING_LIMIT);
   });
 
   it("starts from what needs the person, so the 201st Mico is never hidden by a list of Micos", async () => {

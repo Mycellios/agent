@@ -368,7 +368,8 @@ describe("the morning brief's scheduled wake-up", () => {
     detail: "Which one?", count: 1, since: "2026-12-13T07:00:00.000Z", threadId: null,
   } as const;
 
-  function briefFixture(options: { timezone?: string; engine?: string; watch?: unknown } = {}) {
+  function briefFixture(options: { timezone?: string | null; engine?: string; watch?: unknown } = {}) {
+    const zone = options.timezone === undefined ? "Europe/Madrid" : options.timezone;
     const routine = {
       id: "routine-1", spaceId: "space-1", botId: "bot-1", userId: "user-1", name: "Morning brief", threadId: "thread-1",
       prompt: "brief", crons: ["7 8 * * 1-5"], timezone: "Europe/Madrid", active: true, nextRunAt: scheduledAt, watch: options.watch ?? null,
@@ -399,7 +400,7 @@ describe("the morning brief's scheduled wake-up", () => {
         create: vi.fn(async () => ({ id: "new-1", taskId: "task-1" })),
       },
       task: { create: vi.fn(async () => ({ id: "task-1" })) },
-      user: { findUnique: vi.fn(async () => ({ timezone: options.timezone ?? "Europe/Madrid" })) },
+      user: { findUnique: vi.fn(async () => ({ timezone: zone })) },
     };
     const prisma = {
       botSkillPin: { findMany: vi.fn(async () => []) },
@@ -409,7 +410,7 @@ describe("the morning brief's scheduled wake-up", () => {
         findUnique: vi.fn(async () => ({ id: "bot-1", thread: { id: "thread-1" }, micoPreferences: structuredClone(state.prefs) })),
         findFirst: vi.fn(async () => ({ agentEngine: options.engine ?? "pi" })),
       },
-      user: { findUnique: vi.fn(async () => ({ timezone: options.timezone ?? "Europe/Madrid" })) },
+      user: { findUnique: vi.fn(async () => ({ timezone: zone })) },
       spaceMember: { findUnique: vi.fn(async () => ({ role: "owner" })) },
       agentSkill: { findMany: vi.fn(async () => []) },
       run: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => ({ createdAt: new Date(scheduledAt.getTime() - 3_600_000) })) },
@@ -491,6 +492,16 @@ describe("the morning brief's scheduled wake-up", () => {
     await wake(f);
     expect(f.tx.run.create).not.toHaveBeenCalled();
     expect(f.prisma.routine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ timezone: "America/New_York" }) }));
+  });
+
+  it("holds no next time once the saved zone is cleared: no run, no wake-up, still on", async () => {
+    bothOn();
+    vi.mocked(needsYouView).mockResolvedValue({ items: [question], held: [], truncated: false });
+    const f = briefFixture({ timezone: null });
+    await wake(f);
+    expect(f.tx.run.create).not.toHaveBeenCalled();
+    expect(f.prisma.routine.updateMany).toHaveBeenCalledWith({ where: { id: "routine-1", active: true, nextRunAt: scheduledAt }, data: { nextRunAt: null } });
+    expect(f.enqueue).not.toHaveBeenCalled();
   });
 
   it("never runs a change trigger slipped onto the brief: it pauses by provenance before any check or connector read", async () => {

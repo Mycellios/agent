@@ -3738,6 +3738,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       let briefFingerprint: string | undefined;
       const skipBrief = async (reason: string, realignTimezone?: string) => {
         getLogger().info("morning_brief.skipped", { "routine.id": routine.id, reason });
+        // No saved zone: the routine stays on but holds no next time (nothing is scheduled without a
+        // zone); saving one realigns it (realignMorningBriefTimezone).
+        if (reason === "no_timezone") {
+          await deps.prisma.routine.updateMany({ where: { id: routine.id, active: true, nextRunAt: scheduledAt }, data: { nextRunAt: null } });
+          return;
+        }
         // The person's time zone changed: the routine follows it from the next occurrence.
         const zone = realignTimezone ?? routine.timezone;
         const next = realignTimezone
@@ -3777,7 +3783,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (!brief.advanced) await skipBrief(brief.skipped);
           else {
             getLogger().info("morning_brief.skipped", { "routine.id": routine.id, reason: brief.skipped });
-            if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+            // The zone was cleared meanwhile: hold no next time (the claim already moved it on).
+            if (brief.skipped === "no_timezone") {
+              if (nextRunAt) await deps.prisma.routine.updateMany({ where: { id: routine.id, active: true, nextRunAt }, data: { nextRunAt: null } });
+            } else if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
           }
           return;
         }

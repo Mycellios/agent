@@ -353,6 +353,19 @@ describe("account preferences", () => {
     });
   });
 
+  it("realigns the morning brief when the saved timezone changes or is cleared, never for an avatar-only save", async () => {
+    const setup = preferencesDeps("organic", "Europe/Madrid");
+    const transaction = vi.fn(async () => ({ wake: [], cancel: [] }));
+    Object.assign(setup.deps.prisma, { $transaction: transaction });
+
+    expect((await updatePreferences(setup, { avatarStyle: "robot" })).status).toBe(200);
+    expect(transaction).not.toHaveBeenCalled();
+    const response = await updatePreferences(setup, { timezone: null });
+    expect(response.status).toBe(200);
+    expect(setup.update).toHaveBeenLastCalledWith({ where: { id: "user-1" }, data: { timezone: null } });
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
   it.each([null, "Europe/London"])(
     "adopts the browser timezone only while the saved value is null (%s)",
     async (timezone) => {

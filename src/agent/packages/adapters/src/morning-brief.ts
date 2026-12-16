@@ -236,7 +236,8 @@ export async function morningBriefStatus(
     days: setting?.days ?? DEFAULT_DAYS,
     timezone,
     pausedReason,
-    nextRunAt: enabled ? (routine?.nextRunAt?.toISOString() ?? null) : null,
+    // Without a saved zone nothing is scheduled: no next time, whatever an older row still says.
+    nextRunAt: enabled && timezone ? (routine?.nextRunAt?.toISOString() ?? null) : null,
     lastBriefAt: setting?.lastAt ?? null,
     unreadable: parsed !== null && !parsed.success,
   };
@@ -367,7 +368,8 @@ export async function updateMorningBrief(
       if (target) {
         const zone = timezone ?? target.timezone;
         const active = patch.enabled === undefined ? target.active : setting.enabled;
-        const nextRunAt = active ? nextCronDate(routineCron, now, zone) : null;
+        // No saved zone (it was cleared): the routine stays on but holds no next time until one is saved.
+        const nextRunAt = active && timezone ? nextCronDate(routineCron, now, timezone) : null;
         await tx.routine.update({
           where: { id: target.id },
           data: {
@@ -445,6 +447,59 @@ export async function updateMorningBrief(
     }).catch(() => undefined);
   }
   return { ok: true };
+}
+
+const REALIGN_REASON = "the morning brief follows the person's saved time zone in every Space";
+
+/**
+ * After the person's saved time zone changed (or was cleared), in ONE transaction under the person's
+ * lock: every brief routine of theirs that is on, in every Space, follows it. Without a zone it keeps
+ * its on/off but holds no next time and its wake-up is cancelled, so nothing is scheduled and no run
+ * is made (never a UTC guess, never the old zone); with one, it is realigned to that zone from now.
+ * Only managed brief routines of this person (source AND no credential) are touched. After the
+ * commit the wake-ups follow the rows. Idempotent: a routine already aligned is left as it is.
+ */
+export async function realignMorningBriefTimezone(
+  deps: Pick<ScheduleToolDeps, "prisma" | "jobs">,
+  userId: string,
+  now: Date = new Date(),
+): Promise<{ wake: Array<{ routineId: string; at: Date }>; cancel: string[] }> {
+  const outcome = await deps.prisma.$transaction(async (tx) => {
+    await lockPerson(tx, userId);
+    const timezone = await morningBriefTimeZone(tx, userId);
+    return runAsSystemInTransaction(tx, REALIGN_REASON, async () => {
+      const routines = await tx.routine.findMany({
+        where: { userId, active: true, createdByTokenName: MORNING_BRIEF_SOURCE, createdByTokenId: null },
+        select: { id: true, timezone: true, crons: true, nextRunAt: true },
+        orderBy: { id: "asc" },
+        take: 50,
+      });
+      const wake: Array<{ routineId: string; at: Date }> = [];
+      const cancel: string[] = [];
+      for (const routine of routines) {
+        if (!timezone) {
+          if (routine.nextRunAt === null) continue;
+          await tx.routine.updateMany({ where: { id: routine.id, userId, active: true }, data: { nextRunAt: null } });
+          cancel.push(routine.id);
+          continue;
+        }
+        if (routine.timezone === timezone && routine.nextRunAt !== null) continue;
+        const cron = routine.crons[0];
+        const nextRunAt = cron ? nextCronDate(cron, now, timezone) : null;
+        await tx.routine.updateMany({ where: { id: routine.id, userId, active: true }, data: { timezone, nextRunAt } });
+        if (nextRunAt) wake.push({ routineId: routine.id, at: nextRunAt });
+        else cancel.push(routine.id);
+      }
+      return { wake, cancel };
+    });
+  });
+  for (const id of outcome.cancel) await deps.jobs.cancel(routineJobKey(id)).catch(() => undefined);
+  for (const { routineId, at } of outcome.wake) {
+    // A missed wake-up is repaired by the job reconciler from the row.
+    await deps.jobs.enqueue(routineWakeupJob(routineId, at)).catch((error: unknown) =>
+      getLogger().warn("morning_brief.wake_not_scheduled", { "routine.id": routineId, error: error instanceof Error ? error.name : "failed" }));
+  }
+  return outcome;
 }
 
 /**

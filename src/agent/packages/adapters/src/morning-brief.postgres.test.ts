@@ -10,6 +10,7 @@ import {
   morningBriefStatus,
   prepareMorningBriefTurn,
   queueManualMorningBrief,
+  realignMorningBriefTimezone,
   updateMorningBrief,
 } from "./morning-brief.js";
 import { archiveBot, destroyBot } from "./child-bots.js";
@@ -491,6 +492,50 @@ describePostgres("Morning brief (PostgreSQL)", () => {
     expect(await update(broken, { botId: broken.botId, enabled: true })).toEqual({ ok: false, code: "unreadable" });
     expect(await prefsOf(broken.botId)).toEqual(odd);
     expect(await system.routine.count({ where: { userId: broken.userId, createdByTokenName: MORNING_BRIEF_SOURCE } })).toBe(0);
+  });
+
+  it("holds no next time in any Space while the saved zone is cleared, and realigns when one is saved again", async () => {
+    const owner = await provision();
+    expect(await update(owner, { botId: owner.botId, enabled: true })).toEqual({ ok: true });
+    const secondSpace = (await runAsSystem("morning-brief fixture", () =>
+      createSpaceForMember(db.prisma, { currentSpaceId: owner.spaceId, userId: owner.userId, name: "Second" }))).id;
+    spaces.push(secondSpace);
+    const elsewhere = await mico(owner, secondSpace);
+    expect(await update(elsewhere, { botId: elsewhere.botId, enabled: true })).toEqual({ ok: true });
+    const briefs = () => system.routine.findMany({ where: { userId: owner.userId, createdByTokenName: MORNING_BRIEF_SOURCE }, orderBy: { id: "asc" } });
+    expect((await briefs()).every((routine) => routine.nextRunAt !== null)).toBe(true);
+    const status = () => runAsTenant(scopeOf(owner), () => morningBriefStatus(db.prisma, scopeOf(owner), on, now));
+
+    // The person clears the zone: every brief stays on but holds no next time and its wake-up goes.
+    await system.user.update({ where: { id: owner.userId }, data: { timezone: null } });
+    const cleared = deps();
+    const off = await runAsTenant(scopeOf(owner), () => realignMorningBriefTimezone(cleared, owner.userId, now));
+    expect(off.wake).toEqual([]);
+    expect(off.cancel).toHaveLength(2);
+    expect(cleared.jobs.cancel).toHaveBeenCalledTimes(2);
+    expect((await briefs()).map((routine) => [routine.active, routine.nextRunAt])).toEqual([[true, null], [true, null]]);
+    expect(await status()).toMatchObject({ enabled: true, timezone: null, pausedReason: "no_timezone", nextRunAt: null });
+    // An edit while there is no zone schedules nothing, and a repeat changes nothing.
+    expect(await update(owner, { hour: 9 })).toEqual({ ok: true });
+    expect((await routineOf(owner)).nextRunAt).toBeNull();
+    expect(await runAsTenant(scopeOf(owner), () => realignMorningBriefTimezone(deps(), owner.userId, now))).toEqual({ wake: [], cancel: [] });
+    // Nothing can be asked for or admitted without a zone, and no run is made.
+    expect(await manual(owner, await routineOf(owner))).toEqual({ ok: false, code: "no_timezone" });
+    expect(await briefRuns(owner.userId)).toHaveLength(0);
+
+    // A zone is saved again: every brief follows it from now.
+    await system.user.update({ where: { id: owner.userId }, data: { timezone: "America/New_York" } });
+    const saved = deps();
+    const back = await runAsTenant(scopeOf(owner), () => realignMorningBriefTimezone(saved, owner.userId, now));
+    expect(back.wake).toHaveLength(2);
+    expect(saved.jobs.enqueue).toHaveBeenCalledTimes(2);
+    const realigned = await briefs();
+    expect(realigned.map((routine) => routine.timezone)).toEqual(["America/New_York", "America/New_York"]);
+    for (const routine of realigned) {
+      expect(routine.nextRunAt!.getTime()).toBeGreaterThan(now.getTime());
+      expect(Math.floor(localClock(routine.nextRunAt!, "America/New_York")!.minutes / 60)).toBe(routine.id === (await routineOf(owner)).id ? 9 : 8);
+    }
+    expect((await status()).nextRunAt).toBe((await routineOf(owner)).nextRunAt!.toISOString());
   });
 
   it("makes one routine when two turn-ons race on the same Mico", async () => {

@@ -177,27 +177,54 @@ async function newestAsks(prisma: PrismaClient, runIds: string[]): Promise<Map<s
   return new Map(messages.flatMap((message) => (message.runId ? [[message.runId, message.blocks] as const] : [])));
 }
 
-type WaitingRow = ThreadRow & { id: string; botId: string; checkpoint: string | null; updatedAt: Date };
+type WaitingRow = ThreadRow & { id: string; botId: string; checkpoint: string | null; updatedAt: Date;
+  oldestRank: number | bigint; newestRank: number | bigint };
 
-/** The caller's own waiting runs of one status, in their own chats, the longest waiting first. */
+/**
+ * How a bound of waiting runs is shared: half the longest waiting, half the newest. The ask that
+ * tells an approval from a question is sealed (only its `kind` and `status` are readable in SQL),
+ * so the query cannot put approvals first; a window taken from one end only would let 200+ old
+ * questions hide an approval that arrived five minutes ago (or 200+ new ones hide an old approval).
+ */
+export function waitingWindow(limit: number): { oldest: number; newest: number } {
+  const oldest = Math.floor(limit / 2);
+  return { oldest, newest: limit - oldest };
+}
+
+/**
+ * The caller's own waiting runs of one status, in their own chats: a mixed window of the longest
+ * waiting and the newest (`waitingWindow`), never overlapping, so neither end can push the other
+ * out. Ranked from both ends in one query; one extra row on the newest side only says that runs in
+ * between were left out (`truncated`). Known limit: with more than `limit` waiting runs, the ones in
+ * the middle are not listed (the list then says it is incomplete).
+ */
 async function waitingRuns(prisma: PrismaClient, scope: Scope, status: (typeof WAITING_ON_USER_RUN_STATUSES)[number], limit: number) {
-  const rows = await prisma.$queryRaw<WaitingRow[]>`
-    SELECT r.id, r."botId", r."threadId", r.checkpoint, r."updatedAt", t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId"
-    FROM runs r
-    JOIN threads t ON t.id = r."threadId"
-    ${ownBotSql("b", Prisma.sql`r."botId"`, scope)}
-    WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId} AND r.status = ${status}
-      AND ${notMemberTurnSql(scope.userId)} AND ${ownThreadSql(scope.userId)}
-    ORDER BY r."updatedAt" ASC, r.id ASC
-    LIMIT ${limit + 1}`;
-  return bounded<WaitingRow>(rows, limit);
+  const { oldest, newest } = waitingWindow(limit);
+  const read = await prisma.$queryRaw<WaitingRow[]>`
+    SELECT w.* FROM (
+      SELECT r.id, r."botId", r."threadId", r.checkpoint, r."updatedAt", t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId",
+        (ROW_NUMBER() OVER (ORDER BY r."updatedAt" ASC, r.id ASC))::int AS "oldestRank",
+        (ROW_NUMBER() OVER (ORDER BY r."updatedAt" DESC, r.id DESC))::int AS "newestRank"
+      FROM runs r
+      JOIN threads t ON t.id = r."threadId"
+      ${ownBotSql("b", Prisma.sql`r."botId"`, scope)}
+      WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId} AND r.status = ${status}
+        AND ${notMemberTurnSql(scope.userId)} AND ${ownThreadSql(scope.userId)}
+    ) w
+    WHERE w."oldestRank" <= ${oldest} OR w."newestRank" <= ${newest + 1}
+    ORDER BY w."updatedAt" ASC, w.id ASC`;
+  const list = Array.isArray(read) ? read : [];
+  const kept = list.filter((run) => Number(run.oldestRank) <= oldest || Number(run.newestRank) <= newest);
+  return { rows: kept.slice(0, limit), truncated: kept.length < list.length || kept.length > limit };
 }
 
 /**
  * Waiting runs. An approval and a question are told apart only by the (sealed) ask, so every
  * waiting answer box within the bound is opened and classified before anything is cut: an old
- * question can never hide a newer approval. Takeovers are read on their own, the longest waiting
- * first. A private Leadflow decision card is a question whose text stays in the chat.
+ * question can never hide a newer approval, and the bound is a mixed window of the longest waiting
+ * and the newest, so 200+ old questions never hide a recent approval (nor 200+ new ones an old
+ * one). Takeovers are read on their own with the same kind of window. A private Leadflow decision
+ * card is a question whose text stays in the chat.
  */
 async function waitingItems(prisma: PrismaClient, scope: Scope): Promise<Source> {
   const [inputs, takeovers] = await Promise.all([
