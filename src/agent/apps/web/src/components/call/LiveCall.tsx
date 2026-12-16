@@ -9,12 +9,11 @@ type Props = {
   bot: { id: string; name: string; color: string };
   phase: string; status: string; caption: string; level: number; muted: boolean;
   controller: RealtimeCallController | null;
-  mute(): void; end(): void; minimize(): void; settings(): void; standard(): void;
+  retry?: (() => void) | undefined; mute(): void; end(): void; minimize(): void; settings(): void; standard(): void;
 };
 
-export function LiveCall({ bot, phase, status, caption, level, muted, controller, mute, end, minimize, settings, standard }: Props) {
+export function LiveCall({ retry, bot, phase, status, caption, level, muted, controller, mute, end, minimize, settings, standard }: Props) {
   const { t } = useLingui();
-  const [start] = useState(Date.now);
   const [seconds, setSeconds] = useState(0);
   const [quiet, setQuiet] = useState(false);
   const [walking, setWalking] = useState(false);
@@ -22,7 +21,12 @@ export function LiveCall({ bot, phase, status, caption, level, muted, controller
   const actions = useRef({ mute, end });
   actions.current = { mute, end };
   useEffect(() => {
+    if (!controller) return;
+    const start = Date.now();
     const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [controller]);
+  useEffect(() => {
     const media = navigator.mediaSession;
     function bind(action: "hangup" | "togglemicrophone", handler: MediaSessionActionHandler | null) {
       try { media?.setActionHandler(action as MediaSessionAction, handler); } catch { /* optional OS controls */ }
@@ -30,11 +34,10 @@ export function LiveCall({ bot, phase, status, caption, level, muted, controller
     bind("hangup", () => actions.current.end());
     bind("togglemicrophone", () => actions.current.mute());
     return () => {
-      clearInterval(timer);
       bind("hangup", null);
       bind("togglemicrophone", null);
     };
-  }, [start]);
+  }, []);
   useEffect(() => {
     if (!walking) return;
     let done = false;
@@ -68,14 +71,15 @@ export function LiveCall({ bot, phase, status, caption, level, muted, controller
     </header>
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
       <h2 data-testid="voice-panel-header" className="max-w-full truncate text-2xl font-semibold">{bot.name}</h2>
-      <span className="text-sm tabular-nums text-muted-foreground">{clock}</span>
+      {controller && <span className="text-sm tabular-nums text-muted-foreground">{clock}</span>}
       <Button variant="ghost" className="mico-orb" disabled={!canInterrupt} aria-label={t`Interrupt reply`} onClick={() => controller?.interrupt()}>
         <span className="mico-pulse" style={{ transform: `scale(${1 + level * .19})` }}>
           <BotAvatar identity={bot.id} color={bot.color} size={108} />
         </span>
       </Button>
       <span role="status" className="font-medium">{status}</span>
-      <p dir="auto" className="mico-caption">{error || caption}</p>
+      <p dir="auto" className="mico-caption">{retry ? caption : error || caption}</p>
+      {retry && <Button onClick={retry}>{t`Retry`}</Button>}
     </div>
     {navigator.wakeLock && <Button variant={walking ? "default" : "ghost"} className="mb-4 gap-2 rounded-full text-sm"
       aria-pressed={walking} onClick={() => setWalking(!walking)}><Footprints className="size-4"/>{t`Walk mode · keep screen on`}</Button>}

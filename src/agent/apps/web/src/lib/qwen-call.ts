@@ -70,7 +70,13 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
     stream?.getTracks().forEach(track => track.stop());
     socket?.close();
     void ctx.close().catch(() => {});
-    if (!ready) rejectStart?.(new Error(code === 4002 ? "Not enough Credits" : "Live voice unavailable"));
+    if (!ready) {
+      const message = code === 4002 ? "Not enough Credits"
+        : code === 4015 ? "Managed voice funding"
+        : code === 4014 ? "Managed voice unavailable"
+        : code === 1013 ? "Managed voice busy" : "Live voice unavailable";
+      rejectStart?.(new Error(message));
+    }
     else if (reason) hooks.ended(reason);
   };
   const abort = () => close();

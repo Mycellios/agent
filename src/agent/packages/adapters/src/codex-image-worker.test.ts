@@ -217,9 +217,24 @@ describe("native image protocol", () => {
     [{ itemFailure: { message: "private provider text" } }, "generation_failed"],
   ] as const)("names a known Codex failure with a fixed reason only", async (options, reason) => {
     const f = await fixture(options);
-    expect(f.result).toEqual({ nonce: "a".repeat(32), error: reason ?? "generation_failed" });
+    expect(f.result).toEqual({
+      nonce: "a".repeat(32),
+      error: reason,
+      ...(reason === "generation_failed" ? { stage: "item_failed" } : {}),
+    });
     expect(JSON.stringify(f.result)).not.toContain("private provider text");
   });
+  it.each([{ failed: true }, { stale: true }])(
+    "says where an unexplained failure stopped, with a fixed word only",
+    async (options) => {
+      const f = await fixture(options);
+      expect(f.result.error).toBe("generation_failed");
+      expect(["turn_not_completed", "no_image", "item_failed", "codex_closed"]).toContain(
+        f.result.stage,
+      );
+      expect(JSON.stringify(f.result)).not.toContain("private");
+    },
+  );
   it("never reads an arbitrary provider-supplied path", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "image-path-fixture-"));
     try {

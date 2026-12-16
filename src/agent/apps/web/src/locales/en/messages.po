@@ -20101,3 +20101,7 @@ msgstr "Walk mode · keep screen on"
 #: src/components/call/LiveCall.tsx
 msgid "Mute audio"
 msgstr "Mute audio"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Mycellios live voice is temporarily unavailable. Your Credits were not charged."
+msgstr "Mycellios live voice is temporarily unavailable. Your Credits were not charged."
