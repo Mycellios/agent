@@ -688,9 +688,9 @@ it.each([0, 15, 100])("discards a superseded typed turn after %i ms before commi
     f.session.receive("text:anterior");
     await vi.advanceTimersByTimeAsync(ms);
     f.voice(6);
+    f.voice(10,0);
     f.session.receive("1:./9j/AAAA");
     f.session.receive("2:./9j/BBBB");
-    f.voice(10,0);
     await vi.advanceTimersByTimeAsync(100);
     expect(f.events().filter(e=>e.type==="input_audio_buffer.clear")).toHaveLength(ms?1:0);
     expect(f.events().filter(e=>e.type==="input_image_buffer.append").map(e=>e.image)).toEqual(["/9j/BBBB"]);
@@ -704,8 +704,8 @@ it.each([false,true])("closes an interrupted tool once before a correction, alre
   const f=hybridSession();
   try {
     f.voice(6);
-    f.session.receive("1:./9j/AAAA");
     f.voice(10,0);
+    f.session.receive("1:./9j/AAAA");
     f.emit("response.created",{id:"old"});
     const call={type:"function_call",name:"desktop",call_id:"calc",arguments:'{"action":"calculator"}'};
     f.socket.emit("message",JSON.stringify({...call,type:"response.function_call_arguments.done",response_id:"old"}));
@@ -734,8 +734,8 @@ it("recalibrates after continuous microphone noise without submitting a turn", (
     expect(f.events().some(e=>e.type==="response.create")).toBe(false);
     expect(f.events().some(e=>e.type==="input_audio_buffer.clear")).toBe(true);
     f.voice(10,1900);
-    f.session.receive("2:./9j/AAAA");
     f.voice(12,320);
+    f.session.receive("2:./9j/AAAA");
     expect(f.events().at(-1).type).toBe("response.create");
   } finally { f.session.close(); vi.useRealTimers(); }
 });
@@ -746,12 +746,13 @@ it("commits a command over fan noise and does not interrupt it with the same noi
   try {
     f.voice(8,25);
     f.voice(12,1800);
-    f.session.receive("1:./9j/AAAA");
     f.voice(18,270);
+    f.session.receive("1:./9j/AAAA");
     expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(1);
     f.voice(30,290);
     expect(f.peer.send).not.toHaveBeenCalledWith("frame:2");
     f.voice(5,1700);
+    f.voice(12,290);
     expect(f.peer.send).toHaveBeenCalledWith("frame:2");
   } finally { f.session.close(); vi.useRealTimers(); }
 });
@@ -766,19 +767,60 @@ it("enables compact video before hybrid audio and keeps hosted sessions unchange
   hosted.session.close();
 });
 
+it("verifies unchanged actions locally and replies without a second JPEG or silent audio", async () => {
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.session.receive("text:abre el navegador");
+    await vi.advanceTimersByTimeAsync(0);
+    f.session.receive("1:./9j/AAAA");
+    f.emit("response.created",{id:"open"});
+    f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+      response_id:"open",call_id:"browser",arguments:'{"action":"browser"}'}));
+    f.emit("response.done",{id:"open",status:"completed",usage});
+    await vi.advanceTimersByTimeAsync(600);
+    expect(f.peer.send).toHaveBeenCalledWith("frame:41");
+    f.session.receive("41:./9j/AAAA");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(1);
+    expect(f.events().filter(e=>e.type==="input_audio_buffer.append")).toHaveLength(1);
+    expect(JSON.parse(f.events().at(-2).item.output)).toEqual({result:"sent",changed:false,controls:[]});
+    expect(f.events().at(-1).type).toBe("response.create");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it("checks each turn but uploads only changes and refreshes after 15 seconds", () => {
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    const views=["AAAA","AAAA","AAAB","AAAA","AAAA","AAAA"];
+    views.forEach((image,i)=>{
+      if (i===5) vi.advanceTimersByTime(15000);
+      f.voice(6);
+      f.voice(10,0);
+      expect(f.peer.send).toHaveBeenCalledWith("frame:"+(i+1));
+      f.session.receive((i+1)+":./9j/"+image);
+      f.emit("response.created",{id:String(i)});
+      f.emit("response.done",{id:String(i),status:"completed",usage});
+    });
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append").map(e=>e.image))
+      .toEqual(["/9j/AAAA","/9j/AAAB","/9j/AAAA","/9j/AAAA"]);
+    expect(f.events().filter(e=>e.type==="input_audio_buffer.commit")).toHaveLength(6);
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
 it("waits for a pending refresh and never uploads a cancelled voice frame", () => {
   vi.useFakeTimers();
   const f=hybridSession();
   try {
     f.voice(5);
-    f.session.receive("1:./9j/AAAA");
-    f.session.receive("task:stop");
-    f.voice(5);
-    f.session.receive("2:./9j/BBBB");
-    f.voice(27);
     f.voice(10,0);
+    f.session.receive("task:stop");
+    f.voice(32);
+    f.voice(10,0);
+    f.session.receive("1:./9j/AAAA");
     expect(f.events().some(e=>e.type==="input_image_buffer.append")).toBe(false);
-    f.session.receive("41:./9j/CCCC");
+    f.session.receive("2:./9j/CCCC");
     expect(f.events().filter(e=>e.type==="input_image_buffer.append").map(e=>e.image)).toEqual(["/9j/CCCC"]);
     expect(f.events().at(-1).type).toBe("response.create");
   } finally { f.session.close(); vi.useRealTimers(); }
@@ -790,13 +832,14 @@ it("streams a spoken turn before the pause and shows the result to the model aft
   try {
     f.voice(30,20);
     expect(f.events().map(e=>e.type)).toEqual(["session.update"]);
-    f.voice(4);
-    f.session.receive("1:./9j/AAAA");
-    f.voice(28);
-    f.session.receive("41:./9j/BBBB");
+    f.voice(150);
+    expect(f.peer.send).toHaveBeenCalledWith("task:listening");
+    expect(f.peer.send).not.toHaveBeenCalledWith(expect.stringMatching(/^frame:/));
     expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(0);
     expect(f.events().some(e=>e.type==="response.create")).toBe(false);
     f.voice(10,0);
+    expect(f.peer.send).toHaveBeenCalledWith("frame:1");
+    f.session.receive("1:./9j/BBBB");
     expect(f.events().at(-1).type).toBe("response.create");
     expect(f.events().filter(e=>e.type==="input_image_buffer.append").map(e=>e.image)).toEqual(["/9j/BBBB"]);
     f.emit("response.created",{id:"voice"});
@@ -804,13 +847,13 @@ it("streams a spoken turn before the pause and shows the result to the model aft
       response_id:"voice",call_id:"open",arguments:'{"action":"browser"}'}));
     f.emit("response.done",{id:"voice",status:"completed",usage});
     await vi.advanceTimersByTimeAsync(600);
-    f.session.receive("42:./9j/CCCC");
+    f.session.receive("41:./9j/CCCC");
     await vi.advanceTimersByTimeAsync(1);
     expect(f.events().at(-3).image).toBe("/9j/CCCC");
     expect(f.run).toHaveBeenCalledOnce();
     f.voice(4);
-    f.session.receive("2:./9j/DDDD");
     f.voice(10,0);
+    f.session.receive("2:./9j/DDDD");
     f.emit("response.created",{id:"old"});
     f.emit("response.done",{id:"old",status:"completed",usage});
     expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(3);
@@ -872,8 +915,8 @@ async function arrowSequence(text: string, moves?: number) {
     f.session.receive("text:"+text);
     await vi.advanceTimersByTimeAsync(0);
   } else f.voice(5);
-  f.session.receive("1:./9j/AAAA");
   if (!text) f.voice(12,0);
+  f.session.receive("1:./9j/AAAA");
   f.emit("response.created",{id:"first"});
   f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
     response_id:"first",call_id:"arrow",arguments:JSON.stringify({action:"shortcut",command:"arrow_left",moves})}));

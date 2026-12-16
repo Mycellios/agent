@@ -88,7 +88,8 @@ export function lensActivity() {
       if (data==="ready") {mic=Date.now();set(0);}
       if (data==="task:ready" || data==="action:sent") set(0);
       if (data==="task:reading" || data==="task:thinking") set(2);
-      if (data.startsWith("frame:") && !keyboard && state!==4) { audioUntil=0; set(1); }
+      if (data==="task:listening") { audioUntil=0; set(1); }
+      if (data.startsWith("frame:") && !keyboard && state!==4) set(2);
       if (data==="action:pending") set(3);
       if (data==="action:checking") set(4);
       if (data==="action:failed" || data==="action:denied") set(7);

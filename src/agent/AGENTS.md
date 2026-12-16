@@ -1775,7 +1775,7 @@
   MYCELLIOS_DIVE_USER_ID can open /api/dive/live with an owned Mico and
   MYCELLIOS_DIVE_API_KEY on the server. Use a free-quota-only Singapore key.
   Separate from calls, Credits, chat history and human-only PC sharing. Use
-  browser-selected display capture and 16 kHz PCM. Request a JPEG at speech
+  browser-selected display capture and 16 kHz PCM. Hosted sessions request a JPEG at speech
   start and refresh during active voice control at most once every 1.1 seconds
   (256,000 base64 characters max, in messages below 64 KiB). Stop at 10 minutes, 40 turns or USD 0.10 reported
   list cost. Dev has no attempt count limit. Keep the hosted pilot at ten
@@ -1791,10 +1791,11 @@
   uses manual turns for both voice and typed requests. Render typed turns with
   local speech and retain exact spelling. Never submit silence for a new request.
   Stream voice only during
-  local speech detection. In hybrid mode keep only the latest complete JPEG
-  locally until the pause, then commit it with the speech. Hybrid defaults to
-  compact video (MYCELLIOS_LENS_VIDEO_DETAIL=full for fine detail). Send a fresh screen after
-  each action with a separate PCM prefix. Keep hosted VAD post-turn frames local.
+  local speech detection. Hybrid captures once at the speech pause and checks
+  a fresh local screen after each action. Skip uploads only for an exact match
+  to the last JPEG sent in this session under 15 seconds ago. Hybrid defaults
+  to compact video (MYCELLIOS_LENS_VIDEO_DETAIL=full for fine detail).
+  Prefix post-action image uploads with PCM. Keep hosted VAD post-turn frames local.
   Drain and bill the previous reply before a correction. Switching to text
   releases the microphone without reopening screen sharing.
   Never include arbitrary UI text or clipboard contents in tool output. Recheck

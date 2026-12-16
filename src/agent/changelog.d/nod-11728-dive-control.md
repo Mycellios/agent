@@ -1,6 +1,6 @@
 ### Added
 
-- Lens Dev sends only the latest screen per spoken request and uses compact video to reduce repeated image charges. Checks after actions remain enabled.
+- Lens Dev captures once when you finish speaking and skips identical screen uploads for up to 15 seconds. Compact video and local checks after every action stay enabled.
 
 - Lens can use the four arrow keys in a supported browser and check the screen after each move.
 

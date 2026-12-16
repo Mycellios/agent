@@ -8,7 +8,7 @@ it("follows voice, action, verification and speech across turns", () => {
   const hud = lensActivity();
   hud.send("ready");
   expect(hud.value()).toBe(0);
-  hud.send("frame:1");
+  hud.send("task:listening");
   expect(hud.value()).toBe(1);
   hud.send("task:thinking");
   expect(hud.value()).toBe(2);
@@ -21,7 +21,7 @@ it("follows voice, action, verification and speech across turns", () => {
   hud.send(new ArrayBuffer(48000));
   hud.send("task:ready");
   expect(hud.value()).toBe(5);
-  hud.send("frame:2");
+  hud.send("task:listening");
   expect(hud.value()).toBe(1);
   hud.send("task:thinking");
   vi.advanceTimersByTime(9100);
