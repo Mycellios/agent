@@ -819,6 +819,8 @@ it("chains twelve fresh browser moves with one tool call and restores normal inp
     const f=await arrowSequence("Haz 12 movimientos con las flechas");
     for(let i=2;i<=12;i++){
       expect(f.events().at(-5).session.tools).toEqual([]);
+      expect(f.events().at(-5).session.instructions).toContain("Haz 12 movimientos");
+      expect(f.events().at(-5).session.instructions).toContain((13-i)+" moves still requested");
       expect(f.events().at(-4).audio).toEqual(Buffer.alloc(8000,1).toString("base64"));
       expect(f.events().at(-1).response.modalities).toEqual(["text"]);
       f.answer("step"+i,i%2?"Arriba.":"right");
