@@ -17,6 +17,6 @@
 
 - Mycellios Lens now cancels interrupted requests and checks that the same button or link is present after the pointer animation. Dev now allows repeated sessions without a ten-attempt cutoff.
 
-- Lens can follow a sequence of browser arrow moves, checking the screen after each step.
+- Lens checks the screen after each browser arrow move and reuses the Windows keyboard process for faster sequences.
 
 - Lens uses a compact screen sharing panel with optional computer control, a speaking indicator and a retry action.

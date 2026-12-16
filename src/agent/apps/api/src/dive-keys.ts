@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { createInterface } from "node:readline";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { DiveControl } from "@mycellios/adapters";
 
@@ -11,9 +12,8 @@ const bindings = {
   select_all:["^a",0], bold:["^b",11], italic:["^i",34], underline:["^u",32],
 } as const;
 
-export const windowsKeys = String.raw`
+const windowsKeyHost = String.raw`
 $ErrorActionPreference='Stop'
-$r = [Console]::In.ReadToEnd() | ConvertFrom-Json
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase,System.Windows.Forms
 Add-Type -TypeDefinition @'
 using System;
@@ -22,6 +22,7 @@ public static class LensKeys {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
 '@
+function Send-LensShortcut($r) {
 $field = [Windows.Automation.AutomationElement]::FocusedElement
 if (!$field -or $field.Current.IsPassword -or !$field.Current.IsEnabled) { return }
 $proc = Get-Process -Id $field.Current.ProcessId
@@ -36,7 +37,62 @@ if (!$proc.MainWindowHandle -or [LensKeys]::GetForegroundWindow() -ne $proc.Main
 if (![Windows.Automation.Automation]::Compare([Windows.Automation.AutomationElement]::FocusedElement,$field)) { return }
 [Windows.Forms.SendKeys]::SendWait($r.keys)
 'sent'
+}
 `;
+
+export const windowsKeys = windowsKeyHost + '\nSend-LensShortcut ([Console]::In.ReadToEnd() | ConvertFrom-Json)';
+const windowsArrows = windowsKeyHost + String.raw`
+while ($null -ne ($key = [Console]::ReadLine())) {
+  if ($key -cnotin @('{UP}','{DOWN}','{LEFT}','{RIGHT}')) { break }
+  $result = Send-LensShortcut @{scope='browser';keys=$key}
+  if ($result -ne 'sent') { $result = 'denied' }
+  [Console]::Out.WriteLine($result)
+}
+`;
+
+// Keep the Windows UI Automation assemblies warm for a short burst of arrows.
+// Never queue input. A timeout or interruption invalidates the whole pipe.
+function startArrows() {
+  const child = spawn("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windowsArrows,"utf16le").toString("base64")],
+    {windowsHide:true,stdio:["pipe","pipe","ignore"]});
+  const lines = createInterface({input:child.stdout});
+  let timer: NodeJS.Timeout;
+  let pending: ((ok:boolean)=>void) | undefined;
+  function stop() {
+    if (arrows !== send) return;
+    arrows = undefined;
+    clearTimeout(timer);
+    lines.close();
+    child.kill();
+    pending?.(false);
+  }
+  child.on("error",stop).on("exit",stop);
+  child.stdin.on("error",stop);
+  child.stdout.on("error",stop);
+  lines.on("line",line=>{
+    if (!pending || line !== "sent") return stop();
+    clearTimeout(timer);
+    timer = setTimeout(stop,6000);
+    pending(true);
+  });
+  function send(key:string,signal:AbortSignal):ReturnType<DiveControl> {
+    if (pending || signal.aborted) return Promise.resolve("denied");
+    clearTimeout(timer);
+    return new Promise(resolve=>{
+      pending = ok=>{
+        pending = undefined;
+        signal.removeEventListener("abort",stop);
+        resolve(ok && !signal.aborted ? "sent" : "denied");
+      };
+      signal.addEventListener("abort",stop,{once:true});
+      timer = setTimeout(stop,5000);
+      child.stdin.write(key+"\n");
+    });
+  }
+  return send;
+}
+let arrows: ReturnType<typeof startArrows> | undefined;
 
 export const macKeys = String.raw`
 ObjC.import("AppKit");
@@ -73,6 +129,7 @@ function run() {
 export async function runShortcut(command:string,signal:AbortSignal):ReturnType<DiveControl> {
   if (!Object.hasOwn(bindings,command) || signal.aborted || !["win32","darwin"].includes(process.platform)) return "denied";
   const [keys,code] = bindings[command as keyof typeof bindings];
+  if (process.platform === "win32" && command.startsWith("arrow_")) return (arrows ??= startArrows())(keys,signal);
   const format = ["bold","italic","underline"].includes(command);
   const scope = format || command==="select_all" ? "editor" : command==="find" ? "both" : "browser";
   const flags = command.startsWith("arrow_") ? 0 : command==="next_tab" ? 0x40000 : command==="previous_tab" ? 0x60000 : 0x100000;

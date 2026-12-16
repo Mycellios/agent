@@ -800,7 +800,10 @@ async function arrowSequence(text: string, moves?: number) {
     response_id:"first",call_id:"arrow",arguments:JSON.stringify({action:"shortcut",command:"arrow_left",moves})}));
   f.emit("response.done",{id:"first",status:"completed",usage});
   const frame = async (n:number) => {
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(180);
+    expect(f.peer.send).not.toHaveBeenCalledWith("frame:"+(40+n));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(f.peer.send).toHaveBeenCalledWith("frame:"+(40+n));
     f.session.receive((40+n)+":./9j/"+String(n).padStart(4,"0"));
     await vi.advanceTimersByTimeAsync(1);
   };

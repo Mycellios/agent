@@ -343,7 +343,7 @@ export class DiveSession {
     void this.resolveActions(calls, received).catch(() => this.close(4003));
   }
 
-  private freshScreen(signal: AbortSignal) {
+  private freshScreen(signal: AbortSignal, arrowSequence: boolean) {
     return new Promise<boolean>(resolve => {
       const finish = (ok: boolean) => {
         clearTimeout(this.check?.timer);
@@ -361,7 +361,7 @@ export class DiveSession {
         this.check.timer = setTimeout(cancel, 2500);
         this.pending = ++this.nextFrame;
         this.peer.send("frame:" + this.pending);
-      }, 550) };
+      }, arrowSequence ? 190 : 550) };
     });
   }
 
@@ -408,13 +408,13 @@ export class DiveSession {
         if (result === "sent" && this.observe && !controller.signal.aborted && turn === this.turn && this.controlEnabled) {
           this.peer.send("action:checking");
           const before = this.snapshot;
-          const captured = await this.freshScreen(controller.signal);
+          const captured = await this.freshScreen(controller.signal, sequence);
           if (captured && !controller.signal.aborted) {
             const controls = sequence ? [] : await this.observe(controller.signal);
             if (renderDirection && moves > 1 && !controller.signal.aborted) {
               let audio = this.direction?.audio;
               if (!audio) {
-                const pcm = await renderDirection("Elige ahora la siguiente dirección para continuar la tarea.",controller.signal);
+                const pcm = await renderDirection("Siguiente dirección.",controller.signal);
                 if (pcm.length > 320000 || pcm.length % 2 || !pcm.some(Boolean)) throw Error("audio");
                 audio = pcm.toString("base64");
               }
