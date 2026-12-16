@@ -1804,7 +1804,7 @@
   For requested browser arrow sequences, bind one billed direction to each
   fresh frame in manual mode. Disable other tools during the sequence and restore
   the normal session settings on the next request. Respect explicit move counts.
-  Windows may reuse the arrow-only worker for six idle seconds. Check focus
+  Windows and macOS may reuse the arrow-only worker for six idle seconds. Check focus
   on every key and terminate on cancellation. Reject duplicate screen/direction pairs. Close pinned markers on revocation.
   Document PiP shares the live session. Ctrl+Alt+L stops local control while
   available. The optional Ctrl+Alt+Space listener uses the authenticated local

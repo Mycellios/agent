@@ -50,15 +50,16 @@ while ($null -ne ($key = [Console]::ReadLine())) {
 }
 `;
 
-// Keep the Windows UI Automation assemblies warm for a short burst of arrows.
+// Keep the native accessibility APIs warm for a short burst of arrows.
 // Never queue input. A timeout or interruption invalidates the whole pipe.
 function startArrows() {
-  const child = spawn("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-    ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windowsArrows,"utf16le").toString("base64")],
+  const mac = process.platform === "darwin";
+  const child = spawn(mac ? "/usr/bin/osascript" : "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    mac ? ["-l","JavaScript","-e",macArrows] : ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(windowsArrows,"utf16le").toString("base64")],
     {windowsHide:true,stdio:["pipe","pipe","ignore"]});
   const lines = createInterface({input:child.stdout});
   let timer: NodeJS.Timeout;
-  let pending: ((ok:boolean)=>void) | undefined;
+  let pending: ((ok:boolean, interrupted?:boolean)=>void) | undefined;
   function stop() {
     if (arrows !== send) return;
     arrows = undefined;
@@ -71,6 +72,7 @@ function startArrows() {
   child.stdin.on("error",stop);
   child.stdout.on("error",stop);
   lines.on("line",line=>{
+    if (line === "interrupted") pending?.(false,true);
     if (!pending || line !== "sent") return stop();
     clearTimeout(timer);
     timer = setTimeout(stop,6000);
@@ -80,10 +82,10 @@ function startArrows() {
     if (pending || signal.aborted) return Promise.resolve("denied");
     clearTimeout(timer);
     return new Promise(resolve=>{
-      pending = ok=>{
+      pending = (ok,interrupted)=>{
         pending = undefined;
         signal.removeEventListener("abort",stop);
-        resolve(ok && !signal.aborted ? "sent" : "denied");
+        resolve(interrupted ? "interrupted" : ok && !signal.aborted ? "sent" : "denied");
       };
       signal.addEventListener("abort",stop,{once:true});
       timer = setTimeout(stop,5000);
@@ -94,13 +96,11 @@ function startArrows() {
 }
 let arrows: ReturnType<typeof startArrows> | undefined;
 
-export const macKeys = String.raw`
+const macKeyHost = String.raw`
 ObjC.import("AppKit");
 ObjC.import("ApplicationServices");
 ObjC.import("CoreGraphics");
-function run() {
-  const req = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(
-    $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile,$.NSUTF8StringEncoding)));
+function dispatchKey(req, foreground) {
   const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
   if (!front || !$.AXIsProcessTrusted() || (Number($.NSEvent.modifierFlags)&0x1e0000)) return "denied";
   const id = ObjC.unwrap(front.bundleIdentifier);
@@ -113,7 +113,7 @@ function run() {
       ObjC.unwrap(ObjC.castRefToObject(sub[0]))==="AXSecureTextField") return "denied";
   const pid = front.processIdentifier;
   const current = Ref();
-  if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== pid ||
+  if ((foreground && !foreground(pid)) || $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== pid ||
       $.AXUIElementCopyAttributeValue(app,$("AXFocusedUIElement"),current)!==0 ||
       !$.CFEqual(ObjC.castRefToObject(field[0]),ObjC.castRefToObject(current[0])) || Number($.NSEvent.pressedMouseButtons) ||
       (Number($.NSEvent.modifierFlags)&0x1e0000)) return "interrupted";
@@ -126,13 +126,44 @@ function run() {
 }
 `;
 
+export const macKeys = macKeyHost + String.raw`
+function run() {
+  return dispatchKey(JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(
+    $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile,$.NSUTF8StringEncoding))));
+}
+`;
+
+const macArrows = macKeyHost + String.raw`
+function run() {
+  const input = $.NSFileHandle.fileHandleWithStandardInput;
+  const output = $.NSFileHandle.fileHandleWithStandardOutput;
+  const codes = {"{LEFT}":123,"{RIGHT}":124,"{DOWN}":125,"{UP}":126};
+  while (true) {
+    const data = input.availableData;
+    if (!data.length) return;
+    const key = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data,$.NSUTF8StringEncoding));
+    if (!/^\{(LEFT|RIGHT|UP|DOWN)\}\n$/.test(key)) return;
+    // JXA can cache NSWorkspace state while blocked on input. Independently
+    // require the frontmost normal window to belong to the same browser.
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.002));
+    const result = dispatchKey({scope:"browser",code:codes[key.trim()],flags:0},function(pid){
+      const windows = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1,0)));
+      const front = windows.find(function(w){return w.kCGWindowLayer===0;});
+      return front && front.kCGWindowOwnerPID===pid;
+    });
+    output.writeData($(result+"\n").dataUsingEncoding($.NSUTF8StringEncoding));
+    if (result !== "sent") return;
+  }
+}
+`;
+
 export async function runShortcut(command:string,signal:AbortSignal):ReturnType<DiveControl> {
   if (!Object.hasOwn(bindings,command) || signal.aborted || !["win32","darwin"].includes(process.platform)) return "denied";
   const [keys,code] = bindings[command as keyof typeof bindings];
-  if (process.platform === "win32" && command.startsWith("arrow_")) return (arrows ??= startArrows())(keys,signal);
+  if (command.startsWith("arrow_")) return (arrows ??= startArrows())(keys,signal);
   const format = ["bold","italic","underline"].includes(command);
   const scope = format || command==="select_all" ? "editor" : command==="find" ? "both" : "browser";
-  const flags = command.startsWith("arrow_") ? 0 : command==="next_tab" ? 0x40000 : command==="previous_tab" ? 0x60000 : 0x100000;
+  const flags = command==="next_tab" ? 0x40000 : command==="previous_tab" ? 0x60000 : 0x100000;
   const mac = process.platform==="darwin";
   const proc = promisify(execFile)(mac?"/usr/bin/osascript":"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
     mac ? ["-l","JavaScript","-e",macKeys] :

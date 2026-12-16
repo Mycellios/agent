@@ -821,10 +821,11 @@ it("chains twelve fresh browser moves with one tool call and restores normal inp
   try {
     const f=await arrowSequence("Haz 12 movimientos con las flechas");
     for(let i=2;i<=12;i++){
-      expect(f.events().at(-5).session.tools).toEqual([]);
-      expect(f.events().at(-5).session.instructions).toContain("Haz 12 movimientos");
-      expect(f.events().at(-5).session.instructions).toContain((13-i)+" moves still requested");
-      expect(f.events().at(-4).audio).toEqual(Buffer.alloc(8000,1).toString("base64"));
+      const update=f.events().at(i===2?-5:-4).session;
+      expect(update.tools).toEqual([]);
+      expect(update.instructions).toContain("Haz 12 movimientos");
+      expect(update.instructions).toContain((13-i)+" moves still requested");
+      expect(f.events().at(i===2?-4:-5).audio).toEqual(Buffer.alloc(8000,1).toString("base64"));
       expect(f.events().at(-1).response.modalities).toEqual(["text"]);
       f.answer("step"+i,i%2?"Arriba.":"right");
       await f.frame(i);
@@ -862,7 +863,7 @@ it.each(["stop","right and enter","stale","task:stop","control:off","repeat","in
       if(reason==="repeat") {
         f.session.receive("43:./9j/0001");
         await vi.advanceTimersByTimeAsync(1);
-        expect(f.events().at(-5).session.instructions).toContain("left, up, down or stop");
+        expect(f.events().at(-4).session.instructions).toContain("left, up, down or stop");
         f.answer("fourth","right");
       }
       expect(f.run).toHaveBeenCalledTimes(reason==="repeat"?3:again?2:1);
@@ -871,6 +872,21 @@ it.each(["stop","right and enter","stale","task:stop","control:off","repeat","in
       f.session.close();
     } finally { vi.useRealTimers(); }
   });
+
+it("clears speculative audio if control stops before the next screen",async()=>{
+  vi.useFakeTimers();
+  try {
+    const f=await arrowSequence("Haz 5 movimientos");
+    f.answer("second","right");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(f.events().at(-1).type).toBe("input_audio_buffer.append");
+    f.session.receive("task:stop");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(f.events().at(-1).type).toBe("input_audio_buffer.clear");
+    expect(f.peer.send).not.toHaveBeenCalledWith("frame:42");
+    f.session.close();
+  } finally { vi.useRealTimers(); }
+});
 
 it("respects a single requested move even when the model proposes automatic play",async()=>{
   vi.useFakeTimers();

@@ -8,7 +8,7 @@ vi.mock("node:child_process", async importOriginal => ({
   ...await importOriginal<typeof import("node:child_process")>(), spawn:vi.fn(),
 }));
 
-it("reuses a Windows arrow host, rejects overlap and discards it on abort or idle",async()=>{
+it.each(["darwin","win32"])("reuses the %s arrow host, rejects overlap and discards it on abort or idle",async platformName=>{
   const platform = process.platform;
   const host = () => Object.assign(new EventEmitter(), {
     stdin:new PassThrough(), stdout:new PassThrough(), kill:vi.fn(),
@@ -17,7 +17,8 @@ it("reuses a Windows arrow host, rejects overlap and discards it on abort or idl
   vi.mocked(spawn).mockReturnValueOnce(first as never).mockReturnValueOnce(second as never);
   vi.useFakeTimers();
   try {
-    Object.defineProperty(process,"platform",{value:"win32"});
+    vi.mocked(spawn).mockClear();
+    Object.defineProperty(process,"platform",{value:platformName});
     const controller = new AbortController();
     const move = runShortcut("arrow_up",controller.signal);
     expect(await runShortcut("arrow_down",controller.signal)).toBe("denied");
