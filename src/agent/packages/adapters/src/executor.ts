@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -582,6 +582,7 @@ import {
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
+import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, prepareOpenLoopsTurn } from "./open-loops.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
   finishedShellToolResult,
@@ -3736,8 +3737,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // per person, something new needs the person). A skipped brief makes no model turn: the
       // schedule moves on. An admitted one is claimed below in one transaction with its run.
       let briefFingerprint: string | undefined;
+      const skipLabel = managedSource === OPEN_LOOPS_SOURCE ? "open_loops.skipped" : "morning_brief.skipped";
       const skipBrief = async (reason: string, realignTimezone?: string) => {
-        getLogger().info("morning_brief.skipped", { "routine.id": routine.id, reason });
+        getLogger().info(skipLabel, { "routine.id": routine.id, reason });
         // No saved zone: the routine stays on but holds no next time (nothing is scheduled without a
         // zone); saving one realigns it (realignMorningBriefTimezone).
         if (reason === "no_timezone") {
@@ -3762,6 +3764,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return;
         }
         briefFingerprint = gate.fingerprint;
+      }
+      // The evening check of open loops (phase 5) starts only when its checks allow it: its local
+      // evening, one a day for this Mico, and something open in the owner's private chats with it or
+      // an open loop older than 3 hours, found without any model. A skipped check makes no model turn.
+      const openLoopsCheck = managedSource === OPEN_LOOPS_SOURCE;
+      if (openLoopsCheck) {
+        const gate = await evaluateOpenLoops(deps.prisma, routine, bot.micoPreferences);
+        if (!gate.run) {
+          await skipBrief(gate.reason, gate.realignTimezone);
+          return;
+        }
       }
       const skillRecords = await listAgentSkillRecords(deps.prisma, {
         botId: routine.botId,
@@ -3791,6 +3804,22 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return;
         }
         admittedBriefRun = brief.run;
+      }
+      // The check: its day, the schedule and the run in ONE transaction under the Mico's row lock.
+      if (openLoopsCheck) {
+        const check = await claimOpenLoopsRun(deps.prisma, { routine, scheduledAt, nextRunAt, threadId: thread.id, prompt: routinePrompt });
+        if (!check) return;
+        if ("skipped" in check) {
+          if (!check.advanced) await skipBrief(check.skipped);
+          else {
+            getLogger().info("open_loops.skipped", { "routine.id": routine.id, reason: check.skipped });
+            if (check.skipped === "no_timezone") {
+              if (nextRunAt) await deps.prisma.routine.updateMany({ where: { id: routine.id, active: true, nextRunAt }, data: { nextRunAt: null } });
+            } else if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+          }
+          return;
+        }
+        admittedBriefRun = check.run;
       }
       const claimGeneric = () => deps.prisma.$transaction(async (tx) => {
         const updated = await tx.routine.updateMany({
@@ -4263,8 +4292,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // A morning brief whose Mico now answers with an engine that cannot hold its output ceiling (a
       // CLI) ends quiet here, by its provenance, before its PC is even asked: it never waits for an
       // away PC only to be refused when the PC comes back.
-      if (!morningBriefEngineAllowed(agentEngine) && (isMorningBriefRun(current) || current.routineId) &&
-        (await classifyManagedRoutineRun(deps.prisma, current)) === "brief") {
+      if (!morningBriefEngineAllowed(agentEngine) && (isMorningBriefRun(current) || isOpenLoopsRun(current) || current.routineId) &&
+        ["brief", "loops"].includes((await classifyManagedRoutineRun(deps.prisma, current)) ?? "")) {
         const claimed = await deps.prisma.run.updateMany({
           where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
           data: { waitingForDevice: null },
@@ -4636,6 +4665,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const lookRun = managedRoutineRun === "look";
         // The morning brief only words the merged list it is given as data: no connector, no effect.
         const briefRun = managedRoutineRun === "brief";
+        // The evening check of open loops reads the owner's chats it is given as data and only writes
+        // its own scratchpad: no connector, no other effect (phase 5).
+        const loopsRun = managedRoutineRun === "loops";
         // How the history was read, logged with run.prepared: state:reused/read rows.
         let warmHistory = "off";
         const [
@@ -4960,7 +4992,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         observeLiveActivity(deps, { userId: run.userId, threadId: thread.id, runId });
 
         // A member's turn reaches none of the owner's connected accounts or tool servers.
-        const discoveredPromise = deps.connector && !memberRun && !reviewRun && !briefRun
+        const discoveredPromise = deps.connector && !memberRun && !reviewRun && !briefRun && !loopsRun
           ? deps.connector.discoverTools(context)
           : Promise.resolve([]);
         // Taken in the recall stage below; a setup step that fails first must not leave its
@@ -5192,6 +5224,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // The brief is checked again before any model call: switches, its admitted attempt and
         // routine, time zone, morning window and a list that still has something. Otherwise quiet.
         const briefTurnPromise = briefRun ? prepareMorningBriefTurn(deps.prisma, run) : null;
+        // The check likewise: switch, its admitted run, its routine, the Mico, its evening and
+        // something still open, read again now. Its data travels with the instructions, never stored.
+        const loopsTurnPromise = loopsRun ? prepareOpenLoopsTurn(deps.prisma, run) : null;
         const [
           discovered,
           currentTurnImages,
@@ -5208,6 +5243,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // The brief reads the person's merged list instead of its own scratchpad: data, never a tool.
           markRecallRead("scratchpad", briefTurnPromise
             ? briefTurnPromise.then((turn) => (turn.ok ? turn.note : ""))
+            : loopsTurnPromise
+            ? Promise.all([
+                loopsTurnPromise,
+                loadAgentScratchpadContext(deps, { spaceId: run.spaceId, botId: bot.id }),
+              ]).then(([turn, own]) => (turn.ok ? [own, turn.note].filter(Boolean).join("\n\n") : ""))
             : restrictedRun
             ? Promise.resolve("")
             : loadAgentScratchpadContext(deps, {
@@ -5226,6 +5266,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           })),
         ]);
         markPrepared("recall");
+        if (loopsTurnPromise) {
+          const loopsTurn = await loopsTurnPromise;
+          if (!loopsTurn.ok || !openLoopsEngineAllowed(agentEngine)) {
+            getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: loopsTurn.ok ? "engine" : loopsTurn.reason });
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            return;
+          }
+        }
         if (briefTurnPromise) {
           const briefTurn = await briefTurnPromise;
           // The engine of this very turn decides too: only the Pi loop passes the brief's output ceiling.
@@ -5310,6 +5358,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // A dead or account-switched credential is already deleted. Retrying
           // setup would requeue the run and might fall back to another model.
           if (!isTerminalModelSetupError(error) && !parsePairedAntseedModelId(runModelId)) throw error;
+          // The evening check is an unattended extra: without Credits it ends quiet, never failed.
+          if (loopsRun && error instanceof HostedModelCreditsRequiredError) {
+            getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: "no_credits" });
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            return;
+          }
           await failRunBeforeModel(
             error instanceof Error ? error.message : "Connect the provider again.",
             error instanceof HostedModelCreditsRequiredError ||
@@ -5325,6 +5379,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // supplies its own guard and is served at zero cost by the coordinator.
         if (memberUserId && !resolved.callObserver) {
           await failRunBeforeModel(SHARED_MICO_PAYER_ERROR);
+          return;
+        }
+        // A check on Credits with an empty wallet (expired Credits count as gone) ends quiet before
+        // the model: nothing posted, nothing failed, no notification.
+        if (loopsRun && resolved.callObserver && !(await openLoopsCreditsAvailable(deps.prisma, run))) {
+          getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: "no_credits" });
+          await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
           return;
         }
         const effectiveThinkingLevel = turnModel ? turnModel.thinkingLevel : thinkingLevel ?? resolved.thinkingLevel ?? null;
@@ -5856,6 +5917,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             reviewRun,
             lookRun,
             briefRun,
+            loopsRun,
             voiceCall,
             disabledBuiltinTools: [...disabledBuiltinTools],
             fleetManagement: bot.fleetManagement,
@@ -5873,6 +5935,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         ].filter((tool) => !reviewRun || PENDING_REVIEW_TOOL_NAMES.has(tool.name))
           .filter((tool) => !lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name))
           .filter((tool) => !briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name))
+          .filter((tool) => !loopsRun || OPEN_LOOPS_TOOL_NAMES.has(tool.name))
           .map(tool => tool.name === "shell" && (desktopToolGrant || nativeNodeStdin) ? {
           ...tool,
           description: tool.description +
@@ -5887,7 +5950,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             },
           },
         } : tool);
-        const exposedConnectorTools = memberRun || briefRun
+        const exposedConnectorTools = memberRun || briefRun || loopsRun
           ? []
           : discovered.filter(
               (tool) => !builtinAgentTools.some((builtin) => builtin.name === tool.name) &&
@@ -6467,6 +6530,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             return { error: "This tool is not available in a proactive look." };
           if (briefRun && !MORNING_BRIEF_TOOL_NAMES.has(name))
             return { error: "This tool is not available in the morning brief." };
+          if (loopsRun && !OPEN_LOOPS_TOOL_NAMES.has(name))
+            return { error: "This tool is not available in the evening check of open loops." };
           if (name === "generate_video" || name === "make_demo_video" || name === "generate_image") {
             const studio = studioMediaRequest(
               await latestStudioCard(deps.prisma, { threadId: run.threadId, runId }),
@@ -11071,6 +11136,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const runInstructions = [
             ...userTurnInstructions({
               botInstructions: [runIdentityInstruction(bot, run.trigger), micoBehaviorInstructions(micoOwner.micoDefaults, bot.micoPreferences),
+                // Phase 5: the standing rule to write open loops down, only in the owner's own private
+                // chat with this Mico (never a group, outside chat, member or shared conversation, or a
+                // managed routine's turn). Empty with the switch off, so the instructions are unchanged.
+                openLoopsInstruction({
+                  switchOn: openLoopsEnabled(),
+                  ownerPrivate: !memberRun && !messagingChannelRun && !thread.groupId && !thread.externalConversationId &&
+                    !thread.memberUserId && !isSharedChannelThread(thread) && thread.userId === run.userId && managedRoutineRun === null,
+                  scratchpadAddOffered: builtinAgentTools.some((tool) => tool.name === "scratchpad_add"),
+                }),
                 thread.contextStartSeq > 0 ? `Conversation context begins at sequence ${thread.contextStartSeq}. Earlier chat messages are outside this conversation; persistent memories and workspace files remain available.` : "",
                 nativeEngine && thread.historyCompactionGeneration > 0 ? `Conversation context revision: ${thread.historyCompactionGeneration}.` : ""].filter(Boolean).join("\n"),
               groupContext,
@@ -11258,7 +11332,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
 
                 reasoning: resolved.reasoning,
                 // The brief is one short message: its output has a ceiling of its own (backups too).
-                maxTokens: briefOutputCeiling(resolved.maxTokens, briefRun),
+                maxTokens: briefOutputCeiling(resolved.maxTokens, briefRun || loopsRun),
                 acceptsImages: resolved.acceptsImages,
                 maxImagesPerPrompt: resolved.maxImagesPerPrompt,
                 thinkingLevel: voiceCall ? voiceCallThinkingLevel(effectiveThinkingLevel, resolved.reasoning) : effectiveThinkingLevel,
@@ -11274,7 +11348,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 provider,
                 id: modelId,
                 ...(credentialId ? { connectionId: credentialId } : {}),
-                ...(briefRun ? { maxTokens: MORNING_BRIEF_MAX_OUTPUT_TOKENS } : {}),
+                ...(briefRun || loopsRun ? { maxTokens: Math.min(MORNING_BRIEF_MAX_OUTPUT_TOKENS, OPEN_LOOPS_MAX_OUTPUT_TOKENS) } : {}),
               })),
               requireBackupApproval: !nativeEngine,
               approvedBackup: approvedBackup && {
@@ -11310,7 +11384,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         authKind: route.oauth ? "oauth" : "api_key",
                         managed: !route.ownCredential,
                       })),
-                    ), briefRun);
+                    ), briefRun || loopsRun);
                   }
                 : undefined,
               onModelChange: async (provider, modelId, connectionId, checkpoint, primaryQuotaResetAt) => {
@@ -12994,6 +13068,8 @@ async function scheduleRoutineRetry(
     run.retryOfRunId ||
     // A brief run keeps its provenance on itself, also after its routine is gone or replaced.
     isMorningBriefRun(run) ||
+    // So does the evening check of open loops: never retried.
+    isOpenLoopsRun(run) ||
     !(error instanceof TransientModelError)
   ) {
     return false;
@@ -13463,6 +13539,8 @@ export function selectBuiltinToolsForRun(options: {
   lookRun?: boolean;
   /** The morning brief: only MORNING_BRIEF_TOOL_NAMES, no connector tools. */
   briefRun?: boolean;
+  /** The evening check of open loops: only OPEN_LOOPS_TOOL_NAMES, no connector tools. */
+  loopsRun?: boolean;
   /** Hanging up is only offered to a turn the caller spoke on a live call. */
   voiceCall?: boolean;
   /** Built-in names this bot turned off. Unknown names are ignored. */
@@ -13498,6 +13576,7 @@ export function selectBuiltinToolsForRun(options: {
       (!options.reviewRun || PENDING_REVIEW_TOOL_NAMES.has(tool.name)) &&
       (!options.lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name)) &&
       (!options.briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name)) &&
+      (!options.loopsRun || OPEN_LOOPS_TOOL_NAMES.has(tool.name)) &&
       (options.quickReactionEnabled || tool.name !== QUICK_CHAT_REACTION_TOOL) &&
       !disabled.has(tool.name) &&
       (options.computerAvailable !== false || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool.name)) &&

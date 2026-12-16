@@ -17,6 +17,8 @@ import {
   PENDING_REVIEW_SOURCE,
   MORNING_BRIEF_SOURCE,
   isMorningBriefRun,
+  isOpenLoopsRun,
+  OPEN_LOOPS_SOURCE,
   MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
   managedRoutineSource,
 } from "@mycellios/core";
@@ -343,16 +345,19 @@ export async function pauseProactiveLook(
  * never leave a run unrestricted. "review" = the pending review (also the answer for a run whose
  * routine is gone or never linked while it was a routine run: fail closed, narrowest tools);
  * "look" = the read-only proactive look; "brief" = the morning brief (no connector, no tool with an
- * effect, the merged list as data); null = an ordinary run. Any trigger counts: a webhook wired to
+ * effect, the merged list as data); "loops" = the evening check of open loops (reading tools and its
+ * own scratchpad add/update only, its chats as data); null = an ordinary run. Any trigger counts: a webhook wired to
  * the managed routine runs with the routine's restrictions too.
  */
 export async function classifyManagedRoutineRun(
   prisma: PrismaClient,
   run: { routineId: string | null; trigger: string; spaceId: string; userId: string; botId: string; clientNonce?: string | null },
-): Promise<"review" | "look" | "brief" | null> {
+): Promise<"review" | "look" | "brief" | "loops" | null> {
   // A brief run keeps its provenance on itself (its nonce, set only by the server): read-only even
   // after its routine was deleted (routineId set null) or replaced, never widened to a review.
   if (isMorningBriefRun(run)) return "brief";
+  // So does the evening check of open loops (phase 5).
+  if (isOpenLoopsRun(run)) return "loops";
   if (!run.routineId) return run.trigger === "routine" ? "review" : null;
   const routine = await prisma.routine.findUnique({
     where: { id: run.routineId },
@@ -367,6 +372,7 @@ export async function classifyManagedRoutineRun(
   if (source === PENDING_REVIEW_SOURCE) return "review";
   if (source === PROACTIVE_LOOK_SOURCE) return "look";
   if (source === MORNING_BRIEF_SOURCE) return "brief";
+  if (source === OPEN_LOOPS_SOURCE) return "loops";
   return null;
 }
 

@@ -1,6 +1,6 @@
 import { PROACTIVE_LOOK_SOURCE, ROUTINE_TEST_NONCE_PREFIX } from "@mycellios/core";
 import { Prisma, type PrismaClient } from "@mycellios/db";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentDecryptionError } from "@mycellios/db";
 import {
   classifyNeedsYouAsk,
@@ -180,6 +180,33 @@ describe("merged Needs you list", () => {
     expect(f.prisma.run.groupBy).not.toHaveBeenCalled();
   });
 
+  describe("open loops (phase 5)", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+    const forgottenQuery = async () => {
+      const f = fake({ forgotten: [{ botId: "b1", count: 1, oldest: ago(4 * HOUR) }] });
+      await collectNeedsYou(f.client, scope, NOW);
+      const [query] = f.raw("FROM scratchpad_items");
+      return query!;
+    };
+
+    it("leaves the forgotten read exactly as before with the switch off", async () => {
+      const query = await forgottenQuery();
+      expect(query.text).not.toContain("ltrim");
+      expect(query.text).toContain(`s.status IN ('open', 'parked') AND s."updatedAt" <= ?`);
+    });
+
+    it("counts a marked open loop as forgotten after three hours with the switch on, still the caller's own", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const query = await forgottenQuery();
+      expect(query.text).toContain(`(s."updatedAt" <= ? OR (ltrim(s.title) LIKE ? AND s."updatedAt" <= ?))`);
+      expect(query.values).toContain("\u21BA%");
+      expect(query.values).toContainEqual(new Date(NOW.getTime() - 3 * HOUR));
+      expect(query.text).toContain(`s."spaceId" = ? AND s."userId" = ?`);
+    });
+  });
+
   it("never lists a group chat, nor a thread that is not the Mico's main chat or one of its conversations", async () => {
     const f = fake({
       waiting: [waiting("own"), waiting("other-mico", { threadId: "x", threadBotId: "b9" })],
@@ -208,7 +235,7 @@ describe("merged Needs you list", () => {
     const bound = failed.indexOf("LIMIT");
     for (const clause of [
       // A morning brief run in the same chat never counts as replacing the failure.
-      `NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = r."threadId" AND (n."createdAt" > r."createdAt" OR (n."createdAt" = r."createdAt" AND n.id > r.id)) AND NOT (n.trigger = 'routine' AND COALESCE(n."clientNonce", '') LIKE ?))`,
+      `NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = r."threadId" AND (n."createdAt" > r."createdAt" OR (n."createdAt" = r."createdAt" AND n.id > r.id)) AND NOT (n.trigger = 'routine' AND (COALESCE(n."clientNonce", '') LIKE ? OR COALESCE(n."clientNonce", '') LIKE ?)))`,
       `NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = r.id)`,
       `n.status = 'completed' AND n."createdAt" > r."createdAt"`,
       `ORDER BY (r."routineId" IS NOT NULL OR r.trigger = 'routine') ASC, r."updatedAt" ASC, r.id ASC`,

@@ -11,6 +11,7 @@ import {
   isApprovalAskBlock,
   isSecretAskBlock,
   MORNING_BRIEF_RUN_NONCE_PREFIX,
+  OPEN_LOOPS_RUN_NONCE_PREFIX,
   normalizeRunError,
   USER_PROGRESS_CLIENT_NONCE_PREFIX,
   WAITING_ON_USER_RUN_STATUSES,
@@ -238,6 +239,8 @@ export async function listSideThreadRequests(
 
 /** A morning brief run's nonce as a LIKE pattern (its prefix escaped). */
 const MORNING_BRIEF_RUN_PATTERN = `${MORNING_BRIEF_RUN_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+/** The evening check of open loops (its nonce): it only reads, in the main chat, and never replaces a failure either. */
+const OPEN_LOOPS_RUN_PATTERN = `${OPEN_LOOPS_RUN_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
 /** How long a failed turn keeps asking for the person's attention. */
 export const FAILED_WORK_WINDOW_DAYS = 1;
@@ -276,7 +279,8 @@ export async function failedWorkByBot(
     WHERE f."userId" = ${userId} AND f."botId" IN (${Prisma.join([...botIds])})
       AND f.status = 'failed' AND f."createdAt" > now() - (${Prisma.raw(String(FAILED_WORK_WINDOW_DAYS))} * interval '1 day')
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = f."threadId" AND n."createdAt" > f."createdAt"
-        AND NOT (n.trigger = 'routine' AND COALESCE(n."clientNonce", '') LIKE ${MORNING_BRIEF_RUN_PATTERN}))
+        AND NOT (n.trigger = 'routine' AND (COALESCE(n."clientNonce", '') LIKE ${MORNING_BRIEF_RUN_PATTERN}
+          OR COALESCE(n."clientNonce", '') LIKE ${OPEN_LOOPS_RUN_PATTERN})))
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = f.id)
       AND NOT (f."routineId" IS NOT NULL AND EXISTS (
         SELECT 1 FROM runs n WHERE n."routineId" = f."routineId" AND n."createdAt" > f."createdAt" AND n.status = 'completed'))

@@ -353,7 +353,7 @@ describe("account preferences", () => {
     });
   });
 
-  it("realigns the morning brief when the saved timezone changes or is cleared, never for an avatar-only save", async () => {
+  it("realigns the morning brief and the evening checks of open loops when the saved timezone changes or is cleared, never for an avatar-only save", async () => {
     const setup = preferencesDeps("organic", "Europe/Madrid");
     const transaction = vi.fn(async () => ({ wake: [], cancel: [] }));
     Object.assign(setup.deps.prisma, { $transaction: transaction });
@@ -363,7 +363,8 @@ describe("account preferences", () => {
     const response = await updatePreferences(setup, { timezone: null });
     expect(response.status).toBe(200);
     expect(setup.update).toHaveBeenLastCalledWith({ where: { id: "user-1" }, data: { timezone: null } });
-    expect(transaction).toHaveBeenCalledTimes(1);
+    // One transaction for the brief, one for the open-loops checks (each under its own locks).
+    expect(transaction).toHaveBeenCalledTimes(2);
   });
 
   it.each([null, "Europe/London"])(

@@ -2,6 +2,7 @@ import {
   PROACTIVE_LOOK_CLAIM_TTL_MS,
   PROACTIVE_LOOK_IDLE_MS,
   PROACTIVE_LOOK_ROUTINE_NAME,
+  OPEN_LOOPS_SOURCE,
   PENDING_REVIEW_SOURCE,
   PROACTIVE_LOOK_SOURCE,
   proactiveLookPrompt,
@@ -427,5 +428,14 @@ describe("classifyManagedRoutineRun", () => {
     expect(await classifyManagedRoutineRun(prismaWith({ ...row, createdByTokenName: null }).prisma, run)).toBeNull();
     expect(await classifyManagedRoutineRun(prismaWith({ ...row, userId: "u2" }).prisma, run)).toBeNull();
     expect(await classifyManagedRoutineRun({} as never, { ...run, trigger: "user", routineId: null })).toBeNull();
+  });
+
+  it("restricts the evening check of open loops by its provenance or its own nonce, and never a credential's routine", async () => {
+    expect(await classifyManagedRoutineRun(prismaWith({ ...row, createdByTokenName: OPEN_LOOPS_SOURCE }).prisma, run)).toBe("loops");
+    // Its run keeps the provenance on itself, also once its routine is gone.
+    expect(await classifyManagedRoutineRun({} as never, { ...run, trigger: "routine", routineId: null, clientNonce: "mycellios:open-loops:b1:2026-12-16T18:00:00.000Z" })).toBe("loops");
+    // The same name behind a credential is an ordinary routine; a deleted routine still fails closed.
+    expect(await classifyManagedRoutineRun(prismaWith({ ...row, createdByTokenName: OPEN_LOOPS_SOURCE, createdByTokenId: "tok-1" }).prisma, run)).toBeNull();
+    expect(await classifyManagedRoutineRun(prismaWith(null).prisma, { ...run, trigger: "routine" })).toBe("review");
   });
 });

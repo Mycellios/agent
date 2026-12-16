@@ -63,6 +63,26 @@ export const MorningBriefSetting = z.object({
   lastFingerprint: BriefFingerprint.optional(),
 }).strict();
 export type MorningBriefSetting = z.infer<typeof MorningBriefSetting>;
+/** Local hours the evening check of open loops may be set to (specs/proactive-micos, phase 5). */
+export const OPEN_LOOPS_HOUR_MIN = 16;
+export const OPEN_LOOPS_HOUR_MAX = 21;
+export const OPEN_LOOPS_DEFAULT_HOUR = 19;
+/**
+ * A Mico's evening check of open loops: once a local day it reads back what it asked the person or
+ * left started in their private chats and they did not pick up. Written only by the server: the
+ * owner's switch and local hour; `since` is when the person last turned it on; `lastAt` and
+ * `attemptRunId` are the last scheduled check admitted for this Mico (a Run now never writes them,
+ * so it never spends the day). Kept on this Mico, so the slot is the Mico's own: deleting another
+ * Mico never frees or spends it.
+ */
+export const OpenLoopsSetting = z.object({
+  enabled: z.boolean(),
+  hour: z.number().int().min(OPEN_LOOPS_HOUR_MIN).max(OPEN_LOOPS_HOUR_MAX),
+  since: z.string().optional(),
+  lastAt: z.string().optional(),
+  attemptRunId: z.string().min(1).max(200).optional(),
+}).strict();
+export type OpenLoopsSetting = z.infer<typeof OpenLoopsSetting>;
 export const MicoOverrides = z.object({
   localScripts: z.boolean().optional(),
   agentNewChat: z.boolean().optional(),
@@ -78,6 +98,8 @@ export const MicoOverrides = z.object({
   proactive: ProactiveSetting.optional(),
   /** Written only by the morning-brief procedures and its routine's checks, never by the generic settings update. */
   morningBrief: MorningBriefSetting.optional(),
+  /** Written only by the open-loops procedures and its routine's admission, never by the generic settings update. */
+  openLoops: OpenLoopsSetting.optional(),
 }).strict();
 export type MicoOverrides = z.infer<typeof MicoOverrides>;
 export const ResponseStyle = z.enum(["natural", "classic"]);
@@ -141,7 +163,7 @@ export const MicoSettingsState = z.object({
 });
 export type MicoSettingsState = z.infer<typeof MicoSettingsState>;
 export const MicoSettingsUpdate = z.object({ revision: z.number().int().nonnegative() }).and(z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ pendingReview: true, proactive: true, morningBrief: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
+  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ pendingReview: true, proactive: true, morningBrief: true, openLoops: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
   z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
   z.object({ kind: z.literal("all"), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
 ]));
@@ -209,3 +231,36 @@ export const MorningBriefUpdate = z.object({
   message: "Nothing to update",
 });
 export type MorningBriefUpdate = z.infer<typeof MorningBriefUpdate>;
+
+/** Why the evening check of open loops is not running right now, although it is on. */
+export const OpenLoopsPausedReason = z.enum(["inactive", "no_timezone", "engine"]);
+export type OpenLoopsPausedReason = z.infer<typeof OpenLoopsPausedReason>;
+/** What the settings screen shows about one Mico's evening check of open loops. */
+export const OpenLoopsState = z.object({
+  /** False while the operator switch is off: nothing can be turned on or run. */
+  available: z.boolean(),
+  enabled: z.boolean(),
+  hour: z.number().int().min(OPEN_LOOPS_HOUR_MIN).max(OPEN_LOOPS_HOUR_MAX),
+  /** The time zone it follows: the one saved in the person's profile, or null when none is. */
+  timezone: z.string().nullable(),
+  /**
+   * Not running although on: two weeks without the person or no time zone (it resumes on its own),
+   * or the Mico now answers with a CLI engine, which cannot hold the check's limits.
+   */
+  pausedReason: OpenLoopsPausedReason.nullable(),
+  routineId: z.string().nullable(),
+  nextRunAt: z.string().nullable(),
+  /** When the last scheduled check started, if any. */
+  lastCheckAt: z.string().nullable(),
+  /** The saved preferences could not be read, so nothing is changed until they are fixed. */
+  unreadable: z.boolean(),
+});
+export type OpenLoopsState = z.infer<typeof OpenLoopsState>;
+export const OpenLoopsUpdate = z.object({
+  botId: z.string().min(1).max(200),
+  enabled: z.boolean().optional(),
+  hour: z.number().int().min(OPEN_LOOPS_HOUR_MIN).max(OPEN_LOOPS_HOUR_MAX).optional(),
+}).strict().refine((value) => value.enabled !== undefined || value.hour !== undefined, {
+  message: "Nothing to update",
+});
+export type OpenLoopsUpdate = z.infer<typeof OpenLoopsUpdate>;

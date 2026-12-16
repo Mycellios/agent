@@ -14,6 +14,7 @@ import type { ActionApprovalRule } from "@mycellios/core";
 import {
   connectorKindFromToolName,
   forgottenScratchpadItems,
+  openLoopsEnabled,
   PENDING_REVIEW_MIN_GAP_MS,
   pendingReviewDetail,
   pendingReviewEnabled,
@@ -163,7 +164,8 @@ async function checkPending(
     // A busy or briefly unreachable database must not switch the review off for good.
     throw new RoutineWatchRetry("The open work could not be read just now.");
   }
-  const forgotten = forgottenScratchpadItems(rows, now);
+  // Phase 5: an open loop (marked title) is forgotten after 3 hours while its switch is on.
+  const forgotten = forgottenScratchpadItems(rows, now, { openLoops: openLoopsEnabled() });
   if (forgotten.length === 0) return settle(PENDING_NONE, previous ? "unchanged" : "baseline");
   const fingerprint = createHash("sha256")
     .update(now.toISOString().slice(0, 10))

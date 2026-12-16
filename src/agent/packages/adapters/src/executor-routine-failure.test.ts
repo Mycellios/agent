@@ -653,10 +653,10 @@ describe("running a routine retry", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("never retries any managed routine on its own (pending review and brief too), but retries an older credential's routine under such a name", async () => {
+  it("never retries any managed routine on its own (pending review, brief and open loops too), but retries an older credential's routine under such a name", async () => {
     // Before: only the look and the brief were matched, by name alone: the pending review was retried,
     // and an outside credential's routine named like a look was treated as one.
-    for (const source of ["mycellios:pending-review", "mycellios:morning-brief"]) {
+    for (const source of ["mycellios:pending-review", "mycellios:morning-brief", "mycellios:open-loops"]) {
       const { executor, prisma, send } = retryHarness({ source });
       await executor.retryRoutineRun("run-1");
       expect(prisma.$transaction).not.toHaveBeenCalled();

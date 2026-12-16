@@ -1,0 +1,450 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { localClock, OPEN_LOOPS_MAX_THREADS_SCANNED, OPEN_LOOPS_MESSAGES_SCANNED, OPEN_LOOPS_SOURCE } from "@mycellios/core";
+import type { PrismaClient } from "@mycellios/db";
+import { asSystem, createDb, LocalKeyProvider, masterKeysFromEnv, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { destroyBot } from "./child-bots.js";
+import { needsYouView, updateNeedsYouItem } from "./needs-you-state.js";
+import { collectNeedsYou } from "./needs-you.js";
+import {
+  claimOpenLoopsRun,
+  collectOpenLoopThreads,
+  evaluateOpenLoops,
+  openLoopsCreditsAvailable,
+  openLoopsStatus,
+  prepareOpenLoopsTurn,
+  queueManualOpenLoops,
+  staleOpenLoopItems,
+  updateOpenLoops,
+} from "./open-loops.js";
+import { classifyManagedRoutineRun } from "./proactive-look.js";
+
+const url = process.env.DATABASE_URL;
+const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe.sequential : describe.skip;
+
+type Identity = { userId: string; spaceId: string; botId: string; threadId: string };
+const on = { MYCELLIOS_OPEN_LOOPS: "true" };
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** The instant of hh:mm local time in a zone on a local date (YYYY-MM-DD), searched around that date. */
+function localMoment(date: string, zone: string, hour: number, minute: number): Date {
+  const midnightUtc = Date.parse(`${date}T00:00:00.000Z`);
+  for (let delta = -18 * 60; delta <= 42 * 60; delta += 1) {
+    const candidate = new Date(midnightUtc + delta * MINUTE);
+    const clock = localClock(candidate, zone)!;
+    if (clock.date === date && clock.minutes === hour * 60 + minute) return candidate;
+  }
+  throw new Error("no such local moment");
+}
+
+/**
+ * The evening check of open loops against real PostgreSQL, inside the owner's tenant context as the
+ * worker and the API run it: which private chats may end on an open loop (and every chat that must
+ * never be read), sealed messages that cannot be opened, open-loop items feeding the forgotten source
+ * of Needs you after three hours, the settings, the per-Mico day claimed once under real concurrency,
+ * Run now that never spends it, the turn's data and the wallet check. Run once as a superuser and
+ * once as a role without BYPASSRLS.
+ */
+describePostgres("Open loops (PostgreSQL)", () => {
+  let db: ReturnType<typeof createDb>;
+  let system: PrismaClient;
+  const identities: Identity[] = [];
+  const addresses: string[] = [];
+  const spaces: string[] = [];
+  const seqs = new Map<string, number>();
+  /** The latest Madrid 19:30 at or before the database's clock (the default 19:00 evening window). */
+  let now: Date;
+  const ago = (ms: number, from = now) => new Date(from.getTime() - ms);
+
+  async function provision(timezone: string | null = "Europe/Madrid"): Promise<Identity> {
+    const address = `open-loops-${randomUUID()}@mycellios.test`;
+    addresses.push(address);
+    const identity = await runAsSystem("open-loops fixture", () =>
+      provisionMessagingIdentity(db.prisma, { provider: "email", address }, { signupsEnabled: undefined, signupAllowlist: undefined }));
+    identities.push(identity);
+    spaces.push(identity.spaceId);
+    await system.user.update({ where: { id: identity.userId }, data: { timezone } });
+    return identity;
+  }
+  async function mico(who: Identity): Promise<Identity> {
+    const bot = await system.bot.create({ data: { userId: who.userId, spaceId: who.spaceId, name: `Mico ${randomUUID().slice(0, 6)}`, color: "ink" } });
+    const thread = await system.thread.create({ data: { userId: who.userId, spaceId: who.spaceId, botId: bot.id } });
+    return { userId: who.userId, spaceId: who.spaceId, botId: bot.id, threadId: thread.id };
+  }
+  async function thread(who: { userId: string; spaceId: string }, data: Record<string, unknown>) {
+    const sideKeys = data.taskBotId ? { taskKey: randomUUID(), projectKey: randomUUID() } : {};
+    return system.thread.create({ data: { userId: who.userId, spaceId: who.spaceId, ...sideKeys, ...data } });
+  }
+  /** One message in a chat: the person's (role user) or the Mico's (role bot), `minutes` before now. */
+  async function say(threadId: string, speaker: "person" | "mico", text: string, minutes: number, extra: Record<string, unknown> = {}, writer: PrismaClient = system) {
+    const seq = (seqs.get(threadId) ?? 0) + 1;
+    seqs.set(threadId, seq);
+    return writer.message.create({ data: {
+      threadId, seq, role: speaker === "person" ? "user" : "bot", blocks: [{ kind: "text", text }] as never, createdAt: ago(minutes * MINUTE), ...extra,
+    } });
+  }
+  async function run(who: Identity, threadId: string, data: Record<string, unknown>) {
+    const task = await system.task.create({ data: { userId: who.userId, spaceId: who.spaceId, botId: who.botId, threadId, prompt: "fixture", status: "queued" } });
+    return system.run.create({ data: { userId: who.userId, spaceId: who.spaceId, botId: who.botId, threadId, taskId: task.id, trigger: "user", status: "completed", ...data } });
+  }
+  const scopeOf = (who: Identity) => ({ spaceId: who.spaceId, userId: who.userId, botId: who.botId });
+  const tenant = (who: Identity) => ({ spaceId: who.spaceId, userId: who.userId });
+  const deps = () => ({
+    prisma: db.prisma,
+    jobs: { enqueue: vi.fn(async () => undefined), cancel: vi.fn(async () => undefined), close: vi.fn(async () => undefined) },
+    events: { append: vi.fn(async () => ({ seq: 1 })), notify: vi.fn(async () => undefined) },
+  });
+  const update = (who: Identity, patch: { enabled?: boolean; hour?: number }, env: Record<string, string | undefined> = on) =>
+    runAsTenant(tenant(who), () => updateOpenLoops(deps() as never, scopeOf(who), patch, env, now));
+  const status = (who: Identity, env: Record<string, string | undefined> = on) => runAsTenant(tenant(who), () => openLoopsStatus(db.prisma, scopeOf(who), env, now));
+  const collect = (who: Identity, prisma: PrismaClient = db.prisma) => runAsTenant(tenant(who), () => collectOpenLoopThreads(prisma, scopeOf(who), now));
+  const routineOf = (who: Identity) => system.routine.findFirstOrThrow({ where: { botId: who.botId, createdByTokenName: OPEN_LOOPS_SOURCE } });
+  const prefsOf = async (botId: string) => (await system.bot.findUniqueOrThrow({ where: { id: botId }, select: { micoPreferences: true } })).micoPreferences as Record<string, unknown> | null;
+  const checkRuns = (botId: string) => system.run.findMany({ where: { botId, clientNonce: { startsWith: "mycellios:open-loops:" } }, orderBy: { createdAt: "asc" } });
+
+  /** The check routine is due at `scheduledAt`, as the scheduler leaves it before a wake-up. */
+  async function due(who: Identity, scheduledAt = ago(20 * MINUTE)) {
+    const routine = await routineOf(who);
+    await system.routine.update({ where: { id: routine.id }, data: { nextRunAt: scheduledAt } });
+    return { routine, scheduledAt };
+  }
+  function claim(who: Identity, routine: { id: string; timezone: string; threadId: string | null }, scheduledAt: Date, when = now) {
+    return runAsTenant(tenant(who), () => claimOpenLoopsRun(db.prisma, {
+      routine: { id: routine.id, spaceId: who.spaceId, userId: who.userId, botId: who.botId, timezone: routine.timezone },
+      scheduledAt, nextRunAt: new Date(scheduledAt.getTime() + DAY), threadId: routine.threadId!, prompt: "check", env: on, now: when,
+    }));
+  }
+  const manual = (who: Identity, when = now) =>
+    runAsTenant(tenant(who), () => queueManualOpenLoops(db.prisma, { scope: scopeOf(who), threadId: who.threadId, prompt: "check", env: on, now: when }));
+  const gate = (who: Identity, routine: { id: string; timezone: string }, when = now) => runAsTenant(tenant(who), async () => {
+    const bot = await db.prisma.bot.findUniqueOrThrow({ where: { id: who.botId }, select: { micoPreferences: true } });
+    return evaluateOpenLoops(db.prisma, { id: routine.id, spaceId: who.spaceId, userId: who.userId, botId: who.botId, timezone: routine.timezone }, bot.micoPreferences, on, when);
+  });
+  /** A Mico question three hours old that nobody answered: one open loop in its main chat. */
+  const openQuestion = (who: Identity) => say(who.threadId, "mico", "Shall I book the table for Friday?", 3 * 60);
+
+  beforeAll(async () => {
+    db = createDb(url!);
+    system = asSystem(db.prisma);
+    const clock = (await system.$queryRaw<{ clock: Date }[]>`SELECT now() AS clock`)[0]!.clock;
+    for (let back = 0; back <= 2; back += 1) {
+      const date = localClock(new Date(clock.getTime() - back * DAY), "Europe/Madrid")!.date;
+      const candidate = localMoment(date, "Europe/Madrid", 19, 30);
+      if (candidate.getTime() <= clock.getTime()) {
+        now = candidate;
+        break;
+      }
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  afterAll(async () => {
+    if (system) {
+      await system.messagingIdentity.deleteMany({ where: { address: { in: addresses } } });
+      await system.organization.deleteMany({ where: { id: { in: spaces } } });
+      await system.user.deleteMany({ where: { id: { in: identities.map((identity) => identity.userId) } } });
+    }
+    if (db) {
+      await db.prisma.$disconnect();
+      await db.pool.end();
+    }
+  });
+
+  it("finds open loops only in the owner's private chats with this Mico, and never reads any other chat", async () => {
+    const owner = await provision();
+    const other = await provision();
+    const leo = await mico(owner);
+
+    // Open: the Mico asked three hours ago and nobody answered (the main chat).
+    await say(owner.threadId, "person", "Find me a restaurant", 4 * 60);
+    await openQuestion(owner);
+    // Moved on: two replies after the question, about something else (a side conversation).
+    const movedOn = await thread(owner, { taskBotId: owner.botId, title: "Trip" });
+    await say(movedOn.id, "mico", "Do you want the window seat?", 5 * 60);
+    await say(movedOn.id, "person", "By the way, what's the weather?", 4 * 60);
+    await say(movedOn.id, "person", "And tomorrow?", 4 * 60 - 1);
+    // Answered: exactly one reply after the question.
+    const answered = await thread(owner, { taskBotId: owner.botId });
+    await say(answered.id, "mico", "Shall I send it now?", 5 * 60);
+    await say(answered.id, "person", "Yes please", 4 * 60);
+    // Too recent: asked thirty minutes ago, the person may still answer.
+    const recent = await thread(owner, { taskBotId: owner.botId });
+    await say(recent.id, "mico", "Which colour?", 30);
+    // Too old: the question is from two days ago.
+    const old = await thread(owner, { taskBotId: owner.botId });
+    await say(old.id, "mico", "Which colour?", 2 * 24 * 60);
+
+    // None of these may ever be read: a member's conversation, archived, being deleted, a routine's
+    // own chat, a group, an outside chat, another Mico's chat and another owner's.
+    const never = [
+      await thread(owner, { taskBotId: owner.botId, memberUserId: other.userId }),
+      await thread(owner, { taskBotId: owner.botId, archivedAt: now }),
+      await thread(owner, { taskBotId: owner.botId, deleteAfter: new Date(now.getTime() + HOUR) }),
+      await thread(owner, { taskBotId: owner.botId, startedBy: "routine" }),
+      await thread(owner, { groupId: (await system.chatGroup.create({ data: { spaceId: owner.spaceId, userId: owner.userId, name: "Group" } })).id }),
+      await thread(owner, { externalConversationId: (await system.externalConversation.create({ data: { provider: "slack", workspaceId: "w", externalKey: randomUUID(),
+        conversationId: "c", spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId } })).id }),
+      await thread(owner, { taskBotId: leo.botId }),
+      { id: other.threadId },
+    ];
+    for (const row of never) await say(row.id, "mico", "Shall I book it?", 3 * 60);
+
+    // A member's message, a webhook payload and the check's own reply never count as a turn.
+    const member = await thread(owner, { taskBotId: owner.botId });
+    await say(member.id, "mico", "Shall I order more?", 5 * 60);
+    await say(member.id, "person", "I am a member, yes", 4 * 60, { authorUserId: other.userId });
+    const hookSource = await say(member.id, "person", "{\"event\":\"push\"}", 4 * 60 - 1);
+    await run(owner, member.id, { trigger: "webhook", sourceMessageId: hookSource.id });
+    const checkReply = await thread(owner, { taskBotId: owner.botId });
+    await say(checkReply.id, "mico", "Should we pick a date?", 3 * 60);
+    const checkRun = await run(owner, checkReply.id, { trigger: "routine", clientNonce: `mycellios:open-loops:${owner.botId}:${now.toISOString()}` });
+    await say(checkReply.id, "mico", "Still waiting: the date?", 2.5 * 60, { runId: checkRun.id });
+
+    const found = await collect(owner);
+    expect(Object.fromEntries(found.map((entry) => [entry.threadId, [entry.reason, entry.main]]))).toEqual({
+      [owner.threadId]: ["idle", true],
+      [movedOn.id]: ["moved_on", false],
+      [member.id]: ["idle", false],
+      [checkReply.id]: ["idle", false],
+    });
+    // Only the person's and this Mico's own words reach the check, and never the check's own reply.
+    const memberChat = found.find((entry) => entry.threadId === member.id)!;
+    expect(memberChat.messages.map((message) => message.speaker)).toEqual(["mico"]);
+    expect(found.find((entry) => entry.threadId === checkReply.id)!.messages.map((message) => message.text)).toEqual(["Should we pick a date?"]);
+    expect(JSON.stringify(found)).not.toMatch(/member, yes|event|Still waiting/);
+
+    // The other owner never sees the first owner's chats (and finds their own).
+    expect((await collect(other)).map((entry) => entry.threadId)).toEqual([other.threadId]);
+  });
+
+  it("reads at most the bounded chats and messages, the most recently active first", async () => {
+    const owner = await provision();
+    // One more chat than are scanned, each with an open question; the oldest activity drops out.
+    const chats = [];
+    for (let index = 0; index <= OPEN_LOOPS_MAX_THREADS_SCANNED; index += 1) {
+      const row = await thread(owner, { taskBotId: owner.botId });
+      await say(row.id, "mico", `Question ${index}?`, 3 * 60 + index);
+      chats.push(row.id);
+    }
+    const found = await collect(owner);
+    expect(found).toHaveLength(OPEN_LOOPS_MAX_THREADS_SCANNED);
+    expect(found.map((entry) => entry.threadId)).not.toContain(chats.at(-1));
+
+    // A long chat is read to its newest messages only.
+    const other = await provision();
+    for (let index = 0; index < OPEN_LOOPS_MESSAGES_SCANNED + 4; index += 1) await say(other.threadId, index % 2 ? "mico" : "person", `Line ${index}`, 10 * 60 - index);
+    await say(other.threadId, "mico", "Shall I go ahead?", 3 * 60);
+    const [long] = await collect(other);
+    expect(long!.messages).toHaveLength(OPEN_LOOPS_MESSAGES_SCANNED);
+    expect(long!.messages.at(-1)!.text).toBe("Shall I go ahead?");
+  });
+
+  it("leaves out a chat with a sealed message it cannot open and still reads the others", async () => {
+    const owner = await provision();
+    const sealed = createDb(url!, { encryptContent: true,
+      keyProvider: new LocalKeyProvider([{ id: `open-loops-${randomUUID()}`, key: randomBytes(32) }, ...masterKeysFromEnv()]) });
+    try {
+      const writer = asSystem(sealed.prisma);
+      await say(owner.threadId, "mico", "Shall I renew the domain?", 3 * 60, {}, writer);
+      const broken = await thread(owner, { taskBotId: owner.botId });
+      await say(broken.id, "person", "Plan the offsite", 4 * 60, {}, writer);
+      const card = await say(broken.id, "mico", "Which city?", 3 * 60, {}, writer);
+      const [stored] = await writer.$queryRaw<Array<{ sealed: string | null }>>`SELECT blocks->0->>'$sealed' AS sealed FROM messages WHERE id = ${card.id}`;
+      expect(stored?.sealed).toMatch(/^rkz1:/);
+      const tampered = `${stored!.sealed!.slice(0, -4)}${stored!.sealed!.endsWith("AAAA") ? "BBBB" : "AAAA"}`;
+      await writer.$executeRaw`UPDATE messages SET blocks = jsonb_set(blocks, '{0,$sealed}', to_jsonb(${tampered}::text)) WHERE id = ${card.id}`;
+
+      const found = await collect(owner, sealed.prisma);
+      expect(found.map((entry) => [entry.threadId, entry.messages.map((message) => message.text)])).toEqual([[owner.threadId, ["Shall I renew the domain?"]]]);
+      expect(JSON.stringify(found)).not.toMatch(/offsite|rkz1/);
+    } finally {
+      await sealed.prisma.$disconnect();
+      await sealed.pool.end();
+    }
+  });
+
+  it("lists an open loop as forgotten after three hours only while the switch is on, under the usual key, and takes Done and Useful", async () => {
+    const owner = await provision();
+    const leo = await mico(owner);
+    await system.scratchpadItem.createMany({ data: [
+      { spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId, title: "↺ Confirm the venue", status: "open", updatedAt: ago(4 * HOUR) },
+      { spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId, title: "Plain item", status: "open", updatedAt: ago(4 * HOUR) },
+      { spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId, title: "↺ Too fresh", status: "open", updatedAt: ago(2 * HOUR) },
+      { spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId, title: "↺ Closed", status: "done", updatedAt: ago(5 * HOUR) },
+      { spaceId: leo.spaceId, botId: leo.botId, userId: owner.userId, title: "↺ Ask for the quote", status: "parked", updatedAt: ago(5 * HOUR) },
+    ] });
+    const list = async () => (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), now))).items.filter((item) => item.kind === "forgotten");
+
+    // Switch off: a day as before, so nothing here is forgotten yet.
+    expect(await list()).toEqual([]);
+
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const items = await list();
+    expect(items.map((item) => [item.key.replace(/\.[0-9a-f]{16}$/, ""), item.count, item.detail]).sort()).toEqual([
+      [`forgotten:${leo.botId}`, 1, "↺ Ask for the quote"],
+      [`forgotten:${owner.botId}`, 1, "↺ Confirm the venue"],
+    ].sort());
+    for (const item of items) expect(item.key).toMatch(/^forgotten:[^.]+\.[0-9a-f]{16}$/);
+    // The check's own reading of stale items is the same set, per Mico.
+    expect((await runAsTenant(tenant(owner), () => staleOpenLoopItems(db.prisma, scopeOf(owner), now))).map((row) => row.title)).toEqual(["↺ Confirm the venue"]);
+
+    // Done hides that occurrence; Useful keeps it listed with the feedback.
+    const mine = items.find((item) => item.botId === owner.botId)!;
+    const theirs = items.find((item) => item.botId === leo.botId)!;
+    const act = (item: typeof mine, action: "done" | "useful") => runAsTenant(tenant(owner), () =>
+      updateNeedsYouItem(db.prisma, tenant(owner), { key: item.key, since: item.since, action, kind: item.kind, count: item.count }, now));
+    expect(await act(mine, "done")).toEqual({ changed: true });
+    expect(await act(theirs, "useful")).toEqual({ changed: true });
+    const view = await runAsTenant(tenant(owner), () => needsYouView(db.prisma, tenant(owner), now));
+    expect(view.items.filter((item) => item.kind === "forgotten").map((item) => [item.botId, item.feedback])).toEqual([[leo.botId, "useful"]]);
+  });
+
+  it("is turned on only by its owner with a time zone, never rewrites unreadable preferences, and reports each state", async () => {
+    const owner = await provision();
+    expect(await update(owner, { enabled: true }, {})).toEqual({ ok: false, code: "off" });
+
+    // No time zone: refused, nothing written, and never a UTC schedule.
+    const nowhere = await provision(null);
+    expect(await update(nowhere, { enabled: true })).toEqual({ ok: false, code: "no_timezone" });
+    expect(await system.routine.count({ where: { botId: nowhere.botId } })).toBe(0);
+
+    // Unreadable preferences: refused and left exactly as they were.
+    const broken = await mico(owner);
+    await system.bot.update({ where: { id: broken.botId }, data: { micoPreferences: { openLoops: { enabled: true, hour: 3 } } } });
+    expect(await update(broken, { enabled: true })).toEqual({ ok: false, code: "unreadable" });
+    expect(await prefsOf(broken.botId)).toEqual({ openLoops: { enabled: true, hour: 3 } });
+    expect(await status(broken)).toMatchObject({ unreadable: true, enabled: false });
+
+    // Another engine: refused.
+    const cli = await mico(owner);
+    await system.bot.update({ where: { id: cli.botId }, data: { agentEngine: "claude" } });
+    expect(await update(cli, { enabled: true })).toEqual({ ok: false, code: "engine" });
+
+    // On: one managed routine in the main chat, at the chosen hour in the person's zone.
+    await system.bot.update({ where: { id: owner.botId }, data: { micoPreferences: { showPlan: false } } });
+    expect(await update(owner, { enabled: true, hour: 20 })).toEqual({ ok: true });
+    const routine = await routineOf(owner);
+    expect(routine).toMatchObject({ threadId: owner.threadId, timezone: "Europe/Madrid", active: true, createdByTokenId: null, notify: true,
+      webhookEnabled: false });
+    expect(routine.crons).toEqual([expect.stringMatching(/^\d{1,2} 20 \* \* \*$/)]);
+    expect(await prefsOf(owner.botId)).toEqual({ showPlan: false, openLoops: { enabled: true, hour: 20, since: now.toISOString() } });
+    expect(await status(owner)).toMatchObject({ available: true, enabled: true, hour: 20, timezone: "Europe/Madrid", pausedReason: null, routineId: routine.id });
+    // Twice at once: still one routine.
+    await Promise.all([update(owner, { enabled: true }), update(owner, { enabled: true })]);
+    expect(await system.routine.count({ where: { botId: owner.botId, createdByTokenName: OPEN_LOOPS_SOURCE } })).toBe(1);
+
+    // Two weeks without the person: paused for inactivity.
+    await system.bot.update({ where: { id: owner.botId }, data: { micoPreferences: { openLoops: { enabled: true, hour: 20, since: ago(20 * DAY).toISOString() } } } });
+    expect(await status(owner)).toMatchObject({ pausedReason: "inactive" });
+    // Off keeps the record and stops the routine; with the switch off it still turns off.
+    expect(await update(owner, { enabled: false }, {})).toEqual({ ok: true });
+    expect((await routineOf(owner)).active).toBe(false);
+    expect(await status(owner, {})).toMatchObject({ available: false, enabled: false });
+  });
+
+  it("claims one scheduled check a day per Mico, even with ten wake-ups at once (five times), and Run now never spends it", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const owner = await provision();
+      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+      const { routine, scheduledAt } = await due(owner);
+      // Nothing open: quiet, no model and nothing written.
+      expect(await gate(owner, routine)).toEqual({ run: false, reason: "nothing" });
+      expect(await manual(owner)).toEqual({ ok: true, runId: null, created: false, nothing: true });
+      expect(await checkRuns(owner.botId)).toHaveLength(0);
+
+      await openQuestion(owner);
+      expect(await gate(owner, routine)).toEqual({ run: true });
+      // Run now first: a run of its own, the day stays free.
+      const asked = await manual(owner);
+      expect(asked).toMatchObject({ ok: true, created: true, nothing: false });
+      expect(await manual(owner)).toEqual({ ok: true, runId: asked.ok ? asked.runId : null, created: false, nothing: false });
+      expect(await prefsOf(owner.botId)).not.toHaveProperty("openLoops.lastAt");
+
+      const claims = await Promise.all(Array.from({ length: 10 }, () => claim(owner, routine, scheduledAt)));
+      const admitted = claims.filter((entry) => entry && "run" in entry);
+      expect(admitted).toHaveLength(1);
+      expect(claims.filter((entry) => entry === null)).toHaveLength(9);
+      const scheduled = (admitted[0] as { run: { id: string; clientNonce: string | null; routineId: string | null; trigger: string; spaceId: string; userId: string; botId: string } }).run;
+      expect(scheduled.clientNonce).toBe(`mycellios:open-loops:${owner.botId}:${now.toISOString()}`);
+      expect(await prefsOf(owner.botId)).toMatchObject({ openLoops: { lastAt: now.toISOString(), attemptRunId: scheduled.id } });
+      expect(await runAsTenant(tenant(owner), () => classifyManagedRoutineRun(db.prisma, scheduled))).toBe("loops");
+      // Without its nonce the run is still the check, by its routine's provenance.
+      expect(await runAsTenant(tenant(owner), () => classifyManagedRoutineRun(db.prisma, { ...scheduled, clientNonce: null }))).toBe("loops");
+
+      // Later the same evening: the day is spent, a re-armed occurrence is skipped as same day.
+      const again = new Date(now.getTime() + 30 * MINUTE);
+      expect(await gate(owner, routine, again)).toEqual({ run: false, reason: "same_day" });
+      await system.routine.update({ where: { id: routine.id }, data: { nextRunAt: ago(5 * MINUTE, again) } });
+      expect(await claim(owner, routine, ago(5 * MINUTE, again), again)).toEqual({ skipped: "same_day", advanced: true });
+      // Run now still works after the scheduled check (once the earlier one finished).
+      await system.run.update({ where: { id: asked.ok ? asked.runId! : "" }, data: { status: "completed" } });
+      expect(await manual(owner, again)).toMatchObject({ ok: true, created: true });
+      expect((await checkRuns(owner.botId)).filter((row) => !row.clientNonce!.endsWith(":manual"))).toHaveLength(1);
+    }
+  });
+
+  it("gives the turn the open chats as data and ends quiet once the person answered", async () => {
+    const owner = await provision();
+    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+    const { routine, scheduledAt } = await due(owner);
+    await openQuestion(owner);
+    const claimed = await claim(owner, { ...routine, timezone: routine.timezone }, scheduledAt);
+    const check = (claimed as { run: Parameters<typeof prepareOpenLoopsTurn>[1] }).run;
+    const turn = (when: Date) => runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+    const ready = await turn(new Date(now.getTime() + MINUTE));
+    expect(ready).toMatchObject({ ok: true, note: expect.stringContaining(`/app/${owner.botId}`) });
+    expect(ready.ok && ready.note).toContain("Shall I book the table for Friday?");
+    // Another Mico's run never passes as this one's check.
+    expect(await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, { ...check, clientNonce: `mycellios:open-loops:other:${now.toISOString()}` }, on, now)))
+      .toEqual({ ok: false, reason: "not_admitted" });
+    // The person answers before the turn starts: nothing is open, so no model.
+    await say(owner.threadId, "person", "Yes, book it", 1);
+    expect(await turn(new Date(now.getTime() + 2 * MINUTE))).toEqual({ ok: false, reason: "nothing" });
+    // Past the evening window: quiet too.
+    expect(await turn(new Date(now.getTime() + 4 * HOUR))).toEqual({ ok: false, reason: "outside_window" });
+  });
+
+  it("keeps each Mico's day its own: deleting one Mico neither frees nor spends another's", async () => {
+    const owner = await provision();
+    const leo = await mico(owner);
+    for (const who of [owner, leo]) {
+      expect(await update(who, { enabled: true })).toEqual({ ok: true });
+      await openQuestion(who);
+    }
+    const first = await due(owner);
+    const second = await due(leo);
+    // Per Mico, not per person: both Micos get their check the same evening.
+    expect(await claim(owner, first.routine, first.scheduledAt)).toMatchObject({ run: expect.anything() });
+    expect(await claim(leo, second.routine, second.scheduledAt)).toMatchObject({ run: expect.anything() });
+
+    const bot = await system.bot.findUniqueOrThrow({ where: { id: leo.botId } });
+    const context = { operationId: randomUUID(), traceId: randomUUID(), spaceId: leo.spaceId, userId: leo.userId, botId: leo.botId, signal: new AbortController().signal };
+    await runAsTenant(tenant(leo), () => destroyBot({ ...deps(), sandbox: {} as never, home: {} as never } as never, { ...bot, archivedAt: null }, context, { deleteMemories: true }));
+    expect(await system.bot.count({ where: { id: leo.botId } })).toBe(0);
+    expect(await system.routine.count({ where: { botId: leo.botId } })).toBe(0);
+    expect(await checkRuns(leo.botId)).toHaveLength(0);
+    // The first Mico's day is still spent, and its record untouched.
+    const later = new Date(now.getTime() + 20 * MINUTE);
+    expect(await gate(owner, first.routine, later)).toEqual({ run: false, reason: "same_day" });
+    expect(await prefsOf(owner.botId)).toMatchObject({ openLoops: { lastAt: now.toISOString() } });
+  });
+
+  it("pays only from a wallet in Credit mode with Credits left after expired lots", async () => {
+    const owner = await provision();
+    const available = () => runAsTenant(tenant(owner), () => openLoopsCreditsAvailable(db.prisma, tenant(owner), now));
+    const { organizationId } = await system.space.findUniqueOrThrow({ where: { id: owner.spaceId }, select: { organizationId: true } });
+    await system.modelCreditAccount.deleteMany({ where: { organizationId } });
+    expect(await available()).toBe(false);
+    await system.modelCreditAccount.create({ data: { organizationId, mode: "credits", balanceMicros: 300_000n } });
+    expect(await available()).toBe(true);
+    await system.modelCreditLot.create({ data: { id: randomUUID(), organizationId, amountMicros: 300_000n, availableMicros: 300_000n, expiresAt: ago(HOUR) } });
+    expect(await available()).toBe(false);
+    await system.modelCreditAccount.update({ where: { organizationId }, data: { mode: "byok" } });
+    expect(await available()).toBe(false);
+  });
+});

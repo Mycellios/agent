@@ -52,7 +52,7 @@ import {
   HostedWebDbUpdateInput,
   HostedWebDbWriteResult,
 } from "./hosted-web-db.js";
-import { MicoSettingsState, MicoSettingsUpdate, MorningBriefState, MorningBriefUpdate, ProactiveLookState, ProactiveLookUpdate } from "./mico-settings.js";
+import { MicoSettingsState, MicoSettingsUpdate, MorningBriefState, MorningBriefUpdate, OpenLoopsState, OpenLoopsUpdate, ProactiveLookState, ProactiveLookUpdate } from "./mico-settings.js";
 import { NeedsYouList, NeedsYouListInput, NeedsYouUpdateInput, NeedsYouUpdateResult } from "./needs-you.js";
 import {
   TransferExportInputSchema,
@@ -643,6 +643,19 @@ export const appContract = {
   morningBrief: {
     status: oc.output(MorningBriefState),
     update: oc.input(MorningBriefUpdate).output(MorningBriefState),
+  },
+  /**
+   * A Mico's evening check of open loops (specs/proactive-micos, phase 5): once a local day it reads
+   * back what it asked the person in their private chats and they did not pick up. Owner only; off
+   * unless MYCELLIOS_OPEN_LOOPS is set.
+   */
+  openLoops: {
+    status: oc.input(z.object({ botId: Id })).output(OpenLoopsState),
+    update: oc.input(OpenLoopsUpdate).output(OpenLoopsState),
+    /** One check now. It never spends the day's scheduled check; with nothing open it starts no turn. */
+    runNow: oc
+      .input(z.object({ botId: Id }))
+      .output(z.object({ runId: Id.nullable(), nothing: z.boolean() })),
   },
   preferences: {
     micos: oc.output(MicoSettingsState),

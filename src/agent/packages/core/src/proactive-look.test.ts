@@ -168,7 +168,7 @@ describe("outside entries never reach a managed routine", () => {
         expect(matches(row)).toBe(managedRoutineSource(row) === null);
       }
     }
-    expect(MANAGED_ROUTINE_SOURCES).toEqual([PROACTIVE_LOOK_SOURCE, "mycellios:pending-review", "mycellios:morning-brief"]);
+    expect(MANAGED_ROUTINE_SOURCES).toEqual([PROACTIVE_LOOK_SOURCE, "mycellios:pending-review", "mycellios:morning-brief", "mycellios:open-loops"]);
   });
 
   it("switches every outside trigger off when a managed routine is saved", () => {

@@ -1,6 +1,7 @@
 import type { RoutineRunSource } from "@mycellios/contracts";
 import { nextRoutineRunDateAcross } from "./cron.js";
 import { isManualMorningBriefRun, isMorningBriefRun } from "./morning-brief.js";
+import { isManualOpenLoopsRun, isOpenLoopsRun } from "./open-loops.js";
 
 /**
  * Every run started through routines.testRun (Test or Run in the app, a local script, a
@@ -56,6 +57,8 @@ export function routineRunSource(
   if (run.retryOfRunId) return "retry";
   // A morning brief keeps both its provenance and whether the person asked for it on its nonce.
   if (isMorningBriefRun(run)) return isManualMorningBriefRun(run) ? "manual" : "schedule";
+  // So does the evening check of open loops.
+  if (isOpenLoopsRun(run)) return isManualOpenLoopsRun(run) ? "manual" : "schedule";
   if (nonce.startsWith(ROUTINE_SCRIPT_NONCE_PREFIX)) return "script";
   if (nonce.startsWith(ROUTINE_CHAT_NONCE_PREFIX)) return "chat";
   if (nonce.startsWith(ROUTINE_TEST_NONCE_PREFIX)) return "manual";

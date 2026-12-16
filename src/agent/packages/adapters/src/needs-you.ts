@@ -4,6 +4,10 @@ import {
   isSecretAskBlock,
   mergeNeedsYou,
   MORNING_BRIEF_RUN_NONCE_PREFIX,
+  OPEN_LOOP_STALE_MS,
+  OPEN_LOOP_TITLE_PATTERN,
+  OPEN_LOOPS_RUN_NONCE_PREFIX,
+  openLoopsEnabled,
   plainTextFromMarkdown,
   PENDING_REVIEW_STALE_MS,
   PROACTIVE_LOOK_SOURCE,
@@ -54,10 +58,13 @@ const TEST_NONCE_PATTERN = `${ROUTINE_TEST_NONCE_PREFIX.replace(/[\\%_]/g, (char
  * brief that reports it must not make it disappear from the next read).
  */
 const MORNING_BRIEF_RUN_PATTERN = `${MORNING_BRIEF_RUN_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+/** The evening check of open loops (phase 5) runs in the main chat too and only reads: same rule. */
+const OPEN_LOOPS_RUN_PATTERN = `${OPEN_LOOPS_RUN_NONCE_PREFIX.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 function morningBriefRunSql(alias: string) {
   // COALESCE: a run without a nonce is no brief. Without it the NOT around this test would be
   // unknown (NULL) for an ordinary routine run, so that later run would never replace a failure.
-  return Prisma.sql`(${Prisma.raw(alias)}.trigger = 'routine' AND COALESCE(${Prisma.raw(alias)}."clientNonce", '') LIKE ${MORNING_BRIEF_RUN_PATTERN})`;
+  return Prisma.sql`(${Prisma.raw(alias)}.trigger = 'routine' AND (COALESCE(${Prisma.raw(alias)}."clientNonce", '') LIKE ${MORNING_BRIEF_RUN_PATTERN}
+    OR COALESCE(${Prisma.raw(alias)}."clientNonce", '') LIKE ${OPEN_LOOPS_RUN_PATTERN}))`;
 }
 
 /** The Mico `alias` of a row is the caller's own, in this Space, and not archived. */
@@ -306,8 +313,13 @@ const FINGERPRINT = /^[0-9a-f]{16}$/;
  */
 async function forgottenItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
   const staleBefore = new Date(now.getTime() - PENDING_REVIEW_STALE_MS);
+  // Phase 5: with its switch on, an open loop (title marked) is forgotten after 3 hours instead of a
+  // day, under the same key, count and fingerprint rules. With the switch off the query is unchanged.
+  const staleSql = openLoopsEnabled()
+    ? Prisma.sql`(s."updatedAt" <= ${staleBefore} OR (ltrim(s.title) LIKE ${OPEN_LOOP_TITLE_PATTERN} AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_STALE_MS)}))`
+    : Prisma.sql`s."updatedAt" <= ${staleBefore}`;
   const stale = Prisma.sql`s."spaceId" = ${scope.spaceId} AND s."userId" = ${scope.userId}
-    AND s.status IN ('open', 'parked') AND s."updatedAt" <= ${staleBefore}`;
+    AND s.status IN ('open', 'parked') AND ${staleSql}`;
   const { rows, truncated } = bounded<ForgottenRow>(await prisma.$queryRaw<ForgottenRow[]>`
     SELECT s."botId", COUNT(*)::int AS count, MIN(s."updatedAt") AS oldest,
       left(md5(string_agg(s.id, ',' ORDER BY s.id)), 16) AS fingerprint

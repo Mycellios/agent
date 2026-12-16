@@ -107,3 +107,20 @@ it("validates a proactive update: bounded focus, a known frequency and at least 
   expect(ProactiveLookUpdate.safeParse({ botId: "b", focus: "x".repeat(201) }).success).toBe(false);
   expect(ProactiveLookUpdate.safeParse({ botId: "b", enabled: true, pausedReason: "inactive" }).success).toBe(false);
 });
+
+it("keeps the evening check of open loops strict, bounded to 16-21 and out of the generic settings update", async () => {
+  const { OpenLoopsSetting, OpenLoopsUpdate, OPEN_LOOPS_DEFAULT_HOUR } = await import("./mico-settings.js");
+  expect(OPEN_LOOPS_DEFAULT_HOUR).toBe(19);
+  expect(MicoOverrides.safeParse({ openLoops: { enabled: true, hour: 19 } }).success).toBe(true);
+  expect(MicoOverrides.safeParse({ openLoops: { enabled: true, hour: 15 } }).success).toBe(false);
+  expect(MicoOverrides.safeParse({ openLoops: { enabled: true, hour: 22 } }).success).toBe(false);
+  // Strict: an unknown key makes the whole preferences unreadable (never rewritten by the server).
+  expect(OpenLoopsSetting.safeParse({ enabled: true, hour: 19, extra: 1 }).success).toBe(false);
+  expect(readMicoOverrides({ openLoops: { enabled: true, hour: 19, extra: 1 }, showPlan: true })).toEqual({});
+  // Only the open-loops procedures write it.
+  expect(MicoSettingsUpdate.safeParse({ revision: 0, kind: "defaults", patch: { openLoops: { enabled: true, hour: 19 } } }).success).toBe(false);
+  expect(MicoSettingsUpdate.safeParse({ revision: 0, kind: "bot", botId: "b", key: "openLoops", value: true }).success).toBe(false);
+  expect(OpenLoopsUpdate.safeParse({ botId: "b" }).success).toBe(false);
+  expect(OpenLoopsUpdate.safeParse({ botId: "b", hour: 21 }).success).toBe(true);
+  expect(OpenLoopsUpdate.safeParse({ botId: "b", hour: 21, lastAt: "x" }).success).toBe(false);
+});

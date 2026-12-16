@@ -1,3 +1,4 @@
+import { isOpenLoopItem, OPEN_LOOP_STALE_MS } from "./open-loops.js";
 import { escapePromptData } from "./prompt-data.js";
 
 /**
@@ -74,11 +75,15 @@ export function pendingReviewEnabled(env: Record<string, string | undefined> = p
 
 export type PendingReviewItem = { id: string; title: string; updatedAt: Date };
 
-/** Open items untouched for a day, oldest first. */
-export function forgottenScratchpadItems<T extends PendingReviewItem>(items: readonly T[], now: Date): T[] {
+/**
+ * Open items untouched for a day, oldest first. With `openLoops` (the phase 5 switch) an open loop
+ * (title marked with OPEN_LOOP_MARKER) is forgotten after 3 hours instead.
+ */
+export function forgottenScratchpadItems<T extends PendingReviewItem>(items: readonly T[], now: Date, options: { openLoops?: boolean } = {}): T[] {
   const cutoff = now.getTime() - PENDING_REVIEW_STALE_MS;
+  const loopCutoff = now.getTime() - OPEN_LOOP_STALE_MS;
   return items
-    .filter((item) => item.updatedAt.getTime() <= cutoff)
+    .filter((item) => item.updatedAt.getTime() <= (options.openLoops && isOpenLoopItem(item) ? loopCutoff : cutoff))
     .sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime() || a.id.localeCompare(b.id));
 }
 

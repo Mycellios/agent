@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addScratchpadItemFromTool,
   completeScratchpadItemFromTool,
@@ -127,6 +127,31 @@ describe("scratchpad tools store", () => {
     expect(findFirst).toHaveBeenCalledWith({ where: scope });
     expect(updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ where: scope }));
     expect(deleteMany).toHaveBeenCalledWith({ where: scope });
+  });
+
+  describe("an open loop (phase 5)", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+    const reword = async (title: string, newTitle: string) => {
+      const existing = row({ id: "item-1", title, status: "open" });
+      const updateManyAndReturn = vi.fn(async ({ data }: { data: Record<string, unknown> }) => [row({ ...existing, ...data, status: existing.status })]);
+      const prisma = { scratchpadItem: { findFirst: vi.fn(async () => existing), updateManyAndReturn } };
+      await updateScratchpadItemFromTool({ prisma: prisma as never }, { spaceId: "ws", botId: "bot", userId: "user", itemId: "item-1", title: newTitle });
+      return (updateManyAndReturn.mock.calls[0]![0] as { data: { title?: string } }).data.title;
+    };
+
+    it("keeps its marker when the Mico rewords it while the switch is on", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      expect(await reword("\u21BA Confirm the venue", "Confirm the venue and the time")).toBe("\u21BA Confirm the venue and the time");
+      expect(await reword("\u21BA Confirm the venue", "\u21BA Venue confirmed?")).toBe("\u21BA Venue confirmed?");
+      // An ordinary item stays ordinary.
+      expect(await reword("Draft", "Draft v2")).toBe("Draft v2");
+    });
+
+    it("changes nothing with the switch off", async () => {
+      expect(await reword("\u21BA Confirm the venue", "Confirm the venue")).toBe("Confirm the venue");
+    });
   });
 
   it("reports not found when the item leaves the scope before the write", async () => {

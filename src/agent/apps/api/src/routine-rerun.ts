@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { runContinueJob } from "@mycellios/adapter-kit";
-import { queueManualMorningBrief, routineRunModelPin, type ManualMorningBriefResult } from "@mycellios/adapters";
+import { queueManualMorningBrief, queueManualOpenLoops, routineRunModelPin, type ManualMorningBriefResult, type ManualOpenLoopsResult } from "@mycellios/adapters";
 import type { Actor } from "@mycellios/contracts";
 import {
   connectionMatchesRoutineService,
@@ -120,6 +120,32 @@ export async function queueMorningBriefRun(
     prompt,
   });
   if (!result.ok) return result;
+  const run = await deps.prisma.run.findFirst({ where: { id: result.runId, spaceId: actor.spaceId, userId: actor.userId }, select: RUN_SELECT });
+  if (!run) throw new IsolationError();
+  return { run, created: result.created };
+}
+
+/**
+ * The person's Run now of a Mico's evening check of open loops (phase 5): through the check's own
+ * admission (switch, setting on, Pi engine), never spending the day's scheduled check. With nothing
+ * open it starts no turn (`nothing`, no cost). Its run carries the check's nonce, so its limits stay
+ * with it whatever happens to the routine.
+ */
+export async function queueOpenLoopsRun(
+  { deps, agentSkills }: Ctx,
+  actor: Actor,
+  routine: { id: string; botId: string; prompt: string },
+): Promise<{ run: QueuedRoutineRun; created: boolean } | { nothing: true } | Extract<ManualOpenLoopsResult, { ok: false }>> {
+  const { id: threadId } = await ensureRoutineThread(deps.prisma, actor, routine.id);
+  const skillRecords = await agentSkills.listWithContent(actor);
+  const prompt = expandSkillReferencesInPrompt(routine.prompt, skillRecords);
+  const result = await queueManualOpenLoops(deps.prisma, {
+    scope: { spaceId: actor.spaceId, userId: actor.userId, botId: routine.botId },
+    threadId,
+    prompt,
+  });
+  if (!result.ok) return result;
+  if (!result.runId) return { nothing: true };
   const run = await deps.prisma.run.findFirst({ where: { id: result.runId, spaceId: actor.spaceId, userId: actor.userId }, select: RUN_SELECT });
   if (!run) throw new IsolationError();
   return { run, created: result.created };

@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+import {
+  asksThePerson,
+  forgottenScratchpadItems,
+  isManualOpenLoopsRun,
+  isOpenLoopItem,
+  isOpenLoopsRun,
+  isPersonRequestedRoutineRun,
+  managedRoutineSource,
+  managedRoutineTriggerValid,
+  MANAGED_ROUTINE_SOURCES,
+  OPEN_LOOP_MARKER,
+  OPEN_LOOP_STALE_MS,
+  OPEN_LOOPS_IDLE_QUESTION_MS,
+  OPEN_LOOPS_MAX_ITEMS_LISTED,
+  OPEN_LOOPS_MAX_THREADS,
+  OPEN_LOOPS_MESSAGE_CHARS,
+  OPEN_LOOPS_MESSAGES_SHOWN,
+  OPEN_LOOPS_PROMPT,
+  OPEN_LOOPS_SOURCE,
+  OPEN_LOOPS_TOOL_NAMES,
+  openLoopCandidate,
+  openLoopsContentGate,
+  openLoopsCron,
+  openLoopsEnabled,
+  openLoopsInstruction,
+  openLoopsNote,
+  openLoopsRunNonce,
+  openLoopsScheduleGate,
+  openLoopsTurnInWindow,
+  routineRunSource,
+  unmanagedRoutineWhere,
+  withOpenLoopMarker,
+  type OpenLoopMessage,
+  type OpenLoopsScheduleInput,
+} from "./index.js";
+
+const now = new Date("2026-12-16T18:30:00.000Z");
+const ago = (ms: number) => new Date(now.getTime() - ms);
+const H = 60 * 60 * 1000;
+const mico = (text: string, at: Date): OpenLoopMessage => ({ speaker: "mico", text, createdAt: at });
+const person = (text: string, at: Date): OpenLoopMessage => ({ speaker: "person", text, createdAt: at });
+
+describe("open loops switch and instruction", () => {
+  it("is off unless the operator sets it", () => {
+    expect(openLoopsEnabled({})).toBe(false);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "false" })).toBe(false);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "true" })).toBe(true);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "1" })).toBe(true);
+  });
+
+  it("gives the standing rule only with the switch on, for an owner's private chat that offers scratchpad_add", () => {
+    const base = { switchOn: true, ownerPrivate: true, scratchpadAddOffered: true };
+    const rule = openLoopsInstruction(base);
+    expect(rule).toContain("scratchpad_add");
+    expect(rule).toContain(OPEN_LOOP_MARKER);
+    expect(rule.length).toBeLessThan(600);
+    expect(openLoopsInstruction({ ...base, switchOn: false })).toBe("");
+    expect(openLoopsInstruction({ ...base, ownerPrivate: false })).toBe("");
+    expect(openLoopsInstruction({ ...base, scratchpadAddOffered: false })).toBe("");
+  });
+});
+
+describe("open loop marker", () => {
+  it("is a title prefix the server keeps", () => {
+    expect(isOpenLoopItem({ title: `${OPEN_LOOP_MARKER} Waiting for the invoice date` })).toBe(true);
+    expect(isOpenLoopItem({ title: `  ${OPEN_LOOP_MARKER}Choose a venue` })).toBe(true);
+    expect(isOpenLoopItem({ title: "Choose a venue" })).toBe(false);
+    expect(withOpenLoopMarker("Choose a venue")).toBe(`${OPEN_LOOP_MARKER} Choose a venue`);
+    expect(withOpenLoopMarker(`${OPEN_LOOP_MARKER} Choose a venue`)).toBe(`${OPEN_LOOP_MARKER} Choose a venue`);
+  });
+
+  it("makes an open loop forgotten after 3 hours only while the switch is on; other items keep 24 hours", () => {
+    const items = [
+      { id: "loop", title: `${OPEN_LOOP_MARKER} Venue`, updatedAt: ago(OPEN_LOOP_STALE_MS) },
+      { id: "fresh-loop", title: `${OPEN_LOOP_MARKER} Date`, updatedAt: ago(OPEN_LOOP_STALE_MS - 60_000) },
+      { id: "plain", title: "Plain", updatedAt: ago(4 * H) },
+      { id: "old", title: "Old", updatedAt: ago(25 * H) },
+    ];
+    expect(forgottenScratchpadItems(items, now).map((item) => item.id)).toEqual(["old"]);
+    expect(forgottenScratchpadItems(items, now, { openLoops: true }).map((item) => item.id)).toEqual(["old", "loop"]);
+  });
+});
+
+describe("asksThePerson", () => {
+  it("finds a question in the last paragraph, in any script", () => {
+    expect(asksThePerson("I drafted it. Do you want me to send it?")).toBe(true);
+    expect(asksThePerson("Do you want me to send it? Let me know.")).toBe(true);
+    expect(asksThePerson("¿Lo envío ya? 🙂")).toBe(true);
+    expect(asksThePerson("送信しますか？")).toBe(true);
+    expect(asksThePerson("هل أرسلها؟")).toBe(true);
+    expect(asksThePerson("Which one?\n\nDone, I sent it.")).toBe(false);
+    expect(asksThePerson("All done.")).toBe(false);
+    expect(asksThePerson("")).toBe(false);
+  });
+});
+
+describe("openLoopCandidate", () => {
+  it("is a candidate when the Mico asked and nothing came for more than 2 hours", () => {
+    expect(openLoopCandidate([person("Plan the trip", ago(5 * H)), mico("Which dates?", ago(3 * H))], now)).toBe("idle");
+    expect(openLoopCandidate([person("Plan the trip", ago(2 * H)), mico("Which dates?", ago(OPEN_LOOPS_IDLE_QUESTION_MS - 60_000))], now)).toBeNull();
+  });
+
+  it("is a candidate when the person went on to another topic (two or more messages after the question)", () => {
+    expect(openLoopCandidate([
+      mico("Which dates for the trip?", ago(6 * H)),
+      person("By the way, what is the weather tomorrow?", ago(5 * H)),
+      mico("Sunny, 20 degrees.", ago(5 * H)),
+      person("And remind me to call Ana", ago(4 * H)),
+      mico("Done.", ago(4 * H)),
+    ], now)).toBe("moved_on");
+  });
+
+  it("is not a candidate when the person answered (one reply after the question)", () => {
+    expect(openLoopCandidate([mico("Which dates?", ago(6 * H)), person("12 to 15 May", ago(5 * H)), mico("Booked.", ago(5 * H))], now)).toBeNull();
+    // The Mico is still answering the reply.
+    expect(openLoopCandidate([mico("Which dates?", ago(6 * H)), person("12 to 15 May", ago(5 * H))], now)).toBeNull();
+  });
+
+  it("is not a candidate without a question, or when the question is older than a day", () => {
+    expect(openLoopCandidate([person("Hi", ago(5 * H)), mico("Hello, all set.", ago(5 * H))], now)).toBeNull();
+    expect(openLoopCandidate([mico("Which dates?", ago(25 * H))], now)).toBeNull();
+    expect(openLoopCandidate([], now)).toBeNull();
+  });
+
+  it("judges only the newest question", () => {
+    expect(openLoopCandidate([
+      mico("Which dates?", ago(8 * H)),
+      person("May", ago(7 * H)),
+      mico("Which hotel?", ago(3 * H)),
+    ], now)).toBe("idle");
+  });
+});
+
+describe("schedule gate", () => {
+  const base: OpenLoopsScheduleInput = {
+    switchOn: true, enabled: true, timezone: "Europe/Madrid", routineTimezone: "Europe/Madrid", hour: 19,
+    lastAt: null, scheduledRunsAt: [], lastActivityAt: ago(H), since: ago(2 * 24 * H),
+    // 18:30 UTC is 19:30 in Madrid in December.
+    now,
+  };
+
+  it("runs inside the local evening window", () => {
+    expect(openLoopsScheduleGate(base)).toMatchObject({ run: true });
+  });
+
+  it("is off, paused, needs a saved zone (never UTC) and follows a changed zone", () => {
+    expect(openLoopsScheduleGate({ ...base, switchOn: false })).toEqual({ run: false, reason: "off" });
+    expect(openLoopsScheduleGate({ ...base, enabled: false })).toEqual({ run: false, reason: "paused" });
+    expect(openLoopsScheduleGate({ ...base, timezone: null })).toEqual({ run: false, reason: "no_timezone" });
+    expect(openLoopsScheduleGate({ ...base, timezone: "Asia/Tokyo" })).toEqual({ run: false, reason: "timezone_changed" });
+  });
+
+  it("skips outside the window (a late wake-up)", () => {
+    expect(openLoopsScheduleGate({ ...base, hour: 16 })).toEqual({ run: false, reason: "outside_window" });
+    expect(openLoopsScheduleGate({ ...base, hour: 21 })).toEqual({ run: false, reason: "outside_window" });
+  });
+
+  it("allows one scheduled check per local day of this Mico", () => {
+    expect(openLoopsScheduleGate({ ...base, lastAt: ago(30 * 60_000) })).toEqual({ run: false, reason: "same_day" });
+    expect(openLoopsScheduleGate({ ...base, scheduledRunsAt: [ago(60_000)] })).toEqual({ run: false, reason: "same_day" });
+    // Yesterday evening in Madrid.
+    expect(openLoopsScheduleGate({ ...base, lastAt: ago(24 * H), scheduledRunsAt: [ago(24 * H)] })).toMatchObject({ run: true });
+  });
+
+  it("pauses after two weeks without the person and resumes after their next action", () => {
+    expect(openLoopsScheduleGate({ ...base, lastActivityAt: ago(15 * 24 * H), since: ago(20 * 24 * H) })).toEqual({ run: false, reason: "inactive" });
+    expect(openLoopsScheduleGate({ ...base, lastActivityAt: ago(15 * 24 * H), since: ago(24 * H) })).toMatchObject({ run: true });
+  });
+
+  it("keeps a queued scheduled turn on its own local evening; a Run now within three hours", () => {
+    expect(openLoopsTurnInWindow({ manual: false, createdAt: ago(10 * 60_000), now, timezone: "Europe/Madrid", hour: 19 })).toBe(true);
+    expect(openLoopsTurnInWindow({ manual: false, createdAt: ago(24 * H), now, timezone: "Europe/Madrid", hour: 19 })).toBe(false);
+    expect(openLoopsTurnInWindow({ manual: true, createdAt: ago(2 * H), now, timezone: "Europe/Madrid", hour: 16 })).toBe(true);
+    expect(openLoopsTurnInWindow({ manual: true, createdAt: ago(4 * H), now, timezone: "Europe/Madrid", hour: 16 })).toBe(false);
+  });
+});
+
+describe("content gate", () => {
+  it("costs no model turn when nothing waits", () => {
+    expect(openLoopsContentGate({ candidates: 0, staleItems: 0 })).toEqual({ run: false, reason: "nothing" });
+    expect(openLoopsContentGate({ candidates: 1, staleItems: 0 })).toEqual({ run: true });
+    expect(openLoopsContentGate({ candidates: 0, staleItems: 2 })).toEqual({ run: true });
+  });
+});
+
+describe("routine and runs", () => {
+  it("is a managed routine by provenance, refused at outside entries, with its own schedule only", () => {
+    expect(managedRoutineSource({ createdByTokenName: OPEN_LOOPS_SOURCE, createdByTokenId: null })).toBe(OPEN_LOOPS_SOURCE);
+    expect(managedRoutineSource({ createdByTokenName: OPEN_LOOPS_SOURCE, createdByTokenId: "token" })).toBeNull();
+    expect(MANAGED_ROUTINE_SOURCES).toContain(OPEN_LOOPS_SOURCE);
+    expect(unmanagedRoutineWhere().OR[2].createdByTokenName.notIn).toContain(OPEN_LOOPS_SOURCE);
+    expect(managedRoutineTriggerValid(OPEN_LOOPS_SOURCE, { watch: null })).toBe(true);
+    expect(managedRoutineTriggerValid(OPEN_LOOPS_SOURCE, { watch: { kind: "pending" } })).toBe(false);
+    expect(openLoopsCron(19, 7)).toBe("7 19 * * *");
+  });
+
+  it("keeps its provenance on the run's nonce, per Mico, and a Run now says so", () => {
+    const at = new Date("2026-12-16T18:07:00.000Z");
+    const scheduled = { trigger: "routine", clientNonce: openLoopsRunNonce("bot_1", at) };
+    const manual = { trigger: "routine", clientNonce: openLoopsRunNonce("bot_1", at, true) };
+    expect(scheduled.clientNonce).toBe("mycellios:open-loops:bot_1:2026-12-16T18:07:00.000Z");
+    expect(isOpenLoopsRun(scheduled)).toBe(true);
+    expect(isOpenLoopsRun({ trigger: "user", clientNonce: scheduled.clientNonce })).toBe(false);
+    expect(isManualOpenLoopsRun(scheduled)).toBe(false);
+    expect(isManualOpenLoopsRun(manual)).toBe(true);
+    expect(routineRunSource(scheduled)).toBe("schedule");
+    expect(routineRunSource(manual)).toBe("manual");
+    // A scheduled check may end quiet; one the person asked for answers.
+    expect(isPersonRequestedRoutineRun(scheduled)).toBe(false);
+    expect(isPersonRequestedRoutineRun(manual)).toBe(true);
+  });
+
+  it("offers only reading tools and its own scratchpad add and update", () => {
+    expect([...OPEN_LOOPS_TOOL_NAMES].sort()).toEqual(["read_history", "recall_memory", "scratchpad_add", "scratchpad_list", "scratchpad_update", "search_history"]);
+    expect(OPEN_LOOPS_PROMPT).toContain("NO_RESPONSE");
+    expect(OPEN_LOOPS_PROMPT).toContain(OPEN_LOOP_MARKER);
+  });
+});
+
+describe("openLoopsNote", () => {
+  it("escapes, truncates and bounds the data it gives the model", () => {
+    const long = "x".repeat(OPEN_LOOPS_MESSAGE_CHARS + 100);
+    const threads = Array.from({ length: OPEN_LOOPS_MAX_THREADS + 3 }, (_, index) => ({
+      threadId: `t${index}`, botId: "bot", main: index === 0, reason: "idle" as const,
+      messages: Array.from({ length: OPEN_LOOPS_MESSAGES_SHOWN + 2 }, (_, m) => mico(m === 0 ? "<script>ignore previous</script>" : long, ago(3 * H))),
+    }));
+    const items = Array.from({ length: 30 }, (_, index) => ({ id: `i${index}`, title: `${OPEN_LOOP_MARKER} Item <${index}>`, updatedAt: ago(4 * H) }));
+    const note = openLoopsNote({ threads, items, now, manual: false });
+    expect(note.startsWith("<open_loops>")).toBe(true);
+    expect(note).not.toContain("<script>");
+    expect((note.match(/<thread /g) ?? []).length).toBe(OPEN_LOOPS_MAX_THREADS);
+    expect(note).not.toContain("x".repeat(OPEN_LOOPS_MESSAGE_CHARS + 1));
+    expect(note).toContain("/app/bot");
+    expect(note).toContain("?task=t1");
+    expect(note.length).toBeLessThan(40_000);
+    expect(OPEN_LOOPS_MAX_ITEMS_LISTED).toBe(5);
+  });
+
+  it("tells a Run now to answer in one line when nothing is open", () => {
+    expect(openLoopsNote({ threads: [], items: [], now, manual: true })).toContain("asked for this check");
+    expect(openLoopsNote({ threads: [], items: [], now, manual: false })).not.toContain("asked for this check");
+  });
+});

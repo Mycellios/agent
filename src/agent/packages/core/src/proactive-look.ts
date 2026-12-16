@@ -146,16 +146,17 @@ export function proactiveLookGate(input: ProactiveLookGateInput): ProactiveLookG
  */
 export function managedRoutineSource(
   row: { createdByTokenName: string | null | undefined; createdByTokenId: string | null | undefined },
-): "mycellios:pending-review" | typeof PROACTIVE_LOOK_SOURCE | "mycellios:morning-brief" | null {
+): "mycellios:pending-review" | typeof PROACTIVE_LOOK_SOURCE | "mycellios:morning-brief" | "mycellios:open-loops" | null {
   if (row.createdByTokenId != null) return null;
   const source = row.createdByTokenName;
-  return source === PROACTIVE_LOOK_SOURCE || source === "mycellios:pending-review" || source === "mycellios:morning-brief"
+  return source === PROACTIVE_LOOK_SOURCE || source === "mycellios:pending-review" || source === "mycellios:morning-brief" ||
+    source === "mycellios:open-loops"
     ? source
     : null;
 }
 
 /** Every managed routine's source name (see managedRoutineSource). */
-export const MANAGED_ROUTINE_SOURCES = [PROACTIVE_LOOK_SOURCE, "mycellios:pending-review", "mycellios:morning-brief"] as const;
+export const MANAGED_ROUTINE_SOURCES = [PROACTIVE_LOOK_SOURCE, "mycellios:pending-review", "mycellios:morning-brief", "mycellios:open-loops"] as const;
 
 /**
  * A database filter for routines that are NOT managed (the negation of managedRoutineSource, written
@@ -187,8 +188,8 @@ export const MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS = {
 } as const;
 
 /**
- * Whether a managed routine still has only its own trigger: the look and the morning brief run on
- * their schedule (no change trigger), the pending review on its own `pending` watch. The scheduler
+ * Whether a managed routine still has only its own trigger: the look, the morning brief and the
+ * evening check of open loops run on their schedule (no change trigger), the pending review on its own `pending` watch. The scheduler
  * checks this by provenance before any watch runs, so an edit that slipped another trigger in never
  * reads a connector or a file on a managed routine's behalf.
  */

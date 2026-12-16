@@ -8,7 +8,7 @@ import type {
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
 import type { ModelRoleSettings } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
+import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
 import type { PrismaClient } from "@mycellios/db";
 import { createPendingSteeringRun, sendUserMessage } from "@mycellios/db";
@@ -64,6 +64,17 @@ const briefTurnMock = vi.hoisted(() =>
 vi.mock("./morning-brief.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./morning-brief.js")>()),
   prepareMorningBriefTurn: briefTurnMock,
+}));
+// The check's own checks (switch, admission, window, chats) are tested in open-loops tests; here a
+// check turn either gets its data or is told to end quiet, and the wallet check answers as told.
+const loopsTurnMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ok: true; note: string } | { ok: false; reason: "nothing" }> => ({ ok: true, note: "<open_loops>\n- chat: /app/bot-1\n</open_loops>" })),
+);
+const loopsCreditsMock = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("./open-loops.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./open-loops.js")>()),
+  prepareOpenLoopsTurn: loopsTurnMock,
+  openLoopsCreditsAvailable: loopsCreditsMock,
 }));
 vi.mock("./fleet-tools.js", async (importOriginal) => ({
   ...(await importOriginal<typeof FleetToolsModule>()),
@@ -3049,6 +3060,66 @@ describe("morning brief turns", () => {
     const f = fixture({ trigger: "webhook", routineRow: brief });
     await f.run();
     for (const name of f.offeredTools()) expect(MORNING_BRIEF_TOOL_NAMES.has(name)).toBe(true);
+  });
+});
+
+describe("evening check of open loops turns", () => {
+  const loops = { createdByTokenName: OPEN_LOOPS_SOURCE };
+
+  it("offers only reading tools and its own scratchpad add and update: nothing that acts or reaches out", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    await f.run();
+    const offered = f.offeredTools();
+    expect(offered.length).toBeGreaterThan(0);
+    for (const name of offered) expect(OPEN_LOOPS_TOOL_NAMES.has(name)).toBe(true);
+    for (const name of ["demo_get_item", "shell", "message_bot", "ask_user", "request_secret", "schedule_create", "scratchpad_complete", "scratchpad_remove", "web_fetch"])
+      expect(offered).not.toContain(name);
+  });
+
+  it("refuses any other call before anything runs", async () => {
+    for (const call of [
+      { args: { id: "item-1" }, executionId: "call-1" },
+      { name: "shell", args: { command: "ls" }, executionId: "call-1" },
+      { name: "scratchpad_complete", args: { id: "x" }, executionId: "call-1" },
+      { name: "message_bot", args: { bot_id: "bot-2", message: "hi" }, executionId: "call-1" },
+    ]) {
+      const f = fixture({ trigger: "routine", routineRow: loops });
+      f.setCalls([call]);
+      await f.run();
+      expect(f.results).toEqual([{ error: "This tool is not available in the evening check of open loops." }]);
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.effects).toEqual([]);
+    }
+  });
+
+  it("gets the open chats as data in its instructions and a short output ceiling", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    await f.run();
+    const request = f.lastRequest()!;
+    expect(request.instructions).toContain("<open_loops>\n- chat: /app/bot-1\n</open_loops>");
+    expect(request.model.maxTokens).toBeDefined();
+    expect(request.model.maxTokens ?? 0).toBeLessThanOrEqual(OPEN_LOOPS_MAX_OUTPUT_TOKENS);
+  });
+
+  it("ends quiet without any model call when nothing is open any more as its turn starts", async () => {
+    loopsTurnMock.mockResolvedValueOnce({ ok: false, reason: "nothing" });
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet without any model call on a CLI engine", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, agentEngine: "codex" });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("restricts a webhook-triggered turn of the check routine the same way", async () => {
+    const f = fixture({ trigger: "webhook", routineRow: loops });
+    await f.run();
+    for (const name of f.offeredTools()) expect(OPEN_LOOPS_TOOL_NAMES.has(name)).toBe(true);
   });
 });
 

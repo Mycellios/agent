@@ -6,11 +6,12 @@ import {
   EVENT_WAIT_GUIDANCE,
   HISTORY_ACROSS_GUIDANCE,
   HISTORY_CONVERSATION_NOT_AVAILABLE_ERROR,
+  openLoopsInstruction,
   PIN_MESSAGE_GUIDANCE,
 } from "@mycellios/core";
 import type { AppendEventInput, Prisma } from "@mycellios/db";
 import { appendEventInTransaction } from "@mycellios/db";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { createRunExecutor } from "./executor.js";
@@ -30,6 +31,10 @@ type ThreadShape = {
   startedBy: string | null;
   projectKey: string | null;
   taskKey: string | null;
+  /** The chat's owner (the run's user unless a test says otherwise) and its kind. */
+  userId?: string;
+  groupId?: string | null;
+  memberUserId?: string | null;
 };
 
 const MAIN: ThreadShape = { id: "main", botId: "bot-1", taskBotId: null, startedBy: null, projectKey: null, taskKey: null };
@@ -93,6 +98,7 @@ async function turn(
       findUnique: vi.fn(async () => run),
       findUniqueOrThrow: vi.fn(async () => run),
       findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
       count: vi.fn(async () => 0),
       updateMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         Object.assign(run, data);
@@ -118,6 +124,7 @@ async function turn(
       findFirst: vi.fn(async () => ({ taskConcurrency: 4, agentEngine: "pi" })),
     },
     attempt: {
+      findMany: vi.fn(async () => []),
       create: vi.fn(async () => ({ id: "attempt-1" })),
       update: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 })),
@@ -125,8 +132,8 @@ async function turn(
     thread: {
       update: vi.fn(async () => ({ nextMessageSeq: 1, nextEventSeq: savedEvents.length + 1 })),
       findUniqueOrThrow: vi.fn(async () => ({
-        ...thread,
         groupId: null,
+        ...thread,
         externalConversationId: null,
         historyCompactionSummary: null,
         historyCompactedUpToSeq: null,
@@ -340,5 +347,43 @@ describe("tasks a Mico opens itself", () => {
       expect.objectContaining({ waitId: "wait-side", conversation: { taskId: "side", title: "Report" } }),
     ] }));
     expect(JSON.stringify(main.results[0])).not.toContain("Summarise the report");
+  });
+});
+
+describe("the standing rule to write open loops down (phase 5)", () => {
+  const RULE = openLoopsInstruction({ switchOn: true, ownerPrivate: true, scratchpadAddOffered: true });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is given in the owner's own private chats with the Mico while the switch is on", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const person = { ...AGENT_TASK, id: "person-thread", startedBy: "user", taskKey: "mico-task:bot-1:person" };
+    for (const thread of [MAIN, person]) {
+      const { toolNames, offered } = await turn({ ...thread, userId: "user-1" });
+      expect(toolNames).toContain("scratchpad_add");
+      expect(offered.instructions).toContain(RULE);
+    }
+  });
+
+  it("is absent with the switch off, leaving the instructions exactly as before", async () => {
+    const off = await turn({ ...MAIN, userId: "user-1" });
+    expect(off.offered.instructions).not.toContain("Open loops:");
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
+    const disabled = await turn({ ...MAIN, userId: "user-1" });
+    expect(disabled.offered.instructions).toBe(off.offered.instructions);
+  });
+
+  it("is never given in a chat that is not the owner's own private chat", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    // Another person's chat and a Space member's conversation (a group or an outside chat is left out
+    // by the same field checks; their turns need fixtures of their own).
+    for (const thread of [
+      { ...MAIN, userId: "someone-else" },
+      { ...AGENT_TASK, id: "member-thread", startedBy: "user", taskKey: "mico-task:bot-1:member", userId: "user-1", memberUserId: "member-1" },
+    ]) {
+      const { offered } = await turn(thread);
+      expect(offered.instructions).not.toContain("Open loops:");
+    }
   });
 });

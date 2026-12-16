@@ -1,3 +1,4 @@
+import { isOpenLoopItem, openLoopsEnabled, withOpenLoopMarker } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 
 export const SCRATCHPAD_STATUSES = ["open", "parked", "done"] as const;
@@ -138,7 +139,9 @@ export async function updateScratchpadItemFromTool(
     if (!title) return { error: "title cannot be empty." };
     if (title.length > TITLE_MAX)
       return { error: `title must be at most ${TITLE_MAX} characters.` };
-    data.title = title;
+    // An open loop keeps its marker when the Mico rewords it (phase 5, while its switch is on), so
+    // a new wording never turns it back into an ordinary item with the slower reminder.
+    data.title = openLoopsEnabled() && isOpenLoopItem(existing) ? withOpenLoopMarker(title).slice(0, TITLE_MAX) : title;
   }
   if (input.status !== undefined) {
     if (!isScratchpadStatus(input.status)) {

@@ -17,6 +17,8 @@ import {
   isOneShotRoutineCrons,
   PROACTIVE_LOOK_SOURCE,
   MORNING_BRIEF_SOURCE,
+  OPEN_LOOPS_SOURCE,
+  openLoopsEnabled,
   MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
   managedRoutineSource,
   morningBriefEnabled,
@@ -47,7 +49,8 @@ import {
   sendRoutineTestEvent,
 } from "../routine-events.js";
 import { listRoutineRuns } from "../routine-runs.js";
-import { queueMorningBriefRun, queueRoutineRun } from "../routine-rerun.js";
+import { queueMorningBriefRun, queueOpenLoopsRun, queueRoutineRun } from "../routine-rerun.js";
+import { OPEN_LOOPS_REFUSALS } from "./open-loops.js";
 import { managedRoutineEditRefusal } from "../managed-routine-edit.js";
 import { updateBriefRoutine } from "../managed-routine-brief.js";
 
@@ -499,6 +502,11 @@ export function routinesRoutes(ctx: RouterContext) {
         if (brief && !morningBriefEnabled()) {
           throw new ORPCError("BAD_REQUEST", { message: "The morning brief is turned off on this server." });
         }
+        const openLoops = managedRoutineSource(routine) === OPEN_LOOPS_SOURCE;
+        // And of the evening check of open loops: not while its switch is off.
+        if (openLoops && !openLoopsEnabled()) {
+          throw new ORPCError("BAD_REQUEST", { message: OPEN_LOOPS_REFUSALS.off[1] });
+        }
         const bot = await repos.getBot(context.actor, routine.botId);
         if (!bot.thread) throw new IsolationError();
         const runReply = (row: { id: string; threadId: string; thread: { taskBotId: string | null; groupId: string | null } }) => ({
@@ -507,6 +515,22 @@ export function routinesRoutes(ctx: RouterContext) {
         });
         // The brief's Run now obeys its own daily admission (one model turn a day per person, a time
         // zone, something in the list); nothing that fails it reaches the model.
+        // The check's Run now obeys its own admission and never spends the day's scheduled check;
+        // with nothing open it starts no turn.
+        if (openLoops) {
+          const check = await queueOpenLoopsRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt });
+          if ("code" in check) {
+            const [code, message] = OPEN_LOOPS_REFUSALS[check.code];
+            throw new ORPCError(code, { message });
+          }
+          if ("nothing" in check) throw new ORPCError("BAD_REQUEST", { message: "Nothing is open right now, so the check did not run." });
+          if (check.created) {
+            await deps.jobs.enqueue(runContinueJob(check.run.id)).catch((error) => {
+              getLogger().error("routine testRun enqueue", error);
+            });
+          }
+          return runReply(check.run);
+        }
         const queued = brief
           ? await queueMorningBriefRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt, active: routine.active })
           : await queueRoutineRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt }, input.clientNonce);
