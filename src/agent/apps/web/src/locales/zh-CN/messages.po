@@ -8801,3 +8801,59 @@ msgstr "时间"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "日期"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "未完成事项的晚间检查"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "每到晚上，Mico 会查找它问过你但你还没回答的问题，以及它留下但你没有接手的任务，把它们记下来，并给你发送一条简短的提醒。它只阅读和记笔记，从不自行操作，也不会给其他任何人发消息。每次找到内容的检查都是一次模型回合，用你的积分支付；没有未完成事项时它保持安静，也不产生费用。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "此服务器已关闭晚间检查。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "请在个人资料中保存你的时区，以便检查在你的晚上运行。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "晚间检查需要一个在服务器上用模型回答的 Mico，而不是在电脑上用 CLI 回答的 Mico。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "在晚上检查未完成事项"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "晚间时间"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "上次晚间检查：{lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "立即运行不会占用晚间检查。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "目前没有未完成事项，因此检查没有运行，也没有产生费用。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "检查已开始。如果还有事情在等你，Mico 会在它的聊天中告诉你。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "无法加载晚间检查。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "无法保存晚间检查。请重试。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "无法启动检查。"

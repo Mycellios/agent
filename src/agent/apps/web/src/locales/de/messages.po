@@ -8802,3 +8802,59 @@ msgstr "Uhrzeit"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "Tage"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "Abendlicher Check offener Punkte"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "Am Abend sucht der Mico nach Fragen, die er dir gestellt hat, und Aufgaben, die er offen gelassen hat und die du nicht aufgegriffen hast, notiert sie und schickt dir eine kurze Erinnerung. Er liest und notiert nur; er handelt nie und schreibt niemand anderem. Jeder Check, der etwas findet, ist ein Modellaufruf, der mit deinen Credits bezahlt wird; wenn nichts offen ist, bleibt er still und kostet nichts."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "Der abendliche Check ist auf diesem Server ausgeschaltet."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "Speichere deine Zeitzone in deinem Profil, damit der Check an deinem Abend läuft."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "Der abendliche Check braucht einen Mico, der mit einem Modell auf dem Server antwortet, nicht mit einer CLI auf einem Computer."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "Offene Punkte am Abend prüfen"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "Uhrzeit am Abend"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "Letzter abendlicher Check: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "Jetzt ausführen verbraucht den abendlichen Check nicht."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "Gerade ist nichts offen, daher wurde der Check nicht ausgeführt und hat nichts gekostet."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "Check gestartet. Wenn noch etwas auf dich wartet, schreibt der Mico in seinem Chat."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "Der abendliche Check konnte nicht geladen werden."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "Der abendliche Check konnte nicht gespeichert werden. Versuche es erneut."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "Der Check konnte nicht gestartet werden."

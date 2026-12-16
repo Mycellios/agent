@@ -8801,3 +8801,59 @@ msgstr "Horário"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "Dias"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "Verificação noturna de pendências"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "À noite, o Mico procura perguntas que fez a você e tarefas que deixou em aberto e que você não retomou, anota tudo e envia um único lembrete curto. Ele só lê e faz anotações; nunca age nem escreve para outra pessoa. Cada verificação que encontra algo é um turno do modelo pago com seus Créditos; quando não há nada pendente, ele fica em silêncio e não custa nada."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "A verificação noturna está desativada neste servidor."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "Salve seu fuso horário no seu perfil para que a verificação rode à noite no seu horário."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "A verificação noturna precisa de um Mico que responda com um modelo no servidor, não com uma CLI em um computador."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "Verificar pendências à noite"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "Horário da noite"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "Última verificação noturna: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "Executar agora não gasta a verificação da noite."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "Não há nada pendente agora, então a verificação não rodou e não custou nada."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "Verificação iniciada. Se algo ainda estiver esperando por você, o Mico escreve no chat dele."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "Não foi possível carregar a verificação noturna."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "Não foi possível salvar a verificação noturna. Tente novamente."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "Não foi possível iniciar a verificação."

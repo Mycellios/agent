@@ -310,7 +310,7 @@
   budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
   two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
   only logged, and the two safety stops pause the routine with the reason. Check
-  Managed routines (look, pending review and morning brief) are classified once by provenance for every trigger
+  Managed routines (look, pending review, morning brief and the evening check of open loops) are classified once by provenance for every trigger
   with one helper, `managedRoutineSource` (reserved name AND `createdByTokenId = null`; a credential's routine
   with that name is ordinary everywhere). A webhook wired to one gets the same limits; a vanished routine fails
   closed. Every outside entry (signed routine events, the bot's webhook, GitHub, messaging, Mico scripts and API
@@ -427,6 +427,32 @@
   sent today's brief deletes its runs and record (cascade), so a brief turned on elsewhere the same day can make a
   second billable turn; closing it needs per-person evidence that survives that deletion, which needs a migration
   (the suite keeps it as an expected failure). Keep both switches off in production until it is closed.
+- Open loops (`specs/proactive-micos/spec.md`, phase 5) are off unless `MYCELLIOS_OPEN_LOOPS` is set. With it on,
+  only the owner's own private chats with a Mico (never a group, outside chat, Space member's or shared conversation,
+  or a managed routine's turn) get `openLoopsInstruction`: write an unanswered question or unfinished task with
+  `scratchpad_add`, title prefixed by `OPEN_LOOP_MARKER` (`↺`, no schema change; `scratchpad_update` keeps it), and
+  mark it done when resolved; with the switch off the instructions are unchanged. Marked items count as forgotten
+  after 3 hours (`OPEN_LOOP_STALE_MS`, `ltrim(title) LIKE '↺%'`) in the pending review and the Needs you forgotten
+  source, same keys, fingerprints and actions. The evening check is one managed routine per Mico
+  (`OPEN_LOOPS_SOURCE`, `createdByTokenId = null`) in its main chat, opt-in per Mico through the owner-only
+  `openLoops.*` procedures; settings are the strict `openLoops` record in that Mico's `Bot.micoPreferences`
+  (hour 16..21, default 19, plus `since`, `lastAt`, `attemptRunId`), written under the Mico row lock (then the
+  routine row; no person lock). Needs a saved `User.timezone` (no UTC guess; a zone change realigns it with
+  `realignOpenLoopsTimezone`) and the Pi engine. `evaluateOpenLoops` (in `wakeRoutine`, no writes) checks switch,
+  setting, engine, zone, the [hour, hour+3h) local window, one scheduled check per local day of this Mico (record and
+  this Mico's own scheduled runs), 14 days of inactivity, then the deterministic pre-filter (`openLoopsWork`: no model,
+  zero cost): `collectOpenLoopThreads` reads at most 20 of the owner's chats with this Mico active in the last 24 h
+  (12 newest messages each, only the person's own and this Mico's non-managed replies, opened server-side; a chat
+  with an unreadable message is skipped) for a Mico question left unanswered 2 h or followed by a topic change, plus
+  marked items older than 3 h. `claimOpenLoopsRun` claims the occurrence and writes run and day in one transaction;
+  Run now (`queueManualOpenLoops`, nonce suffix `:manual`) never spends the day and starts nothing when nothing is
+  open. Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
+  and are never retried. `prepareOpenLoopsTurn` re-checks before every model call and passes at most 8 chats × 6
+  messages and 5 listed items as escaped data; the turn gets only `OPEN_LOOPS_TOOL_NAMES` (read tools plus
+  scratchpad add/update), no connectors, the 4,096-token ceiling, and ends quiet without Credits. Check core
+  `open-loops`, adapters `open-loops`, `executor-readonly-approval` (open-loops turns), `executor-agent-tasks`
+  (standing rule), `needs-you`, `scratchpad-tools`, API `open-loops`, web `OpenLoopsSettings` tests;
+  `open-loops.postgres.test.ts` needs `VERIFY_DATABASE=1`, also as a role without superuser or BYPASSRLS.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.

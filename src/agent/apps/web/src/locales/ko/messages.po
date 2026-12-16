@@ -8801,3 +8801,59 @@ msgstr "시간"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "요일"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "미결 사항 저녁 점검"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "저녁이 되면 Mico가 당신에게 물어보고 답을 받지 못한 질문과 열어 둔 채 진행되지 않은 작업을 찾아 기록하고 짧은 알림을 한 번 보냅니다. 읽고 메모만 할 뿐, 직접 조치하거나 다른 사람에게 메시지를 보내지 않습니다. 무언가를 찾은 점검은 각각 크레딧으로 결제되는 모델 턴이며, 미결 사항이 없으면 조용히 있고 비용도 들지 않습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "이 서버에서는 저녁 점검이 꺼져 있습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "점검이 당신의 저녁 시간에 실행되도록 프로필에 시간대를 저장하세요."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "저녁 점검에는 컴퓨터의 CLI가 아니라 서버의 모델로 답하는 Mico가 필요합니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "저녁에 미결 사항 점검"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "저녁 시간"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "마지막 저녁 점검: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "지금 실행해도 저녁 점검 횟수는 사용되지 않습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "지금은 미결 사항이 없어 점검이 실행되지 않았고 비용도 들지 않았습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "점검을 시작했습니다. 아직 당신을 기다리는 것이 있으면 Mico가 채팅에 알려 드립니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "저녁 점검을 불러오지 못했습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "저녁 점검을 저장하지 못했습니다. 다시 시도하세요."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "점검을 시작하지 못했습니다."

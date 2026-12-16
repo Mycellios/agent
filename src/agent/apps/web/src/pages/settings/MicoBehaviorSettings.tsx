@@ -10,6 +10,7 @@ import type { RpcClient } from "../../lib/rpc";
 import { announceResponseStyle } from "../../lib/response-style";
 import { ProactiveLooksSettings } from "./ProactiveLooksSettings";
 import { MorningBriefSettings } from "./MorningBriefSettings";
+import { OpenLoopsSettings } from "./OpenLoopsSettings";
 
 export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bots: Bot[]; onBusyChange: (value: boolean) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const { t } = useLingui(), client = useSpaceRpc();
@@ -179,6 +180,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
       })}</SettingsGroup>
       <ProactiveLooksSettings bots={rows} />
       <MorningBriefSettings bots={rows} />
+      <OpenLoopsSettings bots={rows} />
       <SettingsGroup title={t`Git commits`}><SettingsRow label={t`Mention Mycellios in commits`} description={t`When you authorize a commit, ask the Mico to add Mycellios as a co-author. You remain the author.`}
         control={<Switch aria-label={t`Mention Mycellios in commits`} checked={state.defaults.gitCoauthor} disabled={saving} onCheckedChange={gitCoauthor => void save({ kind: "defaults", patch: { gitCoauthor } })} />} /></SettingsGroup>
     </>}

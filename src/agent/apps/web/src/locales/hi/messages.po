@@ -8802,3 +8802,59 @@ msgstr "समय"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "दिन"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "खुले कामों की शाम की जाँच"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "शाम को Mico उन सवालों को खोजता है जो उसने आपसे पूछे थे और उन कामों को जो उसने अधूरे छोड़े थे और जिन पर आपने ध्यान नहीं दिया, उन्हें लिख लेता है और आपको एक छोटा रिमाइंडर भेजता है। यह सिर्फ़ पढ़ता है और नोट्स लेता है; यह कभी कोई कार्रवाई नहीं करता और किसी और को नहीं लिखता। हर जाँच जिसमें कुछ मिलता है, एक मॉडल टर्न है जिसका भुगतान आपके क्रेडिट से होता है; जब कुछ भी खुला नहीं होता, तो यह चुप रहता है और कुछ खर्च नहीं होता।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "इस सर्वर पर शाम की जाँच बंद है।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "अपनी प्रोफ़ाइल में अपना टाइम ज़ोन सेव करें ताकि जाँच आपकी शाम को चले।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "शाम की जाँच के लिए ऐसा Mico चाहिए जो सर्वर पर मॉडल से जवाब दे, कंप्यूटर पर CLI से नहीं।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "शाम को खुले काम जाँचें"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "शाम का समय"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "पिछली शाम की जाँच: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "अभी चलाएँ से शाम की जाँच खर्च नहीं होती।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "अभी कुछ भी खुला नहीं है, इसलिए जाँच नहीं चली और कुछ खर्च नहीं हुआ।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "जाँच शुरू हुई। अगर कुछ अब भी आपका इंतज़ार कर रहा है, तो Mico अपनी चैट में लिखेगा।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "शाम की जाँच लोड नहीं हो सकी।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "शाम की जाँच सेव नहीं हो सकी। फिर से कोशिश करें।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "जाँच शुरू नहीं हो सकी।"

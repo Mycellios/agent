@@ -8800,3 +8800,59 @@ msgstr "שעה"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "ימים"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "בדיקת ערב של נושאים פתוחים"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "בערב ה-Mico מחפש שאלות ששאל אותך ומשימות שהשאיר פתוחות ולא חזרת אליהן, רושם אותן ושולח לך תזכורת קצרה אחת. הוא רק קורא ורושם הערות; הוא אף פעם לא פועל ולא כותב לאף אחד אחר. כל בדיקה שמוצאת משהו היא תור של מודל שמשולם מהקרדיטים שלך; כשאין שום דבר פתוח הוא נשאר שקט ולא עולה כלום."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "בדיקת הערב כבויה בשרת הזה."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "שמור את אזור הזמן שלך בפרופיל כדי שהבדיקה תרוץ בערב שלך."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "בדיקת הערב צריכה Mico שעונה עם מודל בשרת, לא עם CLI במחשב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "לבדוק נושאים פתוחים בערב"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "שעה בערב"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "בדיקת הערב האחרונה: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "הפעלה עכשיו לא מנצלת את בדיקת הערב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "כרגע אין שום דבר פתוח, ולכן הבדיקה לא רצה ולא עלתה כלום."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "הבדיקה התחילה. אם משהו עדיין מחכה לך, ה-Mico יכתוב לך בצ'אט שלו."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "לא ניתן לטעון את בדיקת הערב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "לא ניתן לשמור את בדיקת הערב. נסה שוב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "לא ניתן להתחיל את הבדיקה."

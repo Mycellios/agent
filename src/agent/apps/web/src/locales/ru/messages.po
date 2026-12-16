@@ -8802,3 +8802,59 @@ msgstr "Время"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "Дни"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "Вечерняя проверка незакрытых вопросов"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "Вечером Mico ищет вопросы, которые он вам задал, и задачи, которые оставил незавершёнными, а вы к ним не вернулись, записывает их и отправляет вам одно короткое напоминание. Он только читает и делает заметки; он никогда ничего не делает сам и никому больше не пишет. Каждая проверка, которая что-то находит, — это ход модели, оплачиваемый вашими кредитами; если ничего не открыто, он молчит и ничего не стоит."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "Вечерняя проверка отключена на этом сервере."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "Сохраните часовой пояс в профиле, чтобы проверка выполнялась вечером по вашему времени."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "Для вечерней проверки нужен Mico, который отвечает с помощью модели на сервере, а не через CLI на компьютере."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "Проверять незакрытые вопросы вечером"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "Время вечером"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "Последняя вечерняя проверка: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "Запуск сейчас не расходует вечернюю проверку."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "Сейчас ничего не открыто, поэтому проверка не запускалась и ничего не стоила."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "Проверка запущена. Если что-то ещё ждёт вас, Mico напишет в своём чате."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "Не удалось загрузить вечернюю проверку."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "Не удалось сохранить вечернюю проверку. Попробуйте ещё раз."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "Не удалось запустить проверку."

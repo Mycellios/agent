@@ -8801,3 +8801,59 @@ msgstr "Saat"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "Günler"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "Açık konuların akşam kontrolü"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "Akşam olunca Mico sana sorup cevap alamadığı soruları ve açık bırakıp senin ele almadığın görevleri arar, bunları not eder ve sana tek bir kısa hatırlatma gönderir. Yalnızca okur ve not alır; asla kendisi bir işlem yapmaz ve başka kimseye yazmaz. Bir şey bulan her kontrol, Kredilerinle ödenen bir model turudur; açık bir şey yoksa sessiz kalır ve hiçbir maliyeti olmaz."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "Akşam kontrolü bu sunucuda kapalı."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "Kontrolün senin akşamında çalışması için profilinde saat dilimini kaydet."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "Akşam kontrolü, bir bilgisayardaki CLI ile değil, sunucudaki bir modelle yanıt veren bir Mico gerektirir."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "Akşamları açık konuları kontrol et"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "Akşam saati"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "Son akşam kontrolü: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "Şimdi çalıştır, akşam kontrolünü harcamaz."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "Şu anda açık bir şey yok, bu yüzden kontrol çalışmadı ve hiçbir maliyeti olmadı."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "Kontrol başladı. Hâlâ seni bekleyen bir şey varsa Mico kendi sohbetinde yazar."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "Akşam kontrolü yüklenemedi."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "Akşam kontrolü kaydedilemedi. Tekrar dene."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "Kontrol başlatılamadı."

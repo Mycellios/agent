@@ -20637,3 +20637,59 @@ msgstr "Hora"
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Days"
 msgstr "Días"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "Revisión vespertina de temas pendientes"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "Por la tarde, el Mico busca preguntas que te hizo y tareas que dejó abiertas y que no retomaste, las apunta y te envía un único recordatorio breve. Solo lee y toma notas: nunca actúa ni escribe a nadie más. Cada revisión que encuentra algo es un turno del modelo que se paga con tus Créditos; si no hay nada pendiente, no dice nada y no cuesta nada."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "La revisión vespertina está desactivada en este servidor."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "Guarda tu zona horaria en tu perfil para que la revisión se haga por la tarde en tu hora."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "La revisión vespertina necesita un Mico que responda con un modelo en el servidor, no con una CLI en un ordenador."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "Revisar temas pendientes por la tarde"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "Hora de la tarde"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "Última revisión vespertina: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "Ejecutar ahora no gasta la revisión de la tarde."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "Ahora no hay nada pendiente, así que la revisión no se ejecutó y no costó nada."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "Revisión iniciada. Si algo sigue esperándote, el Mico te escribe en su chat."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "No se pudo cargar la revisión vespertina."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "No se pudo guardar la revisión vespertina. Inténtalo de nuevo."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "No se pudo iniciar la revisión."

@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState } from "react";
+import { useLingui } from "@lingui/react/macro";
+import {
+  OPEN_LOOPS_DEFAULT_HOUR,
+  OPEN_LOOPS_HOUR_MAX,
+  OPEN_LOOPS_HOUR_MIN,
+  type Bot,
+  type OpenLoopsState,
+} from "@mycellios/contracts";
+import { Button, OptionSelect, Switch } from "@mycellios/ui-web";
+import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
+import { useSpaceRpc } from "../../lib/space-rpc";
+import type { RpcClient } from "../../lib/rpc";
+import { morningBriefBotAllowed, morningBriefMissing } from "./MorningBriefSettings";
+
+const HOURS = Array.from({ length: OPEN_LOOPS_HOUR_MAX - OPEN_LOOPS_HOUR_MIN + 1 }, (_, index) => OPEN_LOOPS_HOUR_MIN + index);
+
+/**
+ * A Mico's evening check of open loops (specs/proactive-micos, phase 5): once an evening it brings
+ * back the questions and tasks it left open that the person did not pick up. Off by default, one
+ * Mico at a time; only this screen turns it on, changes its hour or runs it now. Each check that
+ * finds something is a model turn paid with the owner's Credits; with nothing open it costs nothing.
+ */
+export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
+  const { t } = useLingui(), client = useSpaceRpc();
+  const loops = client.openLoops;
+  const [botId, setBotId] = useState(bots[0]?.id ?? "");
+  const selected = bots.some((bot) => bot.id === botId) ? botId : bots[0]?.id ?? "";
+  const [loaded, setLoaded] = useState<{ client: RpcClient; botId: string; state: OpenLoopsState } | null>(null);
+  const [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false), lock = useRef(false);
+  // An older server has no such procedure and answers NOT_FOUND: the section hides itself.
+  const [missing, setMissing] = useState<RpcClient | null>(null);
+  const state = loaded?.client === client && loaded.botId === selected ? loaded.state : null;
+  useEffect(() => {
+    if (!loops || !selected) return;
+    let gone = false; setError(""); setNotice("");
+    void loops.status({ botId: selected }).then(
+      (next) => { if (!gone) setLoaded({ client, botId: selected, state: next }); },
+      (cause: unknown) => {
+        if (gone) return;
+        // The client is a callable proxy: store it through an updater, never call it as one.
+        if (morningBriefMissing(cause)) setMissing(() => client);
+        else setError(t`Could not load the evening check.`);
+      });
+    return () => { gone = true; };
+  }, [client, selected]);
+  if (!loops || bots.length === 0 || missing === client) return null;
+  const bot = bots.find((item) => item.id === selected);
+  const onServer = bot ? morningBriefBotAllowed(bot) : false;
+  const available = state?.available ?? false;
+  const timezone = state?.timezone ?? null;
+  async function change(patch: { enabled?: boolean; hour?: number }) {
+    if (lock.current || !state || !loops) return;
+    lock.current = true; setSaving(true); setError(""); setNotice("");
+    try {
+      setLoaded({ client, botId: selected, state: await loops.update({ botId: selected, ...patch }) });
+    } catch {
+      setError(t`Could not save the evening check. Try again.`);
+    } finally { lock.current = false; setSaving(false); }
+  }
+  async function runNow() {
+    if (lock.current || !state || !loops) return;
+    lock.current = true; setSaving(true); setError(""); setNotice("");
+    try {
+      const result = await loops.runNow({ botId: selected });
+      setNotice(result.nothing
+        ? t`Nothing is open right now, so the check did not run and cost nothing.`
+        : t`Check started. If something is still waiting for you, the Mico writes in its chat.`);
+    } catch { setError(t`Could not start the check.`); }
+    finally { lock.current = false; setSaving(false); }
+  }
+  // Turning on needs the server's switch, a time zone and a Mico on the server's model; turning off
+  // always works, also while the server has it off.
+  const canSwitch = Boolean(state) && !saving && !state!.unreadable &&
+    (state!.enabled || (available && Boolean(timezone) && onServer));
+  const locked = !state || saving || !available || state.unreadable || !onServer;
+  const lastCheck = state?.lastCheckAt ? new Date(state.lastCheckAt).toLocaleString() : null;
+  return <SettingsGroup title={t`Evening check of open loops`}>
+    <div className="space-y-3 px-4 py-3" data-testid="open-loops-settings">
+      <p className="text-sm text-muted-foreground">{t`In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing.`}</p>
+      {bots.length > 1 && <OptionSelect aria-label={t`Choose a Mico`} value={selected} disabled={saving}
+        options={bots.map((item) => ({ value: item.id, label: item.name }))} onValueChange={(value) => setBotId(value)} />}
+      {state && !available && <p role="status" className="text-sm text-muted-foreground">{t`The evening check is turned off on this server.`}</p>}
+      {state?.unreadable && <p role="status" className="text-sm text-muted-foreground">{t`This Mico's saved preferences could not be read, so they are not changed.`}</p>}
+      {state && !timezone && <p role="status" className="text-sm">{t`Save your time zone in your profile so the check runs in your evening.`}</p>}
+      {state && (!onServer || state.pausedReason === "engine") && <p role="status" className="text-sm">{t`The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer.`}</p>}
+      {state?.pausedReason === "inactive" && <p role="status" className="text-sm">{t`Paused: you have not used Mycellios for two weeks. It starts again after your next message.`}</p>}
+    </div>
+    <SettingsRow label={t`Check open loops in the evening`}
+      description={state ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
+      control={<Switch aria-label={t`Check open loops in the evening`} checked={state?.enabled ?? false}
+        disabled={!canSwitch} onCheckedChange={(enabled) => void change({ enabled })} />} />
+    <SettingsRow label={t`Evening time`}
+      control={<OptionSelect aria-label={t`Evening time`} value={String(state?.hour ?? OPEN_LOOPS_DEFAULT_HOUR)} disabled={locked}
+        options={HOURS.map((value) => ({ value: String(value), label: `${value}:00` }))}
+        onValueChange={(value) => { const next = HOURS.find((item) => String(item) === value); if (next !== undefined) void change({ hour: next }); }} />} />
+    <div className="space-y-3 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">{lastCheck ? t`Last evening check: ${lastCheck}` : t`Run now does not use up the evening check.`}</p>
+        <Button size="sm" disabled={saving || !state?.enabled || !state.routineId || !available || !onServer} onClick={() => void runNow()}>{t`Run now`}</Button>
+      </div>
+      {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>
+  </SettingsGroup>;
+}
