@@ -449,30 +449,46 @@
   (12 newest messages each of the last 24 h after `contextStartSeq`, both applied in SQL before anything is opened;
   only the person's own and this Mico's non-managed replies, opened server-side; a chat with an unreadable or
   malformed message is skipped; a person's reply that is only a file or picture counts as a reply) for a Mico
-  question (`asksThePerson`: a sentence-ending question mark in prose, never inside a link or code) left unanswered
+  question (`asksThePerson`: a sentence-ending question mark in prose, never inside a link, a whole Markdown link or
+  image, or code, indented code included) left unanswered
   2 h or followed by a topic change, plus marked items older than 3 h. `claimOpenLoopsRun` claims the occurrence and writes run and day in one transaction;
   Run now (`queueManualOpenLoops`, nonce suffix `:manual`) never spends the day and starts nothing when nothing is
   open. Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
   and are never retried: an attempt that finds the run's `startedAt` already stamped (an earlier lease expired) ends
   it quiet before any reservation or model call. The check runs only on the server's Pi loop (`serverLoop`, no PC
   away check, presence or workspace; a Mico whose model is on its PC ends quiet). `prepareOpenLoopsTurn` runs before
-  the turn and returns what it handed over (chats by newest message id, item ids); before every model call
-  (`AgentRunRequest.beforeModelCall`, compaction included) and again right before publishing, the executor checks
-  the run's lease and `recheckOpenLoopsTurn` (admission again, and every handed chat and item still open and
-  unchanged); once either fails the turn ends quiet and posts nothing (a lost lease writes nothing). It passes at
+  the turn and returns what it handed over (chats by newest message id with their chat path, item snapshots with
+  title, status and `updatedAt`); before every model call (`AgentRunRequest.beforeModelCall`, compaction included)
+  and again right before publishing, the executor checks the run's live lease (`liveRunLeaseWhere`, expiry
+  included) and `recheckOpenLoopsTurn` (admission again, every handed chat still open and every item exactly as its
+  snapshot, which only the turn's own writes advance); a failed read counts as a failure, and once either fails the
+  turn ends quiet and posts nothing (a lost lease writes nothing). The completed `finalizeRun` carries `privateRun`:
+  the live lease in the run update and `stillCurrent` (the same recheck with `lock`: handed threads, then items, `FOR
+  SHARE` in id order after the destination thread lock) in the publication transaction; a change withholds the
+  reply (run completed quiet, `withheld`, no notice). Quiet and failed finalizes and lease renewals of the check
+  also require an unexpired lease. It passes at
   most 8 chats × 6 messages (a long message keeps its start and its end) and 5 listed items as escaped data. The
   runtime request goes through `privateTurnRequest` (`private-turn.ts`), deny by default: only its listed fields,
   no general history, checkpoints, quota waits, backups or model switches, work plan, steering or helpers, and
   `privateContent` (no session transcript, metadata-only telemetry); the tools sent to the provider are exactly
-  `OPEN_LOOPS_TOOL_NAMES` (read tools plus scratchpad add/update with `openLoopOnly`: add one-line titles that say
-  something besides the marker, always marked, no notes, status open; update only marked items, title or
-  open/parked, never notes or done, compare-and-set on the title, status and version it read). Every failure
-  records, logs, notifies and escalates only `PRIVATE_TURN_ERROR` (no failover, automatic recovery or retry), a
-  restart saves nothing to resume, and the turn schedules no memory review. Its Credit reservations carry
+  `OPEN_LOOPS_TOOL_NAMES` (exactly `read_history`, `search_history`, `scratchpad_list`/`add`/`update`; no memory
+  recall and no personal memory). The executor runs its scratchpad tools itself: validated from the request first
+  (`openLoopAddRefusal`/`openLoopUpdateRefusal`), never journaled, each write in a transaction that holds
+  `holdsLiveRunLease` (run row lock, clock read after it). Add: one-line titles that say something besides the
+  marker, always marked, no notes, status open; update: only marked items, title or open/parked, never notes or
+  done, compare-and-set on the snapshot its model saw (handed items, `scratchpad_list` or its own writes), never a
+  fresh read. Pi makes one HTTP attempt per call (`maxRetries: 0`, no transient retry, restart or length recovery;
+  tool results still get their next call), sends `cacheRetention: "none"`, gives tool events local ids and keeps a
+  response id only in a provider's own format. Its reply is bounded by `boundOpenLoopsReply` (five list items,
+  1,200 characters, links only to the chats it was given; exact `NO_RESPONSE` stays silent). Every failure (missing
+  model and preparation errors included: the setup catch neither logs the error nor requeues) records, logs,
+  notifies and escalates only `PRIVATE_TURN_ERROR` (no failover, automatic recovery or retry), a restart saves
+  nothing to resume, and the turn schedules no memory review. A completion notice follows the routine's `notify`
+  and carries only `OPEN_LOOPS_NOTIFICATION_BODY`. Its Credit reservations carry
   `runLease`: `reserveModelCredits` re-reads the run's status, owner, fence and expiry under the run row lock in the
   same transaction (account first, then run) and throws `RunLeaseLostError` otherwise. No connectors, the
   4,096-token ceiling, and it ends quiet without Credits; `NO_RESPONSE` is consumed in Run now too. With the switch
-  off, `openLoopsStatus` answers a fixed state without any query. `scratchpad_list` returns at most `SCRATCHPAD_TOOL_LIST_MAX` (100) items,
+  off, `openLoopsStatus` answers a fixed state without any query and Run now is refused before any read. `scratchpad_list` returns at most `SCRATCHPAD_TOOL_LIST_MAX` (100) items,
   marked `truncated` beyond that; other readers of the list are unbounded as before. Check core
   `open-loops`, adapters `open-loops`, `executor-readonly-approval` (open-loops turns), `executor-agent-tasks`
   (standing rule), `needs-you`, `scratchpad-tools`, API `open-loops`, web `OpenLoopsSettings` tests;

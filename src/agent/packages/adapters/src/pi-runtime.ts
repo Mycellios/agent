@@ -660,7 +660,9 @@ export class PiAgentRuntime implements AgentRuntime {
           backupOutcomes: new Map(),
           // Summaries must finish within their explicit ceiling, not silently
           // multiply the bounded chunk budget with output continuations.
-          selfRecoveries: request.usageOperationKind === "compaction" ? MAX_SELF_RECOVERIES_PER_RUN : 0,
+          // A private turn (privateContent) never repeats, continues or enlarges a call either: one
+          // request per inference, then its fixed failure (the failover stream below checks it too).
+          selfRecoveries: request.usageOperationKind === "compaction" || request.privateContent ? MAX_SELF_RECOVERIES_PER_RUN : 0,
           cutReplies: new WeakMap(),
           stream: (target, ctx, options) =>
             reliableModelStream(
@@ -707,6 +709,7 @@ export class PiAgentRuntime implements AgentRuntime {
                       }
                     } : undefined,
                     onProviderError: (message) => providerFailures.add(message.content),
+                    ...(request.privateContent ? { privateContent: true } : {}),
                   },
                 ),
               target.config.cacheCapabilities?.retentionMode,
@@ -2221,8 +2224,10 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
           host.signal.throwIfAborted();
           const args = (params ?? {}) as Record<string, unknown>;
           recordPiTelemetryContent(span, "pi.agent.tool.arguments", args);
+          // A private turn never carries a provider-chosen id into audit or usage rows.
           const rawCallId =
-            toolCallId || `${host.request.runId}:${tool.name}:${host.toolCallSeq.value++}`;
+            (host.request.privateContent ? "" : toolCallId) ||
+            `${host.request.runId}:${tool.name}:${host.toolCallSeq.value++}`;
           // Backend idempotency includes the agent namespace; Pi wire IDs remain untouched.
           const executionId = JSON.stringify(["pi-tool", host.agentNamespace ?? "main", rawCallId]);
           // A sequential tail cannot start after its preceding call pauses.
@@ -3881,6 +3886,9 @@ function fallbackAwareModelStream(
     }
     return undefined;
   };
+  // A private turn makes exactly one request per inference: no SDK or same-model retry, no resized
+  // or re-sent request, no continuation of a cut reply; its failure is final (phase 5).
+  const once = Boolean(state.request.privateContent);
   const run = async () => {
     let buffered: AssistantMessageEvent[] = [];
     let retries = 0;
@@ -3951,8 +3959,8 @@ function fallbackAwareModelStream(
           state.request.fallbackModels?.length
             ? { ...attemptOptions, apiKey, reasoning, maxRetries: 0 }
             : thinkingOverride
-              ? { ...attemptOptions, reasoning }
-              : attemptOptions,
+              ? { ...attemptOptions, reasoning, ...(once ? { maxRetries: 0 } : {}) }
+              : once ? { ...attemptOptions, maxRetries: 0 } : attemptOptions,
         );
       } catch (error) {
         finishWithThrownError(target, error);
@@ -3965,6 +3973,7 @@ function fallbackAwareModelStream(
             let terminalEvent = event;
             const hasTerminalVisibleOutput = assistantHasVisibleOutput(event.error);
             if (
+              !once &&
               !sawVisibleOutput &&
               !hasTerminalVisibleOutput &&
               event.reason === "error" &&
@@ -4023,6 +4032,7 @@ function fallbackAwareModelStream(
               }
             }
             if (
+              !once &&
               !sawVisibleOutput &&
               !hasTerminalVisibleOutput &&
               event.reason === "error" &&
@@ -4037,6 +4047,7 @@ function fallbackAwareModelStream(
               break;
             }
             if (
+              !once &&
               !sawVisibleOutput &&
               !hasTerminalVisibleOutput &&
               event.reason === "error" &&

@@ -6,6 +6,7 @@ import {
   connectionMatchesRoutineService,
   expandSkillReferencesInPrompt,
   managedRoutineSource,
+  openLoopsEnabled,
   parseRoutineFailureReason,
   routineTestRunNonce,
 } from "@mycellios/core";
@@ -136,6 +137,8 @@ export async function queueOpenLoopsRun(
   actor: Actor,
   routine: { id: string; botId: string; prompt: string },
 ): Promise<{ run: QueuedRoutineRun; created: boolean } | { nothing: true } | Extract<ManualOpenLoopsResult, { ok: false }>> {
+  // With the server switch off nothing is read or written, not even the routine's conversation.
+  if (!openLoopsEnabled()) return { ok: false, code: "off" };
   const { id: threadId } = await ensureRoutineThread(deps.prisma, actor, routine.id);
   const skillRecords = await agentSkills.listWithContent(actor);
   const prompt = expandSkillReferencesInPrompt(routine.prompt, skillRecords);

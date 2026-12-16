@@ -240,7 +240,8 @@ describe("scratchpad tools store", () => {
       const existing = row({ id: "item-1", title, status: "open" });
       const updateManyAndReturn = vi.fn(async ({ data }: { data: Record<string, unknown> }) => [row({ ...existing, ...data, status: String(data.status ?? existing.status) })]);
       const prisma = { scratchpadItem: { findFirst: vi.fn(async () => existing), updateManyAndReturn } };
-      const result = await updateScratchpadItemFromTool({ prisma: prisma as never }, { ...scope, itemId: "item-1", ...input }, { openLoopOnly: true });
+      const result = await updateScratchpadItemFromTool({ prisma: prisma as never }, { ...scope, itemId: "item-1", ...input }, { openLoopOnly: true, expected: existing });
+      expect(prisma.scratchpadItem.findFirst).not.toHaveBeenCalled();
       return { result, updateManyAndReturn };
     };
 
@@ -308,12 +309,37 @@ describe("scratchpad tools store", () => {
             : (latest as Record<string, unknown>)[key] === value || ["spaceId", "botId", "userId"].includes(key));
         return matches ? [Object.assign(latest, data)] : [];
       });
-      const prisma = { scratchpadItem: { findFirst: vi.fn(async () => ({ ...read })), updateManyAndReturn } };
-      const result = await updateScratchpadItemFromTool({ prisma: prisma as never }, { ...scope, itemId: "item-1", title: "Venue again", status: "open" }, { openLoopOnly: true });
+      const prisma = { scratchpadItem: { findFirst: vi.fn(async () => ({ ...latest })), updateManyAndReturn } };
+      const result = await updateScratchpadItemFromTool({ prisma: prisma as never }, { ...scope, itemId: "item-1", title: "Venue again", status: "open" }, { openLoopOnly: true, expected: read });
       expect(result).toHaveProperty("error");
       expect([latest.title, latest.status]).toEqual(["Ordinary", "done"]);
-      // The write itself carries the version it read (one statement, no read-then-write gap).
-      expect(updateManyAndReturn.mock.calls[0]![0].where).toMatchObject({ id: "item-1", title: "\u21BA Venue", status: "open", updatedAt: read.updatedAt });
+      // The write itself carries the version its model saw (one statement, never a fresh read).
+      expect(prisma.scratchpadItem.findFirst).not.toHaveBeenCalled();
+      expect(updateManyAndReturn.mock.calls[0]![0].where).toMatchObject({ id: "item-1", title: "\u21BA Venue", status: { in: ["open"] }, updatedAt: read.updatedAt });
+    });
+
+    it("never reopens an item completed after the model saw it, even if its title and wording still match", async () => {
+      // Handed as an open loop; the owner completes it while the model is thinking.
+      const seen = row({ id: "item-1", title: "\u21BA First", status: "open" });
+      const stored = { ...seen, status: "done", updatedAt: new Date("2026-08-25T12:05:00.000Z") };
+      const updateManyAndReturn = vi.fn(async ({ where, data }: { where: { status: { in: string[] }; updatedAt: Date }; data: Record<string, unknown> }) =>
+        where.status.in.includes(stored.status) && where.updatedAt.getTime() === stored.updatedAt.getTime() ? [Object.assign(stored, data)] : []);
+      const prisma = { scratchpadItem: { findFirst: vi.fn(async () => ({ ...stored })), updateManyAndReturn } };
+      const result = await updateScratchpadItemFromTool({ prisma: prisma as never }, { ...scope, itemId: "item-1", title: "Old model decision", status: "open" }, { openLoopOnly: true, expected: seen });
+      expect(result).toHaveProperty("error");
+      expect([stored.title, stored.status]).toEqual(["\u21BA First", "done"]);
+    });
+
+    it.each([
+      ["an item its model never saw", undefined],
+      ["an item another id was seen for", { id: "item-2", title: "\u21BA First", status: "open", updatedAt: new Date(0) }],
+      ["an item it saw completed", { id: "item-1", title: "\u21BA First", status: "done", updatedAt: new Date(0) }],
+    ])("refuses %s without reading or writing", async (_label, expected) => {
+      const prisma = { scratchpadItem: { findFirst: vi.fn(async () => row({ id: "item-1", title: "\u21BA First", status: "open" })), updateManyAndReturn: vi.fn(async () => []) } };
+      const result = await updateScratchpadItemFromTool({ prisma: prisma as never }, { ...scope, itemId: "item-1", status: "parked" }, { openLoopOnly: true, expected });
+      expect(result).toHaveProperty("error");
+      expect(prisma.scratchpadItem.findFirst).not.toHaveBeenCalled();
+      expect(prisma.scratchpadItem.updateManyAndReturn).not.toHaveBeenCalled();
     });
   });
 });

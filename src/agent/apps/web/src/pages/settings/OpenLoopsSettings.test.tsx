@@ -68,18 +68,19 @@ it("keeps Run now off until the check is on", async () => {
   expect(button("Run now").disabled).toBe(true);
 });
 
-it("disables turning on and says why while the operator has it off, but still lets it be turned off", async () => {
-  const update = vi.fn(async () => state({ available: false, enabled: false }));
-  mocked.client = { openLoops: { status: vi.fn(async () => state({ available: false, enabled: true, routineId: "r1" })), update, runNow: vi.fn() } } as unknown as RpcClient;
+it("disables the switch, the hour and Run now while the operator has it off", async () => {
+  // The only state the server answers with its switch off: nothing on, nothing read.
+  const update = vi.fn();
+  const runNow = vi.fn();
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ available: false, enabled: false, routineId: null })), update, runNow } } as unknown as RpcClient;
   await render();
   expect(el.textContent).toContain("The evening check is turned off on this server.");
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(true);
   expect((control("Evening time") as HTMLSelectElement).disabled).toBe(true);
   expect(button("Run now").disabled).toBe(true);
-  const toggle = control(SWITCH) as HTMLButtonElement;
-  expect(toggle.disabled).toBe(false);
-  await act(async () => toggle.click());
-  expect(update).toHaveBeenCalledWith({ botId: "one", enabled: false });
-  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => (control(SWITCH) as HTMLButtonElement).click());
+  expect(update).not.toHaveBeenCalled();
+  expect(runNow).not.toHaveBeenCalled();
 });
 
 it("says only that the check is off while the server reads nothing for it", async () => {

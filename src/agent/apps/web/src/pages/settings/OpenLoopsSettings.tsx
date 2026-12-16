@@ -71,7 +71,8 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
     finally { lock.current = false; setSaving(false); }
   }
   // Turning on needs the server's switch, a time zone and a Mico on the server's model; turning off
-  // always works, also while the server has it off.
+  // works whenever the check is on. With the server's switch off the status is a fixed off state
+  // (available and enabled both false), so nothing here can be changed or run.
   const canSwitch = Boolean(state) && !saving && !state!.unreadable &&
     (state!.enabled || (available && Boolean(timezone) && onServer));
   const locked = !state || saving || !available || state.unreadable || !onServer;

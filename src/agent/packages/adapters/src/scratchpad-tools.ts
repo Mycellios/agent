@@ -20,11 +20,20 @@ export const SCRATCHPAD_TOOL_LIST_MAX = 100;
  * one-line item that always carries the marker, and reword or park an item that already carries it.
  * Never notes (they could copy a private chat), never an ordinary item, never done here.
  */
-export type ScratchpadWriteLimit = { openLoopOnly?: boolean };
+export type ScratchpadWriteLimit = {
+  openLoopOnly?: boolean;
+  /**
+   * The evening check's own view of the item (what its model saw: handed, listed or written by this
+   * turn). An update compares with exactly this version in one conditional statement; never with a
+   * fresh read, which could hand it a completed or renamed item as its baseline.
+   */
+  expected?: { id: string; title: string; status: string; updatedAt: Date };
+};
 
 const OPEN_LOOP_ONLY_ERROR = "In the evening check of open loops you can only add one-line open loops and reword or park existing open loops; no notes, no other items and nothing marked done.";
 const OPEN_LOOP_EMPTY_ERROR = "An open loop needs a title that says what is waiting.";
 const OPEN_LOOP_CHANGED_ERROR = "This item changed since it was read, so it was left as it is.";
+const OPEN_LOOP_UNSEEN_ERROR = "List your open loops with scratchpad_list before changing one; it was left as it is.";
 const multiLine = (value: string) => /[\r\n\u2028\u2029]/.test(value);
 /** Whether a title says something once the marker and the spaces around it are taken away. */
 const saysSomething = (title: string) => title.trim().replace(new RegExp(`^${OPEN_LOOP_MARKER}`), "").trim().length > 0;
@@ -91,6 +100,29 @@ export async function listScratchpadItems(
   return rows.map(mapScratchpadItem);
 }
 
+/**
+ * Why the evening check may not add this item, decided from the request alone (before any lock,
+ * read or write): only a one-line open loop with something to say, no notes, never another status.
+ */
+export function openLoopAddRefusal(input: { title: string; status?: string; notes?: string }): { error: string } | null {
+  if (multiLine(input.title) || (input.notes !== undefined && input.notes.trim() !== "") ||
+    (input.status !== undefined && input.status !== "open")) {
+    return { error: OPEN_LOOP_ONLY_ERROR };
+  }
+  if (!saysSomething(input.title)) return { error: OPEN_LOOP_EMPTY_ERROR };
+  if (withOpenLoopMarker(input.title).length > TITLE_MAX) return { error: `title must be at most ${TITLE_MAX} characters.` };
+  return null;
+}
+
+/** Why the evening check may not change an item, from the request alone: no notes, only open or parked, one line. */
+export function openLoopUpdateRefusal(input: { title?: string; status?: string; notes?: string }): { error: string } | null {
+  if (input.notes !== undefined || (input.status !== undefined && input.status !== "open" && input.status !== "parked") ||
+    (input.title !== undefined && multiLine(input.title))) {
+    return { error: OPEN_LOOP_ONLY_ERROR };
+  }
+  return null;
+}
+
 export async function addScratchpadItemFromTool(
   deps: ScratchpadToolDeps,
   input: {
@@ -104,14 +136,9 @@ export async function addScratchpadItemFromTool(
   limit: ScratchpadWriteLimit = {},
 ) {
   if (limit.openLoopOnly) {
-    if (multiLine(input.title) || (input.notes !== undefined && input.notes.trim() !== "") ||
-      (input.status !== undefined && input.status !== "open")) {
-      return { error: OPEN_LOOP_ONLY_ERROR };
-    }
-    if (!saysSomething(input.title)) return { error: OPEN_LOOP_EMPTY_ERROR };
-    const marked = withOpenLoopMarker(input.title);
-    if (marked.length > TITLE_MAX) return { error: `title must be at most ${TITLE_MAX} characters.` };
-    input = { ...input, title: marked, status: "open", notes: "" };
+    const refused = openLoopAddRefusal(input);
+    if (refused) return refused;
+    input = { ...input, title: withOpenLoopMarker(input.title), status: "open", notes: "" };
   }
   const title = input.title.trim();
   if (!title) return { error: "title is required." };
@@ -162,12 +189,15 @@ export async function updateScratchpadItemFromTool(
 ) {
   const itemId = input.itemId.trim();
   if (!itemId) return { error: "itemId is required." };
-  if (limit.openLoopOnly && (input.notes !== undefined || (input.status !== undefined && input.status !== "open" && input.status !== "parked") ||
-    (input.title !== undefined && multiLine(input.title)))) {
-    return { error: OPEN_LOOP_ONLY_ERROR };
+  if (limit.openLoopOnly) {
+    const refused = openLoopUpdateRefusal(input);
+    if (refused) return refused;
+    // Only an item this turn's model saw, compared with what it saw (never a fresh read).
+    if (!limit.expected || limit.expected.id !== itemId) return { error: OPEN_LOOP_UNSEEN_ERROR };
+    if (limit.expected.status === "done") return { error: OPEN_LOOP_CHANGED_ERROR };
   }
 
-  const existing = await deps.prisma.scratchpadItem.findFirst({
+  const existing = limit.openLoopOnly ? limit.expected! : await deps.prisma.scratchpadItem.findFirst({
     where: scratchpadItemScope(input, itemId),
   });
   if (!existing) return { error: "Scratchpad item not found." };
@@ -203,11 +233,17 @@ export async function updateScratchpadItemFromTool(
   }
 
   // The scope is part of the write, so the item cannot change hands between the read and it. In the
-  // evening check the write also carries the version it read (one compare-and-set statement): if the
-  // owner renamed, completed or otherwise touched the item in between, their edit wins.
+  // evening check the write carries the version its model saw (one compare-and-set statement, still
+  // open or parked): if the owner renamed, completed or otherwise touched the item since, their edit
+  // wins and nothing is written.
   const [row] = await deps.prisma.scratchpadItem.updateManyAndReturn({
     where: limit.openLoopOnly
-      ? { ...scratchpadItemScope(input, existing.id), title: existing.title, status: existing.status, updatedAt: existing.updatedAt }
+      ? {
+          ...scratchpadItemScope(input, existing.id),
+          title: existing.title,
+          status: { in: OPEN_SCRATCHPAD_STATUSES.filter((status) => status === existing.status) },
+          updatedAt: existing.updatedAt,
+        }
       : scratchpadItemScope(input, existing.id),
     data,
   });

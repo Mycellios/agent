@@ -127,6 +127,26 @@ describe("a run's lease held by the reservation (the evening check of open loops
     expect(updateMany).not.toHaveBeenCalled();
   });
 
+  it("reads the clock after the run's lock: a lease that expires during the wait reserves nothing", async () => {
+    const expiresAt = new Date(Date.now() + 30);
+    const updateMany = vi.fn(async () => ({ count: 1 }));
+    const findFirst = vi.fn(async (query: { where: { leaseExpiresAt: { gt: Date } } }) =>
+      query.where.leaseExpiresAt.gt < expiresAt ? { id: "run-1" } : null);
+    const tx = {
+      // The lock on the run's row is held elsewhere for 75 ms, longer than the lease has left.
+      $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
+        if (strings.join("?").includes("FROM runs")) await new Promise((resolve) => setTimeout(resolve, 75));
+        return [];
+      }),
+      run: { findFirst },
+      modelCreditEntry: { findUnique: vi.fn(async () => null) },
+      modelCreditAccount: { updateMany },
+    };
+    const prisma = { $transaction: vi.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaClient;
+    await expect(reserveModelCredits(prisma, "org", 0.01, attribution)).rejects.toThrow("no longer");
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
   it("refuses a lease that names another run than the call", async () => {
     const { prisma, updateMany } = fixture({ status: "running", leaseOwner: "worker-1", leaseFence: 3 });
     await expect(reserveModelCredits(prisma, "org", 0.01, { ...attribution, runId: "run-2" })).rejects.toThrow("no longer");

@@ -173,6 +173,23 @@ export interface FinalizeRunResult {
    * report or a Mico-to-Mico turn); it carries the turn, so nobody is told it failed yet.
    */
   recoveryRunId?: string | null;
+  /**
+   * A private run's reply was not posted: its sources changed (or could not be read) when the
+   * publication checked them. The run ended quiet; nobody is told anything.
+   */
+  withheld?: true;
+}
+
+/**
+ * A run that holds private text from the owner's other chats (the evening check of open loops):
+ * its terminal write happens only while this worker's lease is live (the clock read after the
+ * locks), and a reply is posted only if `stillCurrent` confirms its sources, read inside the same
+ * transaction after the thread lock (it takes its own locks on those sources), so an answer that
+ * lands before the commit can never leave a stale reminder behind.
+ */
+export interface PrivateRunFinalize {
+  requireLiveLease: true;
+  stillCurrent?: (tx: Prisma.TransactionClient) => Promise<boolean>;
 }
 
 interface FinalizeRunBase {
@@ -184,7 +201,11 @@ interface FinalizeRunBase {
   attemptId: string;
   leaseOwner: string;
   leaseFence: number;
+  privateRun?: PrivateRunFinalize;
 }
+
+/** A private reply whose sources were no longer current: its transaction is rolled back. */
+class PrivatePublicationWithheld extends Error {}
 
 export type FinalizeRunInput = FinalizeRunBase &
   (
@@ -1874,7 +1895,16 @@ export async function finalizeRun(
   realtime?: RealtimeFanout,
   analytics?: ProductAnalytics,
 ): Promise<FinalizeRunResult | false> {
-  const committed = await withTransactionRetry(() => finalizeRunOnce(prisma, input));
+  let withheld = false;
+  const committed = await withTransactionRetry(() => finalizeRunOnce(prisma, input)).catch(async (error: unknown) => {
+    if (!(error instanceof PrivatePublicationWithheld) || input.outcome !== "completed") throw error;
+    // Nothing of the reply was written: end the run quiet instead (lease still required).
+    withheld = true;
+    return withTransactionRetry(() => finalizeRunOnce(prisma, {
+      ...input, blocks: [], quiet: true, nextPrompt: undefined, nextPromptPending: undefined,
+      privateRun: { requireLiveLease: true },
+    }));
+  });
   if (!committed) return false;
   await notifyRealtime(realtime, committed.threadId, committed.seq);
   if (committed.taskReport?.seq != null)
@@ -1899,6 +1929,7 @@ export async function finalizeRun(
     ...(committed.taskReport ? { taskReport: committed.taskReport } : {}),
     ...(committed.routineMarker ? { routineMarker: committed.routineMarker } : {}),
     ...(committed.recoveryRunId ? { recoveryRunId: committed.recoveryRunId } : {}),
+    ...(withheld ? { withheld: true as const } : {}),
   };
 }
 
@@ -1956,6 +1987,13 @@ async function finalizeRunOnce(
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
     }
+    // A private reply is posted only while its sources are still what it was written from; a read
+    // that fails counts as changed. Checked before anything is written, so a refusal rolls back.
+    if (input.privateRun?.stillCurrent && input.outcome === "completed" && input.blocks.length > 0) {
+      const current = await input.privateRun.stillCurrent(tx).catch(() => false);
+      if (!current) throw new PrivatePublicationWithheld();
+    }
+    // Read after the locks: a private run's lease must still be live now, not when it asked.
     const now = new Date();
     const terminal = await tx.run.updateMany({
       where: {
@@ -1967,6 +2005,7 @@ async function finalizeRunOnce(
         status: "running",
         leaseOwner: input.leaseOwner,
         leaseFence: input.leaseFence,
+        ...(input.privateRun?.requireLiveLease ? { leaseExpiresAt: { gt: now } } : {}),
       },
       data: {
         status,

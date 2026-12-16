@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { localClock, OPEN_LOOPS_MAX_THREADS_SCANNED, OPEN_LOOPS_MESSAGES_SCANNED, OPEN_LOOPS_SOURCE } from "@mycellios/core";
-import type { PrismaClient } from "@mycellios/db";
-import { asSystem, createDb, LocalKeyProvider, masterKeysFromEnv, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
+import type { Prisma, PrismaClient } from "@mycellios/db";
+import { asSystem, createDb, finalizeRun, holdsLiveRunLease, LocalKeyProvider, masterKeysFromEnv, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { destroyBot } from "./child-bots.js";
 import { needsYouView, updateNeedsYouItem } from "./needs-you-state.js";
@@ -18,7 +18,9 @@ import {
   realignOpenLoopsTimezone,
   staleOpenLoopItems,
   updateOpenLoops,
+  type OpenLoopsGiven,
 } from "./open-loops.js";
+import { updateScratchpadItemFromTool } from "./scratchpad-tools.js";
 import { classifyManagedRoutineRun } from "./proactive-look.js";
 
 const url = process.env.DATABASE_URL;
@@ -487,7 +489,7 @@ describePostgres("Open loops (PostgreSQL)", () => {
     expect(await turn(new Date(now.getTime() + 4 * HOUR))).toEqual({ ok: false, reason: "outside_window" });
   });
 
-  it("invalidates the loops a turn was given: an answer to one ends it, its own writes and new loops do not", async () => {
+  it("invalidates the loops a turn was given: an answer or the owner's edit ends it, its own writes and new loops do not", async () => {
     const owner = await provision();
     expect(await update(owner, { enabled: true })).toEqual({ ok: true });
     const { routine, scheduledAt } = await due(owner);
@@ -501,26 +503,153 @@ describePostgres("Open loops (PostgreSQL)", () => {
     const ready = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
     if (!ready.ok) throw new Error(`not ready: ${ready.reason}`);
     expect(ready.given.threads.map((given) => given.threadId).sort()).toEqual([owner.threadId, side.id].sort());
-    expect(ready.given.items).toEqual([item.id]);
-    const recheck = () => runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, ready.given, on, when));
-    expect(await recheck()).toEqual({ ok: true });
-    // The check rewords its own item (it is no longer three hours old): still the same loop.
-    await system.scratchpadItem.update({ where: { id: item.id }, data: { title: "\u21BA Confirm the venue and time" } });
+    expect(ready.given.items).toEqual([{ id: item.id, title: item.title, status: "open", updatedAt: item.updatedAt }]);
+    const recheck = (given: OpenLoopsGiven, lock = false) =>
+      runAsTenant(tenant(owner), () => db.prisma.$transaction((tx) => recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, given, on, when, { lock })));
+    expect(await recheck(ready.given)).toEqual({ ok: true });
+    expect(await recheck(ready.given, true)).toEqual({ ok: true });
+    // The check rewords its own item through its tool, from what its model saw: the turn advances
+    // its snapshot to the row it wrote, and that is still the same loop.
+    const own = await runAsTenant(tenant(owner), () => updateScratchpadItemFromTool({ prisma: db.prisma }, { ...scopeOf(owner), itemId: item.id, title: "Confirm the venue and time" }, { openLoopOnly: true, expected: ready.given.items[0] }));
+    if (!("item" in own) || !own.item) throw new Error("own edit refused");
+    const advanced: OpenLoopsGiven = { threads: ready.given.threads, items: [{ id: item.id, title: own.item.title, status: own.item.status, updatedAt: new Date(own.item.updatedAt) }] };
     // A new loop appears elsewhere: not one it was given, nothing to invalidate.
     const other = await thread(owner, { taskBotId: owner.botId });
     await say(other.id, "mico", "Do you want the blue one?", 3 * 60);
-    expect(await recheck()).toEqual({ ok: true });
+    expect(await recheck(advanced, true)).toEqual({ ok: true });
+    // The owner's own edit of an item it was given (here a rename) ends it: never the model's version.
+    await system.scratchpadItem.update({ where: { id: item.id }, data: { title: "\u21BA Venue booked by me" } });
+    expect(await recheck(advanced)).toEqual({ ok: false, reason: "answered" });
+    expect(await recheck(advanced, true)).toEqual({ ok: false, reason: "answered" });
     // The person answers one of the two questions: what the turn holds is out of date, it stops.
-    await say(side.id, "person", "No tags this time", 0);
-    expect(await recheck()).toEqual({ ok: false, reason: "answered" });
-    // An item it was given that the owner completed invalidates it too.
     await system.scratchpadItem.update({ where: { id: item.id }, data: { updatedAt: ago(5 * HOUR) } });
+    const again = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+    if (!again.ok) throw new Error(`not ready: ${again.reason}`);
+    expect(await recheck(again.given)).toEqual({ ok: true });
+    await say(side.id, "person", "No tags this time", 0);
+    expect(await recheck(again.given)).toEqual({ ok: false, reason: "answered" });
+    // An item it was given that the owner completed invalidates it too.
     const fresh = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
     if (!fresh.ok) throw new Error(`not ready: ${fresh.reason}`);
     await system.scratchpadItem.update({ where: { id: item.id }, data: { status: "done" } });
-    expect(await runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, fresh.given, on, when))).toEqual({ ok: false, reason: "answered" });
+    expect(await recheck(fresh.given)).toEqual({ ok: false, reason: "answered" });
+    // ...and the model's stale edit never reopens it.
+    expect(await runAsTenant(tenant(owner), () => updateScratchpadItemFromTool({ prisma: db.prisma }, { ...scopeOf(owner), itemId: item.id, status: "open" }, { openLoopOnly: true, expected: fresh.given.items[0] })))
+      .toHaveProperty("error");
+    expect((await system.scratchpadItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe("done");
     // The switch turned off in between: never another model call.
     expect(await runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, fresh.given, {}, when))).toEqual({ ok: false, reason: "off" });
+  });
+
+  /** A claimed check turned into a running run held by worker-1 under fence 1, with its attempt. */
+  async function runningCheck(owner: Identity, leaseExpiresAt = new Date(Date.now() + 5 * MINUTE)) {
+    const { routine, scheduledAt } = await due(owner);
+    const claimed = await claim(owner, { ...routine, timezone: routine.timezone }, scheduledAt);
+    const check = (claimed as { run: Parameters<typeof prepareOpenLoopsTurn>[1] & { id: string; taskId: string; threadId: string } }).run;
+    await system.run.update({ where: { id: check.id }, data: { status: "running", startedAt: new Date(), leaseOwner: "worker-1", leaseFence: 1, leaseExpiresAt } });
+    const attempt = await system.attempt.create({ data: { runId: check.id, fence: 1, status: "running" } });
+    return { check, attempt };
+  }
+  const publish = (owner: Identity, check: { id: string; taskId: string; threadId: string }, attemptId: string, stillCurrent?: (tx: Prisma.TransactionClient) => Promise<boolean>) =>
+    runAsTenant(tenant(owner), () => finalizeRun(db.prisma, {
+      spaceId: owner.spaceId, threadId: check.threadId, botId: owner.botId, runId: check.id, taskId: check.taskId, attemptId,
+      leaseOwner: "worker-1", leaseFence: 1, outcome: "completed", blocks: [{ kind: "text", text: "Did you book the table?" }],
+      privateRun: { requireLiveLease: true, ...(stillCurrent ? { stillCurrent } : {}) },
+    }));
+  /** The check's own reply in its conversation (the fixture's Mico question lives there too). */
+  const posted = async (threadId: string) =>
+    (await system.message.findMany({ where: { threadId, role: "bot" }, select: { blocks: true } }))
+      .filter((message) => JSON.stringify(message.blocks).includes("Did you book the table?")).length;
+
+  it("publishes only while its lease is live, and withholds the reply when a source changed in the same transaction", async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const when = new Date(now.getTime() + MINUTE);
+      // An expired lease (same owner and fence) publishes nothing and leaves the run to its next holder.
+      const late = await provision();
+      expect(await update(late, { enabled: true })).toEqual({ ok: true });
+      await openQuestion(late);
+      const lapsed = await runningCheck(late, new Date(Date.now() - 1_000));
+      expect(await publish(late, lapsed.check, lapsed.attempt.id)).toBe(false);
+      expect((await system.run.findUniqueOrThrow({ where: { id: lapsed.check.id } })).status).toBe("running");
+      expect(await posted(lapsed.check.threadId)).toBe(0);
+
+      const owner = await provision();
+      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+      await openQuestion(owner);
+
+      // The person answers while the publication waits on its locked read: the reply is withheld.
+      const { check, attempt } = await runningCheck(owner);
+      const ready = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+      if (!ready.ok) throw new Error(`not ready: ${ready.reason}`);
+      let answering!: () => void;
+      const answerLocked = new Promise<void>((resolve) => { answering = resolve; });
+      const answer = system.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM threads WHERE id = ${owner.threadId} FOR UPDATE`;
+        answering();
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        await say(owner.threadId, "person", "Yes, booked", 0, {}, tx as unknown as PrismaClient);
+      }, { timeout: 10_000 });
+      await answerLocked;
+      const result = await publish(owner, check, attempt.id, (tx) =>
+        recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, ready.given, on, when, { lock: true }).then((turn) => turn.ok));
+      await answer;
+      expect(result).toMatchObject({ withheld: true });
+      expect(await posted(check.threadId)).toBe(0);
+      expect((await system.run.findUniqueOrThrow({ where: { id: check.id } })).status).toBe("completed");
+    }
+  });
+
+  it("publishes when every source is still as it was read", async () => {
+    const owner = await provision();
+    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+    await openQuestion(owner);
+    const when = new Date(now.getTime() + MINUTE);
+    const { check, attempt } = await runningCheck(owner);
+    const ready = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+    if (!ready.ok) throw new Error(`not ready: ${ready.reason}`);
+    const result = await publish(owner, check, attempt.id, (tx) =>
+      recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, ready.given, on, when, { lock: true }).then((turn) => turn.ok));
+    expect(result).not.toBe(false);
+    expect(result && result.withheld).toBeUndefined();
+    expect(await posted(check.threadId)).toBe(1);
+  });
+
+  it("writes a private scratchpad change only inside a transaction that holds the live lease (five times, under a racing takeover)", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const owner = await provision();
+      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+      const { check } = await runningCheck(owner);
+      const lease = { runId: check.id, leaseOwner: "worker-1", leaseFence: 1 };
+      const takeover = () => system.run.updateMany({ where: { id: check.id, leaseFence: 1 }, data: { leaseOwner: "worker-2", leaseFence: 2 } });
+      // The write holds the run's row: a takeover that starts meanwhile waits for it to commit.
+      let held!: () => void;
+      const holding = new Promise<void>((resolve) => { held = resolve; });
+      let committedAt = 0;
+      const write = runAsTenant(tenant(owner), () => db.prisma.$transaction(async (tx) => {
+        const live = await holdsLiveRunLease(tx, lease);
+        held();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (live) await tx.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA Call the venue", status: "open", notes: "" } });
+        return live;
+      }, { timeout: 10_000 })).then((live) => { committedAt = Date.now(); return live; });
+      await holding;
+      const taken = await takeover();
+      const takenAt = Date.now();
+      expect(await write).toBe(true);
+      expect(taken.count).toBe(1);
+      expect(takenAt).toBeGreaterThanOrEqual(committedAt);
+      // After the takeover the former holder writes nothing.
+      const late = await runAsTenant(tenant(owner), () => db.prisma.$transaction(async (tx) => {
+        if (!(await holdsLiveRunLease(tx, lease))) return false;
+        await tx.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA Stale", status: "open", notes: "" } });
+        return true;
+      }));
+      expect(late).toBe(false);
+      expect(await system.scratchpadItem.count({ where: { botId: owner.botId } })).toBe(1);
+      // An expired lease with the same owner and fence is not held either.
+      await system.run.update({ where: { id: check.id }, data: { leaseOwner: "worker-1", leaseFence: 1, leaseExpiresAt: new Date(Date.now() - 1_000) } });
+      expect(await runAsTenant(tenant(owner), () => db.prisma.$transaction((tx) => holdsLiveRunLease(tx, lease)))).toBe(false);
+    }
   });
 
   it("keeps each Mico's day its own: deleting one Mico neither frees nor spends another's", async () => {

@@ -177,7 +177,9 @@ function readBlocks(blocks: unknown): { text: string; attachment: "file" | "imag
     else if (block.kind === "file" || block.kind === "image") attachment ??= block.kind;
     else attachment ??= "other";
   }
-  return { text: texts.join("\n").trim(), attachment };
+  // Leading whitespace is kept until the question test: an indented line is code, not prose.
+  const text = texts.join("\n").trimEnd();
+  return { text: text.trim() ? text : "", attachment };
 }
 
 /** How a person's message without text is shown to the check. */
@@ -293,8 +295,8 @@ async function openMessages(prisma: PrismaClient, ids: string[]): Promise<Map<st
 
 /** This Mico's open loops untouched for 3 hours, oldest first (one more than shown, to count). */
 export async function staleOpenLoopItems(prisma: PrismaClient, scope: BotScope, now: Date = new Date()) {
-  const rows = await prisma.$queryRaw<Array<{ id: string; title: string; updatedAt: Date }>>`
-    SELECT s.id, s.title, s."updatedAt" FROM scratchpad_items s
+  const rows = await prisma.$queryRaw<Array<{ id: string; title: string; status: string; updatedAt: Date }>>`
+    SELECT s.id, s.title, s.status, s."updatedAt" FROM scratchpad_items s
     WHERE s."spaceId" = ${scope.spaceId} AND s."botId" = ${scope.botId} AND s."userId" = ${scope.userId}
       AND s.status IN ('open', 'parked') AND ltrim(s.title) LIKE ${OPEN_LOOP_TITLE_PATTERN}
       AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_STALE_MS)}
@@ -316,7 +318,9 @@ export async function openLoopsStatus(
   env: Env = process.env,
   now: Date = new Date(),
 ): Promise<OpenLoopsState | null> {
-  // With the switch off nothing is read at all: the section only says the check is off here.
+  // With the switch off nothing is read at all: the answer is this fixed state (enabled: false even if
+  // a saved setting is on), so the screen offers no switch, hour or Run now. Nothing runs while it is
+  // off; updateOpenLoops still accepts enabled: false from any other caller.
   if (!openLoopsEnabled(env)) {
     return {
       available: false, enabled: false, hour: OPEN_LOOPS_DEFAULT_HOUR, timezone: null, pausedReason: null,
@@ -697,11 +701,25 @@ export async function queueManualOpenLoops(
 }
 
 /**
- * The loops one turn was given: each candidate chat with the version it was read at, and the ids of
- * the open-loop items listed. Only what the note shows (at most OPEN_LOOPS_MAX_THREADS chats and
- * OPEN_LOOPS_MAX_ITEMS items) is given.
+ * What the model saw of one scratchpad item: the version every write of the turn compares with (one
+ * conditional statement), advanced only by the turn's own successful write.
  */
-export type OpenLoopsGiven = { threads: Array<{ threadId: string; version: string }>; items: string[] };
+export type OpenLoopItemSnapshot = { id: string; title: string; status: string; updatedAt: Date };
+
+/**
+ * The loops one turn was given: each candidate chat with the version it was read at and the link
+ * the note gave for it, and the open-loop items listed, each as the model saw it. Only what the note
+ * shows (at most OPEN_LOOPS_MAX_THREADS chats and OPEN_LOOPS_MAX_ITEMS items) is given.
+ */
+export type OpenLoopsGiven = {
+  threads: Array<{ threadId: string; version: string; chat?: string }>;
+  items: OpenLoopItemSnapshot[];
+};
+
+/** The link the note gives a chat (the Mico's main chat, or one of its conversations). */
+export function openLoopChatPath(thread: { botId: string; threadId: string; main: boolean }): string {
+  return `/app/${encodeURIComponent(thread.botId)}${thread.main ? "" : `?task=${encodeURIComponent(thread.threadId)}`}`;
+}
 
 export type OpenLoopsTurn =
   | { ok: true; note: string; given: OpenLoopsGiven }
@@ -770,8 +788,8 @@ export async function prepareOpenLoopsTurn(
     ok: true,
     note: openLoopsNote({ threads: work.threads, items: work.items, now, manual: admitted.manual }),
     given: {
-      threads: work.threads.slice(0, OPEN_LOOPS_MAX_THREADS).map((thread) => ({ threadId: thread.threadId, version: thread.version })),
-      items: work.items.slice(0, OPEN_LOOPS_MAX_ITEMS).map((item) => item.id),
+      threads: work.threads.slice(0, OPEN_LOOPS_MAX_THREADS).map((thread) => ({ threadId: thread.threadId, version: thread.version, chat: openLoopChatPath(thread) })),
+      items: work.items.slice(0, OPEN_LOOPS_MAX_ITEMS).map((item) => ({ id: item.id, title: item.title, status: item.status, updatedAt: item.updatedAt })),
     },
   };
 }
@@ -780,9 +798,14 @@ export async function prepareOpenLoopsTurn(
  * Before every later model call and right before publishing: the check is still admitted, and what
  * it holds is still true. Each chat it was given is still a candidate at the same version (any new
  * message there, the person's answer included, makes the excerpt it holds out of date) and each item
- * it was given is still an open loop that is open or parked (its own rewording keeps it). A loop that
- * appeared since is not one it holds, so it changes nothing. Out of date: the turn ends quiet, since
- * the model already read the answered excerpt and no later call could unread it.
+ * it was given is still an open loop that is open or parked at exactly the version in `given` (the
+ * caller passes its snapshot, which only the turn's own writes advance: the owner's edit, rename or
+ * completion makes it out of date). A loop that appeared since is not one it holds, so it changes
+ * nothing. Out of date: the turn ends quiet, since the model already read the answered excerpt.
+ *
+ * `lock` (the publication's own check, inside its transaction after the destination thread's lock):
+ * the given chats and items are locked first, in id order, so an answer or an edit either committed
+ * before this read (and is seen) or waits until the publication has committed.
  */
 export async function recheckOpenLoopsTurn(
   prisma: PrismaClient,
@@ -790,7 +813,14 @@ export async function recheckOpenLoopsTurn(
   given: OpenLoopsGiven,
   env: Env = process.env,
   now: Date = new Date(),
+  options: { lock?: boolean } = {},
 ): Promise<{ ok: true } | { ok: false; reason: OpenLoopsTurnRefusal | "answered" }> {
+  if (options.lock) {
+    const threadIds = [...new Set(given.threads.map((thread) => thread.threadId))].sort();
+    const itemIds = [...new Set(given.items.map((item) => item.id))].sort();
+    if (threadIds.length) await prisma.$queryRaw`SELECT id FROM threads WHERE id IN (${Prisma.join(threadIds)}) ORDER BY id FOR SHARE`;
+    if (itemIds.length) await prisma.$queryRaw`SELECT id FROM scratchpad_items WHERE id IN (${Prisma.join(itemIds)}) ORDER BY id FOR SHARE`;
+  }
   const admitted = await admitOpenLoopsTurn(prisma, run, env, now);
   if (!admitted.ok) return admitted;
   if (!given.threads.length && !given.items.length) return { ok: false, reason: "nothing" };
@@ -801,12 +831,16 @@ export async function recheckOpenLoopsTurn(
   }
   if (given.items.length) {
     const rows = await prisma.scratchpadItem.findMany({
-      where: { id: { in: given.items }, ...scope, status: { in: ["open", "parked"] } },
-      select: { id: true, title: true },
+      where: { id: { in: given.items.map((item) => item.id) }, ...scope, status: { in: ["open", "parked"] } },
+      select: { id: true, title: true, status: true, updatedAt: true },
       take: given.items.length,
     });
-    const still = new Set(rows.filter((row) => isOpenLoopItem(row)).map((row) => row.id));
-    if (given.items.some((id) => !still.has(id))) return { ok: false, reason: "answered" };
+    const current = new Map(rows.filter((row) => isOpenLoopItem(row)).map((row) => [row.id, row]));
+    const unchanged = (item: OpenLoopItemSnapshot) => {
+      const row = current.get(item.id);
+      return Boolean(row) && row!.title === item.title && row!.status === item.status && row!.updatedAt.getTime() === item.updatedAt.getTime();
+    };
+    if (!given.items.every(unchanged)) return { ok: false, reason: "answered" };
   }
   return { ok: true };
 }

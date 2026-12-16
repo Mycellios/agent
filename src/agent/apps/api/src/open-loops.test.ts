@@ -101,7 +101,22 @@ describe("open loops API", () => {
     await expect(f.client.openLoops.update({ botId: "bot1", enabled: true })).rejects.toMatchObject({ code: expected });
   });
 
+  it("refuses a Run now while the server switch is off before reading anything", async () => {
+    const f = fixture();
+    await expect(f.client.openLoops.runNow({ botId: "bot1" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "The evening check of open loops is turned off on this server.",
+    });
+    expect(f.prisma.routine.findFirst).not.toHaveBeenCalled();
+    expect(f.prisma.bot.findFirst).not.toHaveBeenCalled();
+    expect(f.prisma.run.findFirst).not.toHaveBeenCalled();
+    expect(f.prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(queued.queueOpenLoopsRun).not.toHaveBeenCalled();
+    expect(f.jobs.enqueue).not.toHaveBeenCalled();
+  });
+
   it("runs now only through the check's own admission: nothing open starts nothing, a new run is queued once", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
     const f = fixture();
     queued.queueOpenLoopsRun.mockResolvedValueOnce({ nothing: true });
     expect(await f.client.openLoops.runNow({ botId: "bot1" })).toEqual({ runId: null, nothing: true });

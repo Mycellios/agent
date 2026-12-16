@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { runContinueJob } from "@mycellios/adapter-kit";
 import { openLoopsStatus, updateOpenLoops } from "@mycellios/adapters";
-import { OPEN_LOOPS_SOURCE } from "@mycellios/core";
+import { OPEN_LOOPS_SOURCE, openLoopsEnabled } from "@mycellios/core";
 import { getLogger } from "@mycellios/logging";
 import { queueOpenLoopsRun } from "../routine-rerun.js";
 import type { RouterContext } from "./context.js";
@@ -42,6 +42,8 @@ export function openLoopsRoutes(ctx: RouterContext) {
         return status(context.actor, botId);
       }),
       runNow: authed.openLoops.runNow.handler(async ({ context, input }) => {
+        // A press from a page opened before the switch went off reads nothing at all.
+        if (!openLoopsEnabled()) throw new ORPCError(OPEN_LOOPS_REFUSALS.off[0], { message: OPEN_LOOPS_REFUSALS.off[1] });
         const routine = await deps.prisma.routine.findFirst({
           where: {
             spaceId: context.actor.spaceId,

@@ -75,3 +75,26 @@ describe("the pre-filter's reading of message blocks", () => {
     expect(found[0]!.messages.map((message) => message.text)).toEqual(["Shall I send the invoice?", "(sent a file)", "Shall I book the venue?"]);
   });
 });
+
+describe("the pre-filter's question test, through the collector", () => {
+  const now = new Date("2026-12-16T19:15:00.000Z");
+  const ago = new Date(now.getTime() - 4 * 60 * 60 * 1000);
+  const lastMessage = (text: string) => countingPrisma({
+    threads: [{ id: "t", threadBotId: "bot-1", last: ago }],
+    messages: [{ id: "q", threadId: "t", createdAt: ago, seq: 1, speaker: "mico" }],
+    blocks: [{ id: "q", blocks: [{ kind: "text", text }] }],
+  });
+
+  it.each([
+    ["an indented code line", "    print('continue?')"],
+    ["a whole Markdown link", "[Details?](https://example.org)"],
+  ])("starts no paid check for %s", async (_label, text) => {
+    const { prisma } = lastMessage(text);
+    expect(await collectOpenLoopThreads(prisma, scope, now)).toEqual([]);
+  });
+
+  it("still finds a real question", async () => {
+    const { prisma } = lastMessage("Shall I book the venue?");
+    expect(await collectOpenLoopThreads(prisma, scope, now)).toHaveLength(1);
+  });
+});

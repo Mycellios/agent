@@ -125,16 +125,33 @@ export class RunLeaseLostError extends Error {
   }
 }
 
-async function checkRunLease(tx: Prisma.TransactionClient, attribution: ModelCreditAttribution, now: Date) {
+export type RunLease = { runId: string; leaseOwner: string; leaseFence: number };
+
+/**
+ * The one predicate for "this worker still holds this run": running, its owner and fence, and a
+ * lease that has not expired at `now`. Callers read `now` only after taking their locks, so a wait
+ * for a lock can never make an expired lease look live.
+ */
+export function liveRunLeaseWhere(lease: RunLease, now: Date) {
+  return { id: lease.runId, status: "running", leaseOwner: lease.leaseOwner, leaseFence: lease.leaseFence, leaseExpiresAt: { gt: now } };
+}
+
+/**
+ * Locks the run's row and answers whether this worker still holds a live lease on it, the clock read
+ * after the lock: inside the caller's transaction, so the write that follows commits only while the
+ * lease is held (a takeover updates the same row and waits for this transaction to end).
+ */
+export async function holdsLiveRunLease(tx: Prisma.TransactionClient, lease: RunLease): Promise<boolean> {
+  await tx.$queryRaw`SELECT id FROM runs WHERE id = ${lease.runId} FOR UPDATE`;
+  const run = await tx.run.findFirst({ where: liveRunLeaseWhere(lease, new Date()), select: { id: true } });
+  return Boolean(run);
+}
+
+async function checkRunLease(tx: Prisma.TransactionClient, attribution: ModelCreditAttribution) {
   const lease = attribution.runLease!;
   if (!attribution.runId || attribution.runId !== lease.runId) throw new RunLeaseLostError();
   // The wallet lock is held by the caller (the same order as the Desktop check above).
-  await tx.$queryRaw`SELECT id FROM runs WHERE id = ${lease.runId} FOR UPDATE`;
-  const run = await tx.run.findFirst({
-    where: { id: lease.runId, status: "running", leaseOwner: lease.leaseOwner, leaseFence: lease.leaseFence, leaseExpiresAt: { gt: now } },
-    select: { id: true },
-  });
-  if (!run) throw new RunLeaseLostError();
+  if (!(await holdsLiveRunLease(tx, lease))) throw new RunLeaseLostError();
 }
 
 async function checkDesktopToolCredits(
@@ -296,7 +313,7 @@ export async function reserveModelCredits(
       if (desktopTool || existing.desktopTool) throw new Error("Desktop tool model call already admitted");
       return existing.id;
     }
-    if (runLease && attribution) await checkRunLease(tx, attribution, now);
+    if (runLease && attribution) await checkRunLease(tx, attribution);
     if (desktopTool && attribution) await checkDesktopToolCredits(tx, organizationId, attribution, amountMicros, now);
     if (allowance && "kind" in allowance) {
       if (!callId.startsWith(hostedWebModelCallPrefix(allowance.siteId, allowance.userId)))

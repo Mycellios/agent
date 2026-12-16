@@ -19,6 +19,7 @@ import {
   OPEN_LOOPS_PROMPT,
   OPEN_LOOPS_SOURCE,
   OPEN_LOOPS_TOOL_NAMES,
+  boundOpenLoopsReply,
   openLoopCandidate,
   openLoopsContentGate,
   openLoopsCron,
@@ -103,6 +104,13 @@ describe("asksThePerson", () => {
     // A real question next to a link still counts.
     expect(asksThePerson("I found https://example.com/a?b=1 — should I book it?")).toBe(true);
     expect(asksThePerson("Should I use the link (https://example.com/?x=1)?")).toBe(true);
+  });
+
+  it("ignores a whole Markdown link or image: its text is not the Mico's question", () => {
+    expect(asksThePerson("[Details?](https://example.org)")).toBe(false);
+    expect(asksThePerson("See ![Chart?](https://example.org/a.png)")).toBe(false);
+    expect(asksThePerson("Read <https://example.org/a?b> later.")).toBe(false);
+    expect(asksThePerson("I found [the venue](https://example.org) — should I book it?")).toBe(true);
   });
 });
 
@@ -249,7 +257,9 @@ describe("routine and runs", () => {
   });
 
   it("offers only reading tools and its own scratchpad add and update", () => {
-    expect([...OPEN_LOOPS_TOOL_NAMES].sort()).toEqual(["read_history", "recall_memory", "scratchpad_add", "scratchpad_list", "scratchpad_update", "search_history"]);
+    // Exactly five: no memory recall (a granted personal-memory connector would receive the query).
+    expect([...OPEN_LOOPS_TOOL_NAMES].sort()).toEqual(["read_history", "scratchpad_add", "scratchpad_list", "scratchpad_update", "search_history"]);
+    expect(OPEN_LOOPS_PROMPT).not.toMatch(/memory/i);
     expect(OPEN_LOOPS_PROMPT).toContain("NO_RESPONSE");
     expect(OPEN_LOOPS_PROMPT).toContain(OPEN_LOOP_MARKER);
   });
@@ -288,5 +298,30 @@ describe("openLoopsNote", () => {
   it("gives a Run now the same data and the same silence as a scheduled check (exactly NO_RESPONSE posts nothing)", () => {
     expect(openLoopsNote({ threads: [], items: [], now, manual: true })).toBe(openLoopsNote({ threads: [], items: [], now, manual: false }));
     expect(openLoopsNote({ threads: [], items: [], now, manual: true })).not.toContain("instead of NO_RESPONSE");
+  });
+});
+
+describe("boundOpenLoopsReply", () => {
+  const chats = ["/app/bot-1", "/app/bot-1?task=t-2"];
+  it("keeps at most five items of a list, with no paid correction", () => {
+    const reply = "Still waiting:\n1. First?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?\n6. Sixth?\n7. Seventh?";
+    const bounded = boundOpenLoopsReply(reply, chats);
+    expect(bounded).toBe("Still waiting:\n1. First?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?");
+    expect(bounded.split("\n").filter((line) => /^\d+\./.test(line))).toHaveLength(OPEN_LOOPS_MAX_ITEMS_LISTED);
+  });
+
+  it("keeps a supplied chat link and drops any other link, keeping its words", () => {
+    expect(boundOpenLoopsReply("- [Venue](/app/bot-1?task=t-2)\n- [Report](https://evil.example/x)\n- See https://evil.example/y now", chats))
+      .toBe("- [Venue](/app/bot-1?task=t-2)\n- Report\n- See now");
+  });
+
+  it("leaves a short reply as it is and keeps the exact silent sentinel", () => {
+    expect(boundOpenLoopsReply("Did you book the venue? [Chat](/app/bot-1)", chats)).toBe("Did you book the venue? [Chat](/app/bot-1)");
+    expect(boundOpenLoopsReply("NO_RESPONSE", chats)).toBe("NO_RESPONSE");
+  });
+
+  it("bounds the length of a reply without a list", () => {
+    const long = Array.from({ length: 40 }, (_, index) => `Line ${index} asks something?`).join("\n");
+    expect(boundOpenLoopsReply(long, chats).length).toBeLessThanOrEqual(1_200);
   });
 });

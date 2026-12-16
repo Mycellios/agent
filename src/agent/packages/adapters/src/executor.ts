@@ -1,14 +1,14 @@
 import { planShellSearch } from "./shell-command-budget.js";
 import { boundFollowUpContext } from "./follow-up-prompt.js";
 import { dockerAdaptiveSearchCommand } from "./docker-search-budget.js";
-import { eventDemoSessionActive, activeRouteHold, clearRouteHolds, listRouteHolds, recordRouteHold } from "@mycellios/db";
+import { eventDemoSessionActive, activeRouteHold, clearRouteHolds, holdsLiveRunLease, listRouteHolds, liveRunLeaseWhere, recordRouteHold } from "@mycellios/db";
 import type { RouteHold } from "@mycellios/db";
 import { scheduleLocalMemoryReview } from "./local-memory-review.js";
 import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-instructions";
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -574,6 +574,8 @@ import { createWebhookRoutineFromChat, createWebhookRoutineTool } from "./schedu
 import { loadAgentScratchpadContext } from "./scratchpad-context.js";
 import {
   addScratchpadItemFromTool,
+  openLoopAddRefusal,
+  openLoopUpdateRefusal,
   completeScratchpadItemFromTool,
   listScratchpadItemsFromTool,
   removeScratchpadItemFromTool,
@@ -582,7 +584,7 @@ import {
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
-import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
+import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
 import { PRIVATE_TURN_ERROR, PRIVATE_TURN_FAILURE_CODE, privateTurnRequest } from "./private-turn.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
@@ -4306,7 +4308,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         if (claimed.count !== 1) return;
         const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
         getLogger().info("morning_brief.quiet_before_model", { "run.id": runId, reason: "engine" });
-        await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
+        await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence, live: loopsTurn });
         return;
       }
       // The evening check is never started twice: an earlier attempt stamped its start (startedAt,
@@ -4325,7 +4327,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         if (claimed.count !== 1) return;
         const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
         getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: loopsQuietReason });
-        await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
+        await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence, live: loopsTurn });
         return;
       }
       // Unattended work of a This PC Mico waits for its home PC while it is away, before any
@@ -4623,7 +4625,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const heartbeat = setInterval(() => {
         if (runCompleted) return;
         void Promise.all([
-          renewRunLease(deps, runId, workerId, fence),
+          renewRunLease(deps, runId, workerId, fence, loopsTurn),
           renewComputerExecutionLease(deps.prisma, computerLease),
         ])
           .then(([runRenewed, computerRenewed]) => {
@@ -4844,6 +4846,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const personalMemoryPromise = startedEarly(() =>
           deps.personalMemory &&
           !restrictedRun &&
+          // The evening check never reaches remote memory: it reads only its chats and scratchpad.
+          !loopsRun &&
           !thread.groupId &&
           bot.userId === run.userId
             ? deps.personalMemory
@@ -5265,6 +5269,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         let loopsClosedReason: string | undefined;
         // The loops this turn holds (set once its data is read below).
         let loopsGiven: OpenLoopsGiven = { threads: [], items: [] };
+        // What the model last saw of each scratchpad item (the base of each of its edits), and the
+        // loops it was given as this turn's own writes left them (what every later check compares).
+        const loopsSeen = new Map<string, OpenLoopItemSnapshot>();
+        const loopsOwn = new Map<string, OpenLoopItemSnapshot>();
+        const loopsCurrentGiven = (): OpenLoopsGiven => ({
+          threads: loopsGiven.threads,
+          items: loopsGiven.items.map((item) => loopsOwn.get(item.id) ?? item),
+        });
+        const loopsRunLease = { runId, leaseOwner: workerId, leaseFence: fence };
         // Before EVERY model call of the check (helpers, finish checks and compaction included) and
         // right before it publishes: this worker still holds the running run under its own fence, the
         // check is still admitted and every loop it was given is still open at the version it was read
@@ -5273,13 +5286,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const loopsModelGate = loopsRun
           ? async () => {
               if (!loopsClosedReason) {
-                const lease = await deps.prisma.run.findUnique({
-                  where: { id: runId },
-                  select: { status: true, leaseOwner: true, leaseFence: true },
-                });
-                const reason = !lease || lease.status !== "running" || lease.leaseOwner !== workerId || lease.leaseFence !== fence
-                  ? "lease_lost"
-                  : await recheckOpenLoopsTurn(deps.prisma, run, loopsGiven).then((turn) => (turn.ok ? undefined : turn.reason));
+                // A read that fails closes the turn too: nothing is called or posted on a guess.
+                const reason = await (async () => {
+                  const live = await deps.prisma.run.findFirst({ where: liveRunLeaseWhere(loopsRunLease, new Date()), select: { id: true } });
+                  if (!live) return "lease_lost";
+                  const turn = await recheckOpenLoopsTurn(deps.prisma, run, loopsCurrentGiven());
+                  return turn.ok ? undefined : turn.reason;
+                })().catch(() => "recheck_failed");
                 if (!reason) return;
                 loopsClosedReason = reason;
                 if (reason === "lease_lost") leaseValid = false;
@@ -5331,17 +5344,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const loopsTurn = await loopsTurnPromise;
           if (!loopsTurn.ok || !openLoopsEngineAllowed(agentEngine)) {
             getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: loopsTurn.ok ? "engine" : loopsTurn.reason });
-            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence, live: true });
             return;
           }
           loopsGiven = loopsTurn.given ?? loopsGiven;
+          for (const item of loopsGiven.items) loopsSeen.set(item.id, item);
         }
         if (briefTurnPromise) {
           const briefTurn = await briefTurnPromise;
           // The engine of this very turn decides too: only the Pi loop passes the brief's output ceiling.
           if (!briefTurn.ok || !morningBriefEngineAllowed(agentEngine)) {
             getLogger().info("morning_brief.quiet_before_model", { "run.id": runId, reason: briefTurn.ok ? "engine" : briefTurn.reason });
-            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence, live: loopsTurn });
             return;
           }
         }
@@ -5370,14 +5384,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }
         // A missing or refused connection of the user's own fails every scheduled run alike.
         const failRunBeforeModel = async (message: string, accountFailure = false) => {
+          // The evening check fails with its one fixed, content-free text and never backs off.
           const failed = await failRunBeforeTurn(
             deps,
             run,
             bot.name,
-            { attemptId: attempt.id, workerId, fence },
-            message,
+            { attemptId: attempt.id, workerId, fence, live: loopsRun },
+            loopsRun ? PRIVATE_TURN_ERROR : message,
           );
-          if (failed && accountFailure && run.trigger === "routine" && run.routineId) {
+          if (failed && !loopsRun && accountFailure && run.trigger === "routine" && run.routineId) {
             await backOffRoutineAfterAccountError(deps, run.routineId);
           }
         };
@@ -5423,7 +5438,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // The evening check is an unattended extra: without Credits it ends quiet, never failed.
           if (loopsRun && error instanceof HostedModelCreditsRequiredError) {
             getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: "no_credits" });
-            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence, live: loopsTurn });
             return;
           }
           await failRunBeforeModel(
@@ -5447,7 +5462,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // the model: nothing posted, nothing failed, no notification.
         if (loopsRun && resolved.callObserver && !(await openLoopsCreditsAvailable(deps.prisma, run))) {
           getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: "no_credits" });
-          await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+          await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence, live: loopsTurn });
           return;
         }
         const effectiveThinkingLevel = turnModel ? turnModel.thinkingLevel : thinkingLevel ?? resolved.thinkingLevel ?? null;
@@ -6565,6 +6580,53 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (unresolved.length > 1000) throw new Error("Too many unresolved commands; inspect the existing work before continuing");
           for (const effect of unresolved) pendingCommands.add(`${runId}:${effect.idempotencyKey}`);
         }
+        // The evening check's scratchpad (phase 5): checked from the request alone first, never
+        // journaled (a private turn is never resumed or replayed), each write inside one transaction
+        // that holds this worker's live lease on the run, each edit compared with what the model saw.
+        const loopsSnapshot = (item: { id: string; title: string; status: string; updatedAt: string }): OpenLoopItemSnapshot =>
+          ({ id: item.id, title: item.title, status: item.status, updatedAt: new Date(item.updatedAt) });
+        const privateLoopsWrite = async <T,>(write: (prisma: PrismaClient) => Promise<T>): Promise<T | { error: string }> => {
+          const outcome = await deps.prisma.$transaction(async (tx) =>
+            (await holdsLiveRunLease(tx, loopsRunLease)) ? { done: await write(tx as unknown as PrismaClient) } : null);
+          if (outcome) return outcome.done;
+          loopsClosedReason ??= "lease_lost";
+          leaseValid = false;
+          getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: "lease_lost", during: "tool" });
+          return { error: "The evening check has ended. Nothing was changed." };
+        };
+        const privateLoopsTool = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
+          const scope = { spaceId: run.spaceId, botId: bot.id, userId: run.userId };
+          const text = (value: unknown) => (value !== undefined ? String(value) : undefined);
+          try {
+            if (name === "scratchpad_list") {
+              const listed = await listScratchpadItemsFromTool(deps, { ...scope, includeDone: Boolean(args.includeDone) });
+              for (const item of listed.items) loopsSeen.set(item.id, loopsSnapshot(item));
+              return listed;
+            }
+            if (name === "scratchpad_add") {
+              const input = { title: String(args.title ?? ""), status: text(args.status), notes: text(args.notes) };
+              const refused = openLoopAddRefusal(input);
+              if (refused) return refused;
+              const created = await privateLoopsWrite((prisma) => addScratchpadItemFromTool({ prisma }, { ...scope, ...input }, { openLoopOnly: true }));
+              if ("item" in created && created.item) loopsSeen.set(created.item.id, loopsSnapshot(created.item));
+              return created;
+            }
+            const input = { itemId: String(args.itemId ?? "").trim(), title: text(args.title), status: text(args.status), notes: text(args.notes) };
+            const refused = openLoopUpdateRefusal(input);
+            if (refused) return refused;
+            const expected = loopsSeen.get(input.itemId);
+            const updated = await privateLoopsWrite((prisma) => updateScratchpadItemFromTool({ prisma }, { ...scope, ...input }, { openLoopOnly: true, expected }));
+            if ("item" in updated && updated.item) {
+              const seen = loopsSnapshot(updated.item);
+              loopsSeen.set(seen.id, seen);
+              if (loopsGiven.items.some((item) => item.id === seen.id)) loopsOwn.set(seen.id, seen);
+            }
+            return updated;
+          } catch {
+            // A database error can quote the request: the model and the logs get a fixed text.
+            return { error: "The scratchpad could not be read or changed just now." };
+          }
+        };
         const dispatchTool = async (
           name: string,
           args: Record<string, unknown>,
@@ -6594,6 +6656,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             return { error: "This tool is not available in the morning brief." };
           if (loopsRun && !OPEN_LOOPS_TOOL_NAMES.has(name))
             return { error: "This tool is not available in the evening check of open loops." };
+          if (loopsRun && name.startsWith("scratchpad_")) return privateLoopsTool(name, args);
           if (name === "generate_video" || name === "make_demo_video" || name === "generate_image") {
             const studio = studioMediaRequest(
               await latestStudioCard(deps.prisma, { threadId: run.threadId, runId }),
@@ -7601,7 +7664,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
 
           let mediaCard: MediaApprovalCard | undefined;
           const showApprovalCard = async () => {
-            if (!(await renewRunLease(deps, runId, workerId, fence))) {
+            if (!(await renewRunLease(deps, runId, workerId, fence, loopsTurn))) {
               // Another worker owns the run now; exit without leaving a local pause card.
               return pauseForApproval();
             }
@@ -9868,7 +9931,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               }
               return settleUncertainEffect(deps.prisma, recordedForAsk.effect.id, "request_secret");
             }
-            if (!(await renewRunLease(deps, runId, workerId, fence))) {
+            if (!(await renewRunLease(deps, runId, workerId, fence, loopsTurn))) {
               return pauseForSecret();
             }
             await workspaceCheckpoint.flush();
@@ -11948,7 +12011,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   line: hideLocation(redactSecrets(event.text, runSecrets)),
                 });
             } else if (event.type === "ask") {
-              if (!(await renewRunLease(deps, runId, workerId, fence))) return;
+              if (!(await renewRunLease(deps, runId, workerId, fence, loopsTurn))) return;
               // Ask cards and their notifications are kept: hide a location card answer there too.
               const safeAskText = (text: string) => hideLocation(redactSecrets(text, runSecrets));
               let studioCard;
@@ -12046,7 +12109,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               });
               return;
             } else if (event.type === "takeover") {
-              if (!(await renewRunLease(deps, runId, workerId, fence))) return;
+              if (!(await renewRunLease(deps, runId, workerId, fence, loopsTurn))) return;
               // The user takes over the computer's screen, so it must be up before the run waits.
               await getRunComputer("takeover");
               const safeReason = redactSecrets(event.reason, runSecrets);
@@ -12411,7 +12474,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // A check that found nothing open any more before a later model call posts nothing.
           if (loopsClosedReason) {
             await settleRunningHelpers();
-            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence, live: loopsTurn });
             return;
           }
           const proposedFinalBlocks = handedOff || parkWithoutReply()
@@ -12422,6 +12485,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun),
               );
           let finalBlocks = proposedFinalBlocks;
+          // The check's message is bounded here, not by its prompt: five items, only its chats' links.
+          if (loopsRun) finalBlocks = boundedOpenLoopsBlocks(finalBlocks, loopsGiven);
           if (closingReport) {
             finalBlocks = compactDelegatedClosingReply(finalBlocks);
             if (ownerRequestSpanish) finalBlocks = localizeSpanishReportLabels(finalBlocks, ownerRequestText);
@@ -12449,7 +12514,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ) {
             throw new Error(TOOL_STEPS_WITHOUT_RESPONSE);
           }
-          if (!(await renewRunLease(deps, runId, workerId, fence))) return;
+          if (!(await renewRunLease(deps, runId, workerId, fence, loopsTurn))) return;
           const botMessageOutcome =
             run.trigger === "bot_message"
               ? botMessageOutcomeFromMidTurn(text, midTurnUserTexts)
@@ -12485,6 +12550,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               reportedFailure: Boolean(reportedRoutineFailure),
             }),
             ...(reportedRoutineFailure ? { reportedFailure: reportedRoutineFailure } : {}),
+            // The check publishes only while this worker holds a live lease and, in the same
+            // transaction, every loop it was given is still open as it read it (sources locked).
+            ...(loopsRun
+              ? {
+                  privateRun: {
+                    requireLiveLease: true as const,
+                    stillCurrent: (tx: Prisma.TransactionClient) =>
+                      recheckOpenLoopsTurn(tx as unknown as PrismaClient, run, loopsCurrentGiven(), undefined, undefined, { lock: true }).then((turn) => turn.ok),
+                  },
+                }
+              : {}),
           });
           if (!completed) return;
           // The route that answered is healthy again: forget its rest, probe or not.
@@ -12552,7 +12628,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ).catch((error) => getLogger().error("bot message result return", error));
           }
           const notifyBody = completionNotificationPreview(text);
-          if (reportedRoutineFailure && runSendsFinishNotification(run.trigger) && !completed.continuationRunId) {
+          if (loopsRun) {
+            // Its own routine's switch decides, and the notice says nothing from the chats or the reply.
+            if (!completed.withheld && blocks.length > 0 && !completed.continuationRunId) {
+              await notifyRun(deps, run, {
+                kind: "completion",
+                title: `${displayName(bot.name, "Bot")} finished`,
+                body: OPEN_LOOPS_NOTIFICATION_BODY,
+                botId: bot.id,
+                threadId: thread.id,
+              }, { routineDecides: true });
+            }
+          } else if (reportedRoutineFailure && runSendsFinishNotification(run.trigger) && !completed.continuationRunId) {
             // The run said it failed: it notifies like any failed run, with its reason.
             await notifyRun(deps, run, {
               kind: "failure",
@@ -12614,7 +12701,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (loopsClosedReason === "lease_lost") return;
           if (loopsClosedReason) {
             await settleRunningHelpers();
-            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence });
+            await quietRunBeforeTurn(deps, run, { attemptId: attempt.id, workerId, fence, live: loopsTurn });
             return;
           }
           if (approvalPausePending || pcPausePending) return;
@@ -12635,6 +12722,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               leaseFence: fence,
               outcome: "failed",
               error: PRIVATE_TURN_ERROR,
+              privateRun: { requireLiveLease: true },
             });
             if (!failed) return;
             getLogger().warn("open_loops.failed", {
@@ -12941,6 +13029,22 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
         }
       } catch (setupError) {
+        // The evening check fails once, with its fixed, content-free text: its error is never logged
+        // (it can quote the chats), it is never retried or requeued, and a lost lease writes nothing.
+        if (loopsTurn) {
+          getLogger().warn("open_loops.failed", {
+            "run.id": runId,
+            "run.outcome": "failed",
+            "run.failure": setupError instanceof Error ? setupError.name : "unknown",
+            code: PRIVATE_TURN_FAILURE_CODE,
+          });
+          const loopsBot = await deps.prisma.bot
+            .findUnique({ where: { id: run.botId }, select: { name: true } })
+            .catch(() => null);
+          await failRunBeforeTurn(deps, run, loopsBot?.name ?? "", { attemptId: attempt.id, workerId, fence, live: true }, PRIVATE_TURN_ERROR)
+            .catch(() => getLogger().warn("open_loops.failed", { "run.id": runId, code: PRIVATE_TURN_FAILURE_CODE, during: "finalize" }));
+          return;
+        }
         const computerBusy = setupError instanceof ComputerBusyError;
         const retryForever = computerBusy || isTooManyDatabaseConnections(setupError);
         const setupMessage = redactSecrets(userRunError(setupError), runSecrets);
@@ -13307,6 +13411,16 @@ export function briefOutputCeiling(maxTokens: number | undefined, briefRun: bool
 }
 
 /** A backup model of a brief's turn keeps the brief's output ceiling, like its primary model. */
+/** The evening check's reply as one bounded text block, or nothing (exact NO_RESPONSE or empty). */
+export function boundedOpenLoopsBlocks(blocks: MessageBlock[], given: OpenLoopsGiven): MessageBlock[] {
+  const text = blocks
+    .flatMap((block) => (block.kind === "text" ? [block.text] : []))
+    .join("\n")
+    .trim();
+  const bounded = boundOpenLoopsReply(text, given.threads.flatMap((thread) => (thread.chat ? [thread.chat] : [])));
+  return !bounded.trim() || bounded === "NO_RESPONSE" ? [] : [{ kind: "text", text: bounded }];
+}
+
 export function capBriefModel<T extends { maxTokens?: number }>(model: T, briefRun: boolean): T {
   return briefRun ? { ...model, maxTokens: briefOutputCeiling(model.maxTokens, true) } : model;
 }
@@ -13318,7 +13432,7 @@ export function capBriefModel<T extends { maxTokens?: number }>(model: T, briefR
 async function quietRunBeforeTurn(
   deps: ExecutorDeps,
   run: { id: string; spaceId: string; botId: string; threadId: string; taskId: string },
-  lease: { attemptId: string; workerId: string; fence: number },
+  lease: { attemptId: string; workerId: string; fence: number; live?: boolean },
 ): Promise<boolean> {
   const completed = await deps.events.finalizeRun({
     spaceId: run.spaceId,
@@ -13332,6 +13446,8 @@ async function quietRunBeforeTurn(
     outcome: "completed",
     blocks: [],
     quiet: true,
+    // A private run (the evening check) ends only while its lease is still live.
+    ...(lease.live ? { privateRun: { requireLiveLease: true as const } } : {}),
   });
   if (!completed) return false;
   if (completed.continuationRunId) {
@@ -13358,7 +13474,7 @@ async function failRunBeforeTurn(
     clientNonce?: string | null;
   },
   botName: string,
-  lease: { attemptId: string; workerId: string; fence: number },
+  lease: { attemptId: string; workerId: string; fence: number; live?: boolean },
   message: string,
   /** A turn that reached the PC before failing was interrupted rather than unable to start. */
   noticeKind: "not_started" | "failure" = "not_started",
@@ -13374,6 +13490,7 @@ async function failRunBeforeTurn(
     leaseFence: lease.fence,
     outcome: "failed",
     error: message,
+    ...(lease.live ? { privateRun: { requireLiveLease: true as const } } : {}),
   });
   if (!failed) return false;
   if (failed.continuationRunId) {
@@ -13458,7 +13575,8 @@ async function notifyRun(
     routineId?: string | null;
   },
   message: NotificationMessage,
-  options: { retryOnFailure?: boolean } = {},
+  /** routineDecides: the run's routine switch decides on its completion too (the evening check). */
+  options: { retryOnFailure?: boolean; routineDecides?: boolean } = {},
 ) {
   // Every notice is also a turn change for the conversation's Live Activity (its own policy).
   observeLiveActivity(deps, {
@@ -13473,7 +13591,7 @@ async function notifyRun(
   )
     return;
   const failure = message.kind !== "completion" && message.kind !== "help" && message.kind !== "takeover";
-  const routineId = failure ? run.routineId : null;
+  const routineId = failure || options.routineDecides ? run.routineId : null;
   const notice = await runNotice(deps.prisma, run, routineId).catch((error) => {
     if (options.retryOnFailure) throw error;
     getLogger().error("notification preference lookup", error);
@@ -13533,6 +13651,8 @@ async function renewRunLease(
   runId: string,
   workerId: string,
   fence: number,
+  /** A private run renews only a lease that has not expired yet (a lapsed one may be taken over). */
+  live = false,
 ): Promise<boolean> {
   const renewed = await deps.prisma.run.updateMany({
     where: {
@@ -13540,6 +13660,7 @@ async function renewRunLease(
       status: "running",
       leaseOwner: workerId,
       leaseFence: fence,
+      ...(live ? { leaseExpiresAt: { gt: new Date() } } : {}),
     },
     data: { leaseExpiresAt: new Date(Date.now() + 5 * 60_000) },
   });
