@@ -385,8 +385,8 @@ it.each([401, 402, 403, 429])("does not retry provider rejection %s", status => 
   const { first, reopen, finish, peer } = startupFixture();
   first.emit("error", new Error(`Unexpected server response: ${status}`));
   expect(reopen).not.toHaveBeenCalled();
-  expect(peer.close).toHaveBeenCalledWith(4014);
-  expect(finish).toHaveBeenCalledOnce();
+  expect(peer.close).toHaveBeenCalledWith(status === 402 ? 4015 : 4014);
+  expect(finish).toHaveBeenCalledExactlyOnceWith(0, 0, undefined);
 });
 
 it.each([true, false])("waits for late farewell confirmation without guessing (confirmed: %s)", confirmed => {

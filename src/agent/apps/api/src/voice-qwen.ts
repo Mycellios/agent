@@ -163,7 +163,10 @@ export class QwenCall {
       socket.on("error", error => {
         const status = /Unexpected server response: (\d+)/i.exec(error.message)?.[1];
         // Operator account errors must never be presented as a user's wallet or key error.
-        if (!this.ready && status && ["401", "402", "403", "429"].includes(status)) return lost(false, 4014);
+        if (!retired && !this.closed && !this.ready && status && ["401", "402", "403", "429"].includes(status)) {
+          getLogger().warn("Managed voice handshake rejected", { status: Number(status) });
+          return lost(false, status === "402" ? 4015 : 4014);
+        }
         lost(!status || /^5/.test(status) || status === "408");
       });
       socket.on("close", code => lost(code === 1006 || code === 1011 || code === 1012));

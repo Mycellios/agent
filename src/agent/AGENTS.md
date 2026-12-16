@@ -1822,7 +1822,7 @@
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
   person's own last words. A failed WebRTC start continues on the turn-based call.
   For Qwen in VoiceConversation, offer a manual live retry and switch to standard
-  voice only on request. Separate operator rejection (4014) from user Credits (4002).
+  voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
   Request audio only for the current turn after all tool outputs, or for a greeting
   or notice. Interruptions discard pending speech without retrying the work.

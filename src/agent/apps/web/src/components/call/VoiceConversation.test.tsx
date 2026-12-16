@@ -501,6 +501,7 @@ it("keeps a Qwen walk active when minimized and releases the screen on hangup", 
 it.each([
   ["Live voice unavailable", "Live voice could not connect."],
   ["Managed voice unavailable", "Mycellios network voice is unavailable."],
+  ["Managed voice funding", "Mycellios live voice is temporarily unavailable. Your Credits were not charged."],
   ["Managed voice busy", "Mycellios network voice is busy."],
   ["Not enough Credits", "Not enough Credits for live voice."],
 ])("retries Qwen without switching providers after %s", async (failure, message) => {

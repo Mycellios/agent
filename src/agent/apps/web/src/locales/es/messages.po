@@ -20437,3 +20437,7 @@ msgstr "Modo paseo · pantalla activa"
 #: src/components/call/LiveCall.tsx
 msgid "Mute audio"
 msgstr "Silenciar audio"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Mycellios live voice is temporarily unavailable. Your Credits were not charged."
+msgstr "La voz en directo de Mycellios no está disponible temporalmente. No se han cobrado Créditos."

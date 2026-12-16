@@ -235,6 +235,8 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   }
   /** The reason live voice could not start, in the person's language. */
   function liveFailure(failure: unknown) {
+    if (failure instanceof Error && failure.message === "Managed voice funding")
+      return t`Mycellios live voice is temporarily unavailable. Your Credits were not charged.`;
     if (failure instanceof Error && failure.message === "Managed voice busy")
       return t`Mycellios network voice is busy. Try again later or choose local voice.`;
     if (failure instanceof Error && failure.message === "Managed voice unavailable")
