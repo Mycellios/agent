@@ -52,12 +52,12 @@ import {
   isTopicLoopItem,
 } from "@mycellios/core";
 import { morningBriefJitterMinute } from "@mycellios/core/node/morning-brief-hash";
-import { organizationForMember, Prisma, type PrismaClient } from "@mycellios/db";
+import { organizationForMember, Prisma, type PrismaClient, type PrivateRunFinalize } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { routineRunModelPin } from "./model-selection.js";
 import { morningBriefTimeZone } from "./morning-brief.js";
 import { isUnreadableMessageError } from "./needs-you.js";
-import { forgottenEntrySetAside } from "./needs-you-state.js";
+import { forgottenEntrySetAside, needsYouLockKey } from "./needs-you-state.js";
 import { recordOpenLoopReminder } from "./scratchpad-tools.js";
 import { ownerStartedTurns } from "./proactive-look.js";
 import { MAX_ACTIVE_ROUTINES_PER_BOT, type ScheduleToolDeps } from "./schedule-tools.js";
@@ -370,10 +370,14 @@ export async function openLoopsWork(prisma: PrismaClient, scope: BotScope, now: 
 }
 
 /**
- * Records a reminder on each topic a delivered evening message named, as it was handed over (notes
+ * Records a reminder on each topic a delivered evening message named, as the turn holds it (notes
  * included): called inside the publication's own transaction, after its sources were re-checked and
- * while the run's live lease is confirmed, so the record commits with the reply or not at all. Nothing
- * is recorded when the person set this Mico's forgotten entry aside meanwhile. Returns the ids recorded.
+ * the terminal write confirmed the live lease, with that write's instant. It takes the person's
+ * Needs-you lock in shared mode (a Done or Not useful either committed before and is seen here, or waits
+ * for this commit) and locks the named topic rows in id order; then every named topic the turn did not
+ * park itself must still be exactly as held and still eligible at `at`, and this Mico's forgotten entry
+ * not set aside. True only when every one of them was recorded: false tells the publication to roll back
+ * (no message, no event, no reminder) and end quiet.
  */
 export async function recordOpenLoopReminders(
   prisma: PrismaClient,
@@ -381,15 +385,61 @@ export async function recordOpenLoopReminders(
   items: readonly OpenLoopItemSnapshot[],
   at: Date = new Date(),
   env: Env = process.env,
-): Promise<string[]> {
-  const topics = items.filter((item) => isTopicLoopItem(item));
-  if (!topics.length || !openLoopsEnabled(env)) return [];
-  if (await forgottenEntrySetAside(prisma, scope, at, { openLoops: true })) return [];
-  const recorded: string[] = [];
-  for (const item of topics) {
-    if (await recordOpenLoopReminder({ prisma }, scope, item, at)) recorded.push(item.id);
+): Promise<boolean> {
+  const required = items.filter((item) => item.status === "open");
+  if (!required.length) return true;
+  if (!openLoopsEnabled(env) || required.some((item) => !isTopicLoopItem(item) || item.notes === undefined)) return false;
+  await prisma.$queryRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${needsYouLockKey(scope)}, 0))::text`;
+  const ids = [...new Set(required.map((item) => item.id))].sort();
+  const locked = await prisma.$queryRaw<TopicRow[]>`
+    SELECT s.id, s.title, s.status, s.notes, s."updatedAt" FROM scratchpad_items s
+    WHERE s.id IN (${Prisma.join(ids)}) AND s."spaceId" = ${scope.spaceId} AND s."botId" = ${scope.botId} AND s."userId" = ${scope.userId}
+    ORDER BY s.id FOR UPDATE`;
+  const rows = new Map((Array.isArray(locked) ? locked : []).map((row) => [row.id, { ...row, updatedAt: new Date(row.updatedAt) }]));
+  for (const item of required) {
+    const row = rows.get(item.id);
+    if (!row || row.title !== item.title || row.status !== item.status || row.updatedAt.getTime() !== item.updatedAt.getTime() || row.notes !== item.notes) return false;
+    if (!topicLoopStillEligible(row, at)) return false;
   }
-  return recorded;
+  if (await forgottenEntrySetAside(prisma, scope, at, { openLoops: true })) return false;
+  for (const item of required) {
+    if (!(await recordOpenLoopReminder({ prisma }, scope, item, at))) return false;
+  }
+  return true;
+}
+
+/**
+ * How the evening check publishes (finalizeRun's private run): only while this worker holds a live
+ * lease; in the same transaction, after the run's lock, every loop it holds is re-checked as it read it
+ * (sources locked); and, when its message names topics, their reminders are recorded right after the
+ * reply is written, with the terminal write's instant: all of it commits together, or nothing is posted.
+ */
+export function openLoopsPublication(
+  run: CheckRun,
+  current: () => OpenLoopsGiven,
+  namedTopicIds: readonly string[],
+  env: Env = process.env,
+  /** Only for tests that stand in for the database steps; the composition above is always this one. */
+  steps: { recheck?: typeof recheckOpenLoopsTurn; record?: typeof recordOpenLoopReminders } = {},
+): PrivateRunFinalize {
+  const scope = { spaceId: run.spaceId, userId: run.userId, botId: run.botId };
+  const recheck = steps.recheck ?? recheckOpenLoopsTurn;
+  const record = steps.record ?? recordOpenLoopReminders;
+  return {
+    requireLiveLease: true,
+    stillCurrent: (tx) => recheck(tx as unknown as PrismaClient, run, current(), env, undefined, { lock: true }).then((turn) => turn.ok),
+    ...(namedTopicIds.length
+      ? {
+          afterPublish: async (tx, now) => {
+            const held = current().items;
+            const named = namedTopicIds.flatMap((id) => held.filter((item) => item.id === id).slice(0, 1));
+            // A named topic the turn no longer holds cannot be recorded: nothing is published.
+            if (named.length !== new Set(namedTopicIds).size) return false;
+            return record(tx as unknown as PrismaClient, scope, named, now, env);
+          },
+        }
+      : {}),
+  };
 }
 
 /** What the settings screen shows. Reads only; unreadable preferences are reported, never rewritten. */

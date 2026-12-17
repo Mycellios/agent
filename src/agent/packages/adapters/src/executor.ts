@@ -584,7 +584,7 @@ import {
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
-import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn, recordOpenLoopReminders } from "./open-loops.js";
+import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, openLoopsPublication, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
 import { PRIVATE_TURN_ERROR, PRIVATE_TURN_FAILURE_CODE, privateTurnRequest } from "./private-turn.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
@@ -12570,25 +12570,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             // The check publishes only while this worker holds a live lease and, in the same
             // transaction, every loop it was given is still open as it read it (sources locked).
             // The reminders on the topics its message names are written in that same transaction,
-            // only once the reply is posted: with it, or not at all.
-            ...(loopsRun
-              ? {
-                  privateRun: {
-                    requireLiveLease: true as const,
-                    stillCurrent: (tx: Prisma.TransactionClient) =>
-                      recheckOpenLoopsTurn(tx as unknown as PrismaClient, run, loopsCurrentGiven(), undefined, undefined, { lock: true }).then((turn) => turn.ok),
-                    ...(loopsNamedTopics.length
-                      ? {
-                          afterPublish: async (tx: Prisma.TransactionClient) => {
-                            const current = loopsCurrentGiven().items;
-                            const named = loopsNamedTopics.flatMap((id) => current.filter((item) => item.id === id));
-                            await recordOpenLoopReminders(tx as unknown as PrismaClient, { spaceId: run.spaceId, userId: run.userId, botId: bot.id }, named, new Date());
-                          },
-                        }
-                      : {}),
-                  },
-                }
-              : {}),
+            // only once the reply is posted, all of them or nothing is posted (it ends quiet).
+            ...(loopsRun ? { privateRun: openLoopsPublication(run, loopsCurrentGiven, loopsNamedTopics) } : {}),
           });
           if (!completed) return;
           // The route that answered is healthy again: forget its rest, probe or not.

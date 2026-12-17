@@ -82,14 +82,20 @@ const loopsRecheckMock = vi.hoisted(() =>
 );
 // After a delivered message, a reminder is recorded on each topic it named (tested against
 // PostgreSQL in open-loops.postgres.test.ts); here only which topics are passed, and when.
-const loopsReminderMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => [] as string[]));
-vi.mock("./open-loops.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./open-loops.js")>()),
-  prepareOpenLoopsTurn: loopsTurnMock,
-  recheckOpenLoopsTurn: loopsRecheckMock,
-  openLoopsCreditsAvailable: loopsCreditsMock,
-  recordOpenLoopReminders: loopsReminderMock,
-}));
+const loopsReminderMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => true));
+vi.mock("./open-loops.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./open-loops.js")>();
+  return {
+    ...actual,
+    prepareOpenLoopsTurn: loopsTurnMock,
+    recheckOpenLoopsTurn: loopsRecheckMock,
+    openLoopsCreditsAvailable: loopsCreditsMock,
+    recordOpenLoopReminders: loopsReminderMock,
+    // The real publication, with its database steps stood in for.
+    openLoopsPublication: (...args: Parameters<typeof actual.openLoopsPublication>) =>
+      actual.openLoopsPublication(args[0], args[1], args[2], args[3], { recheck: loopsRecheckMock as never, record: loopsReminderMock as never }),
+  };
+});
 // Telemetry export is off unless a test turns it on (the private-content sink scan does).
 const telemetryFactory = vi.hoisted(() => vi.fn());
 vi.mock("./pi-telemetry-otel.js", async (original) => ({
@@ -544,7 +550,7 @@ function fixture({
   // writes nothing; a reply whose sources changed is withheld (nothing posted, run quiet).
   const finalizeRun = vi.fn(async (input: {
     leaseOwner?: string; leaseFence?: number; outcome?: string; blocks?: unknown[];
-    privateRun?: { requireLiveLease?: boolean; stillCurrent?: (tx: unknown) => Promise<boolean>; afterPublish?: (tx: unknown) => Promise<void> };
+    privateRun?: { requireLiveLease?: boolean; stillCurrent?: (tx: unknown) => Promise<boolean>; afterPublish?: (tx: unknown, now: Date) => Promise<boolean> };
   } = {}): Promise<{ continuationRunId: null; withheld?: true } | false> => {
     if (input.privateRun?.requireLiveLease) {
       const live = run.status === "running" && (run as { leaseOwner?: string }).leaseOwner === input.leaseOwner &&
@@ -556,8 +562,10 @@ function fixture({
       if (!current) return { continuationRunId: null, withheld: true };
     }
     // What the publication's own transaction adds once the reply is posted (still under the lease).
-    if (input.privateRun?.afterPublish && input.outcome === "completed" && input.blocks?.length) {
-      await input.privateRun.afterPublish(transactionalPrisma);
+    // If it could not write everything, nothing is posted and the run ends quiet.
+    if (input.privateRun?.afterPublish && input.outcome === "completed" && input.blocks?.length &&
+      !(await input.privateRun.afterPublish(transactionalPrisma, new Date()))) {
+      return { continuationRunId: null, withheld: true };
     }
     return { continuationRunId: null };
   });
@@ -3791,7 +3799,7 @@ describe("evening check of open loops: one private mode, deny by default", () =>
       }) as never);
       beforeEach(() => {
         loopsReminderMock.mockReset();
-        loopsReminderMock.mockImplementation(async () => []);
+        loopsReminderMock.mockImplementation(async () => true);
       });
 
       it("keeps at most two topics on the server, takes their references out, and records a reminder only for those delivered", async () => {
@@ -3833,7 +3841,7 @@ describe("evening check of open loops: one private mode, deny by default", () =>
     })) as never);
     beforeEach(() => {
       loopsReminderMock.mockReset();
-      loopsReminderMock.mockImplementation(async () => []);
+      loopsReminderMock.mockImplementation(async () => true);
     });
 
     it("records the reminder inside the publication, while this worker still holds the running run (finding 1)", async () => {
@@ -3843,7 +3851,7 @@ describe("evening check of open loops: one private mode, deny by default", () =>
       loopsReminderMock.mockImplementation(async () => {
         const row = (await f.prisma.run.findUnique()) as { status: string; leaseOwner?: unknown };
         states.push({ status: row.status, leaseOwner: row.leaseOwner ?? null });
-        return ["x"];
+        return true;
       });
       // The real store releases the lease when the run ends.
       const finalize = f.finalizeRun.getMockImplementation()!;
@@ -3910,6 +3918,21 @@ describe("evening check of open loops: one private mode, deny by default", () =>
       expect(published?.blocks).toEqual([]);
       expect(notices).toEqual([]);
       expect(loopsReminderMock).not.toHaveBeenCalled();
+    });
+
+    it("posts and notifies nothing when a named topic's reminder cannot be recorded, with the terminal write's instant (fix cycle 2, B)", async () => {
+      withTopic();
+      const { f, notices } = await realPiCheck(() => wireReply({ content: "- [t1] Try the reset again?" }));
+      const instants: Date[] = [];
+      loopsReminderMock.mockImplementation(async (...args: unknown[]) => {
+        instants.push(args[3] as Date);
+        return false;
+      });
+      await f.run(true);
+      expect(loopsReminderMock).toHaveBeenCalledOnce();
+      expect(instants[0]).toBeInstanceOf(Date);
+      expect(await f.finalizeRun.mock.results.at(-1)!.value).toEqual(expect.objectContaining({ withheld: true }));
+      expect(notices).toEqual([]);
     });
   });
   });

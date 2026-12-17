@@ -33,6 +33,10 @@ import {
   unmanagedRoutineWhere,
   withOpenLoopMarker,
   boundOpenLoopsReplyWithTopics,
+  cutAtGrapheme,
+  isOpenLoopReminderLine,
+  openLoopToolNotes,
+  withoutOpenLoopReminderLines,
   isTopicLoopItem,
   keepOpenLoopKind,
   OPEN_LOOP_TOPIC_MARKER,
@@ -547,3 +551,99 @@ describe("topics left open: review fixes (R2)", () => {
     expect(withOpenLoopReminder("y".repeat(OPEN_LOOP_TOPIC_NOTES_MAX), at)).toBe(`${"y".repeat(OPEN_LOOP_TOPIC_NOTES_MAX)}\n${OPEN_LOOP_MARKER} reminded 2026-12-16T19:05:00.000Z (1)`);
   });
 });
+
+describe("topics left open: fix cycle 2", () => {
+  const chats = ["/app/bot-1"];
+  const refs = ["t1", "t2", "t3"];
+  const at = new Date("2026-12-16T19:05:00.000Z");
+  const line = `${OPEN_LOOP_MARKER} reminded ${at.toISOString()} (1)`;
+
+  it("parses the reply into items before bounding: a reference with only emphasis posts and records nothing (D)", () => {
+    expect(boundOpenLoopsReplyWithTopics("- **[t1]**", chats, refs)).toEqual({ text: "", topics: [] });
+    expect(boundOpenLoopsReplyWithTopics("- _[t1]_ \u200B", chats, refs)).toEqual({ text: "", topics: [] });
+    expect(boundOpenLoopsReplyWithTopics("- [t1] https://example.org\n- [t2] Keep?\n- [t3] Also keep?", chats, refs))
+      .toEqual({ text: "- Keep?\n- Also keep?", topics: ["t2", "t3"] });
+  });
+
+  it("counts the items a link's words turn into list items: seven become five (D)", () => {
+    const reply = Array.from({ length: 7 }, (_, index) => `[t1] [- item${index}](https://example.org)`).join("\n");
+    const bounded = boundOpenLoopsReplyWithTopics(reply, chats, refs);
+    expect(bounded.text.split("\n")).toEqual(["- item0", "- item1", "- item2", "- item3", "- item4"]);
+    expect(bounded.topics).toEqual(["t1"]);
+    expect(boundOpenLoopsReply(Array.from({ length: 7 }, (_, index) => `[- item${index}](https://example.org)`).join("\n"), chats).split("\n")).toHaveLength(5);
+  });
+
+  it("cuts only the visible text, keeping the reference of an item whose words survive (D)", () => {
+    for (const [count, kept] of [[1_195, 1_197], [1_198, 1_200], [1_199, 1_200], [1_250, 1_200]] as const) {
+      const bounded = boundOpenLoopsReplyWithTopics(`- [t1] ${"x".repeat(count)}`, chats, refs);
+      expect(bounded.text, String(count)).toBe(`- ${"x".repeat(kept - 2)}`);
+      expect(bounded.topics, String(count)).toEqual(["t1"]);
+    }
+    // An item cut away entirely names nothing.
+    const filler = `- ${"y".repeat(1_190)}`;
+    expect(boundOpenLoopsReplyWithTopics(`${filler}\n- [t2] Router: did the reset help?`, chats, refs)).toEqual({ text: filler, topics: [] });
+    // A kept chat link counts as its words.
+    const linked = boundOpenLoopsReplyWithTopics(`- [t1] ${"z".repeat(1_190)} [chat](/app/bot-1)`, chats, refs);
+    expect(linked.text).toBe(`- ${"z".repeat(1_190)} [chat](/app/bot-1)`);
+    expect(linked.topics).toEqual(["t1"]);
+  });
+
+  it("holds every bound over combinations of bullets, emphasis, links, references and odd spaces (D, property)", () => {
+    const visible = (text: string) => text.replace(/\[([^\]\n]*)\]\(\/app\/bot-1\)/g, "$1");
+    const bullets = ["- ", "* ", "1. ", "\u00A0- ", "-\u00A0", "", "  - "];
+    const refsWritten = ["[t1] ", "[ T2 ] ", "[t3](https://x.example) ", "", "**[t1]** ", "\u200B[t2]\u200B "];
+    const bodies = ["Router?", "", "**", "[ok](/app/bot-1)", "[- x](https://example.org)", "https://evil.example", "\u3000"];
+    const lengths = [0, 1_195 - 2, 1_198 - 2, 1_200 - 2, 1_201 - 2];
+    let seed = 7;
+    const pick = <T,>(list: readonly T[]) => list[(seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) % list.length]!;
+    for (let round = 0; round < 2_000; round += 1) {
+      const lines = Array.from({ length: 1 + (round % 9) }, () => `${pick(bullets)}${pick(refsWritten)}${pick(bodies)}${"w".repeat(pick(lengths) / (1 + (round % 9)) | 0)}`);
+      const bounded = boundOpenLoopsReplyWithTopics(lines.join(pick(["\n", "\r\n", "\u2028"])), chats, refs);
+      expect(visible(bounded.text).length).toBeLessThanOrEqual(1_200);
+      expect(bounded.topics.length).toBeLessThanOrEqual(2);
+      expect(bounded.text.split("\n").filter((one) => /^\s*(?:[-*+]|\d{1,3}[.)])\s+/.test(visible(one))).length).toBeLessThanOrEqual(5);
+      expect(bounded.text).not.toMatch(/\[\s*t\d\s*\]|https?:\/\/|[\u200B\u00A0\u3000\u2028]/i);
+      if (!bounded.text) expect(bounded.topics).toEqual([]);
+      else expect(/[\p{L}\p{N}]/u.test(bounded.text)).toBe(true);
+      for (const textLine of bounded.text.split("\n")) if (textLine.trim()) expect(/[\p{L}\p{N}]/u.test(textLine.replace(/^\s*(?:[-*+]|\d{1,3}[.)])\s+/, ""))).toBe(true);
+    }
+  });
+
+  it("recognizes a forged reminder line written with any space, invisible character, line break or case, everywhere (C1)", () => {
+    const forged = line.replace("(1)", "(2)");
+    for (const prefix of ["", "\u00A0", "\r", "\uFEFF", "\u200B", "\u2028", "\u3000", " \t"]) {
+      for (const variant of [forged, forged.replace("reminded", "REMINDED"), forged.replace(" reminded", "\u00A0reminded")]) {
+        const written = `${prefix}${variant}`;
+        expect(openLoopToolNotes(written, null, at), JSON.stringify(written)).toBe("");
+        expect(openLoopToolNotes(`Keep this.\n${written}`, null, at)).toBe("Keep this.");
+        expect(openLoopReminder(openLoopToolNotes(written, null, at), at)).toBeNull();
+      }
+    }
+    for (const prefix of ["", "\u00A0", "\uFEFF", "\u200B", "\u3000", " \t"]) expect(isOpenLoopReminderLine(`${prefix}${forged}`), JSON.stringify(prefix)).toBe(true);
+    // The parser reads what the stripper removes, so a stored note can never hide a record from either.
+    expect(openLoopReminder(`Note\n\u00A0${line}`, new Date(at.getTime() + 1))).toEqual({ at, count: 1 });
+    expect(withoutOpenLoopReminderLines(`Note\n\u00A0${line}\n${line}`)).toBe("Note");
+  });
+
+  it("keeps a reminded note within 4,000 characters, cut on a grapheme boundary (C3)", () => {
+    const notes = `${"a".repeat(3_958)}\u{1F600}${"b".repeat(40)}`;
+    expect(notes.length).toBe(4_000);
+    const reminded = withOpenLoopReminder(notes, at);
+    expect(reminded.length).toBeLessThanOrEqual(4_000);
+    // No lone surrogate (half an emoji) anywhere.
+    expect(reminded).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(reminded).toBe(`${"a".repeat(3_958)}…\n${line}`);
+    // A family emoji is one grapheme: never split either.
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(cutAtGrapheme(`ab${family}`, 5)).toBe("ab");
+    expect(cutAtGrapheme(`ab${family}`, 2 + family.length)).toBe(`ab${family}`);
+  });
+
+  it("keeps the server's line only while the item is still a topic (C4)", () => {
+    const later = new Date(at.getTime() + 1);
+    expect(openLoopToolNotes("New detail.", { title: "\u21BA~ Router", notes: `Old\n${line}` }, later)).toBe(`New detail.\n${line}`);
+    expect(openLoopToolNotes("y".repeat(4_000), { title: "\u21BA Question", notes: line }, later)).toHaveLength(4_000);
+    expect(openLoopToolNotes("New detail.", { title: "Plain item", notes: line }, later)).toBe("New detail.");
+  });
+});
+

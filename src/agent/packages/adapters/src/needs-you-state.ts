@@ -102,6 +102,14 @@ function upsertSql(scope: Scope, item: NeedsYouItem, change: NeedsYouStateChange
 }
 
 /**
+ * The key of the person's Needs-you lock in a Space: every write of their states holds it exclusively;
+ * the evening check's reminder record holds it shared, so the two never interleave.
+ */
+export function needsYouLockKey(scope: Scope): string {
+  return `needs-you:${scope.spaceId}:${scope.userId}`;
+}
+
+/**
  * The person's action on one item they see now. The key and `since` must name an item of their own
  * list (held-back items included) in this Space, still of the kind and with no more things than
  * they were shown; its Mico comes from that item, never from the caller. A key whose item is still
@@ -134,7 +142,7 @@ export async function updateNeedsYouItem(
   }
   const owned = { spaceId: scope.spaceId, userId: scope.userId };
   return withTransactionRetry(() => prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`needs-you:${scope.spaceId}:${scope.userId}`}, 0))::text`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${needsYouLockKey(scope)}, 0))::text`;
     const states = await readNeedsYouStates(tx, scope, now);
     const stored = states.rows.find((row) => row.itemKey === item.key && row.itemSince.getTime() === since) ?? null;
     const change = nextNeedsYouState(stored?.kind === item.kind ? stored : null, item,

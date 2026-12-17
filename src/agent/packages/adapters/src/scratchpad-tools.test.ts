@@ -414,6 +414,78 @@ describe("topics left open: the server's reminder line (R2)", () => {
   });
 });
 
+describe("topics left open: one module for the reminder line (fix cycle 2, C)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const scope = { spaceId: "ws", botId: "bot", userId: "user" };
+  const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const line = (count: number) => `\u21BA reminded ${recent} (${count})`;
+
+  it("strips a forged line written with an odd space, invisible character or line break on add and update (C1)", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    for (const prefix of ["\u00A0", "\r", "\uFEFF", "\u200B", "\u3000"]) {
+      const create = vi.fn(async ({ data }: { data: Record<string, unknown> }) => row({ id: "new", title: String(data.title), status: "open", notes: String(data.notes) }));
+      await addScratchpadItemFromTool({ prisma: { scratchpadItem: { create } } as never }, { ...scope, title: "\u21BA~ Router drops", notes: `${prefix}${line(2)}` });
+      expect((create.mock.calls[0]?.[0] as { data: { notes: string } }).data.notes, JSON.stringify(prefix)).toBe("");
+      const existing = row({ id: "item-1", title: "\u21BA~ Router drops", status: "open", notes: "" });
+      const updateManyAndReturn = vi.fn(async ({ data }: { data: Record<string, unknown> }) => [row({ ...existing, ...data, status: existing.status })]);
+      await updateScratchpadItemFromTool({ prisma: { scratchpadItem: { findFirst: vi.fn(async () => existing), updateManyAndReturn } } as never }, { ...scope, itemId: "item-1", notes: `Keep.\n${prefix}${line(2)}` });
+      expect((updateManyAndReturn.mock.calls[0]?.[0] as { data: { notes: string } }).data.notes, JSON.stringify(prefix)).toBe("Keep.");
+    }
+  });
+
+  it("writes notes as a compare-and-set on what it read, and rebuilds from the line recorded in between (C2)", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const before = row({ id: "item-1", title: "\u21BA~ Router drops", status: "open", notes: "Asked on Monday." });
+    const after = { ...before, notes: `Asked on Monday.\n${line(1)}` };
+    let stored = before;
+    const findFirst = vi.fn(async () => stored);
+    const updateManyAndReturn = vi.fn(async ({ where, data }: { where: { title?: string; notes?: string }; data: Record<string, unknown> }) => {
+      // The reminder is recorded between the tool's read and its write.
+      if (updateManyAndReturn.mock.calls.length === 1) stored = after;
+      if (where.title !== undefined && (where.title !== stored.title || where.notes !== stored.notes)) return [];
+      stored = { ...stored, ...data } as typeof stored;
+      return [stored];
+    });
+    const result = await updateScratchpadItemFromTool({ prisma: { scratchpadItem: { findFirst, updateManyAndReturn } } as never }, { ...scope, itemId: "item-1", notes: "New detail." });
+    expect(result).toHaveProperty("item");
+    expect(stored.notes).toBe(`New detail.\n${line(1)}`);
+    expect(updateManyAndReturn).toHaveBeenCalledTimes(2);
+    expect(updateManyAndReturn.mock.calls[0]![0].where).toMatchObject({ title: before.title, notes: before.notes });
+  });
+
+  it("gives up with a content-free error when the item keeps changing (C2)", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const existing = row({ id: "item-1", title: "\u21BA~ Router drops", status: "open", notes: "" });
+    const updateManyAndReturn = vi.fn(async () => []);
+    const result = await updateScratchpadItemFromTool({ prisma: { scratchpadItem: { findFirst: vi.fn(async () => existing), updateManyAndReturn } } as never }, { ...scope, itemId: "item-1", notes: "x" });
+    expect(result).toEqual({ error: expect.stringContaining("changing") });
+    expect(updateManyAndReturn).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps every note within 4,000 characters and no line on an item renamed to another kind (C3, C4)", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    for (const title of ["\u21BA Question", "Plain item"]) {
+      const existing = row({ id: "item-1", title, status: "open", notes: line(1) });
+      const updateManyAndReturn = vi.fn(async ({ data }: { data: Record<string, unknown> }) => [row({ ...existing, ...data, status: existing.status })]);
+      const result = await updateScratchpadItemFromTool({ prisma: { scratchpadItem: { findFirst: vi.fn(async () => existing), updateManyAndReturn } } as never }, { ...scope, itemId: "item-1", notes: "y".repeat(4_000) });
+      expect(result, title).toHaveProperty("item");
+      const written = (updateManyAndReturn.mock.calls[0]?.[0] as { data: { notes: string } }).data.notes;
+      expect(written, title).toBe("y".repeat(4_000));
+    }
+  });
+
+  it("keeps the switch-off write exactly as before: one read, one write on the scope (C2)", async () => {
+    const existing = row({ id: "item-1", title: "\u21BA~ Router drops", status: "open", notes: "" });
+    const findFirst = vi.fn(async () => existing);
+    const updateManyAndReturn = vi.fn(async ({ data }: { data: Record<string, unknown> }) => [row({ ...existing, ...data, status: existing.status })]);
+    await updateScratchpadItemFromTool({ prisma: { scratchpadItem: { findFirst, updateManyAndReturn } } as never }, { ...scope, itemId: "item-1", notes: " x " });
+    expect(findFirst.mock.calls).toEqual([[{ where: { id: "item-1", ...scope } }]]);
+    expect(updateManyAndReturn.mock.calls).toEqual([[{ where: { id: "item-1", ...scope }, data: { notes: "x" } }]]);
+  });
+});
+
 function row(partial: {
   id: string;
   title: string;

@@ -480,7 +480,10 @@
   fresh read. Pi makes one HTTP attempt per call (`maxRetries: 0`, no transient retry, restart or length recovery;
   tool results still get their next call), sends `cacheRetention: "none"`, gives tool events local ids and keeps a
   response id only in a provider's own format. Its reply is bounded by `boundOpenLoopsReply` (five list items,
-  1,200 characters, links only to the chats it was given; exact `NO_RESPONSE` stays silent).
+  1,200 visible characters, links only to the chats it was given; exact `NO_RESPONSE` stays silent). Its
+  publication is `openLoopsPublication` (`finalizeRun`'s `privateRun`): for private runs only, `finalizeRun` locks
+  the run row right after the thread (thread, run, then sources) and reads its clock after that lock and the
+  re-check; other runs finalize byte-identically.
   Topics left open (same switch and setting, no migration) are open loops titled `OPEN_LOOP_TOPIC_MARKER` (`↺~`):
   the standing rule adds one when the person moves on from an unresolved problem (with a negative list for offers,
   "drop it", small talk and solved problems); `keepOpenLoopKind` keeps each kind on rewording. They are forgotten
@@ -491,13 +494,21 @@
   `[t1]`… references, and the check's scratchpad context, `scratchpad_list` and `scratchpad_update` see only those
   topics (`scratchpad_add` refuses `↺~`). `recheckOpenLoopsTurn` also requires each handed topic to stay eligible
   (`topicLoopStillEligible`, 7 days to the millisecond, its notes as handed over, no new set-aside).
-  `boundOpenLoopsReplyWithTopics` strips references and its own markers first, then counts final items (wordless
-  lines dropped, at most 2 topics, empty means silent). The reminder (`recordOpenLoopReminders`, a content-free
-  `↺ reminded <instant> (<n>)` notes line, count 1..2, compare-and-set on the handed-over notes, keeping
-  `updatedAt`) is written by `finalizeRun`'s `privateRun.afterPublish` inside the publication transaction, so it
-  commits with the reply or not at all. Ordinary tools drop any reminder line a Mico writes and keep the valid one
-  (`openLoopToolNotes`; topic notes capped at `OPEN_LOOP_TOPIC_NOTES_MAX`); the person's API edits are a deliberate
-  reset. Check runs always use `OPEN_LOOPS_PROMPT`, never the routine's stored copy. Known limitation: routine
+  `boundOpenLoopsReplyWithTopics` (also behind `boundOpenLoopsReply`) normalizes the reply, renders each line to
+  what the person sees (references kept apart, links, bare addresses) before classifying and counting it, bounds
+  items and topics on those lines, and only then cuts the visible text (an item keeps its references while some
+  of its words survive; empty means silent): never count on raw Markdown. The reminder
+  (`recordOpenLoopReminders`, a content-free `↺ reminded <instant> (<n>)` notes line, count 1..2) is written by
+  `finalizeRun`'s `privateRun.afterPublish` with the terminal write's instant, inside the publication
+  transaction: it takes the Needs-you lock (`needsYouLockKey`) shared, locks the named topic rows, re-checks each
+  exactly as held and still eligible, then compare-and-sets keeping `updatedAt`; if any named open topic cannot
+  be recorded it returns false and the whole publication rolls back and ends quiet. Every reader and writer of
+  that line goes through `normalizeOpenLoopText` (`isOpenLoopReminderLine`, `withoutOpenLoopReminderLines`,
+  `openLoopReminder`, `withOpenLoopReminder`, `openLoopToolNotes`). Ordinary tools drop any reminder line a Mico
+  writes, keep the valid one only while the item is still a topic, and with the switch on write notes or titles
+  as a compare-and-set on the title and notes they read (re-read and rebuilt up to three times); topic notes are
+  capped at `OPEN_LOOP_TOPIC_NOTES_MAX`, every note stays within 4,000 characters, cut on a grapheme boundary
+  (`cutAtGrapheme`). The person's API edits are a deliberate reset. Check runs always use `OPEN_LOOPS_PROMPT`, never the routine's stored copy. Known limitation: routine
   history cannot open the person's other conversations, so the prompt asks only to check what its tools show and
   to stay silent when unsure; do not widen history access for it. Every failure (missing
   model and preparation errors included: the setup catch neither logs the error nor requeues) records, logs,
