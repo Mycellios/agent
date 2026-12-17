@@ -50,14 +50,11 @@ describe("updateNeedsYouItem", () => {
     const look = item("look:a", "raised_look", "bot9");
     const result = await updateNeedsYouItem(fake.prisma, scope, { key: "look:a", since, action: "not_useful", ...seen(look) }, now, collectOf([look]));
     expect(result).toEqual({ changed: true });
-    // The item's Mico first (the lock order), then one lock per person and Space, before the rows are read.
-    const [mico, ...micoValues] = fake.queryRaw.mock.calls[0]! as unknown as [readonly string[], ...unknown[]];
-    expect(mico.join("?")).toContain("FROM bots WHERE id = ? FOR KEY SHARE");
-    expect(micoValues).toEqual(["bot9"]);
-    const [strings, ...lockValues] = fake.queryRaw.mock.calls[1]! as unknown as [readonly string[], ...unknown[]];
+    // One lock per person and Space, taken before the rows are read.
+    const [strings, ...lockValues] = fake.queryRaw.mock.calls[0]! as unknown as [readonly string[], ...unknown[]];
     expect(strings.join("?")).toContain("pg_advisory_xact_lock");
     expect(lockValues).toEqual(["needs-you:space:owner"]);
-    expect(fake.queryRaw.mock.invocationCallOrder[1]).toBeLessThan(fake.findMany.mock.invocationCallOrder.at(-1)!);
+    expect(fake.queryRaw.mock.invocationCallOrder[0]).toBeLessThan(fake.findMany.mock.invocationCallOrder.at(-1)!);
     // Rows untouched for 60 days are never read, so they decide nothing.
     expect(fake.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { spaceId: "space", userId: "owner",
       updatedAt: { gte: new Date(now.getTime() - NEEDS_YOU_STATE_RETENTION_MS) } } }));

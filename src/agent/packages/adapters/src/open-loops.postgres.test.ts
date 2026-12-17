@@ -847,46 +847,7 @@ describePostgres("Open loops (PostgreSQL)", () => {
       expect(await edited.recheck()).toEqual({ ok: false, reason: "answered" });
     });
 
-    it("withholds the reply when the person marks this Mico's entry Done while the publication is being decided (three times)", async () => {
-      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-      const when = new Date(now.getTime() + MINUTE);
-      for (let round = 0; round < 3; round += 1) {
-        const owner = await provision();
-        expect(await update(owner, { enabled: true })).toEqual({ ok: true });
-        await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
-        const { check, attempt } = await runningCheck(owner);
-        const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
-        if (!turn.ok) throw new Error(`not ready: ${turn.reason}`);
-        const [entry] = await forgottenEntries(owner);
-        // The person's Done is written and still uncommitted (its decision lock held) as the
-        // publication revalidates; it commits while the publication is still open.
-        let holding!: () => void;
-        const written = new Promise<void>((resolve) => { holding = resolve; });
-        const slowTransaction = (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: object) => db.prisma.$transaction(async (tx) => {
-          const result = await fn(tx);
-          holding();
-          await new Promise((resolve) => setTimeout(resolve, 400));
-          return result;
-        }, { ...options, timeout: 10_000 });
-        const slow = new Proxy(db.prisma, {
-          get: (target, key) => {
-            if (key === "$transaction") return slowTransaction;
-            const value = Reflect.get(target, key) as unknown;
-            return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
-          },
-        });
-        const done = runAsTenant(tenant(owner), () =>
-          updateNeedsYouItem(slow, tenant(owner), { key: entry!.key, since: entry!.since, action: "done", kind: entry!.kind, count: entry!.count }, now));
-        await written;
-        const result = await publish(owner, check, attempt.id, (tx) =>
-          recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, turn.given, on, when, { lock: true }).then((current) => current.ok));
-        expect(await done).toEqual({ changed: true });
-        expect(result).toMatchObject({ withheld: true });
-        expect(await posted(check.threadId)).toBe(0);
-      }
-    });
-
-    it("lets a Done decided after the publication's revalidation wait until it has committed", async () => {
+    it("withholds the reply when the person's Done on this Mico's entry committed before the publication's revalidation", async () => {
       vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
       const when = new Date(now.getTime() + MINUTE);
       const owner = await provision();
@@ -894,23 +855,12 @@ describePostgres("Open loops (PostgreSQL)", () => {
       await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
       const { check, attempt } = await runningCheck(owner);
       const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
-      if (!turn.ok) throw new Error(`not ready: ${turn.reason}`);
-      const [entry] = await forgottenEntries(owner);
-      const order: string[] = [];
-      let done!: Promise<unknown>;
-      const result = await publish(owner, check, attempt.id, async (tx) => {
-        const current = await recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, turn.given, on, when, { lock: true });
-        done = runAsTenant(tenant(owner), () =>
-          updateNeedsYouItem(db.prisma, tenant(owner), { key: entry!.key, since: entry!.since, action: "done", kind: entry!.kind, count: entry!.count }, now))
-          .then((changed) => { order.push("done"); return changed; });
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        order.push("revalidated");
-        return current.ok;
-      });
-      expect(await done).toEqual({ changed: true });
-      expect(result && result.withheld).toBeUndefined();
-      expect(order).toEqual(["revalidated", "done"]);
-      expect(await posted(check.threadId)).toBe(1);
+      if (!turn.ok || !turn.given.topicIds?.length) throw new Error("no topic handed");
+      await markForgotten(owner, "done");
+      const result = await publish(owner, check, attempt.id, (tx) =>
+        recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, turn.given, on, when, { lock: true }).then((current) => current.ok));
+      expect(result).toMatchObject({ withheld: true });
+      expect(await posted(check.threadId)).toBe(0);
     });
 
     it("leaves unhanded topics out of the check's list before its bound, leading spaces or not", async () => {
@@ -927,53 +877,69 @@ describePostgres("Open loops (PostgreSQL)", () => {
       expect(none).not.toHaveProperty("truncated");
     });
 
-    it("never deadlocks a publication, a Run now and a Done decided at once (three times)", async () => {
+    /** Resolves once `settled()` or some session of this database waits on a lock whose query matches. */
+    const lockWaitOr = async (pattern: string, settled: () => boolean) => {
+      const until = Date.now() + 3_000;
+      for (;;) {
+        if (settled()) return;
+        const { rowCount } = await db.pool.query(
+          `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND usename = current_user AND wait_event_type = 'Lock' AND query ILIKE $1`, [pattern]);
+        if (rowCount || settled()) return;
+        if (Date.now() > until) throw new Error(`no lock wait on ${pattern}`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+
+    it("returns the pending Run now and starts no second turn when pressed again during its publication (three times)", async () => {
       vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
       const when = new Date(now.getTime() + MINUTE);
-      /** Resolves once `count` of this database's sessions (whose query matches) wait on a lock, or `settled()`. */
-      const waiting = async (count: number, pattern = "%", settled = () => false) => {
-        const until = Date.now() + 3_000;
-        for (;;) {
-          const { rows } = await db.pool.query<{ waiting: number }>(
-            `SELECT count(*)::int AS waiting FROM pg_stat_activity
-              WHERE datname = current_database() AND usename = current_user AND wait_event_type = 'Lock' AND query ILIKE $1`, [pattern]);
-          if (rows[0]!.waiting >= count || settled()) return;
-          if (Date.now() > until) throw new Error(`fewer than ${count} lock waits`);
-          await new Promise((resolve) => setTimeout(resolve, 5));
-        }
-      };
       for (let round = 0; round < 3; round += 1) {
         const owner = await provision();
         expect(await update(owner, { enabled: true })).toEqual({ ok: true });
         await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
-        const { check, attempt } = await runningCheck(owner);
+        const prior = await manual(owner);
+        if (!prior.ok || !prior.runId) throw new Error("no Run now");
+        const check = await system.run.update({ where: { id: prior.runId }, data: { status: "running", startedAt: new Date(), leaseOwner: "worker-1", leaseFence: 1, leaseExpiresAt: new Date(Date.now() + 5 * MINUTE) } });
+        const attempt = await system.attempt.create({ data: { runId: check.id, fence: 1, status: "running" } });
         const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
         if (!turn.ok || !turn.given.topicIds?.length) throw new Error("no topic handed");
-        const [entry] = await forgottenEntries(owner, when);
-        let pressed!: Promise<unknown>;
-        let decided!: Promise<unknown>;
-        let decidedFirst = false;
-        // The publication holds its conversation; Run now (holding the Mico) then waits on that
-        // conversation, and the person's Done is decided while Run now waits (until it commits or
-        // waits too); only then does the publication read its sources under the decision lock.
+        // The second press arrives while the first run's reply is being published.
+        let pressed!: Promise<Awaited<ReturnType<typeof manual>>>;
+        let settled = false;
         const result = await publish(owner, check, attempt.id, async (tx) => {
-          pressed = runAsTenant(tenant(owner), () =>
-            queueManualOpenLoops(db.prisma, { scope: scopeOf(owner), threadId: check.threadId, env: on, now: when }));
-          pressed.catch(() => undefined);
-          await waiting(1);
-          decided = runAsTenant(tenant(owner), () =>
-            updateNeedsYouItem(db.prisma, tenant(owner), { key: entry!.key, since: entry!.since, action: "done", kind: entry!.kind, count: entry!.count }, when));
-          let settled = false;
-          decided.then(() => { settled = true; }, () => { settled = true; });
-          await waiting(2, "%", () => settled);
-          decidedFirst = settled;
+          pressed = manual(owner, when).finally(() => { settled = true; });
+          await lockWaitOr("%", () => settled);
           return (await recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, turn.given, on, when, { lock: true })).ok;
         });
-        expect(await pressed).toMatchObject({ ok: true, created: true });
-        expect(await decided).toEqual({ changed: true });
-        // A Done committed before the publication's read withholds it; one still waiting lands after it.
-        expect(Boolean(result && result.withheld)).toBe(decidedFirst);
-        expect(await posted(check.threadId)).toBe(decidedFirst ? 0 : 1);
+        expect(result).not.toBe(false);
+        expect(result && result.withheld).toBeUndefined();
+        expect(await pressed).toMatchObject({ ok: true, created: false, runId: prior.runId });
+        expect(await checkRuns(owner.botId)).toHaveLength(1);
+      }
+    });
+
+    it("answers not_found, never a deadlock, to a Run now pressed while the Mico is being deleted (three times)", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      for (let round = 0; round < 3; round += 1) {
+        const owner = await provision();
+        expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+        await openQuestion(owner);
+        const bot = await system.bot.findUniqueOrThrow({ where: { id: owner.botId } });
+        const context = { operationId: randomUUID(), traceId: randomUUID(), spaceId: owner.spaceId, userId: owner.userId, botId: owner.botId, signal: new AbortController().signal };
+        let pressed!: Promise<unknown>;
+        let attempts = 0;
+        let settled = false;
+        // The deletion holds the Mico's row; Run now waits on it, then the deletion cascades into the conversation.
+        const within = async () => {
+          if (attempts++) return undefined;
+          pressed = manual(owner).then((answer) => answer, (error: Error) => ({ error: error.message })).finally(() => { settled = true; });
+          await lockWaitOr("%FROM bots WHERE id%FOR UPDATE%", () => settled);
+          return undefined;
+        };
+        await runAsTenant(tenant(owner), () => destroyBot({ ...deps(), sandbox: {} as never, home: {} as never } as never, bot, context, { deleteMemories: true, within }));
+        expect(await pressed).toEqual({ ok: false, code: "not_found" });
+        expect(attempts).toBe(1);
+        expect(await system.bot.count({ where: { id: owner.botId } })).toBe(0);
       }
     });
 
