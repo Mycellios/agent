@@ -17,6 +17,8 @@
 
 ### Fixed
 
+- Lens waits for the model to finish processing a tool result before sending a separate screen update, to prevent turn queue overflows.
+
 - Lens checks ordinary searches locally without adding an extra silent turn to the conversation. Searches that need visual inspection still send the result screen.
 
 - Lens separates new requests from previous actions and can recover when the model reuses an expired continuation.

@@ -114,6 +114,7 @@ export class DiveSession {
   private approval?: AbortController;
   private calls = new Map<string, string>();
   private retriedTurn = 0;
+  private pendingView?: () => void;
   private responseTurn = 0;
   private namedCalls = new Set<string>();
 
@@ -171,6 +172,7 @@ export class DiveSession {
             if (this.direct) {
               if (!this.directPending || this.directResponse) return;
               this.directResponse = id;
+              if (this.pendingView) return;
             }
             if (this.stopped) return;
             this.audioResponse = id;
@@ -272,13 +274,24 @@ export class DiveSession {
                   const output = event.response.output;
                   if (Array.isArray(output) && output.length === 1 && output[0]?.type === "function_call" &&
                       output[0].name === "desktop") this.cancelTool(output[0].call_id);
-                } else peer.send("task:ready");
+                } else if (!this.pendingView) peer.send("task:ready");
               }
             }
             try { this.cost += diveCost(event.response?.usage); }
             catch { return this.close(4004); }
             peer.send("cost:" + this.cost);
             if (this.cost >= 10_000_000) return this.close(4001);
+            if (this.pendingView && !this.directPending) {
+              const resume = this.pendingView;
+              this.pendingView = undefined;
+              if (event.response.status !== "completed" || this.stopped || !this.controlEnabled ||
+                  Date.now()-this.frameAt >= 15000 ||
+                  event.response.output?.some((item:{type:string})=>item.type==="function_call")) {
+                this.stopTask();
+                return peer.send("action:retry");
+              }
+              return resume();
+            }
             if (!this.directPending && this.voiceFinal) return this.finishVoice();
             if (!this.directPending && this.correction) return this.startDirect(this.correction);
             if (this.responseId && this.responseId === event.response.id) {
@@ -324,6 +337,7 @@ export class DiveSession {
   }
 
   private discardActions() {
+    this.pendingView = undefined;
     if (this.directionAudioOpen) {
       this.directionAudioOpen = false;
       this.send("input_audio_buffer.clear", {});
@@ -502,6 +516,21 @@ export class DiveSession {
         type: "function_call_output", call_id, output: JSON.stringify({ result, ...feedback }),
       } });
     }
+    // A tool output and a committed image are two separate provider turns.
+    // Drain the first one before queuing the second. This internal response
+    // has no tools, no playback and is still charged to the session budget.
+    if (this.hybrid && calls.size && this.afterImage && this.step && result === "sent") {
+      this.pendingView = () => this.continueAfterAction(sequence,turn,result,attempted);
+      this.directPending = true;
+      this.send("session.update", {session:{tools:[],modalities:["text"],
+        instructions:"Internal acknowledgement. Reply with just OK. Wait for the screen."}});
+      this.send("response.create", {response:{modalities:["text"]}});
+      return;
+    }
+    this.continueAfterAction(sequence,turn,result,attempted);
+  }
+
+  private continueAfterAction(sequence:boolean,turn:number,result:string,attempted:boolean) {
     if (sequence) {
       if (!this.step || !this.direction || !this.afterImage || result !== "sent") {
         this.discardActions();
@@ -538,7 +567,7 @@ export class DiveSession {
         } else if (this.step && this.afterImage) {
           // Keep the exact continuation visible with the new observation. The
           // model can otherwise answer the preceding turn or omit the receipt.
-          this.send("session.update", {session:{tools:[desktopTool], instructions:this.turnInstructions +
+          this.send("session.update", {session:{tools:[desktopTool], modalities:["text","audio"], instructions:this.turnInstructions +
             " The image now shows the result of the last action. If the user requested more steps, " +
             "call desktop with the next action and include this exact field: " +
             JSON.stringify({resume:this.step.token}) + ". Stop when the request is complete."}});

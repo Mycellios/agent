@@ -663,6 +663,13 @@ function hybridSession(render: NonNullable<Parameters<typeof fixture>[2]> = asyn
   return {...f,events,voice,run};
 }
 
+function acknowledge(f:ReturnType<typeof hybridSession>) {
+  expect(f.events().at(-1).response.modalities).toEqual(["text"]);
+  expect(f.events().at(-2).session.tools).toEqual([]);
+  f.emit("response.created",{id:"ack"});
+  f.emit("response.done",{id:"ack",status:"completed",usage});
+}
+
 it.each([0, 3, 8000, 960002])("rejects silent or malformed typed audio (%i bytes) and allows retry", async size=>{
   vi.useFakeTimers();
   const f=hybridSession(async text=>text==="retry" ? Buffer.alloc(8000,1) : Buffer.alloc(size,size===8000?0:1));
@@ -782,6 +789,7 @@ it("requests one fresh decision for a stale resume on a new spoken order", async
     await vi.advanceTimersByTimeAsync(600);
     f.session.receive("41:./9j/BBBB");
     await vi.advanceTimersByTimeAsync(1);
+    acknowledge(f);
     const token=JSON.parse(f.events().find(e=>e.item?.call_id==="open").item.output).next;
     expect(token).toBeTruthy();
     f.emit("response.created",{id:"summary"});
@@ -833,10 +841,32 @@ it.each([false,true])("checks a search locally and commits a second image only f
     expect(f.peer.send).toHaveBeenCalledWith("frame:41");
     f.session.receive("41:./9j/BBBB");
     await vi.advanceTimersByTimeAsync(1);
+    if (inspect) acknowledge(f);
     expect(f.events().filter(e=>e.type==="input_audio_buffer.commit")).toHaveLength(inspect?2:1);
     expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(inspect?2:1);
     expect(f.events().at(-1).type).toBe("response.create");
     expect(f.events().filter(e=>e.type==="conversation.item.create")).toHaveLength(1);
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it.each(["task:stop","control:off"])("does not upload the pending result after %s during tool acknowledgement",async event=>{
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.voice(6); f.voice(10,0); f.session.receive("1:./9j/AAAA");
+    f.emit("response.created",{id:"open"});
+    f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+      response_id:"open",call_id:"open",arguments:'{"action":"browser"}'}));
+    f.emit("response.done",{id:"open",status:"completed",usage});
+    await vi.advanceTimersByTimeAsync(600);
+    f.session.receive("41:./9j/BBBB");
+    await vi.advanceTimersByTimeAsync(1);
+    f.emit("response.created",{id:"internal"});
+    f.session.receive(event);
+    f.emit("response.done",{id:"internal",status:"completed",usage});
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(1);
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(2);
+    expect(f.peer.send).toHaveBeenCalledWith("cost:"+2*diveCost(usage));
   } finally { f.session.close(); vi.useRealTimers(); }
 });
 
@@ -922,6 +952,7 @@ it("streams a spoken turn before the pause and shows the result to the model aft
     await vi.advanceTimersByTimeAsync(600);
     f.session.receive("41:./9j/CCCC");
     await vi.advanceTimersByTimeAsync(1);
+    acknowledge(f);
     expect(f.events().at(-3).image).toBe("/9j/CCCC");
     expect(f.run).toHaveBeenCalledOnce();
     f.voice(4);
@@ -929,7 +960,7 @@ it("streams a spoken turn before the pause and shows the result to the model aft
     f.session.receive("2:./9j/DDDD");
     f.emit("response.created",{id:"old"});
     f.emit("response.done",{id:"old",status:"completed",usage});
-    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(3);
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(4);
     expect(f.run).toHaveBeenCalledOnce();
   } finally { f.session.close(); vi.useRealTimers(); }
 });
@@ -1008,6 +1039,7 @@ async function arrowSequence(text: string, moves?: number) {
     f.emit("response.done",{id,status:"completed",usage});
   };
   await frame(1);
+  if (f.events().at(-1).type==="response.create") acknowledge(f);
   return {...f,frame,answer};
 }
 
@@ -1029,7 +1061,7 @@ it("chains twelve fresh browser moves with one tool call and restores normal inp
     const receipts=f.events().filter(e=>e.type==="conversation.item.create");
     expect(receipts).toHaveLength(1);
     expect(JSON.parse(receipts[0].item.output)).toEqual({result:"sent",changed:true});
-    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(12);
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(13);
     f.answer("step12","left");
     expect(f.run).toHaveBeenCalledTimes(12);
     f.session.receive("text:Abre el navegador");
@@ -1062,7 +1094,7 @@ it.each(["stop","right and enter","stale","task:stop","control:off","repeat","in
         f.answer("fourth","right");
       }
       expect(f.run).toHaveBeenCalledTimes(reason==="repeat"?3:again?2:1);
-      expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(reason==="repeat"?4:2);
+      expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(reason==="repeat"?5:3);
       if(reason==="interrupted") expect(f.peer.send).toHaveBeenCalledWith("control:off");
       f.session.close();
     } finally { vi.useRealTimers(); }

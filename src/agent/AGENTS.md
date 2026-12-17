@@ -1798,6 +1798,8 @@
   Otherwise skip uploads only for an exact match
   to the last JPEG sent in this session under 15 seconds ago. Hybrid defaults
   to compact video (MYCELLIOS_LENS_VIDEO_DETAIL=full for fine detail).
+  For hybrid visual continuations drain and bill the tool result before
+  committing a separate image turn. Discard pending views on interruption.
   Prefix post-action image uploads with PCM. Keep hosted VAD post-turn frames local.
   Drain and bill the previous reply before a correction. Switching to text
   releases the microphone without reopening screen sharing.
