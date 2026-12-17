@@ -10,12 +10,15 @@ export async function loadAgentScratchpadContext(
   deps: ScratchpadToolDeps | { prisma: PrismaClient },
   input: { spaceId: string; botId: string },
   maxBytes = MAX_SCRATCHPAD_CONTEXT_BYTES,
+  /** Only the items a restricted turn may see (the evening check: its admitted topics); default all. */
+  include?: (item: { id: string; title: string }) => boolean,
 ): Promise<string | undefined> {
-  const items = await listScratchpadItems(deps, {
+  const listed = await listScratchpadItems(deps, {
     spaceId: input.spaceId,
     botId: input.botId,
     includeDone: false,
   });
+  const items = include ? listed.filter(include) : listed;
   if (items.length === 0) return undefined;
 
   const preamble =

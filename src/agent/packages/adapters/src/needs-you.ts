@@ -315,18 +315,27 @@ const FINGERPRINT = /^[0-9a-f]{16}$/;
  * set that changed at the same count and oldest time ({A, B} to {A, C}) is another item: a "done" on
  * the old set never hides the new one, and a click from a screen that showed the old set is refused.
  */
-export async function forgottenItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
+export async function forgottenItems(
+  prisma: PrismaClient,
+  scope: Scope,
+  now: Date,
+  /**
+   * `botId`: only that Mico's entry, read directly (never through the list's bound across Micos).
+   * `openLoops`: the phase 5 switch as the caller knows it (default: the process environment).
+   */
+  options: { botId?: string; openLoops?: boolean } = {},
+): Promise<Source> {
   const staleBefore = new Date(now.getTime() - PENDING_REVIEW_STALE_MS);
   // Phase 5: with its switch on, an open loop (title marked) is forgotten after 3 hours instead of a
   // day, and a topic left open (second marker) after 12 hours, ignored once untouched for more than
   // 7 days; all under the same key, count and fingerprint rules. With the switch off the query is
   // unchanged.
-  const staleSql = openLoopsEnabled()
+  const staleSql = (options.openLoops ?? openLoopsEnabled())
     ? Prisma.sql`((ltrim(s.title) NOT LIKE ${OPEN_LOOP_TOPIC_TITLE_PATTERN} AND (s."updatedAt" <= ${staleBefore} OR (ltrim(s.title) LIKE ${OPEN_LOOP_TITLE_PATTERN} AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_STALE_MS)})))
       OR (ltrim(s.title) LIKE ${OPEN_LOOP_TOPIC_TITLE_PATTERN} AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_TOPIC_STALE_MS)} AND s."updatedAt" >= ${new Date(now.getTime() - OPEN_LOOP_TOPIC_IGNORED_MS)}))`
     : Prisma.sql`s."updatedAt" <= ${staleBefore}`;
   const stale = Prisma.sql`s."spaceId" = ${scope.spaceId} AND s."userId" = ${scope.userId}
-    AND s.status IN ('open', 'parked') AND ${staleSql}`;
+    AND s.status IN ('open', 'parked') AND ${staleSql}${options.botId ? Prisma.sql` AND s."botId" = ${options.botId}` : Prisma.empty}`;
   const { rows, truncated } = bounded<ForgottenRow>(await prisma.$queryRaw<ForgottenRow[]>`
     SELECT s."botId", COUNT(*)::int AS count, MIN(s."updatedAt") AS oldest,
       left(md5(string_agg(s.id, ',' ORDER BY s.id)), 16) AS fingerprint

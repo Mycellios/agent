@@ -55,9 +55,14 @@ export async function readNeedsYouStates(
   prisma: Pick<Prisma.TransactionClient, "needsYouItemState">,
   scope: Scope,
   now: Date,
+  /** Only one Mico's rows of one kind (every rule about such an item reads only those). */
+  only?: { botId: string; kind: string },
 ): Promise<{ rows: NeedsYouStateRow[]; full: boolean }> {
   const found = await prisma.needsYouItemState.findMany({
-    where: { spaceId: scope.spaceId, userId: scope.userId, updatedAt: { gte: new Date(now.getTime() - NEEDS_YOU_STATE_RETENTION_MS) } },
+    where: {
+      spaceId: scope.spaceId, userId: scope.userId, updatedAt: { gte: new Date(now.getTime() - NEEDS_YOU_STATE_RETENTION_MS) },
+      ...(only ? { botId: only.botId, kind: only.kind } : {}),
+    },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     take: NEEDS_YOU_STATE_MAX + 1,
     select: {
@@ -157,11 +162,20 @@ export async function updateNeedsYouItem(
  * Done still holds, they rated it Not useful, or forgotten items of this Mico are held back (and this
  * one was not raised anyway). The states exist per entry, the exact set of items it stands for, never
  * per item: this is the same reading the list applies, so once the set changes the entry is new and
- * nothing is set aside. Reads only; no entry (nothing forgotten, or past the list's bound) sets nothing aside.
+ * nothing is set aside. This Mico's entry and its rows are read directly (no bound shared with other
+ * Micos), under the switch the caller passes. Reads only; no entry (nothing forgotten) sets nothing aside.
  */
-export async function forgottenEntrySetAside(prisma: PrismaClient, scope: Scope & { botId: string }, now: Date): Promise<boolean> {
+export async function forgottenEntrySetAside(
+  prisma: PrismaClient,
+  scope: Scope & { botId: string },
+  now: Date,
+  options: { openLoops: boolean },
+): Promise<boolean> {
   const tenant = { spaceId: scope.spaceId, userId: scope.userId };
-  const [source, states] = await Promise.all([forgottenItems(prisma, tenant, now), readNeedsYouStates(prisma, tenant, now)]);
+  const [source, states] = await Promise.all([
+    forgottenItems(prisma, tenant, now, { botId: scope.botId, openLoops: options.openLoops }),
+    readNeedsYouStates(prisma, tenant, now, { botId: scope.botId, kind: "forgotten" }),
+  ]);
   const entry = source.found.find((found) => found.botId === scope.botId && found.kind === "forgotten");
   if (!entry) return false;
   const row = needsYouRowOf({ key: entry.key, since: entry.since.toISOString(), kind: entry.kind }, states.rows);

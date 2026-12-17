@@ -1,4 +1,4 @@
-import { isOpenLoopItem, isTopicLoopItem, keepOpenLoopKind, OPEN_LOOP_MARKER, openLoopsEnabled, withOpenLoopMarker, withOpenLoopReminder } from "@mycellios/core";
+import { isOpenLoopItem, isTopicLoopItem, keepOpenLoopKind, OPEN_LOOP_MARKER, OPEN_LOOP_TOPIC_MARKER, OPEN_LOOP_TOPIC_NOTES_MAX, openLoopsEnabled, openLoopToolNotes, topicLoopStillEligible, withOpenLoopMarker, withOpenLoopReminder } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 
 export const SCRATCHPAD_STATUSES = ["open", "parked", "done"] as const;
@@ -27,13 +27,15 @@ export type ScratchpadWriteLimit = {
    * turn). An update compares with exactly this version in one conditional statement; never with a
    * fresh read, which could hand it a completed or renamed item as its baseline.
    */
-  expected?: { id: string; title: string; status: string; updatedAt: Date };
+  expected?: { id: string; title: string; status: string; updatedAt: Date; notes?: string };
 };
 
 const OPEN_LOOP_ONLY_ERROR = "In the evening check of open loops you can only add one-line open loops and reword or park existing open loops; no notes, no other items and nothing marked done.";
 const OPEN_LOOP_EMPTY_ERROR = "An open loop needs a title that says what is waiting.";
 const OPEN_LOOP_CHANGED_ERROR = "This item changed since it was read, so it was left as it is.";
 const OPEN_LOOP_UNSEEN_ERROR = "List your open loops with scratchpad_list before changing one; it was left as it is.";
+const OPEN_LOOP_TOPIC_ADD_ERROR = "In the evening check you can add questions and tasks only; topics are written down during the conversation.";
+const TOPIC_NOTES_ERROR = `notes of a topic left open must be at most ${OPEN_LOOP_TOPIC_NOTES_MAX} characters.`;
 const multiLine = (value: string) => /[\r\n\u2028\u2029]/.test(value);
 /** Whether a title says something once the marker and the spaces around it are taken away. */
 const saysSomething = (title: string) => title.trim().replace(new RegExp(`^${OPEN_LOOP_MARKER}~?`), "").trim().length > 0;
@@ -110,6 +112,8 @@ export function openLoopAddRefusal(input: { title: string; status?: string; note
     return { error: OPEN_LOOP_ONLY_ERROR };
   }
   if (!saysSomething(input.title)) return { error: OPEN_LOOP_EMPTY_ERROR };
+  // The check decides about the topics it was handed; it never writes a new one (phase 5 topics).
+  if (input.title.trim().startsWith(OPEN_LOOP_TOPIC_MARKER)) return { error: OPEN_LOOP_TOPIC_ADD_ERROR };
   if (withOpenLoopMarker(input.title).length > TITLE_MAX) return { error: `title must be at most ${TITLE_MAX} characters.` };
   return null;
 }
@@ -143,8 +147,11 @@ export async function addScratchpadItemFromTool(
   const title = input.title.trim();
   if (!title) return { error: "title is required." };
   if (title.length > TITLE_MAX) return { error: `title must be at most ${TITLE_MAX} characters.` };
-  const notes = (input.notes ?? "").trim();
+  // While open loops are on, a reminder record is the server's alone: a Mico never writes one, and a
+  // topic's notes leave room for it.
+  const notes = openLoopsEnabled() ? openLoopToolNotes(input.notes ?? "", null, new Date()) : (input.notes ?? "").trim();
   if (notes.length > NOTES_MAX) return { error: `notes must be at most ${NOTES_MAX} characters.` };
+  if (openLoopsEnabled() && isTopicLoopItem({ title }) && notes.length > OPEN_LOOP_TOPIC_NOTES_MAX) return { error: TOPIC_NOTES_ERROR };
 
   let status: ScratchpadStatus = "open";
   if (input.status !== undefined) {
@@ -224,10 +231,14 @@ export async function updateScratchpadItemFromTool(
     data.status = input.status;
   }
   if (input.notes !== undefined) {
-    const notes = input.notes.trim();
-    if (notes.length > NOTES_MAX)
+    // While open loops are on, the Mico's new notes never carry a reminder line of its own, and the
+    // item's valid server line stays at their end (replacing the notes neither resets nor forges it).
+    const loops = limit.openLoopOnly || openLoopsEnabled();
+    const own = loops ? openLoopToolNotes(input.notes, null, new Date()) : input.notes.trim();
+    if (own.length > NOTES_MAX)
       return { error: `notes must be at most ${NOTES_MAX} characters.` };
-    data.notes = notes;
+    if (loops && isTopicLoopItem({ title: data.title ?? existing.title }) && own.length > OPEN_LOOP_TOPIC_NOTES_MAX) return { error: TOPIC_NOTES_ERROR };
+    data.notes = loops ? openLoopToolNotes(own, existing.notes ?? null, new Date()) : own;
   }
   if (Object.keys(data).length === 0) {
     return { error: "Provide title, status, and/or notes to update." };
@@ -244,6 +255,8 @@ export async function updateScratchpadItemFromTool(
           title: existing.title,
           status: { in: OPEN_SCRATCHPAD_STATUSES.filter((status) => status === existing.status) },
           updatedAt: existing.updatedAt,
+          // A topic's notes as handed over: a reminder recorded since makes it another version.
+          ...(limit.expected?.notes !== undefined ? { notes: limit.expected.notes } : {}),
         }
       : scratchpadItemScope(input, existing.id),
     data,
@@ -315,25 +328,25 @@ export async function listScratchpadItemsFromTool(
 }
 
 /**
- * After an evening message that named this topic was delivered: one content-free reminder line at
- * the end of its notes, written by the server (never a model tool) with a compare-and-set on the item
- * exactly as the turn last saw it (title, status, update time) and on the notes just read, keeping its
- * update time, so "changed since the reminder" stays readable and nobody's edit is overwritten. An
- * item that changed, closed, left the scope or is not a topic is left as it is (false).
+ * After an evening message that named this topic was delivered (inside the publication's own
+ * transaction): one content-free reminder line at the end of its notes, written by the server (never
+ * a model tool) in ONE compare-and-set statement on the item exactly as the turn handed it over,
+ * notes included, keeping its update time, so "changed since the reminder" stays readable and nobody's
+ * edit is overwritten. The same delivery recorded again finds other notes and changes nothing; a topic
+ * no longer eligible (closed, past 7 days, already reminded twice or not changed since its last
+ * reminder) is left as it is (false).
  */
 export async function recordOpenLoopReminder(
   deps: ScratchpadToolDeps,
   scope: { spaceId: string; botId: string; userId: string },
-  expected: { id: string; title: string; status: string; updatedAt: Date },
+  expected: { id: string; title: string; status: string; updatedAt: Date; notes?: string },
   at: Date,
 ): Promise<boolean> {
-  if (!isTopicLoopItem(expected) || !OPEN_SCRATCHPAD_STATUSES.some((status) => status === expected.status)) return false;
-  const where = { ...scratchpadItemScope(scope, expected.id), title: expected.title, status: expected.status, updatedAt: expected.updatedAt };
-  const current = await deps.prisma.scratchpadItem.findFirst({ where, select: { notes: true, updatedAt: true } });
-  if (!current) return false;
+  if (expected.notes === undefined) return false;
+  if (!topicLoopStillEligible({ ...expected, notes: expected.notes }, at)) return false;
   const { count } = await deps.prisma.scratchpadItem.updateMany({
-    where: { ...where, notes: current.notes },
-    data: { notes: withOpenLoopReminder(current.notes, at), updatedAt: current.updatedAt },
+    where: { ...scratchpadItemScope(scope, expected.id), title: expected.title, status: expected.status, updatedAt: expected.updatedAt, notes: expected.notes },
+    data: { notes: withOpenLoopReminder(expected.notes, at), updatedAt: expected.updatedAt },
   });
   return count === 1;
 }

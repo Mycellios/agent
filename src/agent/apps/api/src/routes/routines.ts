@@ -521,7 +521,7 @@ export function routinesRoutes(ctx: RouterContext) {
         // The check's Run now obeys its own admission and never spends the day's scheduled check;
         // with nothing open it starts no turn.
         if (openLoops) {
-          const check = await queueOpenLoopsRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt });
+          const check = await queueOpenLoopsRun(ctx, context.actor, { id: routine.id, botId: bot.id });
           if ("code" in check) {
             const [code, message] = OPEN_LOOPS_REFUSALS[check.code];
             throw new ORPCError(code, { message });

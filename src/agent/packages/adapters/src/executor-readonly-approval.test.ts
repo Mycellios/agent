@@ -8,7 +8,7 @@ import type {
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
 import type { ModelRoleSettings } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_RUN_NONCE_PREFIX, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
+import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_PROMPT, OPEN_LOOPS_RUN_NONCE_PREFIX, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
 import type { PrismaClient } from "@mycellios/db";
 import { createPendingSteeringRun, sendUserMessage } from "@mycellios/db";
@@ -544,7 +544,7 @@ function fixture({
   // writes nothing; a reply whose sources changed is withheld (nothing posted, run quiet).
   const finalizeRun = vi.fn(async (input: {
     leaseOwner?: string; leaseFence?: number; outcome?: string; blocks?: unknown[];
-    privateRun?: { requireLiveLease?: boolean; stillCurrent?: (tx: unknown) => Promise<boolean> };
+    privateRun?: { requireLiveLease?: boolean; stillCurrent?: (tx: unknown) => Promise<boolean>; afterPublish?: (tx: unknown) => Promise<void> };
   } = {}): Promise<{ continuationRunId: null; withheld?: true } | false> => {
     if (input.privateRun?.requireLiveLease) {
       const live = run.status === "running" && (run as { leaseOwner?: string }).leaseOwner === input.leaseOwner &&
@@ -554,6 +554,10 @@ function fixture({
     if (input.privateRun?.stillCurrent && input.outcome === "completed" && input.blocks?.length) {
       const current = await input.privateRun.stillCurrent(transactionalPrisma).catch(() => false);
       if (!current) return { continuationRunId: null, withheld: true };
+    }
+    // What the publication's own transaction adds once the reply is posted (still under the lease).
+    if (input.privateRun?.afterPublish && input.outcome === "completed" && input.blocks?.length) {
+      await input.privateRun.afterPublish(transactionalPrisma);
     }
     return { continuationRunId: null };
   });
@@ -3314,12 +3318,13 @@ describe("evening check of open loops: one private mode, deny by default", () =>
   /** A check run whose turn is served by the real Pi loop against a provider the test answers. */
   async function realPiCheck(
     reply: (body: { tools?: Array<{ function: { name: string } }> }, call: number) => Response | Promise<Response>,
-    options: { shutdown?: AbortController; sessionRoot?: string; manual?: boolean; personalMemory?: unknown; model?: Record<string, unknown> } = {},
+    options: { shutdown?: AbortController; sessionRoot?: string; manual?: boolean; personalMemory?: unknown; model?: Record<string, unknown>; prompt?: string } = {},
   ) {
     const { PiAgentRuntime } = await import("./pi-runtime.js");
     const notices: Array<{ kind: string; body: string }> = [];
     const f = fixture({
       trigger: "routine", routineRow: loops,
+      ...(options.prompt !== undefined ? { prompt: options.prompt } : {}),
       runFields: { clientNonce: options.manual ? `${nonce}:manual` : nonce },
       notifications: { send: async (notice) => { notices.push(notice); } },
       ...(options.shutdown ? { shutdownSignal: options.shutdown.signal } : {}),
@@ -3818,6 +3823,95 @@ describe("evening check of open loops: one private mode, deny by default", () =>
         expect(loopsReminderMock).not.toHaveBeenCalled();
       });
     });
+
+  describe("topics left open: review fixes (R2)", () => {
+    const topicAt = new Date(Date.now() - 13 * 60 * 60 * 1000);
+    const topicItem = { id: "x", title: "\u21BA~ EXAMPLE", status: "open", updatedAt: topicAt, notes: "" };
+    const withTopic = () => loopsTurnMock.mockImplementation((async () => ({
+      ok: true, note: "<open_loops>\n- [t1] \u21BA~ EXAMPLE (id x)\n</open_loops>",
+      given: { threads: [], items: [topicItem], topics: [{ ref: "t1", id: "x" }] },
+    })) as never);
+    beforeEach(() => {
+      loopsReminderMock.mockReset();
+      loopsReminderMock.mockImplementation(async () => []);
+    });
+
+    it("records the reminder inside the publication, while this worker still holds the running run (finding 1)", async () => {
+      withTopic();
+      const { f } = await realPiCheck(() => wireReply({ content: "- [t1] Try the reset again?" }));
+      const states: Array<{ status: string; leaseOwner: unknown }> = [];
+      loopsReminderMock.mockImplementation(async () => {
+        const row = (await f.prisma.run.findUnique()) as { status: string; leaseOwner?: unknown };
+        states.push({ status: row.status, leaseOwner: row.leaseOwner ?? null });
+        return ["x"];
+      });
+      // The real store releases the lease when the run ends.
+      const finalize = f.finalizeRun.getMockImplementation()!;
+      f.finalizeRun.mockImplementation((async (input: Parameters<typeof finalize>[0]) => {
+        const result = await finalize(input);
+        if (result) Object.assign((await f.prisma.run.findUnique()) as object, { status: "completed", leaseOwner: null, leaseExpiresAt: null });
+        return result;
+      }) as never);
+      await f.run(true);
+      expect(states).toEqual([{ status: "running", leaseOwner: expect.any(String) }]);
+    });
+
+    it("shows and changes only the admitted topics: no older, parked-by-reminders or unhanded topic in its instructions or tools (finding 3)", async () => {
+      const now = Date.now();
+      const ancient = { id: "too-old", botId: "bot-1", title: "\u21BA~ SIMULATED_EXPIRED", status: "open", notes: "SIMULATED_NOTES", createdAt: new Date(now - 9 * 86_400_000), updatedAt: new Date(now - 8 * 86_400_000) };
+      const parked = { ...ancient, id: "reminded", title: "\u21BA~ SIMULATED_PARKED", notes: `\u21BA reminded ${new Date(now - 3_600_000).toISOString()} (2)`, updatedAt: new Date(now - 20 * 3_600_000) };
+      const question = { ...ancient, id: "q", title: "\u21BA Confirm the venue", notes: "", updatedAt: new Date(now - 4 * 3_600_000) };
+      const listed: unknown[] = [];
+      const edits: unknown[] = [];
+      const added: unknown[] = [];
+      const { f, handed } = await realPiCheck((body, call) => {
+        if (call === 1) return toolCall("scratchpad_list", {});
+        if (call === 2) {
+          listed.push(JSON.stringify((body as { messages?: unknown[] }).messages?.at(-1)));
+          return toolCall("scratchpad_update", { itemId: ancient.id, title: "Changed by check" });
+        }
+        if (call === 3) return toolCall("scratchpad_add", { title: "\u21BA~ A new topic from the check" });
+        return wireReply({ content: "NO_RESPONSE" });
+      });
+      Object.assign(f.prisma.scratchpadItem, {
+        findMany: vi.fn(async () => [parked, ancient, question]),
+        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { added.push(data); return { ...ancient, ...data, id: "new" }; }),
+        updateManyAndReturn: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { edits.push({ id: where.id, ...data }); return [{ ...ancient, ...data }]; }),
+      });
+      await f.run(true);
+      const instructions = handed()!.instructions;
+      expect(instructions).not.toContain("SIMULATED_EXPIRED");
+      expect(instructions).not.toContain("SIMULATED_PARKED");
+      expect(instructions).not.toContain("SIMULATED_NOTES");
+      expect(instructions).toContain("Confirm the venue");
+      expect(listed.join()).not.toContain("SIMULATED");
+      expect(listed.join()).toContain("Confirm the venue");
+      expect(edits).toEqual([]);
+      expect(added).toEqual([]);
+    });
+
+    it("uses the current instructions for a run queued with an older stored prompt (finding 5)", async () => {
+      const prompts: string[] = [];
+      const { f } = await realPiCheck((body) => {
+        prompts.push(JSON.stringify((body as { messages?: unknown[] }).messages ?? []));
+        return wireReply({ content: "NO_RESPONSE" });
+      }, { prompt: "Evening check of open loops. An older wording without topic references." });
+      await f.run(true);
+      expect(prompts.length).toBeGreaterThan(0);
+      expect(prompts[0]).toContain(JSON.stringify(OPEN_LOOPS_PROMPT).slice(1, 120));
+      expect(prompts[0]).not.toContain("An older wording without topic references");
+    });
+
+    it("posts, notifies and records nothing for a reply that is only a topic reference (finding 8)", async () => {
+      withTopic();
+      const { f, notices } = await realPiCheck(() => wireReply({ content: "- [t1]" }));
+      await f.run(true);
+      const published = f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
+      expect(published?.blocks).toEqual([]);
+      expect(notices).toEqual([]);
+      expect(loopsReminderMock).not.toHaveBeenCalled();
+    });
+  });
   });
 });
 

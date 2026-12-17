@@ -133,19 +133,17 @@ export async function queueMorningBriefRun(
  * with it whatever happens to the routine.
  */
 export async function queueOpenLoopsRun(
-  { deps, agentSkills }: Ctx,
+  { deps }: Ctx,
   actor: Actor,
-  routine: { id: string; botId: string; prompt: string },
+  routine: { id: string; botId: string },
 ): Promise<{ run: QueuedRoutineRun; created: boolean } | { nothing: true } | Extract<ManualOpenLoopsResult, { ok: false }>> {
   // With the server switch off nothing is read or written, not even the routine's conversation.
   if (!openLoopsEnabled()) return { ok: false, code: "off" };
   const { id: threadId } = await ensureRoutineThread(deps.prisma, actor, routine.id);
-  const skillRecords = await agentSkills.listWithContent(actor);
-  const prompt = expandSkillReferencesInPrompt(routine.prompt, skillRecords);
+  // The run always gets the check's current instructions, never the routine's stored copy.
   const result = await queueManualOpenLoops(deps.prisma, {
     scope: { spaceId: actor.spaceId, userId: actor.userId, botId: routine.botId },
     threadId,
-    prompt,
   });
   if (!result.ok) return result;
   if (!result.runId) return { nothing: true };

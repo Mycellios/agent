@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReplyWithTopics, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReplyWithTopics, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -3810,7 +3810,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       }
       // The check: its day, the schedule and the run in ONE transaction under the Mico's row lock.
       if (openLoopsCheck) {
-        const check = await claimOpenLoopsRun(deps.prisma, { routine, scheduledAt, nextRunAt, threadId: thread.id, prompt: routinePrompt });
+        const check = await claimOpenLoopsRun(deps.prisma, { routine, scheduledAt, nextRunAt, threadId: thread.id });
         if (!check) return;
         if ("skipped" in check) {
           if (!check.advanced) await skipBrief(check.skipped);
@@ -5276,7 +5276,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const loopsCurrentGiven = (): OpenLoopsGiven => ({
           threads: loopsGiven.threads,
           items: loopsGiven.items.map((item) => loopsOwn.get(item.id) ?? item),
+          ...(loopsGiven.topics ? { topics: loopsGiven.topics } : {}),
         });
+        // The only topics the check's context and tools show or change: those it was handed (the
+        // pre-filter's eligible ones, at most five). Questions, tasks and other items are as before.
+        const loopsAdmits = (given: OpenLoopsGiven) => {
+          const topics = new Set((given.topics ?? []).map((topic) => topic.id));
+          return (item: { id: string; title: string }) => !isTopicLoopItem(item) || topics.has(item.id);
+        };
         const loopsRunLease = { runId, leaseOwner: workerId, leaseFence: fence };
         // Before EVERY model call of the check (helpers, finish checks and compaction included) and
         // right before it publishes: this worker still holds the running run under its own fence, the
@@ -5318,10 +5325,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           markRecallRead("scratchpad", briefTurnPromise
             ? briefTurnPromise.then((turn) => (turn.ok ? turn.note : ""))
             : loopsTurnPromise
-            ? Promise.all([
-                loopsTurnPromise,
-                loadAgentScratchpadContext(deps, { spaceId: run.spaceId, botId: bot.id }),
-              ]).then(([turn, own]) => (turn.ok ? [own, turn.note].filter(Boolean).join("\n\n") : ""))
+            ? loopsTurnPromise.then(async (turn) => {
+                if (!turn.ok) return "";
+                const own = await loadAgentScratchpadContext(deps, { spaceId: run.spaceId, botId: bot.id }, undefined, loopsAdmits(turn.given ?? loopsGiven));
+                return [own, turn.note].filter(Boolean).join("\n\n");
+              })
             : restrictedRun
             ? Promise.resolve("")
             : loadAgentScratchpadContext(deps, {
@@ -6583,8 +6591,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // The evening check's scratchpad (phase 5): checked from the request alone first, never
         // journaled (a private turn is never resumed or replayed), each write inside one transaction
         // that holds this worker's live lease on the run, each edit compared with what the model saw.
-        const loopsSnapshot = (item: { id: string; title: string; status: string; updatedAt: string }): OpenLoopItemSnapshot =>
-          ({ id: item.id, title: item.title, status: item.status, updatedAt: new Date(item.updatedAt) });
+        const loopsSnapshot = (item: { id: string; title: string; status: string; updatedAt: string; notes: string }): OpenLoopItemSnapshot =>
+          ({ id: item.id, title: item.title, status: item.status, updatedAt: new Date(item.updatedAt), notes: item.notes });
         const privateLoopsWrite = async <T,>(write: (prisma: PrismaClient) => Promise<T>): Promise<T | { error: string }> => {
           const outcome = await deps.prisma.$transaction(async (tx) =>
             (await holdsLiveRunLease(tx, loopsRunLease)) ? { done: await write(tx as unknown as PrismaClient) } : null);
@@ -6599,7 +6607,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const text = (value: unknown) => (value !== undefined ? String(value) : undefined);
           try {
             if (name === "scratchpad_list") {
-              const listed = await listScratchpadItemsFromTool(deps, { ...scope, includeDone: Boolean(args.includeDone) });
+              const all = await listScratchpadItemsFromTool(deps, { ...scope, includeDone: Boolean(args.includeDone) });
+              const listed = { ...all, items: all.items.filter(loopsAdmits(loopsGiven)) };
               for (const item of listed.items) loopsSeen.set(item.id, loopsSnapshot(item));
               return listed;
             }
@@ -6615,6 +6624,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const refused = openLoopUpdateRefusal(input);
             if (refused) return refused;
             const expected = loopsSeen.get(input.itemId);
+            if (expected && !loopsAdmits(loopsGiven)(expected)) return { error: "This item is not part of this evening check; it was left as it is." };
             const updated = await privateLoopsWrite((prisma) => updateScratchpadItemFromTool({ prisma }, { ...scope, ...input }, { openLoopOnly: true, expected }));
             if ("item" in updated && updated.item) {
               const seen = loopsSnapshot(updated.item);
@@ -10716,7 +10726,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           currentTurnImages,
         );
         const taskPrompt = expandSkillReferencesInPrompt(
-          [withLocationAnswer(task.prompt, runLocation), attachedFilesPrompt, missingImagesInstruction]
+          // The check always runs the current instructions, whatever wording its run was queued with.
+          [withLocationAnswer(loopsRun ? OPEN_LOOPS_PROMPT : task.prompt, runLocation), attachedFilesPrompt, missingImagesInstruction]
             .filter(Boolean)
             .join("\n\n"),
           agentSkills,
@@ -12558,12 +12569,23 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ...(reportedRoutineFailure ? { reportedFailure: reportedRoutineFailure } : {}),
             // The check publishes only while this worker holds a live lease and, in the same
             // transaction, every loop it was given is still open as it read it (sources locked).
+            // The reminders on the topics its message names are written in that same transaction,
+            // only once the reply is posted: with it, or not at all.
             ...(loopsRun
               ? {
                   privateRun: {
                     requireLiveLease: true as const,
                     stillCurrent: (tx: Prisma.TransactionClient) =>
                       recheckOpenLoopsTurn(tx as unknown as PrismaClient, run, loopsCurrentGiven(), undefined, undefined, { lock: true }).then((turn) => turn.ok),
+                    ...(loopsNamedTopics.length
+                      ? {
+                          afterPublish: async (tx: Prisma.TransactionClient) => {
+                            const current = loopsCurrentGiven().items;
+                            const named = loopsNamedTopics.flatMap((id) => current.filter((item) => item.id === id));
+                            await recordOpenLoopReminders(tx as unknown as PrismaClient, { spaceId: run.spaceId, userId: run.userId, botId: bot.id }, named, new Date());
+                          },
+                        }
+                      : {}),
                   },
                 }
               : {}),
@@ -12634,14 +12656,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ).catch((error) => getLogger().error("bot message result return", error));
           }
           const notifyBody = completionNotificationPreview(text);
-          // Only a delivered message (published, not withheld) records a reminder on the topics it
-          // named, as this turn last saw them; a failure here never touches the posted reply.
-          if (loopsRun && !completed.withheld && blocks.length > 0 && loopsNamedTopics.length) {
-            const current = loopsCurrentGiven().items;
-            const named = loopsNamedTopics.flatMap((id) => current.filter((item) => item.id === id));
-            await recordOpenLoopReminders(deps.prisma, { spaceId: run.spaceId, userId: run.userId, botId: bot.id }, named, new Date())
-              .catch(() => getLogger().warn("open_loops.reminder_not_recorded", { "run.id": runId }));
-          }
           if (loopsRun) {
             // Its own routine's switch decides, and the notice says nothing from the chats or the reply.
             if (!completed.withheld && blocks.length > 0 && !completed.continuationRunId) {

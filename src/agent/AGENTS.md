@@ -484,12 +484,22 @@
   Topics left open (same switch and setting, no migration) are open loops titled `OPEN_LOOP_TOPIC_MARKER` (`↺~`):
   the standing rule adds one when the person moves on from an unresolved problem (with a negative list for offers,
   "drop it", small talk and solved problems); `keepOpenLoopKind` keeps each kind on rewording. They are forgotten
-  after 12 hours and ignored after 7 days (`openLoopForgotten`, the Needs-you SQL). `eligibleTopicItems` passes
-  open ones with fewer than two reminders and changed since the last, unless `forgottenEntrySetAside` (Done, Not
-  useful or held on the Mico's current forgotten entry: states are per entry, never per item); at most 5 go in
-  as `[t1]`… references, `boundOpenLoopsReplyWithTopics` keeps at most 2 and strips them, and only after a
-  delivered (not withheld) reply `recordOpenLoopReminders` writes a content-free `↺ reminded <instant> (<n>)` notes
-  line by compare-and-set, keeping `updatedAt`. Every failure (missing
+  after 12 hours and ignored after 7 days (`openLoopForgotten`, the Needs-you SQL). `eligibleTopicItems` pages
+  topic rows (50 per page, at most 500) and passes open ones with fewer than two reminders and changed since the
+  last, unless `forgottenEntrySetAside` (Done, Not useful or held on this Mico's current forgotten entry, read for
+  that Mico only under the switch passed in: states are per entry, never per item); at most 5 go in as
+  `[t1]`… references, and the check's scratchpad context, `scratchpad_list` and `scratchpad_update` see only those
+  topics (`scratchpad_add` refuses `↺~`). `recheckOpenLoopsTurn` also requires each handed topic to stay eligible
+  (`topicLoopStillEligible`, 7 days to the millisecond, its notes as handed over, no new set-aside).
+  `boundOpenLoopsReplyWithTopics` strips references and its own markers first, then counts final items (wordless
+  lines dropped, at most 2 topics, empty means silent). The reminder (`recordOpenLoopReminders`, a content-free
+  `↺ reminded <instant> (<n>)` notes line, count 1..2, compare-and-set on the handed-over notes, keeping
+  `updatedAt`) is written by `finalizeRun`'s `privateRun.afterPublish` inside the publication transaction, so it
+  commits with the reply or not at all. Ordinary tools drop any reminder line a Mico writes and keep the valid one
+  (`openLoopToolNotes`; topic notes capped at `OPEN_LOOP_TOPIC_NOTES_MAX`); the person's API edits are a deliberate
+  reset. Check runs always use `OPEN_LOOPS_PROMPT`, never the routine's stored copy. Known limitation: routine
+  history cannot open the person's other conversations, so the prompt asks only to check what its tools show and
+  to stay silent when unsure; do not widen history access for it. Every failure (missing
   model and preparation errors included: the setup catch neither logs the error nor requeues) records, logs,
   notifies and escalates only `PRIVATE_TURN_ERROR` (no failover, automatic recovery or retry), a restart saves
   nothing to resume, and the turn schedules no memory review. A completion notice follows the routine's `notify`

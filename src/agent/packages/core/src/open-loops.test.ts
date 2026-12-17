@@ -39,6 +39,8 @@ import {
   openLoopReminder,
   topicLoopEligible,
   withOpenLoopReminder,
+  OPEN_LOOP_NOTES_MAX,
+  OPEN_LOOP_TOPIC_NOTES_MAX,
   type OpenLoopMessage,
   type OpenLoopsScheduleInput,
 } from "./index.js";
@@ -438,7 +440,6 @@ describe("topics left open", () => {
     expect(OPEN_LOOPS_PROMPT).toMatch(/never say you are doing it/i);
     expect(OPEN_LOOPS_PROMPT).toMatch(/one action per item/i);
     expect(OPEN_LOOPS_PROMPT).toMatch(/read_history|search_history/);
-    expect(OPEN_LOOPS_PROMPT).toMatch(/other chats/);
     expect(OPEN_LOOPS_PROMPT).toMatch(/no new information/i);
     expect(OPEN_LOOPS_PROMPT).toContain("[t1]");
     expect(OPEN_LOOPS_PROMPT).not.toMatch(/memory/i);
@@ -489,5 +490,60 @@ describe("boundOpenLoopsReplyWithTopics", () => {
     const reply = "Still waiting:\n1. First [t1]?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?\n6. Sixth?";
     expect(boundOpenLoopsReplyWithTopics(reply, chats, [])).toEqual({ text: boundOpenLoopsReply(reply, chats), topics: [] });
     expect(boundOpenLoopsReply(reply, chats)).toContain("[t1]");
+  });
+});
+
+describe("topics left open: review fixes (R2)", () => {
+  const chats = ["/app/bot-1"];
+  const refs = ["t1", "t2", "t3"];
+
+  it("never claims the check can see other chats, and stays silent when unsure (finding 4)", () => {
+    expect(OPEN_LOOPS_PROMPT).not.toMatch(/other chats/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/only what your tools show/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/not sure it is still open, leave it out/i);
+  });
+
+  it("counts items and topics after the references are taken out (finding 8)", () => {
+    // A reference written before the list marker still makes a list item: five items in all.
+    const bounded = boundOpenLoopsReplyWithTopics("[t1] - A\n[t2] - B\n- C\n- D\n- E\n- F\n- G", chats, refs);
+    expect(bounded.text).toBe("- A\n- B\n- C\n- D\n- E");
+    expect(bounded.topics).toEqual(["t1", "t2"]);
+  });
+
+  it("posts and records nothing for a reference without words (finding 8)", () => {
+    expect(boundOpenLoopsReplyWithTopics("- [t1]", chats, refs)).toEqual({ text: "", topics: [] });
+    expect(boundOpenLoopsReplyWithTopics("- [t1]\n- [t2] Router: did the reset help?", chats, refs))
+      .toEqual({ text: "- Router: did the reset help?", topics: ["t2"] });
+  });
+
+  it("ignores the bound's own internal markers written by the model (finding 8)", () => {
+    const bounded = boundOpenLoopsReplyWithTopics("- [t1] A\n- [t2] B\n- \uE000t3\uE001 C", chats, refs);
+    expect(bounded.topics).toEqual(["t1", "t2"]);
+    expect(bounded.text).not.toMatch(/[\uE000\uE001]/);
+    expect(bounded.text).toBe("- A\n- B\n- t3 C");
+  });
+
+  it("rejects impossible dates and counters outside one and two (finding 11)", () => {
+    const now = new Date("2026-12-16T18:30:00.000Z");
+    expect(openLoopReminder(`${OPEN_LOOP_MARKER} reminded 2026-02-30T07:00:00.000Z (1)`, now)).toBeNull();
+    expect(openLoopReminder(`${OPEN_LOOP_MARKER} reminded 2026-02-28T07:00:00.000Z (999)`, now)).toBeNull();
+    expect(openLoopReminder(`${OPEN_LOOP_MARKER} reminded 2026-02-28T07:00:00.000Z (3)`, now)).toBeNull();
+    expect(openLoopReminder(`${OPEN_LOOP_MARKER} reminded 2026-02-28T07:00:00.000Z (0)`, now)).toBeNull();
+    expect(openLoopReminder(`${OPEN_LOOP_MARKER} reminded 2026-02-28T07:00:00.000Z (2)`, now)).toEqual({ at: new Date("2026-02-28T07:00:00.000Z"), count: 2 });
+  });
+
+  it("keeps a reminded note within the notes limit, shortening the note's tail (finding 12)", () => {
+    const at = new Date("2026-12-16T19:05:00.000Z");
+    // 4,000 characters: the scratchpad's notes limit for the person, the API and every tool.
+    const full = "x".repeat(4_000);
+    const reminded = withOpenLoopReminder(full, at);
+    expect(reminded.length).toBeLessThanOrEqual(4_000);
+    expect(OPEN_LOOP_NOTES_MAX).toBe(4_000);
+    expect(reminded.endsWith(`\n${OPEN_LOOP_MARKER} reminded 2026-12-16T19:05:00.000Z (1)`)).toBe(true);
+    expect(reminded.split("\n")[0]!.endsWith("x…")).toBe(true);
+    // A second reminder still fits and still counts.
+    expect(openLoopReminder(withOpenLoopReminder(reminded, new Date(at.getTime() + 1000)), new Date(at.getTime() + 2000))?.count).toBe(2);
+    // Notes a model may write to a topic always leave room for the line.
+    expect(withOpenLoopReminder("y".repeat(OPEN_LOOP_TOPIC_NOTES_MAX), at)).toBe(`${"y".repeat(OPEN_LOOP_TOPIC_NOTES_MAX)}\n${OPEN_LOOP_MARKER} reminded 2026-12-16T19:05:00.000Z (1)`);
   });
 });

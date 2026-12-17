@@ -190,6 +190,12 @@ export interface FinalizeRunResult {
 export interface PrivateRunFinalize {
   requireLiveLease: true;
   stillCurrent?: (tx: Prisma.TransactionClient) => Promise<boolean>;
+  /**
+   * Written in the same transaction right after the reply is posted, so it commits with the reply or
+   * not at all: only for a completed run whose reply was written, after `stillCurrent` confirmed its
+   * sources and the terminal write confirmed the live lease. Never for a withheld, quiet or failed end.
+   */
+  afterPublish?: (tx: Prisma.TransactionClient) => Promise<void>;
 }
 
 interface FinalizeRunBase {
@@ -2109,6 +2115,7 @@ async function finalizeRunOnce(
         },
       });
       firstResponse = response.firstResponse;
+      if (input.outcome === "completed" && !reportedFailure && input.privateRun?.afterPublish) await input.privateRun.afterPublish(tx);
     }
     const lastEvent = await appendEventInTransaction(tx, {
       spaceId: input.spaceId,

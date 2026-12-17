@@ -363,6 +363,57 @@ describe("scratchpad tools store", () => {
   });
 });
 
+describe("topics left open: the server's reminder line (R2)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const scope = { spaceId: "ws", botId: "bot", userId: "user" };
+  const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const twice = `Tried a restart.\n\u21BA reminded ${recent} (2)`;
+  const updateNotes = async (existingNotes: string, notes: string, title = "\u21BA~ Router drops") => {
+    const existing = row({ id: "item-1", title, status: "open", notes: existingNotes });
+    const updateManyAndReturn = vi.fn(async ({ data }: { data: Record<string, unknown> }) => [row({ ...existing, ...data, status: existing.status })]);
+    const prisma = { scratchpadItem: { findFirst: vi.fn(async () => existing), updateManyAndReturn } };
+    const result = await updateScratchpadItemFromTool({ prisma: prisma as never }, { ...scope, itemId: "item-1", notes });
+    return { result, written: (updateManyAndReturn.mock.calls[0]?.[0] as { data: { notes?: string } } | undefined)?.data.notes };
+  };
+  const addNotes = async (notes: string, title = "\u21BA~ Router drops") => {
+    const create = vi.fn(async ({ data }: { data: Record<string, unknown> }) => row({ id: "new", title: String(data.title), status: "open", notes: String(data.notes) }));
+    const result = await addScratchpadItemFromTool({ prisma: { scratchpadItem: { create } } as never }, { ...scope, title, notes });
+    return { result, written: (create.mock.calls[0]?.[0] as { data: { notes?: string } } | undefined)?.data.notes };
+  };
+
+  it("keeps the server's line when the Mico replaces a topic's notes (finding 6)", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const { written } = await updateNotes(twice, "New detail: the router was replaced.");
+    expect(written).toBe(`New detail: the router was replaced.\n\u21BA reminded ${recent} (2)`);
+  });
+
+  it("never lets the Mico write a reminder line itself, on add or update (finding 6)", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const forged = `Asked on Monday.\n\u21BA reminded ${recent} (2)`;
+    expect((await addNotes(forged)).written).toBe("Asked on Monday.");
+    expect((await updateNotes("", forged)).written).toBe("Asked on Monday.");
+    // A forged line cannot replace the real one either.
+    expect((await updateNotes(twice, `x\n\u21BA reminded ${recent} (1)`)).written).toBe(`x\n\u21BA reminded ${recent} (2)`);
+  });
+
+  it("leaves notes exactly as before with the switch off (finding 6)", async () => {
+    const forged = `Asked on Monday.\n\u21BA reminded ${recent} (2)`;
+    expect((await addNotes(forged)).written).toBe(forged);
+    expect((await updateNotes(twice, "New")).written).toBe("New");
+  });
+
+  it("caps a topic's notes from the Mico so the server's line always fits (finding 12)", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const long = "y".repeat(3_990);
+    expect((await addNotes(long)).result).toHaveProperty("error");
+    expect((await updateNotes("", long)).result).toHaveProperty("error");
+    // An ordinary item keeps the full limit.
+    expect((await addNotes(long, "Draft")).result).toHaveProperty("item");
+  });
+});
+
 function row(partial: {
   id: string;
   title: string;
