@@ -114,6 +114,43 @@ export const COMPOSIO_APPS = [
   "Notion", "HubSpot", "Airtable", "Trello", "Asana", "Jira", "Discord", "Telegram", "Dropbox", "Stripe",
   "Salesforce", "Zoom", "Linear", "Shopify", "Twitter", "LinkedIn", "Instagram", "Calendly",
 ] as const;
+export type ComposioApp = { slug: string; name: string };
+let composioDirectory: Promise<ComposioApp[]> | undefined;
+/** Every app Composio offers (name and slug, alphabetical), loaded once on demand as its own chunk.
+ * Refresh it with `node scripts/generate-composio-apps.mjs`. */
+export function loadComposioApps(): Promise<ComposioApp[]> {
+  composioDirectory ??= import("./composio-apps.json").then((module) =>
+    (module.default as [string, string][]).map(([slug, name]) => ({ slug, name })));
+  composioDirectory.catch(() => { composioDirectory = undefined; });
+  return composioDirectory;
+}
+const foldName = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const isSubsequence = (needle: string, haystack: string) => {
+  let at = 0;
+  for (const char of haystack) if (char === needle[at]) at += 1;
+  return at === needle.length;
+};
+/** Apps of the directory that a search names: the name or address contains it, or (for four letters or more)
+ * contains its letters in order ("gsheet" finds Google Sheets). Closest matches first, MCP variants after. */
+export function searchComposioApps(apps: readonly ComposioApp[], query: string): ComposioApp[] {
+  const wanted = foldName(query);
+  if (wanted.length < 2) return [];
+  const ranked: { app: ComposioApp; rank: number }[] = [];
+  for (const app of apps) {
+    const name = foldName(app.name);
+    const slug = foldName(app.slug);
+    let rank = -1;
+    if (name === wanted || slug === wanted) rank = 0;
+    else if (name.startsWith(wanted) || slug.startsWith(wanted)) rank = 1;
+    else if (name.includes(wanted) || slug.includes(wanted)) rank = 2;
+    else if (wanted.length >= 4 && (isSubsequence(wanted, name) || isSubsequence(wanted, slug))) rank = 3;
+    if (rank < 0) continue;
+    // Within one kind of match, well-known apps come first and MCP variants last.
+    const popular = (COMPOSIO_APPS as readonly string[]).includes(app.name) ? -0.25 : 0;
+    ranked.push({ app, rank: rank + popular + (app.slug.endsWith("_mcp") ? 0.5 : 0) });
+  }
+  return ranked.sort((a, b) => a.rank - b.rank).map((entry) => entry.app);
+}
 /** Extra words that make an app's entry findable without being shown on it. */
 export function appSearchTerms(slug: string) {
   return slug === "composio-connect" ? COMPOSIO_APPS.join(" ") : "";

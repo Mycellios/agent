@@ -8637,3 +8637,11 @@ msgstr "{composioHint}은(는) Composio 계정으로 사용할 수 있습니다.
 #: src/pages/PluginsOverlay.tsx
 msgid "Ask a Mico to connect it"
 msgstr "Mico에게 연결 요청하기"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "앱 {0}개 모두 보기"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "간략히 보기"

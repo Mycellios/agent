@@ -8637,3 +8637,11 @@ msgstr "{composioHint} funciona pela sua conta do Composio. Peça a um Mico e el
 #: src/pages/PluginsOverlay.tsx
 msgid "Ask a Mico to connect it"
 msgstr "Pedir a um Mico para conectar"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "Ver os {0} apps"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "Mostrar menos"

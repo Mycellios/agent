@@ -20153,3 +20153,11 @@ msgstr "{composioHint} works through your Composio account. Ask a Mico and it wi
 #: src/pages/PluginsOverlay.tsx
 msgid "Ask a Mico to connect it"
 msgstr "Ask a Mico to connect it"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "See all {0} apps"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "Show fewer"
