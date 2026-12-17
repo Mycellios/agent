@@ -1793,7 +1793,9 @@
   local speech and retain exact spelling. Never submit silence for a new request.
   Stream voice only during
   local speech detection. Hybrid captures once at the speech pause and checks
-  a fresh local screen after each action. Skip uploads only for an exact match
+  a fresh local screen after each action. Plain searches return the local tool
+  result without a second audio commit. Use inspect for visual follow-ups.
+  Otherwise skip uploads only for an exact match
   to the last JPEG sent in this session under 15 seconds ago. Hybrid defaults
   to compact video (MYCELLIOS_LENS_VIDEO_DETAIL=full for fine detail).
   Prefix post-action image uploads with PCM. Keep hosted VAD post-turn frames local.

@@ -141,7 +141,7 @@ export class DiveSession {
                   ? "User speech without a new image reuses an identical verified view. If capture fails or no view is available, say so. "
                   : "Only describe the current image. If no new image arrived, say so when asked about the screen. ") +
                 (control ? "For a new draft, open the text editor first and wait until it is active, then use type. Never include an editor command. Complete the explicit spoken task one step at a time. Wait for each result. " +
-                  "For web searches call desktop with action search and query directly, even if the browser is already open. Do not open the browser again or type into the address bar. " +
+                  "Every new web search requires a new desktop call with action search and query. Never just announce a search or claim it was done without a tool result for this exact request. Do not open the browser again or type into the address bar. " +
                   "Never search for flights until departure, destination and date are known. For a flight search ask briefly in the user's language for missing departure city, destination and departure date. Remember the answers. When complete, search for flights using the route and dates in plain words. Never book or pay. " +
                   (this.hybrid ? "Only continue on a fresh tool result from this request. " : "If the task needs another action, use the latest result.next as resume. Use only the fresh navigation controls for targeting. ") +
                   "Stop on failure, missing next, uncertainty or completion. For browser arrow tasks choose one shortcut per image until done. If unchanged try another direction. Never repeat a step on the same screen. Never infer success from a dispatched action. " +
@@ -471,6 +471,13 @@ export class DiveSession {
               this.direction = {remaining:moves-1, audio, answer:"", token:randomBytes(6).toString("hex")};
             }
             const changed = this.snapshot !== before;
+            // A plain search needs one tool result. Committing an extra silent
+            // user turn before response.create can fill the provider turn queue.
+            // Keep the local frame check and send pixels for visual follow-ups.
+            if (this.hybrid && request.action === "search" && !request.inspect) {
+              this.afterImage = "";
+              this.uploaded = undefined;
+            }
             if ((!renderDirection || moves > 1) && !controller.signal.aborted && (changed || arrow || request.action === "copy" || request.action === "move" || request.action === "point")) {
               this.step = { token: this.direction?.token ?? randomBytes(6).toString("hex"), controls };
               this.awaitingStep = true;
@@ -524,7 +531,11 @@ export class DiveSession {
     }
     if (turn === this.turn && result !== "cancelled" && this.controlEnabled && attempted) {
       if (this.direct) {
-        if (this.step && this.afterImage) {
+        if (this.step && !this.afterImage) {
+          this.send("session.update", {session:{tools:[desktopTool], instructions:this.turnInstructions +
+            " Search dispatched. Only the local display change and listed controls were checked. Do not describe unseen results. Stop when done. For a requested next step use " +
+            JSON.stringify({resume:this.step.token})}});
+        } else if (this.step && this.afterImage) {
           // Keep the exact continuation visible with the new observation. The
           // model can otherwise answer the preceding turn or omit the receipt.
           this.send("session.update", {session:{tools:[desktopTool], instructions:this.turnInstructions +
