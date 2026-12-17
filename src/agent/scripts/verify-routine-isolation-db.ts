@@ -41,8 +41,12 @@ try {
     checks.push("actual additive routing migration applies to an isolated PostgreSQL schema");
     await sql.query('ALTER TABLE bots DROP COLUMN "taskConcurrency"');
     await sql.query(await readFile("packages/db/prisma/migrations/20261105100000_mico_concurrency/migration.sql", "utf8"));
-    await sql.query('DROP TABLE workflow_executions; DROP TABLE workflows');
-    await sql.query(await readFile("packages/db/prisma/migrations/20261105101000_workflow_canvas/migration.sql", "utf8"));
+    // Every later table that references workflows is dropped by name and rebuilt by its own migration, so a new
+    // dependent table fails here loudly instead of silently losing its owned foreign key.
+    await sql.query('DROP TABLE workflow_webhooks; DROP TABLE workflow_versions; DROP TABLE workflow_executions; DROP TABLE workflows');
+    for (const migration of ["20261105101000_workflow_canvas", "20261125200000_workflow_revision_history",
+      "20261125210000_workflow_signed_webhooks", "20261202120000_slack_workflow_reply"])
+      await sql.query(await readFile(`packages/db/prisma/migrations/${migration}/migration.sql`, "utf8"));
     checks.push("actual additive Mico concurrency and workflow migrations apply with owned foreign keys");
     await sql.query('ALTER TABLE runs DROP COLUMN quiet, DROP COLUMN "missedRuns", DROP COLUMN "missedReason"');
     await sql.query('ALTER TABLE routines DROP COLUMN "pausedByRunId", DROP COLUMN "pausedByRunAt"');
@@ -156,8 +160,17 @@ try {
   const duplicateRun = await prisma.run.create({ data: { ...scope, botId: bot.id, taskId: duplicateTask.id, threadId: held.threadId, status: "queued", trigger: "user" } });
   assert.equal((await claim(duplicateRun)).count, 0);
   const waiting = slots.find((_, index) => claims[index]!.count === 0)!;
-  await prisma.bot.update({ where: { id: bot.id }, data: { agentEngine: "codex" } });
-  assert.equal((await claim(waiting)).count, 0);
+  // The legacy native rule (one Codex turn in total) holds only with native concurrency off; it is on by
+  // default now and its lanes are covered by packages/db/src/mico-concurrency.test.ts.
+  const nativeConcurrency = process.env.MYCELLIOS_NATIVE_CONCURRENCY;
+  process.env.MYCELLIOS_NATIVE_CONCURRENCY = "false";
+  try {
+    await prisma.bot.update({ where: { id: bot.id }, data: { agentEngine: "codex" } });
+    assert.equal((await claim(waiting)).count, 0);
+  } finally {
+    if (nativeConcurrency === undefined) delete process.env.MYCELLIOS_NATIVE_CONCURRENCY;
+    else process.env.MYCELLIOS_NATIVE_CONCURRENCY = nativeConcurrency;
+  }
   await prisma.bot.update({ where: { id: bot.id }, data: { agentEngine: "pi", taskConcurrency: 1 } });
   assert.equal((await claim(waiting)).count, 0);
   assert.equal((await claimMicoRun(prisma, { ...waiting, userId: "foreign" }, { id: waiting.id }, { status: "leased" })).count, 0);
@@ -195,7 +208,18 @@ try {
   const replayFlow = await executeWorkflowTool(prisma, scope, "save_workflow", { name: "Synthetic workflow", graph }, "synthetic-save");
   assert.equal((flow as { id: string }).id, (replayFlow as { id: string }).id);
   const flowId = (flow as { id: string }).id;
-  const execution = await executeWorkflowTool(prisma, scope, "run_workflow", { id: flowId, expectedVersion: 1, triggerId: "start" }, "synthetic-execute") as { id: string };
+  // run_workflow starts only from the owner's own request: a leased chat turn whose message names the workflow.
+  const ownerRequest = async (key: string) => {
+    const thread = await prisma.thread.create({ data: { ...scope, taskBotId: bot.id, projectKey: `mico:${bot.id}`, taskKey: `mico-task:${bot.id}:${key}` } });
+    const sent = await events.sendUserMessage({ ...scope, botId: bot.id, threadId: thread.id, blocks: [{ kind: "text", text: "Run Synthetic workflow" }],
+      prompt: "Run Synthetic workflow", trigger: "user" });
+    const lease = { leaseOwner: "synthetic-worker", leaseFence: 1 };
+    await prisma.run.update({ where: { id: sent.runId! }, data: { status: "running", ...lease, leaseExpiresAt: new Date(Date.now() + 600000) } });
+    return { ...scope, ...lease, id: sent.runId!, taskId: sent.taskId!, botId: bot.id, threadId: thread.id };
+  };
+  const request = await ownerRequest("workflow-execute");
+  await assert.rejects(executeWorkflowTool(prisma, scope, "run_workflow", { id: flowId, expectedVersion: 1, triggerId: "start" }, "unrequested-execute"), /owner's direct request/);
+  const execution = await executeWorkflowTool(prisma, scope, "run_workflow", { id: flowId, expectedVersion: 1, triggerId: "start" }, "synthetic-execute", request) as { id: string };
   await reconcileWorkflowExecutions(prisma, deps.jobs);
   const stepRun = await prisma.run.findFirstOrThrow({ where: { clientNonce: `workflow:${execution.id}:agent` }, include: { thread: true } });
   assert.equal(stepRun.thread.taskBotId, bot.id); assert.notEqual(stepRun.threadId, bot.thread!.id);
@@ -209,11 +233,12 @@ try {
   assert.equal(finished.status, "completed");
   assert.equal((finished.steps as Record<string, { status: string }>).no?.status, "skipped");
   assert.match((finished.steps as Record<string, { output?: string }>).result?.output ?? "", /Synthetic verified result/);
-  await assert.rejects(executeWorkflowTool(prisma, { ...scope, userId: "foreign" }, "run_workflow", { id: flowId, expectedVersion: 1, triggerId: "start" }, "foreign-execute"));
+  await assert.rejects(executeWorkflowTool(prisma, { ...scope, userId: "foreign" }, "run_workflow", { id: flowId, expectedVersion: 1, triggerId: "start" }, "foreign-execute", request), /No original owner request/);
   await assert.rejects(executeWorkflowTool(prisma, scope, "save_workflow", { id: flowId, expectedVersion: 99, name: "Stale edit", graph }, "stale-save"));
   checks.push("workflows resume durable steps exactly once, use private Mico conversations, select a condition branch and retain output across reconciliations");
-  checks.push("workflow tools enforce ownership, deterministic creation identity and optimistic graph versions");
-  const stoppedExecution = await executeWorkflowTool(prisma, scope, "run_workflow", { id: flowId, expectedVersion: 1, triggerId: "start" }, "synthetic-stop") as { id: string };
+  checks.push("workflow tools enforce ownership, the owner's own request to run, deterministic creation identity and optimistic graph versions");
+  const stoppedExecution = await executeWorkflowTool(prisma, scope, "run_workflow", { id: flowId, expectedVersion: 1, triggerId: "start" }, "synthetic-stop",
+    await ownerRequest("workflow-stop")) as { id: string };
   await reconcileWorkflowExecutions(prisma, deps.jobs);
   const stoppedRun = await prisma.run.findFirstOrThrow({ where: { clientNonce: `workflow:${stoppedExecution.id}:agent` } });
   await assert.rejects(stopWorkflowExecution(prisma, { ...scope, userId: "foreign" }, stoppedExecution.id));
