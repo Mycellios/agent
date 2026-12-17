@@ -847,6 +847,93 @@ describePostgres("Open loops (PostgreSQL)", () => {
       expect(await edited.recheck()).toEqual({ ok: false, reason: "answered" });
     });
 
+    it("withholds the reply when the person marks this Mico's entry Done while the publication is being decided (three times)", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const when = new Date(now.getTime() + MINUTE);
+      for (let round = 0; round < 3; round += 1) {
+        const owner = await provision();
+        expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+        await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
+        const { check, attempt } = await runningCheck(owner);
+        const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+        if (!turn.ok) throw new Error(`not ready: ${turn.reason}`);
+        const [entry] = await forgottenEntries(owner);
+        // The person's Done is written and still uncommitted (its decision lock held) as the
+        // publication revalidates; it commits while the publication is still open.
+        let holding!: () => void;
+        const written = new Promise<void>((resolve) => { holding = resolve; });
+        const slowTransaction = (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: object) => db.prisma.$transaction(async (tx) => {
+          const result = await fn(tx);
+          holding();
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          return result;
+        }, { ...options, timeout: 10_000 });
+        const slow = new Proxy(db.prisma, {
+          get: (target, key) => {
+            if (key === "$transaction") return slowTransaction;
+            const value = Reflect.get(target, key) as unknown;
+            return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+          },
+        });
+        const done = runAsTenant(tenant(owner), () =>
+          updateNeedsYouItem(slow, tenant(owner), { key: entry!.key, since: entry!.since, action: "done", kind: entry!.kind, count: entry!.count }, now));
+        await written;
+        const result = await publish(owner, check, attempt.id, (tx) =>
+          recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, turn.given, on, when, { lock: true }).then((current) => current.ok));
+        expect(await done).toEqual({ changed: true });
+        expect(result).toMatchObject({ withheld: true });
+        expect(await posted(check.threadId)).toBe(0);
+      }
+    });
+
+    it("lets a Done decided after the publication's revalidation wait until it has committed", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const when = new Date(now.getTime() + MINUTE);
+      const owner = await provision();
+      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+      await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
+      const { check, attempt } = await runningCheck(owner);
+      const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+      if (!turn.ok) throw new Error(`not ready: ${turn.reason}`);
+      const [entry] = await forgottenEntries(owner);
+      const order: string[] = [];
+      let done!: Promise<unknown>;
+      const result = await publish(owner, check, attempt.id, async (tx) => {
+        const current = await recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, turn.given, on, when, { lock: true });
+        done = runAsTenant(tenant(owner), () =>
+          updateNeedsYouItem(db.prisma, tenant(owner), { key: entry!.key, since: entry!.since, action: "done", kind: entry!.kind, count: entry!.count }, now))
+          .then((changed) => { order.push("done"); return changed; });
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        order.push("revalidated");
+        return current.ok;
+      });
+      expect(await done).toEqual({ changed: true });
+      expect(result && result.withheld).toBeUndefined();
+      expect(order).toEqual(["revalidated", "done"]);
+      expect(await posted(check.threadId)).toBe(1);
+    });
+
+    it("never puts back a topic marker the person removed while the Mico rewords the item", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const owner = await provision();
+      const topic = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
+      // The Mico reads the item, then the person's rename without the marker lands before its write.
+      const racing = {
+        scratchpadItem: {
+          findFirst: async (query: Parameters<PrismaClient["scratchpadItem"]["findFirst"]>[0]) => {
+            const read = await db.prisma.scratchpadItem.findFirst(query);
+            await system.scratchpadItem.update({ where: { id: topic.id }, data: { title: "Router drops (sorted)" } });
+            return read;
+          },
+          updateManyAndReturn: (query: Parameters<PrismaClient["scratchpadItem"]["updateManyAndReturn"]>[0]) => db.prisma.scratchpadItem.updateManyAndReturn(query),
+        },
+      } as unknown as PrismaClient;
+      const result = await runAsTenant(tenant(owner), () =>
+        updateScratchpadItemFromTool({ prisma: racing }, { ...scopeOf(owner), itemId: topic.id, title: "Router drops: reset tried" }));
+      expect(result).toHaveProperty("error");
+      expect((await system.scratchpadItem.findUniqueOrThrow({ where: { id: topic.id } })).title).toBe("Router drops (sorted)");
+    });
+
     it("reads the person's Done on this Mico's own entry, whatever other Micos have and with the switch passed in", async () => {
       vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
       const owner = await provision();

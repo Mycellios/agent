@@ -6607,7 +6607,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const text = (value: unknown) => (value !== undefined ? String(value) : undefined);
           try {
             if (name === "scratchpad_list") {
-              const all = await listScratchpadItemsFromTool(deps, { ...scope, includeDone: Boolean(args.includeDone) });
+              // Topics it was not handed are left out by the read itself, so they never fill the list's bound.
+              const all = await listScratchpadItemsFromTool(deps, { ...scope, includeDone: Boolean(args.includeDone), onlyTopics: loopsGiven.topicIds ?? [] });
               const listed = { ...all, items: all.items.filter(loopsAdmits(loopsGiven)) };
               for (const item of listed.items) loopsSeen.set(item.id, loopsSnapshot(item));
               return listed;
@@ -10732,7 +10733,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             .join("\n\n"),
           agentSkills,
         );
-        const invokedSkill = savedSkills.find((skill) =>
+        // The evening check runs only its own fixed instructions: a saved skill whose name happens to
+        // appear in them is never run there.
+        const invokedSkill = loopsRun ? undefined : savedSkills.find((skill) =>
           promptInvokesSkill(taskPrompt, skill.name || skill.goal),
         );
         const basePrompt = invokedSkill

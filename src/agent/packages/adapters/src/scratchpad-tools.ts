@@ -36,6 +36,17 @@ const OPEN_LOOP_CHANGED_ERROR = "This item changed since it was read, so it was 
 const OPEN_LOOP_UNSEEN_ERROR = "List your open loops with scratchpad_list before changing one; it was left as it is.";
 const OPEN_LOOP_TOPIC_ADD_ERROR = "In the evening check you can add questions and tasks only; topics are written down during the conversation.";
 const multiLine = (value: string) => /[\r\n\u2028\u2029]/.test(value);
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** A title within TITLE_MAX, cut only between whole characters (never inside an emoji or an accent). */
+function fitTitle(title: string): string {
+  if (title.length <= TITLE_MAX) return title;
+  let kept = "";
+  for (const { segment } of graphemes.segment(title)) {
+    if (kept.length + segment.length > TITLE_MAX) break;
+    kept += segment;
+  }
+  return kept.trimEnd();
+}
 /** Whether a title says something once the marker and the spaces around it are taken away. */
 const saysSomething = (title: string) => title.trim().replace(new RegExp(`^${OPEN_LOOP_MARKER}~?`), "").trim().length > 0;
 
@@ -82,6 +93,8 @@ export async function listScratchpadItems(
     includeDone?: boolean;
     /** At most this many rows (the most recently updated); omitted reads every item. */
     take?: number;
+    /** Of the topics left open, only these ids are read (the evening check's handed topics). */
+    onlyTopics?: string[];
   },
 ) {
   const statusFilter = input.status
@@ -94,6 +107,7 @@ export async function listScratchpadItems(
       spaceId: input.spaceId,
       botId: input.botId,
       ...statusFilter,
+      ...(input.onlyTopics ? { NOT: { title: { startsWith: OPEN_LOOP_TOPIC_MARKER }, id: { notIn: input.onlyTopics } } } : {}),
     },
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
     ...(input.take !== undefined ? { take: input.take } : {}),
@@ -207,6 +221,7 @@ export async function updateScratchpadItemFromTool(
   if (limit.openLoopOnly && !isOpenLoopItem(existing)) return { error: OPEN_LOOP_ONLY_ERROR };
 
   const data: { title?: string; status?: string; notes?: string } = {};
+  let markerFrom: string | undefined;
   if (input.title !== undefined) {
     const title = input.title.trim();
     if (!title) return { error: "title cannot be empty." };
@@ -218,7 +233,10 @@ export async function updateScratchpadItemFromTool(
     // marker says nothing: refused.
     const keepsMarker = (limit.openLoopOnly || openLoopsEnabled()) && isOpenLoopItem(existing);
     if (keepsMarker && !saysSomething(title)) return { error: OPEN_LOOP_EMPTY_ERROR };
-    data.title = keepsMarker ? keepOpenLoopKind(title, existing.title).slice(0, TITLE_MAX) : title;
+    data.title = keepsMarker ? fitTitle(keepOpenLoopKind(title, existing.title)) : title;
+    // The kind came from the title read above: the write applies only while it is still that title,
+    // so a marker the person removed (or a rename) in the meantime is never put back.
+    if (keepsMarker) markerFrom = existing.title;
   }
   if (input.status !== undefined) {
     if (!isScratchpadStatus(input.status)) {
@@ -248,10 +266,10 @@ export async function updateScratchpadItemFromTool(
           status: { in: OPEN_SCRATCHPAD_STATUSES.filter((status) => status === existing.status) },
           updatedAt: existing.updatedAt,
         }
-      : scratchpadItemScope(input, existing.id),
+      : { ...scratchpadItemScope(input, existing.id), ...(markerFrom !== undefined ? { title: markerFrom } : {}) },
     data,
   });
-  if (!row) return { error: limit.openLoopOnly ? OPEN_LOOP_CHANGED_ERROR : "Scratchpad item not found." };
+  if (!row) return { error: limit.openLoopOnly || markerFrom !== undefined ? OPEN_LOOP_CHANGED_ERROR : "Scratchpad item not found." };
   return { item: mapScratchpadItem(row) };
 }
 
@@ -300,12 +318,15 @@ export async function listScratchpadItemsFromTool(
     spaceId: string;
     botId: string;
     includeDone?: boolean;
+    /** Of the topics left open, only these ids are listed (left out before the bound is applied). */
+    onlyTopics?: string[];
   },
 ) {
   const items = await listScratchpadItems(deps, {
     spaceId: input.spaceId,
     botId: input.botId,
     includeDone: input.includeDone,
+    ...(input.onlyTopics ? { onlyTopics: input.onlyTopics } : {}),
     take: SCRATCHPAD_TOOL_LIST_MAX + 1,
   });
   // A short list keeps exactly its earlier output; a longer one says it was cut.

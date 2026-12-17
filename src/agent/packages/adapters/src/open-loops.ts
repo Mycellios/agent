@@ -54,7 +54,7 @@ import { getLogger } from "@mycellios/logging";
 import { routineRunModelPin } from "./model-selection.js";
 import { morningBriefTimeZone } from "./morning-brief.js";
 import { isUnreadableMessageError } from "./needs-you.js";
-import { forgottenEntrySetAside } from "./needs-you-state.js";
+import { forgottenEntrySetAside, lockNeedsYouDecisions } from "./needs-you-state.js";
 import { ownerStartedTurns } from "./proactive-look.js";
 import { MAX_ACTIVE_ROUTINES_PER_BOT, type ScheduleToolDeps } from "./schedule-tools.js";
 
@@ -341,6 +341,8 @@ export async function eligibleTopicItems(prisma: PrismaClient, scope: BotScope, 
 
 /** The deterministic pre-filter: zero model cost. */
 export async function openLoopsWork(prisma: PrismaClient, scope: BotScope, now: Date = new Date(), env: Env = process.env) {
+  // With the switch off nothing is read and nothing runs.
+  if (!openLoopsEnabled(env)) return { threads: [], items: [], topics: [], gate: openLoopsContentGate({ candidates: 0, staleItems: 0, topics: 0 }) };
   const [threads, items, topics] = await Promise.all([
     collectOpenLoopThreads(prisma, scope, now),
     staleOpenLoopItems(prisma, scope, now),
@@ -853,7 +855,9 @@ export async function prepareOpenLoopsTurn(
  *
  * `lock` (the publication's own check, inside its transaction after the destination thread's lock):
  * the given chats and items are locked first, in id order, so an answer or an edit either committed
- * before this read (and is seen) or waits until the publication has committed.
+ * before this read (and is seen) or waits until the publication has committed. When it was handed
+ * topics, the person's Needs you decisions are locked too (shared, to the end of the publication): a
+ * Done or Not useful either committed before this read or waits until the publication has committed.
  */
 export async function recheckOpenLoopsTurn(
   prisma: PrismaClient,
@@ -868,6 +872,7 @@ export async function recheckOpenLoopsTurn(
     const itemIds = [...new Set(given.items.map((item) => item.id))].sort();
     if (threadIds.length) await prisma.$queryRaw`SELECT id FROM threads WHERE id IN (${Prisma.join(threadIds)}) ORDER BY id FOR SHARE`;
     if (itemIds.length) await prisma.$queryRaw`SELECT id FROM scratchpad_items WHERE id IN (${Prisma.join(itemIds)}) ORDER BY id FOR SHARE`;
+    if (given.topicIds?.length) await lockNeedsYouDecisions(prisma, { spaceId: run.spaceId, userId: run.userId }, "shared");
   }
   const admitted = await admitOpenLoopsTurn(prisma, run, env, now);
   if (!admitted.ok) return admitted;

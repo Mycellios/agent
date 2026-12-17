@@ -163,6 +163,50 @@ describe("scratchpad tools store", () => {
     });
   });
 
+  describe("an open loop reworded in a conversation, against what the database holds now", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+    /** A store whose write applies only to the row as it is now (the person's edit already landed). */
+    const store = (read: string, now: string) => {
+      const current = row({ id: "item-1", title: now, status: "open" });
+      const updateManyAndReturn = vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) =>
+        where.title !== undefined && where.title !== current.title ? [] : [row({ ...current, ...data, status: current.status })]);
+      const prisma = { scratchpadItem: { findFirst: vi.fn(async () => row({ id: "item-1", title: read, status: "open" })), updateManyAndReturn } };
+      return { prisma: prisma as never, updateManyAndReturn };
+    };
+    const input = { spaceId: "ws", botId: "bot", userId: "user", itemId: "item-1" };
+
+    it("never puts back a marker the person removed in the meantime", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const { prisma, updateManyAndReturn } = store("\u21BA~ Printer jams", "Printer jams (handled)");
+      const result = await updateScratchpadItemFromTool({ prisma }, { ...input, title: "Printer jams: new driver" });
+      expect(result).toEqual({ error: "This item changed since it was read, so it was left as it is." });
+      expect(updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ title: "\u21BA~ Printer jams" }) }));
+      // An ordinary item, or the switch off, writes by scope alone, as before.
+      const plain = store("Draft", "Draft (edited)");
+      expect(await updateScratchpadItemFromTool({ prisma: plain.prisma }, { ...input, title: "Draft v2" })).toHaveProperty("item");
+    });
+
+    it("cuts a title that the marker makes too long on a character boundary", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      for (const tail of ["\u{1F600}", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "e\u0301"]) {
+        const { prisma, updateManyAndReturn } = store("\u21BA~ Printer jams", "\u21BA~ Printer jams");
+        const title = `${"a".repeat(198 - tail.length)}${tail}`;
+        expect(title.length).toBe(198);
+        await updateScratchpadItemFromTool({ prisma }, { ...input, title });
+        const written = String(updateManyAndReturn.mock.calls[0]![0].data.title);
+        expect(written.length).toBeLessThanOrEqual(200);
+        expect(written).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+        expect(written.startsWith("\u21BA~ ")).toBe(true);
+        // No piece of a character is left: what remains is whole characters of the request.
+        expect(`\u21BA~ ${title}`.startsWith(written)).toBe(true);
+        const rest = `\u21BA~ ${title}`.slice(written.length);
+        expect(rest).toBe(tail);
+      }
+    });
+  });
+
   it("reports not found when the item leaves the scope before the write", async () => {
     const existing = row({ id: "item-1", title: "Draft", status: "open" });
     const prisma = {

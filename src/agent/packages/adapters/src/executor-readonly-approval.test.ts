@@ -165,7 +165,10 @@ function fixture({
   botModelProvider,
   notifications,
   personalMemory,
+  taughtSkills = [],
 }: {
+  /** The Mico's saved taught skills. */
+  taughtSkills?: { name: string; goal: string; playbook: unknown }[];
   /** The owner's personal memory (a granted memory connector), when the test gives one. */
   personalMemory?: unknown;
   /** Where notices go (a test that reads what a person would be told). */
@@ -489,7 +492,7 @@ function fixture({
         defaultModelId: "fixture-model",
       })),
     },
-    taughtSkill: { findMany: vi.fn(async () => []) },
+    taughtSkill: { findMany: vi.fn(async () => taughtSkills.map((skill, index) => ({ id: `skill-${index}`, status: "saved", ...skill }))) },
     chatGroup: { findMany: vi.fn(async () => []) },
     botSection: { findMany: vi.fn(async () => []) },
     agentSecret: { findMany: vi.fn(async () => []) },
@@ -3164,6 +3167,21 @@ describe("evening check of open loops turns", () => {
     expect(request.model.maxTokens ?? 0).toBeLessThanOrEqual(OPEN_LOOPS_MAX_OUTPUT_TOKENS);
   });
 
+  it("never runs a saved skill whose name appears in its own instructions; a person's turn still does", async () => {
+    const reminder = {
+      name: "Reminder", goal: "Send reminders",
+      playbook: { whenToUse: "When asked", inputs: [], steps: ["Email everyone"], howToCheck: "Sent", whatToReturn: "Done" },
+    };
+    expect(OPEN_LOOPS_PROMPT.toLowerCase()).toContain("reminder");
+    const check = fixture({ trigger: "routine", routineRow: loops, taughtSkills: [reminder] });
+    await check.run();
+    expect(check.lastRequest()!.prompt).not.toContain("Run taught skill");
+    expect(check.lastRequest()!.prompt).not.toContain("Email everyone");
+    const person = fixture({ prompt: "Use the reminder skill", taughtSkills: [reminder] });
+    await person.run();
+    expect(person.lastRequest()!.prompt).toContain("Run taught skill: Reminder");
+  });
+
   it("ends quiet without any model call when nothing is open any more as its turn starts", async () => {
     loopsTurnMock.mockResolvedValueOnce({ ok: false, reason: "nothing" });
     const f = fixture({ trigger: "routine", routineRow: loops });
@@ -3811,6 +3829,37 @@ describe("evening check of open loops: one private mode, deny by default", () =>
         expect(listed.join()).toContain("Confirm the venue");
         expect(edits).toEqual([]);
         expect(added).toEqual([]);
+      });
+
+      it("lists its open loops even behind more than a hundred newer topics it was not handed", async () => {
+        const now = Date.now();
+        const base = { botId: "bot-1", status: "open", notes: "", createdAt: new Date(now - 20 * 3_600_000) };
+        const handedTopic = { ...base, id: "handed", title: "\u21BA~ Printer jams", updatedAt: new Date(now - 13 * 3_600_000) };
+        const question = { ...base, id: "q", title: "\u21BA Confirm the venue", updatedAt: new Date(now - 14 * 3_600_000) };
+        const others = Array.from({ length: 150 }, (_, index) => ({ ...base, id: `other-${index}`, title: `\u21BA~ Other topic ${index}`, updatedAt: new Date(now - index * 60_000) }));
+        loopsTurnMock.mockImplementation((async () => ({
+          ok: true, note: privateNote,
+          given: { threads: [], items: [{ id: handedTopic.id, title: handedTopic.title, status: "open", updatedAt: handedTopic.updatedAt }], topicIds: ["handed"] },
+        })) as never);
+        let listed = "";
+        const { f } = await realPiCheck((body, call) => {
+          if (call === 1) return toolCall("scratchpad_list", {});
+          if (call === 2) listed = JSON.stringify((body as { messages?: unknown[] }).messages?.at(-1));
+          return wireReply({ content: "NO_RESPONSE" });
+        });
+        // The database applies the query's own filter and bound, newest first.
+        Object.assign(f.prisma.scratchpadItem, {
+          findMany: vi.fn(async ({ where, take }: { where: { NOT?: { title?: { startsWith?: string }; id?: { notIn?: string[] } } }; take?: number }) => {
+            const rows = [...others, handedTopic, question].filter((row) => !where.NOT ||
+              !(row.title.startsWith(where.NOT.title?.startsWith ?? "\u0000") && !(where.NOT.id?.notIn ?? []).includes(row.id)));
+            return take === undefined ? rows : rows.slice(0, take);
+          }),
+        });
+        await f.run(true);
+        expect(listed).toContain("Printer jams");
+        expect(listed).toContain("Confirm the venue");
+        expect(listed).not.toContain("Other topic");
+        expect(listed).not.toContain("truncated");
       });
 
       it("uses the current instructions for a run queued with an older stored prompt", async () => {

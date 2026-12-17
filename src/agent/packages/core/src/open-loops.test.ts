@@ -405,6 +405,7 @@ describe("topics left open", () => {
     expect(OPEN_LOOPS_PROMPT).toMatch(/at most 5 items in all, topics included/);
     expect(OPEN_LOOPS_PROMPT).toMatch(/never repeat a reminder you already posted in recent days/i);
     expect(OPEN_LOOPS_PROMPT).toMatch(/never say you are doing it/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/never promise to do it later/i);
     expect(OPEN_LOOPS_PROMPT).toMatch(/one action per item/i);
     expect(OPEN_LOOPS_PROMPT).toMatch(/only what your tools show/i);
     expect(OPEN_LOOPS_PROMPT).toMatch(/not sure it is still open, leave it out/i);

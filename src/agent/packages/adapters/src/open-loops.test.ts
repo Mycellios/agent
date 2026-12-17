@@ -1,6 +1,6 @@
 import { OPEN_LOOPS_DEFAULT_HOUR } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { collectOpenLoopThreads, openLoopsStatus } from "./open-loops.js";
+import { collectOpenLoopThreads, openLoopsStatus, openLoopsWork } from "./open-loops.js";
 
 /** A client whose every model and raw query is counted; none is expected in some tests. */
 function countingPrisma(answers: { threads?: unknown[]; messages?: unknown[]; blocks?: Array<{ id: string; blocks: unknown }> } = {}) {
@@ -37,6 +37,15 @@ describe("open loops status with the switch off", () => {
       available: false, enabled: false, hour: OPEN_LOOPS_DEFAULT_HOUR, timezone: null, pausedReason: null,
       routineId: null, nextRunAt: null, lastCheckAt: null, unreadable: false,
     });
+  });
+});
+
+describe("the pre-filter with the switch off", () => {
+  it("reads nothing and finds nothing to run", async () => {
+    const { prisma, reads } = countingPrisma({ threads: [{ id: "t1", threadBotId: "bot-1", last: new Date() }] });
+    const work = await openLoopsWork(prisma, scope, new Date("2026-12-16T19:15:00.000Z"), {});
+    expect(reads).toEqual([]);
+    expect(work).toEqual({ threads: [], items: [], topics: [], gate: { run: false, reason: "nothing" } });
   });
 });
 

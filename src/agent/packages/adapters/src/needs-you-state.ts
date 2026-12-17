@@ -102,6 +102,18 @@ function upsertSql(scope: Scope, item: NeedsYouItem, change: NeedsYouStateChange
 }
 
 /**
+ * The lock every decision on this person's Needs you list in this Space takes, held to the end of the
+ * transaction: a decision takes it exclusive; a reader that must not act on a decision made while it
+ * runs (the evening check's publication) takes it shared, so such a decision either committed before
+ * that reader's next read or waits until the reader has committed.
+ */
+export async function lockNeedsYouDecisions(tx: Pick<PrismaClient, "$queryRaw">, scope: Scope, mode: "exclusive" | "shared"): Promise<void> {
+  const key = `needs-you:${scope.spaceId}:${scope.userId}`;
+  if (mode === "exclusive") await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
+  else await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))::text`;
+}
+
+/**
  * The person's action on one item they see now. The key and `since` must name an item of their own
  * list (held-back items included) in this Space, still of the kind and with no more things than
  * they were shown; its Mico comes from that item, never from the caller. A key whose item is still
@@ -134,7 +146,7 @@ export async function updateNeedsYouItem(
   }
   const owned = { spaceId: scope.spaceId, userId: scope.userId };
   return withTransactionRetry(() => prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`needs-you:${scope.spaceId}:${scope.userId}`}, 0))::text`;
+    await lockNeedsYouDecisions(tx, scope, "exclusive");
     const states = await readNeedsYouStates(tx, scope, now);
     const stored = states.rows.find((row) => row.itemKey === item.key && row.itemSince.getTime() === since) ?? null;
     const change = nextNeedsYouState(stored?.kind === item.kind ? stored : null, item,

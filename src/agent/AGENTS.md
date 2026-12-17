@@ -464,7 +464,8 @@
   snapshot, which only the turn's own writes advance); a failed read counts as a failure, and once either fails the
   turn ends quiet and posts nothing (a lost lease writes nothing). The completed `finalizeRun` carries `privateRun`:
   the live lease in the run update and `stillCurrent` (the same recheck with `lock`: handed threads, then items, `FOR
-  SHARE` in id order after the destination thread lock) in the publication transaction; a change withholds the
+  SHARE` in id order after the destination thread lock, then, when it was handed topics, the person's Needs-you
+  decision lock shared, `lockNeedsYouDecisions`) in the publication transaction; a change withholds the
   reply (run completed quiet, `withheld`, no notice). Quiet and failed finalizes and lease renewals of the check
   also require an unexpired lease. It passes at
   most 8 chats × 6 messages (a long message keeps its start and its end) and 5 listed items as escaped data. The
@@ -489,7 +490,10 @@
   48 hours (in SQL; any edit restarts the window), unless `forgottenEntrySetAside` (Done, Not useful or held on
   this Mico's current forgotten entry, read for that Mico only under the switch passed in). The check's
   scratchpad context, `scratchpad_list` and `scratchpad_update` see only those topics (`scratchpad_add` refuses
-  `↺~`), and its prompt keeps 5 items overall and never repeats a recent reminder. Nothing is written to a topic
+  `↺~`; `scratchpad_list` leaves unhanded topics out in the read, before its bound), and its prompt keeps 5 items
+  overall, never repeats a recent reminder and never promises later work. A check never runs a saved taught skill.
+  Rewording a marked item outside the check compare-and-sets on the title it read, so a marker the person removed
+  meanwhile is never restored; a title the marker makes too long is cut between whole graphemes. Nothing is written to a topic
   on delivery: do not reintroduce reminder records in notes or a publication hook (removed after review rounds
   found races, forgery and length edge cases). Check runs always use `OPEN_LOOPS_PROMPT`, never the routine's
   stored copy. Known limitation: routine history cannot open the person's other conversations, so the prompt
@@ -502,7 +506,8 @@
   `runLease`: `reserveModelCredits` re-reads the run's status, owner, fence and expiry under the run row lock in the
   same transaction (account first, then run) and throws `RunLeaseLostError` otherwise. No connectors, the
   4,096-token ceiling, and it ends quiet without Credits; `NO_RESPONSE` is consumed in Run now too. With the switch
-  off, `openLoopsStatus` answers a fixed state without any query and Run now is refused before any read. `scratchpad_list` returns at most `SCRATCHPAD_TOOL_LIST_MAX` (100) items,
+  off, `openLoopsStatus` answers a fixed state without any query, `openLoopsWork` reads nothing and finds nothing to
+  run, and Run now is refused before any read. `scratchpad_list` returns at most `SCRATCHPAD_TOOL_LIST_MAX` (100) items,
   marked `truncated` beyond that; other readers of the list are unbounded as before. Check core
   `open-loops`, adapters `open-loops`, `executor-readonly-approval` (open-loops turns), `executor-agent-tasks`
   (standing rule), `needs-you`, `scratchpad-tools`, API `open-loops`, web `OpenLoopsSettings` tests;
