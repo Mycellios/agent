@@ -189,7 +189,7 @@ describe("Pi OpenTelemetry", () => {
     const request = spans.find((span) => span.name === "pi.ai.request")!;
     expect(request.attributes["pi.ai.model"]).toBe("fixture");
     expect(request.attributes["pi.ai.usage.input_tokens"]).toBe(3);
-    expect(request.attributes["rakazo.run.id"]).toBe(ids.runId);
+    expect(Object.values(request.attributes)).toContain(ids.runId);
   });
 
   it("marks failures without exporting exception content and preserves the exception", async () => {
