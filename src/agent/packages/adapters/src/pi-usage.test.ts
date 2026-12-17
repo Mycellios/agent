@@ -61,6 +61,52 @@ async function run(usage?: object) {
 }
 
 describe("Pi usage accounting", () => {
+  it("checks the caller's gate before every model call, before any reservation or request", async () => {
+    const order: string[] = [];
+    let requests = 0;
+    const call = async (gate: () => Promise<void>) => {
+      const stream = await observedPiStream(
+        builtinModels(),
+        model,
+        { systemPrompt: "Fixture", messages: [{ role: "user", content: "test", timestamp: 1 }] },
+        {
+          apiKey: "fake-fixture-key",
+          fetch: async () => {
+            requests += 1;
+            order.push("request");
+            return new Response(sse({ prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }), { headers: { "content-type": "text/event-stream" } });
+          },
+        },
+        () => undefined,
+        {
+          beforeCall: () => {
+            order.push("reserve");
+            return "reservation";
+          },
+          afterCall: () => undefined,
+        },
+        undefined,
+        { beforeModelCall: gate },
+      );
+      for await (const _event of stream) {
+        /* consume */
+      }
+      return stream.result();
+    };
+    const passed = await call(async () => {
+      order.push("gate");
+    });
+    expect(passed.stopReason).toBe("stop");
+    expect(order).toEqual(["gate", "reserve", "request"]);
+    order.length = 0;
+    const stopped = await call(async () => {
+      order.push("gate");
+      throw new Error("open loop answered");
+    });
+    expect(stopped.stopReason).toBe("error");
+    expect(order).toEqual(["gate"]);
+    expect(requests).toBe(1);
+  });
   it.each([false, true])(
     "acknowledges a producer sink only after successful accounting (fails=%s)",
     async (fails) => {

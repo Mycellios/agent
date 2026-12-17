@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} खुले आइटम एक दिन से अछूते हैं, जैसे: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -153,6 +157,10 @@ msgstr ""
 #: src/lib/relative-time.ts
 msgid "{hours}h ago"
 msgstr "{hours} घंटे पहले"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "पिछले 24 घंटों में {dailyLimit} में से {looksToday} नज़रें इस्तेमाल हुईं। \"अभी चलाएँ\" गिना नहीं जाता।"
 
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
@@ -328,6 +336,10 @@ msgstr "{title}, {savedAs} नाम से सेव होगा"
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {# टूल} other {# टूल}}"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} आइटम"
+
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
 msgid "@{0}"
@@ -350,6 +362,10 @@ msgstr ""
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "कमांड का आउटपुट"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Mico वह सब देख सकता है जिसे पढ़ने की उसे अनुमति है और केवल तभी आपको लिखता है जब किसी चीज़ को आपकी ज़रूरत हो। देखते समय वह अपने नोट्स के बाहर कुछ भी नहीं बदल सकता।"
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1152,6 +1168,10 @@ msgstr "बॉट चुनें"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "बॉट का आकार और रंग चुनें, या छवि अपलोड करें"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "कोई Mico चुनें"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1785,6 +1805,10 @@ msgstr "साइन इन के विकल्प लोड नहीं ह
 msgid "Could not load skill"
 msgstr "स्किल लोड नहीं हो सकी"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "प्रोएक्टिव नज़र लोड नहीं हो सकी।"
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr ""
@@ -1832,6 +1856,14 @@ msgstr "सर्वर से संपर्क नहीं हो सका"
 #: src/pages/shell/agent-import.tsx
 msgid "Could not read these files"
 msgstr "ये फ़ाइलें पढ़ी नहीं जा सकीं"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "यह सूची रीफ़्रेश नहीं हो सकी।"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "यह सूची अधूरी है: कुछ आइटम केवल हर Mico की चैट में दिखते हैं।"
 
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
@@ -1925,6 +1957,10 @@ msgstr "वह आवाज़ सहेजी नहीं जा सकी"
 msgid "Could not save the credential"
 msgstr ""
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "प्रोएक्टिव नज़र सहेजी नहीं जा सकी। फिर से कोशिश करें।"
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "यह विकल्प सहेजा नहीं जा सका"
@@ -1949,6 +1985,10 @@ msgstr "OAuth शुरू नहीं हो सका"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "नज़र शुरू नहीं हो सकी।"
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2135,6 +2175,10 @@ msgstr ""
 msgid "days"
 msgstr "दिन"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "फ़ैसले और समस्याएँ जो इंतज़ार नहीं कर सकतीं।"
+
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Decline"
@@ -2263,6 +2307,10 @@ msgstr "टूल अक्षम करें"
 #: src/pages/PluginsOverlay.tsx
 msgid "Disabled"
 msgstr "अक्षम"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "रद्द करें"
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
@@ -2491,6 +2539,10 @@ msgstr "हर"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "हर {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "हर 4 घंटे"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2831,6 +2883,42 @@ msgstr "इंपोर्ट करें"
 msgid "Import an agent"
 msgstr "एजेंट इंपोर्ट करें"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "अपने आप देखें"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "नज़र शुरू हो गई। अगर किसी चीज़ को आपकी ज़रूरत होगी तो नतीजा चैट में दिखेगा।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "मेरा इनबॉक्स, जवाब का इंतज़ार करते ग्राहक"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "दिन में एक बार (8:00)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "रुका हुआ: पिछले दो संदेशों का कोई जवाब नहीं मिला। जब चाहें इसे फिर चालू करें।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "रुका हुआ: आपने दो हफ़्तों से Mycellios का उपयोग नहीं किया है। जब चाहें इसे फिर चालू करें।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "प्रोएक्टिव नज़र"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "इस सर्वर पर प्रोएक्टिव नज़र बंद है।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "अभी चलाएँ"
+
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
 msgstr "यह फ़ाइल Micos के साथ स्पेस एक्सपोर्ट नहीं है।"
@@ -2986,6 +3074,10 @@ msgstr "इंपोर्ट के बाद इसका मॉडल बद�
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "इसका मॉडल इंपोर्ट से पहले जैसा हो जाएगा।"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "इसकी प्रोएक्टिव नज़र को आपके लिए कुछ मिला"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -3486,7 +3578,7 @@ msgstr "नियंत्रण लेना ज़रूरी"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "आपकी ज़रूरत है"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -3754,6 +3846,10 @@ msgstr "1 तारीख को {0} बजे"
 #: src/components/ModelCredits.tsx
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
+
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "खुला काम जिसे एक दिन से किसी ने नहीं छुआ"
 
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
@@ -4438,6 +4534,11 @@ msgstr ""
 #: src/pages/shell/use-routine-editor.ts
 msgid "Routine"
 msgstr "रूटीन"
+
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "रूटीन विफल रहा: {0}"
 
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
@@ -5182,6 +5283,10 @@ msgstr "यह इंपोर्ट पहले ही इस्तेमा�
 msgid "this Mac"
 msgstr "यह Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "इस Mico की सहेजी गई प्राथमिकताएँ पढ़ी नहीं जा सकीं, इसलिए उन्हें बदला नहीं गया।"
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5343,6 +5448,10 @@ msgstr "फिर से कोशिश करें"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "परीक्षण फिर से आज़माएँ।"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "दिन में दो बार (8:00 और 18:00)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5649,6 +5758,14 @@ msgstr "क्या लौटाना है"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "किसकी निगरानी करें"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "क्या देखना है (वैकल्पिक)"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "आपके Micos को आपसे क्या चाहिए, हर चैट खोले बिना। हर आइटम बताता है कि उसे किस Mico ने उठाया।"
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
@@ -6830,6 +6947,10 @@ msgstr "आपके नियंत्रण लेने की प्रत�
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "एक टर्न त्रुटि के साथ रुक गया"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7182,6 +7303,10 @@ msgstr "उद्देश्य"
 msgid "What is this group for?"
 msgstr "यह समूह किसलिए है?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "जिसे आपकी ज़रूरत है"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "प्रमुख"
@@ -7214,6 +7339,10 @@ msgstr "मौजूदा बारी आपके जवाब की प्�
 msgid "Nothing is running here now."
 msgstr "अभी यहाँ कुछ नहीं चल रहा है।"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "अभी किसी चीज़ को आपकी ज़रूरत नहीं है।"
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "यह संदेश पहले ही शुरू हो चुका है या हटा दिया गया।"
@@ -7233,6 +7362,10 @@ msgstr "इस बीच कतार बदल गई। उसे ताज़
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "कतार के संदेश में टेक्स्ट या फ़ाइल होनी चाहिए।"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "एक रूटीन विफल रहा"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7493,6 +7626,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "अगली बार यह सूची देखने तक इंतज़ार कर सकता है।"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8064,6 +8201,10 @@ msgstr "आपके खाते में ही रहता है"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "सब कुछ आपके अपने {name} खाते में होता है, इसलिए उसके चैनल, सीमाएँ और अनुमोदन पहले की तरह लागू रहते हैं।"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "वह सब जिसे आपकी ज़रूरत है"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "क्या Mico अपने-आप पोस्ट करता है?"
@@ -8550,6 +8691,174 @@ msgstr ""
 msgid "Open Integrations"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "एक दिन से अछूता खुला आइटम: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "आपकी स्वीकृति की प्रतीक्षा"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "{text} के लिए कार्रवाइयाँ"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "फिर भी दिखाएँ"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "उपयोगी"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "उपयोगी नहीं"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "पूरा हुआ चिह्नित करें"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "यह बदलाव सहेजा नहीं जा सका। फिर से कोशिश करें।"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "आपके देखने के बाद यह आइटम बदल गया, इसलिए सूची अपडेट कर दी गई है। इसे जाँचें और फिर से कोशिश करें।"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "रोके गए"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "उस Mico के ऐसे आइटम प्रकार जिन्हें आपने दो बार उपयोगी नहीं बताया। अनुमोदन और प्रश्न कभी नहीं रोके जाते।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "सुबह का सारांश लोड नहीं हो सका।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "सुबह का सारांश सहेजा नहीं जा सका। फिर से कोशिश करें।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "सोमवार से शुक्रवार"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "सुबह का सारांश"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "सुबह एक Mico आपको एक छोटा संदेश भेजता है कि किन बातों को आपकी ज़रूरत है, और जहाँ हो सके पहला कदम तैयार करता है। किसी और को कुछ नहीं भेजा जाता, और जब किसी चीज़ को आपकी ज़रूरत न हो या कुछ न बदला हो तो वह चुप रहता है।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "इस सर्वर पर सुबह का सारांश बंद है।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "अपनी प्रोफ़ाइल में अपना समय क्षेत्र सहेजें ताकि सारांश आपकी सुबह पहुँचे।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "रुका हुआ: आपने दो हफ़्तों से Mycellios का उपयोग नहीं किया है। आपके अगले संदेश के बाद यह फिर शुरू होगा।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "रुका हुआ: यह Mico अब कंप्यूटर पर CLI से जवाब देता है। ऐसा Mico चुनें जो सर्वर पर मॉडल से जवाब देता हो।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "समय या दिन बदलने के लिए ऐसा Mico चुनें जो सर्वर पर किसी मॉडल से जवाब देता हो।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "सुबह के सारांश के लिए ऐसा Mico चाहिए जो सर्वर पर मॉडल से जवाब दे, कंप्यूटर पर CLI से नहीं।"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "सुबह का सारांश भेजें"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "समय क्षेत्र: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "कोई समय क्षेत्र सहेजा नहीं गया"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "भेजने वाला"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "समय"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "दिन"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "खुले कामों की शाम की जाँच"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "शाम को Mico उन सवालों को खोजता है जो उसने आपसे पूछे थे, उन कामों को जो उसने अधूरे छोड़े थे, और उन समस्याओं को जो आपने उठाई थीं और बातचीत आगे बढ़ने पर अनसुलझी रह गईं, उन्हें लिख लेता है और आपको एक छोटा रिमाइंडर भेजता है। यह सिर्फ़ पढ़ता है और नोट्स लेता है; यह कभी कोई कार्रवाई नहीं करता और किसी और को नहीं लिखता। हर जाँच जिसमें कुछ मिलता है, एक मॉडल टर्न है जिसका भुगतान आपके क्रेडिट से होता है; जब कुछ भी खुला नहीं होता, तो यह चुप रहता है और कुछ खर्च नहीं होता।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "इस सर्वर पर शाम की जाँच बंद है।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "अपनी प्रोफ़ाइल में अपना टाइम ज़ोन सेव करें ताकि जाँच आपकी शाम को चले।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "शाम की जाँच के लिए ऐसा Mico चाहिए जो सर्वर पर मॉडल से जवाब दे, कंप्यूटर पर CLI से नहीं।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "शाम को खुले काम जाँचें"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "शाम का समय"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "पिछली शाम की जाँच: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "अभी चलाएँ से शाम की जाँच खर्च नहीं होती।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "अभी कुछ भी खुला नहीं है, इसलिए जाँच नहीं चली और कुछ खर्च नहीं हुआ।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "जाँच शुरू हुई। अगर कुछ अब भी आपका इंतज़ार कर रहा है, तो Mico अपनी चैट में लिखेगा।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "शाम की जाँच लोड नहीं हो सकी।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "शाम की जाँच सेव नहीं हो सकी। फिर से कोशिश करें।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "जाँच शुरू नहीं हो सकी।"
+
 msgid "All Micos"
 msgstr ""
 
@@ -8646,3 +8955,4 @@ msgstr "सभी {0} ऐप्स देखें"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "कम दिखाएँ"
+

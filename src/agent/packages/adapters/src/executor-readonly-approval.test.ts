@@ -8,16 +8,16 @@ import type {
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
 import type { ModelRoleSettings } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { inboundRoutineBlock } from "@mycellios/core";
+import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_PROMPT, OPEN_LOOPS_RUN_NONCE_PREFIX, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
 import type { PrismaClient } from "@mycellios/db";
-import { createPendingSteeringRun, sendUserMessage } from "@mycellios/db";
+import { createPendingSteeringRun, Prisma, sendUserMessage } from "@mycellios/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isApprovalPausedResult } from "./approval-effect.js";
 import { MAX_SHARED_MEMORY_CHARS } from "./builtin-tools.js";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
 import { FakeComposioClient } from "./composio-fake.js";
-import { createRunExecutor } from "./executor.js";
+import { capBriefModel, createRunExecutor } from "./executor.js";
 import { FakeWebProvider } from "./fake-web.js";
 import type * as FleetToolsModule from "./fleet-tools.js";
 import { catalogEntries, resolveCatalogCall } from "./lazy-tool-catalog.js";
@@ -32,6 +32,26 @@ vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   provisionComputer: async () => ({ id: "computer-1", kind: "desktop" }),
 }));
 
+// The PC check runs as it does in production unless a test makes it answer (a brief must never reach it).
+const memoryReviewMock = vi.hoisted(() => vi.fn(async (_deps: unknown, _threadId: string) => undefined));
+vi.mock("./local-memory-review.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./local-memory-review.js")>()),
+  scheduleLocalMemoryReview: memoryReviewMock,
+}));
+const checkPcAwaySpy = vi.hoisted(() => ({ next: null as null | { action: string } , calls: 0 }));
+vi.mock("./pc-away.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./pc-away.js")>();
+  return {
+    ...original,
+    checkPcAway: async (...args: Parameters<typeof original.checkPcAway>) => {
+      checkPcAwaySpy.calls += 1;
+      const answer = checkPcAwaySpy.next;
+      checkPcAwaySpy.next = null;
+      return answer ? (answer as Awaited<ReturnType<typeof original.checkPcAway>>) : original.checkPcAway(...args);
+    },
+  };
+});
+
 // Group writes run against Postgres in the journeys; here only the dispatch is under test.
 const createFleetGroupMock = vi.hoisted(() => vi.fn());
 const createScheduleMock = vi.hoisted(() =>
@@ -40,6 +60,37 @@ const createScheduleMock = vi.hoisted(() =>
 vi.mock("./schedule-tools.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./schedule-tools.js")>()),
   createScheduleFromTool: createScheduleMock,
+}));
+// The brief's own checks (switches, admission, window, list) are tested in morning-brief.test.ts;
+// here a brief turn either gets its list or is told to end quiet.
+const briefTurnMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ok: true; note: string } | { ok: false; reason: "outside_window" }> => ({ ok: true, note: "<needs_you>\n- [now] question; Mico: Ana\n</needs_you>" })),
+);
+vi.mock("./morning-brief.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./morning-brief.js")>()),
+  prepareMorningBriefTurn: briefTurnMock,
+}));
+// The check's own checks (switch, admission, window, chats) are tested in open-loops tests; here a
+// check turn either gets its data or is told to end quiet, and the wallet check answers as told.
+const loopsTurnMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ok: true; note: string } | { ok: false; reason: "nothing" }> => ({ ok: true, note: "<open_loops>\n- chat: /app/bot-1\n</open_loops>" })),
+);
+const loopsCreditsMock = vi.hoisted(() => vi.fn(async () => true));
+// Before every model call and before publishing, the loops the turn was given are checked again.
+const loopsRecheckMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ok: true } | { ok: false; reason: "answered" | "nothing" }> => ({ ok: true })),
+);
+vi.mock("./open-loops.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./open-loops.js")>()),
+  prepareOpenLoopsTurn: loopsTurnMock,
+  recheckOpenLoopsTurn: loopsRecheckMock,
+  openLoopsCreditsAvailable: loopsCreditsMock,
+}));
+// Telemetry export is off unless a test turns it on (the private-content sink scan does).
+const telemetryFactory = vi.hoisted(() => vi.fn());
+vi.mock("./pi-telemetry-otel.js", async (original) => ({
+  ...(await original<typeof import("./pi-telemetry-otel.js")>()),
+  createPiTelemetryExporter: telemetryFactory,
 }));
 vi.mock("./fleet-tools.js", async (importOriginal) => ({
   ...(await importOriginal<typeof FleetToolsModule>()),
@@ -106,7 +157,34 @@ function fixture({
   pcT3,
   botOwner,
   chromeTabs,
+  routineRow: routineRowOption,
+  noReadOnlyFlag = false,
+  catalogEntryReadOnly,
+  agentEngine,
+  runFields,
+  botModelProvider,
+  notifications,
+  personalMemory,
+  taughtSkills = [],
 }: {
+  /** The Mico's saved taught skills. */
+  taughtSkills?: { name: string; goal: string; playbook: unknown }[];
+  /** The owner's personal memory (a granted memory connector), when the test gives one. */
+  personalMemory?: unknown;
+  /** Where notices go (a test that reads what a person would be told). */
+  notifications?: { send: (notice: { kind: string; body: string }) => Promise<void> };
+  /** The Mico's agent engine (default: the server's Pi loop). */
+  agentEngine?: string;
+  /** Extra fields of the run row (its nonce, an earlier attempt's start, ...). */
+  runFields?: Record<string, unknown>;
+  /** The Mico's own model provider (e.g. a model that lives on its PC). */
+  botModelProvider?: string;
+  /** Sets a read-only flag on the catalog's own execute tool (the resolved tool keeps `readOnly`). */
+  catalogEntryReadOnly?: boolean;
+  /** The routine this routine run belongs to (its provenance decides if the run is restricted). */
+  routineRow?: { createdByTokenName: string | null; notify?: boolean } | null;
+  /** The connector tool declares no read-only flag at all. */
+  noReadOnlyFlag?: boolean;
   /** The connected PC reports the owner's T3 Code opt-in (needs pcAppControl set). */
   pcT3?: boolean;
   /** The Mico's owner when it is not the run's user. */
@@ -154,10 +232,12 @@ function fixture({
   shutdownSignal?: AbortSignal;
 } = {}) {
   let taskPrompt = prompt;
+  // A routine run belongs to an ordinary routine unless the test says otherwise (null: it was deleted).
+  const routineRow = routineRowOption !== undefined ? routineRowOption : trigger === "routine" ? { createdByTokenName: null } : undefined;
   const tool: ConnectorTool = {
     name,
     description: "Read an item",
-    readOnly,
+    ...(noReadOnlyFlag ? {} : { readOnly }),
     inputSchema: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -200,6 +280,8 @@ function fixture({
     trigger,
     sourceMessageId: sourceRole ? "source-1" : null,
     leaseFence: 0,
+    ...(routineRow !== undefined ? { routineId: "routine-look" } : {}),
+    ...runFields,
   };
   const externalEffect = {
     findMany: vi.fn(
@@ -273,9 +355,19 @@ function fixture({
     run: {
       findMany: vi.fn(async () => []),
 
-      findFirst: vi.fn(async () =>
-        pendingInstructionsRunId ? { id: pendingInstructionsRunId } : null,
-      ),
+      findFirst: vi.fn(async (query?: { where?: Record<string, unknown> }) => {
+        // A lease query (db liveRunLeaseWhere) answers from the run row as it is now.
+        const where = query?.where;
+        if (where && "leaseOwner" in where) {
+          const row = run as typeof run & { leaseOwner?: string; leaseExpiresAt?: Date | null };
+          const expiry = (where.leaseExpiresAt as { gt?: Date } | undefined)?.gt;
+          return where.id === row.id && where.status === row.status && where.leaseOwner === row.leaseOwner &&
+            where.leaseFence === row.leaseFence && (!expiry || (row.leaseExpiresAt?.getTime() ?? 0) > expiry.getTime())
+            ? { id: row.id }
+            : null;
+        }
+        return pendingInstructionsRunId ? { id: pendingInstructionsRunId } : null;
+      }),
       findUnique: vi.fn(async () => run),
       findUniqueOrThrow: vi.fn(async () => run),
       updateMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -292,7 +384,9 @@ function fixture({
         description: bot.description,
         disabledBuiltinTools,
         fleetManagement,
-        ...(pcPasswords !== undefined || pcT3 !== undefined ? { userId: botOwner ?? run.userId } : {}),
+        ...(agentEngine ? { agentEngine } : {}),
+        ...(botModelProvider ? { modelProvider: botModelProvider, modelId: "local-model" } : {}),
+        ...(personalMemory || pcPasswords !== undefined || pcT3 !== undefined ? { userId: botOwner ?? run.userId } : {}),
         computerId: "computer-1",
         computer:
           pcAppControl === undefined
@@ -398,7 +492,7 @@ function fixture({
         defaultModelId: "fixture-model",
       })),
     },
-    taughtSkill: { findMany: vi.fn(async () => []) },
+    taughtSkill: { findMany: vi.fn(async () => taughtSkills.map((skill, index) => ({ id: `skill-${index}`, status: "saved", ...skill }))) },
     chatGroup: { findMany: vi.fn(async () => []) },
     botSection: { findMany: vi.fn(async () => []) },
     agentSecret: { findMany: vi.fn(async () => []) },
@@ -415,7 +509,13 @@ function fixture({
     },
     actionApprovalRule: { findMany: vi.fn(async () => (confirmationsOverride ? rules : [])) },
     userActionApprovalRule: { findMany: vi.fn(async () => (confirmationsOverride ? [] : rules)) },
-    routine: { findMany: vi.fn(async () => routines) },
+    routine: {
+      findMany: vi.fn(async () => routines),
+      count: vi.fn(async () => 0),
+      findUnique: vi.fn(async () =>
+        routineRow ? { spaceId: run.spaceId, userId: run.userId, botId: run.botId, ...routineRow } : null,
+      ),
+    },
     actionAutoReviewPreference: {
       findUnique: vi.fn(async () =>
         confirmationsOverride ? { enabled: autoReview, skipApprovals } : null,
@@ -439,7 +539,29 @@ function fixture({
     run.status = "waiting_input";
     return { continuationRunId: null as string | null };
   });
-  const finalizeRun = vi.fn(async () => ({ continuationRunId: null }));
+  // The event store's private-run contract (packages/db finalizeRun): a lease that is not live
+  // writes nothing; a reply whose sources changed is withheld (nothing posted, run quiet).
+  const finalizeRun = vi.fn(async (input: {
+    leaseOwner?: string; leaseFence?: number; outcome?: string; blocks?: unknown[];
+    privateRun?: { requireLiveLease?: boolean; stillCurrent?: (tx: unknown) => Promise<boolean> };
+  } = {}): Promise<{ continuationRunId: null; withheld?: true } | false> => {
+    if (input.privateRun?.requireLiveLease) {
+      const live = run.status === "running" && (run as { leaseOwner?: string }).leaseOwner === input.leaseOwner &&
+        run.leaseFence === input.leaseFence && ((run as { leaseExpiresAt?: Date }).leaseExpiresAt?.getTime() ?? 0) > Date.now();
+      if (!live) return false;
+    }
+    if (input.privateRun?.stillCurrent && input.outcome === "completed" && input.blocks?.length) {
+      const current = await input.privateRun.stillCurrent(transactionalPrisma).catch(() => false);
+      if (!current) return { continuationRunId: null, withheld: true };
+    }
+    return { continuationRunId: null };
+  });
+  const events = {
+    append: vi.fn(async (_event: { type: string; payload?: unknown }) => undefined),
+    notify: vi.fn(async () => undefined),
+    pauseRunForInput,
+    finalizeRun,
+  };
   const execute = vi.fn(async function* (call: ConnectorCall) {
     yield { type: "result" as const, data: { item: call.args.id } };
   });
@@ -453,7 +575,9 @@ function fixture({
     fetchedUrls.push(request.url);
     return fakeFetch(request, context);
   };
+  let lastRequest: AgentRunRequest | undefined;
   const runtimeRun = vi.fn(async function* (request: AgentRunRequest) {
+    lastRequest = request;
     offeredTools = request.tools.map((tool) => tool.name);
     const executeCall = async (call: (typeof calls)[number]) => {
       const result = call.name
@@ -491,6 +615,7 @@ function fixture({
                   name: "demo_execute_tool",
                   description: "Execute a catalog tool",
                   inputSchema: { type: "object" },
+                  ...(catalogEntryReadOnly === undefined ? {} : { readOnly: catalogEntryReadOnly }),
                   route: { connectorId: "demo", toolName: "__catalog_execute" },
                 },
               ]
@@ -549,13 +674,10 @@ function fixture({
       commit,
     },
     memoryProviders: { resolve: async () => null },
-    events: {
-      append: vi.fn(async () => undefined),
-      notify: vi.fn(async () => undefined),
-      pauseRunForInput,
-      finalizeRun,
-    },
+    ...(personalMemory ? { personalMemory } : {}),
+    events,
     jobs: { enqueue },
+    ...(notifications ? { notifications } : {}),
     secrets,
     autoReview: nativeReview ? undefined : autoReviewProvider,
     secretStore: { load: async () => "fake-review-api-key" },
@@ -564,6 +686,7 @@ function fixture({
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   return {
     prisma: transactionalPrisma,
+    events,
     effects,
     web,
     fetchedUrls,
@@ -574,6 +697,9 @@ function fixture({
       outsideSteering = value;
     },
     offeredTools: () => offeredTools,
+    lastRequest: () => lastRequest,
+    runtimeRun,
+    finalizeRun,
     appControl,
     passwordManager,
     t3Code,
@@ -657,10 +783,10 @@ function fixture({
     setCalls(next: typeof calls) {
       calls = next;
     },
-    async run(allowFailure = false) {
+    async run(allowFailure = false, expectModel = true) {
       run.status = "queued";
       await executor.continueRun(run.id, "worker-1");
-      expect(runtimeRun).toHaveBeenCalled();
+      if (expectModel) expect(runtimeRun).toHaveBeenCalled();
       expect(prisma.attempt.update).not.toHaveBeenCalled();
       if (!allowFailure)
         expect(finalizeRun).not.toHaveBeenCalledWith(
@@ -2893,5 +3019,941 @@ describe("password manager on the owner's PC", () => {
       expect.anything(),
     );
     expect(f.results.some(isApprovalPausedResult)).toBe(false);
+  });
+});
+
+describe("morning brief turns", () => {
+  const brief = { createdByTokenName: MORNING_BRIEF_SOURCE };
+
+  it("offers only its few reading tools: no connector tool, even a read-only one, and nothing that writes", async () => {
+    const f = fixture({ trigger: "routine", routineRow: brief });
+    await f.run();
+    const offered = f.offeredTools();
+    expect(offered.length).toBeGreaterThan(0);
+    for (const name of offered) expect(MORNING_BRIEF_TOOL_NAMES.has(name)).toBe(true);
+    for (const name of ["demo_get_item", "shell", "message_bot", "ask_user", "request_secret", "schedule_create", "schedule_cancel", "scratchpad_add", "scratchpad_complete", "web_fetch", "routine_report_failure"])
+      expect(offered).not.toContain(name);
+  });
+
+  it("refuses any other call before anything runs, whatever the model asks for", async () => {
+    for (const call of [
+      { args: { id: "item-1" }, executionId: "call-1" },
+      { name: "shell", args: { command: "ls" }, executionId: "call-1" },
+      { name: "scratchpad_add", args: { title: "x" }, executionId: "call-1" },
+      { name: "message_bot", args: { bot_id: "bot-2", message: "hi" }, executionId: "call-1" },
+    ]) {
+      const f = fixture({ trigger: "routine", routineRow: brief });
+      f.setCalls([call]);
+      await f.run();
+      expect(f.results).toEqual([{ error: "This tool is not available in the morning brief." }]);
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.effects).toEqual([]);
+    }
+  });
+
+  it("gets the merged list as data in its instructions and a short output ceiling", async () => {
+    const f = fixture({ trigger: "routine", routineRow: brief });
+    await f.run();
+    const request = f.lastRequest()!;
+    expect(request.instructions).toContain("<needs_you>\n- [now] question; Mico: Ana\n</needs_you>");
+    expect(request.model.maxTokens ?? 0).toBeLessThanOrEqual(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
+    expect(request.model.maxTokens).toBeDefined();
+  });
+
+  it("ends quiet without any model call when the brief no longer applies as its turn starts", async () => {
+    briefTurnMock.mockResolvedValueOnce({ ok: false, reason: "outside_window" });
+    const f = fixture({ trigger: "routine", routineRow: brief });
+    await f.run(false, false);
+    // Before: the turn still called the model, only telling it the list was unavailable.
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet without any model call on a CLI engine, which cannot hold the output ceiling", async () => {
+    // Before: the executor kept the Mico's CLI engine and the native adapter ignored the 4,096 ceiling.
+    const f = fixture({ trigger: "routine", routineRow: brief, agentEngine: "codex" });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet on a CLI engine before its PC is asked, so it never waits for an away PC", async () => {
+    // Before: the PC was checked first; with the PC away the brief parked to wait for it, and only
+    // after the wait was it refused for its engine.
+    checkPcAwaySpy.calls = 0;
+    checkPcAwaySpy.next = { action: "parked" };
+    const f = fixture({ trigger: "routine", routineRow: brief, agentEngine: "claude" });
+    await f.run(false, false);
+    expect(checkPcAwaySpy.calls).toBe(0);
+    checkPcAwaySpy.next = null;
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("still asks the PC for an ordinary routine on a CLI engine", async () => {
+    checkPcAwaySpy.calls = 0;
+    checkPcAwaySpy.next = { action: "parked" };
+    const f = fixture({ trigger: "routine", routineRow: { createdByTokenName: null }, agentEngine: "claude" });
+    await f.run(false, false);
+    expect(checkPcAwaySpy.calls).toBe(1);
+    checkPcAwaySpy.next = null;
+    expect(f.finalizeRun).not.toHaveBeenCalled();
+  });
+
+  it("keeps the same output ceiling on its backup models, not only on the primary", async () => {
+    const f = fixture({
+      trigger: "routine",
+      routineRow: brief,
+      approvalRole: {
+        primary: { provider: "openrouter", modelId: "openai/gpt-4o", thinkingLevel: null },
+        backups: [{ provider: "openrouter", modelId: "anthropic/claude-haiku-4.5", thinkingLevel: null }],
+      } as never,
+    });
+    await f.run();
+    const request = f.lastRequest()!;
+    expect(request.fallbackModels?.length).toBeGreaterThan(0);
+    for (const backup of request.fallbackModels ?? []) expect((backup as { maxTokens?: number }).maxTokens).toBe(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
+    // The resolver the runtime calls for a backup caps what it resolves, whatever the model card says.
+    expect(capBriefModel({ provider: "openrouter", id: "x", maxTokens: 32_000 }, true).maxTokens).toBe(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
+    expect(capBriefModel<{ provider: string; id: string; maxTokens?: number }>({ provider: "openrouter", id: "x" }, true).maxTokens).toBe(MORNING_BRIEF_MAX_OUTPUT_TOKENS);
+    expect(capBriefModel({ provider: "openrouter", id: "x", maxTokens: 32_000 }, false).maxTokens).toBe(32_000);
+  });
+
+  it("restricts a webhook-triggered turn of the brief routine the same way", async () => {
+    const f = fixture({ trigger: "webhook", routineRow: brief });
+    await f.run();
+    for (const name of f.offeredTools()) expect(MORNING_BRIEF_TOOL_NAMES.has(name)).toBe(true);
+  });
+});
+
+describe("evening check of open loops turns", () => {
+  const loops = { createdByTokenName: OPEN_LOOPS_SOURCE };
+  beforeEach(() => {
+    loopsTurnMock.mockClear();
+  });
+
+  it("offers only reading tools and its own scratchpad add and update: nothing that acts or reaches out", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    await f.run();
+    const offered = f.offeredTools();
+    expect(offered.length).toBeGreaterThan(0);
+    for (const name of offered) expect(OPEN_LOOPS_TOOL_NAMES.has(name)).toBe(true);
+    for (const name of ["demo_get_item", "shell", "message_bot", "ask_user", "request_secret", "schedule_create", "scratchpad_complete", "scratchpad_remove", "web_fetch"])
+      expect(offered).not.toContain(name);
+  });
+
+  it("refuses any other call before anything runs", async () => {
+    for (const call of [
+      { args: { id: "item-1" }, executionId: "call-1" },
+      { name: "shell", args: { command: "ls" }, executionId: "call-1" },
+      { name: "scratchpad_complete", args: { id: "x" }, executionId: "call-1" },
+      { name: "message_bot", args: { bot_id: "bot-2", message: "hi" }, executionId: "call-1" },
+    ]) {
+      const f = fixture({ trigger: "routine", routineRow: loops });
+      f.setCalls([call]);
+      await f.run();
+      expect(f.results).toEqual([{ error: "This tool is not available in the evening check of open loops." }]);
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.effects).toEqual([]);
+    }
+  });
+
+  it("gets the open chats as data in its instructions and a short output ceiling", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    await f.run();
+    const request = f.lastRequest()!;
+    expect(request.instructions).toContain("<open_loops>\n- chat: /app/bot-1\n</open_loops>");
+    expect(request.model.maxTokens).toBeDefined();
+    expect(request.model.maxTokens ?? 0).toBeLessThanOrEqual(OPEN_LOOPS_MAX_OUTPUT_TOKENS);
+  });
+
+  it("never runs a saved skill whose name appears in its own instructions; a person's turn still does", async () => {
+    const reminder = {
+      name: "Reminder", goal: "Send reminders",
+      playbook: { whenToUse: "When asked", inputs: [], steps: ["Email everyone"], howToCheck: "Sent", whatToReturn: "Done" },
+    };
+    expect(OPEN_LOOPS_PROMPT.toLowerCase()).toContain("reminder");
+    const check = fixture({ trigger: "routine", routineRow: loops, taughtSkills: [reminder] });
+    await check.run();
+    expect(check.lastRequest()!.prompt).not.toContain("Run taught skill");
+    expect(check.lastRequest()!.prompt).not.toContain("Email everyone");
+    const person = fixture({ prompt: "Use the reminder skill", taughtSkills: [reminder] });
+    await person.run();
+    expect(person.lastRequest()!.prompt).toContain("Run taught skill: Reminder");
+  });
+
+  it("ends quiet without any model call when nothing is open any more as its turn starts", async () => {
+    loopsTurnMock.mockResolvedValueOnce({ ok: false, reason: "nothing" });
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet without any model call on a CLI engine", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, agentEngine: "codex" });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  const nonce = `${OPEN_LOOPS_RUN_NONCE_PREFIX}bot-1:2026-12-16T18:00:00.000Z`;
+
+  it("never starts the check again once an earlier attempt started it (an expired lease is not a retry)", async () => {
+    // A worker that took the check, stamped its start and then lost its lease: the next worker that
+    // claims the run must end it quiet before any reservation or model call.
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce, startedAt: new Date("2026-12-16T18:00:05Z") } });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(loopsTurnMock).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("starts a check that no attempt started yet", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+    await f.run();
+    expect(f.runtimeRun).toHaveBeenCalledOnce();
+  });
+
+  it("runs only on the server, never handing its private excerpts to the PC", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, pcAppControl: true, runFields: { clientNonce: nonce } });
+    await f.run();
+    const context = f.runtimeRun.mock.calls[0]![1 as never] as { serverLoop?: boolean } | undefined;
+    expect(context?.serverLoop).toBe(true);
+    // An ordinary routine of the same This PC Mico is unchanged.
+    const ordinary = fixture({ trigger: "routine", pcAppControl: true });
+    await ordinary.run();
+    expect((ordinary.runtimeRun.mock.calls[0]![1 as never] as { serverLoop?: boolean } | undefined)?.serverLoop).toBeUndefined();
+  });
+
+  it("ends quiet without any model call when its Mico's model lives on its PC", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, pcAppControl: true, botModelProvider: "device", runFields: { clientNonce: nonce } });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("keeps its turn out of session recordings and telemetry content", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    await f.run();
+    expect(f.lastRequest()!.privateContent).toBe(true);
+    const ordinary = fixture({ trigger: "routine" });
+    await ordinary.run();
+    expect(ordinary.lastRequest()!.privateContent).toBeUndefined();
+  });
+
+  it("checks again before every model call and ends quiet once nothing is open any more", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    let secondCallAdmitted: boolean | undefined;
+    f.runtimeRun.mockImplementationOnce(async function* (request: AgentRunRequest) {
+      // First model call: still open. The person answers while the scratchpad is read.
+      await request.beforeModelCall!();
+      loopsRecheckMock.mockResolvedValueOnce({ ok: false, reason: "nothing" });
+      secondCallAdmitted = await request.beforeModelCall!().then(() => true, () => false);
+      // The runtime reports what it had; nothing of it may be posted.
+      yield { type: "done" as const, text: "You still owe me an answer about the venue." };
+    });
+    await f.run(false, true);
+    expect(secondCallAdmitted).toBe(false);
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+    expect(JSON.stringify(f.finalizeRun.mock.calls)).not.toContain("venue");
+  });
+
+  it.each([
+    ["adds a one-line open loop with the marker", { name: "scratchpad_add", args: { title: "Confirm the venue" } }, true],
+    ["refuses notes on a new item", { name: "scratchpad_add", args: { title: "Confirm the venue", notes: "private chat text" } }, false],
+    ["refuses a title on several lines", { name: "scratchpad_add", args: { title: "A\nB" } }, false],
+    ["refuses to complete an ordinary item", { name: "scratchpad_update", args: { itemId: "item-1", status: "done" } }, false],
+    ["refuses notes on an item", { name: "scratchpad_update", args: { itemId: "item-1", notes: "private chat text" } }, false],
+  ])("limits its scratchpad writes: %s", async (_label, call, allowed) => {
+    const f = fixture({ trigger: "routine", routineRow: loops });
+    const create = vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: "new", botId: "bot-1", title: String(data.title), status: String(data.status), notes: String(data.notes), createdAt: new Date(), updatedAt: new Date() }));
+    const updateManyAndReturn = vi.fn(async () => []);
+    Object.assign(f.prisma.scratchpadItem, {
+      create,
+      findFirst: vi.fn(async () => ({ id: "item-1", botId: "bot-1", title: "Draft the report", status: "open", notes: "", createdAt: new Date(), updatedAt: new Date() })),
+      updateManyAndReturn,
+    });
+    f.setCalls([{ ...call, executionId: "call-1" }]);
+    await f.run();
+    if (allowed) {
+      expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ title: "\u21BA Confirm the venue", notes: "" }) });
+    } else {
+      expect(f.results[0]).toHaveProperty("error");
+      expect(create).not.toHaveBeenCalled();
+      expect(updateManyAndReturn).not.toHaveBeenCalled();
+    }
+  });
+
+  it("restricts a webhook-triggered turn of the check routine the same way", async () => {
+    const f = fixture({ trigger: "webhook", routineRow: loops });
+    await f.run();
+    for (const name of f.offeredTools()) expect(OPEN_LOOPS_TOOL_NAMES.has(name)).toBe(true);
+  });
+});
+
+describe("evening check of open loops: one private mode, deny by default", () => {
+  const loops = { createdByTokenName: OPEN_LOOPS_SOURCE, notify: true };
+  const nonce = `${OPEN_LOOPS_RUN_NONCE_PREFIX}bot-1:2026-12-16T18:00:00.000Z`;
+  // A synthetic private excerpt: it may reach the provider (that is the check's purpose) and nowhere else.
+  const SENTINEL = "CONFIDENTIAL-APPOINTMENT-774";
+  const privateNote = `<open_loops>\n<thread chat="/app/bot-1">\n- You (3 h ago): Shall I book ${SENTINEL}?\n</thread>\n</open_loops>`;
+  const wireReply = (delta: Record<string, unknown>, reason = "stop") => new Response(
+    [
+      { choices: [{ index: 0, delta: { role: "assistant", ...delta }, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: reason }] },
+      { choices: [], usage: { prompt_tokens: 100, completion_tokens: 15, total_tokens: 115 } },
+    ].map((chunk) => `data: ${JSON.stringify({ id: "fixture", ...chunk })}\n\n`).join("") + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+  const toolCall = (name: string, args: Record<string, unknown>) =>
+    wireReply({ tool_calls: [{ index: 0, id: `${name}-1`, type: "function", function: { name, arguments: JSON.stringify(args) } }] }, "tool_calls");
+  const piModel = { provider: "openrouter", id: "fixture", contextWindow: 64_000, apiKey: "fixture", maxTokens: 512 };
+
+  beforeEach(() => {
+    loopsTurnMock.mockReset();
+    loopsTurnMock.mockImplementation(async () => ({ ok: true, note: privateNote }) as never);
+    loopsRecheckMock.mockReset();
+    loopsRecheckMock.mockImplementation(async () => ({ ok: true }));
+  });
+  afterEach(() => {
+    loopsTurnMock.mockReset();
+    loopsTurnMock.mockImplementation(async () => ({ ok: true, note: "<open_loops>\n- chat: /app/bot-1\n</open_loops>" }));
+    loopsRecheckMock.mockReset();
+    loopsRecheckMock.mockImplementation(async () => ({ ok: true }));
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  /** A check run whose turn is served by the real Pi loop against a provider the test answers. */
+  async function realPiCheck(
+    reply: (body: { tools?: Array<{ function: { name: string } }> }, call: number) => Response | Promise<Response>,
+    options: { shutdown?: AbortController; sessionRoot?: string; manual?: boolean; personalMemory?: unknown; model?: Record<string, unknown>; prompt?: string } = {},
+  ) {
+    const { PiAgentRuntime } = await import("./pi-runtime.js");
+    const notices: Array<{ kind: string; body: string }> = [];
+    const f = fixture({
+      trigger: "routine", routineRow: loops,
+      ...(options.prompt !== undefined ? { prompt: options.prompt } : {}),
+      runFields: { clientNonce: options.manual ? `${nonce}:manual` : nonce },
+      notifications: { send: async (notice) => { notices.push(notice); } },
+      ...(options.shutdown ? { shutdownSignal: options.shutdown.signal } : {}),
+      ...(options.personalMemory ? { personalMemory: options.personalMemory } : {}),
+    });
+    // The person asked to be told when this Mico's work ends.
+    const findRun = f.prisma.run.findFirst.getMockImplementation()!;
+    f.prisma.run.findFirst.mockImplementation((async (query: { select?: { bot?: { select?: { notifyOnFinish?: boolean } } } }) =>
+      query?.select?.bot?.select?.notifyOnFinish
+        ? { bot: { notifyOnFinish: true }, thread: { groupId: null, taskBotId: null, nextMessageSeq: 2 } }
+        : findRun(query as never)) as never);
+    const offers: string[][] = [];
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => { throw new Error("Network disabled"); });
+    const runtime = new PiAgentRuntime({
+      ...(options.sessionRoot ? { sessionRoot: options.sessionRoot } : {}),
+      modelFetch: async (_url: unknown, init?: { body?: unknown }) => {
+        const body = JSON.parse(String(init?.body)) as { tools?: Array<{ name?: string; function?: { name: string } }> };
+        // OpenAI-style tools carry function.name; Anthropic-style tools carry name.
+        offers.push((body.tools ?? []).map((tool) => tool.function?.name ?? tool.name ?? "").sort());
+        return reply(body as never, ++calls);
+      },
+    } as never);
+    let handed: AgentRunRequest | undefined;
+    f.runtimeRun.mockImplementationOnce(async function* (request: AgentRunRequest, context?: { signal?: AbortSignal }) {
+      handed = request;
+      yield* runtime.run(
+        // The fixture's event store has no steering; a request that still asks for it gets none.
+        { ...request, ...(request.claimSteering ? { claimSteering: async () => [] } : {}), model: { ...request.model, ...piModel, ...options.model } },
+        { ...(context ?? {}), userId: "user-1", signal: AbortSignal.any([context?.signal ?? new AbortController().signal, AbortSignal.timeout(8_000)]) } as never,
+      );
+    } as never);
+    return { f, notices, offers, calls: () => calls, handed: () => handed };
+  }
+
+  it("sends the provider exactly the allowed tools: no work plan, nothing added after the filter", async () => {
+    const { f, offers, handed } = await realPiCheck((_body, call) => call === 1
+      ? toolCall("update_work_plan", { steps: [{ id: "p1", title: SENTINEL, status: "done" }] })
+      : wireReply({ content: "NO_RESPONSE" }));
+    const saved: unknown[] = [];
+    Object.assign(f.prisma.task, { updateMany: vi.fn(async (query: unknown) => { saved.push(query); return { count: 1 }; }) });
+    await f.run(true);
+    expect(offers.length).toBeGreaterThan(0);
+    for (const offered of offers) {
+      expect(offered).toEqual(["read_history", "scratchpad_add", "scratchpad_list", "scratchpad_update", "search_history"]);
+      for (const name of offered) expect(OPEN_LOOPS_TOOL_NAMES.has(name)).toBe(true);
+    }
+    // The handed request already is the allowed set (the executor's projection, not the provider's).
+    expect(handed()!.tools.map((tool) => tool.name).sort()).toEqual(offers[0]);
+    expect(JSON.stringify(saved)).not.toContain(SENTINEL);
+  });
+
+  it("schedules no memory review from its turn, unlike an ordinary routine", async () => {
+    memoryReviewMock.mockClear();
+    const ordinary = fixture({ trigger: "routine" });
+    await ordinary.run();
+    expect(memoryReviewMock).toHaveBeenCalled();
+    memoryReviewMock.mockClear();
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+    await f.run();
+    expect(memoryReviewMock).not.toHaveBeenCalled();
+  });
+
+  it("hands the runtime nothing resumable or persistent: no history, checkpoints, backups, plan, steering or helpers", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+    await f.run();
+    const request = f.lastRequest()!;
+    expect(request.privateContent).toBe(true);
+    expect(request.allowSilentEmpty).toBe(true);
+    expect(request.history).toEqual([]);
+    for (const field of [
+      "workState", "saveWorkState", "waitingForTasks", "finishCheck", "closingReport", "onNextPrompt",
+      "fallbackModels", "resolveFallbackModel", "onModelChange", "onQuotaWait", "requireBackupApproval", "approvedBackup",
+      "resolveModel", "resumeFromCheckpoint", "turnCheckpoint", "onCheckpoint", "resumeToolResult",
+      "claimSteering", "steeringPending", "currentTurnImages", "desktopToolGrant", "script", "emptyResponseText",
+    ] as const) expect(request[field], field).toBeUndefined();
+  });
+
+  it("keeps a private excerpt out of every sink: log, failure, notification, checkpoint, plan, telemetry and transcript", async () => {
+    const { createLogger, createTestSink, getLogger, installLogger } = await import("@mycellios/logging");
+    const { mkdtemp, readdir, readFile, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } = await import("@opentelemetry/sdk-trace-node");
+    const { otelPiContext } = await vi.importActual<typeof import("./pi-telemetry-otel.js")>("./pi-telemetry-otel.js");
+    const { shutdownPiTelemetry } = await import("./pi-telemetry.js");
+    const previous = getLogger();
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "test", level: "debug", sinks: [sink] }));
+    const spans = new InMemorySpanExporter();
+    const provider = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(spans)] });
+    telemetryFactory.mockReturnValue({ context: otelPiContext(provider.getTracer("fixture"), true), shutdown: () => provider.shutdown() });
+    vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector.example.test:4318");
+    vi.stubEnv("OTEL_CAPTURE_CONTENT", "true");
+    const sessionRoot = await mkdtemp(join(tmpdir(), "open-loops-sink-"));
+    const shutdown = new AbortController();
+    const scenarios: Array<[string, (body: unknown, call: number) => Response | Promise<Response>, boolean?]> = [
+      // A provider error that echoes the private text back.
+      ["provider error", (body) => Response.json({ error: { message: `Invalid field ${JSON.stringify(body).includes(SENTINEL) ? SENTINEL : "MISSING"}` } }, { status: 400 })],
+      // The model tries to keep the private text in its plan, then says nothing.
+      ["work plan", (_body, call) => call === 1 ? toolCall("update_work_plan", { steps: [{ id: "p1", title: SENTINEL, status: "done" }] }) : wireReply({ content: "NO_RESPONSE" })],
+      // The server restarts while the check runs, after it read its scratchpad.
+      ["restart", (_body, call) => {
+        if (call === 1) return toolCall("scratchpad_list", {});
+        shutdown.abort(new Error("Simulated restart"));
+        throw shutdown.signal.reason;
+      }, true],
+      // A successful quiet check.
+      ["quiet", () => wireReply({ content: "NO_RESPONSE" })],
+    ];
+    const kept: Record<string, unknown[]> = {};
+    try {
+      for (const [label, reply, restart] of scenarios) {
+        const { f, notices } = await realPiCheck(reply, { sessionRoot, ...(restart ? { shutdown } : {}) });
+        const persisted: unknown[] = [];
+        Object.assign(f.prisma, {
+          externalEffect: { ...f.prisma.externalEffect, upsert: vi.fn(async (query: unknown) => { persisted.push(query); return {}; }) },
+          task: { ...f.prisma.task, updateMany: vi.fn(async (query: unknown) => { persisted.push(query); return { count: 1 }; }) },
+        });
+        await f.run(true);
+        const events = (f as unknown as { prisma: { $transaction: unknown } }).prisma;
+        void events;
+        kept[label] = [
+          f.finalizeRun.mock.calls,
+          notices,
+          persisted,
+          f.prisma.run.updateMany.mock.calls,
+          f.pauseRunForInput.mock.calls,
+          f.enqueue.mock.calls,
+        ];
+        if (label === "provider error") {
+          expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed", error: "The evening check could not finish. Nothing from your chats was kept." }));
+          expect(notices.length).toBeGreaterThan(0);
+        }
+      }
+      await provider.forceFlush();
+      const transcripts = await Promise.all((await readdir(sessionRoot, { recursive: true })).map((name) =>
+        readFile(join(sessionRoot, String(name)), "utf8").catch(() => "")));
+      const everything = JSON.stringify({
+        kept,
+        logs: sink.events,
+        spans: spans.getFinishedSpans().map((span) => [span.name, span.attributes, span.events.map((event) => event.attributes)]),
+        transcripts,
+      });
+      expect(everything).not.toContain(SENTINEL);
+    } finally {
+      installLogger(previous);
+      await shutdownPiTelemetry();
+      telemetryFactory.mockReset();
+      await rm(sessionRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("makes no further model call once its worker lost the run's lease", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+    let secondAdmitted: boolean | undefined;
+    f.runtimeRun.mockImplementationOnce(async function* (request: AgentRunRequest) {
+      await request.beforeModelCall!();
+      // Another worker takes the run over (its lease expired) while a tool runs.
+      Object.assign((await f.prisma.run.findUnique()) as object, { leaseOwner: "worker-2", leaseFence: 7 });
+      secondAdmitted = await request.beforeModelCall!().then(() => true, () => false);
+      yield { type: "done" as const, text: "Anything" };
+    } as never);
+    await f.run(true);
+    expect(secondAdmitted).toBe(false);
+    expect(f.finalizeRun).not.toHaveBeenCalledWith(expect.objectContaining({ blocks: expect.arrayContaining([expect.objectContaining({ text: "Anything" })]) }));
+  });
+
+  it("stops quiet when a loop it was given is answered between two model calls", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+    let secondAdmitted: boolean | undefined;
+    f.runtimeRun.mockImplementationOnce(async function* (request: AgentRunRequest) {
+      await request.beforeModelCall!();
+      // One of the two loops it was given gets an answer; the other is still open.
+      loopsRecheckMock.mockResolvedValue({ ok: false, reason: "answered" });
+      secondAdmitted = await request.beforeModelCall!().then(() => true, () => false);
+      yield { type: "done" as const, text: `Still waiting: ${SENTINEL}?` };
+    } as never);
+    await f.run(true);
+    expect(secondAdmitted).toBe(false);
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+    expect(JSON.stringify(f.finalizeRun.mock.calls)).not.toContain(SENTINEL);
+  });
+
+  it("checks again right before publishing: an answer during its last model call posts nothing", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+    f.runtimeRun.mockImplementationOnce(async function* (request: AgentRunRequest) {
+      await request.beforeModelCall!();
+      // The person answers while the final reply streams in.
+      loopsRecheckMock.mockResolvedValue({ ok: false, reason: "answered" });
+      yield { type: "text" as const, text: `Did you book ${SENTINEL}?` };
+      yield { type: "done" as const, text: `Did you book ${SENTINEL}?` };
+    } as never);
+    await f.run(true);
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+    expect(JSON.stringify(f.finalizeRun.mock.calls)).not.toContain(SENTINEL);
+  });
+
+  it("never loads the chat's general history: no message read beyond its own run", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+    f.prisma.thread.findUniqueOrThrow.mockResolvedValue({ id: "thread-1", groupId: null, contextStartSeq: 9 } as never);
+    await f.run();
+    for (const [query] of f.prisma.message.findMany.mock.calls as unknown as Array<[{ where?: Record<string, unknown> }]>) {
+      expect(query?.where?.runId, JSON.stringify(query)).toBe("run-1");
+    }
+    expect(f.lastRequest()!.history).toEqual([]);
+  });
+
+  it("consumes an exact NO_RESPONSE in a Run now check too: nothing is posted", async () => {
+    const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: `${nonce}:manual` } });
+    f.runtimeRun.mockImplementationOnce(async function* (request: AgentRunRequest) {
+      await request.beforeModelCall!();
+      yield { type: "text" as const, text: "NO_RESPONSE" };
+      yield { type: "done" as const, text: "NO_RESPONSE" };
+    } as never);
+    await f.run();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+    expect(JSON.stringify(f.finalizeRun.mock.calls)).not.toContain("NO_RESPONSE");
+  });
+
+  describe("round 3: one request, a live lease and current sources for every write", () => {
+    const PRIVATE_ERROR = "The evening check could not finish. Nothing from your chats was kept.";
+    type Call = { callId?: string; cacheWriteRetention?: string };
+    const countingObserver = () => {
+      const holds: Call[] = [];
+      const requestIds: string[] = [];
+      return {
+        holds,
+        requestIds,
+        observer: {
+          beforeCall: async (call: Call) => { holds.push(call); return call.callId ?? "hold"; },
+          afterCall: async () => undefined,
+          onRequestId: async (_reservation: string, id: string) => { requestIds.push(id); },
+        },
+      };
+    };
+    const updatedRow = (data: Record<string, unknown>) => ({ id: "new", botId: "bot-1", title: String(data.title), status: "open", notes: "", createdAt: new Date(0), updatedAt: new Date(1) });
+
+    it.each([
+      ["a 503 before any output", (call: number) => call === 1 ? Response.json({ error: { message: "Service temporarily unavailable" } }, { status: 503 }) : wireReply({ content: "Second attempt?" })],
+      ["a visible reply cut at the output limit", (call: number) => call === 1 ? wireReply({ content: "First unfinished part" }, "length") : wireReply({ content: "Second attempt?" })],
+    ])("makes one request and at most one hold, then fails with the fixed text: %s", async (_label, reply) => {
+      for (const observed of [true, false]) {
+        const { holds, observer } = countingObserver();
+        const { f, calls, notices } = await realPiCheck((_body, call) => reply(call), observed ? { model: { callObserver: observer } } : {});
+        await f.run(true);
+        expect(calls(), `observed: ${observed}`).toBe(1);
+        expect(holds.length).toBe(observed ? 1 : 0);
+        expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed", error: PRIVATE_ERROR }));
+        expect(JSON.stringify([notices, f.finalizeRun.mock.calls])).not.toContain("unfinished part");
+      }
+    });
+
+    it("still follows a tool result with its next inference", async () => {
+      const { f, calls } = await realPiCheck((_body, call) => call === 1 ? toolCall("scratchpad_list", {}) : wireReply({ content: "NO_RESPONSE" }));
+      await f.run();
+      expect(calls()).toBe(2);
+      expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+    });
+
+    it("never offers or runs memory recall, even with a granted personal-memory connector", async () => {
+      const { createPersonalMemoryResolver } = await import("./personal-memory.js");
+      const queries: unknown[] = [];
+      const grants = [{ access: "read", autoRecall: true, connection: { id: "p", toolMapping: {}, capabilities: {}, server: { name: "sample" } } }];
+      const personalMemory = createPersonalMemoryResolver(
+        { micoMemoryGrant: { findMany: async () => grants } } as never,
+        { callServerTool: async (_server: unknown, _context: unknown, name: string, args: { query?: string }) => { queries.push([name, args.query]); return { content: [] }; } } as never,
+      );
+      const { f, offers } = await realPiCheck((_body, call) => call === 1 ? toolCall("recall_memory", { query: SENTINEL }) : wireReply({ content: "NO_RESPONSE" }), { personalMemory });
+      await f.run(true);
+      expect(offers.length).toBeGreaterThan(0);
+      for (const offered of offers) expect(offered).toEqual(["read_history", "scratchpad_add", "scratchpad_list", "scratchpad_update", "search_history"]);
+      expect(queries).toEqual([]);
+    });
+
+    it.each([
+      ["a refused note", { title: "Call", notes: SENTINEL }],
+      ["an accepted open loop", { title: `Call about ${SENTINEL}` }],
+    ])("journals no request or result of a private write: %s", async (_label, args) => {
+      const { f } = await realPiCheck((_body, call) => call === 1 ? toolCall("scratchpad_add", args) : wireReply({ content: "NO_RESPONSE" }));
+      const create = vi.fn(async ({ data }: { data: Record<string, unknown> }) => updatedRow(data));
+      Object.assign(f.prisma.scratchpadItem, { create });
+      await f.run(true);
+      expect(f.prisma.externalEffect.create).not.toHaveBeenCalled();
+      expect(f.effects).toEqual([]);
+      expect(JSON.stringify(f.events.append.mock.calls)).not.toContain(SENTINEL);
+      if ("notes" in args) expect(create).not.toHaveBeenCalled();
+      else expect(create).toHaveBeenCalledOnce();
+    });
+
+    it("posts nothing when its last read before publishing fails", async () => {
+      const { f, notices } = await realPiCheck(() => {
+        loopsRecheckMock.mockImplementationOnce(async () => { throw new Error("read timed out"); });
+        return wireReply({ content: "Already answered?" });
+      });
+      await f.run(true);
+      expect(notices).toEqual([]);
+      expect(JSON.stringify(f.finalizeRun.mock.calls)).not.toContain("Already answered");
+    });
+
+    it("lets the publication itself check its sources: an answer after the last read withholds the reply", async () => {
+      const { f, notices } = await realPiCheck(() => wireReply({ content: `Did you book ${SENTINEL}?` }));
+      // Every read during the turn finds the loop open; the publication's own locked read finds the answer.
+      loopsRecheckMock.mockImplementation((async (...args: unknown[]) =>
+        (args[5] as { lock?: boolean } | undefined)?.lock ? { ok: false, reason: "answered" } : { ok: true }) as never);
+      await f.run(true);
+      const published = f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
+      expect(published?.privateRun?.stillCurrent).toBeTypeOf("function");
+      expect(published?.privateRun?.requireLiveLease).toBe(true);
+      expect(await f.finalizeRun.mock.results.at(-1)!.value).toEqual(expect.objectContaining({ withheld: true }));
+      expect(notices).toEqual([]);
+    });
+
+    it("makes no model call once its lease expired, even with a matching fence", async () => {
+      const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+      let allowed: boolean | undefined;
+      f.runtimeRun.mockImplementationOnce(async function* (request: AgentRunRequest) {
+        const row = (await f.prisma.run.findUnique()) as { leaseExpiresAt?: Date };
+        row.leaseExpiresAt = new Date(Date.now() - 1_000);
+        allowed = await request.beforeModelCall!().then(() => true, () => false);
+        yield { type: "done" as const, text: "Expired?" };
+      } as never);
+      await f.run(true);
+      expect(allowed).toBe(false);
+      expect(JSON.stringify(f.finalizeRun.mock.calls)).not.toContain("Expired?");
+    });
+
+    it("writes nothing once another worker took the run over during a model call", async () => {
+      let created = 0;
+      const { f, calls } = await realPiCheck(async (_body, call) => {
+        if (call === 1) return toolCall("scratchpad_list", {});
+        if (call === 2) {
+          Object.assign((await f.prisma.run.findUnique()) as object, { leaseOwner: "worker-2", leaseFence: 7 });
+          return toolCall("scratchpad_add", { title: "stale from former holder" });
+        }
+        return wireReply({ content: "NO_RESPONSE" });
+      });
+      Object.assign(f.prisma.scratchpadItem, { create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { created += 1; return updatedRow(data); }) });
+      await f.run(true);
+      expect(created).toBe(0);
+      expect(f.effects).toEqual([]);
+      expect(calls()).toBe(2);
+    });
+
+    it("edits nothing when the run is taken over just before it changes an open loop", async () => {
+      loopsTurnMock.mockImplementation((async () => ({
+        ok: true, note: privateNote,
+        given: { threads: [], items: [{ id: "x", title: "↺ First", status: "open", updatedAt: new Date(0) }] },
+      })) as never);
+      let edited = 0;
+      const { f } = await realPiCheck((_body, call) => call === 1 ? toolCall("scratchpad_update", { itemId: "x", title: "Stale model", status: "parked" }) : wireReply({ content: "NO_RESPONSE" }));
+      const row = (await f.prisma.run.findUnique()) as object;
+      f.prisma.$queryRaw.mockImplementation((async (strings: TemplateStringsArray) => {
+        // The takeover committed just before this worker locked the run for its write.
+        if (strings.join("?").includes("FROM runs")) Object.assign(row, { leaseOwner: "worker-2", leaseFence: 7 });
+        return [];
+      }) as never);
+      Object.assign(f.prisma.scratchpadItem, { updateManyAndReturn: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { edited += 1; return [updatedRow(data)]; }) });
+      await f.run(true);
+      expect(edited).toBe(0);
+    });
+
+    it("renews its lease only while it is still live (an ordinary routine is unchanged)", async () => {
+      const renewals = async (routineRow: { createdByTokenName: string | null }) => {
+        // The check's own nonce alone classifies a run as the check: an ordinary routine has none.
+        const f = fixture({ trigger: "routine", routineRow, ...(routineRow.createdByTokenName ? { runFields: { clientNonce: nonce } } : {}) });
+        await f.run();
+        return (f.prisma.run.updateMany.mock.calls as unknown as Array<[{ where: Record<string, unknown>; data: Record<string, unknown> }]>)
+          .map(([query]) => query)
+          .filter((query) => Object.keys(query.data).join() === "leaseExpiresAt");
+      };
+      const own = await renewals(loops);
+      expect(own.length).toBeGreaterThan(0);
+      for (const query of own) expect((query.where.leaseExpiresAt as { gt?: Date } | undefined)?.gt).toBeInstanceOf(Date);
+      for (const query of await renewals({ createdByTokenName: null })) expect(query.where.leaseExpiresAt).toBeUndefined();
+    });
+
+    it("fails a check without a model with the fixed text", async () => {
+      const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+      f.prisma.deploymentSettings.findUnique.mockResolvedValue(null as never);
+      await f.run(true, false);
+      expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed", error: PRIVATE_ERROR }));
+    });
+
+    it("fails a preparation error once, with the fixed text: never logged, never retried", async () => {
+      const { createLogger, createTestSink, getLogger, installLogger } = await import("@mycellios/logging");
+      const previous = getLogger();
+      const sink = createTestSink();
+      installLogger(createLogger({ service: "test", level: "debug", sinks: [sink] }));
+      try {
+        const f = fixture({ trigger: "routine", routineRow: loops, runFields: { clientNonce: nonce } });
+        loopsTurnMock.mockRejectedValueOnce(new Error(`preflight ${SENTINEL}`));
+        await f.run(true, false);
+        expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed", error: PRIVATE_ERROR }));
+        expect(JSON.stringify(sink.events)).not.toContain(SENTINEL);
+        expect(JSON.stringify(f.enqueue.mock.calls)).not.toContain("run-1");
+      } finally {
+        installLogger(previous);
+      }
+    });
+
+    it("honours the routine's notification switch and never puts private text in a notice", async () => {
+      for (const notify of [false, true]) {
+        const { f, notices } = await realPiCheck(() => wireReply({ content: `Confirm ${SENTINEL}?` }));
+        f.prisma.routine.findUnique.mockResolvedValue({ spaceId: "space-1", botId: "bot-1", userId: "user-1", createdByTokenId: null, createdByTokenName: OPEN_LOOPS_SOURCE, notify } as never);
+        await f.run(true);
+        expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [expect.objectContaining({ text: `Confirm ${SENTINEL}?` })] }));
+        expect(notices.length, `notify: ${notify}`).toBe(notify ? 1 : 0);
+        expect(JSON.stringify(notices)).not.toContain(SENTINEL);
+      }
+    });
+
+    it("asks the provider to cache none of its private input and prices no cache write", async () => {
+      const { holds, observer } = countingObserver();
+      let body: unknown;
+      const { f } = await realPiCheck((sent) => { body = sent; return Response.json({ error: { message: "simulated bad request" } }, { status: 400 }); },
+        { model: { provider: "anthropic", id: "claude-sonnet-4-5", callObserver: observer } });
+      await f.run(true);
+      expect(body).toBeDefined();
+      expect(JSON.stringify(body)).toContain(SENTINEL);
+      expect(JSON.stringify(body)).not.toContain("cache_control");
+      expect(holds).toHaveLength(1);
+      expect(holds[0]!.cacheWriteRetention).toBeUndefined();
+    });
+
+    it("keeps a response id that is not a provider id out of usage rows and reservations, and keeps a real one", async () => {
+      for (const [id, kept] of [[SENTINEL, false], ["gen-1734567890-AbCdEf1234567890", true]] as const) {
+        const { requestIds, observer } = countingObserver();
+        const { f } = await realPiCheck(async () => {
+          const reply = wireReply({ content: "NO_RESPONSE" });
+          return new Response((await reply.text()).replaceAll('"fixture"', JSON.stringify(id)), { headers: reply.headers });
+        }, { model: { callObserver: observer } });
+        await f.run(true);
+        const usage = JSON.stringify(f.prisma.usageRecord.createMany.mock.calls);
+        expect(requestIds.includes(id), id).toBe(kept);
+        expect(usage.includes(id), id).toBe(kept);
+      }
+    });
+
+    it("gives its tool events local ids, never a provider's tool-call id", async () => {
+      const { f } = await realPiCheck((_body, call) => call === 1
+        ? wireReply({ tool_calls: [{ index: 0, id: SENTINEL, type: "function", function: { name: "scratchpad_list", arguments: "{}" } }] }, "tool_calls")
+        : wireReply({ content: "NO_RESPONSE" }));
+      await f.run();
+      const toolEvents = f.events.append.mock.calls.map(([event]) => event).filter((event) => event.type.startsWith("agent.tool"));
+      expect(toolEvents.length).toBeGreaterThan(0);
+      expect(JSON.stringify(toolEvents)).not.toContain(SENTINEL);
+    });
+
+    it("bounds its message on the server: five items at most and only the chats it was given", async () => {
+      const { f } = await realPiCheck(() => wireReply({ content: "1. First?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?\n6. Sixth?\n7. [Seventh](https://elsewhere.example)" }));
+      await f.run(true);
+      const published = f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
+      expect(published?.blocks).toEqual([{ kind: "text", text: "1. First?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?" }]);
+    });
+
+    describe("topics left open", () => {
+      it("shows and changes only the handed topics: no other topic in its instructions or tools, and adds none", async () => {
+        const now = Date.now();
+        const handedTopic = { id: "handed", botId: "bot-1", title: "\u21BA~ Printer jams", status: "open", notes: "", createdAt: new Date(now - 20 * 3_600_000), updatedAt: new Date(now - 13 * 3_600_000) };
+        const unhanded = { ...handedTopic, id: "unhanded", title: "\u21BA~ SIMULATED_UNHANDED", notes: "SIMULATED_NOTES", updatedAt: new Date(now - 60 * 3_600_000) };
+        const question = { ...handedTopic, id: "q", title: "\u21BA Confirm the venue", updatedAt: new Date(now - 4 * 3_600_000) };
+        loopsTurnMock.mockImplementation((async () => ({
+          ok: true, note: privateNote,
+          given: { threads: [], items: [{ id: handedTopic.id, title: handedTopic.title, status: "open", updatedAt: handedTopic.updatedAt }], topicIds: ["handed"] },
+        })) as never);
+        const listed: unknown[] = [];
+        const edits: unknown[] = [];
+        const added: unknown[] = [];
+        const { f, handed } = await realPiCheck((body, call) => {
+          if (call === 1) return toolCall("scratchpad_list", {});
+          if (call === 2) {
+            listed.push(JSON.stringify((body as { messages?: unknown[] }).messages?.at(-1)));
+            return toolCall("scratchpad_update", { itemId: unhanded.id, title: "Changed by check" });
+          }
+          if (call === 3) return toolCall("scratchpad_add", { title: "\u21BA~ A new topic from the check" });
+          return wireReply({ content: "NO_RESPONSE" });
+        });
+        // Even a read that returned a topic it was not handed would not reach the model.
+        const fallback = f.prisma.$queryRaw.getMockImplementation() as ((...args: unknown[]) => unknown) | undefined;
+        f.prisma.$queryRaw.mockImplementation((async (strings: TemplateStringsArray, ...values: unknown[]) =>
+          strings.join("?").includes("FROM scratchpad_items") ? [unhanded, handedTopic, question] : fallback?.(strings, ...values)) as never);
+        Object.assign(f.prisma.scratchpadItem, {
+          findMany: vi.fn(async () => [unhanded, handedTopic, question]),
+          create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { added.push(data); return { ...handedTopic, ...data, id: "new" }; }),
+          updateManyAndReturn: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { edits.push({ id: where.id, ...data }); return [{ ...unhanded, ...data }]; }),
+        });
+        await f.run(true);
+        const instructions = handed()!.instructions;
+        expect(instructions).not.toContain("SIMULATED_UNHANDED");
+        expect(instructions).not.toContain("SIMULATED_NOTES");
+        expect(instructions).toContain("Printer jams");
+        expect(instructions).toContain("Confirm the venue");
+        expect(listed.join()).not.toContain("SIMULATED");
+        expect(listed.join()).toContain("Printer jams");
+        expect(listed.join()).toContain("Confirm the venue");
+        expect(edits).toEqual([]);
+        expect(added).toEqual([]);
+      });
+
+      it("lists its open loops even behind more than a hundred newer topics it was not handed", async () => {
+        const now = Date.now();
+        const base = { botId: "bot-1", status: "open", notes: "", createdAt: new Date(now - 20 * 3_600_000) };
+        const handedTopic = { ...base, id: "handed", title: "\u21BA~ Printer jams", updatedAt: new Date(now - 13 * 3_600_000) };
+        const question = { ...base, id: "q", title: "\u21BA Confirm the venue", updatedAt: new Date(now - 14 * 3_600_000) };
+        const others = Array.from({ length: 150 }, (_, index) => ({ ...base, id: `other-${index}`, title: `${" ".repeat(index % 2)}\u21BA~ Other topic ${index}`, updatedAt: new Date(now - index * 60_000) }));
+        loopsTurnMock.mockImplementation((async () => ({
+          ok: true, note: privateNote,
+          given: { threads: [], items: [{ id: handedTopic.id, title: handedTopic.title, status: "open", updatedAt: handedTopic.updatedAt }], topicIds: ["handed"] },
+        })) as never);
+        let listed = "";
+        const { f } = await realPiCheck((body, call) => {
+          if (call === 1) return toolCall("scratchpad_list", {});
+          if (call === 2) listed = JSON.stringify((body as { messages?: unknown[] }).messages?.at(-1));
+          return wireReply({ content: "NO_RESPONSE" });
+        });
+        // The database applies the query's own filter (a topic, leading spaces or not, unless handed) and bound, newest first.
+        const fallback = f.prisma.$queryRaw.getMockImplementation() as ((...args: unknown[]) => unknown) | undefined;
+        f.prisma.$queryRaw.mockImplementation((async (strings: TemplateStringsArray, ...values: unknown[]) => {
+          const query = Prisma.sql(strings, ...values);
+          if (!query.sql.includes("FROM scratchpad_items")) return fallback?.(strings, ...values);
+          expect(query.sql).toContain("ltrim(s.title) NOT LIKE");
+          const take = query.values.at(-1) as number;
+          return [...others, handedTopic, question].filter((row) => !/^ *\u21BA~/.test(row.title) || query.values.includes(row.id)).slice(0, take);
+        }) as never);
+        await f.run(true);
+        expect(listed).toContain("Printer jams");
+        expect(listed).toContain("Confirm the venue");
+        expect(listed).not.toContain("Other topic");
+        expect(listed).not.toContain("truncated");
+      });
+
+      it("uses the current instructions for a run queued with an older stored prompt", async () => {
+        const prompts: string[] = [];
+        const { f } = await realPiCheck((body) => {
+          prompts.push(JSON.stringify((body as { messages?: unknown[] }).messages ?? []));
+          return wireReply({ content: "NO_RESPONSE" });
+        }, { prompt: "Evening check of open loops. An older wording without topics." });
+        await f.run(true);
+        expect(prompts.length).toBeGreaterThan(0);
+        expect(prompts[0]).toContain(JSON.stringify(OPEN_LOOPS_PROMPT).slice(1, 120));
+        expect(prompts[0]).not.toContain("An older wording without topics");
+      });
+    });
+  });
+});
+
+describe("proactive look turns", () => {
+  const look = { createdByTokenName: PROACTIVE_LOOK_SOURCE };
+
+  it("offers the few reading tools and only connector tools that declare themselves read-only", async () => {
+    const f = fixture({ trigger: "routine", routineRow: look });
+    await f.run();
+    const offered = f.offeredTools();
+    expect(offered).toContain("demo_get_item");
+    for (const name of offered.filter((tool) => tool !== "demo_get_item")) expect(PROACTIVE_LOOK_TOOL_NAMES.has(name)).toBe(true);
+    for (const name of ["shell", "message_bot", "request_secret", "schedule_create", "write_file", "web_fetch", "scratchpad_remove", "scratchpad_complete"])
+      expect(offered).not.toContain(name);
+  });
+
+  it("does not offer a connector tool that declares itself able to write, or declares nothing", async () => {
+    const writes = fixture({ trigger: "routine", routineRow: look, readOnly: false });
+    await writes.run();
+    expect(writes.offeredTools()).not.toContain("demo_get_item");
+    const silent = fixture({ trigger: "routine", routineRow: look, noReadOnlyFlag: true });
+    await silent.run();
+    expect(silent.offeredTools()).not.toContain("demo_get_item");
+  });
+
+  it("refuses a call to a tool it was not offered before anything runs", async () => {
+    for (const options of [{ readOnly: false }, { noReadOnlyFlag: true }]) {
+      const f = fixture({ trigger: "routine", routineRow: look, ...options });
+      f.setCalls([{ args: { id: "item-1" }, executionId: "call-1" }]);
+      await f.run();
+      expect(f.results).toEqual([{ error: "This tool is not available in a proactive look." }]);
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.effects).toEqual([]);
+    }
+    const shell = fixture({ trigger: "routine", routineRow: look });
+    shell.setCalls([{ name: "shell", args: { command: "ls" }, executionId: "call-1" }]);
+    await shell.run();
+    expect(shell.results).toEqual([{ error: "This tool is not available in a proactive look." }]);
+  });
+
+  it("refuses a catalog call that resolves to a tool without the read-only flag", async () => {
+    const f = fixture({ trigger: "routine", routineRow: look, catalog: true, readOnly: false });
+    f.setCalls([{ name: "demo_execute_tool", args: { id: "resource-1:demo_get_item", arguments: { id: "x" } }, executionId: "call-1" }]);
+    await f.run();
+    expect(f.offeredTools()).not.toContain("demo_execute_tool");
+    expect(f.results).toEqual([{ error: "This tool is not available in a proactive look." }]);
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("refuses a catalog call whose entry claims read-only but resolves to a tool that can write", async () => {
+    const f = fixture({ trigger: "routine", routineRow: look, catalog: true, readOnly: false, catalogEntryReadOnly: true });
+    f.setCalls([{ name: "demo_execute_tool", args: { id: "resource-1:demo_get_item", arguments: { id: "x" } }, executionId: "call-1" }]);
+    await f.run();
+    expect(f.offeredTools()).toContain("demo_execute_tool");
+    expect(f.results).toEqual([{ error: "This tool is not available in a proactive look." }]);
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("reads through a read-only connector tool", async () => {
+    const f = fixture({ trigger: "routine", routineRow: look });
+    await f.run();
+    expect(f.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("restricts nothing for another routine, even one that shares the name", async () => {
+    const f = fixture({ trigger: "routine", routineRow: { createdByTokenName: null }, readOnly: false });
+    await f.run();
+    expect(f.offeredTools()).toContain("demo_get_item");
+    expect(f.offeredTools()).toContain("shell");
+  });
+
+  it("keeps a queued look restricted when its routine was deleted before the run started", async () => {
+    const f = fixture({ trigger: "routine", routineRow: null });
+    await f.run();
+    expect(f.offeredTools()).not.toContain("demo_get_item");
+    expect(f.offeredTools()).not.toContain("shell");
   });
 });

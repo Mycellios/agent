@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "하루 동안 손대지 않은 열린 항목 {count}개, 예: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -153,6 +157,10 @@ msgstr ""
 #: src/lib/relative-time.ts
 msgid "{hours}h ago"
 msgstr "{hours}시간 전"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "지난 24시간 동안 {dailyLimit}회 중 {looksToday}회 사용했습니다. \"지금 실행\"은 포함되지 않습니다."
 
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
@@ -328,6 +336,10 @@ msgstr "{title}, {savedAs}(으)로 저장"
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, other {도구 #개}}"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "항목 {total}개"
+
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
 msgid "@{0}"
@@ -350,6 +362,10 @@ msgstr ""
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "명령 출력"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Mico는 읽을 수 있도록 허용된 내용을 확인하고, 도움이 필요한 때에만 메시지를 보냅니다. 확인하는 동안에는 자신의 메모 외에는 아무것도 변경할 수 없습니다."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1151,6 +1167,10 @@ msgstr "봇 선택"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "봇 모양과 색을 고르거나 이미지를 업로드하세요"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "Mico 선택"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1784,6 +1804,10 @@ msgstr "로그인 옵션을 불러올 수 없습니다"
 msgid "Could not load skill"
 msgstr "스킬을 불러오지 못했습니다"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "선제적 확인을 불러오지 못했습니다."
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr ""
@@ -1831,6 +1855,14 @@ msgstr "서버에 연결할 수 없습니다"
 #: src/pages/shell/agent-import.tsx
 msgid "Could not read these files"
 msgstr "이 파일을 읽지 못했습니다"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "이 목록을 새로 고치지 못했습니다."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "이 목록은 완전하지 않습니다. 일부 항목은 각 Mico의 채팅에만 표시됩니다."
 
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
@@ -1924,6 +1956,10 @@ msgstr "목소리를 저장하지 못했습니다."
 msgid "Could not save the credential"
 msgstr ""
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "선제적 확인을 저장하지 못했습니다. 다시 시도하세요."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "선택 내용을 저장하지 못했습니다."
@@ -1948,6 +1984,10 @@ msgstr "OAuth 인증을 시작하지 못했습니다."
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr "가르치기를 시작하지 못했습니다."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "확인을 시작하지 못했습니다."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2134,6 +2174,10 @@ msgstr ""
 msgid "days"
 msgstr "일"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "기다릴 수 없는 결정과 문제입니다."
+
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Decline"
@@ -2262,6 +2306,10 @@ msgstr "도구 비활성화"
 #: src/pages/PluginsOverlay.tsx
 msgid "Disabled"
 msgstr "비활성화됨"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "취소"
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
@@ -2490,6 +2538,10 @@ msgstr "매"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "{intervalAmountSelect} {intervalUnitSelect}마다"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "4시간마다"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2830,6 +2882,42 @@ msgstr "가져오기"
 msgid "Import an agent"
 msgstr "에이전트 가져오기"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "스스로 확인하기"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "확인을 시작했습니다. 도움이 필요한 일이 있으면 결과가 채팅에 표시됩니다."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "내 받은편지함, 답변을 기다리는 고객"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "하루 한 번(8:00)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "일시중지됨: 최근 메시지 두 개에 답이 없었습니다. 다시 사용하려면 켜세요."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "일시중지됨: 2주 동안 Mycellios를 사용하지 않았습니다. 다시 사용하려면 켜세요."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "선제적 확인"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "이 서버에서는 선제적 확인이 꺼져 있습니다."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "지금 실행"
+
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
 msgstr "이 파일은 Micos가 포함된 스페이스 내보내기가 아닙니다."
@@ -2985,6 +3073,10 @@ msgstr "가져온 뒤 모델이 바뀌었으므로 그대로 유지됩니다."
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "모델이 가져오기 전 상태로 돌아갑니다."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "선제적 확인에서 확인할 내용을 찾았습니다"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -3485,7 +3577,7 @@ msgstr "인수 필요"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "확인 필요"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -3753,6 +3845,10 @@ msgstr "매월 1일 {0}에"
 #: src/components/ModelCredits.tsx
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
+
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "하루 동안 아무도 손대지 않은 열린 작업"
 
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
@@ -4437,6 +4533,11 @@ msgstr "key 교체"
 #: src/pages/shell/use-routine-editor.ts
 msgid "Routine"
 msgstr "자동 실행"
+
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "루틴 실패: {0}"
 
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
@@ -5181,6 +5282,10 @@ msgstr "이미 사용된 가져오기입니다. 파일을 다시 선택하세요
 msgid "this Mac"
 msgstr "이 Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "이 Mico의 저장된 환경설정을 읽을 수 없어 변경하지 않았습니다."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5342,6 +5447,10 @@ msgstr "다시 시도"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "테스트를 다시 시도하세요."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "하루 두 번(8:00 및 18:00)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5648,6 +5757,14 @@ msgstr "완료 후 전달할 결과"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "감시 대상"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "확인할 대상(선택)"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "각 채팅을 열지 않아도 Micos가 무엇을 필요로 하는지 보여 줍니다. 각 항목에는 어느 Mico가 올렸는지 표시됩니다."
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
@@ -6829,6 +6946,10 @@ msgstr "제어를 넘겨받기를 기다리는 중"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "턴이 오류로 중단되었습니다"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7181,6 +7302,10 @@ msgstr "목적"
 msgid "What is this group for?"
 msgstr "이 그룹은 무엇을 위한 것인가요?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "확인이 필요한 일"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "리더"
@@ -7213,6 +7338,10 @@ msgstr "현재 차례가 답변을 기다리고 있습니다."
 msgid "Nothing is running here now."
 msgstr "지금 여기에서 실행 중인 것이 없습니다."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "지금은 확인이 필요한 일이 없습니다."
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "이 메시지는 이미 시작되었거나 삭제되었습니다."
@@ -7232,6 +7361,10 @@ msgstr "그사이 대기열이 바뀌었습니다. 새로 고쳤으니 다시 �
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "대기 중인 메시지에는 텍스트나 파일이 있어야 합니다."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "루틴이 실패했습니다"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7492,6 +7625,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "다음에 이 목록을 볼 때까지 기다릴 수 있습니다."
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8063,6 +8200,10 @@ msgstr "내 계정 안에서 이루어집니다"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "모든 작업이 본인의 {name} 계정에서 이루어지므로 채널, 한도, 승인 설정이 그대로 적용됩니다."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "확인이 필요한 모든 일"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Mico가 알아서 게시하나요?"
@@ -8549,6 +8690,174 @@ msgstr ""
 msgid "Open Integrations"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "하루 동안 손대지 않은 열린 항목: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "승인을 기다리는 중"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "{text}에 대한 작업"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "그래도 표시"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "유용함"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "유용하지 않음"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "완료로 표시"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "이 변경 사항을 저장하지 못했습니다. 다시 시도하세요."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "확인한 이후 이 항목이 바뀌어 목록을 업데이트했습니다. 확인한 뒤 다시 시도하세요."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "보류됨"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "그 Mico에서 두 번 유용하지 않다고 표시한 항목 유형입니다. 승인과 질문은 보류되지 않습니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "아침 브리핑을 불러오지 못했습니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "아침 브리핑을 저장하지 못했습니다. 다시 시도하세요."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "월요일부터 금요일"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "아침 브리핑"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "아침에 Mico 하나가 당신이 필요한 일을 짧은 메시지로 보내고, 가능하면 첫 단계를 초안으로 작성합니다. 다른 사람에게는 아무것도 보내지 않으며, 필요한 일이 없거나 바뀐 것이 없으면 조용히 있습니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "이 서버에서는 아침 브리핑이 꺼져 있습니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "브리핑이 당신의 아침에 도착하도록 프로필에 시간대를 저장하세요."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "일시 중지됨: 2주 동안 Mycellios를 사용하지 않았습니다. 다음 메시지를 보내면 다시 시작됩니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "일시 중지됨: 이 Mico는 이제 컴퓨터의 CLI로 답합니다. 서버의 모델로 답하는 Mico를 선택하세요."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "시간이나 요일을 바꾸려면 서버의 모델로 답하는 Mico를 선택하세요."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "아침 브리핑에는 컴퓨터의 CLI가 아니라 서버의 모델로 답하는 Mico가 필요합니다."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "아침 브리핑 보내기"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "시간대: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "저장된 시간대 없음"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "보내는 Mico"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "시간"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "요일"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "미결 사항 저녁 점검"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "저녁이 되면 Mico가 당신에게 물어보고 답을 받지 못한 질문, 열어 둔 채 진행되지 않은 작업, 그리고 당신이 꺼냈지만 대화가 다른 주제로 넘어가면서 해결되지 않은 문제를 찾아 기록하고 짧은 알림을 한 번 보냅니다. 읽고 메모만 할 뿐, 직접 조치하거나 다른 사람에게 메시지를 보내지 않습니다. 무언가를 찾은 점검은 각각 크레딧으로 결제되는 모델 턴이며, 미결 사항이 없으면 조용히 있고 비용도 들지 않습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "이 서버에서는 저녁 점검이 꺼져 있습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "점검이 당신의 저녁 시간에 실행되도록 프로필에 시간대를 저장하세요."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "저녁 점검에는 컴퓨터의 CLI가 아니라 서버의 모델로 답하는 Mico가 필요합니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "저녁에 미결 사항 점검"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "저녁 시간"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "마지막 저녁 점검: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "지금 실행해도 저녁 점검 횟수는 사용되지 않습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "지금은 미결 사항이 없어 점검이 실행되지 않았고 비용도 들지 않았습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "점검을 시작했습니다. 아직 당신을 기다리는 것이 있으면 Mico가 채팅에 알려 드립니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "저녁 점검을 불러오지 못했습니다."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "저녁 점검을 저장하지 못했습니다. 다시 시도하세요."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "점검을 시작하지 못했습니다."
+
 msgid "All Micos"
 msgstr ""
 
@@ -8645,3 +8954,4 @@ msgstr "앱 {0}개 모두 보기"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "간략히 보기"
+

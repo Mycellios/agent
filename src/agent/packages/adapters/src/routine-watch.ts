@@ -11,7 +11,15 @@ import { routineJobKey, routineWakeupJob } from "@mycellios/adapter-kit";
 import type { RoutineWatch, RoutineWatchState } from "@mycellios/contracts";
 import { RoutineWatchSchema, RoutineWatchStateSchema } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { connectorKindFromToolName, watchToolRefusal } from "@mycellios/core";
+import {
+  connectorKindFromToolName,
+  forgottenScratchpadItems,
+  openLoopsEnabled,
+  PENDING_REVIEW_MIN_GAP_MS,
+  pendingReviewDetail,
+  pendingReviewEnabled,
+  watchToolRefusal,
+} from "@mycellios/core";
 import type { ComputerMode, PrismaClient, ThreadEvents } from "@mycellios/db";
 import {
   appendEventInTransaction,
@@ -97,6 +105,7 @@ export function nextRoutineWatchAt(watch: RoutineWatch, from: Date): Date {
 export function describeRoutineWatch(watch: RoutineWatch): string {
   if (watch.kind === "files") return (watch.paths ?? []).join(", ");
   if (watch.kind === "command") return `\`${watch.command ?? ""}\``;
+  if (watch.kind === "pending") return "open scratchpad items";
   return watch.tool ?? "";
 }
 
@@ -108,11 +117,79 @@ export async function checkRoutineWatch(
   const watch = parseRoutineWatch(routine.watch);
   if (!watch) throw new RoutineWatchError("The change trigger's settings are not valid.");
   const previous = parseRoutineWatchState(routine.watchState);
+  if (watch.kind === "pending") return checkPending(deps, routine, previous, now);
   const reading =
     watch.kind === "tool"
       ? await readTool(deps, routine, watch)
       : await readComputer(deps, routine, watch);
   return compareReading(previous, reading, now);
+}
+
+/** Fingerprint while no open item has been forgotten. */
+const PENDING_NONE = "pending:none";
+
+/**
+ * The Mico's open scratchpad items that nobody touched for a day. Database only: no computer and
+ * no model. It reports a change, which runs the review, when items are forgotten and either none
+ * were before or the UTC date moved on, but never within PENDING_REVIEW_MIN_GAP_MS of the last
+ * review, so a short check interval or a new item cannot start a second review the same day.
+ * Finishing the last forgotten item settles on PENDING_NONE without a review. While the operator
+ * switch is off an existing routine just stays quiet.
+ */
+async function checkPending(
+  deps: Pick<RoutineWatchDeps, "prisma">,
+  routine: RoutineWatchTarget,
+  previous: RoutineWatchState | null,
+  now: Date,
+): Promise<RoutineWatchOutcome> {
+  const lastReview = previous?.entries?.lastReview;
+  const carried = lastReview ? { entries: { lastReview } } : {};
+  const settle = (fingerprint: string, outcome: "baseline" | "unchanged"): RoutineWatchOutcome => ({
+    changed: false,
+    state: { checkedAt: now.toISOString(), outcome, fingerprint, detail: null, ...carried },
+  });
+  if (!pendingReviewEnabled()) return settle(previous?.fingerprint ?? PENDING_NONE, "unchanged");
+  let rows: { id: string; title: string; updatedAt: Date }[];
+  try {
+    rows = await deps.prisma.scratchpadItem.findMany({
+      where: {
+        spaceId: routine.spaceId,
+        botId: routine.botId,
+        userId: routine.userId,
+        status: { in: ["open", "parked"] },
+      },
+      select: { id: true, title: true, updatedAt: true },
+    });
+  } catch {
+    // A busy or briefly unreachable database must not switch the review off for good.
+    throw new RoutineWatchRetry("The open work could not be read just now.");
+  }
+  // Phase 5: an open loop (marked title) is forgotten after 3 hours while its switch is on.
+  const forgotten = forgottenScratchpadItems(rows, now, { openLoops: openLoopsEnabled() });
+  if (forgotten.length === 0) return settle(PENDING_NONE, previous ? "unchanged" : "baseline");
+  const fingerprint = createHash("sha256")
+    .update(now.toISOString().slice(0, 10))
+    .digest("hex");
+  const reviewedAt = lastReview ? Date.parse(lastReview) : Number.NaN;
+  // One review per UTC day and never closer than 20 hours, so nothing that appears, vanishes and
+  // reappears, and no short interval, can start a second one.
+  const tooSoon =
+    Number.isFinite(reviewedAt) &&
+    (now.getTime() - reviewedAt < PENDING_REVIEW_MIN_GAP_MS ||
+      new Date(reviewedAt).toISOString().slice(0, 10) === now.toISOString().slice(0, 10));
+  if (tooSoon || previous?.fingerprint === fingerprint) {
+    return settle(tooSoon ? (previous?.fingerprint ?? fingerprint) : fingerprint, "unchanged");
+  }
+  return {
+    changed: true,
+    state: {
+      checkedAt: now.toISOString(),
+      outcome: "changed",
+      fingerprint,
+      detail: pendingReviewDetail(forgotten, now),
+      entries: { lastReview: now.toISOString() },
+    },
+  };
 }
 
 type Reading = {
@@ -672,7 +749,8 @@ export async function tickRoutineWatch(
     data: { nextRunAt, watchState: outcome.state },
   });
   if (claimed.count !== 1) return { run: false };
-  if (watch.loud) {
+  // The review says nothing on a quiet check; its own message is the only line it writes.
+  if (watch.loud && watch.kind !== "pending") {
     await postRoutineWatchMessage(deps, {
       spaceId: routine.spaceId,
       ...target,
@@ -737,6 +815,9 @@ export async function validateRoutineWatch(
   target: { spaceId: string; userId: string; botId: string },
   computer?: { scope: string } | null,
 ): Promise<void> {
+  if (watch.kind === "pending" && !pendingReviewEnabled()) {
+    throw new RoutineWatchError("The pending review is turned off on this server.");
+  }
   if (watch.kind === "files" && computer) {
     for (const path of watch.paths ?? [])
       resolveWatchPath(parseComputerMode(computer.scope), target.botId, path);

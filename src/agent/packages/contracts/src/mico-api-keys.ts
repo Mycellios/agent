@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { Id, IsoDate } from "./ids.js";
 import {
+  MicoCredentialNameSchema,
   MICO_ROUTINE_EXPIRY_DAY_CHOICES,
   MICO_ROUTINE_EXPIRY_DAYS_DEFAULT,
   MicoRoutineTokenLimitsSchema,
@@ -33,7 +34,7 @@ export type MicoApiKeyRoutineLimits = z.infer<typeof MicoApiKeyRoutineLimitsSche
 export const MicoApiKeyCreateInputSchema = z
   .object({
     botId: Id.max(128),
-    name: z.string().trim().min(1).max(60),
+    name: MicoCredentialNameSchema,
     permissions: z
       .array(MicoApiKeyPermissionSchema)
       .min(1)

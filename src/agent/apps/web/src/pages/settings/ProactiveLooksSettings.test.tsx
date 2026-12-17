@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import type { ReactNode } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Bot, ProactiveLookState } from "@mycellios/contracts";
+import type { RpcClient } from "../../lib/rpc";
+const mocked = vi.hoisted(() => ({ client: {} as RpcClient }));
+vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => mocked.client }));
+vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, i) => out + text + (values[i] ?? ""), "") }) }));
+vi.mock("@mycellios/ui-web", () => ({
+  Button: ({ children, variant: _, size: __, ...props }: Record<string, unknown> & { children: ReactNode }) => <button {...props}>{children}</button>,
+  Input: (props: Record<string, unknown>) => <input {...props} />,
+  Switch: ({ checked, onCheckedChange, ...props }: Record<string, unknown> & { checked: boolean; onCheckedChange: (value: boolean) => void }) => <button {...props} role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)} />,
+  OptionSelect: ({ options, value, onValueChange, ...props }: Record<string, unknown> & { options: { value: string; label: string }[]; value: string; onValueChange: (value: string) => void }) => <select {...props} value={value} onChange={event => onValueChange(event.target.value)}>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>,
+}));
+vi.mock("../../components/SettingsRows", () => ({ SettingsGroup: ({ title, children }: { title?: ReactNode; children: ReactNode }) => <section>{title}{children}</section>, SettingsRow: ({ label, description, control }: { label: ReactNode; description: ReactNode; control: ReactNode }) => <div>{label}{description}{control}</div> }));
+import { ProactiveLooksSettings } from "./ProactiveLooksSettings";
+let root: Root, el: HTMLDivElement;
+const bots = [{ id: "one", name: "Mico One", color: "green" }, { id: "two", name: "Mico Two", color: "purple" }] as Bot[];
+const state = (patch: Partial<ProactiveLookState> = {}): ProactiveLookState => ({
+  available: true, enabled: false, every: "daily", focus: "", pausedReason: null, looksToday: 3, dailyLimit: 24, routineId: null, nextRunAt: null, unreadable: false, ...patch,
+});
+beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); el = document.createElement("div"); document.body.append(el); root = createRoot(el); });
+afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
+async function render() { await act(async () => root.render(<ProactiveLooksSettings bots={bots} />)); }
+const control = (label: string) => el.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
+const button = (text: string) => [...el.querySelectorAll("button")].find(item => item.textContent === text)!;
+
+it("turns the look on for the chosen Mico and shows the daily use", async () => {
+  let current = state();
+  const update = vi.fn(async (input: { botId: string; enabled?: boolean }) => (current = { ...current, enabled: Boolean(input.enabled), routineId: "r1" }));
+  mocked.client = { proactive: { status: vi.fn(async () => current), update, runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("3 of 24 looks used in the last 24 hours");
+  expect(control("Look on its own").getAttribute("aria-checked")).toBe("false");
+  await act(async () => control("Look on its own").click());
+  expect(update).toHaveBeenCalledWith({ botId: "one", enabled: true });
+  expect(control("Look on its own").getAttribute("aria-checked")).toBe("true");
+});
+
+it("switches Mico, changes the frequency and saves the focus only when edited", async () => {
+  const status = vi.fn(async ({ botId }: { botId: string }) => state({ focus: botId === "two" ? "my inbox" : "", routineId: "r" }));
+  const update = vi.fn(async (input: { focus?: string; every?: string }) => state({ focus: input.focus ?? "", every: (input.every as "hourly") ?? "daily", routineId: "r" }));
+  mocked.client = { proactive: { status, update, runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  const pick = control("Choose a Mico") as HTMLSelectElement;
+  await act(async () => { pick.value = "two"; pick.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(status).toHaveBeenLastCalledWith({ botId: "two" });
+  expect((control("What to watch (optional)") as HTMLInputElement).value).toBe("my inbox");
+  expect(button("Save").disabled).toBe(true);
+  const every = control("How often") as HTMLSelectElement;
+  await act(async () => { every.value = "hourly"; every.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(update).toHaveBeenLastCalledWith({ botId: "two", every: "hourly" });
+  const input = control("What to watch (optional)") as HTMLInputElement;
+  await act(async () => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!; set.call(input, "customers"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  expect(button("Save").disabled).toBe(false);
+  await act(async () => button("Save").click());
+  expect(update).toHaveBeenLastCalledWith({ botId: "two", focus: "customers" });
+});
+
+it("runs a look now through its own procedure", async () => {
+  const runNow = vi.fn(async () => ({ runId: "run1" }));
+  mocked.client = { proactive: { status: vi.fn(async () => state({ enabled: true, routineId: "r1" })), update: vi.fn(), runNow } } as unknown as RpcClient;
+  await render();
+  await act(async () => button("Run now").click());
+  expect(runNow).toHaveBeenCalledWith(expect.objectContaining({ botId: "one" }));
+  expect(el.textContent).toContain("Look started");
+});
+
+it("disables everything and says why while the operator has looks off", async () => {
+  mocked.client = { proactive: { status: vi.fn(async () => state({ available: false, enabled: false, routineId: "r1" })), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("Proactive looks are turned off on this server.");
+  expect((control("Look on its own") as HTMLButtonElement).disabled).toBe(true);
+  expect((control("How often") as HTMLSelectElement).disabled).toBe(true);
+  expect(button("Run now").disabled).toBe(true);
+});
+
+it("explains a pause and leaves turning it back on to the person", async () => {
+  const update = vi.fn();
+  mocked.client = { proactive: { status: vi.fn(async () => state({ pausedReason: "unanswered", routineId: "r1" })), update, runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("Paused: the last two messages got no answer");
+  expect(control("Look on its own").getAttribute("aria-checked")).toBe("false");
+  expect(update).not.toHaveBeenCalled();
+});
+
+it("shows nothing for an older server without the procedures", async () => {
+  mocked.client = {} as RpcClient;
+  await render();
+  expect(el.textContent).toBe("");
+});

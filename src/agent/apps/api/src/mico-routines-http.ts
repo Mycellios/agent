@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  isReservedCredentialName,
   MICO_API_KEY_PREFIX,
   MICO_ROUTINE_MAX_BODY_BYTES,
   MICO_ROUTINE_NAME_MAX_LENGTH,
@@ -210,6 +211,11 @@ export function mountMicoRoutinesHttp(app: Hono, deps: Deps) {
         return c.json({ routine: view(row), changed: true });
       }
 
+      // A credential named like a managed routine's provenance (refused at issue; older ones may
+      // remain) never writes that name into a routine: it could pass for the brief, a look or a review.
+      if (isReservedCredentialName(scope.name)) {
+        return refuse(422, "Rename this credential: names starting with \"mycellios:\" are reserved", "reserved_name");
+      }
       const owned = await prisma.routine.count({
         where: { botId: scope.botId, spaceId: scope.spaceId, userId: scope.userId, createdByTokenId: scope.id },
       });

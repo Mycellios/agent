@@ -220,6 +220,53 @@ dbTests("model credits ledger", () => {
     }
   });
 
+  it("reserves for an evening check only while its worker still holds the run's lease", async () => {
+    const userId = `${organizationId}-loops`;
+    const spaceId = `${organizationId}-loops-space`;
+    const scope = { userId, spaceId };
+    await prisma.user.create({ data: { id: userId, name: "Loops fixture", email: `${userId}@example.test` } });
+    try {
+      await prisma.space.create({ data: { id: spaceId, name: "Loops fixture", organizationId } });
+      await reconcileCreditPurchase(prisma, organizationId, { id: `${organizationId}-loops`, amountCents: 1000 });
+      await runAsTenant(scope, async () => {
+        const bot = await prisma.bot.create({ data: { ...scope, name: "Loops fixture", color: "#10B981", thread: { create: scope } }, include: { thread: true } });
+        const runScope = { ...scope, botId: bot.id, threadId: bot.thread!.id };
+        const task = await prisma.task.create({ data: { ...runScope, prompt: "Synthetic", status: "running" } });
+        const run = await prisma.run.create({ data: {
+          ...runScope, taskId: task.id, trigger: "routine", status: "running", leaseOwner: "worker-a",
+          leaseFence: 1, leaseExpiresAt: new Date(Date.now() + 60_000),
+        } });
+        const reserve = (id: string, worker = "worker-a", fence = 1) =>
+          reserveModelCredits(prisma, organizationId, 0.01, {
+            ...scope, runId: run.id, callId: `${run.id}-${id}`, runLease: { runId: run.id, leaseOwner: worker, leaseFence: fence },
+          });
+        await expect(reserve("first")).resolves.toBe(`${run.id}-first`);
+        expect(await balance()).toBe(9_990_000n);
+        // Another worker takes the run over: the first one's next hold is refused, nothing is debited.
+        await prisma.run.update({ where: { id: run.id }, data: { leaseOwner: "worker-b", leaseFence: 2 } });
+        await expect(reserve("stale")).rejects.toThrow("no longer");
+        expect(await balance()).toBe(9_990_000n);
+        // A replacement and a hold of the old worker race: the hold never lands after the takeover.
+        const [taken, raced] = await Promise.allSettled([
+          prisma.run.update({ where: { id: run.id }, data: { leaseOwner: "worker-c", leaseFence: 3 } }),
+          reserve("raced", "worker-b", 2),
+        ]);
+        expect(taken.status).toBe("fulfilled");
+        const entry = await prisma.modelCreditEntry.findUnique({ where: { callId: `${run.id}-raced` } });
+        if (raced.status === "fulfilled") expect(entry).not.toBeNull();
+        else expect(entry).toBeNull();
+        await expect(reserve("after", "worker-b", 2)).rejects.toThrow("no longer");
+        // An expired lease and an ended run reserve nothing either.
+        await prisma.run.update({ where: { id: run.id }, data: { leaseExpiresAt: new Date(Date.now() - 1_000) } });
+        await expect(reserve("expired", "worker-c", 3)).rejects.toThrow("no longer");
+        await prisma.run.update({ where: { id: run.id }, data: { leaseExpiresAt: new Date(Date.now() + 60_000), status: "completed" } });
+        await expect(reserve("ended", "worker-c", 3)).rejects.toThrow("no longer");
+      });
+    } finally {
+      await prisma.user.delete({ where: { id: userId } });
+    }
+  });
+
   it("rejects unknown pricing and BYOK accounts before spending", async () => {
     await expect(reserveModelCredits(prisma, organizationId, Number.NaN)).rejects.toThrow(
       "reliable price",

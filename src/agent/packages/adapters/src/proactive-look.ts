@@ -1,0 +1,385 @@
+import { routineJobKey, routineWakeupJob } from "@mycellios/adapter-kit";
+import { MicoOverrides, type ProactiveFrequency, type ProactiveLookState, type ProactiveSetting } from "@mycellios/contracts";
+import {
+  nextCronDate,
+  PROACTIVE_LOOK_CLAIM_TTL_MS,
+  PROACTIVE_LOOK_DEFAULT_EVERY,
+  PROACTIVE_LOOK_ROUTINE_NAME,
+  PROACTIVE_LOOK_SOURCE,
+  PROACTIVE_LOOK_WINDOW_MS,
+  proactiveLookCron,
+  proactiveLookGate,
+  proactiveLookPrompt,
+  proactiveLooksEnabled,
+  proactiveLooksPerDay,
+  ROUTINE_TEST_NONCE_PREFIX,
+  type ProactiveLookGate,
+  PENDING_REVIEW_SOURCE,
+  MORNING_BRIEF_SOURCE,
+  isMorningBriefRun,
+  isOpenLoopsRun,
+  OPEN_LOOPS_SOURCE,
+  MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
+  managedRoutineSource,
+} from "@mycellios/core";
+import type { PrismaClient } from "@mycellios/db";
+import { getLogger } from "@mycellios/logging";
+import { createScheduleFromTool, type ScheduleToolDeps } from "./schedule-tools.js";
+
+type Scope = { spaceId: string; botId: string; userId: string };
+type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+type Env = Record<string, string | undefined>;
+
+/**
+ * Reads and writes the Mico's proactive record under a lock on its row, so concurrent callers take
+ * turns. `decide` sees the current record and returns the new one (undefined keeps it, null clears
+ * it) plus the answer. Preferences this server cannot read are never rewritten: the caller gets
+ * "unreadable" and nothing changes.
+ */
+async function withProactiveRecord<T>(
+  prisma: PrismaClient,
+  scope: Scope,
+  decide: (current: ProactiveSetting | null, tx: Tx) => Promise<{ next?: ProactiveSetting | null; result: T }>,
+): Promise<{ result: T } | "missing" | "unreadable"> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM bots WHERE id = ${scope.botId} FOR UPDATE`;
+    const bot = await tx.bot.findFirst({
+      where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
+      select: { micoPreferences: true },
+    });
+    if (!bot) return "missing" as const;
+    const parsed = bot.micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(bot.micoPreferences);
+    if (!parsed.success) return "unreadable" as const;
+    const { proactive: _old, ...rest } = parsed.data;
+    const { next, result } = await decide(parsed.data.proactive ?? null, tx);
+    if (next !== undefined) {
+      await tx.bot.update({
+        where: { id: scope.botId },
+        data: { micoPreferences: next ? { ...rest, proactive: next } : rest },
+      });
+    }
+    return { result };
+  });
+}
+
+const tidyFocus = (value: string | undefined) => value?.replace(/\s+/g, " ").trim().slice(0, 200) ?? "";
+
+export type ProactiveUpdateResult =
+  | { ok: true }
+  | { ok: false; code: "off" | "not_found" | "unreadable" | "busy" | "failed"; message?: string };
+
+/**
+ * The person's own change to a Mico's proactive look: turn it on or off, pick the frequency or the
+ * focus. This is the only way a look is made or turned back on after a pause; no routine, tool or
+ * model reaches it. One managed routine per Mico, recognised by PROACTIVE_LOOK_SOURCE, runs in the
+ * Mico's main chat; it exists only after the person turns the look on, and a routine they delete
+ * stays deleted until they turn it on again. The record is written under the Mico's row lock, so
+ * two simultaneous turn-ons make one routine. Off unless MYCELLIOS_PROACTIVE_LOOKS is set.
+ */
+export async function updateProactiveLook(
+  deps: ScheduleToolDeps,
+  scope: Scope,
+  patch: { enabled?: boolean; every?: ProactiveFrequency; focus?: string },
+  env: Env = process.env,
+  now: Date = new Date(),
+): Promise<ProactiveUpdateResult> {
+  const prisma = deps.prisma;
+  // Without the operator switch the only change allowed is turning a look off.
+  if (!proactiveLooksEnabled(env) && patch.enabled !== false) return { ok: false, code: "off" };
+  const decided = await withProactiveRecord<
+    | { action: "create" | "update" | "none"; setting: ProactiveSetting; routine: { id: string; active: boolean } | null }
+    | { action: "busy" }
+  >(prisma, scope, async (current, tx) => {
+    const base: ProactiveSetting = current ?? { enabled: false, every: PROACTIVE_LOOK_DEFAULT_EVERY };
+    const setting: ProactiveSetting = { ...base };
+    if (patch.every) setting.every = patch.every;
+    if (patch.focus !== undefined) {
+      const focus = tidyFocus(patch.focus);
+      if (focus) setting.focus = focus;
+      else delete setting.focus;
+    }
+    if (patch.enabled === true) {
+      // Turning it on is the person's explicit action: a pause ends and earlier looks stop counting.
+      setting.enabled = true;
+      delete setting.pausedReason;
+      setting.since = now.toISOString();
+    } else if (patch.enabled === false) {
+      setting.enabled = false;
+      delete setting.pausedReason;
+    }
+    const routine = await tx.routine.findFirst({
+      where: { spaceId: scope.spaceId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
+      select: { id: true, active: true },
+    });
+    if (patch.enabled === true && !routine) {
+      const claimedAt = current?.creatingAt ? Date.parse(current.creatingAt) : Number.NaN;
+      if (Number.isFinite(claimedAt) && now.getTime() - claimedAt < PROACTIVE_LOOK_CLAIM_TTL_MS) {
+        return { result: { action: "busy" as const } };
+      }
+      setting.creatingAt = now.toISOString();
+      return { next: setting, result: { action: "create" as const, setting, routine: null } };
+    }
+    return { next: setting, result: { action: routine ? ("update" as const) : ("none" as const), setting, routine } };
+  });
+  if (decided === "missing") return { ok: false, code: "not_found" };
+  if (decided === "unreadable") return { ok: false, code: "unreadable" };
+  const outcome = decided.result;
+  if (outcome.action === "busy") return { ok: false, code: "busy" };
+  if (outcome.action === "none") return { ok: true };
+
+  const release = async (final: (setting: ProactiveSetting) => ProactiveSetting) => {
+    await withProactiveRecord(prisma, scope, async (current) => {
+      if (!current) return { result: null };
+      const { creatingAt: _claim, ...rest } = current;
+      return { next: final(rest), result: null };
+    }).catch(() => undefined);
+  };
+
+  if (outcome.action === "create") {
+    const thread = await prisma.thread.findFirst({
+      where: { botId: scope.botId, spaceId: scope.spaceId, userId: scope.userId },
+      select: { id: true },
+    });
+    const created = thread
+      ? await Promise.resolve()
+          .then(() =>
+            createScheduleFromTool(deps, {
+              ...scope,
+              threadId: thread.id,
+              runIn: "chat",
+              name: PROACTIVE_LOOK_ROUTINE_NAME,
+              prompt: proactiveLookPrompt(outcome.setting.focus),
+              schedule: { cron: proactiveLookCron(outcome.setting.every) },
+              provenance: { createdByTokenName: PROACTIVE_LOOK_SOURCE },
+            }),
+          )
+          .catch((error: unknown) => ({ error: error instanceof Error ? error.name : "failed" }))
+      : { error: "This Mico has no main chat." };
+    if ("error" in created) {
+      // Nothing usable was made: the look stays off and the claim is released so the person can retry.
+      await prisma.routine
+        .deleteMany({
+          where: {
+            spaceId: scope.spaceId,
+            botId: scope.botId,
+            createdByTokenName: PROACTIVE_LOOK_SOURCE,
+            createdByTokenId: null,
+            active: false,
+            createdAt: { gte: new Date(now.getTime() - 60_000) },
+          },
+        })
+        .catch(() => undefined);
+      await release((setting) => ({ ...setting, enabled: false }));
+      getLogger().warn("proactive_look.not_created", { reason: String(created.error).slice(0, 200) });
+      return { ok: false, code: "failed", message: String(created.error).slice(0, 200) };
+    }
+    await release((setting) => setting);
+    return { ok: true };
+  }
+
+  // The routine exists: bring it in line with the saved record.
+  const routine = outcome.routine!;
+  const row = await prisma.routine.findUnique({ where: { id: routine.id }, select: { timezone: true, active: true } });
+  if (!row) return { ok: true };
+  const active = patch.enabled === undefined ? row.active : patch.enabled;
+  const cron = proactiveLookCron(outcome.setting.every);
+  const nextRunAt = active ? nextCronDate(cron, now, row.timezone) : null;
+  await prisma.routine.update({
+    where: { id: routine.id },
+    data: {
+      crons: [cron],
+      prompt: proactiveLookPrompt(outcome.setting.focus),
+      active,
+      nextRunAt,
+      // An older row with an outside trigger switched on normalizes itself on every save.
+      ...MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
+      ...(patch.enabled === undefined ? {} : { pausedByRunId: null, pausedByRunAt: null }),
+    },
+  });
+  if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+  else await deps.jobs.cancel(routineJobKey(routine.id));
+  return { ok: true };
+}
+
+/** Scheduled looks of this routine in the last 24 hours; a run the person asked for never counts. */
+/**
+ * Turns the person themselves started (see isOwnerStartedRun): their own message or call end, or a
+ * follow-up whose source is a user message. Never a Space member's turn (requestedByUserId is
+ * someone else) and never an outside messaging chat.
+ */
+export function ownerStartedTurns(userId: string) {
+  return {
+    AND: [
+      { OR: [{ trigger: { in: ["user", "call_end"] } }, { trigger: "follow_up", sourceMessage: { is: { role: "user" } } }] },
+      { OR: [{ requestedByUserId: null }, { requestedByUserId: userId }] },
+      { thread: { externalConversationId: null } },
+    ],
+  };
+}
+
+export async function countScheduledLooks(prisma: PrismaClient, routineId: string, now: Date): Promise<number> {
+  const rows = await prisma.run.findMany({
+    where: { routineId, createdAt: { gte: new Date(now.getTime() - PROACTIVE_LOOK_WINDOW_MS) } },
+    select: { clientNonce: true },
+    take: 500,
+  });
+  return rows.filter((row) => !(row.clientNonce ?? "").startsWith(ROUTINE_TEST_NONCE_PREFIX)).length;
+}
+
+/** What the settings screen shows for one Mico. Reads only; unreadable preferences are reported, never rewritten. */
+export async function proactiveLookStatus(
+  prisma: PrismaClient,
+  scope: Scope,
+  env: Env = process.env,
+  now: Date = new Date(),
+): Promise<ProactiveLookState | null> {
+  const bot = await prisma.bot.findFirst({
+    where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
+    select: { micoPreferences: true },
+  });
+  if (!bot) return null;
+  const parsed = bot.micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(bot.micoPreferences);
+  const setting = parsed.success ? parsed.data.proactive : undefined;
+  const routine = await prisma.routine.findFirst({
+    where: { spaceId: scope.spaceId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
+    select: { id: true, active: true, nextRunAt: true },
+  });
+  const looksToday = routine ? await countScheduledLooks(prisma, routine.id, now) : 0;
+  return {
+    available: proactiveLooksEnabled(env),
+    // The person's switch is on only while its routine exists and runs: deleting it stays final.
+    enabled: Boolean(setting?.enabled && routine?.active && !setting.pausedReason),
+    every: setting?.every ?? PROACTIVE_LOOK_DEFAULT_EVERY,
+    focus: setting?.focus ?? "",
+    pausedReason: setting?.pausedReason ?? null,
+    looksToday,
+    dailyLimit: proactiveLooksPerDay(env),
+    routineId: routine?.id ?? null,
+    nextRunAt: routine?.active && setting?.enabled ? (routine.nextRunAt?.toISOString() ?? null) : null,
+    unreadable: !parsed.success,
+  };
+}
+
+/**
+ * Whether a scheduled look may start. Reads only (no model turn). A Mico whose preferences cannot
+ * be read, or whose switch or limit says no, gets no look. The two safety stops come back as
+ * `pause`, which the caller applies with `pauseProactiveLook`.
+ */
+export async function evaluateScheduledLook(
+  prisma: PrismaClient,
+  routine: { id: string; spaceId: string; userId: string; botId: string; threadId: string | null },
+  micoPreferences: unknown,
+  env: Env = process.env,
+  now: Date = new Date(),
+): Promise<ProactiveLookGate> {
+  const switchOn = proactiveLooksEnabled(env);
+  const parsed = micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(micoPreferences);
+  const setting = parsed.success ? parsed.data.proactive : undefined;
+  if (!switchOn) return { run: false, reason: "off" };
+  if (!setting?.enabled || setting.pausedReason) return { run: false, reason: "paused" };
+  const since = setting.since ? new Date(setting.since) : null;
+  const sinceValid = since !== null && Number.isFinite(since.getTime()) ? since : null;
+  const [looksInWindow, lastMessage, raisedRuns, lastReply] = await Promise.all([
+    countScheduledLooks(prisma, routine.id, now),
+    // Only a run the person started counts as activity: a webhook or messaging payload is also
+    // stored as a user message, but never starts a run with these triggers.
+    prisma.run.findFirst({
+      where: { spaceId: routine.spaceId, userId: routine.userId, ...ownerStartedTurns(routine.userId) },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    }),
+    prisma.run.findMany({
+      where: {
+        routineId: routine.id,
+        status: "completed",
+        quiet: false,
+        ...(sinceValid ? { createdAt: { gte: sinceValid } } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true, clientNonce: true },
+      take: 10,
+    }),
+    routine.threadId
+      ? prisma.run.findFirst({
+          where: { threadId: routine.threadId, userId: routine.userId, ...ownerStartedTurns(routine.userId) },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  const raised = raisedRuns
+    .filter((run) => !(run.clientNonce ?? "").startsWith(ROUTINE_TEST_NONCE_PREFIX))
+    .map((run) => ({ answered: lastReply !== null && lastReply.createdAt.getTime() > run.createdAt.getTime() }));
+  return proactiveLookGate({
+    switchOn,
+    enabled: setting.enabled,
+    pausedReason: setting.pausedReason,
+    looksInWindow,
+    dailyLimit: proactiveLooksPerDay(env),
+    lastActivityAt: lastMessage?.createdAt ?? null,
+    since: sinceValid,
+    raised,
+    now,
+  });
+}
+
+/**
+ * Stops the look by itself (inactive person, unanswered looks): the record keeps the reason, the
+ * routine is paused. Only the person's explicit update turns it back on.
+ */
+export async function pauseProactiveLook(
+  deps: ScheduleToolDeps,
+  routine: { id: string; spaceId: string; userId: string; botId: string },
+  reason: "inactive" | "unanswered",
+): Promise<void> {
+  await withProactiveRecord(deps.prisma, routine, async (current) => {
+    if (!current) return { result: null };
+    return { next: { ...current, enabled: false, pausedReason: reason }, result: null };
+  });
+  await deps.prisma.routine.updateMany({ where: { id: routine.id, active: true }, data: { active: false, nextRunAt: null } });
+  await deps.jobs.cancel(routineJobKey(routine.id));
+}
+
+/**
+ * Classifies a run against the managed routines in ONE read, so a deletion between two reads can
+ * never leave a run unrestricted. "review" = the pending review (also the answer for a run whose
+ * routine is gone or never linked while it was a routine run: fail closed, narrowest tools);
+ * "look" = the read-only proactive look; "brief" = the morning brief (no connector, no tool with an
+ * effect, the merged list as data); "loops" = the evening check of open loops (reading tools and its
+ * own scratchpad add/update only, its chats as data); null = an ordinary run. Any trigger counts: a webhook wired to
+ * the managed routine runs with the routine's restrictions too.
+ */
+export async function classifyManagedRoutineRun(
+  prisma: PrismaClient,
+  run: { routineId: string | null; trigger: string; spaceId: string; userId: string; botId: string; clientNonce?: string | null },
+): Promise<"review" | "look" | "brief" | "loops" | null> {
+  // A brief run keeps its provenance on itself (its nonce, set only by the server): read-only even
+  // after its routine was deleted (routineId set null) or replaced, never widened to a review.
+  if (isMorningBriefRun(run)) return "brief";
+  // So does the evening check of open loops (phase 5).
+  if (isOpenLoopsRun(run)) return "loops";
+  if (!run.routineId) return run.trigger === "routine" ? "review" : null;
+  const routine = await prisma.routine.findUnique({
+    where: { id: run.routineId },
+    select: { spaceId: true, userId: true, botId: true, createdByTokenName: true, createdByTokenId: true },
+  });
+  if (!routine) return "review";
+  if (routine.spaceId !== run.spaceId || routine.userId !== run.userId || routine.botId !== run.botId) {
+    return null;
+  }
+  // Managed by provenance AND no credential behind it: a token's routine is always ordinary.
+  const source = managedRoutineSource(routine);
+  if (source === PENDING_REVIEW_SOURCE) return "review";
+  if (source === PROACTIVE_LOOK_SOURCE) return "look";
+  if (source === MORNING_BRIEF_SOURCE) return "brief";
+  if (source === OPEN_LOOPS_SOURCE) return "loops";
+  return null;
+}
+
+/** True for the managed look of its Mico (by provenance, never by name). */
+export async function isProactiveLookRun(
+  prisma: PrismaClient,
+  run: { routineId: string | null; spaceId: string; userId: string; botId: string },
+): Promise<boolean> {
+  return (await classifyManagedRoutineRun(prisma, { ...run, trigger: "" })) === "look";
+}

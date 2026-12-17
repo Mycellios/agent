@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} itens abertos sem mudanças há um dia, como: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -153,6 +157,10 @@ msgstr ""
 #: src/lib/relative-time.ts
 msgid "{hours}h ago"
 msgstr "{hours}h atrás"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "{looksToday} de {dailyLimit} olhares usados nas últimas 24 horas. \"Executar agora\" não conta."
 
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
@@ -328,6 +336,10 @@ msgstr "{title}, salvo como {savedAs}"
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {# ferramenta} other {# ferramentas}}"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} itens"
+
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
 msgid "@{0}"
@@ -350,6 +362,10 @@ msgstr ""
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "A saída de um comando"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Um Mico pode olhar o que tem permissão para ler e escreve para você apenas quando algo precisar de você. Enquanto olha, ele não pode alterar nada fora das próprias anotações."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1151,6 +1167,10 @@ msgstr "Escolha um bot"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "Escolha uma forma e cor do bot, ou envie uma imagem"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "Escolher um Mico"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1784,6 +1804,10 @@ msgstr "Não foi possível carregar as opções de login"
 msgid "Could not load skill"
 msgstr "Não foi possível carregar a habilidade"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "Não foi possível carregar o olhar proativo."
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr ""
@@ -1831,6 +1855,14 @@ msgstr "Não foi possível acessar o servidor"
 #: src/pages/shell/agent-import.tsx
 msgid "Could not read these files"
 msgstr "Não foi possível ler estes arquivos"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "Não foi possível atualizar esta lista."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "Esta lista está incompleta: alguns itens só aparecem no chat de cada Mico."
 
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
@@ -1924,6 +1956,10 @@ msgstr "Não foi possível salvar essa voz"
 msgid "Could not save the credential"
 msgstr ""
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "Não foi possível salvar o olhar proativo. Tente novamente."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Não foi possível salvar esta opção"
@@ -1948,6 +1984,10 @@ msgstr "Não foi possível iniciar o OAuth"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "Não foi possível iniciar o olhar."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2134,6 +2174,10 @@ msgstr ""
 msgid "days"
 msgstr "dias"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "Decisões e problemas que não podem esperar."
+
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Decline"
@@ -2262,6 +2306,10 @@ msgstr "Desativar uma ferramenta"
 #: src/pages/PluginsOverlay.tsx
 msgid "Disabled"
 msgstr "Desativado"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "Descartar"
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
@@ -2490,6 +2538,10 @@ msgstr "A cada"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "cada {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "A cada 4 horas"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2830,6 +2882,42 @@ msgstr "Importar"
 msgid "Import an agent"
 msgstr "Importar um agente"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "Olhar por conta própria"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "Olhar iniciado. O resultado aparece no chat se algo precisar de você."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "Minha caixa de entrada, clientes aguardando resposta"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "Uma vez por dia (8h)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "Pausado: as duas últimas mensagens ficaram sem resposta. Ative novamente quando quiser retomar."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "Pausado: você não usa o Mycellios há duas semanas. Ative novamente quando quiser retomar."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "Olhar proativo"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "Os olhares proativos estão desativados neste servidor."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "Executar agora"
+
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
 msgstr "Este arquivo não é uma exportação de espaço com Micos."
@@ -2985,6 +3073,10 @@ msgstr "O modelo mudou desde a importação, então continua."
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "O modelo volta ao que era antes da importação."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "O olhar proativo dele encontrou algo para você"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -3485,7 +3577,7 @@ msgstr "Requer assumir o controle"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "Precisa de você"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -3753,6 +3845,10 @@ msgstr "no dia 1º às {0}"
 #: src/components/ModelCredits.tsx
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
+
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "Trabalho em aberto que ninguém tocou há um dia"
 
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
@@ -4437,6 +4533,11 @@ msgstr ""
 #: src/pages/shell/use-routine-editor.ts
 msgid "Routine"
 msgstr "Rotina"
+
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "A rotina falhou: {0}"
 
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
@@ -5181,6 +5282,10 @@ msgstr "Esta importação já foi usada. Escolha os arquivos de novo."
 msgid "this Mac"
 msgstr "esse Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "As preferências salvas deste Mico não puderam ser lidas, por isso não foram alteradas."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5342,6 +5447,10 @@ msgstr "Tentar novamente"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "Tente o teste novamente."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "Duas vezes por dia (8h e 18h)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5648,6 +5757,14 @@ msgstr "O que devolver"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "O que monitorar"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "O que acompanhar (opcional)"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "O que seus Micos precisam de você, sem abrir cada chat. Cada item mostra qual Mico o levantou."
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
@@ -6829,6 +6946,10 @@ msgstr "Aguardando você assumir o controle"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "Um turno parou com um erro"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7181,6 +7302,10 @@ msgstr "Propósito"
 msgid "What is this group for?"
 msgstr "Para que serve este grupo?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "O que precisa de você"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "Líder"
@@ -7213,6 +7338,10 @@ msgstr "O turno atual está aguardando sua resposta."
 msgid "Nothing is running here now."
 msgstr "Nada está em execução aqui agora."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "Nada precisa de você agora."
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "Esta mensagem já começou ou foi removida."
@@ -7232,6 +7361,10 @@ msgstr "A fila mudou nesse meio-tempo. Ela foi atualizada; tente novamente."
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "Uma mensagem na fila precisa de texto ou de um arquivo."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "Uma rotina falhou"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7492,6 +7625,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "Pode esperar até a próxima vez que você olhar esta lista."
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8063,6 +8200,10 @@ msgstr "Fica na sua conta"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "Tudo acontece na sua própria conta do {name}, então os canais, limites e aprovações dela continuam valendo."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "Tudo o que precisa de você"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Um Mico publica sozinho?"
@@ -8549,6 +8690,174 @@ msgstr ""
 msgid "Open Integrations"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "Item aberto sem mudanças há um dia: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "Aguardando sua aprovação"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "Ações para {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Mostrar mesmo assim"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Útil"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Não útil"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Marcar como concluído"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Não foi possível salvar esta alteração. Tente novamente."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "Este item mudou desde que você o viu, então a lista foi atualizada. Confira e tente novamente."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Retidos"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "Tipos de itens desse Mico que você disse duas vezes que não eram úteis. Aprovações e perguntas nunca são retidas."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "Não foi possível carregar o resumo da manhã."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "Não foi possível salvar o resumo da manhã. Tente novamente."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "De segunda a sexta"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "Resumo da manhã"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "De manhã, um Mico envia uma mensagem curta com o que precisa de você e rascunha um primeiro passo quando pode. Nada é enviado a mais ninguém, e ele fica em silêncio quando nada precisa de você ou nada mudou."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "O resumo da manhã está desativado neste servidor."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "Salve seu fuso horário no perfil para que o resumo chegue na sua manhã."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "Pausado: você não usa o Mycellios há duas semanas. Ele volta depois da sua próxima mensagem."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "Pausado: este Mico agora responde com uma CLI em um computador. Escolha um Mico que responda com um modelo no servidor."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "Escolha um Mico que responda com um modelo no servidor para mudar o horário ou os dias."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "O resumo da manhã precisa de um Mico que responda com um modelo no servidor, não com uma CLI em um computador."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "Enviar um resumo da manhã"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "Fuso horário: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "Nenhum fuso horário salvo"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "Enviado por"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "Horário"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "Dias"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "Verificação noturna de pendências"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "À noite, o Mico procura perguntas que fez a você, tarefas que deixou em aberto e problemas que você levantou e ficaram sem solução quando a conversa mudou de assunto, anota tudo e envia um único lembrete curto. Ele só lê e faz anotações; nunca age nem escreve para outra pessoa. Cada verificação que encontra algo é um turno do modelo pago com seus Créditos; quando não há nada pendente, ele fica em silêncio e não custa nada."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "A verificação noturna está desativada neste servidor."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "Salve seu fuso horário no seu perfil para que a verificação rode à noite no seu horário."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "A verificação noturna precisa de um Mico que responda com um modelo no servidor, não com uma CLI em um computador."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "Verificar pendências à noite"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "Horário da noite"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "Última verificação noturna: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "Executar agora não gasta a verificação da noite."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "Não há nada pendente agora, então a verificação não rodou e não custou nada."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "Verificação iniciada. Se algo ainda estiver esperando por você, o Mico escreve no chat dele."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "Não foi possível carregar a verificação noturna."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "Não foi possível salvar a verificação noturna. Tente novamente."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "Não foi possível iniciar a verificação."
+
 msgid "All Micos"
 msgstr ""
 
@@ -8645,3 +8954,4 @@ msgstr "Ver os {0} apps"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Mostrar menos"
+

@@ -21,6 +21,11 @@ vi.mock("@mycellios/db", () => ({
   sharedMicoAllowance: vi.fn(),
   sharedChannelMembership: vi.fn(),
   sharedMicoAccess: vi.fn(),
+  RunLeaseLostError: class extends Error {
+    constructor() {
+      super("This run is no longer held by this worker; no Credits were reserved.");
+    }
+  },
   SharedMicoUnavailableError: class extends Error {
     constructor() {
       super("This Mico is no longer shared with you.");
@@ -35,6 +40,17 @@ beforeEach(() => {
 });
 
 describe("hosted model credit gate", () => {
+  it("passes a run's lease to the reservation, so a replaced worker reserves nothing (evening check)", async () => {
+    vi.mocked(creditAccount).mockResolvedValue({ mode: "credits" } as never);
+    vi.mocked(reserveModelCredits).mockResolvedValue("hold-1" as never);
+    const lease = { runId: "run-1", leaseOwner: "worker-1", leaseFence: 3 };
+    const observer = await hostedModelCreditObserver({} as never, scope, undefined, undefined, lease);
+    await observer.beforeCall({ callId: "call-1", runId: "run-1", provider: "openrouter", modelId: "fixture", maxCostUsd: 0.01 } as never);
+    expect(reserveModelCredits).toHaveBeenCalledWith(expect.anything(), "org-1", 0.01, expect.objectContaining({ runId: "run-1", runLease: lease }));
+    // Another run's call never borrows this lease.
+    await expect(observer.beforeCall({ callId: "call-2", runId: "run-2", provider: "openrouter", modelId: "fixture", maxCostUsd: 0.01 } as never))
+      .rejects.toThrow("no longer");
+  });
   it("refuses BYOK accounts even if old owner and subscription records exist", async () => {
     vi.mocked(creditAccount).mockResolvedValue({ mode: "byok" } as never);
     const findUnique = vi.fn(async () => ({ ownerUserId: scope.userId, status: "active" }));

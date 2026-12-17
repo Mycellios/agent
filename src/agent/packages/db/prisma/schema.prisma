@@ -1143,6 +1143,7 @@ model Bot {
   routines          Routine[]
   routineDeliveryReceipts RoutineDeliveryReceipt[]
   scratchpadItems   ScratchpadItem[]
+  needsYouItemStates NeedsYouItemState[]
   taughtSkills      TaughtSkill[]
   memoryDocuments   MemoryDocument[]
   agentHome         AgentHome?
@@ -2063,6 +2064,39 @@ model ScratchpadItem {
   @@index([spaceId, botId, status])
   @@index([spaceId, botId, updatedAt])
   @@map("scratchpad_items")
+}
+
+/// What the person told the merged "Needs you" list about one item (specs/proactive-micos, phase 3):
+/// done, raise anyway, Useful / Not useful. Only the person writes it (`needsYou.update`, owner role);
+/// no Mico, routine or model tool can. Holds no content: the item's stable key, the time it stands
+/// for, its kind and its Mico. Rows older than 60 days, or of items that no longer exist, are
+/// deleted when the person next writes.
+model NeedsYouItemState {
+  id         String    @id @default(cuid())
+  spaceId    String
+  /// The person who wrote it: always the caller, the Space's owner.
+  userId     String
+  botId      String
+  bot        Bot       @relation(fields: [botId], references: [id], onDelete: Cascade)
+  itemKey    String
+  /// The item's `since`: one row per occurrence, so an item that comes back later is new.
+  itemSince  DateTime
+  /// The item's count when written: "done" stops hiding it when the count grows.
+  itemCount  Int       @default(1)
+  kind       String
+  /// done | raised (raise anyway); null when only feedback was given.
+  state      String?
+  stateAt    DateTime?
+  /// useful | not_useful
+  feedback   String?
+  feedbackAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  @@unique([spaceId, userId, itemKey, itemSince])
+  @@index([spaceId, userId, updatedAt])
+  @@index([botId])
+  @@map("needs_you_item_states")
 }
 
 model TaughtSkill {

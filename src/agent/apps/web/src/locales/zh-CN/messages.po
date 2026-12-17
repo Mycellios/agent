@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} 个待办事项已一天未处理,例如:{title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -153,6 +157,10 @@ msgstr ""
 #: src/lib/relative-time.ts
 msgid "{hours}h ago"
 msgstr "{hours} 小时前"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "过去 24 小时内已使用 {looksToday}/{dailyLimit} 次查看。“立即运行”不计入。"
 
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
@@ -328,6 +336,10 @@ msgstr "{title}，保存为 {savedAs}"
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, other {# 个工具}}"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} 项"
+
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
 msgid "@{0}"
@@ -350,6 +362,10 @@ msgstr "什么都做一点"
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "命令的输出"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Mico 可以查看它被允许读取的内容，只在有事需要你时才给你写消息。查看期间，它无法更改自己笔记以外的任何内容。"
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1151,6 +1167,10 @@ msgstr "选择机器人"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "选择机器人形状和颜色，或上传图片"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "选择 Mico"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1784,6 +1804,10 @@ msgstr "无法加载登录选项"
 msgid "Could not load skill"
 msgstr "无法加载技能"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "无法加载主动查看。"
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr ""
@@ -1831,6 +1855,14 @@ msgstr "无法连接服务器"
 #: src/pages/shell/agent-import.tsx
 msgid "Could not read these files"
 msgstr "无法读取这些文件"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "无法刷新此列表。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "此列表不完整：部分事项只显示在各个 Mico 的聊天中。"
 
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
@@ -1924,6 +1956,10 @@ msgstr "无法保存该语音"
 msgid "Could not save the credential"
 msgstr ""
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "无法保存主动查看。请重试。"
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "无法保存此选择"
@@ -1948,6 +1984,10 @@ msgstr "无法开始 OAuth"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "无法开始查看。"
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2134,6 +2174,10 @@ msgstr "日常工作"
 msgid "days"
 msgstr "天"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "不能等待的决定和问题。"
+
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Decline"
@@ -2262,6 +2306,10 @@ msgstr "禁用工具"
 #: src/pages/PluginsOverlay.tsx
 msgid "Disabled"
 msgstr "已禁用"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "放弃"
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
@@ -2490,6 +2538,10 @@ msgstr "每"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "每 {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "每 4 小时"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2830,6 +2882,42 @@ msgstr "导入"
 msgid "Import an agent"
 msgstr "导入 Agent"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "自行查看"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "已开始查看。如果有事需要你处理，结果会显示在聊天中。"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "我的收件箱、等待回复的客户"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "每天一次（8:00）"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "已暂停：最近两条消息没有得到回复。想恢复时请重新开启。"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "已暂停：你已有两周没有使用 Mycellios。想恢复时请重新开启。"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "主动查看"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "此服务器已关闭主动查看。"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "立即运行"
+
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
 msgstr "此文件不是包含 Micos 的空间导出。"
@@ -2985,6 +3073,10 @@ msgstr "导入后模型已被修改，因此保持不变。"
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "模型将恢复到导入之前。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "它的主动查看发现了需要你关注的事"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -3485,7 +3577,7 @@ msgstr "需要接管"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "需要你处理"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -3753,6 +3845,10 @@ msgstr "每月 1 日 {0}"
 #: src/components/ModelCredits.tsx
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
+
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "一天内无人处理的未完成工作"
 
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
@@ -4437,6 +4533,11 @@ msgstr "轮换密钥"
 #: src/pages/shell/use-routine-editor.ts
 msgid "Routine"
 msgstr "例行任务"
+
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "例行任务失败:{0}"
 
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
@@ -5181,6 +5282,10 @@ msgstr "此导入已使用过。请重新选择文件。"
 msgid "this Mac"
 msgstr "这台 Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "无法读取此 Mico 已保存的偏好设置，因此未作更改。"
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5342,6 +5447,10 @@ msgstr "重试"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "请重试测试。"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "每天两次（8:00 和 18:00）"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5648,6 +5757,14 @@ msgstr "返回什么"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "监视内容"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "要关注的内容（可选）"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "无需打开每个聊天,即可看到你的 Micos 需要你做什么。每一项都会注明是哪个 Mico 提出的。"
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
@@ -6829,6 +6946,10 @@ msgstr "等待你接管"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "一轮运行因错误而停止"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7181,6 +7302,10 @@ msgstr "用途"
 msgid "What is this group for?"
 msgstr "这个群组用来做什么？"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "需要你处理的事"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "负责人"
@@ -7213,6 +7338,10 @@ msgstr "当前回合正在等待你的回答。"
 msgid "Nothing is running here now."
 msgstr "这里现在没有正在运行的内容。"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "目前没有需要你处理的事。"
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "这条消息已经开始或已被移除。"
@@ -7232,6 +7361,10 @@ msgstr "队列在此期间已更改并已刷新，请重试。"
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "排队的消息需要包含文字或文件。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "有一个例行任务失败"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7492,6 +7625,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "可以等到你下次查看此列表时再处理。"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8063,6 +8200,10 @@ msgstr "始终在你的账户内"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "一切都在你自己的 {name} 账户中进行，因此其频道、限额和审批仍然适用。"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "所有需要你处理的事"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Mico 会自己发帖吗？"
@@ -8549,6 +8690,174 @@ msgstr ""
 msgid "Open Integrations"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "待办事项已一天未处理:{title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "等待你的批准"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "{text} 的操作"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "仍然显示"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "有用"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "没用"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "标记为完成"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "无法保存此更改。请重试。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "此项目在你查看后已发生变化，因此列表已更新。请检查后重试。"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "已暂缓"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "你两次标记为没用的、来自该 Mico 的事项类型。审批和提问永远不会被暂缓。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "无法加载晨间简报。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "无法保存晨间简报。请重试。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "周一至周五"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "晨间简报"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "每天早上，一个 Mico 会给你发一条简短消息，说明哪些事需要你处理，并在可能时起草第一步。不会向其他任何人发送内容；没有需要你处理的事或没有变化时，它不会发消息。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "此服务器已关闭晨间简报。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "请在个人资料中保存你的时区，以便简报在你的早上送达。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "已暂停：你已有两周没有使用 Mycellios。在你发送下一条消息后会重新开始。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "已暂停：这个 Mico 现在通过电脑上的 CLI 回答。请选择一个通过服务器上的模型回答的 Mico。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "要更改时间或日期，请选择一个使用服务器上的模型回复的 Mico。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "晨间简报需要一个通过服务器上的模型回答的 Mico，而不是通过电脑上的 CLI。"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "发送晨间简报"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "时区：{timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "未保存时区"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "发送者"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "时间"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "日期"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "未完成事项的晚间检查"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "每到晚上，Mico 会查找它问过你但你还没回答的问题、它留下但你没有接手的任务，以及你提出过、但话题转开后仍未解决的问题，把它们记下来，并给你发送一条简短的提醒。它只阅读和记笔记，从不自行操作，也不会给其他任何人发消息。每次找到内容的检查都是一次模型回合，用你的积分支付；没有未完成事项时它保持安静，也不产生费用。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "此服务器已关闭晚间检查。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "请在个人资料中保存你的时区，以便检查在你的晚上运行。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "晚间检查需要一个在服务器上用模型回答的 Mico，而不是在电脑上用 CLI 回答的 Mico。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "在晚上检查未完成事项"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "晚间时间"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "上次晚间检查：{lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "立即运行不会占用晚间检查。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "目前没有未完成事项，因此检查没有运行，也没有产生费用。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "检查已开始。如果还有事情在等你，Mico 会在它的聊天中告诉你。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "无法加载晚间检查。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "无法保存晚间检查。请重试。"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "无法启动检查。"
+
 msgid "All Micos"
 msgstr ""
 
@@ -8645,3 +8954,4 @@ msgstr "查看全部 {0} 个应用"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "收起"
+

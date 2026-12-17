@@ -26,6 +26,22 @@ export const MICO_ROUTINE_NAME_MAX_LENGTH = 120;
 export const MICO_ROUTINE_NAME_PREFIX_MAX_LENGTH = 40;
 export const MICO_ROUTINE_MAX_BODY_BYTES = 64 * 1024;
 
+/**
+ * Provenance names that start with this belong to routines the product manages itself (the
+ * pending review, proactive looks, the morning brief). A credential's name ends up in the same
+ * field (createdByTokenName), so no token or key may be named with it.
+ */
+export const MANAGED_ROUTINE_PROVENANCE_PREFIX = "mycellios:";
+
+/** True when a credential name would collide with a managed routine's provenance. */
+export function isReservedCredentialName(name: string): boolean {
+  return name.trim().toLowerCase().startsWith(MANAGED_ROUTINE_PROVENANCE_PREFIX);
+}
+
+/** A credential's name: 1 to 60 characters, never a managed routine's provenance. */
+export const MicoCredentialNameSchema = z.string().trim().min(1).max(60)
+  .refine((name) => !isReservedCredentialName(name), { message: `Names starting with "${MANAGED_ROUTINE_PROVENANCE_PREFIX}" are reserved` });
+
 /** The base path of a Mico's routine routes. */
 export function micoRoutinesPath(botId: string): string {
   return `/api/v1/micos/${encodeURIComponent(botId)}/routines`;
@@ -34,7 +50,7 @@ export function micoRoutinesPath(botId: string): string {
 /** The limits the owner chooses when issuing a token. */
 export const MicoRoutineTokenLimitsSchema = z
   .object({
-    name: z.string().trim().min(1).max(60),
+    name: MicoCredentialNameSchema,
     maxRoutines: z.number().int().min(1).max(MICO_ROUTINE_MAX_ROUTINES_LIMIT)
       .default(MICO_ROUTINE_MAX_ROUTINES_DEFAULT),
     namePrefix: z.string().trim().min(1).max(MICO_ROUTINE_NAME_PREFIX_MAX_LENGTH).nullable().default(null),

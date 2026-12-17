@@ -52,7 +52,8 @@ import {
   HostedWebDbUpdateInput,
   HostedWebDbWriteResult,
 } from "./hosted-web-db.js";
-import { MicoSettingsState, MicoSettingsUpdate } from "./mico-settings.js";
+import { MicoSettingsState, MicoSettingsUpdate, MorningBriefState, MorningBriefUpdate, OpenLoopsState, OpenLoopsUpdate, ProactiveLookState, ProactiveLookUpdate } from "./mico-settings.js";
+import { NeedsYouList, NeedsYouListInput, NeedsYouUpdateInput, NeedsYouUpdateResult } from "./needs-you.js";
 import {
   TransferExportInputSchema,
   TransferExportOutputSchema,
@@ -612,6 +613,49 @@ export const appContract = {
       .output(z.object({ ok: z.literal(true) })),
     checkout: oc.output(z.object({ url: z.string().url() })),
     portal: oc.output(z.object({ url: z.string().url() })),
+  },
+  /** A Mico's proactive look (specs/proactive-micos, phase 2): the owner's switch, frequency and focus. */
+  proactive: {
+    status: oc.input(z.object({ botId: Id })).output(ProactiveLookState),
+    update: oc.input(ProactiveLookUpdate).output(ProactiveLookState),
+    /** Runs one look now. It never counts toward the daily limit and is not held back by it. */
+    runNow: oc
+      .input(z.object({ botId: Id, clientNonce: z.string().min(1).max(200).optional() }))
+      .output(z.object({ runId: Id })),
+  },
+  /**
+   * The merged "Needs you" list (specs/proactive-micos, phase 3): read-only, the caller's own Micos
+   * only, ranked Now and Today. `available` is false while MYCELLIOS_CHIEF_OF_STAFF is off.
+   */
+  needsYou: {
+    list: oc.input(NeedsYouListInput).output(NeedsYouList),
+    /**
+     * The person marks an item done, says Useful / Not useful or raises a held-back item anyway.
+     * Owner role only; the key must name an item the caller sees now. No Mico or tool calls it.
+     */
+    update: oc.input(NeedsYouUpdateInput).output(NeedsYouUpdateResult),
+  },
+  /**
+   * The person's morning brief (specs/proactive-micos, phase 3): one short message on weekday
+   * mornings from one of their Micos, built on the merged list. Owner only; off unless both
+   * MYCELLIOS_CHIEF_OF_STAFF and MYCELLIOS_MORNING_BRIEF are set.
+   */
+  morningBrief: {
+    status: oc.output(MorningBriefState),
+    update: oc.input(MorningBriefUpdate).output(MorningBriefState),
+  },
+  /**
+   * A Mico's evening check of open loops (specs/proactive-micos, phase 5): once a local day it reads
+   * back what it asked the person in their private chats and they did not pick up. Owner only; off
+   * unless MYCELLIOS_OPEN_LOOPS is set.
+   */
+  openLoops: {
+    status: oc.input(z.object({ botId: Id })).output(OpenLoopsState),
+    update: oc.input(OpenLoopsUpdate).output(OpenLoopsState),
+    /** One check now. It never spends the day's scheduled check; with nothing open it starts no turn. */
+    runNow: oc
+      .input(z.object({ botId: Id }))
+      .output(z.object({ runId: Id.nullable(), nothing: z.boolean() })),
   },
   preferences: {
     micos: oc.output(MicoSettingsState),

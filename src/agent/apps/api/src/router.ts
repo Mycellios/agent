@@ -55,6 +55,10 @@ import { memoryRoutes } from "./routes/memory.js";
 import { messagingRoutes } from "./routes/messaging.js";
 import { whatsappRoutes } from "./routes/whatsapp.js";
 import { modelsRoutes } from "./routes/models.js";
+import { proactiveRoutes } from "./routes/proactive.js";
+import { needsYouRoutes } from "./routes/needs-you.js";
+import { morningBriefRoutes } from "./routes/morning-brief.js";
+import { openLoopsRoutes } from "./routes/open-loops.js";
 import { routinesRoutes } from "./routes/routines.js";
 import { sharedChannelRoutes } from "./routes/shared-channels.js";
 import { sharedMicoRoutes } from "./routes/shared-micos.js";
@@ -233,6 +237,10 @@ export function createRouter(deps: RouterDeps) {
     ...computerRoutes(ctx),
     ...memoryRoutes(ctx),
     ...routinesRoutes(ctx),
+    ...proactiveRoutes(ctx),
+    ...needsYouRoutes(ctx),
+    ...morningBriefRoutes(ctx),
+    ...openLoopsRoutes(ctx),
     ...workflowsRoutes(ctx),
     ...boardsRoutes(ctx),
     ...mcpRoutes(ctx),

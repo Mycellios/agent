@@ -97,6 +97,7 @@ export * from "./referrals.js";
 export * from "./hosted-webs.js";
 export * from "./hosted-web-db.js";
 export * from "./mico-settings.js";
+export * from "./needs-you.js";
 export * from "./mico-transfer.js";
 export * from "./learned-skills.js";
 export * from "./desktop-diagnostics.js";

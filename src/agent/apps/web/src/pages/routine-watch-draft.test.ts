@@ -64,3 +64,21 @@ describe("watchFromDraft", () => {
     expect(watchFromDraft({ ...emptyWatchDraft(), kind: "command" })).toHaveProperty("error");
   });
 });
+
+describe("pending watch in the editor", () => {
+  it("saves a pending watch without asking for an integration tool", () => {
+    const draft = { ...emptyWatchDraft(), kind: "pending" as const, everyMinutes: 720 };
+    expect(watchFromDraft(draft)).toEqual({ watch: { kind: "pending", everyMinutes: 720, loud: false } });
+  });
+
+  it("keeps a recovered pending watch saveable", () => {
+    const draft = draftFromRoutine({
+      id: "r", botId: "b", name: "Pending review", prompt: "p", crons: [], timezone: "UTC", active: true,
+      notify: true, webhookEnabled: false, githubEnabled: false, messageProvider: null, modelProvider: null,
+      modelId: null, thinkingLevel: null, watch: { kind: "pending", everyMinutes: 720, loud: false },
+      watchState: null, lastRunAt: null, nextRunAt: null, createdAt: "2026-11-01T00:00:00.000Z",
+    } as Routine);
+    expect(draft.watch).not.toBeNull();
+    expect(watchFromDraft(draft.watch!)).toEqual({ watch: { kind: "pending", everyMinutes: 720, loud: false } });
+  });
+});

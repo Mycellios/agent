@@ -38,6 +38,7 @@ import {
   withCleanupDeadline,
 } from "./computer-workspace.js";
 import { removeAgentHome, removeAgentHomeFolders } from "./home.js";
+import { lockMorningBriefPerson } from "./morning-brief.js";
 import { removePiBotSessions } from "./pi-session.js";
 
 export function confirmSpawnedBotName(confirmName: string, botName: string) {
@@ -295,29 +296,34 @@ export async function archiveBot(
   bot: LifecycleBot,
   context: AdapterContext,
 ) {
-  const [dedicated, activeRuns, activeRoutines] = await Promise.all([
-    deps.prisma.computer.findUnique({
-      where: {
-        scopeKey: computerScopeKey({
-          mode: "dedicated",
-          spaceId: bot.spaceId,
-          userId: bot.userId,
-          botId: bot.id,
-        }),
-      },
-    }),
-    deps.prisma.run.findMany({
-      where: { botId: bot.id, status: { in: [...ACTIVE_RUN_STATUSES] } },
-      select: { id: true },
-    }),
-    deps.prisma.routine.findMany({
-      where: { botId: bot.id, active: true },
-      select: { id: true },
-    }),
-  ]);
-  const runIds = activeRuns.map((run) => run.id);
+  const dedicated = await deps.prisma.computer.findUnique({
+    where: {
+      scopeKey: computerScopeKey({
+        mode: "dedicated",
+        spaceId: bot.spaceId,
+        userId: bot.userId,
+        botId: bot.id,
+      }),
+    },
+  });
   const now = new Date();
-  await deps.prisma.$transaction(async (tx) => {
+  const { activeRuns, activeRoutines } = await deps.prisma.$transaction(async (tx) => {
+    // One lock order with every writer of the morning brief (the person's lock, the Mico row, then
+    // its routines), so archiving while the brief is changed or turned off never deadlocks.
+    await lockMorningBriefPerson(tx, bot.userId);
+    await tx.$queryRaw`SELECT id FROM bots WHERE id = ${bot.id} FOR UPDATE`;
+    // Read under the Mico's lock: a run or routine started meanwhile is cancelled with the rest.
+    const [activeRuns, activeRoutines] = await Promise.all([
+      tx.run.findMany({
+        where: { botId: bot.id, status: { in: [...ACTIVE_RUN_STATUSES] } },
+        select: { id: true },
+      }),
+      tx.routine.findMany({
+        where: { botId: bot.id, active: true },
+        select: { id: true },
+      }),
+    ]);
+    const runIds = activeRuns.map((run) => run.id);
     await tx.run.updateMany({
       where: { id: { in: runIds } },
       data: { status: "cancelled", completedAt: now },
@@ -348,6 +354,7 @@ export async function archiveBot(
       where: { id: bot.id },
       data: { archivedAt: bot.archivedAt ?? now, pinned: false },
     });
+    return { activeRuns, activeRoutines };
   });
   await Promise.allSettled([
     ...activeRuns.map((run) => deps.jobs.cancel(runJobKey(run.id))),
@@ -424,6 +431,8 @@ export async function destroyBot(
   await removePiBotSessions(deps.dataDir, bot.userId, bot.id);
   const deletion = await withTransactionRetry(() =>
     deps.prisma.$transaction(async (tx) => {
+      // The morning brief's lock order: the person's lock before the Mico row (then its routines).
+      await lockMorningBriefPerson(tx, bot.userId);
       const locked = await tx.$queryRaw<Array<{ id: string; webhookSecretId: string | null }>>`
         SELECT id, "webhookSecretId"
         FROM bots

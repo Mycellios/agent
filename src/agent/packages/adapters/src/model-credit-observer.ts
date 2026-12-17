@@ -8,6 +8,7 @@ import {
   organizationForMember,
   recordModelCreditReceipt,
   reserveModelCredits,
+  RunLeaseLostError,
   SharedMicoUnavailableError,
   sharedMicoAllowance,
   sharedChannelMembership,
@@ -84,6 +85,8 @@ export async function hostedModelCreditObserver(
   scope: Scope,
   requester?: ModelCallRequester,
   desktopTool?: { botId: string; leaseOwner: string; leaseFence: number },
+  /** Hold every reservation to this worker's lease on its run (the evening check of open loops). */
+  runLease?: { runId: string; leaseOwner: string; leaseFence: number },
 ): Promise<ModelCallObserver> {
   const membership = await organizationForMember(prisma, scope);
   if (!membership || (desktopTool && !membership.isOwner)) throw new Error("Model credit account is unavailable");
@@ -92,14 +95,17 @@ export async function hostedModelCreditObserver(
     throw new HostedModelCreditsRequiredError(HOSTED_MODEL_CREDITS_REQUIRED_ERROR);
   return {
     beforeCall: async (call) => {
+      // A leased run's calls are its own: a call of another run never borrows its lease.
+      if (runLease && (call.runId ?? runLease.runId) !== runLease.runId) throw new RunLeaseLostError();
       const attribution = {
         callId: call.callId,
         userId: scope.userId,
         spaceId: scope.spaceId,
-        runId: call.runId,
+        runId: runLease ? runLease.runId : call.runId,
         provider: call.provider,
         model: call.modelId,
         ...(desktopTool ? { desktopTool } : {}),
+        ...(runLease ? { runLease } : {}),
       };
       const maxCostUsd = call.maxCostUsd ?? Number.NaN;
       if (requester?.channelThreadId)

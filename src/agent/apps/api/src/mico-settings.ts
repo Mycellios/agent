@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { readMicoDefaults, readMicoOverrides, type Actor, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
+import { MicoOverrides, readMicoDefaults, readMicoOverrides, type Actor, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
 import type { Prisma, PrismaClient } from "@mycellios/db";
 import { appendEventInTransaction, withTransactionRetry } from "@mycellios/db";
 
@@ -31,10 +31,22 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
           ...(paidBackup ? { paidBackup: true } : {}) } } });
     } else {
       const bots = await tx.bot.findMany({ where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null,
-        ...(input.kind === "bot" ? { id: input.botId } : {}) }, select: { id: true, micoPreferences: true } });
+        ...(input.kind === "bot" ? { id: input.botId } : {}) }, select: { id: true, micoPreferences: true },
+        // Rows are locked in id order, as the morning brief locks them, so two writers never cross.
+        orderBy: { id: "asc" } });
       if (input.kind === "bot" && bots.length !== 1) throw new ORPCError("NOT_FOUND");
       for (const bot of bots) {
-        const preferences = readMicoOverrides(bot.micoPreferences);
+        // Same row lock as the pending-review record, so a concurrent writer is not overwritten
+        // by this read of the whole preferences object.
+        await tx.$queryRaw`SELECT id FROM bots WHERE id = ${bot.id} FOR UPDATE`;
+        const fresh = await tx.bot.findUniqueOrThrow({ where: { id: bot.id }, select: { micoPreferences: true } });
+        // Preferences this server cannot read are never rewritten: that would erase the person's other settings.
+        const readable = fresh.micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(fresh.micoPreferences);
+        if (!readable.success) {
+          if (input.kind === "bot") throw new ORPCError("CONFLICT", { message: "This Mico's preferences were saved by a newer version. Update the app and try again." });
+          continue;
+        }
+        const preferences = readable.data;
         if (input.value === null) delete preferences[input.key];
         else preferences[input.key] = input.value;
         await tx.bot.update({ where: { id: bot.id, userId: actor.userId, spaceId: actor.spaceId }, data: { micoPreferences: preferences } });

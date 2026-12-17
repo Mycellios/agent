@@ -1007,6 +1007,18 @@ describe("schedule_create with a watch", () => {
 });
 
 describe("cancelScheduleFromTool", () => {
+  it("never lets the model delete a routine the product manages", async () => {
+    const deleteMany = vi.fn(async () => ({ count: 1 }));
+    const deps = {
+      prisma: { routine: { findFirst: vi.fn(async () => ({ id: "r1", name: "Proactive look", createdByTokenName: "mycellios:proactive-look" })), deleteMany }, $transaction: vi.fn() },
+      events: { append: vi.fn() },
+      jobs: { cancel: vi.fn() },
+    } as unknown as Parameters<typeof cancelScheduleFromTool>[0];
+    await expect(cancelScheduleFromTool(deps, { spaceId: "ws-1", botId: "bot-1", userId: "user-1", routineId: "r1" } as never)).resolves.toMatchObject({ error: expect.stringContaining("managed by the product") });
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect(deps.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it("deletes with the caller's scope and does not cancel the job when the row moved", async () => {
     const findFirst = vi.fn(async () => ({
       id: "routine-1",
@@ -1118,6 +1130,14 @@ describe("updateScheduleFromTool", () => {
       });
     return { findFirst, updateMany, enqueue, cancel, append, update, executeRaw };
   }
+
+  it("never lets the model edit a routine the product manages", async () => {
+    for (const source of ["mycellios:proactive-look", "mycellios:pending-review"]) {
+      const { updateMany, update } = setup({ ...weekly, createdByTokenName: source });
+      await expect(update({ prompt: "Do something else" })).resolves.toMatchObject({ error: expect.stringContaining("managed by the product") });
+      expect(updateMany).not.toHaveBeenCalled();
+    }
+  });
 
   it("edits the prompt in place and keeps the timing", async () => {
     const { updateMany, enqueue, append, update } = setup();

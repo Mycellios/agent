@@ -537,7 +537,7 @@ export class PiAgentRuntime implements AgentRuntime {
         let piSession: PiSessionHandle | undefined;
         // Never write an unscoped transcript. Production requests carry userId;
         // callers without an authenticated context simply skip optional recording.
-        if (this.sessionRecorder && context?.userId && !request.ephemeral) {
+        if (this.sessionRecorder && context?.userId && !request.ephemeral && !request.privateContent) {
           try {
             piSession = await this.sessionRecorder.start({
               runId: request.runId,
@@ -582,6 +582,7 @@ export class PiAgentRuntime implements AgentRuntime {
           prepareContext,
           imageTokens: estimatePiImageTokens,
           recordUsage: request.onUsage,
+          beforeModelCall: request.beforeModelCall,
           onUsage: (usage: AgentUsage) => {
             contextPolicy.onUsage(usage);
             const decision = contextPolicy.getDecision();
@@ -631,6 +632,9 @@ export class PiAgentRuntime implements AgentRuntime {
               history: [],
               tools: [],
               allowSilentEmpty: true,
+              // A summary of private text stays as private as the turn it serves.
+              ...(request.privateContent ? { privateContent: true } : {}),
+              ...(request.beforeModelCall ? { beforeModelCall: request.beforeModelCall } : {}),
               model: { ...target.config, contextWindow: target.model.contextWindow, maxTokens, thinkingLevel: "off" },
               onUsage: request.onUsage ? async (event) => {
                 await request.onUsage!(event);
@@ -656,7 +660,9 @@ export class PiAgentRuntime implements AgentRuntime {
           backupOutcomes: new Map(),
           // Summaries must finish within their explicit ceiling, not silently
           // multiply the bounded chunk budget with output continuations.
-          selfRecoveries: request.usageOperationKind === "compaction" ? MAX_SELF_RECOVERIES_PER_RUN : 0,
+          // A private turn (privateContent) never repeats, continues or enlarges a call either: one
+          // request per inference, then its fixed failure (the failover stream below checks it too).
+          selfRecoveries: request.usageOperationKind === "compaction" || request.privateContent ? MAX_SELF_RECOVERIES_PER_RUN : 0,
           cutReplies: new WeakMap(),
           stream: (target, ctx, options) =>
             reliableModelStream(
@@ -703,6 +709,7 @@ export class PiAgentRuntime implements AgentRuntime {
                       }
                     } : undefined,
                     onProviderError: (message) => providerFailures.add(message.content),
+                    ...(request.privateContent ? { privateContent: true } : {}),
                   },
                 ),
               target.config.cacheCapabilities?.retentionMode,
@@ -722,7 +729,8 @@ export class PiAgentRuntime implements AgentRuntime {
           onSwitch: async (target, resetAt) => {
             if (request.onModelChange) {
               const messages = [...agent.state.messages];
-              const checkpoint = messages.length && !unresolvedTurnCheckpointCalls(messages).length
+              // A private turn never hands a transcript to be saved (phase 5).
+              const checkpoint = !request.privateContent && messages.length && !unresolvedTurnCheckpointCalls(messages).length
                 ? serializeTurnCheckpoint({
                     version: 1,
                     restartInterrupted: true,
@@ -880,7 +888,7 @@ export class PiAgentRuntime implements AgentRuntime {
                   }, target.config.callObserver ?? this.modelCallObserver,
                   { operationKind: "answer", userId: context?.userId, runId: request.runId,
                     allowPrivateEndpoint: target.config.allowPrivateEndpoint },
-                  { recordUsage: request.onUsage }
+                  { recordUsage: request.onUsage, beforeModelCall: request.beforeModelCall }
                 )).result()).then((message) => message.stopReason === "stop"
                   ? finishCheckGap(assistantText(message)) : undefined).catch(() => undefined);
                 if (gap && !reviewSignal.aborted && !await request.steeringPending?.().catch(() => true)) {
@@ -921,7 +929,8 @@ export class PiAgentRuntime implements AgentRuntime {
         // Retain completed siblings separately so a pause can include them now.
         const finishedCalls = new Map<string, Message>();
         host.captureCheckpoint = async (toolCallId, executionId) => {
-          if (!request.onCheckpoint) return;
+          // A turn with private text from other chats is never saved to resume (phase 5).
+          if (!request.onCheckpoint || request.privateContent) return;
           const messages = sentContext
             ? [
                 ...sentContext.context.messages,
@@ -1447,7 +1456,7 @@ export class PiAgentRuntime implements AgentRuntime {
           : agent.state.errorMessage || providerFailure;
         if (error && !budgetExceeded && (!host.pausePending || signal.aborted)) {
           const resetAt = terminalMessage?.role === "assistant" ? quotaRefusals.get(terminalMessage.content) : undefined;
-          if (resetAt !== undefined && request.onQuotaWait && !signal.aborted && !host.pausePending &&
+          if (resetAt !== undefined && request.onQuotaWait && !request.privateContent && !signal.aborted && !host.pausePending &&
               !trackedBudget.inFlight && !unresolvedTurnCheckpointCalls(agent.state.messages).length) {
             await request.onQuotaWait(resetAt, serializeTurnCheckpoint({
               version: 1,
@@ -2214,8 +2223,10 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
           host.signal.throwIfAborted();
           const args = (params ?? {}) as Record<string, unknown>;
           recordPiTelemetryContent(span, "pi.agent.tool.arguments", args);
+          // A private turn never carries a provider-chosen id into audit or usage rows.
           const rawCallId =
-            toolCallId || `${host.request.runId}:${tool.name}:${host.toolCallSeq.value++}`;
+            (host.request.privateContent ? "" : toolCallId) ||
+            `${host.request.runId}:${tool.name}:${host.toolCallSeq.value++}`;
           // Backend idempotency includes the agent namespace; Pi wire IDs remain untouched.
           const executionId = JSON.stringify(["pi-tool", host.agentNamespace ?? "main", rawCallId]);
           // A sequential tail cannot start after its preceding call pauses.
@@ -2566,6 +2577,7 @@ async function executeSubagent(host: ToolHost, executionId: string, args: Record
                 withToolCallBudget(contextPolicy.prepareContext(context, model), nestedHost.toolCallBudget),
               imageTokens: estimatePiImageTokens,
               recordUsage: host.request.onUsage,
+              beforeModelCall: host.request.beforeModelCall,
               onProviderError: (message) => providerFailures.add(message.content),
               onUsage: (usage) => {
                 contextPolicy.onUsage(usage);
@@ -3866,6 +3878,9 @@ function fallbackAwareModelStream(
     }
     return undefined;
   };
+  // A private turn makes exactly one request per inference: no SDK or same-model retry, no resized
+  // or re-sent request, no continuation of a cut reply; its failure is final (phase 5).
+  const once = Boolean(state.request.privateContent);
   const run = async () => {
     let buffered: AssistantMessageEvent[] = [];
     let retries = 0;
@@ -3936,8 +3951,8 @@ function fallbackAwareModelStream(
           state.request.fallbackModels?.length
             ? { ...attemptOptions, apiKey, reasoning, maxRetries: 0 }
             : thinkingOverride
-              ? { ...attemptOptions, reasoning }
-              : attemptOptions,
+              ? { ...attemptOptions, reasoning, ...(once ? { maxRetries: 0 } : {}) }
+              : once ? { ...attemptOptions, maxRetries: 0 } : attemptOptions,
         );
       } catch (error) {
         finishWithThrownError(target, error);
@@ -3950,6 +3965,7 @@ function fallbackAwareModelStream(
             let terminalEvent = event;
             const hasTerminalVisibleOutput = assistantHasVisibleOutput(event.error);
             if (
+              !once &&
               !sawVisibleOutput &&
               !hasTerminalVisibleOutput &&
               event.reason === "error" &&
@@ -4008,6 +4024,7 @@ function fallbackAwareModelStream(
               }
             }
             if (
+              !once &&
               !sawVisibleOutput &&
               !hasTerminalVisibleOutput &&
               event.reason === "error" &&
@@ -4022,6 +4039,7 @@ function fallbackAwareModelStream(
               break;
             }
             if (
+              !once &&
               !sawVisibleOutput &&
               !hasTerminalVisibleOutput &&
               event.reason === "error" &&

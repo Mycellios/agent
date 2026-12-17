@@ -709,6 +709,18 @@ export interface AgentRunRequest {
   allowSilentEmpty?: boolean;
   /** Temporary read-only generations must not be written to session transcripts. */
   ephemeral?: boolean;
+  /**
+   * The turn carries text from other private conversations (the evening check of open loops): it is
+   * never written to session transcripts, and telemetry exports only its metadata, never prompts,
+   * responses or tool content, whatever the capture settings say. Its compaction calls inherit it.
+   */
+  privateContent?: boolean;
+  /**
+   * Awaited before every model call of this turn (main agent, helpers, finish checks and
+   * compaction), before any Credit reservation or request. Rejecting stops that call: it fails
+   * without reaching the model. The caller decides how its turn then ends.
+   */
+  beforeModelCall?: () => Promise<void>;
   /** Contextual fallback when a non-silent run produces no written response. */
   emptyResponseText?: string;
   executeTool?: (

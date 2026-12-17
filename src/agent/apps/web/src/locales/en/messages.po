@@ -157,6 +157,10 @@ msgstr "{hidden, plural, one {+# earlier step} other {+# earlier steps}}"
 msgid "{hours}h ago"
 msgstr "{hours}h ago"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
 msgstr "{minutes}m ago"
@@ -331,6 +335,10 @@ msgstr "{title}, saved as {savedAs}"
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {# tool} other {# tools}}"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} items"
+
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
 msgid "@{0}"
@@ -353,6 +361,10 @@ msgstr "A bit of everything"
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "A command's output"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1633,6 +1645,10 @@ msgstr "Could not connect this voice provider"
 msgid "Could not connect to the computer screen"
 msgstr "Could not connect to the computer screen"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "Could not load the proactive look."
+
 #: pages/Shell.tsx
 msgid "Could not open this conversation’s browser tab."
 msgstr "Could not open this conversation’s browser tab."
@@ -1933,6 +1949,10 @@ msgstr "Could not save that voice"
 msgid "Could not save the credential"
 msgstr "Could not save the credential"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "Could not save the proactive look. Try again."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Could not save this choice"
@@ -1957,6 +1977,10 @@ msgstr "Could not start OAuth"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr "Could not start teaching"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "Could not start the look."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2500,6 +2524,10 @@ msgstr "Every"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "every {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "Every 4 hours"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -3130,6 +3158,14 @@ msgstr "Local computer access requires the latest desktop app."
 msgid "Log out"
 msgstr "Log out"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "Look on its own"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "Look started. The result appears in the chat if something needs you."
+
 #: src/pages/shell/agent-import.tsx
 msgid "Looks like it contains a key"
 msgstr "Looks like it contains a key"
@@ -3439,6 +3475,10 @@ msgstr "Mute"
 #: src/components/call/CallCard.tsx
 msgid "Muted"
 msgstr "Muted"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "My inbox, customers waiting for a reply"
 
 #: src/components/teach/SkillDraftCard.tsx
 #: src/pages/AccountSettingsOverlay.tsx
@@ -3755,9 +3795,17 @@ msgstr "On a schedule"
 msgid "on the 1st at {0}"
 msgstr "on the 1st at {0}"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "Once a day (8:00)"
+
 #: src/components/ModelCredits.tsx
 msgid "One-time purchase. Credits do not expire."
 msgstr "One-time purchase. Credits do not expire."
+
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "Open work nobody touched for a day"
 
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
@@ -3930,6 +3978,14 @@ msgstr "Paste your API key, then test again."
 msgid "Paused"
 msgstr "Paused"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "Paused: the last two messages got no answer. Turn it on again when you want it back."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Pending"
 msgstr "Pending"
@@ -4028,6 +4084,14 @@ msgstr "Private"
 msgid "Private workspace with its own bots and groups."
 msgstr "Private workspace with its own Micos and groups."
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "Proactive look"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "Proactive looks are turned off on this server."
+
 #: src/pages/shell/import-status.ts
 msgid "Program: {name}"
 msgstr "Program: {name}"
@@ -4053,6 +4117,18 @@ msgstr "Pull request"
 #: src/pages/ActivityList.tsx
 msgid "Queued"
 msgstr "Queued"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "Run now"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "This Mico's saved preferences could not be read, so they are not changed."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "Twice a day (8:00 and 18:00)"
 
 #: src/components/RunActivityStatus.tsx
 msgid "Waiting for “{conversation}” to finish"
@@ -5686,6 +5762,10 @@ msgstr "What to return"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "What to watch"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "What to watch (optional)"
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
@@ -8223,6 +8303,14 @@ msgstr "Could not prepare this agent. Your message has been kept."
 msgid "Could not refresh quota. Try again."
 msgstr "Could not refresh quota. Try again."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "Could not refresh this list."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "This list is incomplete: some items only appear in each Mico's chat."
+
 #: pages/marketplace/AgentsMarketplace.tsx
 msgid "Could not save pin"
 msgstr "Could not save pin"
@@ -9203,6 +9291,11 @@ msgstr "Routine details"
 msgid "Routine diagram"
 msgstr "Routine diagram"
 
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "Routine failed: {0}"
+
 #: pages/routines/RoutineWorkspace.tsx
 msgid "Routines unavailable"
 msgstr "Routines unavailable"
@@ -9766,6 +9859,10 @@ msgstr "What would you like done?"
 #: pages/shell/side-question.tsx
 msgid "What would you like to know?"
 msgstr "What would you like to know?"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
 
 #: components/HelpMenu.tsx
 msgid "What's new"
@@ -13333,6 +13430,10 @@ msgstr "Copy debug link"
 msgid "Debug link copied"
 msgstr "Debug link copied"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "Decisions and problems that cannot wait."
+
 msgid "Could not copy the link. Try again."
 msgstr "Could not copy the link. Try again."
 
@@ -14129,6 +14230,10 @@ msgstr "Waiting for you to take over"
 msgid "A turn failed"
 msgstr "A turn failed"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "A turn stopped with an error"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr "{0} turns failed"
@@ -14520,6 +14625,10 @@ msgstr "The current turn is waiting for your answer."
 #: src/pages/shell/queue-panel.tsx
 msgid "Nothing is running here now."
 msgstr "Nothing is running here now."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "Nothing needs you right now."
 
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
@@ -15517,6 +15626,10 @@ msgstr "Enter a data field such as /status."
 msgid "A routine can check up to {ROUTINE_EVENT_FILTER_MAX} filters."
 msgstr "A routine can check up to {ROUTINE_EVENT_FILTER_MAX} filters."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "A routine failed"
+
 #: src/pages/shell/use-routine-editor.ts
 msgid "Could not create the secret"
 msgstr "Could not create the secret"
@@ -15737,6 +15850,10 @@ msgstr "Could not import this workflow file."
 
 msgid "What needs approval?"
 msgstr "What needs approval?"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "What needs you"
 
 msgid "Workflow approval"
 msgstr "Workflow approval"
@@ -16131,6 +16248,10 @@ msgstr "1 note in context"
 
 msgid "{count} notes in context"
 msgstr "{count} notes in context"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} open items untouched for a day, such as: {title}"
 
 msgid "Learned in"
 msgstr "Learned in"
@@ -16750,6 +16871,10 @@ msgstr "Imported {fresh} Micos."
 #: src/pages/settings/TransferSettings.tsx
 msgid "Everything in this file was already here."
 msgstr "Everything in this file was already here."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "Everything that needs you"
 
 #: src/pages/settings/TransferSettings.tsx
 msgid "{skipped} credentials could not be saved; add them again in each Mico."
@@ -17602,6 +17727,10 @@ msgstr "Each model call is paid with your Credits and passes through the Mycelli
 msgid "Can view"
 msgstr "Can view"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "Can wait until you next look at this list."
+
 #: src/pages/marketplace/HostedWebShareDialog.tsx
 msgid "Can use"
 msgstr "Can use"
@@ -18383,6 +18512,10 @@ msgstr "{pcName} is away. {mico} will answer when it is back."
 #: src/components/PcAwayNotice.tsx
 msgid "Its PC is away. {mico} will answer when it is back."
 msgstr "Its PC is away. {mico} will answer when it is back."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "Its proactive look found something for you"
 
 #: src/components/PcAwayNotice.tsx
 msgid "Answer with {backupLabel} this time"
@@ -20061,6 +20194,170 @@ msgstr "Reconnect {service}"
 msgid "Open Integrations"
 msgstr "Open Integrations"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "Open item untouched for a day: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "Actions for {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Raise anyway"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Useful"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Not useful"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Mark as done"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Could not save this change. Try again."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "This item changed since you looked, so the list was updated. Check it and try again."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Held back"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "Could not load the morning brief."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "Could not save the morning brief. Try again."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "Monday to Friday"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "Morning brief"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "The morning brief is turned off on this server."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "Save your time zone in your profile so the brief arrives in your morning."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "Pick a Mico that answers with a model on the server to change the time or days."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "Send a morning brief"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "Time zone: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "No time zone saved"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "Sent by"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "Time"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "Days"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "Evening check of open loops"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "The evening check is turned off on this server."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "Save your time zone in your profile so the check runs in your evening."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "Check open loops in the evening"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "Evening time"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "Last evening check: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "Run now does not use up the evening check."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "Nothing is open right now, so the check did not run and cost nothing."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "Check started. If something is still waiting for you, the Mico writes in its chat."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "Could not load the evening check."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "Could not save the evening check. Try again."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "Could not start the check."
+
 msgid "All Micos"
 msgstr "All Micos"
 
@@ -20161,3 +20458,4 @@ msgstr "See all {0} apps"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Show fewer"
+
