@@ -8590,3 +8590,51 @@ msgstr "Прогулка · не выключать экран"
 #: src/components/call/LiveCall.tsx
 msgid "Mute audio"
 msgstr "Выключить звук"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. Получите ключ"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Откройте Composio, перейдите в Settings → Sessions & API Key и скопируйте ключ, который начинается с ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. Вставьте его сюда"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "Это ключ проекта (ak_). Используйте личный ключ, который начинается с ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "Или войдите через {0}"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "Ожидание окна входа… Отмена"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Приложения через Composio"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "Нажмите на одно, и Mico пришлёт ссылку для подтверждения."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "Сначала подключите Composio, и эти приложения заработают через него."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "Подключи {app} через мой аккаунт Composio."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} работает через ваш аккаунт Composio. Попросите Mico, и он пришлёт ссылку для подтверждения."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Попросить Mico подключить"

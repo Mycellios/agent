@@ -109,7 +109,7 @@ export function appDescription(slug: string) {
   return Object.hasOwn(APP_DESCRIPTIONS, key) ? APP_DESCRIPTIONS[key]! : "";
 }
 /** Apps people search for by name that Composio Connect reaches once they connect their own Composio account. */
-const COMPOSIO_APPS = [
+export const COMPOSIO_APPS = [
   "Gmail", "Google Calendar", "Google Drive", "Google Docs", "Google Sheets", "Slack", "GitHub", "Outlook",
   "Notion", "HubSpot", "Airtable", "Trello", "Asana", "Jira", "Discord", "Telegram", "Dropbox", "Stripe",
   "Salesforce", "Zoom", "Linear", "Shopify", "Twitter", "LinkedIn", "Instagram", "Calendly",

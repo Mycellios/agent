@@ -6,6 +6,10 @@ export type BuiltinIntegrationKey = { header: string; prefix: string; placeholde
 /** `oauth-or-key` offers the provider's browser sign-in first and a personal key as the alternative. */
 export type BuiltinIntegration = { slug: string; name: string; endpoint: string; logo: string;
   auth: "oauth" | "key" | "oauth-or-key"; key?: BuiltinIntegrationKey;
+  /** Page of the provider where the person copies a personal key. When set, the connect dialog leads with
+   * "open that page, paste the key" (it opens in the normal browser, so password managers work) and keeps
+   * the in-app sign-in as the quiet alternative. */
+  keyPage?: string;
   /** Optional plain-language help and example requests shown on the app's page and in the connect dialog. */
   guide?: () => IntegrationGuide; prompts?: () => string[];
   /** Optional public pages of the provider, shown in the page's information section. */
@@ -160,7 +164,8 @@ export const BUILTIN_INTEGRATIONS: readonly BuiltinIntegration[] = [
     "logo": "https://static.figma.com/app/icon/1/favicon.ico",
     "auth": "oauth"
   },
-  described("composio-connect", "https://composio.dev/favicon.ico", { header: "x-consumer-api-key", prefix: "", placeholder: "ck_…" }),
+  { ...described("composio-connect", "https://composio.dev/favicon.ico", { header: "x-consumer-api-key", prefix: "", placeholder: "ck_…" }),
+    keyPage: "https://dashboard.composio.dev/" },
   described("postiz", "https://postiz.com/favicon.ico"),
   described("typefully", "https://typefully.com/icon/apple-icon.png"),
   described("buffer", "https://buffer.com/favicon.ico"),
@@ -170,6 +175,13 @@ export const BUILTIN_INTEGRATIONS: readonly BuiltinIntegration[] = [
   described("metricool", "https://metricool.com/favicon.ico"),
   described("restream", "https://restream.io/favicon.ico"),
 ];
+/** Composio personal (consumer) keys start with `ck_`; project keys start with `ak_` and do not work on Connect. */
+export type KeyCheck = "empty" | "project-key" | "ok";
+export function checkComposioKey(value: string): KeyCheck {
+  const key = value.trim();
+  if (!key) return "empty";
+  return key.startsWith("ak_") ? "project-key" : "ok";
+}
 /** The guide shown for an app, when the shared contract describes it. */
 export function builtinGuide(app: BuiltinIntegration): IntegrationGuide | undefined { return app.guide?.(); }
 export function builtinPrompts(app: BuiltinIntegration): string[] { return app.prompts?.() ?? []; }

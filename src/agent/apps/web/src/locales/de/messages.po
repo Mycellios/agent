@@ -8590,3 +8590,51 @@ msgstr "Spaziergang · Bildschirm anlassen"
 #: src/components/call/LiveCall.tsx
 msgid "Mute audio"
 msgstr "Ton aus"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. Schlüssel holen"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Öffne Composio, gehe zu Settings → Sessions & API Key und kopiere den Schlüssel, der mit ck_ beginnt."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. Hier einfügen"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "Das ist ein Projektschlüssel (ak_). Verwende deinen persönlichen Schlüssel, der mit ck_ beginnt."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "Oder stattdessen mit {0} anmelden"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "Warte auf das Anmeldefenster… Abbrechen"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Apps über Composio"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "Tippe auf eine, und ein Mico schickt dir einen Link zur Freigabe."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "Verbinde zuerst Composio, dann funktionieren diese Apps darüber."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "Verbinde {app} über mein Composio-Konto."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} funktioniert über dein Composio-Konto. Frag einen Mico, er schickt dir einen Link zur Freigabe."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Einen Mico bitten, es zu verbinden"

@@ -6,7 +6,7 @@ import { BUILTIN_CONNECTOR, BUILTIN_INTEGRATIONS, builtinConnection, builtinServ
 import { BuiltinDetailConnected } from "./marketplace/BuiltinDetailConnected";
 import { BuiltinConnectBody } from "./marketplace/BuiltinConnectBody";
 import { connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount, type BuiltinConnectOptions } from "../lib/connect-builtin-integration";
-import { appCategory, appDescription, appPriority, appSearchTerms, composioAppForQuery, groupByCategory, matches } from "./marketplace/catalog";
+import { appCategory, appDescription, appPriority, appSearchTerms, COMPOSIO_APPS, composioAppForQuery, groupByCategory, matches } from "./marketplace/catalog";
 import { CategoryName } from "./marketplace/parts";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
@@ -282,10 +282,11 @@ export function PluginsOverlay({
     [catalog, query],
   );
   // Apps that now come only through the person's own Composio account (the shared one is retired) point there.
+  const composioItem = catalog.find((item) => item.slug === "composio-connect");
+  const composioReady = Boolean(composioItem && (composioItem.connected || itemConnected(composioItem)));
   const composioHint = useMemo(() => {
     const app = composioAppForQuery(query);
-    const composio = catalog.find((item) => item.slug === "composio-connect");
-    if (!app || !composio || composio.connected || itemConnected(composio)) return null;
+    if (!app || !composioItem) return null;
     return visible.every((item) => item.slug === "composio-connect") ? app : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog, query, visible, connections]);
@@ -324,15 +325,20 @@ export function PluginsOverlay({
     }));
   }
 
+  const builtinSignIn = useRef<AbortController | null>(null);
+  /** Gives up a running browser sign-in (closes its window) so a key can be used instead. */
+  function cancelBuiltinSignIn() { builtinSignIn.current?.abort(); }
   async function connectBuiltin(app: BuiltinIntegration, key?: string, options: BuiltinConnectOptions = {}) {
     if (pending) return;
     setPending(`${BUILTIN_CONNECTOR}:${app.slug}`);
     setCatalogError(null);
+    const controller = new AbortController();
+    builtinSignIn.current = controller;
     try {
-      await connectBuiltinIntegration(app, rpc, key, undefined, options);
+      await connectBuiltinIntegration(app, rpc, key, undefined, { ...options, signal: controller.signal });
       setKeyApp(null); setKeyTarget({}); setAppKey("");
     } catch (err) { setCatalogError(errorText(err, t`Could not connect`)); }
-    finally { setPending(null); void mcpQuery.refetch(); }
+    finally { if (builtinSignIn.current === controller) builtinSignIn.current = null; setPending(null); void mcpQuery.refetch(); }
   }
   /** Removes one registered account, or every account of the app when none is given. Each removal drops that
    * account's saved sign-in or key, and any Mico's access to it. */
@@ -365,6 +371,8 @@ export function PluginsOverlay({
     if (app.auth !== "oauth") { setAppKey(""); setKeyTarget({ addAccount: true }); setKeyApp(app); }
     else void connectBuiltin(app, undefined, { addAccount: true });
   }
+  /** The request a Mico receives when someone picks an app that works through their own Composio account. */
+  function askComposioApp(app: string) { return t`Connect ${app} through my Composio account.`; }
   function openOwnComposio() {
     const own = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect");
     if (own) { setAppKey(""); setKeyTarget({}); setKeyApp(own); }
@@ -959,6 +967,7 @@ export function PluginsOverlay({
               error={catalogError}
               onKeyChange={setAppKey}
               onSignIn={() => void connectBuiltin(keyApp, undefined, keyTarget)}
+              onCancelSignIn={cancelBuiltinSignIn}
               onSubmitKey={() => void connectBuiltin(keyApp, appKey, keyTarget)}
               onStartChat={onStartChat ? (prompt) => { setKeyApp(null); setKeyTarget({}); setAppKey(""); onStartChat(prompt); } : undefined}
               withGuide={detailItem?.connectorId !== BUILTIN_CONNECTOR}
@@ -1078,8 +1087,17 @@ export function PluginsOverlay({
           <>
             {composioHint ? (
               <div className="rk-market-empty rk-market-hint" data-testid="composio-search-hint">
-                <p><Trans>{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it.</Trans></p>
-                <Button size="sm" onClick={openOwnComposio} data-testid="composio-search-connect"><Trans>Connect with Composio</Trans></Button>
+                {composioReady ? (
+                  <>
+                    <p><Trans>{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it.</Trans></p>
+                    {onStartChat ? <Button size="sm" onClick={() => onStartChat(askComposioApp(composioHint))} data-testid="composio-search-ask"><Trans>Ask a Mico to connect it</Trans></Button> : null}
+                  </>
+                ) : (
+                  <>
+                    <p><Trans>{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it.</Trans></p>
+                    <Button size="sm" onClick={openOwnComposio} data-testid="composio-search-connect"><Trans>Connect with Composio</Trans></Button>
+                  </>
+                )}
               </div>
             ) : null}
             {!loading && !loadError && visible.length === 0 ? (
@@ -1100,6 +1118,21 @@ export function PluginsOverlay({
                 </div>
               </section>
             ))}
+            {composioItem && !query.trim() ? (
+              <section className="rk-market-group" data-testid="composio-apps">
+                <h2><Trans>Apps through Composio</Trans><span>{COMPOSIO_APPS.length}</span></h2>
+                <p className="mb-2 text-xs text-muted-foreground">
+                  {composioReady ? <Trans>Click one and a Mico will send you a link to approve it.</Trans> : <Trans>Connect Composio first, then these apps work through it.</Trans>}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {COMPOSIO_APPS.map((name) => (
+                    <Button key={name} size="sm" variant="outline" data-testid="composio-app-chip"
+                      disabled={composioReady && !onStartChat}
+                      onClick={() => (composioReady ? onStartChat?.(askComposioApp(name)) : openOwnComposio())}>{name}</Button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
             {visible.length > rendered.length ? (
               <Button
                 variant="ghost"

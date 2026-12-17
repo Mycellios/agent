@@ -20441,3 +20441,51 @@ msgstr "Silenciar audio"
 #: src/components/call/VoiceConversation.tsx
 msgid "Mycellios live voice is temporarily unavailable. Your Credits were not charged."
 msgstr "La voz en directo de Mycellios no está disponible temporalmente. No se han cobrado Créditos."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. Consigue tu clave"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Abre Composio, ve a Settings → Sessions & API Key y copia la clave que empieza por ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. Pégala aquí"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "Esa es una clave de proyecto (ak_). Usa tu clave personal, que empieza por ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "O inicia sesión con {0}"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "Esperando la ventana de inicio de sesión… Cancelar"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Apps con Composio"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "Pulsa una y un Mico te enviará un enlace para aprobarla."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "Conecta primero Composio y estas apps funcionarán a través de él."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "Conecta {app} con mi cuenta de Composio."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} funciona con tu cuenta de Composio. Pídeselo a un Mico y te enviará un enlace para aprobarlo."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Pedir a un Mico que lo conecte"
