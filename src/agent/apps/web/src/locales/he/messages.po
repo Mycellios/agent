@@ -8856,3 +8856,101 @@ msgstr "לא ניתן לשמור את בדיקת הערב. נסה שוב."
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Could not start the check."
 msgstr "לא ניתן להתחיל את הבדיקה."
+
+msgid "All Micos"
+msgstr ""
+
+msgid "Micos:"
+msgstr ""
+
+msgid "Every Mico can use this server. Turn it off to choose which ones."
+msgstr ""
+
+msgid "Every Mico can use it, all of its tools."
+msgstr ""
+
+msgid "Every Mico can use it. Turn it off to choose which ones."
+msgstr ""
+
+msgid "All Micos can use {accountName}"
+msgstr ""
+
+msgid "All Micos can use {name}"
+msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint} מתחבר דרך חשבון Composio שלך. התחבר ל-Composio פעם אחת וה-Mico שלך יוכלו להשתמש בו."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "התחברות עם Composio"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "קרדיטים במחיר עלות · עד {0} דקות לשיחה"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "מצב הליכה · השארת המסך דולק"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "השתקת שמע"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. קבלו את המפתח"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "פתחו את Composio, עברו אל Settings → Sessions & API Key והעתיקו את המפתח שמתחיל ב-ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. הדביקו אותו כאן"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "זה מפתח פרויקט (ak_). השתמשו במפתח האישי שלכם, שמתחיל ב-ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "או התחברו במקום זאת עם {0}"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "ממתינים לחלון ההתחברות… ביטול"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "אפליקציות דרך Composio"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "לחצו על אחת ו-Mico ישלח לכם קישור לאישור."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "חברו קודם את Composio, ואז האפליקציות האלה יעבדו דרכו."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "חבר את {app} דרך חשבון ה-Composio שלי."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} עובד דרך חשבון ה-Composio שלכם. בקשו מ-Mico והוא ישלח לכם קישור לאישור."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "לבקש מ-Mico לחבר"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "הצגת כל {0} האפליקציות"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "הצגת פחות"
+

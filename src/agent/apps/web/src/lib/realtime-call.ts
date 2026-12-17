@@ -13,16 +13,20 @@ export type RealtimePhase = "listening" | "thinking" | "speaking";
 
 export interface RealtimeCallHooks {
   phase(phase: RealtimePhase): void;
-  user(text: string): void;
+  user(text: string, late?: boolean): void;
   bot(text: string): void;
   /** The model hung up (end_call) or the connection ended on its own. */
   ended(reason: "hang_up" | "lost"): void;
   /** Loudness of whoever is talking now, 0..1, a few times a second. */
   level?(value: number): void;
+  reconnecting?(active: boolean): void;
+  outputLevel?(value: number): void;
 }
 
 export interface RealtimeCallController {
   setMuted(muted: boolean): void;
+  selectOutput?(): Promise<void>;
+  silenceOutput?(quiet: boolean): void;
   /** Tells the call about other work; spoken at the next pause. */
   notify(text: string): void;
   /** Cuts the Mico's current spoken answer short. */

@@ -462,3 +462,68 @@ it("retries temporary recognition failures twice and cancels a pending retry on 
     expect(audio.listen).toHaveBeenCalledTimes(4);
   } finally { vi.useRealTimers(); }
 });
+
+it("keeps a Qwen walk active when minimized and releases the screen on hangup", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const release = vi.fn(async () => {});
+  const request = vi.fn(async () => ({ released: false, release }));
+  vi.stubGlobal("navigator", { wakeLock: { request } });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })));
+  const controller = { setMuted: vi.fn(), interrupt: vi.fn(), close: vi.fn(), silenceOutput: vi.fn() };
+  realtime.connect.mockResolvedValue(controller);
+  const host = document.createElement("div");
+  root = createRoot(host);
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    await act(async () => root!.render(<VoiceConversation rpc={{} as RpcClient}
+      bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} />));
+    const click = async (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+    const options = realtime.connect.mock.calls[0]![0];
+    expect(options.greeting).toBe(true);
+    await click(".mico-live > button");
+    expect(request).toHaveBeenCalledWith("screen");
+    await act(async () => options.hooks.phase("speaking"));
+    await click(".mico-orb");
+    expect(controller.interrupt).toHaveBeenCalledOnce();
+    await click('.mico-live [aria-label="Mute audio"]');
+    expect(controller.silenceOutput).toHaveBeenCalledWith(true);
+    await click('[aria-label="Minimize call"]');
+    expect(release).not.toHaveBeenCalled();
+    await click('[aria-label="Expand"]');
+    await act(async () => options.hooks.reconnecting(true));
+    expect(host.querySelector(".mico-live")?.textContent).toContain("Reconnecting");
+    await click('.mico-live [aria-label="End voice conversation"]');
+    expect(controller.close).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+  } finally { setGeneralPreferences({ realtimeCalls: false }); }
+});
+
+it.each([
+  ["Live voice unavailable", "Live voice could not connect."],
+  ["Managed voice unavailable", "Mycellios network voice is unavailable."],
+  ["Managed voice funding", "Mycellios live voice is temporarily unavailable. Your Credits were not charged."],
+  ["Managed voice busy", "Mycellios network voice is busy."],
+  ["Not enough Credits", "Not enough Credits for live voice."],
+])("retries Qwen without switching providers after %s", async (failure, message) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })));
+  const controller = { setMuted: vi.fn(), close: vi.fn() };
+  realtime.connect.mockRejectedValueOnce(new Error(failure)).mockResolvedValueOnce(controller);
+  const host = document.createElement("div");
+  root = createRoot(host);
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    const client = { threads: { get: vi.fn().mockResolvedValue({ messages: [] }) } } as unknown as RpcClient;
+    await act(async () => root!.render(<VoiceConversation rpc={client} bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onClose={() => {}} onSettings={() => {}} transcribe />));
+    expect(audio.listen).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(message);
+    const retry = Array.from(host.querySelectorAll("button")).find(b => b.textContent === "Retry");
+    expect(retry).toBeDefined();
+    await act(async () => retry!.click());
+    expect(realtime.connect).toHaveBeenCalledTimes(2);
+    expect(realtime.connect.mock.calls[1]![0].qwen).toBe(true);
+    expect(host.querySelector(".mico-live")?.getAttribute("data-phase")).toBe("listening");
+    expect(host.textContent).not.toContain(message);
+    expect(audio.listen).not.toHaveBeenCalled();
+  } finally { setGeneralPreferences({ realtimeCalls: false }); }
+});

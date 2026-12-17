@@ -50,6 +50,8 @@ export function callRecap(lines: Line[], es: boolean) {
   }));
   const selected = ranked.sort((a, b) => b.score - a.score || b.index - a.index)
     .slice(0, 4).sort((a, b) => a.index - b.index).map(entry => entry.turn);
+  const agreements: string[] = [];
+  const pending: string[] = [];
   const snippets = selected.map(turn => {
     const user = turn.find(line => line.role === "user");
     const reply = turn.at(-1);
@@ -59,10 +61,26 @@ export function callRecap(lines: Line[], es: boolean) {
       const sentences = line.text.split(/(?<=[.!?])\s+/u);
       const quote = sentences.find(sentence => priority.test(sentence)) ?? line.text;
       const short = quote.length > 160 ? quote.slice(0, 157).trimEnd() + "…" : quote;
-      return label + " · " + short;
+      const entry = label + " · " + short;
+      // Only classify explicit first-person statements. Questions and suggestions
+      // remain ordinary quotes, never confirmations of work.
+      if (line.role === "user" && !/[?¿]/u.test(quote)) {
+        if (/^(acordamos|decidimos|quedamos en|we agreed|we decided)\b/iu.test(quote)) {
+          agreements.push(entry);
+          return "";
+        }
+        if (/^(queda pendiente|pendiente|tengo que|recuérdame|(?:mañana )?haré|voy a|i need to|remind me|i will|to do)\b/iu.test(quote)) {
+          pending.push(entry);
+          return "";
+        }
+      }
+      return entry;
     }).filter(Boolean).join("\n");
   });
-  return [es ? "Resumen de la llamada" : "Call summary", ...snippets].join("\n\n");
+  return [es ? "Resumen de la llamada" : "Call summary", ...snippets,
+    agreements.length ? [es ? "Acuerdos" : "Agreements", ...agreements].join("\n") : "",
+    pending.length ? [es ? "Pendientes" : "To do", ...pending].join("\n") : "",
+  ].filter(Boolean).join("\n\n");
 }
 
 export async function saveCallHistory(deps: Dependencies, actor: Actor, botId: string, lines: Line[], es: boolean) {

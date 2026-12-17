@@ -8857,3 +8857,101 @@ msgstr "夕方チェックを保存できませんでした。もう一度お試
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Could not start the check."
 msgstr "チェックを開始できませんでした。"
+
+msgid "All Micos"
+msgstr ""
+
+msgid "Micos:"
+msgstr ""
+
+msgid "Every Mico can use this server. Turn it off to choose which ones."
+msgstr ""
+
+msgid "Every Mico can use it, all of its tools."
+msgstr ""
+
+msgid "Every Mico can use it. Turn it off to choose which ones."
+msgstr ""
+
+msgid "All Micos can use {accountName}"
+msgstr ""
+
+msgid "All Micos can use {name}"
+msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint} はご自身の Composio アカウントで接続します。Composio で一度サインインすれば、Mico が使えるようになります。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "Composio で接続"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "原価でクレジットを消費 · 1回の通話は最長{0}分"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "散歩モード · 画面をオンに保つ"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "音声をミュート"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. キーを取得"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Composio を開き、Settings → Sessions & API Key で ck_ から始まるキーをコピーします。"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. ここに貼り付け"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "これはプロジェクトキー (ak_) です。ck_ で始まる個人用キーを使ってください。"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "または {0} でサインインする"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "サインインウィンドウを待っています… キャンセル"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Composio 経由のアプリ"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "1つ選ぶと、Mico が承認用のリンクを送ります。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "先に Composio を接続すると、これらのアプリが使えるようになります。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "私の Composio アカウントで {app} を接続して。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} は Composio アカウント経由で使えます。Mico に頼むと承認用のリンクが届きます。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Mico に接続を頼む"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "{0} 個のアプリをすべて見る"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "表示を減らす"
+

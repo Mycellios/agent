@@ -166,8 +166,46 @@ it("shows Qwen and Credits as the default and keeps the opt-out", async () => {
   const live = div.querySelector<HTMLInputElement>('input[id$="-realtime"]')!;
   expect(live.checked).toBe(true);
   expect(div.textContent).toContain("Qwen · Credits");
-  expect(div.textContent).toContain("Uses your Credits at cost");
+  expect(div.textContent).toContain("Credits at cost · up to 15 min per call");
   await act(async () => live.click());
   expect(live.checked).toBe(false);
   expect(getGeneralPreferences()).toMatchObject({ realtimeCallsChosen: true, realtimeCalls: false });
+});
+
+it("previews one local Qwen sample at a time, saves only explicit choices and stops on exit", async () => {
+  localStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })));
+  const samples: FakeAudio[] = [];
+  class FakeAudio {
+    pause = vi.fn();
+    play = vi.fn(async () => {});
+    onended?: () => void;
+    onerror?: () => void;
+    constructor(public src: string) { samples.push(this); }
+  }
+  vi.stubGlobal("Audio", FakeAudio);
+  const { div } = await mount(preview);
+  const click = async (selector: string) => act(async () => div.querySelector<HTMLButtonElement>(selector)!.click());
+  expect(div.querySelector('[aria-label="Language"]')).toBeNull();
+  expect(div.querySelectorAll(".qwen-choice")).toHaveLength(3);
+  expect(samples).toHaveLength(0);
+  await click('[data-voice="brisa"] .qwen-sample');
+  expect(samples[0]!.src).toMatch(/audio\/qwen\/brisa.mp3$/);
+  expect(getGeneralPreferences().qwenVoice).toBe("default");
+  await click('[data-voice="albor"] .qwen-sample');
+  expect(samples[0]!.pause).toHaveBeenCalledOnce();
+  await act(async () => samples[0]!.onerror?.());
+  expect(div.querySelector('[data-voice="albor"]')?.getAttribute("data-playing")).toBe("true");
+  await click('[data-voice="albor"] .qwen-choice');
+  expect(getGeneralPreferences().qwenVoice).toBe("albor");
+  await click('input[id$="-realtime"]');
+  expect(samples[1]!.pause).toHaveBeenCalledOnce();
+  expect(div.querySelector(".qwen-choice")).toBeNull();
+  expect(div.querySelector('[aria-label="Language"]')).toBeTruthy();
+  await click('input[id$="-realtime"]');
+  expect(div.querySelector('[data-voice="albor"] .qwen-choice')?.getAttribute("aria-pressed")).toBe("true");
+  await click('[data-voice="brisa"] .qwen-sample');
+  await act(async () => samples[2]!.onerror?.());
+  expect(div.textContent).toContain("Could not play the sound");
+  expect(speech.speak).not.toHaveBeenCalled();
 });

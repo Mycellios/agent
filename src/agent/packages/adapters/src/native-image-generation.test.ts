@@ -30,7 +30,13 @@ const computer = {
   kind: "desktop",
   providerRef: "host:owned",
 } as ComputerRef;
-function fixture(result: Record<string, unknown> = { mimeType: "image/png", data: png }, exit = 0) {
+function fixture(
+  result: Record<string, unknown> = { mimeType: "image/png", data: png },
+  exit = 0,
+  later: [Record<string, unknown>, number][] = [],
+) {
+  const attempts = [[result, exit] as [Record<string, unknown>, number], ...later];
+  let call = 0;
   const execute = vi.fn(async function* (
     _pc: ComputerRef,
     request: CommandRequest,
@@ -39,11 +45,12 @@ function fixture(result: Record<string, unknown> = { mimeType: "image/png", data
     expect(received.userId).toBe(context.userId);
     expect(received.spaceId).toBe(context.spaceId);
     const input = JSON.parse(Buffer.from(request.argv.at(-1)!, "base64").toString());
-    const line = JSON.stringify({ nonce: input.nonce, ...result });
+    const [current, code] = attempts[Math.min(call++, attempts.length - 1)]!;
+    const line = JSON.stringify({ nonce: input.nonce, ...current });
     yield { type: "stderr", data: "private native diagnostic" };
     yield { type: "stdout", data: line.slice(0, 20) };
     yield { type: "stdout", data: line.slice(20) };
-    yield { type: "exit", code: exit };
+    yield { type: "exit", code };
   });
   const sandbox = {
     execute,
@@ -90,21 +97,72 @@ describe("native computer image generation", () => {
     [{ error: "authentication" }, 1, "ChatGPT"],
     [{ error: "not_installed" }, 1, "Install Codex"],
     [{ error: "usage_limit" }, 1, "reached its usage limit"],
-    [{ nonce: "another-call", mimeType: "image/png", data: png }, 0, "did not complete"],
+    [{ error: "overloaded" }, 1, "was busy"],
+    [{ error: "connection" }, 1, "lost its connection"],
+    [{ error: "timeout" }, 1, "longer than 8 minutes"],
+  ] as const)("does not publish or retry a failure Codex explained", async (result, code, message) => {
+    const f = fixture(result, code);
+    await expect(f.provider.generateImage({ prompt: "draw" }, context)).rejects.toThrow(message);
+    expect(f.execute).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    [{ error: "generation_failed" }, 1, "not a sign-in or usage-limit problem"],
+    [{ nonce: "another-call", mimeType: "image/png", data: png }, 0, "did not report why"],
     [
       { mimeType: "image/png", data: Buffer.from("not an image").toString("base64") },
       0,
-      "did not complete",
+      "did not report why",
     ],
-    [{ mimeType: "image/png", data: png }, 1, "did not complete"],
+    [{ mimeType: "image/png", data: png }, 1, "did not report why"],
   ] as const)(
-    "does not publish or retry failed, mismatched or invalid output",
+    "tries once more when Codex gave no reason, then reports it and publishes nothing invalid",
     async (result, code, message) => {
       const f = fixture(result, code);
       await expect(f.provider.generateImage({ prompt: "draw" }, context)).rejects.toThrow(message);
-      expect(f.execute).toHaveBeenCalledTimes(1);
+      expect(f.execute).toHaveBeenCalledTimes(2);
     },
   );
+  it("returns the picture when the second try works, with a new nonce", async () => {
+    const f = fixture({ error: "generation_failed", stage: "no_image" }, 1, [
+      [{ mimeType: "image/png", data: png }, 0],
+    ]);
+    const output = await f.provider.generateImage({ prompt: "draw" }, context);
+    expect(Buffer.from(output.bytes).toString("base64")).toBe(png);
+    expect(f.execute).toHaveBeenCalledTimes(2);
+    expect(f.getComputer).toHaveBeenCalledTimes(1);
+    const nonces = f.execute.mock.calls.map(
+      (c) => JSON.parse(Buffer.from(c[1].argv.at(-1)!, "base64").toString()).nonce,
+    );
+    expect(nonces[0]).not.toBe(nonces[1]);
+  });
+  it("says where it stopped on the second failure, using only fixed words", async () => {
+    const f = fixture({ error: "generation_failed", stage: "no_image" }, 1);
+    await expect(f.provider.generateImage({ prompt: "draw" }, context)).rejects.toThrow(
+      "failed twice and Codex did not report why (stopped at: no_image)",
+    );
+    const g = fixture({ error: "generation_failed", stage: "private provider text" }, 1);
+    await expect(g.provider.generateImage({ prompt: "draw" }, context)).rejects.not.toThrow(
+      "private provider text",
+    );
+  });
+  it("names the refused request when Codex answered with an error", async () => {
+    const f = fixture({ error: "generation_failed", stage: "refused_turn_params" }, 1);
+    await expect(f.provider.generateImage({ prompt: "draw" }, context)).rejects.toThrow(
+      "(stopped at: refused_turn_params)",
+    );
+  });
+  it("does not try again once cancelled", async () => {
+    const controller = new AbortController();
+    const f = fixture({ error: "generation_failed" }, 1);
+    f.execute.mockImplementationOnce(async function* () {
+      controller.abort();
+      yield { type: "exit", code: 1 } as ProcessEvent;
+    });
+    await expect(
+      f.provider.generateImage({ prompt: "draw" }, { ...context, signal: controller.signal }),
+    ).rejects.toThrow();
+    expect(f.execute).toHaveBeenCalledTimes(1);
+  });
   it("respects cancellation before touching the computer", async () => {
     const f = fixture(),
       controller = new AbortController();

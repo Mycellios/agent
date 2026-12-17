@@ -8857,3 +8857,101 @@ msgstr "Não foi possível salvar a verificação noturna. Tente novamente."
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Could not start the check."
 msgstr "Não foi possível iniciar a verificação."
+
+msgid "All Micos"
+msgstr ""
+
+msgid "Micos:"
+msgstr ""
+
+msgid "Every Mico can use this server. Turn it off to choose which ones."
+msgstr ""
+
+msgid "Every Mico can use it, all of its tools."
+msgstr ""
+
+msgid "Every Mico can use it. Turn it off to choose which ones."
+msgstr ""
+
+msgid "All Micos can use {accountName}"
+msgstr ""
+
+msgid "All Micos can use {name}"
+msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint} se conecta pela sua própria conta do Composio. Entre uma vez com o Composio e seus Micos poderão usá-lo."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "Conectar com o Composio"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "Créditos a preço de custo · até {0} min por chamada"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Modo caminhada · manter tela ligada"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Silenciar áudio"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. Pegue sua chave"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Abra o Composio, vá em Settings → Sessions & API Key e copie a chave que começa com ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. Cole aqui"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "Esta é uma chave de projeto (ak_). Use sua chave pessoal, que começa com ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "Ou entre com {0}"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "Aguardando a janela de login… Cancelar"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Apps pelo Composio"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "Clique em uma e um Mico enviará um link para você aprovar."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "Conecte primeiro o Composio e estes apps funcionarão por ele."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "Conecte {app} pela minha conta do Composio."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} funciona pela sua conta do Composio. Peça a um Mico e ele enviará um link para você aprovar."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Pedir a um Mico para conectar"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "Ver os {0} apps"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "Mostrar menos"
+

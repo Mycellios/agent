@@ -30,20 +30,51 @@ function mount(slug: string, props: Props = {}) {
 }
 const buttons = () => [...host.querySelectorAll("button")];
 
-it("puts the Composio sign-in first and keeps the key behind an alternative", () => {
-  const { onSignIn } = mount("composio-connect");
+it("leads Composio with opening the key page and pasting the key, and keeps sign-in as the alternative", () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const { onSignIn, onSubmitKey } = mount("composio-connect", { appKey: "ck_abc" });
   const all = buttons();
-  expect(all[0]!.textContent).toBe("Sign in with Composio");
-  expect(all[0]!.getAttribute("data-testid")).toBe("builtin-sign-in");
-  const alternative = all.find(button => button.textContent?.includes("Use an API key instead"));
-  expect(alternative).toBeTruthy();
-  expect(all.indexOf(alternative!)).toBeGreaterThan(0);
-  // The key field lives inside the alternative, after the primary action in document order.
-  const input = host.querySelector('input[type="password"]')!;
-  expect(all[0]!.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(host.querySelector('[data-testid="builtin-key-disclosure"]')!.contains(input)).toBe(true);
+  expect(all[0]!.getAttribute("data-testid")).toBe("builtin-open-key-page");
   act(() => all[0]!.click());
+  expect(open).toHaveBeenCalledWith("https://dashboard.composio.dev/", "_blank", "noopener,noreferrer");
+  open.mockRestore();
+  // The key field is in plain sight, before the sign-in alternative.
+  const input = host.querySelector('input[type="password"]')!;
+  const signIn = host.querySelector('[data-testid="builtin-sign-in"]')!;
+  expect(host.querySelector('[data-testid="builtin-signin-disclosure"]')!.contains(input)).toBe(false);
+  expect(input.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const connect = all.find(button => button.textContent === "Connect")!;
+  act(() => connect.click());
+  expect(onSubmitKey).toHaveBeenCalledTimes(1);
+  act(() => (signIn as HTMLButtonElement).click());
   expect(onSignIn).toHaveBeenCalledTimes(1);
+});
+
+it("refuses a Composio project key (ak_) with a plain explanation before any request", () => {
+  const { onSubmitKey } = mount("composio-connect", { appKey: "ak_project" });
+  expect(host.querySelector('[data-testid="builtin-project-key"]')!.textContent).toContain("project key (ak_)");
+  const connect = buttons().find(button => button.textContent === "Connect")! as HTMLButtonElement;
+  expect(connect.disabled).toBe(true);
+  act(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(onSubmitKey).not.toHaveBeenCalled();
+});
+
+it("offers Cancel while the Composio sign-in window is open, so the key is never locked out", () => {
+  const { onSignIn } = mount("composio-connect", { busy: true, signingIn: true });
+  const onCancelSignIn = vi.fn();
+  act(() => root!.render(<BuiltinConnectBody app={app("composio-connect")} busy signingIn appKey="" error={null}
+    onKeyChange={vi.fn()} onSignIn={onSignIn} onCancelSignIn={onCancelSignIn} onSubmitKey={vi.fn()} />));
+  const signIn = host.querySelector('[data-testid="builtin-sign-in"]') as HTMLButtonElement;
+  expect(signIn.disabled).toBe(false);
+  expect(signIn.textContent).toContain("Cancel");
+  act(() => signIn.click());
+  expect(onCancelSignIn).toHaveBeenCalledTimes(1);
+  expect(onSignIn).not.toHaveBeenCalled();
+});
+
+it("keeps the sign-in first for apps without a key page", () => {
+  mount("postiz");
+  expect(buttons()[0]!.getAttribute("data-testid")).toBe("builtin-sign-in");
 });
 
 it("explains Composio in plain words and answers the key question", () => {
@@ -80,10 +111,10 @@ it("only lists the example requests when nothing can start a chat", () => {
   expect(box.textContent).toContain("Which apps and actions can you use through Composio?");
 });
 
-it("disables everything while connecting and reports an error", () => {
-  mount("composio-connect", { busy: true, signingIn: true, error: "Could not connect" });
-  expect(host.querySelector('[data-testid="builtin-sign-in"]')!.textContent).toBe("Connecting…");
-  expect((host.querySelector('[data-testid="builtin-sign-in"]') as HTMLButtonElement).disabled).toBe(true);
+it("disables the key while it connects and reports an error", () => {
+  mount("composio-connect", { busy: true, signingIn: false, appKey: "ck_abc", error: "Could not connect" });
+  expect((host.querySelector('input[type="password"]') as HTMLInputElement).disabled).toBe(true);
+  expect(buttons().find(button => button.textContent === "Connecting…")).toBeTruthy();
   expect(host.querySelector('[role="alert"]')!.textContent).toBe("Could not connect");
 });
 
@@ -111,5 +142,5 @@ it("leaves the summary, guide and example requests out when the app page already
   expect(host.querySelector('[data-testid="integration-guide"]')).toBeNull();
   expect(host.querySelector('[data-testid="integration-prompts"]')).toBeNull();
   expect(host.textContent).not.toContain("more than 1,000 other apps");
-  expect(host.querySelector('[data-testid="builtin-key-disclosure"]')).toBeTruthy();
+  expect(host.querySelector('[data-testid="builtin-signin-disclosure"]')).toBeTruthy();
 });

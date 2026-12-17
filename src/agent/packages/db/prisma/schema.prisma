@@ -2612,6 +2612,9 @@ model McpServer {
   secretId      String?
   secret        Secret?           @relation(fields: [secretId], references: [id], onDelete: SetNull)
   enabled       Boolean           @default(true)
+  /// Every Mico of the owner may use the connector without an assignment (all of its tools).
+  /// An assignment of a Mico still wins, so it can limit that Mico to some tools.
+  allMicos      Boolean           @default(false)
   revision      Int               @default(1)
   /// Last launch/discovery outcome: unknown | installing | ok | error.
   healthStatus    String          @default("unknown")

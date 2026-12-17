@@ -1916,7 +1916,6 @@ export function describeToolActivity(toolName: string, args: unknown): string {
   if (toolName === "organize_bot") return "Organizing the sidebar";
   if (toolName === "set_child_instructions") return "Rewriting a bot's instructions";
   if (toolName === "set_child_bot_model") return "Setting a bot's model";
-  if (toolName === "assign_child_connector") return `Giving a bot a connector: ${detail(record.connector_name)}`;
   if (toolName === "create_child_routine") return `Scheduling routine: ${detail(record.name)}`;
   if (toolName === "search_local_memory") return "Searching saved memories";
   if (toolName === "read_local_memory") return "Reading a saved memory";
@@ -2907,13 +2906,6 @@ function builtinParameters(tool: ConnectorTool) {
       bot_name: Type.Optional(Type.String()),
       instructions: Type.String({ minLength: 1, maxLength: BOT_INSTRUCTIONS_MAX_LENGTH }),
       expected_version: Type.String(),
-    });
-  }
-  if (tool.name === "assign_child_connector") {
-    return Type.Object({
-      bot_id: Type.Optional(Type.String()),
-      bot_name: Type.Optional(Type.String()),
-      connector_name: Type.String(),
     });
   }
   if (tool.name === "set_child_bot_model") {

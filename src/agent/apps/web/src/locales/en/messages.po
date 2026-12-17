@@ -20357,3 +20357,105 @@ msgstr "Could not save the evening check. Try again."
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Could not start the check."
 msgstr "Could not start the check."
+
+msgid "All Micos"
+msgstr "All Micos"
+
+msgid "Micos:"
+msgstr "Micos:"
+
+msgid "Every Mico can use this server. Turn it off to choose which ones."
+msgstr "Every Mico can use this server. Turn it off to choose which ones."
+
+msgid "Every Mico can use it, all of its tools."
+msgstr "Every Mico can use it, all of its tools."
+
+msgid "Every Mico can use it. Turn it off to choose which ones."
+msgstr "Every Mico can use it. Turn it off to choose which ones."
+
+msgid "All Micos can use {accountName}"
+msgstr "All Micos can use {accountName}"
+
+msgid "All Micos can use {name}"
+msgstr "All Micos can use {name}"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "Connect with Composio"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "Credits at cost · up to {0} min per call"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Walk mode · keep screen on"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Mute audio"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Mycellios live voice is temporarily unavailable. Your Credits were not charged."
+msgstr "Mycellios live voice is temporarily unavailable. Your Credits were not charged."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. Get your key"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. Paste it here"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "That is a project key (ak_). Use your personal key, which starts with ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "Or sign in with {0} instead"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "Waiting for the sign-in window… Cancel"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Apps through Composio"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "Click one and a Mico will send you a link to approve it."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "Connect Composio first, then these apps work through it."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "Connect {app} through my Composio account."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Ask a Mico to connect it"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "See all {0} apps"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "Show fewer"
+

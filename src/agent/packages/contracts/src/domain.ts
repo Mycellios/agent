@@ -1173,6 +1173,8 @@ const McpServerBaseInput = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().max(2000).default(""),
   enabled: z.boolean().default(true),
+  /** Create only: share the connector with every Mico. Changing it later never touches the server. */
+  allMicos: z.boolean().optional(),
   /** Update-only: drop the stored static credential (secret/env/headers).
    * OAuth state survives so a connected server stays connected. */
   clearCredential: z.boolean().optional(),
@@ -1282,6 +1284,8 @@ export const McpServerSchema = z.object({
   oauthClientId: z.string().nullable(),
   health: McpServerHealthSchema,
   enabled: z.boolean(),
+  /** Every Mico may use it; otherwise only the Micos with an assignment. */
+  allMicos: z.boolean(),
   revision: z.number().int().positive(),
   createdAt: z.string(),
   updatedAt: z.string(),

@@ -150,7 +150,7 @@ it("adds a second account at the same address without touching the first", async
   await act(async () => (document.body.querySelector('[data-testid="builtin-sign-in"]') as HTMLButtonElement).click());
   expect(api.mcp.servers.create).toHaveBeenCalledWith(expect.objectContaining({ slug: "app-composio-connect-2", name: "Composio 2", endpoint: composio.endpoint }));
   expect(api.mcp.servers.update).not.toHaveBeenCalled();
-  expect(connectMcpOauth).toHaveBeenCalledWith("srv-new", expect.anything());
+  expect(connectMcpOauth).toHaveBeenCalledWith("srv-new", expect.anything(), expect.any(AbortSignal));
   expect(api.mcp.servers.remove).not.toHaveBeenCalled();
 });
 
@@ -169,7 +169,7 @@ it("signs in again to one account and renames it, leaving the other alone", asyn
   await mount();
   await openComposioPage();
   await act(async () => byId("builtin-reconnect-srv-two")!.click());
-  expect(connectMcpOauth).toHaveBeenCalledWith("srv-two", expect.anything());
+  expect(connectMcpOauth).toHaveBeenCalledWith("srv-two", expect.anything(), expect.any(AbortSignal));
   expect(api.mcp.servers.create).not.toHaveBeenCalled();
   await act(async () => byId("builtin-rename-srv-two")!.click());
   setValue(host.querySelector("input") as HTMLInputElement, "Personal");
@@ -257,4 +257,77 @@ it("opens the app named by a link from the public guides once, and ignores an un
   await vi.waitFor(() => expect(unknown).toHaveBeenCalledTimes(1));
   expect(byId("builtin-detail")).toBeNull();
   expect(byId("connection-detail")).toBeNull();
+});
+
+async function search(text: string) {
+  const input = host.querySelector(".rk-market-search input") as HTMLInputElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => { setValue.call(input, text); input.dispatchEvent(new Event("input", { bubbles: true })); });
+}
+
+it("finds Composio when searching an app it reaches and offers to connect it", async () => {
+  await mount();
+  await search("gmail");
+  expect(host.textContent).not.toContain("No apps match your search.");
+  expect(tile("Composio")).toBeTruthy();
+  expect(byId("composio-search-hint")!.textContent).toContain("Gmail connects through your own Composio account");
+  await act(async () => byId("composio-search-connect")!.click());
+  expect(document.body.querySelector('[data-testid="builtin-connect-body"]')).toBeTruthy();
+  expect(document.body.querySelector('[data-testid="builtin-sign-in"]')).toBeTruthy();
+});
+
+it("shows no Composio hint for an unrelated search, and lists the matching app to ask a Mico once Composio is connected", async () => {
+  await mount();
+  await search("zzzz");
+  expect(byId("composio-search-hint")).toBeNull();
+  expect(host.textContent).toContain("No apps match your search.");
+  await act(async () => root!.unmount()); root = undefined; host.remove();
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  const onStartChat = vi.fn();
+  await mount({ onStartChat });
+  await vi.waitFor(() => expect(tile("Composio").textContent).toContain("Added"));
+  await search("gmail");
+  expect(byId("composio-search-connect")).toBeNull();
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="composio-app-row"]')).toBeTruthy());
+  const row = host.querySelector('[data-testid="composio-app-row"]')!;
+  expect(row.textContent).toContain("Gmail");
+  await act(async () => (row.querySelector("button") as HTMLButtonElement).click());
+  expect(onStartChat).toHaveBeenCalledWith("Connect Gmail through my Composio account.");
+});
+
+it("lists the apps that work through Composio, asking a Mico once it is connected and opening the key dialog before", async () => {
+  await mount({ onStartChat: vi.fn() });
+  const section = byId("composio-apps")!;
+  expect(section.textContent).toContain("Google Sheets");
+  expect(section.textContent).toContain("Connect Composio first");
+  await act(async () => ([...section.querySelectorAll("button")].find(b => b.textContent === "Google Sheets") as HTMLButtonElement).click());
+  expect(document.body.querySelector('[data-testid="builtin-open-key-page"]')).toBeTruthy();
+});
+
+it("asks a Mico to connect the picked app when Composio is already connected", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  const onStartChat = vi.fn();
+  await mount({ onStartChat });
+  await vi.waitFor(() => expect(tile("Composio").textContent).toContain("Added"));
+  const section = byId("composio-apps")!;
+  expect(section.textContent).toContain("Click one and a Mico will send you a link");
+  await act(async () => ([...section.querySelectorAll("button")].find(b => b.textContent === "Google Sheets") as HTMLButtonElement).click());
+  expect(onStartChat).toHaveBeenCalledWith("Connect Google Sheets through my Composio account.");
+});
+
+it("browses every Composio app and finds Google Sheets even by 'gsheet', asking a Mico once Composio is connected", async () => {
+  api.mcp.servers.list.mockResolvedValue([connectedComposio]);
+  const onStartChat = vi.fn();
+  await mount({ onStartChat });
+  await vi.waitFor(() => expect(byId("composio-browse-all")).toBeTruthy());
+  expect(byId("composio-browse-all")!.textContent).toMatch(/See all \d{4} apps/);
+  await act(async () => byId("composio-browse-all")!.click());
+  expect(host.querySelectorAll('[data-testid="composio-app-row"]').length).toBe(40);
+  await act(async () => byId("composio-show-more")!.click());
+  expect(host.querySelectorAll('[data-testid="composio-app-row"]').length).toBe(80);
+  await search("gsheet");
+  const rows = [...host.querySelectorAll('[data-testid="composio-app-row"]')];
+  expect(rows[0]!.textContent).toContain("Google Sheets");
+  await act(async () => (rows[0]!.querySelector("button") as HTMLButtonElement).click());
+  expect(onStartChat).toHaveBeenCalledWith("Connect Google Sheets through my Composio account.");
 });

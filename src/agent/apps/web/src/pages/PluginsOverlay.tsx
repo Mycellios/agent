@@ -6,7 +6,7 @@ import { BUILTIN_CONNECTOR, BUILTIN_INTEGRATIONS, builtinConnection, builtinServ
 import { BuiltinDetailConnected } from "./marketplace/BuiltinDetailConnected";
 import { BuiltinConnectBody } from "./marketplace/BuiltinConnectBody";
 import { connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount, type BuiltinConnectOptions } from "../lib/connect-builtin-integration";
-import { appCategory, appDescription, appPriority, groupByCategory, matches } from "./marketplace/catalog";
+import { appCategory, appDescription, appPriority, appSearchTerms, COMPOSIO_APPS, composioAppForQuery, groupByCategory, loadComposioApps, matches, searchComposioApps, type ComposioApp } from "./marketplace/catalog";
 import { CategoryName } from "./marketplace/parts";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
@@ -75,6 +75,7 @@ function ConnectorIcon({ name, logo }: { name: string; logo?: string | null }) {
 type SourceKind = "treg" | "executor" | "mcp" | "api" | "graphql";
 
 const NO_CATALOG: ConnectionCatalogItem[] = [];
+const COMPOSIO_PAGE = 40;
 const NO_MCP: import("@mycellios/contracts").McpServer[] = [];
 const NO_CONNECTIONS: Connection[] = [];
 const NO_SOURCES: CapabilityInstall[] = [];
@@ -277,10 +278,35 @@ export function PluginsOverlay({
   const visible = useMemo(
     () =>
       catalog.filter((item) =>
-        matches(query, item.name, item.slug, item.connectorId, appDescription(item.slug)),
+        matches(query, item.name, item.slug, item.connectorId, appDescription(item.slug), appSearchTerms(item.slug)),
       ),
     [catalog, query],
   );
+  // Apps that now come only through the person's own Composio account (the shared one is retired) point there.
+  const composioItem = catalog.find((item) => item.slug === "composio-connect");
+  // Every app Composio offers, read once when the Composio entry is on screen (its own small chunk).
+  const [composioDirectory, setComposioDirectory] = useState<ComposioApp[]>([]);
+  const [composioBrowse, setComposioBrowse] = useState(false);
+  const [composioShown, setComposioShown] = useState(COMPOSIO_PAGE);
+  const hasComposio = Boolean(composioItem);
+  useEffect(() => {
+    if (!hasComposio) return;
+    let live = true;
+    void loadComposioApps().then((apps) => { if (live) setComposioDirectory(apps); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [hasComposio]);
+  useEffect(() => { setComposioShown(COMPOSIO_PAGE); }, [query, composioBrowse]);
+  const composioMatches = useMemo(
+    () => (query.trim() ? searchComposioApps(composioDirectory, query) : composioBrowse ? composioDirectory : []),
+    [composioDirectory, query, composioBrowse],
+  );
+  const composioReady = Boolean(composioItem && (composioItem.connected || itemConnected(composioItem)));
+  const composioHint = useMemo(() => {
+    const app = composioAppForQuery(query);
+    if (!app || !composioItem) return null;
+    return visible.every((item) => item.slug === "composio-connect") ? app : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog, query, visible, connections]);
   const rendered = groupByCategory(visible, (item) => appCategory(item.slug))
     .flatMap((group) => [...group.items].sort((a, b) => appPriority(a.slug) - appPriority(b.slug)))
     .slice(0, visibleCount);
@@ -316,15 +342,20 @@ export function PluginsOverlay({
     }));
   }
 
+  const builtinSignIn = useRef<AbortController | null>(null);
+  /** Gives up a running browser sign-in (closes its window) so a key can be used instead. */
+  function cancelBuiltinSignIn() { builtinSignIn.current?.abort(); }
   async function connectBuiltin(app: BuiltinIntegration, key?: string, options: BuiltinConnectOptions = {}) {
     if (pending) return;
     setPending(`${BUILTIN_CONNECTOR}:${app.slug}`);
     setCatalogError(null);
+    const controller = new AbortController();
+    builtinSignIn.current = controller;
     try {
-      await connectBuiltinIntegration(app, rpc, key, undefined, options);
+      await connectBuiltinIntegration(app, rpc, key, undefined, { ...options, signal: controller.signal });
       setKeyApp(null); setKeyTarget({}); setAppKey("");
     } catch (err) { setCatalogError(errorText(err, t`Could not connect`)); }
-    finally { setPending(null); void mcpQuery.refetch(); }
+    finally { if (builtinSignIn.current === controller) builtinSignIn.current = null; setPending(null); void mcpQuery.refetch(); }
   }
   /** Removes one registered account, or every account of the app when none is given. Each removal drops that
    * account's saved sign-in or key, and any Mico's access to it. */
@@ -356,6 +387,13 @@ export function PluginsOverlay({
   function addBuiltinAccount(app: BuiltinIntegration) {
     if (app.auth !== "oauth") { setAppKey(""); setKeyTarget({ addAccount: true }); setKeyApp(app); }
     else void connectBuiltin(app, undefined, { addAccount: true });
+  }
+  /** The request a Mico receives when someone picks an app that works through their own Composio account. */
+  function askComposioApp(app: string) { return t`Connect ${app} through my Composio account.`; }
+  /** An app of the Composio list: a Mico is asked to connect it, or the key dialog opens first when Composio is not connected. */
+  function pickComposioApp(name: string) {
+    if (composioReady) onStartChat?.(askComposioApp(name));
+    else openOwnComposio();
   }
   function openOwnComposio() {
     const own = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect");
@@ -951,6 +989,7 @@ export function PluginsOverlay({
               error={catalogError}
               onKeyChange={setAppKey}
               onSignIn={() => void connectBuiltin(keyApp, undefined, keyTarget)}
+              onCancelSignIn={cancelBuiltinSignIn}
               onSubmitKey={() => void connectBuiltin(keyApp, appKey, keyTarget)}
               onStartChat={onStartChat ? (prompt) => { setKeyApp(null); setKeyTarget({}); setAppKey(""); onStartChat(prompt); } : undefined}
               withGuide={detailItem?.connectorId !== BUILTIN_CONNECTOR}
@@ -1068,6 +1107,21 @@ export function PluginsOverlay({
           renderDetail(detailItem)
         ) : (
           <>
+            {composioHint && (!composioReady || composioMatches.length === 0) ? (
+              <div className="rk-market-empty rk-market-hint" data-testid="composio-search-hint">
+                {composioReady ? (
+                  <>
+                    <p><Trans>{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it.</Trans></p>
+                    {onStartChat ? <Button size="sm" onClick={() => onStartChat(askComposioApp(composioHint))} data-testid="composio-search-ask"><Trans>Ask a Mico to connect it</Trans></Button> : null}
+                  </>
+                ) : (
+                  <>
+                    <p><Trans>{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it.</Trans></p>
+                    <Button size="sm" onClick={openOwnComposio} data-testid="composio-search-connect"><Trans>Connect with Composio</Trans></Button>
+                  </>
+                )}
+              </div>
+            ) : null}
             {!loading && !loadError && visible.length === 0 ? (
               <p className="rk-market-empty">
                 <Trans>No apps match your search.</Trans>
@@ -1086,6 +1140,49 @@ export function PluginsOverlay({
                 </div>
               </section>
             ))}
+            {composioItem && (!query.trim() || composioMatches.length > 0) ? (
+              <section className="rk-market-group" data-testid="composio-apps">
+                <h2><Trans>Apps through Composio</Trans><span>{composioDirectory.length || COMPOSIO_APPS.length}</span></h2>
+                <p className="mb-2 text-xs text-muted-foreground">
+                  {composioReady ? <Trans>Click one and a Mico will send you a link to approve it.</Trans> : <Trans>Connect Composio first, then these apps work through it.</Trans>}
+                </p>
+                {!query.trim() && !composioBrowse ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {COMPOSIO_APPS.map((name) => (
+                      <Button key={name} size="sm" variant="outline" data-testid="composio-app-chip"
+                        disabled={composioReady && !onStartChat}
+                        onClick={() => pickComposioApp(name)}>{name}</Button>
+                    ))}
+                    {composioDirectory.length > 0 ? (
+                      <Button size="sm" variant="link" data-testid="composio-browse-all" onClick={() => setComposioBrowse(true)}>
+                        <Trans>See all {composioDirectory.length} apps</Trans>
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <>
+                    <div className="rk-market-rows" data-testid="composio-app-rows">
+                      {composioMatches.slice(0, composioShown).map((app) => (
+                        <div key={app.slug} data-testid="composio-app-row" className="flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2">
+                          <ConnectorIcon name={app.name} logo={`https://logos.composio.dev/api/${app.slug}`} />
+                          <div className="min-w-0 flex-1 truncate text-[14px] font-medium text-foreground">{app.name}</div>
+                          <Button type="button" variant="secondary" size="sm" disabled={composioReady && !onStartChat}
+                            onClick={() => pickComposioApp(app.name)}><Plus size={14} /><Trans>Connect</Trans></Button>
+                        </div>
+                      ))}
+                    </div>
+                    {composioMatches.length > composioShown ? (
+                      <Button variant="link" size="sm" data-testid="composio-show-more" onClick={() => setComposioShown((count) => count + COMPOSIO_PAGE)}>
+                        <Trans>Show more</Trans>
+                      </Button>
+                    ) : null}
+                    {!query.trim() ? (
+                      <Button variant="link" size="sm" onClick={() => setComposioBrowse(false)}><Trans>Show fewer</Trans></Button>
+                    ) : null}
+                  </>
+                )}
+              </section>
+            ) : null}
             {visible.length > rendered.length ? (
               <Button
                 variant="ghost"

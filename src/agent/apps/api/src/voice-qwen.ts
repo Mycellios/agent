@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { CallTranscript, saveCallHistory } from "./voice-call-history.js";
 import type { RouterDeps } from "./router.js";
 import { reserveVoiceWallet } from "./voice-wallet.js";
 import { ownedMycelliosConnection } from "./mycellios-owned-connection.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { openQwenVoice, QWEN_LIVE_MODEL } from "@mycellios/adapters";
-import type { Actor } from "@mycellios/contracts";
+import { qwenVoice, type QwenVoice, type Actor } from "@mycellios/contracts";
 import { recordModelCreditReceipt, recordUsage, runAsSystem, runAsTenant } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import type { Hono } from "hono";
@@ -16,10 +17,88 @@ import {
 } from "./voice-realtime-credits.js";
 
 const provider = "openrouter-realtime";
-const lookup = { output_modalities: ["text"], tool_choice: "required" };
+const conversation = { output_modalities: ["audio"], tool_choice: "auto" };
+const providerVoice: Record<QwenVoice, string | undefined> = {
+  default: undefined,
+  brisa: "qwen-audio-3.1-tts-flash-brisa_es_mx",
+  albor: "qwen-audio-3.1-tts-flash-albor_es",
+};
+
+// The existing browser protocol sends 40 ms mono PCM16 at 24 kHz. Qwen
+// consumes 16 kHz but returns 24 kHz. Average each 1.5-sample input interval
+// with fractional weights; all 960 samples are consumed without frame drift.
+export function qwenInputPcm(frame: Buffer): Buffer {
+  if (frame.length !== 1920) throw new RangeError("Invalid Qwen microphone frame");
+  const out = Buffer.alloc(1280);
+  for (let i = 0, j = 0; i < frame.length; i += 6, j += 4) {
+    const middle = frame.readInt16LE(i + 2);
+    out.writeInt16LE(Math.round((2 * frame.readInt16LE(i) + middle) / 3), j);
+    out.writeInt16LE(Math.round((middle + 2 * frame.readInt16LE(i + 4)) / 3), j + 2);
+  }
+  return out;
+}
+
+// Only skip near-silence at the start of the first 24 kHz PCM16 packet.
+// Retain 50 ms before any sound and at least 120 ms of playback to absorb
+// jitter. Never wait for another packet or compress pauses inside speech.
+function trimReplyStart(pcm: Buffer): Buffer {
+  const bytesPerMs = 48;
+  const keep = 50 * bytesPerMs;
+  const maxSkip = Math.min(180 * bytesPerMs, pcm.length - 120 * bytesPerMs);
+  if (maxSkip <= 0) return pcm;
+  let offset = 0;
+  while (offset < maxSkip + keep && Math.abs(pcm.readInt16LE(offset)) <= 24) offset += 2;
+  return pcm.subarray(Math.max(0, offset - keep));
+}
+
+export function qwenSession(micoName: string, selected: QwenVoice = "default") {
+  const voice = providerVoice[qwenVoice(selected)];
+  return {
+    ...conversation,
+    turn_detection: { type: "server_vad", threshold: 0.35, prefix_padding_ms: 500, silence_duration_ms: 320 },
+    ...(voice ? { voice } : {}),
+    instructions: realtimeCallInstructions({ micoName, direct: true }),
+    tools: REALTIME_CALL_TOOLS.map(tool => tool.name === "ask_mico" ? {
+      ...tool,
+      description: "Fetch personal or current information, check tasks, calendar or briefings, or perform an action. Pass the user's request faithfully. Answer general questions directly.",
+    } : tool),
+  };
+}
+
 const maxSessions = 64;
 const maxDuration = 15 * 60_000;
 type Peer = { send(data: string | ArrayBuffer): void; close(code?: number): void };
+// A short transport gap must never create a second hold or replay an action.
+export class CallLink implements Peer {
+  readonly id = randomUUID();
+  private timeout?: NodeJS.Timeout;
+  constructor(private peer: Peer | undefined, private scope: string, private end: () => void) {}
+  send(data: string | ArrayBuffer) { this.peer?.send(data); }
+  close(code?: number) {
+    clearTimeout(this.timeout);
+    this.timeout = undefined;
+    const peer = this.peer;
+    this.peer = undefined;
+    peer?.close(code);
+  }
+  detach(peer: Peer, code: number) {
+    if (this.peer !== peer) return;
+    this.peer = undefined;
+    if (code !== 1006) return this.end();
+    this.timeout = setTimeout(() => { this.timeout = undefined; this.end(); }, 10_000);
+  }
+  attached(scope: string, id: string) {
+    return Boolean(this.peer) && scope === this.scope && id === this.id;
+  }
+  resume(peer: Peer, scope: string, id: string) {
+    if (!this.timeout || this.scope !== scope || this.id !== id) return false;
+    clearTimeout(this.timeout);
+    this.timeout = undefined;
+    this.peer = peer;
+    return true;
+  }
+}
+
 type Socket = ReturnType<typeof openQwenVoice>;
 
 /** A client can send only paced PCM, an interruption, or the answer to an outstanding tool.
@@ -28,8 +107,16 @@ export class QwenCall {
   private ready = false;
   private closed = false;
   private spoken?: { id: string; text: string };
-  private mutedReply = true;
+  private mode: "idle" | "direct" | "report" = "idle";
+  private turnId?: string;
+  private words = false;
+  private responseId?: string;
+  private firstAudio = true;
+  private waiting?: { id: string; name: string; args: string };
+  private transcriptTimer?: NodeJS.Timeout;
+  private callingTool = false;
   private interrupted = false;
+  private capturing = false;
   private pending?: string;
   private cost?: number;
   private reports = 0;
@@ -42,6 +129,9 @@ export class QwenCall {
   private hasTurn = false;
   private noticesDue = 0;
   private busy = false;
+  private farewell = false;
+  private greeted = false;
+  private greeting = false;
   private notice?: string;
 
   constructor(
@@ -51,26 +141,58 @@ export class QwenCall {
     limit: number,
     private finish: (cost: number | undefined, reports: number, id?: string) => void,
     private transcript = new CallTranscript(),
+    selectedVoice: QwenVoice = "default",
+    reopen?: () => Socket,
   ) {
     this.timer = setTimeout(() => this.close(1011), 14_000);
-    socket.on("error", () => this.close(1011));
-    socket.on("close", () => this.close(1011));
-    socket.on("message", (raw) => {
-      if (this.closed) return;
+    // Retry a transient handshake once, inside the original hold and startup
+    // deadline. Never replace an established session or resend its audio.
+    const connect = (socket: Socket, retry?: () => Socket) => {
+      let retired = false;
+      const lost = (transient: boolean, code = 1011) => {
+        if (retired || this.closed) return;
+        retired = true;
+        if (this.ready || !transient || !retry) return this.close(code);
+        socket.terminate();
+        this.sessionId = undefined;
+        try {
+          this.socket = retry();
+          connect(this.socket);
+        } catch { this.close(1011); }
+      };
+      socket.on("error", error => {
+        const status = /Unexpected server response: (\d+)/i.exec(error.message)?.[1];
+        // Operator account errors must never be presented as a user's wallet or key error.
+        if (!retired && !this.closed && !this.ready && status && ["401", "402", "403", "429"].includes(status)) {
+          getLogger().warn("Managed voice handshake rejected", { status: Number(status) });
+          return lost(false, status === "402" ? 4015 : 4014);
+        }
+        lost(!status || /^5/.test(status) || status === "408");
+      });
+      socket.on("close", code => lost(code === 1006 || code === 1011 || code === 1012));
+      socket.on("message", raw => {
+        if (!retired && !this.closed) handle(raw.toString());
+      });
+    };
+    const handle = (raw: string) => {
       try {
-        const event = JSON.parse(raw.toString());
+        const event = JSON.parse(raw);
         if (this.draining && event.type === "conversation.item.input_audio_transcription.completed") {
           this.transcript.final(event.item_id, "user", event.transcript);
           return;
         }
         if (this.draining && event.type !== "openrouter.session.cost") return;
+        // A cancelled response can finish after the next utterance has started.
+        // Still meter it, but do not play it or let it spend the new turn.
+        if (event.response_id && event.response_id !== this.responseId) return;
         switch (event.type) {
+          case "response.created":
+            this.responseId = event.response?.id;
+            this.firstAudio = true;
+            break;
           case "session.created":
             if (typeof event.session?.id === "string") this.sessionId = event.session.id;
-            this.send("session.update", { session: {
-              ...lookup, tools: REALTIME_CALL_TOOLS,
-              instructions: realtimeCallInstructions({ micoName: name }),
-            } });
+            this.send("session.update", { session: qwenSession(name, selectedVoice) });
             break;
           case "session.updated":
             if (this.ready) break;
@@ -78,16 +200,24 @@ export class QwenCall {
             this.started = Date.now();
             clearTimeout(this.timer);
             this.timer = setTimeout(() => this.close(4008), maxDuration);
-            this.emit({ type: "ready" });
+            this.emit({ type: "ready", link: this.peer instanceof CallLink ? this.peer.id : undefined });
             break;
           case "input_audio_buffer.speech_started":
             this.interrupt();
             this.interrupted = false;
+            this.capturing = true;
             this.busy = true;
             this.emit({ type: "listening" });
             break;
           case "input_audio_buffer.committed":
+            this.capturing = false;
             this.hasTurn = true;
+            if (this.interrupted) break;
+            if (typeof event.item_id !== "string" || !event.item_id) return this.close(1011);
+            this.mode = "direct";
+            this.turnId = event.item_id;
+            this.words = false;
+            this.callingTool = false;
             this.transcript.committed(event.item_id);
             this.emit({ type: "committed", id: event.item_id });
             break;
@@ -95,18 +225,28 @@ export class QwenCall {
           case "conversation.item.input_audio_transcription.failed":
             if (event.type === "conversation.item.input_audio_transcription.completed")
               this.transcript.final(event.item_id, "user", event.transcript);
-            this.emit({ type: "user", id: event.item_id, text: event.transcript ?? "" });
+            if (!this.turnId || event.item_id !== this.turnId || this.words) break;
+            const text = event.type.endsWith(".completed") ? event.transcript?.trim() : "";
+            this.words = Boolean(text);
+            this.emit({ type: "user", id: event.item_id, text: text || "" });
+            if (this.waiting) this.deliverTool();
+            break;
+          case "response.output_item.added":
+            if (event.item?.type === "function_call") this.callingTool = true;
             break;
           case "response.output_audio.delta":
-            if (!this.mutedReply && !this.interrupted) {
-              const pcm = Buffer.from(event.delta, "base64");
-              if (pcm.length % 2) return this.close(1011);
+            if (this.mode !== "idle" && !this.callingTool && !this.interrupted) {
+              const raw = Buffer.from(event.delta, "base64");
+              if (raw.length % 2) return this.close(1011);
+              if (!raw.length) break;
+              const pcm = this.firstAudio && !this.greeting ? trimReplyStart(raw) : raw;
+              this.firstAudio = false;
               for (let i = 0; i < pcm.length; i += 48_000)
                 this.peer.send(Uint8Array.from(pcm.subarray(i, i + 48_000)).buffer);
             }
             break;
           case "response.output_audio_transcript.done":
-            if (!this.mutedReply && !this.interrupted) {
+            if (this.mode !== "idle" && !this.callingTool && !this.interrupted) {
               this.spoken = { id: event.item_id, text: event.transcript };
               this.emit({ type: "bot", text: event.transcript });
             }
@@ -114,21 +254,36 @@ export class QwenCall {
           case "response.done": {
             // Do not continue a paid conversation when metering stops.
             this.costTimer ??= setTimeout(() => this.close(1011), 3000);
-            if (this.spoken && event.response?.status === "completed" && !this.interrupted)
-              this.transcript.final(this.spoken.id, "bot", this.spoken.text);
-            this.spoken = undefined;
-            if (event.response?.status === "cancelled" || this.interrupted) break;
-            if (!this.mutedReply) {
-              this.silent();
-              this.busy = false;
-              this.flushNotice();
+            const response = event.response;
+            if (response?.id && response.id !== this.responseId) break;
+            this.responseId = undefined;
+            if (this.interrupted || this.mode === "idle") break;
+            const tools = response?.output?.filter((item: { type: string }) => item.type === "function_call") ?? [];
+            const tool = tools[0];
+            if (response?.status === "completed" && tool) {
+              if (this.mode !== "direct" || tools.length !== 1 || !tool.call_id ||
+                  !REALTIME_CALL_TOOLS.some(t => t.name === tool.name)) return this.close(1011);
+              this.mode = "idle";
+              this.spoken = undefined;
+              this.waiting = { id: tool.call_id, name: tool.name, args: tool.arguments };
+              // Qwen can request a farewell seconds before its transcript arrives.
+              if (this.words) this.deliverTool();
+              else this.transcriptTimer = setTimeout(() => {
+                try { this.deliverTool(); } catch { this.close(1011); }
+              }, tool.name === "end_call" ? 4000 : 1500);
               break;
             }
-            const tool = event.response?.output?.find((item: { type: string }) => item.type === "function_call");
-            if (event.response?.status !== "completed" || !tool?.call_id ||
-                !REALTIME_CALL_TOOLS.some((t) => t.name === tool.name)) return this.close(1011);
-            this.pending = tool.call_id;
-            this.emit({ type: "tool", id: tool.call_id, name: tool.name, args: tool.arguments });
+            if (!this.greeting && this.spoken && response?.status === "completed")
+              this.transcript.final(this.spoken.id, "bot", this.spoken.text);
+            this.spoken = undefined;
+            if (this.farewell) {
+              this.emit({ type: "hang_up" });
+              this.listen();
+              break;
+            }
+            this.listen();
+            this.busy = false;
+            this.flushNotice();
             break;
           }
           case "openrouter.session.cost": {
@@ -146,7 +301,8 @@ export class QwenCall {
           case "error": this.close(1011);
         }
       } catch { this.close(1011); }
-    });
+    };
+    connect(socket, reopen);
   }
 
   private send(type: string, payload: object = {}) {
@@ -156,23 +312,66 @@ export class QwenCall {
 
   private emit(message: object) { this.peer.send(JSON.stringify(message)); }
 
-  private silent() {
-    if (!this.mutedReply) this.send("session.update", { session: lookup });
-    this.mutedReply = true;
+  // A direct answer leaves unspent words in older clients. Never let those
+  // authorize a later action when that turn's recognition failed or timed out.
+  private deliverTool() {
+    const tool = this.waiting;
+    if (!tool) return;
+    clearTimeout(this.transcriptTimer);
+    this.waiting = undefined;
+    this.pending = tool.id;
+    if (this.words && tool.name === "end_call") {
+      this.farewell = true;
+      this.result("Call ending. Only if there are explicit agreements or pending tasks, recap them in one short sentence. Say goodbye now.");
+      return;
+    }
+    if (this.words) this.emit({ type: "tool", ...tool });
+    else this.result("NOT SENT: no clear speech. Ask the person to repeat.");
+  }
+
+  private listen() {
+    this.farewell = false;
+    this.greeting = false;
+    if (this.mode === "report") this.send("session.update", { session: conversation });
+    this.mode = "idle";
+    this.callingTool = false;
+  }
+
+  // Do not cancel an unfinished microphone turn just because its transport
+  // changed. Drop old playback and pending responses on reattachment.
+  reattached() {
+    if (!this.capturing) this.receive('{"type":"interrupt"}');
   }
 
   private interrupt() {
+    this.capturing = false;
+    clearTimeout(this.transcriptTimer);
+    this.waiting = undefined;
+    if (this.turnId && !this.words) this.emit({ type: "user", id: this.turnId, text: "" });
+    this.turnId = undefined;
+    this.responseId = undefined;
     this.spoken = undefined;
     this.pending = undefined;
     this.interrupted = true;
-    this.silent();
+    this.listen();
   }
 
   private speak() {
-    this.mutedReply = false;
-    // Qwen ignores response-only modality changes. Set audio for this answer only.
+    this.mode = "report";
+    this.callingTool = false;
+    // A result or notice cannot initiate another action.
     this.send("session.update", { session: { output_modalities: ["audio"], tool_choice: "none" } });
     this.send("response.create");
+  }
+
+  private result(output: string) {
+    this.send("conversation.item.create", { item: {
+      type: "function_call_output", call_id: this.pending, output: output.slice(0, 8000),
+    } });
+    this.pending = undefined;
+    if (output.startsWith("STILL WORKING:") || output.startsWith("ANSWERED: allowed"))
+      this.noticesDue++;
+    this.speak();
   }
 
   private flushNotice() {
@@ -192,10 +391,16 @@ export class QwenCall {
         if (data.byteLength !== 1920 || this.audioBytes + data.byteLength > (Date.now() - this.started + 1500) * 48)
           return this.close(1008);
         this.audioBytes += data.byteLength;
-        this.send("input_audio_buffer.append", { audio: Buffer.from(data).toString("base64") });
+        this.send("input_audio_buffer.append", { audio: qwenInputPcm(Buffer.from(data)).toString("base64") });
         return;
       }
       const message = JSON.parse(data);
+      if (message.type === "greet" && !this.greeted && !this.hasTurn && !this.busy && !this.interrupted) {
+        this.greeted = this.greeting = this.hasTurn = true;
+        const language = typeof message.language === "string" && /^[a-z]{2}$/.test(message.language) ? message.language : "en";
+        this.notice = `In language ${language}, greet me briefly and offer to review today's priorities. One short question only. Do not list or assume any tasks.`;
+        return this.flushNotice();
+      }
       if (message.type === "interrupt") return this.interrupt();
       if (message.type === "notice" && this.noticesDue && typeof message.text === "string") {
         this.noticesDue--;
@@ -204,23 +409,19 @@ export class QwenCall {
       }
       if (message.type !== "result" || !this.pending || message.id !== this.pending ||
           typeof message.output !== "string") return;
-      this.send("conversation.item.create", { item: {
-        type: "function_call_output", call_id: this.pending, output: message.output.slice(0, 8000),
-      } });
-      this.pending = undefined;
-      if (message.output.startsWith("STILL WORKING:") || message.output.startsWith("ANSWERED: allowed"))
-        this.noticesDue++;
-      this.speak();
+      this.result(message.output);
     } catch { this.close(1008); }
   }
 
   close(code = 1000) {
     if (this.closed) return;
     if (code === 1000 && this.costTimer) {
+      clearTimeout(this.transcriptTimer);
       this.draining = true;
       return;
     }
     this.closed = true;
+    clearTimeout(this.transcriptTimer);
     clearTimeout(this.costTimer);
     clearTimeout(this.timer);
     this.socket.terminate();
@@ -263,6 +464,7 @@ export function mountQwenCalls(
 ) {
   const key = deps.env?.realtimeCalls?.qwenKey;
   const sessions = new Map<string, () => void>();
+  const links = new Map<string, { link: CallLink; call: QwenCall }>();
   const histories = new Set<Promise<void>>();
   let stopping = false;
   if (key) app.get("/api/voice/realtime/qwen", async (c) => {
@@ -271,23 +473,50 @@ export function mountQwenCalls(
     const actor = await authenticate(withQuerySpace(c.req.raw));
     if (!actor) return c.json({ error: "Unauthorized" }, 401);
     const botId = c.req.query("bot")!;
+    const selectedVoice = qwenVoice(c.req.query("voice"));
     const bot = await runAsTenant(actor, () => deps.prisma.bot.findFirst({
       where: { id: botId, userId: actor.userId, spaceId: actor.spaceId, archivedAt: null },
       select: { name: true },
     }));
     if (!bot) return c.json({ error: "Not found" }, 404);
+    const scope = JSON.stringify([actor.userId, actor.spaceId, botId]);
+    const resume = c.req.query("resume");
+    if (resume !== undefined) {
+      const prior = links.get(actor.userId);
+      if (!prior) return c.json({ error: "Call ended" }, 409);
+      let attached = false;
+      return upgradeWebSocket(c, {
+        onOpen: (_, ws) => {
+          // The old transport can still be closing when the mobile network changes.
+          if (prior.link.attached(scope, resume)) return ws.close(1013);
+          if (stopping || !prior.link.resume(ws, scope, resume)) return ws.close(1008);
+          attached = true;
+          prior.call.reattached();
+          ws.send('{"type":"resumed"}');
+        },
+        onMessage: ({ data }) => {
+          if (attached && (typeof data === "string" || data instanceof ArrayBuffer)) prior.call.receive(data);
+        },
+        onClose: (event, ws) => {
+          if (attached) prior.link.detach(ws, event.code);
+          attached = false;
+        },
+      });
+    }
     const transcript = new CallTranscript();
     const es = /^es\b/i.test(c.req.header("accept-language") ?? "");
     // Track the full lifetime, including the final metering wait after peer disconnect.
     const start = (peer: Peer, limit: number, finish: ConstructorParameters<typeof QwenCall>[4]) => {
       let saved!: () => void;
       const history = new Promise<void>(resolve => { saved = resolve; });
-      const live = new QwenCall(openQwenVoice(key), peer, bot.name, limit, (...args) => {
+      const link = new CallLink(peer, scope, close);
+      const live = new QwenCall(openQwenVoice(key), link, bot.name, limit, (...args) => {
         void saveCallHistory(deps, actor, botId, transcript.lines(), es)
           .catch(() => getLogger().error("Failed to save voice history"))
           .finally(() => { histories.delete(history); saved(); });
         finish(...args);
-      }, transcript);
+      }, transcript, selectedVoice, () => openQwenVoice(key));
+      links.set(actor.userId, { link, call: live });
       histories.add(history);
       return live;
     };
@@ -296,7 +525,10 @@ export function mountQwenCalls(
     const close = () => {
       gone = true;
       call?.close();
-      if (sessions.get(actor.userId) === close) sessions.delete(actor.userId);
+      if (sessions.get(actor.userId) === close) {
+        sessions.delete(actor.userId);
+        links.delete(actor.userId);
+      }
     };
     return upgradeWebSocket(c, {
       onOpen: async (_, ws) => {
@@ -362,8 +594,11 @@ export function mountQwenCalls(
       onMessage: ({ data }) => {
         if (typeof data === "string" || data instanceof ArrayBuffer) call?.receive(data);
       },
-      onClose: close,
-      onError: close,
+      onClose: (event, ws) => {
+        const current = links.get(actor.userId);
+        if (current && current.call === call) current.link.detach(ws, event.code);
+        else close();
+      },
     }, { onError: close });
   });
   return {

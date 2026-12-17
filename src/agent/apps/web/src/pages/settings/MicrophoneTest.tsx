@@ -47,7 +47,7 @@ export function MicrophoneTest() {
   }
 
   const busy = state === "waiting" || state === "listening";
-  return <SettingsRow label={t`Microphone`} control={
+  return <SettingsRow layout="inline" label={t`Microphone`} control={
     <Button variant="outline" size="sm" className="min-h-11" onClick={() => void check()}>{busy ? t`Cancel` : t`Test`}</Button>
   }>
     <p role="status" className="text-sm text-muted-foreground">

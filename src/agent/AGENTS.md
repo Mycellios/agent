@@ -90,6 +90,10 @@
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route
   checks; external pages receive no microphone bridge. Preserve shared reviewed voice
   and Send nonces, foreground-only capture, permission denial and Recents replay guards.
+  Live WebView calls need MODIFY_AUDIO_SETTINGS for Android communication routing.
+  A microphone prompt may pause the Activity. Complete it only after a grant and an
+  unlocked foreground return to a trusted chat. Cancel on navigation, stop or denial.
+  Check MicrophonePromptTest and NavigationPolicyTest alongside a first-use call.
   Android app lock is device-local opt-in. Use Android authentication to change it and unlock.
   Cold starts and background returns keep the WebView covered and hide it from accessibility.
   Defer notifications, Quick Tap, share and picker results until unlock. Hide new notification
@@ -920,12 +924,20 @@
   say so. A checker's ask, rules, mandatory approval and existing cards or
   approvals keep asking. Verify the executor-readonly-approval Auto Review tests.
 
+- MCP servers can be shared with one switch: `McpServer.allMicos` lets every
+  Mico of the owner use the enabled server with all its tools, without a `BotMcpServer`
+  row; an assignment of a Mico still wins and can limit its tools. New servers from the
+  MCP form start shared, existing ones and marketplace apps start private. Never share a
+  memory connection or a private-network server, and keep `mcp.servers.share` a flag-only
+  write (no revision bump). Check `mcp-connector` and the MCP router and overlay tests.
+
 - Tailscale connections use the optional private Linux gateway in `infra/tailscale`.
   Each user/Space/network owns a userspace device; never enable global private
   egress or join customer routes to the API/worker host. Require both the network's
   Mico allowlist and existing MCP/tool assignments. Revalidate cached sessions,
   membership, company policy and exact MCP binding at every request. Private OAuth
-  origins require explicit per-MCP grants. Never fall back to public egress after
+  origins require explicit per-MCP grants. Never share a private-network server
+  with every Mico (`McpServer.allMicos`). Never fall back to public egress after
   a private connection fails. Verify tailscale contract/adapter, MCP connector/OAuth,
   gateway and deployment tests, `scripts/verify-tailscale-db.ts` and
   `scripts/verify-tailscale-ui.mjs`. Fixtures do not qualify real Tailscale consent.
@@ -1515,6 +1527,14 @@
   uses Stop. A turn waiting for an answer retains Send. The + menu has one Voice entry and one supported-file picker.
   Preserve recording cancellation, Space/Mico ownership and explicit Send.
 
+- Composio's connect dialog is key-first (`keyPage` on its built-in): the button opens the provider's page in the
+  system browser (password managers work), `ck_` keys connect and `ak_` project keys are refused in the dialog;
+  the in-app sign-in stays as a cancellable alternative (`connectMcpOauth` takes an AbortSignal). Integrations also
+  lists every app Composio offers (`composio-apps.json`, loaded as its own chunk and refreshed with
+  `node scripts/generate-composio-apps.mjs`; `COMPOSIO_APPS` is only the popular shortcut list): a Mico is asked to
+  connect the picked app when Composio is connected, otherwise the key dialog opens. The directory only names apps;
+  never treat it as proof that an app is connected. Verify BuiltinConnectBody, PluginsOverlay, composio-apps and
+  mcp-connect tests.
 - Marketplace integrations include a bundled remote MCP catalog when no managed
   provider is configured. Preserve managed-provider entries and deduplicate by
   app slug. Bind creation, OAuth and health checks to the edited Space; do not
@@ -2010,10 +2030,27 @@
   wallet exclusively there. Standalone deployments can use Agent billing.
   Respect explicit voice choices and MYCELLIOS_REALTIME_CALLS=false. Authenticate
   /api/voice/realtime/qwen and check Origin and owned Mico before streaming
-  mono PCM16 at 24 kHz in 40 ms frames. Reserve up to half the balance or
+  mono PCM16 at 24 kHz in 40 ms frames from the browser. Convert microphone
+  frames to 16 kHz in the relay and live probe. Preserve 24 kHz playback.
+  Trim only leading near-silence in the first Qwen reply packet. Preserve
+  the full greeting, quiet speech onsets and all subsequent packets.
+  Retry a transient upstream handshake only once before ready within the
+  original deadline and hold. Reserve up to half the balance or
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
+  Keep the Qwen voice preference on the device. Validate aliases against the
+  shared allowlist and apply the voice only in the first session update.
+  Play bundled previews without opening a billable session.
+  Qwen can greet once with tools disabled. Reattach only an authenticated,
+  detached connection to the same user, Space, Mico and link within ten
+  seconds. Never reopen a hold, replay audio or retry a send on resume.
+  Walk mode uses a foreground wake lock where available. Keep Android capture
+  foreground-only. Let farewell audio finish unless interrupted.
+  Qwen streams ordinary conversation directly with automatic tool selection.
+  Route private data, live lookups and actions through the existing tools only
+  with fresh speech from the same turn. Disable tools while voicing a result
+  or notice and restore automatic selection on completion or interruption.
   On Qwen hangup, save final user transcripts and completed spoken replies in
   a separate private task thread. Link it from an extractive recap in the owned
   Mico main chat in the same transaction. Never persist audio or tool payloads.
@@ -2027,17 +2064,21 @@
   ordinary thread RPCs and the call's client nonce. A send needs new transcribed words
   since the previous send, runs once per provider call id and is never retried when
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
-  person's own last words. A failed realtime start continues on the turn-based call.
+  person's own last words. A failed WebRTC start continues on the turn-based call.
+  For Qwen in VoiceConversation, offer a manual live retry and switch to standard
+  voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
   Request audio only for the current turn after all tool outputs, or for a greeting
   or notice. Interruptions discard pending speech without retrying the work.
   For the separate paid Qwen probe only, set OPENROUTER_API_KEY and run
   `node --conditions=development --import tsx scripts/verify-qwen-live.mjs <synthetic.pcm>`
-  with a synthetic Spanish calendar question (24 kHz mono PCM16). This verifies
+  with a synthetic Spanish calendar question (24 kHz mono PCM16). For direct
+  speech use a synthetic question about the capital of France and append
+  `--direct`. This verifies
   the provider against fixture data, not an installed call transport.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
   read of saved replies, never speech from unconfirmed drafts. Live calls return
-  a still-working notice after a three-second wait and watch for completion.
+  a still-working notice after a 900 ms wait and watch for completion.
   Keep the paid live switch explicit and visible in the main Voice settings.
   Verify voice-wallet, voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
   fixtures do not qualify a real provider session, microphone or latency.
@@ -3881,7 +3922,7 @@
   one following clip. Interruption aborts the pending request and drops its audio.
   Network dictation has a separate account-scoped opt-in. Pin the account, Space
   and Mico before recording and recheck before upload; never inherit audio consent
-  across accounts. Existing device/provider dictation remains the default. Convert
+  across accounts. Computers keep device/provider dictation as the default. Phones and the PWA with nothing chosen (`networkTranscriptionChosen` false, automatic engine, auto/es/en language, no transcribing provider, not the Android app) use the network after the free `/api/voice/transcribe/check` passes (answer reused 5 minutes); a refused check keeps the device path, and any saved choice ends the default. Convert
   to bounded PCM on the device, with no paid retry or provider fallback. Verify
   network-transcription-isolation, dictation-network and transcription-audio tests.
   Verify mycellios-network-speech, voice and tts tests.
