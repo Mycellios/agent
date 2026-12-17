@@ -8954,4 +8954,3 @@ msgstr "{0} uygulamanın tümünü gör"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Daha az göster"
-

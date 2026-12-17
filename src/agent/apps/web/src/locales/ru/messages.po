@@ -8955,4 +8955,3 @@ msgstr "Показать все приложения ({0})"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Показать меньше"
-

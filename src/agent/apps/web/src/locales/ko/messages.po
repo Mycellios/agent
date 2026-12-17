@@ -8954,4 +8954,3 @@ msgstr "앱 {0}개 모두 보기"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "간략히 보기"
-

@@ -8954,4 +8954,3 @@ msgstr "Alle {0} apps bekijken"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Minder tonen"
-

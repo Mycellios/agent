@@ -8954,4 +8954,3 @@ msgstr "{0} 個のアプリをすべて見る"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "表示を減らす"
-
