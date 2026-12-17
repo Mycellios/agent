@@ -182,23 +182,14 @@ export interface FinalizeRunResult {
 
 /**
  * A run that holds private text from the owner's other chats (the evening check of open loops):
- * its terminal write happens only while this worker's lease is live: the run's row is locked right
- * after the thread lock, before its sources, and the clock is read after that lock and the re-check, so
- * a wait for the lock never publishes under a lease that expired meanwhile. A reply is posted only if
- * `stillCurrent` confirms its sources, read inside the same transaction (it takes its own locks on
- * those sources), so an answer that lands before the commit can never leave a stale reminder behind.
+ * its terminal write happens only while this worker's lease is live (the clock read after the
+ * locks), and a reply is posted only if `stillCurrent` confirms its sources, read inside the same
+ * transaction after the thread lock (it takes its own locks on those sources), so an answer that
+ * lands before the commit can never leave a stale reminder behind.
  */
 export interface PrivateRunFinalize {
   requireLiveLease: true;
   stillCurrent?: (tx: Prisma.TransactionClient) => Promise<boolean>;
-  /**
-   * Written in the same transaction right after the reply is posted, so it commits with the reply or
-   * not at all: only for a completed run whose reply was written, after `stillCurrent` confirmed its
-   * sources and the terminal write confirmed the live lease, given that write's instant. False (it could
-   * not write everything it must) withholds the whole publication: rolled back, the run ends quiet.
-   * Never called for a withheld, quiet or failed end.
-   */
-  afterPublish?: (tx: Prisma.TransactionClient, now: Date) => Promise<boolean>;
 }
 
 interface FinalizeRunBase {
@@ -1996,9 +1987,6 @@ async function finalizeRunOnce(
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
     }
-    // A private run holds its run row from here (thread, run, then its sources: the order of every
-    // private write), so the clock read below cannot be overtaken by a wait for that lock.
-    if (input.privateRun) await tx.$queryRaw`SELECT id FROM runs WHERE id = ${input.runId} FOR UPDATE`;
     // A private reply is posted only while its sources are still what it was written from; a read
     // that fails counts as changed. Checked before anything is written, so a refusal rolls back.
     if (input.privateRun?.stillCurrent && input.outcome === "completed" && input.blocks.length > 0) {
@@ -2121,8 +2109,6 @@ async function finalizeRunOnce(
         },
       });
       firstResponse = response.firstResponse;
-      if (input.outcome === "completed" && !reportedFailure && input.privateRun?.afterPublish &&
-        !(await input.privateRun.afterPublish(tx, now))) throw new PrivatePublicationWithheld();
     }
     const lastEvent = await appendEventInTransaction(tx, {
       spaceId: input.spaceId,

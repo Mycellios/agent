@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReplyWithTopics, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -584,7 +584,7 @@ import {
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
-import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, openLoopsPublication, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
+import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
 import { PRIVATE_TURN_ERROR, PRIVATE_TURN_FAILURE_CODE, privateTurnRequest } from "./private-turn.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
@@ -5276,12 +5276,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const loopsCurrentGiven = (): OpenLoopsGiven => ({
           threads: loopsGiven.threads,
           items: loopsGiven.items.map((item) => loopsOwn.get(item.id) ?? item),
-          ...(loopsGiven.topics ? { topics: loopsGiven.topics } : {}),
+          ...(loopsGiven.topicIds ? { topicIds: loopsGiven.topicIds } : {}),
         });
         // The only topics the check's context and tools show or change: those it was handed (the
-        // pre-filter's eligible ones, at most five). Questions, tasks and other items are as before.
+        // pre-filter's eligible ones, at most two). Questions, tasks and other items are as before.
         const loopsAdmits = (given: OpenLoopsGiven) => {
-          const topics = new Set((given.topics ?? []).map((topic) => topic.id));
+          const topics = new Set(given.topicIds ?? []);
           return (item: { id: string; title: string }) => !isTopicLoopItem(item) || topics.has(item.id);
         };
         const loopsRunLease = { runId, leaseOwner: workerId, leaseFence: fence };
@@ -6591,8 +6591,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // The evening check's scratchpad (phase 5): checked from the request alone first, never
         // journaled (a private turn is never resumed or replayed), each write inside one transaction
         // that holds this worker's live lease on the run, each edit compared with what the model saw.
-        const loopsSnapshot = (item: { id: string; title: string; status: string; updatedAt: string; notes: string }): OpenLoopItemSnapshot =>
-          ({ id: item.id, title: item.title, status: item.status, updatedAt: new Date(item.updatedAt), notes: item.notes });
+        const loopsSnapshot = (item: { id: string; title: string; status: string; updatedAt: string }): OpenLoopItemSnapshot =>
+          ({ id: item.id, title: item.title, status: item.status, updatedAt: new Date(item.updatedAt) });
         const privateLoopsWrite = async <T,>(write: (prisma: PrismaClient) => Promise<T>): Promise<T | { error: string }> => {
           const outcome = await deps.prisma.$transaction(async (tx) =>
             (await holdsLiveRunLease(tx, loopsRunLease)) ? { done: await write(tx as unknown as PrismaClient) } : null);
@@ -12496,14 +12496,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun),
               );
           let finalBlocks = proposedFinalBlocks;
-          // The check's message is bounded here, not by its prompt: five items, at most two topics,
-          // only its chats' links. The topics it still names are the only ones it can deliver.
-          let loopsNamedTopics: string[] = [];
-          if (loopsRun) {
-            const bounded = boundedOpenLoopsReply(finalBlocks, loopsGiven);
-            finalBlocks = bounded.blocks;
-            loopsNamedTopics = bounded.topicIds;
-          }
+          // The check's message is bounded here, not by its prompt: five items, only its chats' links.
+          if (loopsRun) finalBlocks = boundedOpenLoopsBlocks(finalBlocks, loopsGiven);
           if (closingReport) {
             finalBlocks = compactDelegatedClosingReply(finalBlocks);
             if (ownerRequestSpanish) finalBlocks = localizeSpanishReportLabels(finalBlocks, ownerRequestText);
@@ -12569,9 +12563,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ...(reportedRoutineFailure ? { reportedFailure: reportedRoutineFailure } : {}),
             // The check publishes only while this worker holds a live lease and, in the same
             // transaction, every loop it was given is still open as it read it (sources locked).
-            // The reminders on the topics its message names are written in that same transaction,
-            // only once the reply is posted, all of them or nothing is posted (it ends quiet).
-            ...(loopsRun ? { privateRun: openLoopsPublication(run, loopsCurrentGiven, loopsNamedTopics) } : {}),
+            ...(loopsRun
+              ? {
+                  privateRun: {
+                    requireLiveLease: true as const,
+                    stillCurrent: (tx: Prisma.TransactionClient) =>
+                      recheckOpenLoopsTurn(tx as unknown as PrismaClient, run, loopsCurrentGiven(), undefined, undefined, { lock: true }).then((turn) => turn.ok),
+                  },
+                }
+              : {}),
           });
           if (!completed) return;
           // The route that answered is healthy again: forget its rest, probe or not.
@@ -13424,22 +13424,12 @@ export function briefOutputCeiling(maxTokens: number | undefined, briefRun: bool
 /** A backup model of a brief's turn keeps the brief's output ceiling, like its primary model. */
 /** The evening check's reply as one bounded text block, or nothing (exact NO_RESPONSE or empty). */
 export function boundedOpenLoopsBlocks(blocks: MessageBlock[], given: OpenLoopsGiven): MessageBlock[] {
-  return boundedOpenLoopsReply(blocks, given).blocks;
-}
-
-/**
- * The same bound, with the ids of the topics the bounded message still names (by their references):
- * none when it posts nothing.
- */
-export function boundedOpenLoopsReply(blocks: MessageBlock[], given: OpenLoopsGiven): { blocks: MessageBlock[]; topicIds: string[] } {
   const text = blocks
     .flatMap((block) => (block.kind === "text" ? [block.text] : []))
     .join("\n")
     .trim();
-  const refs = new Map((given.topics ?? []).map((topic) => [topic.ref.toLowerCase(), topic.id]));
-  const bounded = boundOpenLoopsReplyWithTopics(text, given.threads.flatMap((thread) => (thread.chat ? [thread.chat] : [])), [...refs.keys()]);
-  if (!bounded.text.trim() || bounded.text === "NO_RESPONSE") return { blocks: [], topicIds: [] };
-  return { blocks: [{ kind: "text", text: bounded.text }], topicIds: bounded.topics.flatMap((ref) => (refs.has(ref) ? [refs.get(ref)!] : [])) };
+  const bounded = boundOpenLoopsReply(text, given.threads.flatMap((thread) => (thread.chat ? [thread.chat] : [])));
+  return !bounded.trim() || bounded === "NO_RESPONSE" ? [] : [{ kind: "text", text: bounded }];
 }
 
 export function capBriefModel<T extends { maxTokens?: number }>(model: T, briefRun: boolean): T {

@@ -480,37 +480,21 @@
   fresh read. Pi makes one HTTP attempt per call (`maxRetries: 0`, no transient retry, restart or length recovery;
   tool results still get their next call), sends `cacheRetention: "none"`, gives tool events local ids and keeps a
   response id only in a provider's own format. Its reply is bounded by `boundOpenLoopsReply` (five list items,
-  1,200 visible characters, links only to the chats it was given; exact `NO_RESPONSE` stays silent). Its
-  publication is `openLoopsPublication` (`finalizeRun`'s `privateRun`): for private runs only, `finalizeRun` locks
-  the run row right after the thread (thread, run, then sources) and reads its clock after that lock and the
-  re-check; other runs finalize byte-identically.
+  1,200 characters, links only to the chats it was given; exact `NO_RESPONSE` stays silent).
   Topics left open (same switch and setting, no migration) are open loops titled `OPEN_LOOP_TOPIC_MARKER` (`↺~`):
   the standing rule adds one when the person moves on from an unresolved problem (with a negative list for offers,
-  "drop it", small talk and solved problems); `keepOpenLoopKind` keeps each kind on rewording. They are forgotten
-  after 12 hours and ignored after 7 days (`openLoopForgotten`, the Needs-you SQL). `eligibleTopicItems` pages
-  topic rows (50 per page, at most 500) and passes open ones with fewer than two reminders and changed since the
-  last, unless `forgottenEntrySetAside` (Done, Not useful or held on this Mico's current forgotten entry, read for
-  that Mico only under the switch passed in: states are per entry, never per item); at most 5 go in as
-  `[t1]`… references, and the check's scratchpad context, `scratchpad_list` and `scratchpad_update` see only those
-  topics (`scratchpad_add` refuses `↺~`). `recheckOpenLoopsTurn` also requires each handed topic to stay eligible
-  (`topicLoopStillEligible`, 7 days to the millisecond, its notes as handed over, no new set-aside).
-  `boundOpenLoopsReplyWithTopics` (also behind `boundOpenLoopsReply`) normalizes the reply, renders each line to
-  what the person sees (references kept apart, links, bare addresses) before classifying and counting it, bounds
-  items and topics on those lines, and only then cuts the visible text (an item keeps its references while some
-  of its words survive; empty means silent): never count on raw Markdown. The reminder
-  (`recordOpenLoopReminders`, a content-free `↺ reminded <instant> (<n>)` notes line, count 1..2) is written by
-  `finalizeRun`'s `privateRun.afterPublish` with the terminal write's instant, inside the publication
-  transaction: it takes the Needs-you lock (`needsYouLockKey`) shared, locks the named topic rows, re-checks each
-  exactly as held and still eligible, then compare-and-sets keeping `updatedAt`; if any named open topic cannot
-  be recorded it returns false and the whole publication rolls back and ends quiet. Every reader and writer of
-  that line goes through `normalizeOpenLoopText` (`isOpenLoopReminderLine`, `withoutOpenLoopReminderLines`,
-  `openLoopReminder`, `withOpenLoopReminder`, `openLoopToolNotes`). Ordinary tools drop any reminder line a Mico
-  writes, keep the valid one only while the item is still a topic, and with the switch on write notes or titles
-  as a compare-and-set on the title and notes they read (re-read and rebuilt up to three times); topic notes are
-  capped at `OPEN_LOOP_TOPIC_NOTES_MAX`, every note stays within 4,000 characters, cut on a grapheme boundary
-  (`cutAtGrapheme`). The person's API edits are a deliberate reset. Check runs always use `OPEN_LOOPS_PROMPT`, never the routine's stored copy. Known limitation: routine
-  history cannot open the person's other conversations, so the prompt asks only to check what its tools show and
-  to stay silent when unsure; do not widen history access for it. Every failure (missing
+  "drop it", small talk and solved problems); `keepOpenLoopKind` keeps each kind on rewording. The passive lists
+  count them forgotten after 12 hours and ignore them after 7 days (`openLoopForgotten`, the Needs-you SQL).
+  `eligibleTopicItems` hands the check at most 2 open topics, oldest first, untouched at least 12 and less than
+  48 hours (in SQL; any edit restarts the window), unless `forgottenEntrySetAside` (Done, Not useful or held on
+  this Mico's current forgotten entry, read for that Mico only under the switch passed in). The check's
+  scratchpad context, `scratchpad_list` and `scratchpad_update` see only those topics (`scratchpad_add` refuses
+  `↺~`), and its prompt keeps 5 items overall and never repeats a recent reminder. Nothing is written to a topic
+  on delivery: do not reintroduce reminder records in notes or a publication hook (removed after review rounds
+  found races, forgery and length edge cases). Check runs always use `OPEN_LOOPS_PROMPT`, never the routine's
+  stored copy. Known limitation: routine history cannot open the person's other conversations, so the prompt
+  asks only to check what its tools show and to stay silent when unsure; do not widen history access for it.
+  Every failure (missing
   model and preparation errors included: the setup catch neither logs the error nor requeues) records, logs,
   notifies and escalates only `PRIVATE_TURN_ERROR` (no failover, automatic recovery or retry), a restart saves
   nothing to resume, and the turn schedules no memory review. A completion notice follows the routine's `notify`

@@ -80,22 +80,12 @@ const loopsCreditsMock = vi.hoisted(() => vi.fn(async () => true));
 const loopsRecheckMock = vi.hoisted(() =>
   vi.fn(async (): Promise<{ ok: true } | { ok: false; reason: "answered" | "nothing" }> => ({ ok: true })),
 );
-// After a delivered message, a reminder is recorded on each topic it named (tested against
-// PostgreSQL in open-loops.postgres.test.ts); here only which topics are passed, and when.
-const loopsReminderMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => true));
-vi.mock("./open-loops.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./open-loops.js")>();
-  return {
-    ...actual,
-    prepareOpenLoopsTurn: loopsTurnMock,
-    recheckOpenLoopsTurn: loopsRecheckMock,
-    openLoopsCreditsAvailable: loopsCreditsMock,
-    recordOpenLoopReminders: loopsReminderMock,
-    // The real publication, with its database steps stood in for.
-    openLoopsPublication: (...args: Parameters<typeof actual.openLoopsPublication>) =>
-      actual.openLoopsPublication(args[0], args[1], args[2], args[3], { recheck: loopsRecheckMock as never, record: loopsReminderMock as never }),
-  };
-});
+vi.mock("./open-loops.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./open-loops.js")>()),
+  prepareOpenLoopsTurn: loopsTurnMock,
+  recheckOpenLoopsTurn: loopsRecheckMock,
+  openLoopsCreditsAvailable: loopsCreditsMock,
+}));
 // Telemetry export is off unless a test turns it on (the private-content sink scan does).
 const telemetryFactory = vi.hoisted(() => vi.fn());
 vi.mock("./pi-telemetry-otel.js", async (original) => ({
@@ -550,7 +540,7 @@ function fixture({
   // writes nothing; a reply whose sources changed is withheld (nothing posted, run quiet).
   const finalizeRun = vi.fn(async (input: {
     leaseOwner?: string; leaseFence?: number; outcome?: string; blocks?: unknown[];
-    privateRun?: { requireLiveLease?: boolean; stillCurrent?: (tx: unknown) => Promise<boolean>; afterPublish?: (tx: unknown, now: Date) => Promise<boolean> };
+    privateRun?: { requireLiveLease?: boolean; stillCurrent?: (tx: unknown) => Promise<boolean> };
   } = {}): Promise<{ continuationRunId: null; withheld?: true } | false> => {
     if (input.privateRun?.requireLiveLease) {
       const live = run.status === "running" && (run as { leaseOwner?: string }).leaseOwner === input.leaseOwner &&
@@ -560,12 +550,6 @@ function fixture({
     if (input.privateRun?.stillCurrent && input.outcome === "completed" && input.blocks?.length) {
       const current = await input.privateRun.stillCurrent(transactionalPrisma).catch(() => false);
       if (!current) return { continuationRunId: null, withheld: true };
-    }
-    // What the publication's own transaction adds once the reply is posted (still under the lease).
-    // If it could not write everything, nothing is posted and the run ends quiet.
-    if (input.privateRun?.afterPublish && input.outcome === "completed" && input.blocks?.length &&
-      !(await input.privateRun.afterPublish(transactionalPrisma, new Date()))) {
-      return { continuationRunId: null, withheld: true };
     }
     return { continuationRunId: null };
   });
@@ -3790,151 +3774,57 @@ describe("evening check of open loops: one private mode, deny by default", () =>
     });
 
     describe("topics left open", () => {
-      const at = new Date("2026-12-15T07:00:00.000Z");
-      const topic = (id: string, title: string) => ({ id, title: `\u21BA~ ${title}`, status: "open", updatedAt: at });
-      const items = [topic("p1", "Printer jams"), topic("p2", "Router drops"), topic("p3", "Roof leaks")];
-      const withTopics = () => loopsTurnMock.mockImplementation(async () => ({
-        ok: true, note: privateNote,
-        given: { threads: [], items, topics: [{ ref: "t1", id: "p1" }, { ref: "t2", id: "p2" }, { ref: "t3", id: "p3" }] },
-      }) as never);
-      beforeEach(() => {
-        loopsReminderMock.mockReset();
-        loopsReminderMock.mockImplementation(async () => true);
-      });
-
-      it("keeps at most two topics on the server, takes their references out, and records a reminder only for those delivered", async () => {
-        withTopics();
-        const { f } = await realPiCheck(() => wireReply({ content: "- [t1] Printer: try the new driver?\n- [t2] Router: did the reset help?\n- [t3] Roof: get a quote?\n- Did you book the table?" }));
+      it("shows and changes only the handed topics: no other topic in its instructions or tools, and adds none", async () => {
+        const now = Date.now();
+        const handedTopic = { id: "handed", botId: "bot-1", title: "\u21BA~ Printer jams", status: "open", notes: "", createdAt: new Date(now - 20 * 3_600_000), updatedAt: new Date(now - 13 * 3_600_000) };
+        const unhanded = { ...handedTopic, id: "unhanded", title: "\u21BA~ SIMULATED_UNHANDED", notes: "SIMULATED_NOTES", updatedAt: new Date(now - 60 * 3_600_000) };
+        const question = { ...handedTopic, id: "q", title: "\u21BA Confirm the venue", updatedAt: new Date(now - 4 * 3_600_000) };
+        loopsTurnMock.mockImplementation((async () => ({
+          ok: true, note: privateNote,
+          given: { threads: [], items: [{ id: handedTopic.id, title: handedTopic.title, status: "open", updatedAt: handedTopic.updatedAt }], topicIds: ["handed"] },
+        })) as never);
+        const listed: unknown[] = [];
+        const edits: unknown[] = [];
+        const added: unknown[] = [];
+        const { f, handed } = await realPiCheck((body, call) => {
+          if (call === 1) return toolCall("scratchpad_list", {});
+          if (call === 2) {
+            listed.push(JSON.stringify((body as { messages?: unknown[] }).messages?.at(-1)));
+            return toolCall("scratchpad_update", { itemId: unhanded.id, title: "Changed by check" });
+          }
+          if (call === 3) return toolCall("scratchpad_add", { title: "\u21BA~ A new topic from the check" });
+          return wireReply({ content: "NO_RESPONSE" });
+        });
+        Object.assign(f.prisma.scratchpadItem, {
+          findMany: vi.fn(async () => [unhanded, handedTopic, question]),
+          create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { added.push(data); return { ...handedTopic, ...data, id: "new" }; }),
+          updateManyAndReturn: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { edits.push({ id: where.id, ...data }); return [{ ...unhanded, ...data }]; }),
+        });
         await f.run(true);
-        const published = f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
-        expect(published?.blocks).toEqual([{ kind: "text", text: "- Printer: try the new driver?\n- Router: did the reset help?\n- Did you book the table?" }]);
-        expect(loopsReminderMock).toHaveBeenCalledOnce();
-        const [, scope, recorded] = loopsReminderMock.mock.calls[0]!;
-        expect(scope).toEqual({ spaceId: "space-1", userId: "user-1", botId: "bot-1" });
-        expect(recorded).toEqual([items[0], items[1]]);
+        const instructions = handed()!.instructions;
+        expect(instructions).not.toContain("SIMULATED_UNHANDED");
+        expect(instructions).not.toContain("SIMULATED_NOTES");
+        expect(instructions).toContain("Printer jams");
+        expect(instructions).toContain("Confirm the venue");
+        expect(listed.join()).not.toContain("SIMULATED");
+        expect(listed.join()).toContain("Printer jams");
+        expect(listed.join()).toContain("Confirm the venue");
+        expect(edits).toEqual([]);
+        expect(added).toEqual([]);
       });
 
-      it("records no reminder when the reply is withheld or the check stays silent", async () => {
-        withTopics();
-        const withheld = await realPiCheck(() => wireReply({ content: "- [t1] Printer: try the new driver?" }));
-        loopsRecheckMock.mockImplementation((async (...args: unknown[]) =>
-          (args[5] as { lock?: boolean } | undefined)?.lock ? { ok: false, reason: "answered" } : { ok: true }) as never);
-        await withheld.f.run(true);
-        expect(await withheld.f.finalizeRun.mock.results.at(-1)!.value).toEqual(expect.objectContaining({ withheld: true }));
-        expect(loopsReminderMock).not.toHaveBeenCalled();
-
-        loopsRecheckMock.mockImplementation(async () => ({ ok: true }));
-        const silent = await realPiCheck(() => wireReply({ content: "NO_RESPONSE" }));
-        await silent.f.run(true);
-        const published = silent.f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
-        expect(published?.blocks).toEqual([]);
-        expect(loopsReminderMock).not.toHaveBeenCalled();
+      it("uses the current instructions for a run queued with an older stored prompt", async () => {
+        const prompts: string[] = [];
+        const { f } = await realPiCheck((body) => {
+          prompts.push(JSON.stringify((body as { messages?: unknown[] }).messages ?? []));
+          return wireReply({ content: "NO_RESPONSE" });
+        }, { prompt: "Evening check of open loops. An older wording without topics." });
+        await f.run(true);
+        expect(prompts.length).toBeGreaterThan(0);
+        expect(prompts[0]).toContain(JSON.stringify(OPEN_LOOPS_PROMPT).slice(1, 120));
+        expect(prompts[0]).not.toContain("An older wording without topics");
       });
     });
-
-  describe("topics left open: review fixes (R2)", () => {
-    const topicAt = new Date(Date.now() - 13 * 60 * 60 * 1000);
-    const topicItem = { id: "x", title: "\u21BA~ EXAMPLE", status: "open", updatedAt: topicAt, notes: "" };
-    const withTopic = () => loopsTurnMock.mockImplementation((async () => ({
-      ok: true, note: "<open_loops>\n- [t1] \u21BA~ EXAMPLE (id x)\n</open_loops>",
-      given: { threads: [], items: [topicItem], topics: [{ ref: "t1", id: "x" }] },
-    })) as never);
-    beforeEach(() => {
-      loopsReminderMock.mockReset();
-      loopsReminderMock.mockImplementation(async () => true);
-    });
-
-    it("records the reminder inside the publication, while this worker still holds the running run (finding 1)", async () => {
-      withTopic();
-      const { f } = await realPiCheck(() => wireReply({ content: "- [t1] Try the reset again?" }));
-      const states: Array<{ status: string; leaseOwner: unknown }> = [];
-      loopsReminderMock.mockImplementation(async () => {
-        const row = (await f.prisma.run.findUnique()) as { status: string; leaseOwner?: unknown };
-        states.push({ status: row.status, leaseOwner: row.leaseOwner ?? null });
-        return true;
-      });
-      // The real store releases the lease when the run ends.
-      const finalize = f.finalizeRun.getMockImplementation()!;
-      f.finalizeRun.mockImplementation((async (input: Parameters<typeof finalize>[0]) => {
-        const result = await finalize(input);
-        if (result) Object.assign((await f.prisma.run.findUnique()) as object, { status: "completed", leaseOwner: null, leaseExpiresAt: null });
-        return result;
-      }) as never);
-      await f.run(true);
-      expect(states).toEqual([{ status: "running", leaseOwner: expect.any(String) }]);
-    });
-
-    it("shows and changes only the admitted topics: no older, parked-by-reminders or unhanded topic in its instructions or tools (finding 3)", async () => {
-      const now = Date.now();
-      const ancient = { id: "too-old", botId: "bot-1", title: "\u21BA~ SIMULATED_EXPIRED", status: "open", notes: "SIMULATED_NOTES", createdAt: new Date(now - 9 * 86_400_000), updatedAt: new Date(now - 8 * 86_400_000) };
-      const parked = { ...ancient, id: "reminded", title: "\u21BA~ SIMULATED_PARKED", notes: `\u21BA reminded ${new Date(now - 3_600_000).toISOString()} (2)`, updatedAt: new Date(now - 20 * 3_600_000) };
-      const question = { ...ancient, id: "q", title: "\u21BA Confirm the venue", notes: "", updatedAt: new Date(now - 4 * 3_600_000) };
-      const listed: unknown[] = [];
-      const edits: unknown[] = [];
-      const added: unknown[] = [];
-      const { f, handed } = await realPiCheck((body, call) => {
-        if (call === 1) return toolCall("scratchpad_list", {});
-        if (call === 2) {
-          listed.push(JSON.stringify((body as { messages?: unknown[] }).messages?.at(-1)));
-          return toolCall("scratchpad_update", { itemId: ancient.id, title: "Changed by check" });
-        }
-        if (call === 3) return toolCall("scratchpad_add", { title: "\u21BA~ A new topic from the check" });
-        return wireReply({ content: "NO_RESPONSE" });
-      });
-      Object.assign(f.prisma.scratchpadItem, {
-        findMany: vi.fn(async () => [parked, ancient, question]),
-        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { added.push(data); return { ...ancient, ...data, id: "new" }; }),
-        updateManyAndReturn: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { edits.push({ id: where.id, ...data }); return [{ ...ancient, ...data }]; }),
-      });
-      await f.run(true);
-      const instructions = handed()!.instructions;
-      expect(instructions).not.toContain("SIMULATED_EXPIRED");
-      expect(instructions).not.toContain("SIMULATED_PARKED");
-      expect(instructions).not.toContain("SIMULATED_NOTES");
-      expect(instructions).toContain("Confirm the venue");
-      expect(listed.join()).not.toContain("SIMULATED");
-      expect(listed.join()).toContain("Confirm the venue");
-      expect(edits).toEqual([]);
-      expect(added).toEqual([]);
-    });
-
-    it("uses the current instructions for a run queued with an older stored prompt (finding 5)", async () => {
-      const prompts: string[] = [];
-      const { f } = await realPiCheck((body) => {
-        prompts.push(JSON.stringify((body as { messages?: unknown[] }).messages ?? []));
-        return wireReply({ content: "NO_RESPONSE" });
-      }, { prompt: "Evening check of open loops. An older wording without topic references." });
-      await f.run(true);
-      expect(prompts.length).toBeGreaterThan(0);
-      expect(prompts[0]).toContain(JSON.stringify(OPEN_LOOPS_PROMPT).slice(1, 120));
-      expect(prompts[0]).not.toContain("An older wording without topic references");
-    });
-
-    it("posts, notifies and records nothing for a reply that is only a topic reference (finding 8)", async () => {
-      withTopic();
-      const { f, notices } = await realPiCheck(() => wireReply({ content: "- [t1]" }));
-      await f.run(true);
-      const published = f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
-      expect(published?.blocks).toEqual([]);
-      expect(notices).toEqual([]);
-      expect(loopsReminderMock).not.toHaveBeenCalled();
-    });
-
-    it("posts and notifies nothing when a named topic's reminder cannot be recorded, with the terminal write's instant (fix cycle 2, B)", async () => {
-      withTopic();
-      const { f, notices } = await realPiCheck(() => wireReply({ content: "- [t1] Try the reset again?" }));
-      const instants: Date[] = [];
-      loopsReminderMock.mockImplementation(async (...args: unknown[]) => {
-        instants.push(args[3] as Date);
-        return false;
-      });
-      await f.run(true);
-      expect(loopsReminderMock).toHaveBeenCalledOnce();
-      expect(instants[0]).toBeInstanceOf(Date);
-      expect(await f.finalizeRun.mock.results.at(-1)!.value).toEqual(expect.objectContaining({ withheld: true }));
-      expect(notices).toEqual([]);
-    });
-  });
   });
 });
 

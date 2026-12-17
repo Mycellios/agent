@@ -12,13 +12,11 @@ import {
   eligibleTopicItems,
   evaluateOpenLoops,
   openLoopsCreditsAvailable,
-  openLoopsPublication,
   openLoopsStatus,
   prepareOpenLoopsTurn,
   openLoopsWork,
   queueManualOpenLoops,
   recheckOpenLoopsTurn,
-  recordOpenLoopReminders,
   realignOpenLoopsTimezone,
   staleOpenLoopItems,
   updateOpenLoops,
@@ -388,122 +386,6 @@ describePostgres("Open loops (PostgreSQL)", () => {
     expect(view.items.filter((item) => item.kind === "forgotten").map((item) => [item.botId, item.feedback])).toEqual([[leo.botId, "useful"]]);
   });
 
-  it("counts a topic as forgotten after 12 hours (a question after 3) and ignores it after 7 days, only while the switch is on", async () => {
-    const owner = await provision();
-    const leo = await mico(owner);
-    const item = (botId: string, title: string, age: number, status = "open") =>
-      ({ spaceId: owner.spaceId, botId, userId: owner.userId, title, status, updatedAt: ago(age) });
-    await system.scratchpadItem.createMany({ data: [
-      item(owner.botId, "\u21BA~ Printer jams: driver not tried", 13 * HOUR),
-      item(owner.botId, "\u21BA~ Router drops: reset not tried", 11 * HOUR),
-      item(owner.botId, "\u21BA~ Roof leak: no quote yet", 8 * DAY),
-      item(owner.botId, "\u21BA Confirm the venue", 4 * HOUR),
-      item(leo.botId, "\u21BA~ Boiler noise: plumber not called", 8 * DAY),
-    ] });
-    const list = async () => (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), now))).items
-      .filter((entry) => entry.kind === "forgotten").map((entry) => [entry.botId, entry.count, entry.detail]).sort();
-
-    // Switch off: the markers mean nothing, a day as for any item (and the old topics count).
-    expect(await list()).toEqual([
-      [leo.botId, 1, "\u21BA~ Boiler noise: plumber not called"],
-      [owner.botId, 1, "\u21BA~ Roof leak: no quote yet"],
-    ].sort());
-
-    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-    // On: the 13-hour topic and the 4-hour question; the 11-hour topic is too fresh and the 8-day ones are ignored.
-    expect(await list()).toEqual([[owner.botId, 2, "\u21BA~ Printer jams: driver not tried"]]);
-    // The question path of the check reads only questions and tasks; topics are read on their own.
-    expect((await runAsTenant(tenant(owner), () => staleOpenLoopItems(db.prisma, scopeOf(owner), now))).map((row) => row.title)).toEqual(["\u21BA Confirm the venue"]);
-    expect((await runAsTenant(tenant(owner), () => eligibleTopicItems(db.prisma, scopeOf(owner), now))).map((row) => row.title)).toEqual(["\u21BA~ Printer jams: driver not tried"]);
-  });
-
-  it("runs the check for an eligible topic with no question chat, and stays quiet at zero cost for 11 hours, 8 days, done, parked, Done or Not useful", async () => {
-    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-    const ready = async (age: number, status = "open") => {
-      const owner = await provision();
-      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
-      const { routine } = await due(owner);
-      await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA~ Printer jams: driver not tried", status, notes: "", updatedAt: ago(age) } });
-      return { owner, routine };
-    };
-    const quiet = async (owner: Identity, routine: { id: string; timezone: string }) => {
-      expect(await gate(owner, routine)).toEqual({ run: false, reason: "nothing" });
-      expect(await manual(owner)).toEqual({ ok: true, runId: null, created: false, nothing: true });
-      expect(await checkRuns(owner.botId)).toEqual([]);
-    };
-
-    const eligible = await ready(13 * HOUR);
-    expect(await gate(eligible.owner, eligible.routine)).toEqual({ run: true });
-    for (const [age, status] of [[11 * HOUR, "open"], [8 * DAY, "open"], [13 * HOUR, "done"], [13 * HOUR, "parked"]] as const) {
-      const skipped = await ready(age, status);
-      await quiet(skipped.owner, skipped.routine);
-    }
-
-    // The person marked this Mico's forgotten entry Done, or Not useful, in Needs you: quiet.
-    for (const action of ["done", "not_useful"] as const) {
-      const marked = await ready(13 * HOUR);
-      const [entry] = (await runAsTenant(tenant(marked.owner), () => collectNeedsYou(db.prisma, tenant(marked.owner), now))).items.filter((one) => one.kind === "forgotten");
-      expect(entry).toBeDefined();
-      expect(await runAsTenant(tenant(marked.owner), () =>
-        updateNeedsYouItem(db.prisma, tenant(marked.owner), { key: entry!.key, since: entry!.since, action, kind: entry!.kind, count: entry!.count }, now))).toEqual({ changed: true });
-      await quiet(marked.owner, marked.routine);
-      // A new forgotten item makes the entry another one: its topics count again.
-      await system.scratchpadItem.create({ data: { ...scopeOf(marked.owner), title: "\u21BA~ Router drops: reset not tried", status: "open", notes: "", updatedAt: ago(14 * HOUR) } });
-      expect(await gate(marked.owner, marked.routine)).toEqual({ run: true });
-    }
-  });
-
-  it("hands topics over with references, records a reminder only for the delivered ones, skips them until they change and parks them after two", async () => {
-    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-    const owner = await provision();
-    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
-    const { routine, scheduledAt } = await due(owner);
-    const router = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA~ Router drops: reset not tried", status: "open", notes: "Asked on Monday.", updatedAt: ago(14 * HOUR) } });
-    const printer = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA~ Printer jams: driver not tried", status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
-    const claimed = await claim(owner, { ...routine, timezone: routine.timezone }, scheduledAt);
-    const check = (claimed as { run: Parameters<typeof prepareOpenLoopsTurn>[1] }).run;
-    const when = new Date(now.getTime() + MINUTE);
-    const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
-    if (!turn.ok) throw new Error(`not ready: ${turn.reason}`);
-    expect(turn.given.topics).toEqual([{ ref: "t1", id: router.id }, { ref: "t2", id: printer.id }]);
-    expect(turn.note).toContain(`[t1] \u21BA~ Router drops: reset not tried (id ${router.id}`);
-    expect(turn.note).toContain("[t2]");
-    // Its items are re-checked like every other loop it holds: the owner's edit ends it.
-    expect(turn.given.items.map((item) => item.id).sort()).toEqual([router.id, printer.id].sort());
-
-    // A topic is recorded against the version it was handed over at, notes included.
-    const snapshot = (row: { id: string; title: string; status: string; updatedAt: Date; notes: string }) => ({ id: row.id, title: row.title, status: row.status, updatedAt: row.updatedAt, notes: row.notes });
-    const work = (at: Date) => runAsTenant(tenant(owner), () => openLoopsWork(db.prisma, scopeOf(owner), at));
-    const record = (rows: Array<{ id: string; title: string; status: string; updatedAt: Date; notes: string }>, at: Date) =>
-      runAsTenant(tenant(owner), () => recordOpenLoopReminders(db.prisma, scopeOf(owner), rows.map(snapshot), at));
-
-    // Only the router was in the delivered message.
-    expect(await record([router], when)).toBe(true);
-    const reminded = await system.scratchpadItem.findUniqueOrThrow({ where: { id: router.id } });
-    expect(reminded.notes).toBe(`Asked on Monday.\n\u21BA reminded ${when.toISOString()} (1)`);
-    expect(reminded.updatedAt).toEqual(router.updatedAt);
-    expect(reminded.title).toBe(router.title);
-    // The next check is not handed the router until it changes; the printer still is.
-    const next = new Date(when.getTime() + DAY);
-    expect((await work(next)).topics.map((item) => item.id)).toEqual([printer.id]);
-    // A stale snapshot (the item changed since the turn read it) records nothing.
-    const changedAt = new Date(when.getTime() + MINUTE);
-    await system.scratchpadItem.update({ where: { id: router.id }, data: { title: "\u21BA~ Router drops: reset tried, still drops", updatedAt: changedAt } });
-    expect(await record([router], new Date(when.getTime() + 2 * MINUTE))).toBe(false);
-    // Changed after its reminder (and 12 hours old again): handed over again.
-    const later = new Date(changedAt.getTime() + 13 * HOUR);
-    const again = (await work(later)).topics.find((item) => item.id === router.id);
-    expect(again).toBeDefined();
-    // A second reminder, then another change: parked for the check after two reminders.
-    expect(await record([again!], later)).toBe(true);
-    await system.scratchpadItem.update({ where: { id: router.id }, data: { title: "\u21BA~ Router drops: firmware next", updatedAt: new Date(later.getTime() + MINUTE) } });
-    const parkedAt = new Date(later.getTime() + 14 * HOUR);
-    expect((await work(parkedAt)).topics.map((item) => item.id)).not.toContain(router.id);
-    // Still listed in Needs you, the passive list.
-    const listed = (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), parkedAt))).items.filter((one) => one.kind === "forgotten");
-    expect(listed.map((one) => one.count)).toEqual([2]);
-  });
-
   it("is turned on only by its owner with a time zone, never rewrites unreadable preferences, and reports each state", async () => {
     const owner = await provision();
     expect(await update(owner, { enabled: true }, {})).toEqual({ ok: false, code: "off" });
@@ -811,136 +693,161 @@ describePostgres("Open loops (PostgreSQL)", () => {
     expect(await available()).toBe(false);
   });
 
-  describe("topics left open: review fixes (R2)", () => {
+  describe("topics left open", () => {
     const topicTitle = "\u21BA~ Router drops: reset not tried";
-    /** An owner with the check on, one topic 13 hours old (or `age`), and the check's turn as handed over. */
-    async function topicTurn(age = 13 * HOUR, at = new Date(now.getTime() + MINUTE)) {
-      const owner = await provision();
-      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
-      const topic = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "Asked on Monday.", updatedAt: ago(age) } });
-      const { check, attempt } = await runningCheck(owner);
-      const ready = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, at));
-      if (!ready.ok) throw new Error(`not ready: ${ready.reason}`);
-      return { owner, topic, check, attempt, ready, at };
-    }
-    const topicsOf = (given: OpenLoopsGiven) => given.items.filter((item) => given.topics?.some((topic) => topic.id === item.id));
-    const notesOf = async (id: string) => (await system.scratchpadItem.findUniqueOrThrow({ where: { id } })).notes;
+    const topicsOf = (owner: Identity, at = now) => runAsTenant(tenant(owner), () => eligibleTopicItems(db.prisma, scopeOf(owner), at));
+    const forgottenEntries = async (owner: Identity, at = now) =>
+      (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), at))).items.filter((one) => one.kind === "forgotten" && one.botId === owner.botId);
     const markForgotten = async (owner: Identity, action: "done" | "not_useful", at = now) => {
-      const [entry] = (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), at))).items.filter((one) => one.kind === "forgotten" && one.botId === owner.botId);
+      const [entry] = await forgottenEntries(owner, at);
       expect(entry).toBeDefined();
       expect(await runAsTenant(tenant(owner), () =>
         updateNeedsYouItem(db.prisma, tenant(owner), { key: entry!.key, since: entry!.since, action, kind: entry!.kind, count: entry!.count }, at))).toEqual({ changed: true });
     };
 
-    it("records the reminder in the publication's own transaction, under the live lease, and only when it is posted (finding 1, five rounds)", async () => {
+    it("counts a topic as forgotten after 12 hours (a question after 3) and ignores it after 7 days, only while the switch is on", async () => {
+      const owner = await provision();
+      const leo = await mico(owner);
+      const item = (botId: string, title: string, age: number, status = "open") =>
+        ({ spaceId: owner.spaceId, botId, userId: owner.userId, title, status, updatedAt: ago(age) });
+      await system.scratchpadItem.createMany({ data: [
+        item(owner.botId, "\u21BA~ Printer jams: driver not tried", 13 * HOUR),
+        item(owner.botId, "\u21BA~ Router drops: reset not tried", 11 * HOUR),
+        item(owner.botId, "\u21BA~ Roof leak: no quote yet", 8 * DAY),
+        item(owner.botId, "\u21BA Confirm the venue", 4 * HOUR),
+        item(leo.botId, "\u21BA~ Boiler noise: plumber not called", 8 * DAY),
+      ] });
+      const list = async () => (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), now))).items
+        .filter((entry) => entry.kind === "forgotten").map((entry) => [entry.botId, entry.count, entry.detail]).sort();
+
+      // Switch off: the markers mean nothing, a day as for any item (and the old topics count).
+      expect(await list()).toEqual([
+        [leo.botId, 1, "\u21BA~ Boiler noise: plumber not called"],
+        [owner.botId, 1, "\u21BA~ Roof leak: no quote yet"],
+      ].sort());
+
       vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-      for (let round = 0; round < 5; round += 1) {
-        const { owner, topic, check, attempt, ready, at } = await topicTurn();
-        const publishWith = (stillCurrent?: (tx: Prisma.TransactionClient) => Promise<boolean>) =>
-          runAsTenant(tenant(owner), () => finalizeRun(db.prisma, {
-            spaceId: owner.spaceId, threadId: check.threadId, botId: owner.botId, runId: check.id, taskId: check.taskId, attemptId: attempt.id,
-            leaseOwner: "worker-1", leaseFence: 1, outcome: "completed", blocks: [{ kind: "text", text: "Did you book the table?" }],
-            privateRun: {
-              requireLiveLease: true,
-              ...(stillCurrent ? { stillCurrent } : {}),
-              afterPublish: (tx: Prisma.TransactionClient) =>
-                recordOpenLoopReminders(tx as unknown as PrismaClient, scopeOf(owner), topicsOf(ready.given), at),
-            },
-          }));
-        // Two workers try to publish the same run at once, while the lease is taken over: whatever wins,
-        // the reminder exists exactly when the reply was posted.
-        const takeover = round % 2 === 0
-          ? system.run.updateMany({ where: { id: check.id, leaseFence: 1 }, data: { leaseOwner: "worker-2", leaseFence: 2 } })
-          : Promise.resolve({ count: 0 });
-        const [first, second, taken] = await Promise.all([publishWith(), publishWith(), takeover]);
-        const published = [first, second].filter((result) => result && !result.withheld).length;
-        expect(published).toBeLessThanOrEqual(1);
-        expect(await posted(check.threadId)).toBe(published);
-        expect(await notesOf(topic.id)).toBe(published ? `Asked on Monday.\n\u21BA reminded ${at.toISOString()} (1)` : "Asked on Monday.");
-        if (taken.count === 0) expect(published).toBe(1);
+      // On: the 13-hour topic and the 4-hour question; the 11-hour topic is too fresh and the 8-day ones are ignored.
+      expect(await list()).toEqual([[owner.botId, 2, "\u21BA~ Printer jams: driver not tried"]]);
+      // The question path of the check reads only questions and tasks; topics are read on their own.
+      expect((await runAsTenant(tenant(owner), () => staleOpenLoopItems(db.prisma, scopeOf(owner), now))).map((row) => row.title)).toEqual(["\u21BA Confirm the venue"]);
+      expect((await topicsOf(owner)).map((row) => row.title)).toEqual(["\u21BA~ Printer jams: driver not tried"]);
+    });
+
+    it("hands a topic to the check only from 12 hours to just under 48, and keeps it in Needs you until 7 days", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const at = (age: number) => async () => {
+        const owner = await provision();
+        await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(age) } });
+        return { owner, handed: (await topicsOf(owner)).length, listed: (await forgottenEntries(owner)).length };
+      };
+      expect(await at(12 * HOUR)()).toMatchObject({ handed: 1, listed: 1 });
+      expect(await at(47 * HOUR + 59 * MINUTE)()).toMatchObject({ handed: 1, listed: 1 });
+      expect(await at(11 * HOUR + 59 * MINUTE)()).toMatchObject({ handed: 0, listed: 0 });
+      // Aged out of the check, still in the passive list until 7 days.
+      expect(await at(48 * HOUR)()).toMatchObject({ handed: 0, listed: 1 });
+      expect(await at(6 * DAY)()).toMatchObject({ handed: 0, listed: 1 });
+      expect(await at(8 * DAY)()).toMatchObject({ handed: 0, listed: 0 });
+    });
+
+    it("runs the check for an eligible topic with no question chat, and stays quiet at zero cost outside the window, done, parked, Done or Not useful", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const ready = async (age: number, status = "open") => {
+        const owner = await provision();
+        expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+        const { routine } = await due(owner);
+        await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA~ Printer jams: driver not tried", status, notes: "", updatedAt: ago(age) } });
+        return { owner, routine };
+      };
+      const quiet = async (owner: Identity, routine: { id: string; timezone: string }) => {
+        expect(await gate(owner, routine)).toEqual({ run: false, reason: "nothing" });
+        expect(await manual(owner)).toEqual({ ok: true, runId: null, created: false, nothing: true });
+        expect(await checkRuns(owner.botId)).toEqual([]);
+      };
+
+      for (const age of [12 * HOUR, 47 * HOUR + 59 * MINUTE]) {
+        const eligible = await ready(age);
+        expect(await gate(eligible.owner, eligible.routine)).toEqual({ run: true });
+      }
+      for (const [age, status] of [[11 * HOUR + 59 * MINUTE, "open"], [48 * HOUR, "open"], [3 * DAY, "open"], [13 * HOUR, "done"], [13 * HOUR, "parked"]] as const) {
+        const skipped = await ready(age, status);
+        await quiet(skipped.owner, skipped.routine);
       }
 
-      // An expired lease posts nothing and records nothing.
-      const lapsed = await topicTurn();
-      await system.run.update({ where: { id: lapsed.check.id }, data: { leaseExpiresAt: new Date(Date.now() - 1_000) } });
-      let called = 0;
-      expect(await runAsTenant(tenant(lapsed.owner), () => finalizeRun(db.prisma, {
-        spaceId: lapsed.owner.spaceId, threadId: lapsed.check.threadId, botId: lapsed.owner.botId, runId: lapsed.check.id, taskId: lapsed.check.taskId,
-        attemptId: lapsed.attempt.id, leaseOwner: "worker-1", leaseFence: 1, outcome: "completed", blocks: [{ kind: "text", text: "Did you book the table?" }],
-        privateRun: { requireLiveLease: true, afterPublish: async () => { called += 1; return true; } },
-      }))).toBe(false);
-      expect(called).toBe(0);
-
-      // A withheld reply (a source changed) records nothing either.
-      const changed = await topicTurn();
-      await system.scratchpadItem.update({ where: { id: changed.topic.id }, data: { title: "\u21BA~ Router drops: reset tried", updatedAt: new Date() } });
-      let withheldCalls = 0;
-      const withheld = await runAsTenant(tenant(changed.owner), () => finalizeRun(db.prisma, {
-        spaceId: changed.owner.spaceId, threadId: changed.check.threadId, botId: changed.owner.botId, runId: changed.check.id, taskId: changed.check.taskId,
-        attemptId: changed.attempt.id, leaseOwner: "worker-1", leaseFence: 1, outcome: "completed", blocks: [{ kind: "text", text: "Did you book the table?" }],
-        privateRun: {
-          requireLiveLease: true,
-          stillCurrent: (tx) => recheckOpenLoopsTurn(tx as unknown as PrismaClient, changed.check, changed.ready.given, on, changed.at, { lock: true }).then((turn) => turn.ok),
-          afterPublish: async () => { withheldCalls += 1; return true; },
-        },
-      }));
-      expect(withheld).toMatchObject({ withheld: true });
-      expect(withheldCalls).toBe(0);
-    });
-
-    it("records one reminder per delivery: a repeat with the same version changes nothing, and the old version is no longer current (finding 2)", async () => {
-      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-      const { owner, topic, check, ready, at } = await topicTurn();
-      const record = (when: Date) => runAsTenant(tenant(owner), () => recordOpenLoopReminders(db.prisma, scopeOf(owner), topicsOf(ready.given), when));
-      expect(await record(at)).toBe(true);
-      expect(await record(at)).toBe(false);
-      expect(await record(new Date(at.getTime() + HOUR))).toBe(false);
-      expect(await notesOf(topic.id)).toBe(`Asked on Monday.\n\u21BA reminded ${at.toISOString()} (1)`);
-      // The version handed over before the reminder is no longer what the item is.
-      expect(await runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, ready.given, on, new Date(at.getTime() + MINUTE)))).toEqual({ ok: false, reason: "answered" });
-    });
-
-    it("never records a third reminder, even from a snapshot that still says two", async () => {
-      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-      const owner = await provision();
-      const at = new Date(now.getTime() + MINUTE);
-      const twice = `\u21BA reminded ${ago(3 * DAY).toISOString()} (1)`.replace("(1)", "(2)");
-      const row = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: twice, updatedAt: ago(13 * HOUR) } });
-      const snapshot = { id: row.id, title: row.title, status: row.status, updatedAt: row.updatedAt, notes: row.notes };
-      expect(await runAsTenant(tenant(owner), () => recordOpenLoopReminders(db.prisma, scopeOf(owner), [snapshot], at))).toBe(false);
-      expect(await notesOf(row.id)).toBe(twice);
-    });
-
-    it("publishes nothing about a topic that stopped being eligible: marked Done, Not useful, or past seven days by one millisecond (finding 7)", async () => {
-      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      // The person marked this Mico's forgotten entry Done, or Not useful, in Needs you: quiet.
       for (const action of ["done", "not_useful"] as const) {
-        const { owner, check, ready, at } = await topicTurn();
-        await markForgotten(owner, action, at);
-        expect(await runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, ready.given, on, new Date(at.getTime() + MINUTE)))).toMatchObject({ ok: false });
-        expect(await runAsTenant(tenant(owner), () => recordOpenLoopReminders(db.prisma, scopeOf(owner), topicsOf(ready.given), at))).toBe(false);
+        const marked = await ready(13 * HOUR);
+        await markForgotten(marked.owner, action);
+        await quiet(marked.owner, marked.routine);
+        // A new forgotten item makes the entry another one: its topics count again.
+        await system.scratchpadItem.create({ data: { ...scopeOf(marked.owner), title: "\u21BA~ Router drops: reset not tried", status: "open", notes: "", updatedAt: ago(14 * HOUR) } });
+        expect(await gate(marked.owner, marked.routine)).toEqual({ run: true });
       }
-      // Exactly seven days old when handed over; one millisecond later it is ignored.
-      const edge = await topicTurn(7 * DAY, now);
-      const later = new Date(now.getTime() + 1);
-      expect(await runAsTenant(tenant(edge.owner), () => recheckOpenLoopsTurn(db.prisma, edge.check, edge.ready.given, on, later))).toMatchObject({ ok: false });
-      expect(await runAsTenant(tenant(edge.owner), () => recordOpenLoopReminders(db.prisma, scopeOf(edge.owner), topicsOf(edge.ready.given), later))).toBe(false);
-      expect(await notesOf(edge.topic.id)).toBe("Asked on Monday.");
     });
 
-    it("finds an eligible topic behind more than fifty that were already reminded (finding 9)", async () => {
+    it("hands over at most two topics, the oldest first, out of five eligible, and the oldest age out the next evening", async () => {
       vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
       const owner = await provision();
-      const reminded = `\u21BA reminded ${ago(2 * HOUR).toISOString()} (1)`;
-      await system.scratchpadItem.createMany({ data: Array.from({ length: 60 }, (_, index) => ({
-        ...scopeOf(owner), title: `\u21BA~ Old ${index}`, status: "open", notes: reminded, updatedAt: ago(20 * HOUR + index * MINUTE),
-      })) });
-      const fresh = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
-      const work = await runAsTenant(tenant(owner), () => openLoopsWork(db.prisma, scopeOf(owner), now));
-      expect(work.topics.map((item) => item.id)).toEqual([fresh.id]);
-      expect(work.gate).toEqual({ run: true });
+      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+      const ages = [13, 20, 30, 40, 47];
+      const rows = [];
+      for (const [index, hours] of ages.entries()) {
+        rows.push(await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: `\u21BA~ Topic ${index}`, status: "open", notes: "", updatedAt: ago(hours * HOUR) } }));
+      }
+      const [h13, h20, , h40, h47] = rows;
+      expect((await topicsOf(owner)).map((row) => row.id)).toEqual([h47!.id, h40!.id]);
+      // The check is handed exactly those two, without references, and nothing else of the topics.
+      const { check } = await runningCheck(owner);
+      const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, new Date(now.getTime() + MINUTE)));
+      if (!turn.ok) throw new Error(`not ready: ${turn.reason}`);
+      expect(turn.given.topicIds).toEqual([h47!.id, h40!.id]);
+      expect(turn.given.items.map((item) => item.id)).toEqual([h47!.id, h40!.id]);
+      expect(turn.note).toContain("Topic 4");
+      expect(turn.note).toContain("Topic 3");
+      expect(turn.note).not.toContain("Topic 2");
+      expect(turn.note).not.toMatch(/\[t\d\]/);
+      // The next evening the oldest have aged out of the check (still listed in Needs you).
+      const nextEvening = new Date(now.getTime() + DAY);
+      expect((await topicsOf(owner, nextEvening)).map((row) => row.id)).toEqual([h20!.id, h13!.id]);
+      expect(await forgottenEntries(owner, nextEvening)).toHaveLength(1);
     });
 
-    it("reads the person's Done on this Mico's own entry, whatever other Micos have and with the switch passed in (finding 10)", async () => {
+    it("restarts a topic's window when it is edited", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const owner = await provision();
+      const topic = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(40 * HOUR) } });
+      expect((await topicsOf(owner)).map((row) => row.id)).toEqual([topic.id]);
+      // Any edit (the Mico's tools or the person's) moves the update time: 12 hours again, then 48.
+      await system.scratchpadItem.update({ where: { id: topic.id }, data: { title: "\u21BA~ Router drops: reset tried, still drops", updatedAt: now } });
+      expect(await topicsOf(owner)).toEqual([]);
+      expect(await topicsOf(owner, new Date(now.getTime() + 11 * HOUR + 59 * MINUTE))).toEqual([]);
+      expect((await topicsOf(owner, new Date(now.getTime() + 12 * HOUR))).map((row) => row.id)).toEqual([topic.id]);
+      expect(await topicsOf(owner, new Date(now.getTime() + 48 * HOUR))).toEqual([]);
+    });
+
+    it("ends the turn quiet when the person marks this Mico's entry Done while it runs, or edits a handed topic", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const when = new Date(now.getTime() + MINUTE);
+      const start = async () => {
+        const owner = await provision();
+        expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+        const topic = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
+        const { check } = await runningCheck(owner);
+        const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+        if (!turn.ok) throw new Error(`not ready: ${turn.reason}`);
+        const recheck = () => runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, turn.given, on, when));
+        expect(await recheck()).toEqual({ ok: true });
+        return { owner, topic, recheck };
+      };
+      const done = await start();
+      await markForgotten(done.owner, "done");
+      expect(await done.recheck()).toEqual({ ok: false, reason: "not_eligible" });
+      const edited = await start();
+      await system.scratchpadItem.update({ where: { id: edited.topic.id }, data: { title: "\u21BA~ Router drops: reset tried" } });
+      expect(await edited.recheck()).toEqual({ ok: false, reason: "answered" });
+    });
+
+    it("reads the person's Done on this Mico's own entry, whatever other Micos have and with the switch passed in", async () => {
       vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
       const owner = await provision();
       await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
@@ -958,185 +865,7 @@ describePostgres("Open loops (PostgreSQL)", () => {
       expect(await eligible(on)).toEqual([]);
     });
 
-    describe("fix cycle 2", () => {
-      const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-      type Turn = Awaited<ReturnType<typeof topicTurn>>;
-      /** The publication as the executor composes it: the publication's own re-check (at the fixture's clock) and the record with the terminal write's instant. */
-      const inlinePublication = (t: Turn, ids: string[], recordAt?: (now: Date) => Date) => ({
-        requireLiveLease: true as const,
-        stillCurrent: (tx: Prisma.TransactionClient) => recheckOpenLoopsTurn(tx as unknown as PrismaClient, t.check, t.ready.given, on, t.at, { lock: true }).then((turn) => turn.ok),
-        afterPublish: (tx: Prisma.TransactionClient, now?: Date) => recordOpenLoopReminders(tx as unknown as PrismaClient, scopeOf(t.owner), t.ready.given.items.filter((item) => ids.includes(item.id)),
-          recordAt ? recordAt(now ?? t.at) : (now ?? t.at), on) as unknown as Promise<boolean>,
-      });
-      const publishTurn = (t: Turn, privateRun: Parameters<typeof finalizeRun>[1]["privateRun"]) =>
-        runAsTenant(tenant(t.owner), () => finalizeRun(db.prisma, {
-          spaceId: t.owner.spaceId, threadId: t.check.threadId, botId: t.owner.botId, runId: t.check.id, taskId: t.check.taskId, attemptId: t.attempt.id,
-          leaseOwner: "worker-1", leaseFence: 1, outcome: "completed", blocks: [{ kind: "text", text: "Did you book the table?" }], privateRun,
-        }));
-      const runOf = (id: string) => system.run.findUniqueOrThrow({ where: { id } });
-
-      it("publishes nothing when it waited for the run's lock past its lease, and publishes once the lock is free in time (A, three rounds)", async () => {
-        vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-        for (let round = 0; round < 3; round += 1) {
-          const t = await topicTurn();
-          // Another transaction holds the run's row for 950 ms; the lease it commits ends 650 ms after the lock.
-          let locked!: (leaseAt: number) => void;
-          const held = new Promise<number>((resolve) => { locked = resolve; });
-          const holder = system.$transaction(async (tx) => {
-            const expiry = Date.now() + 650;
-            await tx.$executeRaw`UPDATE runs SET "leaseExpiresAt" = ${new Date(expiry)} WHERE id = ${t.check.id}`;
-            locked(expiry);
-            await sleep(950);
-          }, { timeout: 10_000 });
-          const leaseAt = await held;
-          const result = await publishTurn(t, inlinePublication(t, [t.topic.id]));
-          await holder;
-          expect(Date.now()).toBeGreaterThan(leaseAt);
-          expect(result).toBe(false);
-          expect(await posted(t.check.threadId)).toBe(0);
-          expect(await notesOf(t.topic.id)).toBe("Asked on Monday.");
-          expect((await runOf(t.check.id)).status).toBe("running");
-        }
-        // The same wait inside a live lease publishes and records.
-        const t = await topicTurn();
-        let locked!: () => void;
-        const held = new Promise<void>((resolve) => { locked = resolve; });
-        const holder = system.$transaction(async (tx) => {
-          await tx.$queryRaw`SELECT id FROM runs WHERE id = ${t.check.id} FOR UPDATE`;
-          locked();
-          await sleep(300);
-        }, { timeout: 10_000 });
-        await held;
-        const result = await publishTurn(t, inlinePublication(t, [t.topic.id]));
-        await holder;
-        expect(result && result.withheld).toBeFalsy();
-        expect(await posted(t.check.threadId)).toBe(1);
-        expect(await notesOf(t.topic.id)).toMatch(/^Asked on Monday\.\n\u21BA reminded \S+ \(1\)$/);
-      });
-
-      it("rolls the whole publication back when a named topic was marked Done during it or passed seven days by a millisecond (B)", async () => {
-        vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-        for (const action of ["done", "not_useful"] as const) {
-          const t = await topicTurn();
-          const publication = inlinePublication(t, [t.topic.id]);
-          const record = publication.afterPublish;
-          const result = await publishTurn(t, {
-            ...publication,
-            afterPublish: async (tx, now) => {
-              await markForgotten(t.owner, action, t.at);
-              return record(tx, now);
-            },
-          });
-          expect(result, action).toMatchObject({ withheld: true });
-          expect(await posted(t.check.threadId), action).toBe(0);
-          expect(await notesOf(t.topic.id), action).toBe("Asked on Monday.");
-          expect(await runOf(t.check.id), action).toMatchObject({ status: "completed", quiet: true });
-        }
-        // Exactly seven days old when handed over; recorded one millisecond later.
-        const edge = await topicTurn(7 * DAY, now);
-        const result = await publishTurn(edge, inlinePublication(edge, [edge.topic.id], () => new Date(edge.at.getTime() + 1)));
-        expect(result).toMatchObject({ withheld: true });
-        expect(await posted(edge.check.threadId)).toBe(0);
-        expect(await notesOf(edge.topic.id)).toBe("Asked on Monday.");
-      });
-
-      it("serializes with a Done that is being written: the publication waits for it, sees it and posts nothing (B, three rounds)", async () => {
-        vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-        for (let round = 0; round < 3; round += 1) {
-          const t = await topicTurn();
-          const [entry] = (await runAsTenant(tenant(t.owner), () => collectNeedsYou(db.prisma, tenant(t.owner), t.at))).items.filter((one) => one.kind === "forgotten" && one.botId === t.owner.botId);
-          expect(entry).toBeDefined();
-          let written!: () => void;
-          const holding = new Promise<void>((resolve) => { written = resolve; });
-          // The person's Done: written, then its transaction (and the person's lock) held a while.
-          const slow = new Proxy(db.prisma, {
-            get(target, property) {
-              if (property !== "$transaction") return Reflect.get(target, property, target);
-              return (fn: (tx: Prisma.TransactionClient) => Promise<unknown>) => target.$transaction(async (tx) => {
-                const value = await fn(tx);
-                written();
-                await sleep(400);
-                return value;
-              }, { timeout: 10_000 });
-            },
-          }) as PrismaClient;
-          const done = runAsTenant(tenant(t.owner), () => updateNeedsYouItem(slow, tenant(t.owner), { key: entry!.key, since: entry!.since, action: "done", kind: entry!.kind, count: entry!.count }, t.at));
-          await holding;
-          const result = await publishTurn(t, inlinePublication(t, [t.topic.id]));
-          expect(await done).toEqual({ changed: true });
-          expect(result).toMatchObject({ withheld: true });
-          expect(await posted(t.check.threadId)).toBe(0);
-          expect(await notesOf(t.topic.id)).toBe("Asked on Monday.");
-        }
-      });
-
-      it("keeps a reminder confirmed between a Mico tool's read and its write (C2, three rounds)", async () => {
-        vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-        for (let round = 0; round < 3; round += 1) {
-          const t = await topicTurn();
-          let first = true;
-          const delegate = db.prisma.scratchpadItem;
-          const interleaved = { scratchpadItem: {
-            findFirst: async (args: Parameters<typeof delegate.findFirst>[0]) => {
-              const snapshot = await delegate.findFirst(args);
-              if (first) {
-                first = false;
-                // The evening check publishes and records its reminder right after the tool read the item.
-                const result = await finalizeRun(db.prisma, {
-                  spaceId: t.owner.spaceId, threadId: t.check.threadId, botId: t.owner.botId, runId: t.check.id, taskId: t.check.taskId, attemptId: t.attempt.id,
-                  leaseOwner: "worker-1", leaseFence: 1, outcome: "completed", blocks: [{ kind: "text", text: "Did you book the table?" }], privateRun: inlinePublication(t, [t.topic.id]),
-                });
-                expect(result && result.withheld).toBeFalsy();
-              }
-              return snapshot;
-            },
-            updateManyAndReturn: (args: Parameters<typeof delegate.updateManyAndReturn>[0]) => delegate.updateManyAndReturn(args),
-          } };
-          const edit = await runAsTenant(tenant(t.owner), () => updateScratchpadItemFromTool({ prisma: interleaved as never }, { ...scopeOf(t.owner), itemId: t.topic.id, notes: "New detail." }));
-          expect(edit).toHaveProperty("item");
-          expect(await posted(t.check.threadId)).toBe(1);
-          expect(await notesOf(t.topic.id)).toMatch(/^New detail\.\n\u21BA reminded \S+ \(1\)$/);
-        }
-      });
-
-      it("keeps every note within 4,000 characters, never splits a character, and keeps no line once the person renamed the topic (C3, C4)", async () => {
-        vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-        const t = await topicTurn();
-        const long = `${"a".repeat(3_958)}\u{1F600}${"b".repeat(40)}`;
-        await system.scratchpadItem.update({ where: { id: t.topic.id }, data: { notes: long, updatedAt: t.topic.updatedAt } });
-        const given = { ...t.ready.given, items: t.ready.given.items.map((item) => (item.id === t.topic.id ? { ...item, notes: long } : item)) };
-        const result = await publishTurn(t, inlinePublication({ ...t, ready: { ...t.ready, given } }, [t.topic.id]));
-        expect(result && result.withheld).toBeFalsy();
-        const stored = await notesOf(t.topic.id);
-        expect(stored.length).toBeLessThanOrEqual(4_000);
-        expect(stored).not.toContain("\uFFFD");
-        expect(stored.startsWith(`${"a".repeat(3_958)}…\n\u21BA reminded `)).toBe(true);
-        // The person renames it to a question: a Mico's 4,000-character note keeps no line and stays within the limit.
-        await system.scratchpadItem.update({ where: { id: t.topic.id }, data: { title: "\u21BA Question" } });
-        const edit = await runAsTenant(tenant(t.owner), () => updateScratchpadItemFromTool({ prisma: db.prisma }, { ...scopeOf(t.owner), itemId: t.topic.id, notes: "y".repeat(4_000) }));
-        expect(edit).toHaveProperty("item");
-        expect(await notesOf(t.topic.id)).toBe("y".repeat(4_000));
-      });
-
-      it("composes the executor's publication: it records with the terminal write's instant, and withholds everything when a named topic cannot be recorded", async () => {
-        vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
-        const steps = (t: Turn) => ({ recheck: ((tx, run, given, env, _now, options) => recheckOpenLoopsTurn(tx, run, given, env, t.at, options)) as typeof recheckOpenLoopsTurn });
-        const t = await topicTurn();
-        const before = Date.now();
-        const result = await publishTurn(t, openLoopsPublication(t.check, () => t.ready.given, [t.topic.id], on, steps(t)));
-        expect(result && result.withheld).toBeFalsy();
-        const stamped = /reminded (\S+) \(1\)$/.exec(await notesOf(t.topic.id))?.[1];
-        expect(Date.parse(stamped!)).toBeGreaterThanOrEqual(before);
-        expect((await runOf(t.check.id)).completedAt?.toISOString()).toBe(stamped);
-        // A named topic the turn does not hold: nothing is posted.
-        const missing = await topicTurn();
-        expect(await publishTurn(missing, openLoopsPublication(missing.check, () => missing.ready.given, [missing.topic.id, "not-held"], on, steps(missing))))
-          .toMatchObject({ withheld: true });
-        expect(await posted(missing.check.threadId)).toBe(0);
-      });
-    });
-
-    it("stores the current instructions on every check run, whatever prompt it was given (finding 5)", async () => {
+    it("stores the current instructions on every check run, whatever prompt the routine keeps", async () => {
       vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
       const owner = await provision();
       expect(await update(owner, { enabled: true })).toEqual({ ok: true });
@@ -1150,6 +879,13 @@ describePostgres("Open loops (PostgreSQL)", () => {
       if (!pressed.ok || !pressed.runId) throw new Error("Run now did not start");
       const run = await system.run.findUniqueOrThrow({ where: { id: pressed.runId }, select: { taskId: true } });
       expect((await system.task.findUniqueOrThrow({ where: { id: run.taskId } })).prompt).toBe(OPEN_LOOPS_PROMPT);
+    });
+
+    it("finds nothing and reads no topic with the switch off", async () => {
+      const owner = await provision();
+      await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
+      expect(await runAsTenant(tenant(owner), () => eligibleTopicItems(db.prisma, scopeOf(owner), now, {}))).toEqual([]);
+      expect((await runAsTenant(tenant(owner), () => openLoopsWork(db.prisma, scopeOf(owner), now, {}))).topics).toEqual([]);
     });
   });
 });

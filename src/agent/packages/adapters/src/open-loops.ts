@@ -18,12 +18,10 @@ import {
   nextCronDate,
   OPEN_LOOP_STALE_MS,
   OPEN_LOOP_TITLE_PATTERN,
-  OPEN_LOOP_TOPIC_IGNORED_MS,
+  OPEN_LOOP_TOPIC_CHECK_MAX_MS,
   OPEN_LOOP_TOPIC_STALE_MS,
   OPEN_LOOP_TOPIC_TITLE_PATTERN,
   OPEN_LOOPS_MAX_TOPICS,
-  topicLoopEligible,
-  topicLoopStillEligible,
   OPEN_LOOPS_LOOKBACK_MS,
   OPEN_LOOPS_MANUAL_NONCE_SUFFIX,
   OPEN_LOOPS_MAX_ITEMS,
@@ -49,16 +47,14 @@ import {
   type OpenLoopsSkip,
   type OpenLoopThread,
   isOpenLoopItem,
-  isTopicLoopItem,
 } from "@mycellios/core";
 import { morningBriefJitterMinute } from "@mycellios/core/node/morning-brief-hash";
-import { organizationForMember, Prisma, type PrismaClient, type PrivateRunFinalize } from "@mycellios/db";
+import { organizationForMember, Prisma, type PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { routineRunModelPin } from "./model-selection.js";
 import { morningBriefTimeZone } from "./morning-brief.js";
 import { isUnreadableMessageError } from "./needs-you.js";
-import { forgottenEntrySetAside, needsYouLockKey } from "./needs-you-state.js";
-import { recordOpenLoopReminder } from "./scratchpad-tools.js";
+import { forgottenEntrySetAside } from "./needs-you-state.js";
 import { ownerStartedTurns } from "./proactive-look.js";
 import { MAX_ACTIVE_ROUTINES_PER_BOT, type ScheduleToolDeps } from "./schedule-tools.js";
 
@@ -318,43 +314,27 @@ export async function staleOpenLoopItems(prisma: PrismaClient, scope: BotScope, 
   return Array.isArray(rows) ? rows.map((row) => ({ ...row, updatedAt: new Date(row.updatedAt) })) : [];
 }
 
-/** Topic rows read per page before the reminder rule is applied (the oldest first), and at most in all. */
-const TOPICS_PAGE = 50;
-const TOPICS_SCANNED_MAX = 500;
-
-type TopicRow = { id: string; title: string; status: string; notes: string; updatedAt: Date };
+type TopicRow = { id: string; title: string; status: string; updatedAt: Date };
 
 /**
- * This Mico's topics left open that the evening check may be handed (phase 5 topics), oldest first,
- * at most OPEN_LOOPS_MAX_TOPICS: open (not done or parked), untouched 12 hours to 7 days (both bounds
- * in SQL), fewer than two reminders and changed since the last one (topicLoopEligible), and not set
- * aside by the person in Needs you (Done still holding, Not useful or held back on this Mico's
- * current forgotten entry: read only when some topic is left). Pages of TOPICS_PAGE rows are read
- * until enough are eligible or none are left, at most TOPICS_SCANNED_MAX rows, so topics already
- * reminded never hide a newer one. Each keeps its notes as read: the version a reminder is recorded
- * against. Reads only, zero model cost; with the switch off, nothing.
+ * This Mico's topics left open that the evening check may be handed (phase 5 topics): open (not done
+ * or parked), untouched at least 12 hours and less than 48 hours (both bounds in SQL, so with one check
+ * a day a topic is handed over on at most two evenings; any edit restarts it), the oldest first, at most
+ * OPEN_LOOPS_MAX_TOPICS; none when the person set aside this Mico's current forgotten entry in Needs you
+ * (Done still holding, Not useful or held back: read only when some topic is found). Reads only, zero
+ * model cost; with the switch off, nothing.
  */
 export async function eligibleTopicItems(prisma: PrismaClient, scope: BotScope, now: Date = new Date(), env: Env = process.env): Promise<TopicRow[]> {
   if (!openLoopsEnabled(env)) return [];
-  const eligible: TopicRow[] = [];
-  let after: { updatedAt: Date; id: string } | null = null;
-  for (let scanned = 0; scanned < TOPICS_SCANNED_MAX && eligible.length < OPEN_LOOPS_MAX_TOPICS;) {
-    const page: TopicRow[] = await prisma.$queryRaw<TopicRow[]>`
-      SELECT s.id, s.title, s.status, s.notes, s."updatedAt" FROM scratchpad_items s
-      WHERE s."spaceId" = ${scope.spaceId} AND s."botId" = ${scope.botId} AND s."userId" = ${scope.userId}
-        AND s.status = 'open' AND ltrim(s.title) LIKE ${OPEN_LOOP_TOPIC_TITLE_PATTERN}
-        AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_TOPIC_STALE_MS)}
-        AND s."updatedAt" >= ${new Date(now.getTime() - OPEN_LOOP_TOPIC_IGNORED_MS)}
-        ${after ? Prisma.sql`AND (s."updatedAt", s.id) > (${after.updatedAt}, ${after.id})` : Prisma.empty}
-      ORDER BY s."updatedAt" ASC, s.id ASC
-      LIMIT ${Math.min(TOPICS_PAGE, TOPICS_SCANNED_MAX - scanned)}`.then((rows) =>
-      (Array.isArray(rows) ? rows : []).map((row) => ({ ...row, updatedAt: new Date(row.updatedAt) })));
-    if (!page.length) break;
-    scanned += page.length;
-    for (const row of page) if (eligible.length < OPEN_LOOPS_MAX_TOPICS && topicLoopEligible(row, now)) eligible.push(row);
-    const last = page.at(-1)!;
-    after = { updatedAt: last.updatedAt, id: last.id };
-  }
+  const rows = await prisma.$queryRaw<TopicRow[]>`
+    SELECT s.id, s.title, s.status, s."updatedAt" FROM scratchpad_items s
+    WHERE s."spaceId" = ${scope.spaceId} AND s."botId" = ${scope.botId} AND s."userId" = ${scope.userId}
+      AND s.status = 'open' AND ltrim(s.title) LIKE ${OPEN_LOOP_TOPIC_TITLE_PATTERN}
+      AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_TOPIC_STALE_MS)}
+      AND s."updatedAt" > ${new Date(now.getTime() - OPEN_LOOP_TOPIC_CHECK_MAX_MS)}
+    ORDER BY s."updatedAt" ASC, s.id ASC
+    LIMIT ${OPEN_LOOPS_MAX_TOPICS}`;
+  const eligible = (Array.isArray(rows) ? rows : []).map((row) => ({ ...row, updatedAt: new Date(row.updatedAt) }));
   if (!eligible.length || await forgottenEntrySetAside(prisma, scope, now, { openLoops: true })) return [];
   return eligible;
 }
@@ -367,79 +347,6 @@ export async function openLoopsWork(prisma: PrismaClient, scope: BotScope, now: 
     eligibleTopicItems(prisma, scope, now, env),
   ]);
   return { threads, items, topics, gate: openLoopsContentGate({ candidates: threads.length, staleItems: items.length, topics: topics.length }) };
-}
-
-/**
- * Records a reminder on each topic a delivered evening message named, as the turn holds it (notes
- * included): called inside the publication's own transaction, after its sources were re-checked and
- * the terminal write confirmed the live lease, with that write's instant. It takes the person's
- * Needs-you lock in shared mode (a Done or Not useful either committed before and is seen here, or waits
- * for this commit) and locks the named topic rows in id order; then every named topic the turn did not
- * park itself must still be exactly as held and still eligible at `at`, and this Mico's forgotten entry
- * not set aside. True only when every one of them was recorded: false tells the publication to roll back
- * (no message, no event, no reminder) and end quiet.
- */
-export async function recordOpenLoopReminders(
-  prisma: PrismaClient,
-  scope: BotScope,
-  items: readonly OpenLoopItemSnapshot[],
-  at: Date = new Date(),
-  env: Env = process.env,
-): Promise<boolean> {
-  const required = items.filter((item) => item.status === "open");
-  if (!required.length) return true;
-  if (!openLoopsEnabled(env) || required.some((item) => !isTopicLoopItem(item) || item.notes === undefined)) return false;
-  await prisma.$queryRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${needsYouLockKey(scope)}, 0))::text`;
-  const ids = [...new Set(required.map((item) => item.id))].sort();
-  const locked = await prisma.$queryRaw<TopicRow[]>`
-    SELECT s.id, s.title, s.status, s.notes, s."updatedAt" FROM scratchpad_items s
-    WHERE s.id IN (${Prisma.join(ids)}) AND s."spaceId" = ${scope.spaceId} AND s."botId" = ${scope.botId} AND s."userId" = ${scope.userId}
-    ORDER BY s.id FOR UPDATE`;
-  const rows = new Map((Array.isArray(locked) ? locked : []).map((row) => [row.id, { ...row, updatedAt: new Date(row.updatedAt) }]));
-  for (const item of required) {
-    const row = rows.get(item.id);
-    if (!row || row.title !== item.title || row.status !== item.status || row.updatedAt.getTime() !== item.updatedAt.getTime() || row.notes !== item.notes) return false;
-    if (!topicLoopStillEligible(row, at)) return false;
-  }
-  if (await forgottenEntrySetAside(prisma, scope, at, { openLoops: true })) return false;
-  for (const item of required) {
-    if (!(await recordOpenLoopReminder({ prisma }, scope, item, at))) return false;
-  }
-  return true;
-}
-
-/**
- * How the evening check publishes (finalizeRun's private run): only while this worker holds a live
- * lease; in the same transaction, after the run's lock, every loop it holds is re-checked as it read it
- * (sources locked); and, when its message names topics, their reminders are recorded right after the
- * reply is written, with the terminal write's instant: all of it commits together, or nothing is posted.
- */
-export function openLoopsPublication(
-  run: CheckRun,
-  current: () => OpenLoopsGiven,
-  namedTopicIds: readonly string[],
-  env: Env = process.env,
-  /** Only for tests that stand in for the database steps; the composition above is always this one. */
-  steps: { recheck?: typeof recheckOpenLoopsTurn; record?: typeof recordOpenLoopReminders } = {},
-): PrivateRunFinalize {
-  const scope = { spaceId: run.spaceId, userId: run.userId, botId: run.botId };
-  const recheck = steps.recheck ?? recheckOpenLoopsTurn;
-  const record = steps.record ?? recordOpenLoopReminders;
-  return {
-    requireLiveLease: true,
-    stillCurrent: (tx) => recheck(tx as unknown as PrismaClient, run, current(), env, undefined, { lock: true }).then((turn) => turn.ok),
-    ...(namedTopicIds.length
-      ? {
-          afterPublish: async (tx, now) => {
-            const held = current().items;
-            const named = namedTopicIds.flatMap((id) => held.filter((item) => item.id === id).slice(0, 1));
-            // A named topic the turn no longer holds cannot be recorded: nothing is published.
-            if (named.length !== new Set(namedTopicIds).size) return false;
-            return record(tx as unknown as PrismaClient, scope, named, now, env);
-          },
-        }
-      : {}),
-  };
 }
 
 /** What the settings screen shows. Reads only; unreadable preferences are reported, never rewritten. */
@@ -834,11 +741,9 @@ export async function queueManualOpenLoops(
 
 /**
  * What the model saw of one scratchpad item: the version every write of the turn compares with (one
- * conditional statement), advanced only by the turn's own successful write. A topic's snapshot keeps
- * its notes as handed over: the reminder line lives there, so a reminder recorded since (which keeps
- * the update time) still makes it another version.
+ * conditional statement), advanced only by the turn's own successful write.
  */
-export type OpenLoopItemSnapshot = { id: string; title: string; status: string; updatedAt: Date; notes?: string };
+export type OpenLoopItemSnapshot = { id: string; title: string; status: string; updatedAt: Date };
 
 /**
  * The loops one turn was given: each candidate chat with the version it was read at and the link
@@ -849,8 +754,8 @@ export type OpenLoopsGiven = {
   threads: Array<{ threadId: string; version: string; chat?: string }>;
   /** Every item handed over (questions and tasks, then topics), each re-checked like a chat. */
   items: OpenLoopItemSnapshot[];
-  /** The topics among them and the reference the message uses for each (`t1`…). */
-  topics?: Array<{ ref: string; id: string }>;
+  /** The ids of the topics among them (the only topics the turn's context and tools show or change). */
+  topicIds?: string[];
 };
 
 /** The link the note gives a chat (the Mico's main chat, or one of its conversations). */
@@ -921,16 +826,15 @@ export async function prepareOpenLoopsTurn(
   const scope = { spaceId: run.spaceId, userId: run.userId, botId: run.botId };
   const work = await openLoopsWork(prisma, scope, now, env);
   if (!work.gate.run) return { ok: false, reason: "nothing" };
-  const topics = work.topics.map((item, index) => ({ ...item, ref: `t${index + 1}` }));
+  const { topics } = work;
   const snapshot = (item: OpenLoopItemSnapshot): OpenLoopItemSnapshot => ({ id: item.id, title: item.title, status: item.status, updatedAt: item.updatedAt });
-  const topicSnapshot = (item: OpenLoopItemSnapshot & { notes: string }): OpenLoopItemSnapshot => ({ ...snapshot(item), notes: item.notes });
   return {
     ok: true,
     note: openLoopsNote({ threads: work.threads, items: work.items, ...(topics.length ? { topics } : {}), now, manual: admitted.manual }),
     given: {
       threads: work.threads.slice(0, OPEN_LOOPS_MAX_THREADS).map((thread) => ({ threadId: thread.threadId, version: thread.version, chat: openLoopChatPath(thread) })),
-      items: [...work.items.slice(0, OPEN_LOOPS_MAX_ITEMS).map(snapshot), ...topics.map(topicSnapshot)],
-      ...(topics.length ? { topics: topics.map((topic) => ({ ref: topic.ref, id: topic.id })) } : {}),
+      items: [...work.items.slice(0, OPEN_LOOPS_MAX_ITEMS).map(snapshot), ...topics.map(snapshot)],
+      ...(topics.length ? { topicIds: topics.map((topic) => topic.id) } : {}),
     },
   };
 }
@@ -944,9 +848,8 @@ export async function prepareOpenLoopsTurn(
  * completion makes it out of date). A loop that appeared since is not one it holds, so it changes
  * nothing. Out of date: the turn ends quiet, since the model already read the answered excerpt.
  *
- * A topic it was handed must also still be eligible (unless the turn itself parked it): open, not past
- * 7 days to the millisecond, not reminded since (its notes as handed over), and not set aside by the
- * person in Needs you since (Done, Not useful or held on this Mico's current forgotten entry).
+ * When it was handed topics, the person must not have set aside this Mico's current forgotten entry in
+ * Needs you since (Done, Not useful or held).
  *
  * `lock` (the publication's own check, inside its transaction after the destination thread's lock):
  * the given chats and items are locked first, in id order, so an answer or an edit either committed
@@ -977,23 +880,16 @@ export async function recheckOpenLoopsTurn(
   if (given.items.length) {
     const rows = await prisma.scratchpadItem.findMany({
       where: { id: { in: given.items.map((item) => item.id) }, ...scope, status: { in: ["open", "parked"] } },
-      select: { id: true, title: true, status: true, updatedAt: true, notes: true },
+      select: { id: true, title: true, status: true, updatedAt: true },
       take: given.items.length,
     });
     const current = new Map(rows.filter((row) => isOpenLoopItem(row)).map((row) => [row.id, row]));
     const unchanged = (item: OpenLoopItemSnapshot) => {
       const row = current.get(item.id);
-      return Boolean(row) && row!.title === item.title && row!.status === item.status && row!.updatedAt.getTime() === item.updatedAt.getTime() &&
-        (item.notes === undefined || row!.notes === item.notes);
+      return Boolean(row) && row!.title === item.title && row!.status === item.status && row!.updatedAt.getTime() === item.updatedAt.getTime();
     };
     if (!given.items.every(unchanged)) return { ok: false, reason: "answered" };
-    const topicIds = new Set((given.topics ?? []).map((topic) => topic.id));
-    const handedTopics = given.items.filter((item) => topicIds.has(item.id));
-    if (handedTopics.length) {
-      const stillOpen = handedTopics.filter((item) => item.status === "open");
-      if (stillOpen.some((item) => !topicLoopStillEligible({ ...item, notes: current.get(item.id)!.notes }, now))) return { ok: false, reason: "not_eligible" };
-      if (await forgottenEntrySetAside(prisma, scope, now, { openLoops: true })) return { ok: false, reason: "not_eligible" };
-    }
+    if (given.topicIds?.length && await forgottenEntrySetAside(prisma, scope, now, { openLoops: true })) return { ok: false, reason: "not_eligible" };
   }
   return { ok: true };
 }
