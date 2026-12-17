@@ -1295,6 +1295,14 @@
   uses Stop. A turn waiting for an answer retains Send. The + menu has one Voice entry and one supported-file picker.
   Preserve recording cancellation, Space/Mico ownership and explicit Send.
 
+- Composio's connect dialog is key-first (`keyPage` on its built-in): the button opens the provider's page in the
+  system browser (password managers work), `ck_` keys connect and `ak_` project keys are refused in the dialog;
+  the in-app sign-in stays as a cancellable alternative (`connectMcpOauth` takes an AbortSignal). Integrations also
+  lists every app Composio offers (`composio-apps.json`, loaded as its own chunk and refreshed with
+  `node scripts/generate-composio-apps.mjs`; `COMPOSIO_APPS` is only the popular shortcut list): a Mico is asked to
+  connect the picked app when Composio is connected, otherwise the key dialog opens. The directory only names apps;
+  never treat it as proof that an app is connected. Verify BuiltinConnectBody, PluginsOverlay, composio-apps and
+  mcp-connect tests.
 - Marketplace integrations include a bundled remote MCP catalog when no managed
   provider is configured. Preserve managed-provider entries and deduplicate by
   app slug. Bind creation, OAuth and health checks to the edited Space; do not

@@ -23,7 +23,9 @@ export function mcpOAuthRedirectUri(): string {
   return `${window.location.origin}${appPath("/mcp/oauth/callback")}`;
 }
 
-export async function connectMcpOauth(serverId: string, client: RpcClient = rpc): Promise<McpOauthResult> {
+/** `signal` lets the person give up while the sign-in window is open: the window closes and the result is "cancelled". */
+export async function connectMcpOauth(serverId: string, client: RpcClient = rpc, signal?: AbortSignal): Promise<McpOauthResult> {
+  if (signal?.aborted) return "cancelled";
   const started = await client.mcp.oauth.begin({ serverId, redirectUri: mcpOAuthRedirectUri() });
   if (started.status !== "authorization_required") return started.status;
   const popup = window.open(
@@ -44,11 +46,14 @@ export async function connectMcpOauth(serverId: string, client: RpcClient = rpc)
     const finish = (result: McpOauthResult) => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener("abort", onAbort);
       window.clearInterval(pollTimer);
       window.clearTimeout(timeoutTimer);
       channel.close();
       resolve(result);
     };
+    const onAbort = () => { popup.close(); finish("cancelled"); };
+    signal?.addEventListener("abort", onAbort);
     pollTimer = window.setInterval(() => {
       if (!popup.closed) return;
       finish("cancelled");

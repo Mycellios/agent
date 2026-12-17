@@ -8590,3 +8590,59 @@ msgstr "वॉक मोड · स्क्रीन चालू रखें"
 #: src/components/call/LiveCall.tsx
 msgid "Mute audio"
 msgstr "ऑडियो म्यूट करें"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. अपनी कुंजी लें"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Composio खोलें, Settings → Sessions & API Key पर जाएँ और ck_ से शुरू होने वाली कुंजी कॉपी करें।"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. इसे यहाँ चिपकाएँ"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "यह प्रोजेक्ट कुंजी (ak_) है। अपनी व्यक्तिगत कुंजी इस्तेमाल करें, जो ck_ से शुरू होती है।"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "या इसके बजाय {0} से साइन इन करें"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "साइन-इन विंडो की प्रतीक्षा है… रद्द करें"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Composio के ज़रिए ऐप्स"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "किसी एक पर क्लिक करें और कोई Mico मंज़ूरी के लिए आपको लिंक भेजेगा।"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "पहले Composio कनेक्ट करें, फिर ये ऐप्स उसी के ज़रिए काम करेंगे।"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "मेरे Composio खाते से {app} कनेक्ट करो।"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} आपके Composio खाते से काम करता है। किसी Mico से कहें, वह मंज़ूरी के लिए लिंक भेजेगा।"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "किसी Mico से इसे कनेक्ट करने को कहें"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "सभी {0} ऐप्स देखें"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "कम दिखाएँ"

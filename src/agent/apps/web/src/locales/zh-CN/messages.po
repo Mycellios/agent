@@ -8589,3 +8589,59 @@ msgstr "散步模式 · 保持屏幕常亮"
 #: src/components/call/LiveCall.tsx
 msgid "Mute audio"
 msgstr "静音"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. 获取密钥"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "打开 Composio，进入 Settings → Sessions & API Key，复制以 ck_ 开头的密钥。"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. 粘贴到这里"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "这是项目密钥（ak_）。请使用以 ck_ 开头的个人密钥。"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "或改用 {0} 登录"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "正在等待登录窗口… 取消"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "通过 Composio 使用的应用"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "点击一个应用，Mico 会发给你一个授权链接。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "先连接 Composio，这些应用就能通过它使用。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "用我的 Composio 账号连接 {app}。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} 可通过你的 Composio 账号使用。告诉 Mico，它会发给你一个授权链接。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "让 Mico 来连接"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "查看全部 {0} 个应用"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "收起"

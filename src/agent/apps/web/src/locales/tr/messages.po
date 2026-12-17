@@ -8589,3 +8589,59 @@ msgstr "Yürüyüş · ekran açık kalsın"
 #: src/components/call/LiveCall.tsx
 msgid "Mute audio"
 msgstr "Sesi kapat"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. Anahtarını al"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Composio'yu aç, Settings → Sessions & API Key bölümüne git ve ck_ ile başlayan anahtarı kopyala."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. Buraya yapıştır"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "Bu bir proje anahtarı (ak_). ck_ ile başlayan kişisel anahtarını kullan."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "Veya bunun yerine {0} ile giriş yap"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "Giriş penceresi bekleniyor… İptal"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Composio ile uygulamalar"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "Birine tıkla, bir Mico onaylaman için sana bir bağlantı göndersin."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "Önce Composio'yu bağla, bu uygulamalar onun üzerinden çalışır."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "{app} uygulamasını Composio hesabımla bağla."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint}, Composio hesabınla çalışır. Bir Mico'dan iste, onaylaman için bir bağlantı göndersin."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Bir Mico'dan bağlamasını iste"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "{0} uygulamanın tümünü gör"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "Daha az göster"

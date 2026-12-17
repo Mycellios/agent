@@ -11,7 +11,7 @@ it("uses the bound Space client for authorization and verifies before reporting 
  const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
  expect(await connectBuiltinIntegration(app, client, undefined, auth)).toBe(true);
  expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ endpoint: app.endpoint, headers: {} }));
- expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client); expect(servers.test).toHaveBeenCalledWith({ id: "owned" });
+ expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client, undefined); expect(servers.test).toHaveBeenCalledWith({ id: "owned" });
 });
 it("does not approve or report a cancelled or failed connection as connected", async () => {
  const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
@@ -30,7 +30,7 @@ it("reuses the existing app and sends keys only through the encrypted server con
 it("signs in to an either-way app without a key and stores its own header when a key is typed", async () => {
  const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect")!;
  expect(await connectBuiltinIntegration(app, client, undefined, auth)).toBe(true);
- expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client);
+ expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client, undefined);
  expect(servers.create).toHaveBeenLastCalledWith(expect.objectContaining({ headers: {} }));
  auth.mockClear(); servers.create.mockClear();
  expect(await connectBuiltinIntegration(app, client, " ck_test-only ", auth)).toBe(true);
@@ -48,7 +48,7 @@ it("signs in again to the chosen account instead of the first one", async () => 
  const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
  servers.list.mockResolvedValue([registered("linear", "first"), registered("linear", "second", { name: "Work" })]);
  expect(await connectBuiltinIntegration(app, client, undefined, auth, { serverId: "second" })).toBe(true);
- expect(auth).toHaveBeenCalledExactlyOnceWith("second", client);
+ expect(auth).toHaveBeenCalledExactlyOnceWith("second", client, undefined);
  expect(servers.create).not.toHaveBeenCalled(); expect(servers.update).not.toHaveBeenCalled(); expect(servers.remove).not.toHaveBeenCalled();
  await expect(connectBuiltinIntegration(app, client, undefined, auth, { serverId: "gone" })).rejects.toThrow("no longer connected");
 });
@@ -64,7 +64,7 @@ it("adds another account under a new slug and a numbered name, leaving the other
  expect(await connectBuiltinIntegration(app, client, undefined, auth, { addAccount: true })).toBe(true);
  expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ slug: "app-linear-3", name: "Linear 3", endpoint: app.endpoint }));
  expect(servers.update).not.toHaveBeenCalled();
- expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client);
+ expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client, undefined);
  servers.create.mockClear();
  await connectBuiltinIntegration(app, client, undefined, auth, { addAccount: true, label: "  Client work  " });
  expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ name: "Client work" }));
@@ -113,4 +113,12 @@ it("keeps a switched-off account off when it is renamed", async () => {
 it("removes exactly one account", async () => {
  await removeBuiltinAccount(client, { id: "second" } as never);
  expect(servers.remove).toHaveBeenCalledExactlyOnceWith({ id: "second" });
+});
+it("hands the abort signal to the sign-in so the person can give up and use a key", async () => {
+ const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect")!;
+ const controller = new AbortController();
+ auth.mockResolvedValue("cancelled");
+ expect(await connectBuiltinIntegration(app, client, undefined, auth, { addAccount: true, signal: controller.signal })).toBe(false);
+ expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client, controller.signal);
+ expect(servers.remove).toHaveBeenCalledWith({ id: "owned" });
 });

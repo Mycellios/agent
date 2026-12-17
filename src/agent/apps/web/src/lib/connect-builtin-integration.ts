@@ -14,6 +14,8 @@ export type BuiltinConnectOptions = {
   addAccount?: boolean;
   /** Name of the new account. Defaults to the app name followed by its number. */
   label?: string;
+  /** Aborting it closes the sign-in window and leaves nothing half-registered. */
+  signal?: AbortSignal;
 };
 
 const ownServers = (app: BuiltinIntegration, servers: readonly McpServer[]) => servers.filter(server => server.endpoint === app.endpoint);
@@ -62,7 +64,7 @@ export async function connectBuiltinIntegration(app: BuiltinIntegration, client:
   const discard = async () => { if (adding) { try { await client.mcp.servers.remove({ id: server!.id }); } catch { /* The next list shows what is left. */ } } };
   try {
     if (!typed) {
-      const result = await authorize(server.id, client);
+      const result = await authorize(server.id, client, options.signal);
       if (result === "cancelled") { await discard(); return false; }
       if (result === "authorization_not_requested") throw new Error("The provider did not complete authorization.");
     }

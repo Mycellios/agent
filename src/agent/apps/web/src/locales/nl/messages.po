@@ -8589,3 +8589,59 @@ msgstr "Wandelmodus · scherm aanhouden"
 #: src/components/call/LiveCall.tsx
 msgid "Mute audio"
 msgstr "Geluid dempen"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. Haal je sleutel op"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Open Composio, ga naar Settings → Sessions & API Key en kopieer de sleutel die met ck_ begint."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. Plak hem hier"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "Dit is een projectsleutel (ak_). Gebruik je persoonlijke sleutel, die met ck_ begint."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "Of log in met {0}"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "Wachten op het inlogvenster… Annuleren"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Apps via Composio"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "Klik op een app en een Mico stuurt je een link om die goed te keuren."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "Verbind eerst Composio, dan werken deze apps erdoorheen."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "Verbind {app} via mijn Composio-account."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} werkt via je Composio-account. Vraag het een Mico en die stuurt je een link om het goed te keuren."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Een Mico vragen het te verbinden"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "Alle {0} apps bekijken"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "Minder tonen"
