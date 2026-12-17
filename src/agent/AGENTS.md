@@ -3682,7 +3682,7 @@
   one following clip. Interruption aborts the pending request and drops its audio.
   Network dictation has a separate account-scoped opt-in. Pin the account, Space
   and Mico before recording and recheck before upload; never inherit audio consent
-  across accounts. Existing device/provider dictation remains the default. Convert
+  across accounts. Computers keep device/provider dictation as the default. Phones and the PWA with nothing chosen (`networkTranscriptionChosen` false, automatic engine, auto/es/en language, no transcribing provider, not the Android app) use the network after the free `/api/voice/transcribe/check` passes (answer reused 5 minutes); a refused check keeps the device path, and any saved choice ends the default. Convert
   to bounded PCM on the device, with no paid retry or provider fallback. Verify
   network-transcription-isolation, dictation-network and transcription-audio tests.
   Verify mycellios-network-speech, voice and tts tests.
