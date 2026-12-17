@@ -4,12 +4,12 @@ import { canAutomaticallyUseCohere, COHERE_DICTATION_LANGUAGES, type LocalVoiceM
 import { Button, Label, OptionSelect, Switch } from "@mycellios/ui-web";
 import { Disclosure } from "@mycellios/ui-web/components/ui/disclosure";
 import { isAndroidHost } from "../../lib/android-host";
-import { webSpeechAvailable } from "../../lib/dictation";
+import { prefersServerDictation, webSpeechAvailable } from "../../lib/dictation";
 import { MicrophoneTest } from "./MicrophoneTest";
 import { useEffect, useId, useRef, useState } from "react";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { desktopBridge } from "../../lib/desktop";
-import { setGeneralPreferences, useGeneralPreferences, type GeneralPreferences } from "../../lib/general-preferences";
+import { networkDictationByDefault, setGeneralPreferences, useGeneralPreferences, type GeneralPreferences } from "../../lib/general-preferences";
 import { UI_LOCALES, UI_LOCALE_LABELS } from "../../lib/ui-locale";
 import { liveVoiceSelected, useRealtimeStatus } from "../../lib/realtime-status";
 import { browserSpeechAvailable, speaker } from "../../lib/tts";
@@ -138,6 +138,8 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
     (!native && !voiceTarget?.providerReady && value.speechEngine === "local" && browserSpeechAvailable());
   const conversationOutput = networkSelected ? (antseedSelected ? "antseed" : "network") : deviceOutput ? "device" : native ? value.speechEngine : "provider";
   const networkInput = Boolean(accountId && value.networkTranscriptionAccount === accountId);
+  // Phones start on the network until the person chooses; the choice is saved either way.
+  const networkDictation = networkInput || networkDictationByDefault(value, prefersServerDictation());
   const deviceAvailable = browserSpeechAvailable() && (isAndroidHost() || webSpeechAvailable());
   const deviceInput = value.dictationEngine === "device" ||
     (value.dictationEngine === "auto" && !voiceTarget?.transcribe && !native);
@@ -231,9 +233,9 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
     <Disclosure collapsibleInSettings summary={t`Advanced settings`} className="rk-settings-details" summaryClassName="w-full py-3 text-sm font-medium">
     <SettingsGroup title={t`Dictation`}>
       {accountId && <SettingsRow label={t`Dictation processing`}
-        description={value.networkTranscriptionAccount === accountId ? t`Mycellios sends recordings of up to 30 seconds to the network and uses your credits. Spanish and English.` : t`Choose where dictation is processed. Network transcription uses credits.`}
+        description={networkDictation ? t`Mycellios sends recordings of up to 30 seconds to the network and uses your credits. Spanish and English.` : t`Choose where dictation is processed. Network transcription uses credits.`}
         control={<OptionSelect aria-label={t`Dictation processing`}
-          value={value.networkTranscriptionAccount === accountId ? "network" : "device"}
+          value={networkDictation ? "network" : "device"}
           options={[{ value: "device", label: t`Device or connected provider` }, { value: "network", label: t`Mycellios network · uses credits` }]}
           onValueChange={choice => save({ networkTranscriptionAccount: choice === "network" ? accountId : "",
             ...(choice === "network" && !["auto", "es", "en"].includes(value.dictationLanguage) ? { dictationLanguage: "auto" } : {}) })} />} />}
