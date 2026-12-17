@@ -17,6 +17,8 @@
 
 ### Fixed
 
+- Lens separates new requests from previous actions and can recover when the model reuses an expired continuation.
+
 - Lens distinguishes exhausted free quota from a connection failure.
 
 - Lens detects the pause after a command over steady background noise and opens a new Chrome tab on Mac even when the preview is in front.

@@ -767,6 +767,59 @@ it("enables compact video before hybrid audio and keeps hosted sessions unchange
   hosted.session.close();
 });
 
+it("requests one fresh decision for a stale resume on a new spoken order", async () => {
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    const respond=(id:string,args:object)=>{
+      f.emit("response.created",{id});
+      f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+        response_id:id,call_id:id,arguments:JSON.stringify(args)}));
+      f.emit("response.done",{id,status:"completed",usage});
+    };
+    f.voice(6); f.voice(10,0); f.session.receive("1:./9j/AAAA");
+    respond("open",{action:"browser"});
+    await vi.advanceTimersByTimeAsync(600);
+    f.session.receive("41:./9j/BBBB");
+    await vi.advanceTimersByTimeAsync(1);
+    const token=JSON.parse(f.events().find(e=>e.item?.call_id==="open").item.output).next;
+    expect(token).toBeTruthy();
+    f.emit("response.created",{id:"summary"});
+    f.emit("response.done",{id:"summary",status:"completed",usage});
+    f.voice(6); f.voice(10,0); f.session.receive("2:./9j/BBBB");
+    respond("stale",{action:"search",query:"vuelo",resume:token});
+    expect(f.run).toHaveBeenCalledTimes(1);
+    expect(f.events().at(-1).type).toBe("response.create");
+    expect(f.events().filter(e=>e.type==="session.update").at(-1).session.tools[0].function.parameters.properties.resume).toBeUndefined();
+    respond("corrected",{action:"search",query:"Madrid Lisboa"});
+    expect(f.run).toHaveBeenLastCalledWith({action:"search",query:"Madrid Lisboa"},expect.any(AbortSignal));
+    expect(f.run).toHaveBeenCalledTimes(2);
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it.each(["stale again","stop","revoke","expired screen"])(
+  "never executes a rejected call or loops on a fresh decision after %s", async mode=>{
+    vi.useFakeTimers();
+    const f=hybridSession();
+    try {
+      f.voice(6); f.voice(10,0); f.session.receive("1:./9j/AAAA");
+      const answer=(id:string,stale:boolean)=>{
+        f.emit("response.created",{id});
+        f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+          response_id:id,call_id:id,arguments:JSON.stringify({action:"browser",...(stale && {resume:"expired"})})}));
+        f.emit("response.done",{id,status:"completed",usage});
+      };
+      answer("old",true);
+      if(mode==="stop") f.session.receive("task:stop");
+      if(mode==="revoke") f.session.receive("control:off");
+      if(mode==="expired screen") await vi.advanceTimersByTimeAsync(15001);
+      answer("second",mode==="stale again");
+      expect(f.run).not.toHaveBeenCalled();
+      expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(2);
+      expect(f.peer.send).toHaveBeenCalledWith("cost:"+2*diveCost(usage));
+    } finally { f.session.close(); vi.useRealTimers(); }
+  });
+
 it("verifies unchanged actions locally and replies without a second JPEG or silent audio", async () => {
   vi.useFakeTimers();
   const f=hybridSession();
