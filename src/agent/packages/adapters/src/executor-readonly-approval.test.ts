@@ -11,7 +11,7 @@ import type { ActionApprovalRule } from "@mycellios/core";
 import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_PROMPT, OPEN_LOOPS_RUN_NONCE_PREFIX, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
 import type { PrismaClient } from "@mycellios/db";
-import { createPendingSteeringRun, sendUserMessage } from "@mycellios/db";
+import { createPendingSteeringRun, Prisma, sendUserMessage } from "@mycellios/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isApprovalPausedResult } from "./approval-effect.js";
 import { MAX_SHARED_MEMORY_CHARS } from "./builtin-tools.js";
@@ -3813,6 +3813,10 @@ describe("evening check of open loops: one private mode, deny by default", () =>
           if (call === 3) return toolCall("scratchpad_add", { title: "\u21BA~ A new topic from the check" });
           return wireReply({ content: "NO_RESPONSE" });
         });
+        // Even a read that returned a topic it was not handed would not reach the model.
+        const fallback = f.prisma.$queryRaw.getMockImplementation() as ((...args: unknown[]) => unknown) | undefined;
+        f.prisma.$queryRaw.mockImplementation((async (strings: TemplateStringsArray, ...values: unknown[]) =>
+          strings.join("?").includes("FROM scratchpad_items") ? [unhanded, handedTopic, question] : fallback?.(strings, ...values)) as never);
         Object.assign(f.prisma.scratchpadItem, {
           findMany: vi.fn(async () => [unhanded, handedTopic, question]),
           create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { added.push(data); return { ...handedTopic, ...data, id: "new" }; }),
@@ -3836,7 +3840,7 @@ describe("evening check of open loops: one private mode, deny by default", () =>
         const base = { botId: "bot-1", status: "open", notes: "", createdAt: new Date(now - 20 * 3_600_000) };
         const handedTopic = { ...base, id: "handed", title: "\u21BA~ Printer jams", updatedAt: new Date(now - 13 * 3_600_000) };
         const question = { ...base, id: "q", title: "\u21BA Confirm the venue", updatedAt: new Date(now - 14 * 3_600_000) };
-        const others = Array.from({ length: 150 }, (_, index) => ({ ...base, id: `other-${index}`, title: `\u21BA~ Other topic ${index}`, updatedAt: new Date(now - index * 60_000) }));
+        const others = Array.from({ length: 150 }, (_, index) => ({ ...base, id: `other-${index}`, title: `${" ".repeat(index % 2)}\u21BA~ Other topic ${index}`, updatedAt: new Date(now - index * 60_000) }));
         loopsTurnMock.mockImplementation((async () => ({
           ok: true, note: privateNote,
           given: { threads: [], items: [{ id: handedTopic.id, title: handedTopic.title, status: "open", updatedAt: handedTopic.updatedAt }], topicIds: ["handed"] },
@@ -3847,14 +3851,15 @@ describe("evening check of open loops: one private mode, deny by default", () =>
           if (call === 2) listed = JSON.stringify((body as { messages?: unknown[] }).messages?.at(-1));
           return wireReply({ content: "NO_RESPONSE" });
         });
-        // The database applies the query's own filter and bound, newest first.
-        Object.assign(f.prisma.scratchpadItem, {
-          findMany: vi.fn(async ({ where, take }: { where: { NOT?: { title?: { startsWith?: string }; id?: { notIn?: string[] } } }; take?: number }) => {
-            const rows = [...others, handedTopic, question].filter((row) => !where.NOT ||
-              !(row.title.startsWith(where.NOT.title?.startsWith ?? "\u0000") && !(where.NOT.id?.notIn ?? []).includes(row.id)));
-            return take === undefined ? rows : rows.slice(0, take);
-          }),
-        });
+        // The database applies the query's own filter (a topic, leading spaces or not, unless handed) and bound, newest first.
+        const fallback = f.prisma.$queryRaw.getMockImplementation() as ((...args: unknown[]) => unknown) | undefined;
+        f.prisma.$queryRaw.mockImplementation((async (strings: TemplateStringsArray, ...values: unknown[]) => {
+          const query = Prisma.sql(strings, ...values);
+          if (!query.sql.includes("FROM scratchpad_items")) return fallback?.(strings, ...values);
+          expect(query.sql).toContain("ltrim(s.title) NOT LIKE");
+          const take = query.values.at(-1) as number;
+          return [...others, handedTopic, question].filter((row) => !/^ *\u21BA~/.test(row.title) || query.values.includes(row.id)).slice(0, take);
+        }) as never);
         await f.run(true);
         expect(listed).toContain("Printer jams");
         expect(listed).toContain("Confirm the venue");

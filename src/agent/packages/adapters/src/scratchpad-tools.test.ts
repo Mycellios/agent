@@ -205,6 +205,38 @@ describe("scratchpad tools store", () => {
         expect(rest).toBe(tail);
       }
     });
+
+    it("drops trailing spaces only with the whole character they belong to", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      // U+0600 joins the space after it into one character: the cut keeps it whole or not at all.
+      const title = `${"a".repeat(195)}\u0600 X`;
+      const full = `\u21BA~ ${title}`;
+      const boundaries = new Set([...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(full)].map(({ index }) => index));
+      const interactive = store("\u21BA~ Printer jams", "\u21BA~ Printer jams");
+      await updateScratchpadItemFromTool({ prisma: interactive.prisma }, { ...input, title });
+      const evening = await updateScratchpadItemFromTool(
+        { prisma: store("\u21BA~ Printer jams", "\u21BA~ Printer jams").prisma },
+        { ...input, title },
+        { openLoopOnly: true, expected: { id: "item-1", title: "\u21BA~ Printer jams", status: "open", updatedAt: new Date(0) } });
+      for (const written of [String(interactive.updateManyAndReturn.mock.calls[0]![0].data.title), (evening as { item: { title: string } }).item.title]) {
+        expect(written.length).toBeLessThanOrEqual(200);
+        expect(boundaries.has(written.length)).toBe(true);
+        expect(written).toBe(written.trimEnd());
+        expect(full.startsWith(written)).toBe(true);
+      }
+    });
+
+    it("refuses a wording whose first character alone does not fit after the marker, and keeps the old one", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const title = `e${"\u0301".repeat(197)}`;
+      const interactive = store("\u21BA~ Printer jams", "\u21BA~ Printer jams");
+      expect(await updateScratchpadItemFromTool({ prisma: interactive.prisma }, { ...input, title })).toHaveProperty("error");
+      expect(interactive.updateManyAndReturn).not.toHaveBeenCalled();
+      const evening = store("\u21BA~ Printer jams", "\u21BA~ Printer jams");
+      expect(await updateScratchpadItemFromTool({ prisma: evening.prisma }, { ...input, title },
+        { openLoopOnly: true, expected: { id: "item-1", title: "\u21BA~ Printer jams", status: "open", updatedAt: new Date(0) } })).toHaveProperty("error");
+      expect(evening.updateManyAndReturn).not.toHaveBeenCalled();
+    });
   });
 
   it("reports not found when the item leaves the scope before the write", async () => {

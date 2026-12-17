@@ -691,7 +691,10 @@ export type ManualOpenLoopsResult =
 /**
  * The person's Run now of a Mico's check. It never spends the day's scheduled check (it writes no
  * record and its nonce says so). With nothing open it starts no turn and costs nothing. A press while
- * an earlier Run now of this Mico is still unfinished returns that run. Written under the Mico's lock.
+ * an earlier Run now of this Mico is still unfinished returns that run. Written under the Mico's lock,
+ * taken after the destination conversation's row (the order every writer follows, and the lock order
+ * in `lockNeedsYouDecisions`): holding the Mico while waiting on a conversation a publication holds
+ * would close a deadlock with it.
  */
 export async function queueManualOpenLoops(
   prisma: PrismaClient,
@@ -703,6 +706,8 @@ export async function queueManualOpenLoops(
   if (!openLoopsEnabled(env)) return { ok: false, code: "off" };
   const work = await openLoopsWork(prisma, scope, now, env);
   return prisma.$transaction(async (tx): Promise<ManualOpenLoopsResult> => {
+    // The run's task references this conversation: its row (what that reference takes) before the Mico's.
+    await tx.$queryRaw`SELECT id FROM threads WHERE id = ${input.threadId} FOR KEY SHARE`;
     const outcome = await withOpenLoopsRecord<ManualOpenLoopsResult>(tx, scope, async (current, bot) => {
       if (!current?.enabled) return { result: { ok: false, code: "paused" } };
       const routine = await openLoopsRoutine(tx, scope);
@@ -856,8 +861,9 @@ export async function prepareOpenLoopsTurn(
  * `lock` (the publication's own check, inside its transaction after the destination thread's lock):
  * the given chats and items are locked first, in id order, so an answer or an edit either committed
  * before this read (and is seen) or waits until the publication has committed. When it was handed
- * topics, the person's Needs you decisions are locked too (shared, to the end of the publication): a
- * Done or Not useful either committed before this read or waits until the publication has committed.
+ * topics, the person's Needs you decisions are locked too (shared, to the end of the publication, and
+ * last, as the lock order in `lockNeedsYouDecisions` requires): a Done or Not useful either committed
+ * before this read or waits until the publication has committed.
  */
 export async function recheckOpenLoopsTurn(
   prisma: PrismaClient,

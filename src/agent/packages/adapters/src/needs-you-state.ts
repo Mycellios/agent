@@ -106,6 +106,13 @@ function upsertSql(scope: Scope, item: NeedsYouItem, change: NeedsYouStateChange
  * transaction: a decision takes it exclusive; a reader that must not act on a decision made while it
  * runs (the evening check's publication) takes it shared, so such a decision either committed before
  * that reader's next read or waits until the reader has committed.
+ *
+ * Lock order (publication, Run now, decision): a conversation's row, then a Mico's row, then this
+ * lock, last. The evening check's publication takes it (shared) after its conversation's row, and
+ * after it only references a Mico (KEY SHARE, which no decision blocks); Run now takes its
+ * conversation's row before the Mico's and never this lock; a decision takes the row of the Mico its
+ * write references (KEY SHARE) before it and, holding it exclusive, waits on no other lock. Waiting on
+ * a Mico or a conversation while holding it exclusive closes a deadlock with those two.
  */
 export async function lockNeedsYouDecisions(tx: Pick<PrismaClient, "$queryRaw">, scope: Scope, mode: "exclusive" | "shared"): Promise<void> {
   const key = `needs-you:${scope.spaceId}:${scope.userId}`;
@@ -146,6 +153,8 @@ export async function updateNeedsYouItem(
   }
   const owned = { spaceId: scope.spaceId, userId: scope.userId };
   return withTransactionRetry(() => prisma.$transaction(async (tx) => {
+    // The Mico's row first (lock order above): the write's reference to it never waits under the decision lock.
+    await tx.$queryRaw`SELECT id FROM bots WHERE id = ${item.botId} FOR KEY SHARE`;
     await lockNeedsYouDecisions(tx, scope, "exclusive");
     const states = await readNeedsYouStates(tx, scope, now);
     const stored = states.rows.find((row) => row.itemKey === item.key && row.itemSince.getTime() === since) ?? null;

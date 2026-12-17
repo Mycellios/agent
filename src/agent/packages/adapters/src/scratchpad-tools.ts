@@ -1,5 +1,5 @@
-import { isOpenLoopItem, keepOpenLoopKind, OPEN_LOOP_MARKER, OPEN_LOOP_TOPIC_MARKER, openLoopsEnabled, withOpenLoopMarker } from "@mycellios/core";
-import type { PrismaClient } from "@mycellios/db";
+import { isOpenLoopItem, keepOpenLoopKind, OPEN_LOOP_MARKER, OPEN_LOOP_TOPIC_MARKER, OPEN_LOOP_TOPIC_TITLE_PATTERN, openLoopsEnabled, withOpenLoopMarker } from "@mycellios/core";
+import { Prisma, type PrismaClient } from "@mycellios/db";
 
 export const SCRATCHPAD_STATUSES = ["open", "parked", "done"] as const;
 export type ScratchpadStatus = (typeof SCRATCHPAD_STATUSES)[number];
@@ -37,15 +37,22 @@ const OPEN_LOOP_UNSEEN_ERROR = "List your open loops with scratchpad_list before
 const OPEN_LOOP_TOPIC_ADD_ERROR = "In the evening check you can add questions and tasks only; topics are written down during the conversation.";
 const multiLine = (value: string) => /[\r\n\u2028\u2029]/.test(value);
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-/** A title within TITLE_MAX, cut only between whole characters (never inside an emoji or an accent). */
+/**
+ * A title within TITLE_MAX, cut only between whole characters (never inside an emoji or an accent).
+ * Trailing spaces go only with the whole character they belong to (a space can be part of the
+ * character before it), so the cut never splits one either.
+ */
 function fitTitle(title: string): string {
   if (title.length <= TITLE_MAX) return title;
-  let kept = "";
+  const kept: string[] = [];
+  let length = 0;
   for (const { segment } of graphemes.segment(title)) {
-    if (kept.length + segment.length > TITLE_MAX) break;
-    kept += segment;
+    if (length + segment.length > TITLE_MAX) break;
+    kept.push(segment);
+    length += segment.length;
   }
-  return kept.trimEnd();
+  while (kept.length && /\s$/u.test(kept[kept.length - 1]!)) kept.pop();
+  return kept.join("");
 }
 /** Whether a title says something once the marker and the spaces around it are taken away. */
 const saysSomething = (title: string) => title.trim().replace(new RegExp(`^${OPEN_LOOP_MARKER}~?`), "").trim().length > 0;
@@ -102,12 +109,26 @@ export async function listScratchpadItems(
     : input.includeDone
       ? {}
       : { status: { in: OPEN_SCRATCHPAD_STATUSES } };
+  if (input.onlyTopics) {
+    const statuses: string[] | null = input.status ? [input.status] : input.includeDone ? null : OPEN_SCRATCHPAD_STATUSES;
+    // A topic is recognized as everywhere else (leading spaces ignored: isTopicLoopItem and the
+    // eligibility SQL), in the query itself, so unhanded topics never fill the bound.
+    const handed = input.onlyTopics;
+    const rows = await deps.prisma.$queryRaw<ScratchpadRow[]>`
+      SELECT s.id, s."botId", s.title, s.status, s.notes, s."createdAt", s."updatedAt" FROM scratchpad_items s
+      WHERE s."spaceId" = ${input.spaceId} AND s."botId" = ${input.botId}
+        ${statuses ? Prisma.sql`AND s.status IN (${Prisma.join(statuses)})` : Prisma.empty}
+        AND (ltrim(s.title) NOT LIKE ${OPEN_LOOP_TOPIC_TITLE_PATTERN}${handed.length ? Prisma.sql` OR s.id IN (${Prisma.join(handed)})` : Prisma.empty})
+      ORDER BY s."updatedAt" DESC, s."createdAt" DESC
+      ${input.take !== undefined ? Prisma.sql`LIMIT ${input.take}` : Prisma.empty}`;
+    return (Array.isArray(rows) ? rows : []).map((row) =>
+      mapScratchpadItem({ ...row, createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt) }));
+  }
   const rows = await deps.prisma.scratchpadItem.findMany({
     where: {
       spaceId: input.spaceId,
       botId: input.botId,
       ...statusFilter,
-      ...(input.onlyTopics ? { NOT: { title: { startsWith: OPEN_LOOP_TOPIC_MARKER }, id: { notIn: input.onlyTopics } } } : {}),
     },
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
     ...(input.take !== undefined ? { take: input.take } : {}),
@@ -234,6 +255,9 @@ export async function updateScratchpadItemFromTool(
     const keepsMarker = (limit.openLoopOnly || openLoopsEnabled()) && isOpenLoopItem(existing);
     if (keepsMarker && !saysSomething(title)) return { error: OPEN_LOOP_EMPTY_ERROR };
     data.title = keepsMarker ? fitTitle(keepOpenLoopKind(title, existing.title)) : title;
+    // A first character too long to fit after the marker leaves nothing of the wording: refused,
+    // so the item keeps its old one.
+    if (keepsMarker && !saysSomething(data.title)) return { error: `title must be at most ${TITLE_MAX} characters.` };
     // The kind came from the title read above: the write applies only while it is still that title,
     // so a marker the person removed (or a rename) in the meantime is never put back.
     if (keepsMarker) markerFrom = existing.title;

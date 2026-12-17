@@ -22,7 +22,7 @@ import {
   updateOpenLoops,
   type OpenLoopsGiven,
 } from "./open-loops.js";
-import { updateScratchpadItemFromTool } from "./scratchpad-tools.js";
+import { listScratchpadItemsFromTool, updateScratchpadItemFromTool } from "./scratchpad-tools.js";
 import { classifyManagedRoutineRun } from "./proactive-look.js";
 
 const url = process.env.DATABASE_URL;
@@ -911,6 +911,70 @@ describePostgres("Open loops (PostgreSQL)", () => {
       expect(result && result.withheld).toBeUndefined();
       expect(order).toEqual(["revalidated", "done"]);
       expect(await posted(check.threadId)).toBe(1);
+    });
+
+    it("leaves unhanded topics out of the check's list before its bound, leading spaces or not", async () => {
+      const owner = await provision();
+      const question = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA Confirm the venue", status: "open", notes: "", updatedAt: ago(14 * HOUR) } });
+      const handed = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
+      await system.scratchpadItem.createMany({ data: Array.from({ length: 150 }, (_, index) => ({ ...scopeOf(owner), title: `${" ".repeat(1 + (index % 2))}\u21BA~ Other topic ${index}`, status: "open", notes: "" })) });
+      const list = (onlyTopics: string[]) => runAsTenant(tenant(owner), () => listScratchpadItemsFromTool({ prisma: db.prisma }, { ...scopeOf(owner), onlyTopics }));
+      const withHanded = await list([handed.id]);
+      expect(withHanded.items.map((item) => item.id)).toEqual([handed.id, question.id]);
+      expect(withHanded).not.toHaveProperty("truncated");
+      const none = await list([]);
+      expect(none.items.map((item) => item.id)).toEqual([question.id]);
+      expect(none).not.toHaveProperty("truncated");
+    });
+
+    it("never deadlocks a publication, a Run now and a Done decided at once (three times)", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const when = new Date(now.getTime() + MINUTE);
+      /** Resolves once `count` of this database's sessions (whose query matches) wait on a lock, or `settled()`. */
+      const waiting = async (count: number, pattern = "%", settled = () => false) => {
+        const until = Date.now() + 3_000;
+        for (;;) {
+          const { rows } = await db.pool.query<{ waiting: number }>(
+            `SELECT count(*)::int AS waiting FROM pg_stat_activity
+              WHERE datname = current_database() AND usename = current_user AND wait_event_type = 'Lock' AND query ILIKE $1`, [pattern]);
+          if (rows[0]!.waiting >= count || settled()) return;
+          if (Date.now() > until) throw new Error(`fewer than ${count} lock waits`);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      };
+      for (let round = 0; round < 3; round += 1) {
+        const owner = await provision();
+        expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+        await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
+        const { check, attempt } = await runningCheck(owner);
+        const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+        if (!turn.ok || !turn.given.topicIds?.length) throw new Error("no topic handed");
+        const [entry] = await forgottenEntries(owner, when);
+        let pressed!: Promise<unknown>;
+        let decided!: Promise<unknown>;
+        let decidedFirst = false;
+        // The publication holds its conversation; Run now (holding the Mico) then waits on that
+        // conversation, and the person's Done is decided while Run now waits (until it commits or
+        // waits too); only then does the publication read its sources under the decision lock.
+        const result = await publish(owner, check, attempt.id, async (tx) => {
+          pressed = runAsTenant(tenant(owner), () =>
+            queueManualOpenLoops(db.prisma, { scope: scopeOf(owner), threadId: check.threadId, env: on, now: when }));
+          pressed.catch(() => undefined);
+          await waiting(1);
+          decided = runAsTenant(tenant(owner), () =>
+            updateNeedsYouItem(db.prisma, tenant(owner), { key: entry!.key, since: entry!.since, action: "done", kind: entry!.kind, count: entry!.count }, when));
+          let settled = false;
+          decided.then(() => { settled = true; }, () => { settled = true; });
+          await waiting(2, "%", () => settled);
+          decidedFirst = settled;
+          return (await recheckOpenLoopsTurn(tx as unknown as PrismaClient, check, turn.given, on, when, { lock: true })).ok;
+        });
+        expect(await pressed).toMatchObject({ ok: true, created: true });
+        expect(await decided).toEqual({ changed: true });
+        // A Done committed before the publication's read withholds it; one still waiting lands after it.
+        expect(Boolean(result && result.withheld)).toBe(decidedFirst);
+        expect(await posted(check.threadId)).toBe(decidedFirst ? 0 : 1);
+      }
     });
 
     it("never puts back a topic marker the person removed while the Mico rewords the item", async () => {

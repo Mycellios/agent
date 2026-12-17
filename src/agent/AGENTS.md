@@ -470,7 +470,9 @@
   the live lease in the run update and `stillCurrent` (the same recheck with `lock`: handed threads, then items, `FOR
   SHARE` in id order after the destination thread lock, then, when it was handed topics, the person's Needs-you
   decision lock shared, `lockNeedsYouDecisions`) in the publication transaction; a change withholds the
-  reply (run completed quiet, `withheld`, no notice). Quiet and failed finalizes and lease renewals of the check
+  reply (run completed quiet, `withheld`, no notice). Lock order (publication, Run now, Needs-you decision):
+  conversation row, then Mico row, then the decision lock last; a decision takes its Mico's row (`FOR KEY SHARE`)
+  before it and Run now its conversation's row before the Mico's. Quiet and failed finalizes and lease renewals of the check
   also require an unexpired lease. It passes at
   most 8 chats × 6 messages (a long message keeps its start and its end) and 5 listed items as escaped data. The
   runtime request goes through `privateTurnRequest` (`private-turn.ts`), deny by default: only its listed fields,
