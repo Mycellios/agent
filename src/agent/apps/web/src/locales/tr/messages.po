@@ -8807,8 +8807,8 @@ msgid "Evening check of open loops"
 msgstr "Açık konuların akşam kontrolü"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
-msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
-msgstr "Akşam olunca Mico sana sorup cevap alamadığı soruları ve açık bırakıp senin ele almadığın görevleri arar, bunları not eder ve sana tek bir kısa hatırlatma gönderir. Yalnızca okur ve not alır; asla kendisi bir işlem yapmaz ve başka kimseye yazmaz. Bir şey bulan her kontrol, Kredilerinle ödenen bir model turudur; açık bir şey yoksa sessiz kalır ve hiçbir maliyeti olmaz."
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "Akşam olunca Mico sana sorup cevap alamadığı soruları, açık bırakıp senin ele almadığın görevleri ve senin gündeme getirip konuşma başka konuya geçtiğinde çözümsüz kalan sorunları arar, bunları not eder ve sana tek bir kısa hatırlatma gönderir. Yalnızca okur ve not alır; asla kendisi bir işlem yapmaz ve başka kimseye yazmaz. Bir şey bulan her kontrol, Kredilerinle ödenen bir model turudur; açık bir şey yoksa sessiz kalır ve hiçbir maliyeti olmaz."
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "The evening check is turned off on this server."

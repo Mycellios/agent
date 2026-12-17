@@ -20643,8 +20643,8 @@ msgid "Evening check of open loops"
 msgstr "Revisión vespertina de temas pendientes"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
-msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
-msgstr "Por la tarde, el Mico busca preguntas que te hizo y tareas que dejó abiertas y que no retomaste, las apunta y te envía un único recordatorio breve. Solo lee y toma notas: nunca actúa ni escribe a nadie más. Cada revisión que encuentra algo es un turno del modelo que se paga con tus Créditos; si no hay nada pendiente, no dice nada y no cuesta nada."
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "Por la tarde, el Mico busca preguntas que te hizo, tareas que dejó abiertas y problemas que planteaste y quedaron sin resolver cuando la conversación cambió de tema, los apunta y te envía un único recordatorio breve. Solo lee y toma notas: nunca actúa ni escribe a nadie más. Cada revisión que encuentra algo es un turno del modelo que se paga con tus Créditos; si no hay nada pendiente, no dice nada y no cuesta nada."
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "The evening check is turned off on this server."

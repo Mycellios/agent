@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReplyWithTopics, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -584,7 +584,7 @@ import {
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
-import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
+import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn, recordOpenLoopReminders } from "./open-loops.js";
 import { PRIVATE_TURN_ERROR, PRIVATE_TURN_FAILURE_CODE, privateTurnRequest } from "./private-turn.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
@@ -12485,8 +12485,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun),
               );
           let finalBlocks = proposedFinalBlocks;
-          // The check's message is bounded here, not by its prompt: five items, only its chats' links.
-          if (loopsRun) finalBlocks = boundedOpenLoopsBlocks(finalBlocks, loopsGiven);
+          // The check's message is bounded here, not by its prompt: five items, at most two topics,
+          // only its chats' links. The topics it still names are the only ones it can deliver.
+          let loopsNamedTopics: string[] = [];
+          if (loopsRun) {
+            const bounded = boundedOpenLoopsReply(finalBlocks, loopsGiven);
+            finalBlocks = bounded.blocks;
+            loopsNamedTopics = bounded.topicIds;
+          }
           if (closingReport) {
             finalBlocks = compactDelegatedClosingReply(finalBlocks);
             if (ownerRequestSpanish) finalBlocks = localizeSpanishReportLabels(finalBlocks, ownerRequestText);
@@ -12628,6 +12634,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ).catch((error) => getLogger().error("bot message result return", error));
           }
           const notifyBody = completionNotificationPreview(text);
+          // Only a delivered message (published, not withheld) records a reminder on the topics it
+          // named, as this turn last saw them; a failure here never touches the posted reply.
+          if (loopsRun && !completed.withheld && blocks.length > 0 && loopsNamedTopics.length) {
+            const current = loopsCurrentGiven().items;
+            const named = loopsNamedTopics.flatMap((id) => current.filter((item) => item.id === id));
+            await recordOpenLoopReminders(deps.prisma, { spaceId: run.spaceId, userId: run.userId, botId: bot.id }, named, new Date())
+              .catch(() => getLogger().warn("open_loops.reminder_not_recorded", { "run.id": runId }));
+          }
           if (loopsRun) {
             // Its own routine's switch decides, and the notice says nothing from the chats or the reply.
             if (!completed.withheld && blocks.length > 0 && !completed.continuationRunId) {
@@ -13413,12 +13427,22 @@ export function briefOutputCeiling(maxTokens: number | undefined, briefRun: bool
 /** A backup model of a brief's turn keeps the brief's output ceiling, like its primary model. */
 /** The evening check's reply as one bounded text block, or nothing (exact NO_RESPONSE or empty). */
 export function boundedOpenLoopsBlocks(blocks: MessageBlock[], given: OpenLoopsGiven): MessageBlock[] {
+  return boundedOpenLoopsReply(blocks, given).blocks;
+}
+
+/**
+ * The same bound, with the ids of the topics the bounded message still names (by their references):
+ * none when it posts nothing.
+ */
+export function boundedOpenLoopsReply(blocks: MessageBlock[], given: OpenLoopsGiven): { blocks: MessageBlock[]; topicIds: string[] } {
   const text = blocks
     .flatMap((block) => (block.kind === "text" ? [block.text] : []))
     .join("\n")
     .trim();
-  const bounded = boundOpenLoopsReply(text, given.threads.flatMap((thread) => (thread.chat ? [thread.chat] : [])));
-  return !bounded.trim() || bounded === "NO_RESPONSE" ? [] : [{ kind: "text", text: bounded }];
+  const refs = new Map((given.topics ?? []).map((topic) => [topic.ref.toLowerCase(), topic.id]));
+  const bounded = boundOpenLoopsReplyWithTopics(text, given.threads.flatMap((thread) => (thread.chat ? [thread.chat] : [])), [...refs.keys()]);
+  if (!bounded.text.trim() || bounded.text === "NO_RESPONSE") return { blocks: [], topicIds: [] };
+  return { blocks: [{ kind: "text", text: bounded.text }], topicIds: bounded.topics.flatMap((ref) => (refs.has(ref) ? [refs.get(ref)!] : [])) };
 }
 
 export function capBriefModel<T extends { maxTokens?: number }>(model: T, briefRun: boolean): T {

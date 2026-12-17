@@ -32,6 +32,13 @@ import {
   routineRunSource,
   unmanagedRoutineWhere,
   withOpenLoopMarker,
+  boundOpenLoopsReplyWithTopics,
+  isTopicLoopItem,
+  keepOpenLoopKind,
+  OPEN_LOOP_TOPIC_MARKER,
+  openLoopReminder,
+  topicLoopEligible,
+  withOpenLoopReminder,
   type OpenLoopMessage,
   type OpenLoopsScheduleInput,
 } from "./index.js";
@@ -39,6 +46,7 @@ import {
 const now = new Date("2026-12-16T18:30:00.000Z");
 const ago = (ms: number) => new Date(now.getTime() - ms);
 const H = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
 const mico = (text: string, at: Date): OpenLoopMessage => ({ speaker: "mico", text, createdAt: at });
 const person = (text: string, at: Date): OpenLoopMessage => ({ speaker: "person", text, createdAt: at });
 
@@ -55,7 +63,7 @@ describe("open loops switch and instruction", () => {
     const rule = openLoopsInstruction(base);
     expect(rule).toContain("scratchpad_add");
     expect(rule).toContain(OPEN_LOOP_MARKER);
-    expect(rule.length).toBeLessThan(600);
+    expect(rule.length).toBeLessThan(1_400);
     expect(openLoopsInstruction({ ...base, switchOn: false })).toBe("");
     expect(openLoopsInstruction({ ...base, ownerPrivate: false })).toBe("");
     expect(openLoopsInstruction({ ...base, scratchpadAddOffered: false })).toBe("");
@@ -323,5 +331,163 @@ describe("boundOpenLoopsReply", () => {
   it("bounds the length of a reply without a list", () => {
     const long = Array.from({ length: 40 }, (_, index) => `Line ${index} asks something?`).join("\n");
     expect(boundOpenLoopsReply(long, chats).length).toBeLessThanOrEqual(1_200);
+  });
+});
+
+describe("topics left open", () => {
+  const D = 24 * H;
+  const topic = (title: string) => `${OPEN_LOOP_TOPIC_MARKER} ${title}`;
+
+  it("adds a topic clause and a negative list to the standing rule, and keeps it empty with the switch off", () => {
+    const base = { switchOn: true, ownerPrivate: true, scratchpadAddOffered: true };
+    const rule = openLoopsInstruction(base);
+    // The question/task sentence is still there word for word.
+    expect(rule).toContain(`Open loops: when you ask the person something that is still unanswered, or leave a task you promised or started unfinished, call scratchpad_add right away with a one-line title that starts with "${OPEN_LOOP_MARKER} " and says what is waiting for the person. When it is answered or done, mark that item done.`);
+    expect(rule).toContain(`"${OPEN_LOOP_TOPIC_MARKER} "`);
+    expect(rule).toMatch(/moves to another subject/);
+    for (const phrase of ["would you like me to", "let me know if", "¿quieres que", "avísame si", "déjalo", "no hace falta", "never mind", "forget it", "no need to remind me", "small talk", "solved"]) {
+      expect(rule).toContain(phrase);
+    }
+    expect(rule.length).toBeLessThan(1_400);
+    expect(openLoopsInstruction({ ...base, switchOn: false })).toBe("");
+    expect(openLoopsInstruction({ ...base, ownerPrivate: false })).toBe("");
+    expect(openLoopsInstruction({ ...base, scratchpadAddOffered: false })).toBe("");
+  });
+
+  it("is an open loop with its own marker, and keeps its kind when the Mico rewords it", () => {
+    expect(OPEN_LOOP_TOPIC_MARKER.startsWith(OPEN_LOOP_MARKER)).toBe(true);
+    expect(isOpenLoopItem({ title: topic("Printer jams") })).toBe(true);
+    expect(isTopicLoopItem({ title: `  ${topic("Printer jams")}` })).toBe(true);
+    expect(isTopicLoopItem({ title: `${OPEN_LOOP_MARKER} Confirm the venue` })).toBe(false);
+    expect(isTopicLoopItem({ title: "Printer jams" })).toBe(false);
+    // A topic reworded without its marker, or with the plain one, stays a topic.
+    expect(keepOpenLoopKind("Printer still jams: driver not tried", topic("Printer jams"))).toBe(topic("Printer still jams: driver not tried"));
+    expect(keepOpenLoopKind(`${OPEN_LOOP_MARKER} Printer still jams`, topic("Printer jams"))).toBe(topic("Printer still jams"));
+    expect(keepOpenLoopKind(topic("Printer still jams"), topic("Printer jams"))).toBe(topic("Printer still jams"));
+    // A question stays a question, exactly as before.
+    expect(keepOpenLoopKind("Confirm the venue and time", `${OPEN_LOOP_MARKER} Confirm the venue`)).toBe(`${OPEN_LOOP_MARKER} Confirm the venue and time`);
+    expect(keepOpenLoopKind(`${OPEN_LOOP_MARKER} Confirm`, `${OPEN_LOOP_MARKER} Confirm the venue`)).toBe(`${OPEN_LOOP_MARKER} Confirm`);
+    expect(keepOpenLoopKind(topic("Venue"), `${OPEN_LOOP_MARKER} Confirm the venue`)).toBe(`${OPEN_LOOP_MARKER} Venue`);
+  });
+
+  it("is forgotten after 12 hours (questions after 3) and ignored after 7 days, only while the switch is on", () => {
+    const items = [
+      { id: "q-3h", title: `${OPEN_LOOP_MARKER} Venue`, updatedAt: ago(3 * H) },
+      { id: "t-11h", title: topic("Printer"), updatedAt: ago(11 * H) },
+      { id: "t-12h", title: topic("Router"), updatedAt: ago(12 * H) },
+      { id: "t-7d", title: topic("Boiler"), updatedAt: ago(7 * D) },
+      { id: "t-8d", title: topic("Roof"), updatedAt: ago(8 * D) },
+      { id: "plain-25h", title: "Plain", updatedAt: ago(25 * H) },
+    ];
+    expect(forgottenScratchpadItems(items, now, { openLoops: true }).map((item) => item.id)).toEqual(["t-7d", "plain-25h", "t-12h", "q-3h"]);
+    // Switch off: the marker means nothing, so every item keeps the day rule (and is never ignored).
+    expect(forgottenScratchpadItems(items, now).map((item) => item.id)).toEqual(["t-8d", "t-7d", "plain-25h"]);
+  });
+
+  it("is eligible for the evening check from 12 hours to 7 days while open and not reminded without a change", () => {
+    const item = (updatedAt: Date, notes = "", status = "open", title = topic("Printer")) => ({ title, status, notes, updatedAt });
+    expect(topicLoopEligible(item(ago(12 * H)), now)).toBe(true);
+    expect(topicLoopEligible(item(ago(7 * D)), now)).toBe(true);
+    expect(topicLoopEligible(item(ago(11 * H)), now)).toBe(false);
+    expect(topicLoopEligible(item(ago(8 * D)), now)).toBe(false);
+    expect(topicLoopEligible(item(ago(13 * H), "", "done"), now)).toBe(false);
+    expect(topicLoopEligible(item(ago(13 * H), "", "parked"), now)).toBe(false);
+    expect(topicLoopEligible(item(ago(13 * H), "", "open", `${OPEN_LOOP_MARKER} Question`), now)).toBe(false);
+    // Reminded after its last change: not again until it changes.
+    const once = withOpenLoopReminder("Tried a restart.", ago(H));
+    expect(topicLoopEligible(item(ago(13 * H), once), now)).toBe(false);
+    expect(topicLoopEligible(item(ago(30 * MINUTE_MS), once), now)).toBe(false); // changed, but only 30 minutes ago
+    expect(topicLoopEligible(item(ago(13 * H), withOpenLoopReminder("", ago(14 * H))), now)).toBe(true); // changed after the reminder
+    // Two reminders without the item being resolved: parked for the check.
+    const twice = withOpenLoopReminder(withOpenLoopReminder("", ago(3 * D)), ago(14 * H));
+    expect(openLoopReminder(twice, now)).toEqual({ at: ago(14 * H), count: 2 });
+    expect(topicLoopEligible(item(ago(13 * H), twice), now)).toBe(false);
+    // A malformed or future-dated line counts as no reminder.
+    expect(openLoopReminder(`${OPEN_LOOP_MARKER} reminded soon (1)`, now)).toBeNull();
+    expect(openLoopReminder(withOpenLoopReminder("", new Date(now.getTime() + D)), now)).toBeNull();
+    expect(topicLoopEligible(item(ago(13 * H), withOpenLoopReminder("", new Date(now.getTime() + D))), now)).toBe(true);
+  });
+
+  it("writes one content-free reminder line at the end of the notes, replacing an earlier one", () => {
+    const at = new Date("2026-12-16T19:05:00.000Z");
+    expect(withOpenLoopReminder("", at)).toBe(`${OPEN_LOOP_MARKER} reminded 2026-12-16T19:05:00.000Z (1)`);
+    const once = withOpenLoopReminder("Tried a restart.", at);
+    expect(once).toBe(`Tried a restart.\n${OPEN_LOOP_MARKER} reminded 2026-12-16T19:05:00.000Z (1)`);
+    const later = new Date("2026-12-17T19:05:00.000Z");
+    expect(withOpenLoopReminder(once, later)).toBe(`Tried a restart.\n${OPEN_LOOP_MARKER} reminded 2026-12-17T19:05:00.000Z (2)`);
+  });
+
+  it("runs the check for an eligible topic alone, and stays quiet with nothing", () => {
+    expect(openLoopsContentGate({ candidates: 0, staleItems: 0, topics: 1 })).toEqual({ run: true });
+    expect(openLoopsContentGate({ candidates: 0, staleItems: 0, topics: 0 })).toEqual({ run: false, reason: "nothing" });
+  });
+
+  it("hands topics over with references, and leaves the note unchanged without them", () => {
+    const items = [{ id: "i1", title: `${OPEN_LOOP_MARKER} Venue`, updatedAt: ago(4 * H) }];
+    const plain = openLoopsNote({ threads: [], items, now, manual: false });
+    expect(openLoopsNote({ threads: [], items, topics: [], now, manual: false })).toBe(plain);
+    const note = openLoopsNote({ threads: [], items, topics: [{ ref: "t1", id: "p1", title: topic("Printer <jams>"), updatedAt: ago(14 * H) }], now, manual: false });
+    expect(note).toContain("[t1]");
+    expect(note).toContain("Printer &lt;jams&gt;");
+    expect(note).toContain("id p1");
+    expect(note.match(/<\/open_loops>/g)).toHaveLength(1);
+  });
+
+  it("tells the check how to treat topics", () => {
+    expect(OPEN_LOOPS_PROMPT).toContain(OPEN_LOOP_TOPIC_MARKER);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/never say you are doing it/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/one action per item/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/read_history|search_history/);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/other chats/);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/no new information/i);
+    expect(OPEN_LOOPS_PROMPT).toContain("[t1]");
+    expect(OPEN_LOOPS_PROMPT).not.toMatch(/memory/i);
+  });
+});
+
+describe("boundOpenLoopsReplyWithTopics", () => {
+  const chats = ["/app/bot-1"];
+  const refs = ["t1", "t2", "t3", "t4", "t5"];
+
+  it("keeps at most two topics and five items on the server, and removes every reference", () => {
+    const reply = [
+      "Still open:",
+      "- [t1] The printer: try the new driver?",
+      "- [t2] The router: did the reset help?",
+      "- [t3] The boiler: call the plumber?",
+      "  (continued detail of the boiler)",
+      "- Did you book the table? [Chat](/app/bot-1)",
+      "- [t4] The roof: get a quote?",
+      "- Second question?",
+      "- Third question?",
+      "- Fourth question?",
+    ].join("\n");
+    const bounded = boundOpenLoopsReplyWithTopics(reply, chats, refs);
+    expect(bounded.text).toBe([
+      "Still open:",
+      "- The printer: try the new driver?",
+      "- The router: did the reset help?",
+      "- Did you book the table? [Chat](/app/bot-1)",
+      "- Second question?",
+      "- Third question?",
+    ].join("\n"));
+    expect(bounded.topics).toEqual(["t1", "t2"]);
+    expect(bounded.text).not.toMatch(/\[t\d\]/);
+  });
+
+  it("counts a topic named twice once, ignores references it was not given, and reports only what survives the length cut", () => {
+    expect(boundOpenLoopsReplyWithTopics("- [t2] Router?\n- [T2] still the router\n- [t9] unknown", chats, refs))
+      .toEqual({ text: "- Router?\n- still the router\n- unknown", topics: ["t2"] });
+    const long = `${Array.from({ length: 60 }, (_, index) => `Line ${index} asks something?`).join("\n")}\n- [t1] Printer?`;
+    const cut = boundOpenLoopsReplyWithTopics(long, chats, refs);
+    expect(cut.text.length).toBeLessThanOrEqual(1_200);
+    expect(cut.topics).toEqual([]);
+  });
+
+  it("passes the exact silent sentinel through, and without topics is exactly the earlier bound", () => {
+    expect(boundOpenLoopsReplyWithTopics("NO_RESPONSE", chats, refs)).toEqual({ text: "NO_RESPONSE", topics: [] });
+    const reply = "Still waiting:\n1. First [t1]?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?\n6. Sixth?";
+    expect(boundOpenLoopsReplyWithTopics(reply, chats, [])).toEqual({ text: boundOpenLoopsReply(reply, chats), topics: [] });
+    expect(boundOpenLoopsReply(reply, chats)).toContain("[t1]");
   });
 });

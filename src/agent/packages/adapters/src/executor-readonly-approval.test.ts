@@ -80,11 +80,15 @@ const loopsCreditsMock = vi.hoisted(() => vi.fn(async () => true));
 const loopsRecheckMock = vi.hoisted(() =>
   vi.fn(async (): Promise<{ ok: true } | { ok: false; reason: "answered" | "nothing" }> => ({ ok: true })),
 );
+// After a delivered message, a reminder is recorded on each topic it named (tested against
+// PostgreSQL in open-loops.postgres.test.ts); here only which topics are passed, and when.
+const loopsReminderMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => [] as string[]));
 vi.mock("./open-loops.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./open-loops.js")>()),
   prepareOpenLoopsTurn: loopsTurnMock,
   recheckOpenLoopsTurn: loopsRecheckMock,
   openLoopsCreditsAvailable: loopsCreditsMock,
+  recordOpenLoopReminders: loopsReminderMock,
 }));
 // Telemetry export is off unless a test turns it on (the private-content sink scan does).
 const telemetryFactory = vi.hoisted(() => vi.fn());
@@ -3770,6 +3774,49 @@ describe("evening check of open loops: one private mode, deny by default", () =>
       await f.run(true);
       const published = f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
       expect(published?.blocks).toEqual([{ kind: "text", text: "1. First?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?" }]);
+    });
+
+    describe("topics left open", () => {
+      const at = new Date("2026-12-15T07:00:00.000Z");
+      const topic = (id: string, title: string) => ({ id, title: `\u21BA~ ${title}`, status: "open", updatedAt: at });
+      const items = [topic("p1", "Printer jams"), topic("p2", "Router drops"), topic("p3", "Roof leaks")];
+      const withTopics = () => loopsTurnMock.mockImplementation(async () => ({
+        ok: true, note: privateNote,
+        given: { threads: [], items, topics: [{ ref: "t1", id: "p1" }, { ref: "t2", id: "p2" }, { ref: "t3", id: "p3" }] },
+      }) as never);
+      beforeEach(() => {
+        loopsReminderMock.mockReset();
+        loopsReminderMock.mockImplementation(async () => []);
+      });
+
+      it("keeps at most two topics on the server, takes their references out, and records a reminder only for those delivered", async () => {
+        withTopics();
+        const { f } = await realPiCheck(() => wireReply({ content: "- [t1] Printer: try the new driver?\n- [t2] Router: did the reset help?\n- [t3] Roof: get a quote?\n- Did you book the table?" }));
+        await f.run(true);
+        const published = f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
+        expect(published?.blocks).toEqual([{ kind: "text", text: "- Printer: try the new driver?\n- Router: did the reset help?\n- Did you book the table?" }]);
+        expect(loopsReminderMock).toHaveBeenCalledOnce();
+        const [, scope, recorded] = loopsReminderMock.mock.calls[0]!;
+        expect(scope).toEqual({ spaceId: "space-1", userId: "user-1", botId: "bot-1" });
+        expect(recorded).toEqual([items[0], items[1]]);
+      });
+
+      it("records no reminder when the reply is withheld or the check stays silent", async () => {
+        withTopics();
+        const withheld = await realPiCheck(() => wireReply({ content: "- [t1] Printer: try the new driver?" }));
+        loopsRecheckMock.mockImplementation((async (...args: unknown[]) =>
+          (args[5] as { lock?: boolean } | undefined)?.lock ? { ok: false, reason: "answered" } : { ok: true }) as never);
+        await withheld.f.run(true);
+        expect(await withheld.f.finalizeRun.mock.results.at(-1)!.value).toEqual(expect.objectContaining({ withheld: true }));
+        expect(loopsReminderMock).not.toHaveBeenCalled();
+
+        loopsRecheckMock.mockImplementation(async () => ({ ok: true }));
+        const silent = await realPiCheck(() => wireReply({ content: "NO_RESPONSE" }));
+        await silent.f.run(true);
+        const published = silent.f.finalizeRun.mock.calls.map(([input]) => input).find((input) => input?.outcome === "completed");
+        expect(published?.blocks).toEqual([]);
+        expect(loopsReminderMock).not.toHaveBeenCalled();
+      });
     });
   });
 });

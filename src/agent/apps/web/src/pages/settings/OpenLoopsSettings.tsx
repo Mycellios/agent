@@ -79,7 +79,7 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   const lastCheck = state?.lastCheckAt ? new Date(state.lastCheckAt).toLocaleString() : null;
   return <SettingsGroup title={t`Evening check of open loops`}>
     <div className="space-y-3 px-4 py-3" data-testid="open-loops-settings">
-      <p className="text-sm text-muted-foreground">{t`In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing.`}</p>
+      <p className="text-sm text-muted-foreground">{t`In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing.`}</p>
       {bots.length > 1 && <OptionSelect aria-label={t`Choose a Mico`} value={selected} disabled={saving}
         options={bots.map((item) => ({ value: item.id, label: item.name }))} onValueChange={(value) => setBotId(value)} />}
       {state && !available && <p role="status" className="text-sm text-muted-foreground">{t`The evening check is turned off on this server.`}</p>}

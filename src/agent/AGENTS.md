@@ -480,7 +480,16 @@
   fresh read. Pi makes one HTTP attempt per call (`maxRetries: 0`, no transient retry, restart or length recovery;
   tool results still get their next call), sends `cacheRetention: "none"`, gives tool events local ids and keeps a
   response id only in a provider's own format. Its reply is bounded by `boundOpenLoopsReply` (five list items,
-  1,200 characters, links only to the chats it was given; exact `NO_RESPONSE` stays silent). Every failure (missing
+  1,200 characters, links only to the chats it was given; exact `NO_RESPONSE` stays silent).
+  Topics left open (same switch and setting, no migration) are open loops titled `OPEN_LOOP_TOPIC_MARKER` (`↺~`):
+  the standing rule adds one when the person moves on from an unresolved problem (with a negative list for offers,
+  "drop it", small talk and solved problems); `keepOpenLoopKind` keeps each kind on rewording. They are forgotten
+  after 12 hours and ignored after 7 days (`openLoopForgotten`, the Needs-you SQL). `eligibleTopicItems` passes
+  open ones with fewer than two reminders and changed since the last, unless `forgottenEntrySetAside` (Done, Not
+  useful or held on the Mico's current forgotten entry: states are per entry, never per item); at most 5 go in
+  as `[t1]`… references, `boundOpenLoopsReplyWithTopics` keeps at most 2 and strips them, and only after a
+  delivered (not withheld) reply `recordOpenLoopReminders` writes a content-free `↺ reminded <instant> (<n>)` notes
+  line by compare-and-set, keeping `updatedAt`. Every failure (missing
   model and preparation errors included: the setup catch neither logs the error nor requeues) records, logs,
   notifies and escalates only `PRIVATE_TURN_ERROR` (no failover, automatic recovery or retry), a restart saves
   nothing to resume, and the turn schedules no memory review. A completion notice follows the routine's `notify`

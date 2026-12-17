@@ -9,12 +9,15 @@ import { collectNeedsYou } from "./needs-you.js";
 import {
   claimOpenLoopsRun,
   collectOpenLoopThreads,
+  eligibleTopicItems,
   evaluateOpenLoops,
   openLoopsCreditsAvailable,
   openLoopsStatus,
   prepareOpenLoopsTurn,
+  openLoopsWork,
   queueManualOpenLoops,
   recheckOpenLoopsTurn,
+  recordOpenLoopReminders,
   realignOpenLoopsTimezone,
   staleOpenLoopItems,
   updateOpenLoops,
@@ -382,6 +385,121 @@ describePostgres("Open loops (PostgreSQL)", () => {
     expect(await act(theirs, "useful")).toEqual({ changed: true });
     const view = await runAsTenant(tenant(owner), () => needsYouView(db.prisma, tenant(owner), now));
     expect(view.items.filter((item) => item.kind === "forgotten").map((item) => [item.botId, item.feedback])).toEqual([[leo.botId, "useful"]]);
+  });
+
+  it("counts a topic as forgotten after 12 hours (a question after 3) and ignores it after 7 days, only while the switch is on", async () => {
+    const owner = await provision();
+    const leo = await mico(owner);
+    const item = (botId: string, title: string, age: number, status = "open") =>
+      ({ spaceId: owner.spaceId, botId, userId: owner.userId, title, status, updatedAt: ago(age) });
+    await system.scratchpadItem.createMany({ data: [
+      item(owner.botId, "\u21BA~ Printer jams: driver not tried", 13 * HOUR),
+      item(owner.botId, "\u21BA~ Router drops: reset not tried", 11 * HOUR),
+      item(owner.botId, "\u21BA~ Roof leak: no quote yet", 8 * DAY),
+      item(owner.botId, "\u21BA Confirm the venue", 4 * HOUR),
+      item(leo.botId, "\u21BA~ Boiler noise: plumber not called", 8 * DAY),
+    ] });
+    const list = async () => (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), now))).items
+      .filter((entry) => entry.kind === "forgotten").map((entry) => [entry.botId, entry.count, entry.detail]).sort();
+
+    // Switch off: the markers mean nothing, a day as for any item (and the old topics count).
+    expect(await list()).toEqual([
+      [leo.botId, 1, "\u21BA~ Boiler noise: plumber not called"],
+      [owner.botId, 1, "\u21BA~ Roof leak: no quote yet"],
+    ].sort());
+
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    // On: the 13-hour topic and the 4-hour question; the 11-hour topic is too fresh and the 8-day ones are ignored.
+    expect(await list()).toEqual([[owner.botId, 2, "\u21BA~ Printer jams: driver not tried"]]);
+    // The question path of the check reads only questions and tasks; topics are read on their own.
+    expect((await runAsTenant(tenant(owner), () => staleOpenLoopItems(db.prisma, scopeOf(owner), now))).map((row) => row.title)).toEqual(["\u21BA Confirm the venue"]);
+    expect((await runAsTenant(tenant(owner), () => eligibleTopicItems(db.prisma, scopeOf(owner), now))).map((row) => row.title)).toEqual(["\u21BA~ Printer jams: driver not tried"]);
+  });
+
+  it("runs the check for an eligible topic with no question chat, and stays quiet at zero cost for 11 hours, 8 days, done, parked, Done or Not useful", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const ready = async (age: number, status = "open") => {
+      const owner = await provision();
+      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+      const { routine } = await due(owner);
+      await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA~ Printer jams: driver not tried", status, notes: "", updatedAt: ago(age) } });
+      return { owner, routine };
+    };
+    const quiet = async (owner: Identity, routine: { id: string; timezone: string }) => {
+      expect(await gate(owner, routine)).toEqual({ run: false, reason: "nothing" });
+      expect(await manual(owner)).toEqual({ ok: true, runId: null, created: false, nothing: true });
+      expect(await checkRuns(owner.botId)).toEqual([]);
+    };
+
+    const eligible = await ready(13 * HOUR);
+    expect(await gate(eligible.owner, eligible.routine)).toEqual({ run: true });
+    for (const [age, status] of [[11 * HOUR, "open"], [8 * DAY, "open"], [13 * HOUR, "done"], [13 * HOUR, "parked"]] as const) {
+      const skipped = await ready(age, status);
+      await quiet(skipped.owner, skipped.routine);
+    }
+
+    // The person marked this Mico's forgotten entry Done, or Not useful, in Needs you: quiet.
+    for (const action of ["done", "not_useful"] as const) {
+      const marked = await ready(13 * HOUR);
+      const [entry] = (await runAsTenant(tenant(marked.owner), () => collectNeedsYou(db.prisma, tenant(marked.owner), now))).items.filter((one) => one.kind === "forgotten");
+      expect(entry).toBeDefined();
+      expect(await runAsTenant(tenant(marked.owner), () =>
+        updateNeedsYouItem(db.prisma, tenant(marked.owner), { key: entry!.key, since: entry!.since, action, kind: entry!.kind, count: entry!.count }, now))).toEqual({ changed: true });
+      await quiet(marked.owner, marked.routine);
+      // A new forgotten item makes the entry another one: its topics count again.
+      await system.scratchpadItem.create({ data: { ...scopeOf(marked.owner), title: "\u21BA~ Router drops: reset not tried", status: "open", notes: "", updatedAt: ago(14 * HOUR) } });
+      expect(await gate(marked.owner, marked.routine)).toEqual({ run: true });
+    }
+  });
+
+  it("hands topics over with references, records a reminder only for the delivered ones, skips them until they change and parks them after two", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    const owner = await provision();
+    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+    const { routine, scheduledAt } = await due(owner);
+    const router = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA~ Router drops: reset not tried", status: "open", notes: "Asked on Monday.", updatedAt: ago(14 * HOUR) } });
+    const printer = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA~ Printer jams: driver not tried", status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
+    const claimed = await claim(owner, { ...routine, timezone: routine.timezone }, scheduledAt);
+    const check = (claimed as { run: Parameters<typeof prepareOpenLoopsTurn>[1] }).run;
+    const when = new Date(now.getTime() + MINUTE);
+    const turn = await runAsTenant(tenant(owner), () => prepareOpenLoopsTurn(db.prisma, check, on, when));
+    if (!turn.ok) throw new Error(`not ready: ${turn.reason}`);
+    expect(turn.given.topics).toEqual([{ ref: "t1", id: router.id }, { ref: "t2", id: printer.id }]);
+    expect(turn.note).toContain(`[t1] \u21BA~ Router drops: reset not tried (id ${router.id}`);
+    expect(turn.note).toContain("[t2]");
+    // Its items are re-checked like every other loop it holds: the owner's edit ends it.
+    expect(turn.given.items.map((item) => item.id).sort()).toEqual([router.id, printer.id].sort());
+
+    const snapshot = (row: { id: string; title: string; status: string; updatedAt: Date }) => ({ id: row.id, title: row.title, status: row.status, updatedAt: row.updatedAt });
+    const work = (at: Date) => runAsTenant(tenant(owner), () => openLoopsWork(db.prisma, scopeOf(owner), at));
+    const record = (rows: Array<{ id: string; title: string; status: string; updatedAt: Date }>, at: Date) =>
+      runAsTenant(tenant(owner), () => recordOpenLoopReminders(db.prisma, scopeOf(owner), rows.map(snapshot), at));
+
+    // Only the router was in the delivered message.
+    expect(await record([router], when)).toEqual([router.id]);
+    const reminded = await system.scratchpadItem.findUniqueOrThrow({ where: { id: router.id } });
+    expect(reminded.notes).toBe(`Asked on Monday.\n\u21BA reminded ${when.toISOString()} (1)`);
+    expect(reminded.updatedAt).toEqual(router.updatedAt);
+    expect(reminded.title).toBe(router.title);
+    // The next check is not handed the router until it changes; the printer still is.
+    const next = new Date(when.getTime() + DAY);
+    expect((await work(next)).topics.map((item) => item.id)).toEqual([printer.id]);
+    // A stale snapshot (the item changed since the turn read it) records nothing.
+    const changedAt = new Date(when.getTime() + MINUTE);
+    await system.scratchpadItem.update({ where: { id: router.id }, data: { title: "\u21BA~ Router drops: reset tried, still drops", updatedAt: changedAt } });
+    expect(await record([router], new Date(when.getTime() + 2 * MINUTE))).toEqual([]);
+    // Changed after its reminder (and 12 hours old again): handed over again.
+    const later = new Date(changedAt.getTime() + 13 * HOUR);
+    const again = (await work(later)).topics.find((item) => item.id === router.id);
+    expect(again).toBeDefined();
+    // A second reminder, then another change: parked for the check after two reminders.
+    expect(await record([again!], later)).toEqual([router.id]);
+    await system.scratchpadItem.update({ where: { id: router.id }, data: { title: "\u21BA~ Router drops: firmware next", updatedAt: new Date(later.getTime() + MINUTE) } });
+    const parkedAt = new Date(later.getTime() + 14 * HOUR);
+    expect((await work(parkedAt)).topics.map((item) => item.id)).not.toContain(router.id);
+    // Still listed in Needs you, the passive list.
+    const listed = (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), parkedAt))).items.filter((one) => one.kind === "forgotten");
+    expect(listed.map((one) => one.count)).toEqual([2]);
   });
 
   it("is turned on only by its owner with a time zone, never rewrites unreadable preferences, and reports each state", async () => {

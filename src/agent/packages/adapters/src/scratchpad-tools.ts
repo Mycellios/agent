@@ -1,4 +1,4 @@
-import { isOpenLoopItem, OPEN_LOOP_MARKER, openLoopsEnabled, withOpenLoopMarker } from "@mycellios/core";
+import { isOpenLoopItem, isTopicLoopItem, keepOpenLoopKind, OPEN_LOOP_MARKER, openLoopsEnabled, withOpenLoopMarker, withOpenLoopReminder } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 
 export const SCRATCHPAD_STATUSES = ["open", "parked", "done"] as const;
@@ -36,7 +36,7 @@ const OPEN_LOOP_CHANGED_ERROR = "This item changed since it was read, so it was 
 const OPEN_LOOP_UNSEEN_ERROR = "List your open loops with scratchpad_list before changing one; it was left as it is.";
 const multiLine = (value: string) => /[\r\n\u2028\u2029]/.test(value);
 /** Whether a title says something once the marker and the spaces around it are taken away. */
-const saysSomething = (title: string) => title.trim().replace(new RegExp(`^${OPEN_LOOP_MARKER}`), "").trim().length > 0;
+const saysSomething = (title: string) => title.trim().replace(new RegExp(`^${OPEN_LOOP_MARKER}~?`), "").trim().length > 0;
 
 export type ScratchpadToolDeps = {
   prisma: PrismaClient;
@@ -210,11 +210,12 @@ export async function updateScratchpadItemFromTool(
     if (title.length > TITLE_MAX)
       return { error: `title must be at most ${TITLE_MAX} characters.` };
     // An open loop keeps its marker when the Mico rewords it (phase 5, while its switch is on), so
-    // a new wording never turns it back into an ordinary item with the slower reminder. A wording
-    // that is only the marker says nothing: refused.
+    // a new wording never turns it back into an ordinary item with the slower reminder, and keeps its
+    // kind: a topic stays a topic, a question or task never becomes one. A wording that is only the
+    // marker says nothing: refused.
     const keepsMarker = (limit.openLoopOnly || openLoopsEnabled()) && isOpenLoopItem(existing);
     if (keepsMarker && !saysSomething(title)) return { error: OPEN_LOOP_EMPTY_ERROR };
-    data.title = keepsMarker ? withOpenLoopMarker(title).slice(0, TITLE_MAX) : title;
+    data.title = keepsMarker ? keepOpenLoopKind(title, existing.title).slice(0, TITLE_MAX) : title;
   }
   if (input.status !== undefined) {
     if (!isScratchpadStatus(input.status)) {
@@ -311,4 +312,28 @@ export async function listScratchpadItemsFromTool(
     truncated: true as const,
     note: `Showing the ${SCRATCHPAD_TOOL_LIST_MAX} most recently updated items; older ones are not listed.`,
   };
+}
+
+/**
+ * After an evening message that named this topic was delivered: one content-free reminder line at
+ * the end of its notes, written by the server (never a model tool) with a compare-and-set on the item
+ * exactly as the turn last saw it (title, status, update time) and on the notes just read, keeping its
+ * update time, so "changed since the reminder" stays readable and nobody's edit is overwritten. An
+ * item that changed, closed, left the scope or is not a topic is left as it is (false).
+ */
+export async function recordOpenLoopReminder(
+  deps: ScratchpadToolDeps,
+  scope: { spaceId: string; botId: string; userId: string },
+  expected: { id: string; title: string; status: string; updatedAt: Date },
+  at: Date,
+): Promise<boolean> {
+  if (!isTopicLoopItem(expected) || !OPEN_SCRATCHPAD_STATUSES.some((status) => status === expected.status)) return false;
+  const where = { ...scratchpadItemScope(scope, expected.id), title: expected.title, status: expected.status, updatedAt: expected.updatedAt };
+  const current = await deps.prisma.scratchpadItem.findFirst({ where, select: { notes: true, updatedAt: true } });
+  if (!current) return false;
+  const { count } = await deps.prisma.scratchpadItem.updateMany({
+    where: { ...where, notes: current.notes },
+    data: { notes: withOpenLoopReminder(current.notes, at), updatedAt: current.updatedAt },
+  });
+  return count === 1;
 }

@@ -1,11 +1,13 @@
 import type { NeedsYouItem, NeedsYouUpdateInput } from "@mycellios/contracts";
 import {
   applyNeedsYouStates,
+  effectiveNeedsYouState,
   isNeedsYouItemHeld,
   NEEDS_YOU_STATE_MAX,
   NEEDS_YOU_STATE_RETENTION_MS,
   NeedsYouItemChangedError,
   needsYouItemFamily,
+  needsYouRowOf,
   needsYouRowsUnchangedSince,
   nextNeedsYouState,
   staleNeedsYouStateIds,
@@ -14,7 +16,7 @@ import {
 } from "@mycellios/core";
 import { Prisma, withTransactionRetry, type PrismaClient } from "@mycellios/db";
 import { randomUUID } from "node:crypto";
-import { collectNeedsYou, type NeedsYouCollected } from "./needs-you.js";
+import { collectNeedsYou, forgottenItems, type NeedsYouCollected } from "./needs-you.js";
 
 /**
  * What the person told the merged "Needs you" list (specs/proactive-micos, phase 3), stored in
@@ -148,4 +150,22 @@ export async function updateNeedsYouItem(
     await tx.$executeRaw(upsertSql(scope, item, change, now));
     return { changed: true };
   }));
+}
+
+/**
+ * Whether the person set aside this Mico's current forgotten entry in Needs you (phase 5 topics): its
+ * Done still holds, they rated it Not useful, or forgotten items of this Mico are held back (and this
+ * one was not raised anyway). The states exist per entry, the exact set of items it stands for, never
+ * per item: this is the same reading the list applies, so once the set changes the entry is new and
+ * nothing is set aside. Reads only; no entry (nothing forgotten, or past the list's bound) sets nothing aside.
+ */
+export async function forgottenEntrySetAside(prisma: PrismaClient, scope: Scope & { botId: string }, now: Date): Promise<boolean> {
+  const tenant = { spaceId: scope.spaceId, userId: scope.userId };
+  const [source, states] = await Promise.all([forgottenItems(prisma, tenant, now), readNeedsYouStates(prisma, tenant, now)]);
+  const entry = source.found.find((found) => found.botId === scope.botId && found.kind === "forgotten");
+  if (!entry) return false;
+  const row = needsYouRowOf({ key: entry.key, since: entry.since.toISOString(), kind: entry.kind }, states.rows);
+  if (effectiveNeedsYouState({ count: entry.count }, row) === "done") return true;
+  if (row?.feedback === "not_useful") return true;
+  return row?.state !== "raised" && isNeedsYouItemHeld({ kind: entry.kind, botId: entry.botId }, states.rows, now);
 }

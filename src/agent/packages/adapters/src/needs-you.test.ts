@@ -205,6 +205,14 @@ describe("merged Needs you list", () => {
       expect(query.values).toContainEqual(new Date(NOW.getTime() - 3 * HOUR));
       expect(query.text).toContain(`s."spaceId" = ? AND s."userId" = ?`);
     });
+
+    it("counts a topic left open after 12 hours and ignores it after 7 days with the switch on", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      const query = await forgottenQuery();
+      expect(query.values).toContain("\u21BA~%");
+      expect(query.values).toContainEqual(new Date(NOW.getTime() - 12 * HOUR));
+      expect(query.values).toContainEqual(new Date(NOW.getTime() - 7 * 24 * HOUR));
+    });
   });
 
   it("never lists a group chat, nor a thread that is not the Mico's main chat or one of its conversations", async () => {

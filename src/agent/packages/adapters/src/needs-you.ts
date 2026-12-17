@@ -6,6 +6,9 @@ import {
   MORNING_BRIEF_RUN_NONCE_PREFIX,
   OPEN_LOOP_STALE_MS,
   OPEN_LOOP_TITLE_PATTERN,
+  OPEN_LOOP_TOPIC_IGNORED_MS,
+  OPEN_LOOP_TOPIC_STALE_MS,
+  OPEN_LOOP_TOPIC_TITLE_PATTERN,
   OPEN_LOOPS_RUN_NONCE_PREFIX,
   openLoopsEnabled,
   plainTextFromMarkdown,
@@ -100,7 +103,8 @@ function bounded<T>(rows: unknown, limit: number): { rows: T[]; truncated: boole
 
 /** What a source found, before the Mico's name and color are read. */
 type Found = Omit<NeedsYouCandidate, "botName" | "botColor">;
-type Source = { found: Found[]; truncated: boolean };
+export type NeedsYouSource = { found: Found[]; truncated: boolean };
+type Source = NeedsYouSource;
 
 type ThreadRow = { threadId: string; threadBotId: string | null; threadTaskBotId: string | null };
 
@@ -311,12 +315,15 @@ const FINGERPRINT = /^[0-9a-f]{16}$/;
  * set that changed at the same count and oldest time ({A, B} to {A, C}) is another item: a "done" on
  * the old set never hides the new one, and a click from a screen that showed the old set is refused.
  */
-async function forgottenItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
+export async function forgottenItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
   const staleBefore = new Date(now.getTime() - PENDING_REVIEW_STALE_MS);
   // Phase 5: with its switch on, an open loop (title marked) is forgotten after 3 hours instead of a
-  // day, under the same key, count and fingerprint rules. With the switch off the query is unchanged.
+  // day, and a topic left open (second marker) after 12 hours, ignored once untouched for more than
+  // 7 days; all under the same key, count and fingerprint rules. With the switch off the query is
+  // unchanged.
   const staleSql = openLoopsEnabled()
-    ? Prisma.sql`(s."updatedAt" <= ${staleBefore} OR (ltrim(s.title) LIKE ${OPEN_LOOP_TITLE_PATTERN} AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_STALE_MS)}))`
+    ? Prisma.sql`((ltrim(s.title) NOT LIKE ${OPEN_LOOP_TOPIC_TITLE_PATTERN} AND (s."updatedAt" <= ${staleBefore} OR (ltrim(s.title) LIKE ${OPEN_LOOP_TITLE_PATTERN} AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_STALE_MS)})))
+      OR (ltrim(s.title) LIKE ${OPEN_LOOP_TOPIC_TITLE_PATTERN} AND s."updatedAt" <= ${new Date(now.getTime() - OPEN_LOOP_TOPIC_STALE_MS)} AND s."updatedAt" >= ${new Date(now.getTime() - OPEN_LOOP_TOPIC_IGNORED_MS)}))`
     : Prisma.sql`s."updatedAt" <= ${staleBefore}`;
   const stale = Prisma.sql`s."spaceId" = ${scope.spaceId} AND s."userId" = ${scope.userId}
     AND s.status IN ('open', 'parked') AND ${staleSql}`;

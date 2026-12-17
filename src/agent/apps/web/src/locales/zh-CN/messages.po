@@ -8807,8 +8807,8 @@ msgid "Evening check of open loops"
 msgstr "未完成事项的晚间检查"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
-msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
-msgstr "每到晚上，Mico 会查找它问过你但你还没回答的问题，以及它留下但你没有接手的任务，把它们记下来，并给你发送一条简短的提醒。它只阅读和记笔记，从不自行操作，也不会给其他任何人发消息。每次找到内容的检查都是一次模型回合，用你的积分支付；没有未完成事项时它保持安静，也不产生费用。"
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "每到晚上，Mico 会查找它问过你但你还没回答的问题、它留下但你没有接手的任务，以及你提出过、但话题转开后仍未解决的问题，把它们记下来，并给你发送一条简短的提醒。它只阅读和记笔记，从不自行操作，也不会给其他任何人发消息。每次找到内容的检查都是一次模型回合，用你的积分支付；没有未完成事项时它保持安静，也不产生费用。"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "The evening check is turned off on this server."

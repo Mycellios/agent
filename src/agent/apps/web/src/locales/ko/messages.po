@@ -8807,8 +8807,8 @@ msgid "Evening check of open loops"
 msgstr "미결 사항 저녁 점검"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
-msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
-msgstr "저녁이 되면 Mico가 당신에게 물어보고 답을 받지 못한 질문과 열어 둔 채 진행되지 않은 작업을 찾아 기록하고 짧은 알림을 한 번 보냅니다. 읽고 메모만 할 뿐, 직접 조치하거나 다른 사람에게 메시지를 보내지 않습니다. 무언가를 찾은 점검은 각각 크레딧으로 결제되는 모델 턴이며, 미결 사항이 없으면 조용히 있고 비용도 들지 않습니다."
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "저녁이 되면 Mico가 당신에게 물어보고 답을 받지 못한 질문, 열어 둔 채 진행되지 않은 작업, 그리고 당신이 꺼냈지만 대화가 다른 주제로 넘어가면서 해결되지 않은 문제를 찾아 기록하고 짧은 알림을 한 번 보냅니다. 읽고 메모만 할 뿐, 직접 조치하거나 다른 사람에게 메시지를 보내지 않습니다. 무언가를 찾은 점검은 각각 크레딧으로 결제되는 모델 턴이며, 미결 사항이 없으면 조용히 있고 비용도 들지 않습니다."
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "The evening check is turned off on this server."

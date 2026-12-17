@@ -153,6 +153,14 @@ describe("scratchpad tools store", () => {
     it("changes nothing with the switch off", async () => {
       expect(await reword("\u21BA Confirm the venue", "Confirm the venue")).toBe("Confirm the venue");
     });
+
+    it("keeps a topic a topic when the Mico rewords it, whatever marker it writes", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+      expect(await reword("\u21BA~ Printer jams", "Printer jams: new driver not tried")).toBe("\u21BA~ Printer jams: new driver not tried");
+      expect(await reword("\u21BA~ Printer jams", "\u21BA Printer still jams")).toBe("\u21BA~ Printer still jams");
+      // A question never becomes a topic by a new wording.
+      expect(await reword("\u21BA Confirm the venue", "\u21BA~ Venue")).toBe("\u21BA Venue");
+    });
   });
 
   it("reports not found when the item leaves the scope before the write", async () => {
@@ -260,6 +268,17 @@ describe("scratchpad tools store", () => {
       ["a parked item", { title: "Confirm the venue", status: "parked" }],
     ])("refuses to add %s", async (_label, input) => {
       const { result, create } = await addWith(input);
+      expect(result).toHaveProperty("error");
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it("rewords a topic during the check and keeps it a topic; a title that is only its marker says nothing", async () => {
+      const reworded = await updateWith("\u21BA~ Printer jams", { title: "Printer still jams" });
+      expect(reworded.updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ data: { title: "\u21BA~ Printer still jams" } }));
+      const empty = await updateWith("\u21BA~ Printer jams", { title: "\u21BA~ " });
+      expect(empty.result).toHaveProperty("error");
+      expect(empty.updateManyAndReturn).not.toHaveBeenCalled();
+      const { result, create } = await addWith({ title: "\u21BA~" });
       expect(result).toHaveProperty("error");
       expect(create).not.toHaveBeenCalled();
     });

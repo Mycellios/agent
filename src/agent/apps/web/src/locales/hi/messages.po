@@ -8808,8 +8808,8 @@ msgid "Evening check of open loops"
 msgstr "खुले कामों की शाम की जाँच"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
-msgid "In the evening the Mico looks for questions it asked you and tasks it left open that you did not pick up, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
-msgstr "शाम को Mico उन सवालों को खोजता है जो उसने आपसे पूछे थे और उन कामों को जो उसने अधूरे छोड़े थे और जिन पर आपने ध्यान नहीं दिया, उन्हें लिख लेता है और आपको एक छोटा रिमाइंडर भेजता है। यह सिर्फ़ पढ़ता है और नोट्स लेता है; यह कभी कोई कार्रवाई नहीं करता और किसी और को नहीं लिखता। हर जाँच जिसमें कुछ मिलता है, एक मॉडल टर्न है जिसका भुगतान आपके क्रेडिट से होता है; जब कुछ भी खुला नहीं होता, तो यह चुप रहता है और कुछ खर्च नहीं होता।"
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "शाम को Mico उन सवालों को खोजता है जो उसने आपसे पूछे थे, उन कामों को जो उसने अधूरे छोड़े थे, और उन समस्याओं को जो आपने उठाई थीं और बातचीत आगे बढ़ने पर अनसुलझी रह गईं, उन्हें लिख लेता है और आपको एक छोटा रिमाइंडर भेजता है। यह सिर्फ़ पढ़ता है और नोट्स लेता है; यह कभी कोई कार्रवाई नहीं करता और किसी और को नहीं लिखता। हर जाँच जिसमें कुछ मिलता है, एक मॉडल टर्न है जिसका भुगतान आपके क्रेडिट से होता है; जब कुछ भी खुला नहीं होता, तो यह चुप रहता है और कुछ खर्च नहीं होता।"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "The evening check is turned off on this server."
