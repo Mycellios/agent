@@ -2078,6 +2078,76 @@
   stays unknown. Workflow condition branches retain the existing worker semantics.
   Verify scripts/verify-workspace-sync-db.ts and verify-workspace-sync-ui.mjs;
   the browser fixture uses synthetic RPCs and does not qualify real agent execution.
+- Hosted Lens guidance requires MYCELLIOS_LENS_ENABLED=true, MYCELLIOS_LENS_SERVICE_KEY,
+  MYCELLIOS_VOICE_WALLET_SECRET and the signed /managed/lens wallet route. Require
+  explicit credits-v1 consent and one session per authenticated account per process.
+  Keep native control local. For the separate private pilot, only the configured
+  MYCELLIOS_DIVE_USER_ID can open /api/dive/live with an owned Mico and
+  MYCELLIOS_DIVE_API_KEY on the server. Use a free-quota-only Singapore key.
+  Keep the private pilot separate from calls, Credits, chat history and human-only PC sharing. Use
+  browser-selected display capture and 16 kHz PCM. Hosted sessions request a JPEG at speech
+  start and refresh during active voice control at most once every 1.1 seconds
+  (256,000 base64 characters max, in messages below 64 KiB). Stop at 10 minutes, 40 turns or USD 0.10 reported
+  list cost. Dev has no attempt count limit. Keep the hosted pilot at ten
+  attempts per API process and allow only one concurrent session in either mode. These checks are not an account billing guarantee.
+  In a seeded, stopped Mycellios Dev profile, pipe the key on stdin to
+  `npm run dev:desktop -- --headless --dive-stdin`. Only that preview owner
+  can use Mycellios Lens. Never inherit provider keys into the development environment.
+  Full-screen control is opt-in only for the local seeded Mac/Windows preview.
+  Keep the desktop tool absent from hosted and view-only sessions. With explicit
+  control=workspace opt-in, stop on repeated states or cycles instead of a fixed
+  task step count. Keep session receipt, duration, turn and spend limits. Require
+  a fresh frame and single-use continuation per action. Reject stale continuations
+  and stale target indices on new orders and allow one fresh decision without executing the rejected call. Local input=hybrid
+  uses manual turns for both voice and typed requests. Render typed turns with
+  local speech and retain exact spelling. Never submit silence for a new request.
+  Stream voice only during
+  local speech detection. Treat sustained low, fluctuating background noise
+  after speech as a pause and recalibrate before the next order. Hybrid captures once at the speech pause and checks
+  a fresh local screen after each action. Plain searches return the local tool
+  result without a second audio commit. Use inspect for visual follow-ups.
+  Otherwise skip uploads only for an exact match
+  to the last JPEG sent in this session under 15 seconds ago. Hybrid defaults
+  to compact video (MYCELLIOS_LENS_VIDEO_DETAIL=full for fine detail).
+  For hybrid visual continuations drain and bill the tool result before
+  committing a separate image turn. Discard pending views on interruption.
+  Prefix post-action image uploads with PCM. Keep hosted VAD post-turn frames local.
+  Drain and bill the previous reply before a correction. Switching to text
+  releases the microphone without reopening screen sharing.
+  Never include arbitrary UI text or clipboard contents in tool output. Recheck
+  focus and use unique editor literals for select/copy. Only move supported
+  foreground windows. File moves require separate files=selected opt-in, one
+  selected ordinary file from Desktop, Documents or Downloads into an existing
+  child directory, with exclusive creation and no overwrite. Shortcuts use
+  fixed commands for supported apps only. Browser arrows are unmodified keys.
+  For requested browser arrow sequences, bind one billed direction to each
+  fresh frame in manual mode. Disable other tools during the sequence and restore
+  the normal session settings on the next request. Respect explicit move counts.
+  Windows and macOS may reuse the arrow-only worker for six idle seconds. Check focus
+  on every key and terminate on cancellation. Reject duplicate screen/direction pairs. Close pinned markers on revocation.
+  Document PiP shares the live session. Ctrl+Alt+L stops local control while
+  available. The optional Ctrl+Alt+Space listener uses the authenticated local
+  WebSocket without opening the provider, spending trials or starting capture.
+  No per-action prompts. Revoke on pointer takeover during animation. Abort on
+  interrupt, pause, mute, revoke or disconnect. No shell, arbitrary URLs or keys.
+  Bind each action and its arguments to a single response ID. Late captures
+  never enter a closed audio buffer or authorize pointer actions. Click only
+  a listed navigation button/link reidentified after animation via AX or UI Automation.
+  Mac activate/fill resolve unique visible labels locally in supported apps,
+  recheck the window and target after animation and fill blank fields only.
+  Named steps use local verification for known labels. Request inspect for new
+  visual decisions. Allow one new view for a missing label per spoken order,
+  never automatically replay an action or retry a denial.
+  On Mac Chrome, open_image rechecks the same AXImage in web content, uses only
+  the native Open Image in New Tab menu item and selects the sole new tab.
+  Never press the image's surrounding link or accept a URL from the model.
+  Convert JXA Accessibility attribute references with ObjC.castRefToObject before
+  unwrapping them. Verify native button detection and cancellation on macOS.
+  Show the click-through Lens pointer only after consent and dismiss it before
+  the final target check. Keep the stationary marker for reduced motion.
+  Mac Dev shows a click-through status panel during hybrid full-screen control.
+  Pass only state codes to the panel and stop it on revocation or disconnect.
+  Check dive*.test.ts on API/web and the Qwen call regressions.
 - Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
   when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.
   Hosted calls use MYCELLIOS_VOICE_WALLET_SECRET shared only by the API and

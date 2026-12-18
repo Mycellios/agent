@@ -214,6 +214,7 @@ import {
 import { mountVoiceHttpRoutes, voiceAccountErrorStatus } from "./voice.js";
 import { mountRealtimeCallRoutes } from "./voice-realtime.js";
 import { mountQwenCalls } from "./voice-qwen.js";
+import { mountDive } from "./dive.js";
 import { mountLiveTranscriptionRoutes } from "./voice-live-transcription.js";
 import { mountWebhookHttpRoutes } from "./webhook.js";
 import { mountMicoRoutinesHttp } from "./mico-routines-http.js";
@@ -270,6 +271,7 @@ export function createApp(overrides: CreateAppOverrides = {}): Promise<AppHandle
 }
 
 type CreateAppOverrides = Partial<AppEnv> & {
+  developmentDive?: Partial<Record<"MYCELLIOS_DIVE_USER_ID" | "MYCELLIOS_DIVE_API_KEY", string>>;
   prisma?: PrismaClient;
   realtime?: RealtimeFanout;
   sandbox?: SandboxProvider;
@@ -306,6 +308,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     logger: loggerOverride,
     runtime: runtimeOverride,
     contextStrategy,
+    developmentDive,
     ...envOverrides
   } = overrides;
   const env = { ...loadEnv(process.env), ...envOverrides };
@@ -1366,6 +1369,9 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     if (actor) enrichLogContext({ "user.id": actor.userId, "space.id": actor.spaceId });
     return actor;
   });
+  const dive = mountDive(app, { prisma, trustedOrigin: origin => isTrustedOrigin(origin, env) }, sessionActor,
+    developmentDive ?? {}, developmentDive ? env.dataDir : undefined,
+    !developmentDive && env.lens ? { ...env.lens, accountToken: (headers,userId) => auth.oidcAccessToken(headers,userId) } : undefined);
   const qwenCalls = mountQwenCalls(app, {
     jobs, events,
     accountToken: (headers, userId) => auth.oidcAccessToken(headers, userId),
@@ -1809,6 +1815,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       stopBrowserTabsRelay();
       stopDirectChannel();
       qwenCalls.closeAll();
+      dive.closeAll();
       liveTranscription.closeAll(1012);
     },
     stop: async () => {
@@ -1816,6 +1823,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       stopBrowserTabsRelay();
       stopDirectChannel();
       qwenCalls.closeAll();
+      dive.closeAll();
       liveTranscription.closeAll(1012);
       // Abort in-flight continueRun boot waits before draining jobs so stop() cannot sit
       // on waitForComputerReady for the full boot-wait window during shared Postgres journeys.

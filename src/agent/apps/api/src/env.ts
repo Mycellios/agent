@@ -61,6 +61,7 @@ export interface AppEnv {
   mycelliosNetworkTranscriptionIdentityIds?: string[];
   /** Realtime Mico calls on the person's own OpenAI voice key, or on Credits (specs/realtime-mico-calls); off by default. */
   realtimeCalls?: RealtimeCallsConfig;
+  lens?: { key:string; walletSecret:string };
   /** Live transcription of voice turns on the person's own Gemini key; off unless MYCELLIOS_LIVE_TRANSCRIPTION=gemini. */
   liveTranscription?: LiveTranscriptionConfig;
   defaultModelMaxTokens?: number;
@@ -406,6 +407,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     } : {}),
     mycelliosNetworkTranscriptionIdentityIds: networkSpeechIdentityIds(source.MYCELLIOS_NETWORK_TRANSCRIPTION_IDENTITIES),
     realtimeCalls: realtimeCallsFromEnv(source),
+    lens: source.MYCELLIOS_LENS_ENABLED==="true" && source.MYCELLIOS_LENS_SERVICE_KEY?.trim() &&
+      (source.MYCELLIOS_VOICE_WALLET_SECRET?.length ?? 0)>=32
+      ? { key:source.MYCELLIOS_LENS_SERVICE_KEY.trim(), walletSecret:source.MYCELLIOS_VOICE_WALLET_SECRET! } : undefined,
     liveTranscription: liveTranscriptionFromEnv(source),
     port: Number(source.API_PORT ?? 3100),
     gitSha: optional(source.GIT_SHA) ?? optional(readEnv("GIT_SHA", source)),

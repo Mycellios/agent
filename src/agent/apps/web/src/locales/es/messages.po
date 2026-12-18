@@ -20530,6 +20530,192 @@ msgstr "Reconectar {service}"
 msgid "Open Integrations"
 msgstr "Abrir Integraciones"
 
+msgid "Connecting to Lens…"
+msgstr "Conectando con Lens…"
+
+msgid "Screen paused"
+msgstr "Pantalla en pausa"
+
+msgid "Microphone muted"
+msgstr "Micrófono silenciado"
+
+msgid "Listening · Screen shared"
+msgstr "Escuchando · Pantalla compartida"
+
+msgid "Speaking · Screen shared"
+msgstr "Hablando · Pantalla compartida"
+
+msgid "Allow screen sharing and microphone access to start Lens."
+msgstr "Permite compartir pantalla y acceder al micrófono para iniciar Lens."
+
+msgid "Lens disconnected. Check your connection and try again."
+msgstr "Se ha desconectado Lens. Comprueba la conexión y vuelve a intentarlo."
+
+msgid "Lens ended"
+msgstr "Lens ha finalizado"
+
+msgid "Lens free quota exhausted."
+msgstr "Se ha agotado la cuota gratuita de Lens."
+
+msgid "Lens is busy or a trial limit was reached."
+msgstr "Lens está ocupado o has alcanzado un límite de la prueba."
+
+msgid "Unmute microphone"
+msgstr "Activar micrófono"
+
+msgid "Resume screen sharing"
+msgstr "Reanudar pantalla"
+
+msgid "Pause screen sharing"
+msgstr "Pausar pantalla"
+
+msgid "Trial · 10 min · Stop at $0.10 reported usage"
+msgstr "Prueba · 10 min · Corte al registrar 0,10 USD"
+
+msgid "Choose what to share"
+msgstr "Compartir pantalla"
+
+msgid "End Lens"
+msgstr "Finalizar Lens"
+
+msgid "Control on"
+msgstr "Control activo"
+
+msgid "Check the action on your computer. Cancel if the target changed."
+msgstr "Revisa la acción en tu ordenador. Cancela si ha cambiado el objetivo."
+
+msgid "Action sent · Speak again to share the result"
+msgstr "Acción enviada · Vuelve a hablar para mostrar el resultado"
+
+msgid "Action cancelled"
+msgstr "Acción cancelada"
+
+msgid "Action blocked. Check the target, use one screen and allow Accessibility on Mac."
+msgstr "Acción bloqueada. Revisa el elemento, usa una sola pantalla y comprueba Accesibilidad en Mac."
+
+msgid "View only · Restart Lens and share your entire screen to enable control."
+msgstr "Solo lectura · Reinicia Lens y comparte la pantalla completa para activar el control."
+
+msgid "Computer control on"
+msgstr "Control del ordenador activado"
+
+msgid "Enable computer control"
+msgstr "Activar control del ordenador"
+
+msgid "Share your entire screen. Lens can open apps, search Google and use the mouse. Only named buttons and links can be clicked. Confirm each action locally."
+msgstr "Comparte la pantalla completa. Lens puede abrir apps, buscar en Google y usar el ratón. Solo puede pulsar botones y enlaces con nombre. Confirma cada acción en el ordenador."
+
+msgid "Turn off control"
+msgstr "Desactivar control"
+
+msgid "Lens stopped because the cost could not be verified."
+msgstr "Lens se detuvo porque no se pudo verificar el coste."
+
+msgid "Lens could not verify the requested action."
+msgstr "Lens no pudo verificar la acción solicitada."
+
+msgid "Lens could not continue. Try again."
+msgstr "Lens no pudo continuar. Vuelve a intentarlo."
+
+msgid "Action skipped. Hold the screen steady and repeat your request."
+msgstr "Acción omitida. Mantén la pantalla estable y repite la petición."
+
+msgid "Turning off control…"
+msgstr "Desactivando control…"
+
+msgid "10 min · $0.10 limit"
+msgstr "10 min · Límite 0,10 $"
+
+msgid "More information"
+msgstr "Más información"
+
+msgid "Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed."
+msgstr "El audio y las capturas se procesan en línea. Oculta los datos sensibles. El coste puede actualizarse con retraso."
+
+msgid "Computer control"
+msgstr "Control del ordenador"
+
+msgid "Share your entire screen. Confirm each app launch, search or mouse action."
+msgstr "Comparte toda la pantalla. Confirma cada apertura de app, búsqueda o acción del ratón."
+
+msgid "Microphone muted · Screen paused"
+msgstr "Micro silenciado · Pantalla en pausa"
+
+msgid "Share your entire screen. Lens acts on voice requests without asking again."
+msgstr "Comparte toda la pantalla. Lens actuará por voz sin volver a preguntar."
+
+msgid "Automatic control"
+msgstr "Control automático"
+
+msgid "Outside automatic control"
+msgstr "Fuera del control automático"
+
+msgid "Checking the screen…"
+msgstr "Comprobando la pantalla…"
+
+msgid "Ready for your next request"
+msgstr "Listo para tu próxima petición"
+
+msgid "Share your entire screen. Lens can take several steps per request. Speak to interrupt."
+msgstr "Comparte toda la pantalla. Lens puede dar varios pasos por orden. Habla para interrumpir."
+
+msgid "Type without microphone"
+msgstr "Escribir sin micrófono"
+
+msgid "Reading your request…"
+msgstr "Leyendo tu petición…"
+
+msgid "Could not read the request. Try again."
+msgstr "No se pudo leer tu petición. Inténtalo de nuevo."
+
+msgid "Ask Lens"
+msgstr "Pídele algo a Lens"
+
+msgid "Text mode · Microphone off"
+msgstr "Modo texto · Micrófono apagado"
+
+msgid "Lens sees screen updates and can navigate, edit, copy and move windows. Ctrl + Alt + L stops control."
+msgstr "Lens verá la pantalla y podrá navegar, editar, copiar y mover ventanas. Ctrl + Alt + L detiene el control."
+
+msgid "Allow screen sharing to start Lens."
+msgstr "Permite compartir la pantalla para iniciar Lens."
+
+msgid "Typed requests, locally generated speech and screenshots are processed online. Hide sensitive data. Charges may be delayed."
+msgstr "Se procesan en línea el texto, la voz generada en tu equipo y las capturas. Oculta los datos sensibles. Los cargos pueden tardar en aparecer."
+
+msgid "Floating panel"
+msgstr "Panel flotante"
+
+msgid "Could not open the floating panel."
+msgstr "No se pudo abrir el panel flotante."
+
+msgid "Cursor speed"
+msgstr "Velocidad del cursor"
+
+msgid "Slow"
+msgstr "Lenta"
+
+msgid "Fast cursor"
+msgstr "Rápida"
+
+msgid "Clear marker"
+msgstr "Quitar marca"
+
+msgid "Move selected files into subfolders"
+msgstr "Mover archivos seleccionados a subcarpetas"
+
+msgid "Open Lens · Ctrl + Alt + Space"
+msgstr "Abrir Lens · Ctrl + Alt + Espacio"
+
+msgid "Shortcut unavailable"
+msgstr "Atajo no disponible"
+
+msgid "Use voice"
+msgstr "Usar voz"
+
+msgid "Microphone unavailable"
+msgstr "Micrófono no disponible"
+
 #: src/components/NeedsYouOverview.tsx
 msgid "Open item untouched for a day: {title}"
 msgstr "Pendiente sin tocar desde hace un día: {title}"
@@ -20856,3 +21042,15 @@ msgstr "Es lo que me permite usar {0} por ti."
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Could not connect Composio"
 msgstr "No se pudo conectar Composio"
+
+msgid "Credits unavailable. Check your balance."
+msgstr "Créditos no disponibles. Revisa tu saldo."
+
+msgid "Lens is busy or the session limit was reached."
+msgstr "Lens está ocupado o se alcanzó el límite de la sesión."
+
+msgid "10 min · Up to 0.10 Credits"
+msgstr "10 min · Hasta 0,10 Créditos"
+
+msgid "Voice and screen guidance only. Audio and screenshots are processed online. Pay for usage plus a 4% fee, included in the limit."
+msgstr "Solo orientación por voz y pantalla. El audio y las capturas se procesan en línea. Pagas el consumo más un 4 % de comisión, incluido en el límite."
