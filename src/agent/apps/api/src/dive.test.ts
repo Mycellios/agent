@@ -807,6 +807,35 @@ it("enables compact video before hybrid audio and keeps hosted sessions unchange
   hosted.session.close();
 });
 
+it("chains explicit named voice steps with a single-use receipt and fresh local views",async()=>{
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    const respond=(id:string,args:object)=>{
+      f.emit("response.created",{id});
+      f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+        response_id:id,call_id:id,arguments:JSON.stringify(args)}));
+      f.emit("response.done",{id,status:"completed",usage});
+    };
+    f.voice(6); f.voice(10,0); f.session.receive("1:./9j/AAAA");
+    respond("a",{action:"fill",label:"Destino",text:"Granada"});
+    await vi.advanceTimersByTimeAsync(600);
+    f.session.receive("41:./9j/BBBB");
+    await vi.advanceTimersByTimeAsync(1);
+    const token=JSON.parse(f.events().find(e=>e.item?.call_id==="a").item.output).next;
+    expect(token).toBeTruthy();
+    expect(f.events().at(-3).session.tools[0].function.parameters.properties.resume.enum).toEqual([token]);
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(1);
+    respond("b",{action:"activate",label:"Montaña",resume:token});
+    expect(f.run).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(600);
+    f.session.receive("42:./9j/CCCC");
+    await vi.advanceTimersByTimeAsync(1);
+    respond("c",{action:"activate",label:"Otra",resume:token});
+    expect(f.run).toHaveBeenCalledTimes(2);
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
 it.each(["resume","target"])("requests one fresh decision for a stale %s on a new spoken order", async field => {
   vi.useFakeTimers();
   const f=hybridSession();

@@ -517,6 +517,21 @@ export class DiveSession {
     this.pendingTool = undefined;
     // Qwen can decide on a tool as soon as it receives the output. Disable
     // tools BEFORE publishing the result, while the new image is still local.
+    // A named step is resolved again locally, so a changed frame and the
+    // one-use receipt suffice for another explicitly named control. Do not
+    // queue an extra silent turn or imply that Qwen saw the new image.
+    const named = this.hybrid && request && "label" in request && this.step && result === "sent";
+    if (named && this.step) {
+      this.afterImage = "";
+      const token=this.step.token;
+      const parameters=desktopTool.function.parameters;
+      this.send("session.update", {session:{tools:[{...desktopTool,function:{
+        ...desktopTool.function, parameters:{...parameters,required:["action","resume"],
+          properties:{...parameters.properties,resume:{type:"string",enum:[token]}}}
+      }}],instructions:this.turnInstructions +
+        " The screen changed locally. Continue only explicit remaining steps by exact control label. Include " +
+        JSON.stringify({resume:token}) + " in the next desktop call. Stop if done. Do not describe unseen results."}});
+    }
     const drain = this.hybrid && calls.size && this.afterImage && this.step && result === "sent";
     if (drain) {
       this.pendingView = () => this.continueAfterAction(sequence,turn,result,attempted);
@@ -534,6 +549,11 @@ export class DiveSession {
     // has no tools, no playback and is still charged to the session budget.
     if (drain) {
       this.send("response.create", {response:{modalities:["text"],tools:[]}});
+      return;
+    }
+    if (named) {
+      this.directPending = true;
+      this.send("response.create", {response:{modalities:["text","audio"]}});
       return;
     }
     this.continueAfterAction(sequence,turn,result,attempted);
