@@ -1,21 +1,24 @@
+import { OPEN_LOOPS_DEFAULT_HOUR, type OpenLoopsSetting } from "@mycellios/contracts";
 import { localClock, morningBriefIdle } from "./morning-brief.js";
+import { killSwitchOn } from "./operator-switch.js";
 import { escapePromptData } from "./prompt-data.js";
 
 /**
  * Open loops (specs/proactive-micos, phase 5): a question a Mico asked the person, or a task it
  * promised or started, that the person did not pick up because the conversation moved on. Two parts:
  *
- * 1. A standing rule (free): with the operator switch on, every turn of an owner's Mico in their
+ * 1. A standing rule (free): with the operator switch on (the default), every turn of an owner's Mico in their
  *    private chat is told to write such a loop down with `scratchpad_add`, its title starting with
  *    OPEN_LOOP_MARKER, and to complete it once answered or done. Marked items count as forgotten
  *    after 3 hours (instead of a day) in the pending review and the Needs-you list.
- * 2. An evening check (paid, opt-in per Mico): one managed routine per Mico reads, without any
+ * 2. An evening check (paid, on by default per Mico, which the person can turn off): one managed
+ *    routine per Mico, made when the Mico first writes down an open loop, reads, without any
  *    model, the owner's private chats with that Mico of the last day; only when some chat ends on an
  *    unanswered question, or a marked item waits for more than 3 hours, one restricted model turn
  *    writes the loops down and sends one short evening message (or nothing).
  */
 
-/** Operator switch. Off unless set to 1 or true. */
+/** Operator kill switch. On unless set to 0, false or off. */
 export const OPEN_LOOPS_ENV = "MYCELLIOS_OPEN_LOOPS";
 
 /** Stored in the routine's provenance (createdByTokenName), so a rename changes nothing. */
@@ -93,8 +96,15 @@ export const OPEN_LOOPS_TOOL_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 export function openLoopsEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const value = env[OPEN_LOOPS_ENV]?.trim().toLowerCase();
-  return value === "1" || value === "true";
+  return killSwitchOn(env[OPEN_LOOPS_ENV]);
+}
+
+/**
+ * A Mico's evening check setting as every reader applies it: one that has none stored behaves as on,
+ * at OPEN_LOOPS_DEFAULT_HOUR. A stored setting always wins, so an explicit off stays off.
+ */
+export function effectiveOpenLoopsSetting(stored: OpenLoopsSetting | null | undefined): OpenLoopsSetting {
+  return stored ?? { enabled: true, hour: OPEN_LOOPS_DEFAULT_HOUR };
 }
 
 /**

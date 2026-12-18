@@ -1,3 +1,4 @@
+import { killSwitchOn } from "./operator-switch.js";
 import { escapePromptData } from "./prompt-data.js";
 
 /**
@@ -6,7 +7,10 @@ import { escapePromptData } from "./prompt-data.js";
  * One managed routine per Mico runs it, read-only, in the Mico's main chat.
  */
 
-/** Operator switch. Off unless set to 1 or true. */
+/**
+ * Operator kill switch. On unless set to 0, false or off. Each Mico's own look still stays off until
+ * the person turns it on, within the per-day limit below.
+ */
 export const PROACTIVE_LOOKS_ENV = "MYCELLIOS_PROACTIVE_LOOKS";
 /** Operator limit of scheduled looks per Mico in a rolling 24 hours. */
 export const PROACTIVE_LOOKS_PER_DAY_ENV = "MYCELLIOS_PROACTIVE_LOOKS_PER_DAY";
@@ -65,8 +69,7 @@ export function proactiveLookAllowsConnectorTool(tool: { readOnly?: boolean }): 
 }
 
 export function proactiveLooksEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const value = env[PROACTIVE_LOOKS_ENV]?.trim().toLowerCase();
-  return value === "1" || value === "true";
+  return killSwitchOn(env[PROACTIVE_LOOKS_ENV]);
 }
 
 /** Scheduled looks one Mico may start in a rolling 24 hours. */

@@ -16,10 +16,12 @@ const candidate = (kind: NeedsYouKind, key: string, since: string, patch: Partia
 });
 
 describe("operator switch", () => {
-  it("is off unless set to 1 or true", () => {
-    expect(chiefOfStaffEnabled({})).toBe(false);
+  it("is on unless set to 0, false or off", () => {
+    expect(chiefOfStaffEnabled({})).toBe(true);
     expect(chiefOfStaffEnabled({ MYCELLIOS_CHIEF_OF_STAFF: "0" })).toBe(false);
-    expect(chiefOfStaffEnabled({ MYCELLIOS_CHIEF_OF_STAFF: "yes" })).toBe(false);
+    expect(chiefOfStaffEnabled({ MYCELLIOS_CHIEF_OF_STAFF: "false" })).toBe(false);
+    expect(chiefOfStaffEnabled({ MYCELLIOS_CHIEF_OF_STAFF: " Off " })).toBe(false);
+    expect(chiefOfStaffEnabled({ MYCELLIOS_CHIEF_OF_STAFF: "yes" })).toBe(true);
     expect(chiefOfStaffEnabled({ MYCELLIOS_CHIEF_OF_STAFF: "1" })).toBe(true);
     expect(chiefOfStaffEnabled({ MYCELLIOS_CHIEF_OF_STAFF: " TRUE " })).toBe(true);
   });

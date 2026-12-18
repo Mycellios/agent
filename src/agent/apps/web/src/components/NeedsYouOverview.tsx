@@ -62,7 +62,7 @@ type View = {
 /**
  * The merged "Needs you" list (specs/proactive-micos, phase 3): one place, grouped Now and Today,
  * that says what needs the person across their Micos and which Mico raised it. It is absent unless
- * the server offers it (MYCELLIOS_CHIEF_OF_STAFF); the sidebar's own "Needs you" rows stay as they are.
+ * the server offers it (MYCELLIOS_CHIEF_OF_STAFF, on unless turned off); the sidebar's own "Needs you" rows stay as they are.
  */
 export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
   rpc: NeedsYouClient;

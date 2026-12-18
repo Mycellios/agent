@@ -74,7 +74,7 @@ export type ProactiveUpdateResult =
  * model reaches it. One managed routine per Mico, recognised by PROACTIVE_LOOK_SOURCE, runs in the
  * Mico's main chat; it exists only after the person turns the look on, and a routine they delete
  * stays deleted until they turn it on again. The record is written under the Mico's row lock, so
- * two simultaneous turn-ons make one routine. Off unless MYCELLIOS_PROACTIVE_LOOKS is set.
+ * two simultaneous turn-ons make one routine. Refused when MYCELLIOS_PROACTIVE_LOOKS is 0, false or off.
  */
 export async function updateProactiveLook(
   deps: ScheduleToolDeps,

@@ -1148,7 +1148,7 @@ describe("pending watch", () => {
   });
 
   it("stays quiet and reads nothing while the operator switch is off", async () => {
-    delete process.env.MYCELLIOS_PENDING_REVIEW;
+    process.env.MYCELLIOS_PENDING_REVIEW = "false";
     const { deps, findMany } = depsWith([old("a", 3, NOW)]);
     const outcome = await checkRoutineWatch(deps, target, NOW);
     expect(outcome.changed).toBe(false);

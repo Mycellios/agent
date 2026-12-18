@@ -11,11 +11,12 @@ vi.mock("./routine-rerun.js", async (importOriginal) => ({
   queueRoutineRun: queued.queueRoutineRun,
   queueOpenLoopsRun: queued.queueOpenLoopsRun,
 }));
-const adapters = vi.hoisted(() => ({ updateOpenLoops: vi.fn(), openLoopsStatus: vi.fn() }));
+const adapters = vi.hoisted(() => ({ updateOpenLoops: vi.fn(), openLoopsStatus: vi.fn(), ensureOpenLoopsRoutine: vi.fn() }));
 vi.mock("@mycellios/adapters", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@mycellios/adapters")>()),
   updateOpenLoops: adapters.updateOpenLoops,
   openLoopsStatus: adapters.openLoopsStatus,
+  ensureOpenLoopsRoutine: adapters.ensureOpenLoopsRoutine,
 }));
 
 const actor = { userId: "owner", spaceId: "space", email: "owner@example.test" };
@@ -54,6 +55,8 @@ beforeEach(() => {
   adapters.updateOpenLoops.mockReset();
   adapters.openLoopsStatus.mockReset();
   adapters.openLoopsStatus.mockResolvedValue(STATE);
+  adapters.ensureOpenLoopsRoutine.mockReset();
+  adapters.ensureOpenLoopsRoutine.mockResolvedValue({ ok: true });
   queued.queueRoutineRun.mockReset();
   queued.queueOpenLoopsRun.mockReset();
 });
@@ -102,6 +105,7 @@ describe("open loops API", () => {
   });
 
   it("refuses a Run now while the server switch is off before reading anything", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
     const f = fixture();
     await expect(f.client.openLoops.runNow({ botId: "bot1" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
@@ -112,6 +116,7 @@ describe("open loops API", () => {
     expect(f.prisma.run.findFirst).not.toHaveBeenCalled();
     expect(f.prisma.user.findUnique).not.toHaveBeenCalled();
     expect(queued.queueOpenLoopsRun).not.toHaveBeenCalled();
+    expect(adapters.ensureOpenLoopsRoutine).not.toHaveBeenCalled();
     expect(f.jobs.enqueue).not.toHaveBeenCalled();
   });
 
@@ -134,12 +139,31 @@ describe("open loops API", () => {
     }));
     queued.queueOpenLoopsRun.mockResolvedValueOnce({ code: "paused" });
     await expect(f.client.openLoops.runNow({ botId: "bot1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // No check routine and nothing it could make (a saved setting exists): refused, nothing queued.
     const none = fixture({ routine: null });
     await expect(none.client.openLoops.runNow({ botId: "bot1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(adapters.ensureOpenLoopsRoutine).toHaveBeenCalledWith(expect.anything(), { spaceId: "space", userId: "owner", botId: "bot1" });
     expect(queued.queueOpenLoopsRun).toHaveBeenCalledTimes(4);
   });
 
+  it("makes the default check of a Mico with nothing saved on Run now (switch unset), then runs it through its admission", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", undefined);
+    const f = fixture();
+    f.prisma.routine.findFirst.mockResolvedValueOnce(null as never);
+    queued.queueOpenLoopsRun.mockResolvedValueOnce({ nothing: true });
+    expect(await f.client.openLoops.runNow({ botId: "bot1" })).toEqual({ runId: null, nothing: true });
+    expect(adapters.ensureOpenLoopsRoutine).toHaveBeenCalledTimes(1);
+    expect(queued.queueOpenLoopsRun).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: "owner" }), expect.objectContaining({ id: "r1" }));
+    expect(f.jobs.enqueue).not.toHaveBeenCalled();
+    // Without a saved time zone it cannot be made: refused with that reason, nothing queued.
+    const nowhere = fixture({ routine: null });
+    adapters.ensureOpenLoopsRoutine.mockResolvedValueOnce({ ok: false, code: "no_timezone" });
+    await expect(nowhere.client.openLoops.runNow({ botId: "bot1" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Save your time zone in your profile first." });
+    expect(queued.queueOpenLoopsRun).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses a test run of the check routine while the switch is off, and sends it through the check's admission when on", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
     const f = fixture();
     await expect(f.client.routines.testRun({ routineId: "r1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(queued.queueOpenLoopsRun).not.toHaveBeenCalled();

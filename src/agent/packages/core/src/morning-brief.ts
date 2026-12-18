@@ -1,5 +1,6 @@
 import type { MorningBriefDays, NeedsYouItem } from "@mycellios/contracts";
 import { chiefOfStaffEnabled } from "./needs-you.js";
+import { optInSwitchOn } from "./operator-switch.js";
 import { PROACTIVE_LOOK_IDLE_MS } from "./proactive-look.js";
 import { escapePromptData } from "./prompt-data.js";
 
@@ -51,8 +52,7 @@ export const MORNING_BRIEF_TOOL_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 export function morningBriefEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const value = env[MORNING_BRIEF_ENV]?.trim().toLowerCase();
-  return (value === "1" || value === "true") && chiefOfStaffEnabled(env);
+  return optInSwitchOn(env[MORNING_BRIEF_ENV]) && chiefOfStaffEnabled(env);
 }
 
 /** Ends the nonce of a brief the person asked for (Run now), so its history says so. */

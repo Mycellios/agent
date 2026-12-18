@@ -360,12 +360,14 @@ describe("account preferences", () => {
 
     expect((await updatePreferences(setup, { avatarStyle: "robot" })).status).toBe(200);
     expect(transaction).not.toHaveBeenCalled();
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
     const response = await updatePreferences(setup, { timezone: null });
     expect(response.status).toBe(200);
     expect(setup.update).toHaveBeenLastCalledWith({ where: { id: "user-1" }, data: { timezone: null } });
     // The open-loops switch is off: only the brief follows the zone; no check is touched or woken.
     expect(transaction).toHaveBeenCalledTimes(1);
-    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    // Unset is on by default, like true.
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", undefined);
     try {
       expect((await updatePreferences(setup, { timezone: "Europe/Madrid" })).status).toBe(200);
       // One transaction for the brief, one for the open-loops checks (each under its own locks).

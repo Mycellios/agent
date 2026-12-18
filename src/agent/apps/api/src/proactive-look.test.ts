@@ -43,8 +43,12 @@ afterEach(() => vi.unstubAllEnvs());
 describe("proactive look API", () => {
   it("reports unavailable while the operator switch is off, so the screen can say why", async () => {
     const f = fixture();
+    vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "false");
     expect(await f.client.proactive.status({ botId: "bot1" })).toMatchObject({ available: false, enabled: true, every: "daily", dailyLimit: 24 });
     vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "1");
+    expect(await f.client.proactive.status({ botId: "bot1" })).toMatchObject({ available: true });
+    // Unset is on by default.
+    vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", undefined);
     expect(await f.client.proactive.status({ botId: "bot1" })).toMatchObject({ available: true });
   });
 
@@ -83,6 +87,7 @@ describe("proactive look API", () => {
 
   describe("run now", () => {
     it("is refused while the operator switch is off", async () => {
+      vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "off");
       await expect(fixture().client.proactive.runNow({ botId: "bot1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(queued.queueRoutineRun).not.toHaveBeenCalled();
     });
@@ -112,6 +117,7 @@ describe("proactive look API", () => {
   });
 
   it("a test run of a look is refused while the switch is off, like the review's", async () => {
+    vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "0");
     const f = fixture({ routine: { ...look, spaceId: "space", userId: "owner", watch: null, createdByTokenName: PROACTIVE_LOOK_SOURCE } });
     await expect(f.client.routines.testRun({ routineId: "r1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(queued.queueRoutineRun).not.toHaveBeenCalled();

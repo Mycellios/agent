@@ -8815,6 +8815,10 @@ msgid "The evening check is turned off on this server."
 msgstr "A verificação noturna está desativada neste servidor."
 
 #: src/pages/settings/OpenLoopsSettings.tsx
+msgid "On by default for every Mico. Turn it off here whenever you want."
+msgstr "Ativada por padrão para cada Mico. Desative aqui quando quiser."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Save your time zone in your profile so the check runs in your evening."
 msgstr "Salve seu fuso horário no seu perfil para que a verificação rode à noite no seu horário."
 

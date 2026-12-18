@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopItem, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -585,7 +585,7 @@ import {
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
-import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
+import { claimOpenLoopsRun, ensureOpenLoopsRoutine, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
 import { PRIVATE_TURN_ERROR, PRIVATE_TURN_FAILURE_CODE, privateTurnRequest } from "./private-turn.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
@@ -5670,6 +5670,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // A follow-up can be queued by a bot (group handoffs); only the user's own counts. A
         // member's words are never the owner's: their turn starts as outside content.
         const ownerStartedRun = !memberRun && isOwnerStartedRun(run.trigger, sourceMessage?.role === "user");
+        // Phase 5: a turn the owner started themselves (no webhook, routine, introduction or other
+        // unattended turn) in their own private chat with this Mico (never a group, outside chat,
+        // member or shared conversation, an archived one or one waiting to be deleted).
+        const ownerPrivateChat = ownerStartedRun && !memberRun && !messagingChannelRun && !thread.groupId && !thread.externalConversationId &&
+          !thread.memberUserId && !isSharedChannelThread(thread) && thread.userId === run.userId && managedRoutineRun === null &&
+          !thread.archivedAt && !thread.deleteAfter;
         const canCreateWebhookRoutine = run.trigger === "user" && ownerStartedRun &&
           sourceMessage?.threadId === thread.id && thread.botId === bot.id && !thread.groupId &&
           run.userId === bot.userId;
@@ -9104,6 +9110,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 threadId: thread.id,
                 inGroup: Boolean(thread.groupId),
               }).catch((error) => getLogger().warn("pending_review.ensure_failed", { error: error instanceof Error ? error.name : "unknown" }));
+            // Phase 5: the first open loop written down in the owner's own private chat makes this
+            // Mico's evening check, on by default, unless a setting is already saved (an explicit
+            // off always wins) or a check routine already exists. No model, no cost.
+            if ("item" in created && created.item && ownerPrivateChat && openLoopsEnabled() && isOpenLoopItem(created.item))
+              await ensureOpenLoopsRoutine(deps, { spaceId: run.spaceId, botId: bot.id, userId: run.userId })
+                .catch((error) => getLogger().warn("open_loops.ensure_failed", { error: error instanceof Error ? error.name : "unknown" }));
             return finish(created);
           }
           if (name === "scratchpad_update") {
@@ -11292,16 +11304,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const runInstructions = [
             ...userTurnInstructions({
               botInstructions: [runIdentityInstruction(bot, run.trigger), micoBehaviorInstructions(micoOwner.micoDefaults, bot.micoPreferences),
-                // Phase 5: the standing rule to write open loops down, only in a turn the owner started
-                // themselves (no webhook, routine, introduction or other unattended turn) in their own
-                // private chat with this Mico (never a group, outside chat, member or shared
-                // conversation, an archived one or one waiting to be deleted), and only when this turn
-                // is really offered scratchpad_add. Empty with the switch off: instructions unchanged.
+                // Phase 5: the standing rule to write open loops down, only in the owner's own private
+                // chat with this Mico (ownerPrivateChat), and only when this turn is really offered
+                // scratchpad_add. Empty with the switch off: instructions unchanged.
                 openLoopsInstruction({
                   switchOn: openLoopsEnabled(),
-                  ownerPrivate: ownerStartedRun && !memberRun && !messagingChannelRun && !thread.groupId && !thread.externalConversationId &&
-                    !thread.memberUserId && !isSharedChannelThread(thread) && thread.userId === run.userId && managedRoutineRun === null &&
-                    !thread.archivedAt && !thread.deleteAfter,
+                  ownerPrivate: ownerPrivateChat,
                   scratchpadAddOffered: tools.some((tool) => tool.name === "scratchpad_add"),
                 }),
                 thread.contextStartSeq > 0 ? `Conversation context begins at sequence ${thread.contextStartSeq}. Earlier chat messages are outside this conversation; persistent memories and workspace files remain available.` : "",

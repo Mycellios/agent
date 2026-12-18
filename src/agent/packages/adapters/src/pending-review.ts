@@ -56,7 +56,7 @@ async function withReviewRecord<T>(
  * marked in its provenance, so it is recognised after a rename. Its owner sees, pauses or
  * deletes it, and a record in the Mico's preferences, written under a row lock, makes two
  * simultaneous calls make one routine and a deleted one final. A claim abandoned by a crash is
- * retried after PENDING_REVIEW_CLAIM_TTL_MS. Off unless MYCELLIOS_PENDING_REVIEW is set.
+ * retried after PENDING_REVIEW_CLAIM_TTL_MS. On unless MYCELLIOS_PENDING_REVIEW is 0, false or off.
  */
 export async function ensurePendingReviewRoutine(
   deps: ScheduleToolDeps,

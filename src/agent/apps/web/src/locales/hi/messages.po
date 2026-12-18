@@ -8816,6 +8816,10 @@ msgid "The evening check is turned off on this server."
 msgstr "इस सर्वर पर शाम की जाँच बंद है।"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
+msgid "On by default for every Mico. Turn it off here whenever you want."
+msgstr "हर Mico के लिए डिफ़ॉल्ट रूप से चालू। जब चाहें इसे यहाँ बंद करें।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Save your time zone in your profile so the check runs in your evening."
 msgstr "अपनी प्रोफ़ाइल में अपना टाइम ज़ोन सेव करें ताकि जाँच आपकी शाम को चले।"
 

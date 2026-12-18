@@ -31,9 +31,11 @@ const base: ProactiveLookGateInput = {
 };
 
 describe("operator settings", () => {
-  it("is off unless the operator opts in", () => {
-    expect(proactiveLooksEnabled({})).toBe(false);
+  it("is on unless the operator turns it off with 0, false or off", () => {
+    expect(proactiveLooksEnabled({})).toBe(true);
     expect(proactiveLooksEnabled({ MYCELLIOS_PROACTIVE_LOOKS: "0" })).toBe(false);
+    expect(proactiveLooksEnabled({ MYCELLIOS_PROACTIVE_LOOKS: "false" })).toBe(false);
+    expect(proactiveLooksEnabled({ MYCELLIOS_PROACTIVE_LOOKS: "OFF" })).toBe(false);
     expect(proactiveLooksEnabled({ MYCELLIOS_PROACTIVE_LOOKS: " TRUE " })).toBe(true);
   });
 

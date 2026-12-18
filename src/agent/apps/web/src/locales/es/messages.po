@@ -20651,6 +20651,10 @@ msgid "The evening check is turned off on this server."
 msgstr "La revisión vespertina está desactivada en este servidor."
 
 #: src/pages/settings/OpenLoopsSettings.tsx
+msgid "On by default for every Mico. Turn it off here whenever you want."
+msgstr "Activada por defecto para cada Mico. Desactívala aquí cuando quieras."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Save your time zone in your profile so the check runs in your evening."
 msgstr "Guarda tu zona horaria en tu perfil para que la revisión se haga por la tarde en tu hora."
 

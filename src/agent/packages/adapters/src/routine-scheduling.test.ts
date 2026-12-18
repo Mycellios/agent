@@ -293,6 +293,7 @@ describe("a proactive look's scheduled wake-up", () => {
   });
 
   it("makes no model turn while the operator switch is off, and the schedule just moves on", async () => {
+    vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "false");
     const f = lookFixture({ prefs: prefs() });
     await wake(f);
     expect(f.tx.run.create).not.toHaveBeenCalled();

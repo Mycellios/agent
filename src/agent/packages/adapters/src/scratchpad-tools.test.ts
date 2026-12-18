@@ -151,7 +151,13 @@ describe("scratchpad tools store", () => {
     });
 
     it("changes nothing with the switch off", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
       expect(await reword("\u21BA Confirm the venue", "Confirm the venue")).toBe("Confirm the venue");
+    });
+
+    it("keeps the marker by default, with the switch unset", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", undefined);
+      expect(await reword("\u21BA Confirm the venue", "Confirm the venue")).toBe("\u21BA Confirm the venue");
     });
 
     it("keeps a topic a topic when the Mico rewords it, whatever marker it writes", async () => {

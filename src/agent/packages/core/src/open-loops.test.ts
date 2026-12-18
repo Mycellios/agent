@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   asksThePerson,
+  effectiveOpenLoopsSetting,
   forgottenScratchpadItems,
   isManualOpenLoopsRun,
   isOpenLoopItem,
@@ -47,11 +48,21 @@ const mico = (text: string, at: Date): OpenLoopMessage => ({ speaker: "mico", te
 const person = (text: string, at: Date): OpenLoopMessage => ({ speaker: "person", text, createdAt: at });
 
 describe("open loops switch and instruction", () => {
-  it("is off unless the operator sets it", () => {
-    expect(openLoopsEnabled({})).toBe(false);
+  it("is on unless the operator turns it off with 0, false or off", () => {
+    expect(openLoopsEnabled({})).toBe(true);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "  " })).toBe(true);
     expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "false" })).toBe(false);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "0" })).toBe(false);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "off" })).toBe(false);
     expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "true" })).toBe(true);
     expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "1" })).toBe(true);
+  });
+
+  it("treats a Mico with no saved setting as on at the default hour, and a saved setting always wins", () => {
+    expect(effectiveOpenLoopsSetting(undefined)).toEqual({ enabled: true, hour: 19 });
+    expect(effectiveOpenLoopsSetting(null)).toEqual({ enabled: true, hour: 19 });
+    expect(effectiveOpenLoopsSetting({ enabled: false, hour: 19 })).toEqual({ enabled: false, hour: 19 });
+    expect(effectiveOpenLoopsSetting({ enabled: true, hour: 21, lastAt: "x" })).toEqual({ enabled: true, hour: 21, lastAt: "x" });
   });
 
   it("gives the standing rule only with the switch on, for an owner's private chat that offers scratchpad_add", () => {

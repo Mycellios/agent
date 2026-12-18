@@ -17,9 +17,10 @@ const HOURS = Array.from({ length: OPEN_LOOPS_HOUR_MAX - OPEN_LOOPS_HOUR_MIN + 1
 
 /**
  * A Mico's evening check of open loops (specs/proactive-micos, phase 5): once an evening it brings
- * back the questions and tasks it left open that the person did not pick up. Off by default, one
- * Mico at a time; only this screen turns it on, changes its hour or runs it now. Each check that
- * finds something is a model turn paid with the owner's Credits; with nothing open it costs nothing.
+ * back the questions and tasks it left open that the person did not pick up. On by default for every
+ * Mico (made with its first open loop); this screen turns it off or back on, one Mico at a time,
+ * changes its hour or runs it now. Each check that finds something is a model turn paid with the
+ * owner's Credits; with nothing open it costs nothing.
  */
 export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   const { t } = useLingui(), client = useSpaceRpc();
@@ -75,11 +76,15 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   // (available and enabled both false), so nothing here can be changed or run.
   const canSwitch = Boolean(state) && !saving && !state!.unreadable &&
     (state!.enabled || (available && Boolean(timezone) && onServer));
-  const locked = !state || saving || !available || state.unreadable || !onServer;
+  // On by default but not made yet (no saved setting, no routine): choosing an hour or Run now makes
+  // it, which needs a time zone first.
+  const notMadeYet = Boolean(state?.enabled && !state.routineId);
+  const locked = !state || saving || !available || state.unreadable || !onServer || (notMadeYet && !timezone);
   const lastCheck = state?.lastCheckAt ? new Date(state.lastCheckAt).toLocaleString() : null;
   return <SettingsGroup title={t`Evening check of open loops`}>
     <div className="space-y-3 px-4 py-3" data-testid="open-loops-settings">
       <p className="text-sm text-muted-foreground">{t`In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing.`}</p>
+      <p className="text-sm text-muted-foreground">{t`On by default for every Mico. Turn it off here whenever you want.`}</p>
       {bots.length > 1 && <OptionSelect aria-label={t`Choose a Mico`} value={selected} disabled={saving}
         options={bots.map((item) => ({ value: item.id, label: item.name }))} onValueChange={(value) => setBotId(value)} />}
       {state && !available && <p role="status" className="text-sm text-muted-foreground">{t`The evening check is turned off on this server.`}</p>}
@@ -99,7 +104,7 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
     <div className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{lastCheck ? t`Last evening check: ${lastCheck}` : t`Run now does not use up the evening check.`}</p>
-        <Button size="sm" disabled={saving || !state?.enabled || !state.routineId || !available || !onServer} onClick={() => void runNow()}>{t`Run now`}</Button>
+        <Button size="sm" disabled={saving || !state?.enabled || (!state.routineId && !timezone) || !available || !onServer} onClick={() => void runNow()}>{t`Run now`}</Button>
       </div>
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

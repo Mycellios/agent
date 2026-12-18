@@ -52,8 +52,10 @@ afterEach(() => vi.unstubAllEnvs());
 describe("morning brief API", () => {
   it("reports unavailable unless both switches are on, reading only the caller's own brief", async () => {
     const f = fixture();
+    // Both unset: the Chief of Staff is on by default, the brief stays off.
     expect(await f.client.morningBrief.status()).toMatchObject({ available: false, enabled: true, botId: "bot1", timezone: "Europe/Madrid" });
     vi.stubEnv("MYCELLIOS_MORNING_BRIEF", "true");
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "false");
     expect(await f.client.morningBrief.status()).toMatchObject({ available: false });
     vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "true");
     expect(await f.client.morningBrief.status()).toMatchObject({ available: true });
@@ -82,6 +84,7 @@ describe("morning brief API", () => {
 
   it("refuses a test run of the brief routine while either switch is off", async () => {
     vi.stubEnv("MYCELLIOS_MORNING_BRIEF", "true");
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "false");
     const f = fixture();
     await expect(f.client.routines.testRun({ routineId: "r1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(queued.queueRoutineRun).not.toHaveBeenCalled();
