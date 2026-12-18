@@ -52,8 +52,9 @@ it("groups items in Now and Today, names the Mico and opens the right chat", asy
     ],
     counts: { now: 2, today: 1 },
   }));
-  expect(openButton()?.textContent).toContain("3");
+  expect(openButton()?.textContent).toBe("View all pending items");
   await act(async () => openButton()!.click());
+  expect(el.querySelector('[aria-label="3 items"]')?.textContent).toBe("3");
   const now = el.querySelector("[data-needs-you-level=now]")!;
   const today = el.querySelector("[data-needs-you-level=today]")!;
   expect(now.querySelector("h3")?.textContent).toContain("Now");

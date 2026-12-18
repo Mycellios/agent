@@ -20769,3 +20769,15 @@ msgstr "Shared by all Micos"
 #: src/pages/ModelRoleSettings.tsx
 msgid "1 Credit/day"
 msgstr "1 Credit/day"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "View all pending items"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "{0} Micos with errors"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "Hide these alerts"

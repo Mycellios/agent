@@ -42,6 +42,7 @@ export type NeedsYouEntry = Readonly<{
   runIds?: readonly string[];
   /** One row standing for several Micos with failed turns; `count` is how many, `runIds` what it clears. */
   failureGroup?: boolean;
+  failures?: readonly NeedsYouEntry[];
 }>;
 
 /**
@@ -149,7 +150,7 @@ function groupFailures(entries: NeedsYouEntry[]): NeedsYouEntry[] {
   const failed = entries.filter(entry => entry.action === "error" && !entry.providerGroup);
   const first = failed[0];
   if (!first || failed.length < 2) return entries;
-  const group: NeedsYouEntry = { ...first, key: "failed-turns", count: failed.length, failureGroup: true,
+  const group: NeedsYouEntry = { ...first, key: "failed-turns", count: failed.length, failureGroup: true, failures: failed,
     runIds: failed.flatMap(entry => entry.runIds ?? []) };
   delete (group as { waitingTaskThreadId?: string }).waitingTaskThreadId;
   const rest = entries.filter(entry => !failed.includes(entry));

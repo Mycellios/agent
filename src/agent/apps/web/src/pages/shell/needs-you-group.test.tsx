@@ -71,7 +71,7 @@ it("shows one row per PC away for a day and opens its first Mico's PC choice, ne
   } finally { await act(async () => root.unmount()); }
 });
 
-it("clears the failed turns of several Micos only from its Clear all button, never from the rest of the row", async () => {
+it("expands affected Micos and hides alerts only on explicit dismissal", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const openSpaceChat = vi.fn();
   const dismissRunErrors = vi.fn();
@@ -82,13 +82,18 @@ it("clears the failed turns of several Micos only from its Clear all button, nev
       groups={[{ bots: [chat("Jarvis", "run-1"), chat("Bruno", "run-2"), chat("Elena", "run-3")] }]} />));
     const rows = [...el.querySelectorAll("button[data-needs-you]")];
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.textContent).toContain("3 Micos had failed turns");
-    // Clicking the row opens the first affected Mico and discards nothing.
+    expect(rows[0]?.textContent).toContain("3 Micos with errors");
+    expect(el.querySelector("[data-testid=sidebar-needs-you-toggle]")).toBeNull();
+    expect(el.querySelector("[data-needs-you-clear]")).toBeNull();
     await act(async () => (rows[0] as HTMLButtonElement).click());
     expect(dismissRunErrors).not.toHaveBeenCalled();
-    expect(openSpaceChat).toHaveBeenCalledWith("space", "/app/Jarvis");
+    expect(openSpaceChat).not.toHaveBeenCalled();
+    expect(el.querySelectorAll("li button")).toHaveLength(3);
+    await act(async () => el.querySelector<HTMLButtonElement>("[data-needs-you-bot=Bruno]")!.click());
+    expect(openSpaceChat).toHaveBeenCalledWith("space", "/app/Bruno");
+    expect(dismissRunErrors).not.toHaveBeenCalled();
     const clear = el.querySelector("button[data-needs-you-clear]") as HTMLButtonElement;
-    expect(clear.textContent).toContain("Clear all");
+    expect(clear.textContent).toContain("Hide these alerts");
     await act(async () => clear.click());
     expect(dismissRunErrors).toHaveBeenCalledWith(["run-1", "run-2", "run-3"]);
     expect(openSpaceChat).toHaveBeenCalledTimes(1);

@@ -21107,3 +21107,15 @@ msgstr "Para todos los Micos"
 #: src/pages/ModelRoleSettings.tsx
 msgid "1 Credit/day"
 msgstr "1 Crédito/día"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "Ver todos los pendientes"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "{0} Micos con errores"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "Ocultar estos avisos"
