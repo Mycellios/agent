@@ -1706,6 +1706,7 @@ export function modelsForRequest(
       modelId: request.model.id,
       baseUrl: request.model.baseUrl,
       headers: request.model.headers,
+      reservePendingBackup: request.model.reservePendingBackup,
       allowPrivate: request.model.allowPrivateEndpoint,
       reasoning: request.model.reasoning,
       acceptsImages: request.model.acceptsImages,

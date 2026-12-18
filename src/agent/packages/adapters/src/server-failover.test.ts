@@ -18,6 +18,9 @@ describe("serverFailoverReason", () => {
     expect(permitsPendingChargeBackup("included", true)).toBe(true);
     expect(permitsPendingChargeBackup("metered", true)).toBe(false);
     expect(permitsPendingChargeBackup("credits", true)).toBe(false);
+    expect(permitsPendingChargeBackup("credits", true, true)).toBe(true);
+    expect(permitsPendingChargeBackup("metered", true, true)).toBe(false);
+    expect(serverFailoverCause("Mycellios is checking the previous paid request. Do not start another paid request.")?.pendingCharge).toBe(true);
   });
 
   it("keeps every other error", () => {

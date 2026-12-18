@@ -57,9 +57,9 @@ export function serverFailoverReason(message: string): "limit" | "unavailable" |
   return failure?.pendingCharge ? null : failure?.reason ?? null;
 }
 
-/** An unsettled charge must never authorize a second bill, even for a saved route. */
-export function permitsPendingChargeBackup(cost: RouteCostClass, pendingCharge?: boolean): boolean {
-  return !pendingCharge || cost === "included";
+/** A saved route alone cannot authorize a new charge. Only an independently capped Credit route qualifies. */
+export function permitsPendingChargeBackup(cost: RouteCostClass, pendingCharge?: boolean, capped = false): boolean {
+  return !pendingCharge || cost === "included" || (cost === "credits" && capped);
 }
 
 /** Backups to try, in the person's order, each route once. */

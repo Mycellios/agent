@@ -63,7 +63,7 @@ vi.mock("@lingui/react/macro", () => {
       "",
     );
   return {
-    useLingui: () => ({ t }),
+    useLingui: () => ({ t, i18n }),
     Trans: ({ children }: { children?: ReactNode }) => children,
     Plural: ({ one, other, value }: { one: string; other: string; value: number }) =>
       value === 1 ? one : other,
@@ -648,6 +648,23 @@ it("switches only the account backup default, preserving paid and individual pre
       kind: "defaults", revision: 7, patch: { automaticBackup: false },
     });
     await vi.waitFor(() => expect(toggle()?.getAttribute("aria-checked")).toBe("false"));
+    expect(models.setRole).not.toHaveBeenCalled();
+  } finally { await view.unmount(); }
+});
+
+it("sets one daily pending-charge budget without changing individual models", async () => {
+  preferences.micos.mockResolvedValue({ revision: 7, defaults: { automaticBackup: true } });
+  preferences.updateMicos.mockResolvedValue({ revision: 8, defaults: { automaticBackup: true, pendingBackupDailyMicros: 500000 } });
+  const view = await renderSettings(true, testQueryClient(), "account", true, vi.fn());
+  try {
+    await vi.waitFor(() => expect(buttons(view.container, "Included only")).toHaveLength(1));
+    await click(buttons(view.container, "Included only")[0]);
+    const option = () => Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent === "0.5 Credits/day");
+    await vi.waitFor(() => expect(option()).toBeTruthy());
+    await click(option());
+    expect(preferences.updateMicos).toHaveBeenCalledExactlyOnceWith({
+      kind: "defaults", revision: 7, patch: { pendingBackupDailyMicros: 500000 },
+    });
     expect(models.setRole).not.toHaveBeenCalled();
   } finally { await view.unmount(); }
 });

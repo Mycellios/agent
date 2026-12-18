@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearMycelliosModelLimits,
+  managedBackupIds,
   parseMycelliosModelLimits,
   readMycelliosModelLimits,
 } from "./mycellios-model-limits.js";
@@ -25,6 +26,17 @@ const ok = () => new Response(JSON.stringify(catalog), { headers: { "content-typ
 afterEach(() => clearMycelliosModelLimits());
 
 describe("Mycellios model limits", () => {
+  it("excludes the current model, its aliases, unavailable and unpriced free routes from paid recovery", async () => {
+    const prefix = "mycellios/managed/antseed/";
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ data: [
+      { id: prefix + "active", aliases: [prefix + "alias"], context_length: 8000 },
+      { id: prefix + "offline", available: false, context_length: 8000 },
+      { id: "mycellios/managed/free", context_length: 8000 },
+      { id: prefix + "next", context_length: 8000 },
+    ] }));
+    expect(await managedBackupIds(BASE, "key", prefix + "alias", { fetch })).toEqual([prefix + "next"]);
+  });
+
   it("uses qualified AntSeed aliases without overriding exact or ambiguous limits", () => {
     const prefix = "mycellios/managed/antseed/";
     const alias = prefix + "gemini-3-1-flash-lite";

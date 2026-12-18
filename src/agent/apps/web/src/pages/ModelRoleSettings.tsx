@@ -99,26 +99,30 @@ function AutomaticBackup({ userId, spaceId }: {
   userId: string;
   spaceId: string;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const rpc = useSpaceRpc();
   const cache = useQueryClient();
+  const dailyLabel = (credits: number) => {
+    const amount = credits.toLocaleString(i18n.locale || "en", { maximumFractionDigits: 6 });
+    return t`${amount} Credits/day`;
+  };
   const queryKey = ["automatic-backup", userId, spaceId] as const;
   const read = useQuery({
     queryKey,
     queryFn: async () => {
       const { revision, defaults } = await rpc.preferences.micos();
-      return { revision, enabled: defaults.automaticBackup };
+      return { revision, enabled: defaults.automaticBackup, limit: defaults.pendingBackupDailyMicros ?? 0 };
     },
     retry: false,
     staleTime: 0,
     gcTime: 0,
   });
   const write = useMutation({
-    mutationFn: ({ revision, enabled }: { revision: number; enabled: boolean }) =>
-      rpc.preferences.updateMicos({ kind: "defaults", revision, patch: { automaticBackup: enabled } }),
+    mutationFn: ({ revision, patch }: { revision: number; patch: { automaticBackup: boolean } | { pendingBackupDailyMicros: number } }) =>
+      rpc.preferences.updateMicos({ kind: "defaults", revision, patch }),
     onSuccess: async ({ revision, defaults }) => {
       await cache.cancelQueries({ queryKey });
-      cache.setQueryData(queryKey, { revision, enabled: defaults.automaticBackup });
+      cache.setQueryData(queryKey, { revision, enabled: defaults.automaticBackup, limit: defaults.pendingBackupDailyMicros ?? 0 });
     },
     onError: () => cache.invalidateQueries({ queryKey }),
   });
@@ -128,8 +132,30 @@ function AutomaticBackup({ userId, spaceId }: {
         <span className="text-xs text-muted-foreground">{t`Automatic`}</span>
         {read.data ? <Switch aria-label={t`Switch models automatically`} checked={read.data.enabled}
           disabled={read.isFetching || read.isError || write.isPending}
-          onCheckedChange={enabled => write.mutate({ revision: read.data.revision, enabled })} /> : null}
+          onCheckedChange={enabled => write.mutate({ revision: read.data.revision, patch: { automaticBackup: enabled } })} /> : null}
       </div>
+      {read.data?.enabled && <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1">
+          {t`If a charge is pending`}
+          <InfoTooltip label={t`If a charge is pending`} icon="info">
+            {t`All Micos share this daily limit for another model. Both requests may be charged. Each maximum counts until midnight UTC.`}
+          </InfoTooltip>
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={read.isFetching || read.isError || write.isPending} />}>
+            {read.data.limit ? dailyLabel(read.data.limit / 1_000_000) : t`Included only`}
+            <ChevronsUpDown className="size-3" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuRadioGroup value={String(read.data.limit)} onValueChange={value =>
+              write.mutate({ revision: read.data.revision, patch: { pendingBackupDailyMicros: Number(value) } })}>
+              <DropdownMenuRadioItem value="0">{t`Included only`}</DropdownMenuRadioItem>
+              {[0.25, 0.5, 1, 2, 5, 10].map(amount =>
+                <DropdownMenuRadioItem key={amount} value={String(amount * 1_000_000)}>{dailyLabel(amount)}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>}
       {read.isError ? <div role="alert" className="w-full text-sm text-destructive">
         {t`Could not load Mico preferences.`} <Button size="sm" variant="ghost" onClick={() => void read.refetch()}>{t`Retry`}</Button>
       </div> : write.isError ? <p role="alert" className="w-full text-sm text-destructive">{t`Could not save. Preferences may have changed elsewhere. Review them and try again.`}</p> : null}

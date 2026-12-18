@@ -2944,9 +2944,13 @@
   Show Pi's bounded retries as live activity in the current turn and preserve
   its existing checks for abandoned calls, settled tools and approved backups.
   For managed_pending_reconciliation, rest the affected model. Before any
-  response or effect, only server failover to an included route may continue
-  the same turn. Carry pendingCharge across attempts, recheck the payer before
-  dispatch and keep the notice. Never reissue the paid request. Verify
+  response or effect, allow included routes or one distinct managed Credit model
+  explicitly authorized by the account pendingBackupDailyMicros limit. Recheck
+  the payer at dispatch. Quote each managed call, atomically count its maximum
+  against the shared UTC day and bind that ceiling to the coordinator request.
+  Apply 20261218193000_pending_backup_budget and run verify-desktop-tool-credits-db.
+  Carry pendingCharge across attempts and keep the notice. Never reissue the
+  original paid request. Verify
   executor-turn-checkpoint (server-side failover), pi-runtime-fallback and
   retry-thread-run in API and web.
   Owned Micos inherit automatic switching from the account unless overridden.

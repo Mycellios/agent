@@ -53,7 +53,7 @@ function fixture(
     thinkingLevel: null,
     micoPreferences: {} as { automaticBackup?: boolean },
   };
-  const ownerDefaults: { automaticBackup?: boolean } = {};
+  const ownerDefaults: { automaticBackup?: boolean; pendingBackupDailyMicros?: number } = {};
   const credential = {
     id: "fixture-credential",
     provider: model.provider,
@@ -299,6 +299,8 @@ function fixture(
     runtime,
     mcpAllowPrivateEndpoint: true,
     deploymentModelKey: "fixture-key",
+    mycelliosModelLimits: async () => undefined,
+    managedBackupIds: async () => ["mycellios/managed/antseed/alternative"],
     secretStore: {
       load: async (_ciphertext: string, id: string) =>
         id === "fixture-included" ? JSON.stringify({
@@ -307,7 +309,8 @@ function fixture(
         }) : JSON.stringify({
           kind: "openai_compatible",
           apiKey: "local",
-          baseUrl: model.baseUrl,
+          baseUrl: id === "fixture-credits" ? "https://www.mycellios.com/v1" : model.baseUrl,
+          ...(id === "fixture-credits" ? { headers: { "x-mycellios-funding": "contribution-credits" } } : {}),
           allowPrivateEndpoint: true,
           contextWindow: 160000,
           maxTokens: 1024,
@@ -1347,6 +1350,22 @@ describe("server-side failover", () => {
       expect(state.run.status).toBe("completed");
       expect(calls.mock.calls.at(-1)![0].fallbackModels).toEqual([]);
       expect(state.finalizeRun.mock.calls.at(-1)![0].blocks.at(-1)).toMatchObject({ kind: "model_switch", pendingCharge: true });
+    } finally { await model.close(); }
+  });
+
+  it.each([false, true])("shares pending Credit permission and rechecks it before dispatch (revoked: %s)", async revoked => {
+    const { model, state, calls } = await setup(true, "The provider result or charge is still being checked. Do not submit a new paid request.");
+    try {
+      state.ownerDefaults.pendingBackupDailyMicros = 500000;
+      state.credentialFixture.secretId = "fixture-credits";
+      state.botSettings.modelId = "mycellios/managed/antseed/deepseek";
+      state.extraConnections.length = state.savedBackups.length = 0;
+      await state.executor.continueRun(state.run.id, "worker");
+      expect(state.run.modelExecution).toMatchObject({ failover: { pendingCharge: true, costClass: "credits" } });
+      if (revoked) state.ownerDefaults.pendingBackupDailyMicros = 0;
+      await state.executor.continueRun(state.run.id, "worker");
+      expect(calls).toHaveBeenCalledTimes(revoked ? 1 : 2);
+      if (!revoked) expect(calls.mock.calls.at(-1)![0].model.reservePendingBackup).toBeTypeOf("function");
     } finally { await model.close(); }
   });
 
