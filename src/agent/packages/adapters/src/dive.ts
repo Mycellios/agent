@@ -515,6 +515,15 @@ export class DiveSession {
       if (!this.step) this.peer.send("action:" + (result === "cancelled" ? "retry" : result));
     } else this.peer.send("action:retry");
     this.pendingTool = undefined;
+    // Qwen can decide on a tool as soon as it receives the output. Disable
+    // tools BEFORE publishing the result, while the new image is still local.
+    const drain = this.hybrid && calls.size && this.afterImage && this.step && result === "sent";
+    if (drain) {
+      this.pendingView = () => this.continueAfterAction(sequence,turn,result,attempted);
+      this.directPending = true;
+      this.send("session.update", {session:{tools:[],modalities:["text"],
+        instructions:"Internal acknowledgement. Reply with just OK. Wait for the screen."}});
+    }
     for (const call_id of calls.keys()) {
       this.send("conversation.item.create", { item: {
         type: "function_call_output", call_id, output: JSON.stringify({ result, ...feedback }),
@@ -523,12 +532,8 @@ export class DiveSession {
     // A tool output and a committed image are two separate provider turns.
     // Drain the first one before queuing the second. This internal response
     // has no tools, no playback and is still charged to the session budget.
-    if (this.hybrid && calls.size && this.afterImage && this.step && result === "sent") {
-      this.pendingView = () => this.continueAfterAction(sequence,turn,result,attempted);
-      this.directPending = true;
-      this.send("session.update", {session:{tools:[],modalities:["text"],
-        instructions:"Internal acknowledgement. Reply with just OK. Wait for the screen."}});
-      this.send("response.create", {response:{modalities:["text"]}});
+    if (drain) {
+      this.send("response.create", {response:{modalities:["text"],tools:[]}});
       return;
     }
     this.continueAfterAction(sequence,turn,result,attempted);

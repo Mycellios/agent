@@ -674,7 +674,8 @@ function hybridSession(render: NonNullable<Parameters<typeof fixture>[2]> = asyn
 
 function acknowledge(f:ReturnType<typeof hybridSession>) {
   expect(f.events().at(-1).response.modalities).toEqual(["text"]);
-  expect(f.events().at(-2).session.tools).toEqual([]);
+  expect(f.events().at(-3).session.tools).toEqual([]);
+  expect(f.events().at(-2).item.type).toBe("function_call_output");
   f.emit("response.created",{id:"ack"});
   f.emit("response.done",{id:"ack",status:"completed",usage});
 }
@@ -821,6 +822,9 @@ it.each(["resume","target"])("requests one fresh decision for a stale %s on a ne
     await vi.advanceTimersByTimeAsync(600);
     f.session.receive("41:./9j/BBBB");
     await vi.advanceTimersByTimeAsync(1);
+    const out=f.events().findIndex(e=>e.item?.call_id==="open");
+    expect(f.events()[out-1].session.tools).toEqual([]);
+    expect(f.events()[out+1].response.tools).toEqual([]);
     acknowledge(f);
     const token=JSON.parse(f.events().find(e=>e.item?.call_id==="open").item.output).next;
     expect(token).toBeTruthy();
