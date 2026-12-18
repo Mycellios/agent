@@ -35,10 +35,9 @@ test("models are searched and selected directly in the Mico header", async ({ pa
   await header.click();
   const search = page.getByRole("combobox", { name: "Search models" });
   await expect(search).toBeVisible();
-  const provider = page.getByRole("combobox", { name: "Provider", exact: true });
+  const provider = page.getByRole("toolbar", { name: "Providers" }).getByRole("button", { name: /^OpenRouter$/i });
   await provider.click();
-  await page.getByRole("option", { name: /^OpenRouter$/i }).click();
-  await expect(provider).toHaveText(/^OpenRouter$/i);
+  await expect(provider).toHaveAttribute("aria-pressed", "true");
   await search.fill("claude");
   const options = page.locator('[data-slot="command-list"]').getByRole("option");
   await expect(options.first()).toBeVisible();

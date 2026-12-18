@@ -374,7 +374,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
         </PopoverTrigger>
         {open ? <PopoverContent align="end" className={recovery
           ? "app-no-drag w-80 max-w-[calc(100vw-24px)] gap-3 p-3"
-          : "app-no-drag w-[420px] max-w-[calc(100vw-24px)] max-h-(--available-height) gap-0 overflow-y-auto p-0"}>
+          : "app-no-drag w-[440px] max-w-[calc(100vw-24px)] max-h-(--available-height) gap-0 overflow-y-auto p-0"}>
           {recovery ? <label htmlFor={`${id}-model`} className="text-xs font-medium">{t`Model`}</label> : null}
           {recovery ? <p className="text-xs text-muted-foreground">{t`This changes the model for this Mico. Your message stays in the chat.`}</p> : null}
           {credentialsQuery.isPending || catalogQuery.isPending ? (
@@ -475,7 +475,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
           </div> : null}
           {saving ? <Spinner aria-label={t`Saving…`} className="mx-auto my-2 text-muted-foreground" /> : null}
           {error ? <p role="alert" className="p-2 text-xs text-destructive">{error}</p> : null}
-          {(recovery || !sources.size) ? <Button variant="ghost" size="sm" onClick={() => { setOpen(false); onConnections(); }}>{t`Manage models`}</Button> : null}
+          {(recovery || queryError) ? <Button variant="ghost" size="sm" onClick={() => { setOpen(false); onConnections(); }}>{t`Manage models`}</Button> : null}
         </PopoverContent> : null}
       </Popover>
     </div>

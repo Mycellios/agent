@@ -83,7 +83,7 @@ describe("ChatModelPicker", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
-  it("starts with the active model and searches across connections without switching providers", async () => {
+  it("opens the current connection and offers a shared search without changing the model", async () => {
     const list = [
       { key: "google::gemini", provider: "google", providerLabel: "Google", label: "Gemini" },
       ...choices(3).slice(1),
@@ -92,6 +92,15 @@ describe("ChatModelPicker", () => {
     act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={current} defaultKey={current} onChange={onChange} />));
     expect(options()[0]?.getAttribute("data-checked")).toBe("true");
     expect(options()[0]?.textContent).toContain("Default model");
+    expect(options()).toHaveLength(3);
+    const active = container.querySelector<HTMLButtonElement>('button[aria-label="OpenRouter"]')!;
+    expect(active.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => {
+      active.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label="Google"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="All providers"]')!.click());
     expect([...container.querySelectorAll("[cmdk-group-heading]")].map(node => node.textContent)).toEqual(["OpenRouter", "Google"]);
     search("Gemini");
     expect(options()).toHaveLength(1);
@@ -109,13 +118,10 @@ describe("ChatModelPicker", () => {
       { key: "device::local", label: "Local model", modelId: "local", provider: "device", providerLabel: "On your PC" },
     ];
     act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={list[0]!.key} onChange={onChange} nativeHost={nativeHost} />));
-    const provider = container.querySelector<HTMLButtonElement>('button[aria-label="Provider"]')!;
-    expect(provider.textContent).toBe("All providers");
-    await act(async () => provider.click());
-    expect([...document.querySelectorAll('[data-slot="select-item"]')].map(item => item.textContent))
+    const rail = container.querySelector('[role="toolbar"]')!;
+    expect([...rail.querySelectorAll("button")].map(item => item.getAttribute("aria-label")))
       .toEqual(["All providers", "OpenCode", "On your PC"]);
-    const sameProvider = [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')][1]!;
-    await act(async () => sameProvider.click());
+    expect(rail.querySelector('[aria-pressed="true"]')?.getAttribute("aria-label")).toBe("OpenCode");
     const routes = container.querySelector('[role="group"][aria-label="OpenCode"]');
     const buttons = [...routes!.querySelectorAll("button")];
     expect(buttons[0]?.textContent).toBe("Connection");

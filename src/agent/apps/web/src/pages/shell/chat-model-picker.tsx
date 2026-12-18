@@ -10,7 +10,6 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-  OptionSelect,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -21,8 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@mycellios/ui-web";
-import { ChevronDownIcon, Settings2 } from "lucide-react";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@mycellios/ui-web/components/ui/tooltip";
+import { ChevronDownIcon, LayoutGrid, Settings2 } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { InfoTooltip } from "../../components/InfoTooltip";
 import { SmallContextHint, SmallContextMark } from "../../components/SmallContextMark";
 import { TextOnlyMark } from "../../components/TextOnlyMark";
@@ -91,9 +91,14 @@ export function ChatModelPicker({
   const providers = [...new Set([...Object.keys(providerIds ?? {}), ...choices.flatMap((choice) => choice.providerLabel ? [choice.providerLabel] : [])])];
   const current = choices.find(choice => choice.key === (value || defaultKey))?.providerLabel;
   const multiple = new Set(choices.map(choice => choice.providerLabel).filter(Boolean)).size > 1;
-  const [provider, setProvider] = useState(initialProvider ?? null);
-  const all = inline && multiple && (!provider || !providers.includes(provider));
+  // Undefined follows the Mico on open. Null explicitly browses all connections.
+  const [provider, setProvider] = useState<string | null | undefined>(initialProvider ?? undefined);
+  const all = inline && multiple && provider === null;
   const activeProvider = all ? undefined : provider && providers.includes(provider) ? provider : current ?? providers[0];
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    rail.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeProvider]);
   const providerId = (name: string) =>
     providerIds?.[name] ?? choices.find(choice => choice.providerLabel === name)?.provider;
   const runProgram = (program: string) => t`Run ${program}`;
@@ -210,7 +215,7 @@ export function ChatModelPicker({
         placeholder={t`Search models`}
         aria-label={t`Search models`}
       />
-      <CommandList className="min-h-0 max-h-[26rem] flex-1 overflow-y-auto">
+      <CommandList className="min-h-0 max-h-[22rem] flex-1 overflow-y-auto" key={activeProvider ?? "all"}>
         {!keepNetworkSection ? <CommandEmpty>
           <Trans>No matching models</Trans>
         </CommandEmpty> : null}
@@ -308,78 +313,101 @@ export function ChatModelPicker({
     const activeId = activeProvider ? providerId(activeProvider) : undefined;
     const linkedPc = activeId === "device" && choices.some(choice =>
       choice.providerLabel === activeProvider && choice.modelId && parsePairedAntseedModelId(choice.modelId));
-    const browseProvider = (name: string) => {
+    const browseProvider = (name: string | null) => {
       setProvider(name);
       onProviderChange?.(name);
       setQuery("");
     };
+    const entries = [...families].map(([key, family]) => {
+      const route = family.routes.find(item => item.name === current) ?? family.routes[0]!;
+      return { key, route, label: family.routes.length > 1 ? family.label : route.name };
+    });
+    const tabs = [...(multiple ? [{ key: "all", route: null, label: t`All providers` }] : []), ...entries];
+    const selectedTab = all ? "all" : activeFamilyKey;
     return (
-      <div className="min-w-0 space-y-2 p-3">
+      <div className="flex min-w-0 flex-col sm:flex-row">
         {imagesHint}
         {contextHint}
-        {providers.length || onManage ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {providers.length ? (
-              <OptionSelect aria-label={t`Provider`} size="sm"
-                className="min-h-8 min-w-0 flex-1 border-0 bg-transparent px-2 py-1.5 font-medium shadow-none dark:bg-transparent data-[size=sm]:h-auto *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:wrap-anywhere"
-                value={all ? "all" : activeFamilyKey ?? null}
-                options={[...(multiple ? [{ value: "all", label: t`All providers` }] : []), ...[...families].map(([value, family]) => ({
-                  value, label: family.routes.length > 1 ? family.label : family.routes[0]!.name,
-                }))]}
-                onValueChange={key => {
-                  if (key === "all") {
-                    setProvider(null);
-                    onProviderChange?.(null);
-                    setQuery("");
-                    return;
-                  }
-                  const route = families.get(key)?.routes[0];
-                  if (route && key !== activeFamilyKey) browseProvider(route.name);
-                }} />
-            ) : null}
+        {tabs.length > 1 ? (
+          <div className="relative h-14 shrink-0 border-b border-border bg-muted/40 sm:h-auto sm:w-14 sm:border-e sm:border-b-0">
+            <div ref={rail} role="toolbar" aria-label={t`Providers`}
+              className="absolute inset-0 flex items-center gap-1 overflow-auto p-1.5 sm:flex-col"
+              onKeyDown={event => {
+                const delta = ["ArrowDown", "ArrowRight"].includes(event.key) ? 1
+                  : ["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 0;
+                if (!delta) return;
+                event.preventDefault();
+                const buttons = [...event.currentTarget.querySelectorAll("button")];
+                const index = buttons.indexOf(event.target as HTMLButtonElement);
+                const next = buttons[(index + delta + buttons.length) % buttons.length];
+                next?.focus();
+                next?.click();
+              }}>
+              {tabs.map(({ key, route, label }) => (
+                <Tooltip key={key}>
+                  <TooltipTrigger render={<Button type="button" size="icon" variant="ghost" />}
+                    aria-label={label} aria-pressed={selectedTab === key} tabIndex={selectedTab === key ? 0 : -1}
+                    className="size-11 shrink-0 rounded-lg opacity-60 hover:opacity-100 aria-pressed:bg-accent aria-pressed:opacity-100"
+                    onClick={() => { if (key !== selectedTab) browseProvider(route?.name ?? null); }}>
+                    {route ? <ProviderLogo name={route.name} providerId={route.id} /> : <LayoutGrid aria-hidden className="size-5" />}
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{label}</TooltipContent>
+                </Tooltip>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="min-w-0 flex-1 space-y-2 p-3 sm:min-h-64">
+          <div className="flex min-h-7 items-center gap-2 ps-1">
+            <span className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere" dir="auto">
+              {tabs.find(tab => tab.key === selectedTab)?.label ?? t`Models`}
+            </span>
             {hasAlternatives && activeFamily ? (
               <InfoTooltip label={activeFamily.label} icon="info">
                 {t`Using models keeps the Mycellios engine. Running a program uses the provider configured in that program.`}
               </InfoTooltip>
             ) : null}
-            {onManage ? (
-              <Button type="button" size="icon-sm" variant="ghost" aria-label={t`Manage providers`} title={t`Manage providers`} onClick={onManage}>
+          </div>
+          {hasAlternatives && activeFamily ? (
+            <div className="flex flex-wrap items-stretch gap-1" role="group" aria-label={activeFamily.label}>
+              {activeFamily.routes.map(({ name, id }) => {
+                const source = providerOrigin(name);
+                const runsProgram = id?.startsWith("native-") === true;
+                const program = id === "native-codex" ? "Codex" : name;
+                const providerName = name === `${activeFamily.label} · ${source}` ? source : name;
+                const title = runsProgram
+                  ? runProgram(program)
+                  : providerName;
+                return (
+                  <Button key={name} type="button" size="sm" variant={name === activeProvider ? "secondary" : "ghost"}
+                    aria-pressed={name === activeProvider}
+                    className="h-auto min-h-8 min-w-0 max-w-full flex-col items-start justify-center gap-0.5 rounded-md px-2 py-1.5 text-start whitespace-normal"
+                    onClick={() => browseProvider(name)}>
+                    <span className="max-w-full wrap-anywhere text-xs leading-tight" dir="auto">{title}</span>
+                    {runsProgram ? <span className="text-xs leading-tight text-muted-foreground">{source}</span> : null}
+                  </Button>
+                );
+              })}
+            </div>
+          ) : null}
+          {!hasAlternatives && activeProvider && (linkedPc || activeId?.startsWith("native-")) ? (
+            <p className="px-1 text-xs text-muted-foreground">{linkedPc ? t`Via a linked PC` : providerOrigin(activeProvider)}</p>
+          ) : null}
+          {(activeProvider && providerContent?.(activeProvider)) ?? options}
+          {activeProvider && catalogProviders?.includes(activeProvider) && onExplore ? (
+            <Button type="button" variant="ghost" size="sm" className="mt-1 w-full justify-start gap-2" onClick={() => onExplore(activeProvider)}>
+              {t`Explore catalog`}
+            </Button>
+          ) : null}
+          {onManage ? (
+            <div className="border-t border-border pt-2">
+              <Button type="button" size="sm" variant="ghost" className="w-full justify-start gap-2 text-muted-foreground" onClick={onManage}>
                 <Settings2 aria-hidden />
+                {t`Manage models`}
               </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {hasAlternatives && activeFamily ? (
-          <div className="flex flex-wrap items-stretch gap-1" role="group" aria-label={activeFamily.label}>
-            {activeFamily.routes.map(({ name, id }) => {
-              const source = providerOrigin(name);
-              const runsProgram = id?.startsWith("native-") === true;
-              const program = id === "native-codex" ? "Codex" : name;
-              const providerName = name === `${activeFamily.label} · ${source}` ? source : name;
-              const title = runsProgram
-                ? runProgram(program)
-                : providerName;
-              return (
-                <Button key={name} type="button" size="sm" variant={name === activeProvider ? "secondary" : "ghost"}
-                  aria-pressed={name === activeProvider}
-                  className="h-auto min-h-8 min-w-0 max-w-full flex-col items-start justify-center gap-0.5 rounded-md px-2 py-1.5 text-start whitespace-normal"
-                  onClick={() => browseProvider(name)}>
-                  <span className="max-w-full wrap-anywhere text-xs leading-tight" dir="auto">{title}</span>
-                  {runsProgram ? <span className="text-xs leading-tight text-muted-foreground">{source}</span> : null}
-                </Button>
-              );
-            })}
-          </div>
-        ) : null}
-        {!hasAlternatives && activeProvider && (linkedPc || activeId?.startsWith("native-")) ? (
-          <p className="px-1 text-xs text-muted-foreground">{linkedPc ? t`Via a linked PC` : providerOrigin(activeProvider)}</p>
-        ) : null}
-        {(activeProvider && providerContent?.(activeProvider)) ?? options}
-        {activeProvider && catalogProviders?.includes(activeProvider) && onExplore ? (
-          <Button type="button" variant="ghost" size="sm" className="mt-1 w-full justify-start gap-2" onClick={() => onExplore(activeProvider)}>
-            {t`Explore catalog`}
-          </Button>
-        ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
     );
   }
