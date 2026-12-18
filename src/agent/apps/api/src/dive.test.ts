@@ -645,6 +645,8 @@ it.each([
   [{action:"select",text:"Daniel"},true],
   [{action:"copy",text:"Daniel"},true],
   [{action:"copy",text:"Daniel",keys:"enter"},false],
+  [{action:"navigation_click",x:200,y:450},true],
+  [{action:"navigation_click",x:-1,y:450},false],
   [{action:"copy",text:""},false],
   [{action:"point",x:10,y:200,note:"Pulsa aquí"},true],
   [{action:"point",x:10,y:200,note:"a\nb"},false],
@@ -740,6 +742,18 @@ it.each([false,true])("closes an interrupted tool once before a correction, alre
     expect(f.events().at(-2).session.instructions).toContain("¿Qué asunto tiene?");
     expect(f.peer.send).toHaveBeenCalledWith("frame:2");
     expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(1);
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
+it("accepts a softer follow-up after the background drops",()=>{
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    f.voice(65,500);
+    f.voice(10,20);
+    f.voice(12,300);
+    f.voice(10,0);
+    expect(f.peer.send).toHaveBeenCalledWith("frame:2");
   } finally { f.session.close(); vi.useRealTimers(); }
 });
 
@@ -896,7 +910,7 @@ it.each(["stale again","stop","revoke","expired screen"])(
     } finally { f.session.close(); vi.useRealTimers(); }
   });
 
-it.each(["inspect","missing","denied"])("checks a new view for named actions only when appropriate (%s)",async mode=>{
+it.each(["inspect","default","missing","denied"])("checks a new view for named actions only when appropriate (%s)",async mode=>{
   vi.useFakeTimers();
   const f=hybridSession();
   try {
@@ -906,9 +920,9 @@ it.each(["inspect","missing","denied"])("checks a new view for named actions onl
         response_id:id,call_id:id,arguments:JSON.stringify(args)}));
       f.emit("response.done",{id,status:"completed",usage});
     };
-    f.run.mockResolvedValue(mode==="inspect"?"sent":mode==="missing"?"missing":"denied");
+    f.run.mockResolvedValue(mode==="inspect"||mode==="default"?"sent":mode==="missing"?"missing":"denied");
     f.voice(6); f.voice(10,0); f.session.receive("1:./9j/AAAA");
-    respond("first",{action:"activate",label:"Panel",inspect:mode==="inspect"});
+    respond("first",{action:"activate",label:"Panel",inspect:mode==="default"?undefined:mode==="inspect"});
     await vi.advanceTimersByTimeAsync(600);
     if (mode==="denied") {
       expect(f.peer.send).not.toHaveBeenCalledWith("frame:41");

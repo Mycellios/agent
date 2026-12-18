@@ -28,7 +28,12 @@ export class LensVoice {
     if (!this.active) {
       this.lead.push(pcm);
       if (this.lead.length > 8) this.lead.shift();
-      if (!voiced) this.floor = Math.min(650, this.floor*0.93 + level*0.07);
+      // A microphone can drop its gain abruptly after a loud room goes
+      // quiet. Adapt down faster so a softer follow-up can start a new turn.
+      if (!voiced) {
+        const weight = level < this.floor * 0.35 ? 0.24 : 0.07;
+        this.floor = Math.min(650, this.floor + (level-this.floor)*weight);
+      }
       this.onset = voiced ? this.onset+1 : 0;
       if (this.onset < 3) return;
       const audio = Buffer.concat(this.lead);

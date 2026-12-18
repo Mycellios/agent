@@ -1,6 +1,6 @@
 import { LensVoice } from "./lens-voice.js";
 import { randomBytes, createHash } from "node:crypto";
-import { type DiveObserve, type DiveTarget, desktopTool, initialDesktopTool, parseDiveAction, type DiveControl } from "./dive-control.js";
+import { type DiveObserve, type DiveTarget, macControls, desktopTool, initialDesktopTool, parseDiveAction, type DiveControl } from "./dive-control.js";
 export type { DiveControl, DiveAction, DiveObserve, DiveTarget } from "./dive-control.js";
 import WebSocket from "ws";
 
@@ -143,6 +143,7 @@ export class DiveSession {
                   ? "User speech without a new image reuses an identical verified view. If capture fails or no view is available, say so. "
                   : "Only describe the current image. If no new image arrived, say so when asked about the screen. ") +
                 (control ? "For a new draft, open the text editor first and wait until it is active, then use type. Never include an editor command. Complete the explicit spoken task one step at a time. Wait for each result. " +
+                  (macControls ? "For every ordinary button, tab, link or option, call activate with the exact visible label. Never guess its coordinates. " : "") +
                   "Every new web search requires a new desktop call with action search and query. Never just announce a search or claim it was done without a tool result for this exact request. Do not open the browser again or type into the address bar. " +
                   "Never search for flights until departure, destination and date are known. For a flight search ask briefly in the user's language for missing departure city, destination and departure date. Remember the answers. When complete, search for flights using the route and dates in plain words. Never book or pay. " +
                   (this.hybrid ? "Only continue on a fresh tool result from this request. " : "If the task needs another action, use the latest result.next as resume. Use only the fresh navigation controls for targeting. ") +
@@ -451,6 +452,7 @@ export class DiveSession {
       new Set(trail.slice(-n)).size > 1 &&
       trail.slice(-2*n).every((item,i) => item === trail[trail.length-3*n+i]));
     this.step = undefined;
+    let localLabel = false;
     let feedback: object = {};
     let result = "denied";
     let attempted = false;
@@ -472,7 +474,7 @@ export class DiveSession {
         const recover = this.hybrid && result === "missing" && "label" in request && this.recoveredTurn !== turn;
         if (recover) this.recoveredTurn = turn;
         else if (result === "missing") result = "denied";
-        const localLabel = this.hybrid && "label" in request &&
+        localLabel = this.hybrid && "label" in request &&
           (request.inspect === false || (request.action === "fill" && !request.inspect)) && !recover;
         if ((result === "sent" || recover) && this.observe && !controller.signal.aborted && turn === this.turn && this.controlEnabled) {
           this.peer.send("action:checking");
@@ -489,7 +491,7 @@ export class DiveSession {
           }
           const captured = await this.freshScreen(controller.signal, sequence, localLabel);
           if (captured && !controller.signal.aborted) {
-            const controls = sequence || localLabel ? [] : await this.observe(controller.signal);
+            const controls = sequence || (this.hybrid && "label" in request) ? [] : await this.observe(controller.signal);
             if (renderDirection && moves > 1 && !controller.signal.aborted) {
               let audio = this.direction?.audio;
               if (!audio) {
@@ -537,8 +539,7 @@ export class DiveSession {
     // A named step is resolved again locally, so a changed frame and the
     // one-use receipt suffice for another explicitly named control. Do not
     // queue an extra silent turn or imply that Qwen saw the new image.
-    const named = this.hybrid && request && "label" in request &&
-      (request.inspect === false || (request.action==="fill" && !request.inspect)) && this.step && result === "sent";
+    const named = localLabel && request && "label" in request && this.step && result === "sent";
     if (named && this.step) {
       this.afterImage = "";
       this.step.namedOnly=true;
