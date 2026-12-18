@@ -9017,3 +9017,15 @@ msgstr "इसी से मैं आपके लिए {0} का उपय�
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Could not connect Composio"
 msgstr "Composio कनेक्ट नहीं हो सका"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "सभी लंबित आइटम देखें"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "{0} Micos में त्रुटियाँ"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "ये अलर्ट छिपाएँ"

@@ -9016,3 +9016,15 @@ msgstr "これがあると、あなたの代わりに {0} を使えます。"
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Could not connect Composio"
 msgstr "Composio に接続できませんでした"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "保留中の項目をすべて表示"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "エラーが発生した Micos：{0} 件"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "これらの通知を非表示にする"

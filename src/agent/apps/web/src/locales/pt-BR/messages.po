@@ -9016,3 +9016,15 @@ msgstr "É o que me permite usar {0} por você."
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Could not connect Composio"
 msgstr "Não foi possível conectar o Composio"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "Ver todas as pendências"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "{0} Micos com erros"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "Ocultar estes alertas"
