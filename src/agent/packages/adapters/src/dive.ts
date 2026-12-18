@@ -536,7 +536,9 @@ export class DiveSession {
         ...desktopTool.function, parameters:{...parameters,required:["action","resume"],
           properties:{...parameters.properties,action:{type:"string",enum:["fill","activate"]},resume:{type:"string",enum:[token]}}}
       }}],instructions:this.turnInstructions +
-        " The screen changed locally. Continue only explicit remaining steps by exact control label. Include " +
+        " The screen changed locally. You just performed this action: " +
+        JSON.stringify({action:request.action,label:request.label}) +
+        ". Never ask the user to perform a completed step. When all requested actions are dispatched, briefly state what you did in past tense, without giving instructions. Continue only explicit remaining steps by exact control label. Include " +
         JSON.stringify({resume:token}) + " in the next desktop call. Stop if done. Do not describe unseen results."}});
     }
     // Disable tools before publishing a result that needs another image.

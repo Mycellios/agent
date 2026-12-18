@@ -824,6 +824,7 @@ it.each(["stale","unrelated","unchanged"])("checks local named voice continuatio
     await vi.advanceTimersByTimeAsync(1);
     const token=JSON.parse(f.events().find(e=>e.item?.call_id==="a").item.output).next;
     expect(token).toBeTruthy();
+    expect(f.events().at(-3).session.instructions).toContain(JSON.stringify({action:"fill",label:"Destino"}));
     expect(f.events().at(-3).session.tools[0].function.parameters.properties.resume.enum).toEqual([token]);
     expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(1);
     respond("b",{action:"activate",label:"Montaña",resume:token});
