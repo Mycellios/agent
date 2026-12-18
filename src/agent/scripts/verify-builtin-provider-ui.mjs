@@ -39,8 +39,9 @@ try {
   async function open(query = "") {
     await page.goto(base + query);
     await page.getByRole("button", { name: "Model", exact: true }).click();
-    const providers = page.getByRole("group", { name: "Providers", exact: true });
-    await expect(providers.getByRole("button").first()).toHaveAttribute("aria-label", "Mycellios");
+    const providers = page.getByRole("toolbar", { name: "Providers", exact: true });
+    // The optional cross-provider search precedes the first actual provider.
+    await expect(providers.getByRole("button").and(page.locator(':not([aria-label="All providers"])')).first()).toHaveAttribute("aria-label", "Mycellios");
     await expect(providers.getByRole("button", { name: "ChatGPT", exact: true })).toBeVisible();
     await providers.getByRole("button", { name: "Mycellios", exact: true }).click();
     return providers;
@@ -72,7 +73,7 @@ try {
   }
   await page.goto(base + "?desktop=1");
   await page.getByRole("button", { name: "Model", exact: true }).click();
-  const desktopProviders = page.getByRole("group", { name: "Providers", exact: true });
+  const desktopProviders = page.getByRole("toolbar", { name: "Providers", exact: true });
   await expect(desktopProviders.getByRole("button", { name: "OpenCode", exact: true })).toBeVisible();
   await expect(desktopProviders.getByRole("button", { name: "ChatGPT", exact: true })).toHaveCount(0);
   assert.equal(await page.evaluate(() => window.fixtureModelSaves), 0);
