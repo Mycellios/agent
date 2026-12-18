@@ -515,7 +515,7 @@ export class DiveSession {
               this.uploaded = undefined;
             }
             if ((!renderDirection || moves > 1) && !controller.signal.aborted && (changed || recover || arrow || request.action === "copy" || request.action === "move" || request.action === "point")) {
-              this.step = { token: this.direction?.token ?? randomBytes(6).toString("hex"), controls, missing:recover };
+              this.step = { token: this.direction?.token ?? randomBytes(6).toString("hex"), controls, missing:recover, namedOnly:recover };
               this.awaitingStep = true;
             }
             // A direction is bound locally to the frame. Publishing a second
@@ -624,6 +624,7 @@ export class DiveSession {
           const parameters=desktopTool.function.parameters;
           this.send("session.update", {session:{tools:[{...desktopTool,function:{...desktopTool.function,
             parameters:{...parameters,required:["action","resume"],properties:{...parameters.properties,
+              ...(this.step.missing ? {action:{type:"string",enum:["activate","fill"]}} : {}),
               resume:{type:"string",enum:[this.step.token]}}}}}], modalities:["text","audio"], instructions:this.turnInstructions +
             (result==="sent" ? " The previous action was dispatched. The new screen is now ready. " : "") +
             (result==="missing" ? " The requested control was not found. Nothing happened. Correct the label once using the current screen or clearly say you could not find the control. Never announce work in progress. " : "") +

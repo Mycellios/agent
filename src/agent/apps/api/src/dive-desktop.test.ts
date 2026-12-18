@@ -327,6 +327,7 @@ function namedMac(mode:string, fill=false) {
   }
   const second={...field,AXPosition:2};
   let left=20;
+  if(mode==="absent") field.AXTitle="Otro";
   const web={AXRole:mode==="toolbar"?"AXToolbar":"AXWebArea",AXChildren:mode==="duplicate"?list(field,second):list(field)};
   win.AXChildren=list(web);
   const app={AXFocusedWindow:win,AXFocusedUIElement:field};
@@ -366,7 +367,8 @@ it("uses linked labels locally and distinguishes blocked fields from missing one
   for(const mode of ["sensitiveLinked","existing","password"]) {
     expect(namedMac(mode,true).result).toBe("denied");
   }
-  expect(namedMac("toolbar").result).toBe("missing");
+  expect(namedMac("toolbar").result).toBe("denied");
+  expect(namedMac("absent").result).toBe("missing");
 });
 it("activates a newly named visible button and fills a blank field without submitting",()=>{
   const button=namedMac("ok"), input=namedMac("ok",true);

@@ -910,7 +910,7 @@ it.each(["stale again","stop","revoke","expired screen"])(
     } finally { f.session.close(); vi.useRealTimers(); }
   });
 
-it.each(["inspect","default","missing","abandoned","denied"])("checks a new view for named actions only when appropriate (%s)",async mode=>{
+it.each(["inspect","default","missing","unrelated","abandoned","denied"])("checks a new view for named actions only when appropriate (%s)",async mode=>{
   vi.useFakeTimers();
   const f=hybridSession();
   try {
@@ -935,6 +935,12 @@ it.each(["inspect","default","missing","abandoned","denied"])("checks a new view
     const resume=f.events().filter(e=>e.type==="session.update").at(-1).session.tools[0].function.parameters.properties.resume.enum[0];
     expect(resume).toBeTruthy();
     expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(2);
+    if(mode==="unrelated") {
+      respond("next",{action:"browser",resume});
+      expect(f.run).toHaveBeenCalledTimes(1);
+      expect(f.peer.send).toHaveBeenCalledWith("action:retry");
+      return;
+    }
     if(mode==="abandoned") {
       f.emit("response.created",{id:"abandoned"});
       f.emit("response.done",{id:"abandoned",status:"completed",usage});

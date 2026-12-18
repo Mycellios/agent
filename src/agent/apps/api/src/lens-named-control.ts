@@ -63,11 +63,12 @@ export const macNamedControl = String.raw`
       return null;
     }
     const queue=[{e:win,content:native}];
-    let found;
+    let found, hasContent=native;
     for(let i=0;i<queue.length;i++){
       if (i%32===0 && (interrupted() || !sameWindow())) return "interrupted";
       const e=queue[i].e, role=val(e,"AXRole");
       const content=queue[i].content || role==="AXWebArea";
+      if (content) hasContent=true;
       if (["AXSheet","AXDialog","AXMenu","AXMenuBar"].includes(role)) continue;
       if (content && roles.includes(role) && matches(e)) {
         const location=center(e);
@@ -83,7 +84,7 @@ export const macNamedControl = String.raw`
       if (queue.length+Number(children.count)>1600) return "denied";
       for(let j=0;j<children.count;j++) queue.push({e:children.objectAtIndex(j),content});
     }
-    if (!found) return "missing";
+    if (!found) return hasContent ? "missing" : "denied";
     if (!sameWindow() || !showCursor() || interrupted() || !sameWindow()) return "interrupted";
     // Give WindowServer time to retire the cursor panel before the hit test.
     if (browser) delay(0.06);
