@@ -655,9 +655,13 @@
   in the owner's main chat. Keep negative review generations separate from
   memory and skill cursors. Share the automatic memory budget and encrypted
   journal. Limit each owner/Space to 12 batches of up to 12 messages and one
-  private alert per local day. Respect saved time zone, pauses, notification
-  preferences and MYCELLIOS_FOLLOW_UPS=false. Only authorized proactive looks
-  can cross-check connected sources. Verify follow-up-policy.test.ts and
+  private alert per local day. Carry pending batches over to the next local
+  day for up to seven days. Use the server zone until the device supplies one.
+  Respect pauses, notification preferences and MYCELLIOS_FOLLOW_UPS=false.
+  Before quoting, a cheaper AntSeed text sibling may be selected within the same
+  vendor and connection. Never reroute a submitted request. Use local rules for
+  explicit plans if a paid review is unavailable. Only authorized proactive looks
+  can cross-check connected mail and up to five owner-linked GitHub PRs. Verify follow-up-policy.test.ts and
   follow-ups.postgres.test.ts on isolated PostgreSQL with owner RLS enabled.
 - memory.review runs outside the answering turn after 20 turns or 15 idle minutes
   with at least three new user messages (configurable/off). Archiving an owned

@@ -8994,5 +8994,5 @@ msgstr "通知終了"
 msgid "Paused by your automatic memory settings."
 msgstr "自動メモリの設定により一時停止中です。"
 
-msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Save your time zone. Supported managed models analyze plans. Other Micos use local rules for explicit deadlines only."
-msgstr "非公開のメインチャットで1分間やり取りがないと、Mico がメッセージを確認し、現地時間で1日1回期限をお知らせします。確認はスペースごとに1日12回までで、該当なしの場合も自動メモリの予算を使います。タイムゾーンを保存してください。対応する管理対象モデルは予定を分析します。他の Mico はローカルルールで明示的な期限のみを検出します。"
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans."
+msgstr "非公開のメインチャットで1分間やり取りがないと、Mico がメッセージを確認し、現地時間で1日1回期限をお知らせします。確認はスペースごとに1日12回までで、該当なしの場合も自動メモリの予算を使います。タイムゾーンが未設定の場合はサーバー時刻を使用します。Mico は利用可能ならより安価な互換モデルを選び、明示された予定にはローカルルールも使用できます。"

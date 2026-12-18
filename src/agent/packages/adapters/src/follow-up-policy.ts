@@ -212,31 +212,41 @@ export function alertTime(
 
 /** Deterministic support for a Mico whose selected connection cannot run a managed
  * review. No inference, tool, cloud fallback or credential is needed for this path.
- * Only explicit first-person plans with a single supported date and time qualify. */
+ * Only explicit first-person statements qualify. An alert also needs a verified time. */
 export function explicitPlans(messages: Source[], before: State, zone: string) {
   const items = [];
   const resolved = [];
   for (const message of messages) {
     const text = message.text.trim();
     if (
-      /\b(cancelado|terminado|ya lo hice|ya lo envié|cancelled|canceled|done|finished|cancelar|déjalo)\b/iu.test(
+      /^(?:cancelado|terminado|ya (?:lo|la) (?:hice|envié|entregué|terminé)|cancelled|canceled|done|finished|cancelar|déjalo|listo)[.! ]*$/iu.test(
         text,
       )
     ) {
-      if (items.length === 1) items.length = 0;
-      else if (before.items.length === 1)
-        resolved.push({ id: before.items[0]!.id, source: message.id, quote: text.slice(0, 140) });
+      if (items.length + before.items.length === 1) {
+        if (items.length) items.length = 0;
+        else resolved.push({ id: before.items[0]!.id, source: message.id, quote: text.slice(0, 140) });
+      }
       continue;
     }
     if (
       text.length > 240 ||
-      /[?¿\n]|\b(no|not|maybe|if|si|quizás|quizá|remind|recuérdame|avísame)\b/iu.test(text) ||
-      !/^(tengo que|debo|necesito|me toca|voy a|i (must|need to|have to|will)|preciso|tenho que)\s/i.test(text)
+      /[?¿\n]|\[secret|\b(no|not|maybe|if|si|quizás|quizá|remind|recuérdame|avísame)\b/iu.test(text)
     )
       continue;
+    const idea = /^(?:una idea|se me ocurre|mi idea|my idea|an idea|uma ideia)[: ,]/i.test(text);
+    const plan =
+      /^(?:tengo que|debo|necesito|me toca|voy a|i (?:must|need to|have to|will)|preciso|tenho que)\s/i.test(text);
+    if (!idea && !plan) continue;
+    const waiting = plan && /\b(?:contestar|responder|reply|answer|respond)\b/iu.test(text);
+    const proposal = { source: message.id, title: text.slice(0, 140), quote: text };
+    const topic = idea ? "idea" : waiting ? "waiting" : "goal";
     const date = wallClock(new Date(message.at), zone).slice(0, 10);
     const times = [...text.toLowerCase().matchAll(/\b(?:a las?|at|às|as)\s+(\d{1,2})(?::(\d\d))?\s*([ap]m)?\b/g)];
-    if (times.length !== 1) continue;
+    if (times.length !== 1 || idea) {
+      items.push({ ...proposal, topic, due: null });
+      continue;
+    }
     const [, h, m, am] = times[0]!;
     const hour = am ? (Number(h) % 12) + (am === "pm" ? 12 : 0) : Number(h);
     const day =
@@ -246,7 +256,8 @@ export function explicitPlans(messages: Source[], before: State, zone: string) {
         : date);
     const due = day + "T" + String(hour).padStart(2, "0") + ":" + (m ?? "00");
     if (verifiedDue(due, message, zone))
-      items.push({ source: message.id, topic: "commitment", title: text.slice(0, 140), quote: text, due });
+      items.push({ ...proposal, topic: waiting ? "waiting" : "commitment", due });
+    else items.push({ ...proposal, topic, due: null });
   }
   // Only keep commitments that were not cancelled later in the same batch.
   return { items: items.slice(-6), resolved };

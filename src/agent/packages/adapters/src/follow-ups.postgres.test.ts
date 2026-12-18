@@ -263,6 +263,12 @@ const url = process.env.TEST_DATABASE_URL;
       });
     await run(deps);
     expect(deps.transport).not.toHaveBeenCalled();
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: { threadId, followUp: "review" },
+        availableAt: new Date("2026-12-19T00:00:00Z"),
+      }),
+    );
   });
   it("respects the existing shared Credit ceiling", async () => {
     const deps = fixture();
@@ -283,6 +289,145 @@ const url = process.env.TEST_DATABASE_URL;
     });
     await run(deps);
     expect(deps.transport.mock.calls.some(([input]) => String(input).endsWith("/execute"))).toBe(false);
+  });
+  it("uses UTC before the first device has supplied a timezone and rechecks a deferred alert", async () => {
+    const deps = fixture();
+    await system.user.update({ where: { id: scope.userId }, data: { timezone: null } });
+    await send(text, past);
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+    deps.jobs.enqueue.mockClear();
+    await send("Ya la envié", new Date(now.getTime() - 120000));
+    await run(deps, "alert");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { threadId, followUp: "review" } }),
+    );
+  });
+  it("uses local deadlines when the managed quote exceeds the remaining allowance", async () => {
+    const deps = fixture();
+    await send(text, past);
+    deps.transport.mockImplementation(async () => Response.json({ token: "expensive", maximumMicrounits: 3000 }));
+    await run(deps);
+    await run(deps, "alert");
+    expect(deps.transport).toHaveBeenCalledTimes(1);
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+  });
+  it("does not deliver an alert after its source has been deleted", async () => {
+    const deps = fixture();
+    const source = await send(text, past);
+    await run(deps);
+    await system.message.delete({ where: { id: source.id } });
+    await run(deps, "alert");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+  });
+  it("quotes and executes a cheaper same-family model using the configured connection", async () => {
+    const deps = fixture();
+    const prefix = "mycellios/managed/antseed/";
+    const main = await deps.resolveModel();
+    deps.resolveModel.mockResolvedValue({ ...main, id: prefix + "deepseek-v4-pro" });
+    const original = deps.transport.getMockImplementation()!;
+    const entry = (id: string, price: string) => ({
+      id: prefix + id,
+      modality: "text",
+      processing: "external",
+      available: true,
+      pricing: { unit: "token", currency: "credits", input: price, output: price, serviceFeeBasisPoints: 400 },
+    });
+    deps.transport.mockImplementation(async (url, init) =>
+      String(url).endsWith("/models")
+        ? Response.json({
+            data: [
+              entry("deepseek-v4-pro", "0.002"),
+              entry("deepseek-v4-flash", "0.0001"),
+              entry("gpt-4o-mini", "0.00001"),
+            ],
+          })
+        : original(url, init),
+    );
+    await send(text, past);
+    await run(deps);
+    const calls = deps.transport.mock.calls;
+    expect(calls.map(([u]) => String(u).split("/").pop())).toEqual(["models", "quote", "execute"]);
+    const quote = JSON.parse(String(calls[1]![1]!.body));
+    expect(quote.model).toBe(prefix + "deepseek-v4-flash");
+    expect(JSON.parse(String(calls[2]![1]!.body)).request).toEqual(quote);
+  });
+  it("rechecks an unrelated new message before delivering the original deadline", async () => {
+    const deps = fixture();
+    await send(text, past);
+    await run(deps);
+    await send("Voy a preparar otra reunión", new Date(now.getTime() - 120000));
+    await run(deps, "alert");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    await run(deps);
+    await run(deps, "alert");
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+  });
+  it("checks mail on authorized looks even with no chat plans and bounds recent PRs", async () => {
+    const look = () => runAsTenant(scope, () => followUpContext(db.prisma, threadId, true));
+    expect(await look()).toContain("incoming mail");
+    await send("https://github.com/team/project/pull/1", new Date(now.getTime() - 3 * 86400000));
+    for (let i = 0; i < 15; i++) await send("otro texto", past);
+    expect(await look()).toContain("team/project#1");
+    for (let i = 2; i < 7; i++) await send("https://github.com/team/project/pull/" + i, past);
+    const note = await look();
+    expect(note).toContain("team/project#6");
+    expect(note).not.toContain("team/project#1");
+    expect(await runAsTenant(scope, () => followUpContext(db.prisma, threadId, false))).toBe("");
+  });
+  it.each(["released", "invalid"])("recovers deadlines after a %s result without paying twice", async (status) => {
+    const deps = fixture();
+    await send(text, past);
+    const original = deps.transport.getMockImplementation()!;
+    deps.transport.mockImplementation(async (url, init) =>
+      String(url).endsWith("/quote")
+        ? original(url, init)
+        : Response.json(
+            status === "released"
+              ? { status }
+              : { status: "completed", response: { choices: [], mycellios: { creditsMicrounits: 200 } } },
+          ),
+    );
+    await run(deps);
+    await run(deps);
+    await run(deps, "alert");
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+  });
+  it("restores an alert after queue failure without repeating the model call", async () => {
+    const deps = fixture();
+    await send(text, past);
+    deps.jobs.enqueue.mockRejectedValueOnce(new Error("queue unavailable"));
+    await expect(run(deps)).rejects.toThrow("queue unavailable");
+    deps.jobs.enqueue.mockClear();
+    await run(deps);
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { threadId, followUp: "alert" } }),
+    );
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+  });
+  it("recovers a stale reservation that was never submitted", async () => {
+    const deps = fixture();
+    const source = await send(text, past);
+    await system.localMemoryReview.create({
+      data: {
+        ...scope,
+        id: randomUUID(),
+        threadId,
+        lastSeq: source.seq,
+        generation: -1,
+        status: "reserved",
+        createdAt: past,
+        connectionDigest: "fixture",
+        idempotencyKey: randomUUID(),
+        maximumMicrounits: 500,
+      },
+    });
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+    await run(deps, "alert");
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
   });
   it("never replays an uncertain purchase", async () => {
     const deps = fixture();

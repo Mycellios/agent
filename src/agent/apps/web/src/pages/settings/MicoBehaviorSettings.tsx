@@ -192,7 +192,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
       <MorningBriefSettings bots={rows} />
       <SettingsGroup title={t`Conversation follow-ups`}>
         <SettingsRow label={t`Follow up across all Micos`}
-          description={t`After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Save your time zone. Supported managed models analyze plans. Other Micos use local rules for explicit deadlines only.`}
+          description={t`After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans.`}
           control={<Switch aria-label={t`Follow up across all Micos`} checked={checks.enabled && canReview} disabled={saving || !canReview}
             onCheckedChange={enabled => saveChecks({ enabled })} />} />
         {!canReview && <p className="px-4 py-2 text-sm text-muted-foreground">{t`Paused by your automatic memory settings.`}</p>}

@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
 import { DEFAULT_FOLLOW_UP_SETTINGS as settings, FollowUpSettings } from "@mycellios/contracts";
-import { alertTime, followUpRequest, meaningful, mergeFollowUps, type State } from "./follow-up-policy.js";
+import {
+  explicitPlans,
+  alertTime,
+  followUpRequest,
+  meaningful,
+  mergeFollowUps,
+  type State,
+} from "./follow-up-policy.js";
 
 const empty: State = { items: [], contextStart: 0, lastAlert: null };
 const message = {
@@ -68,4 +75,25 @@ it("moves a morning deadline into the previous evening, never sends a late alert
   expect(
     alertTime({ ...early, topic: "idea" }, { ...settings, idea: true }, "UTC", new Date(message.at), null),
   ).toBeNull();
+});
+it("keeps explicit plans, replies and optional ideas locally without inventing times", () => {
+  const messages = [
+    "Necesito responder a Ana",
+    "Voy a preparar el presupuesto",
+    "Una idea: otro formato",
+    "No he terminado",
+  ].map((text, i) => ({ ...message, id: String(i), text }));
+  const result = explicitPlans(messages, empty, "UTC");
+  expect(result.items.map((it) => it.topic)).toEqual(["waiting", "goal", "idea"]);
+  expect(result.items.every((it) => it.due === null)).toBe(true);
+  expect(mergeFollowUps(empty, messages, result, settings, "UTC", "").items.map((it) => it.topic)).toEqual([
+    "waiting",
+    "goal",
+  ]);
+});
+it("recognizes a completed plan without treating an unrelated cancellation as evidence", () => {
+  const state = merge([plan]);
+  for (const text of ["No he terminado", "Tengo que cancelar el vuelo", "Ya terminaron otro informe"])
+    expect(explicitPlans([{ ...message, text }], state, "UTC").resolved).toEqual([]);
+  expect(explicitPlans([{ ...message, text: "Ya la envié." }], state, "UTC").resolved).toHaveLength(1);
 });
