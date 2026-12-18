@@ -9015,3 +9015,15 @@ msgstr "זה מה שמאפשר לי להשתמש ב-{0} בשבילך."
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Could not connect Composio"
 msgstr "לא ניתן היה לחבר את Composio"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "הצגת כל הפריטים הממתינים"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "{0} Micos עם שגיאות"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "הסתרת ההתראות האלה"

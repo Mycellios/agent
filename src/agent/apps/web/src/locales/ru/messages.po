@@ -9017,3 +9017,15 @@ msgstr "Это позволяет мне пользоваться {0} за ва�
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Could not connect Composio"
 msgstr "Не удалось подключить Composio"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "Показать все ожидающие элементы"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "Micos с ошибками: {0}"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "Скрыть эти уведомления"

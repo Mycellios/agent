@@ -9016,3 +9016,15 @@ msgstr "이 연결이 있어야 제가 {0}을(를) 대신 사용할 수 있어�
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Could not connect Composio"
 msgstr "Composio를 연결하지 못했습니다"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "대기 중인 항목 모두 보기"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "오류가 발생한 Micos {0}개"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "이 알림 숨기기"
