@@ -1,8 +1,6 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createRouterClient } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/fetch";
 import type { ManagedConnectorProvider } from "@mycellios/adapter-kit";
 import { MEMORY_REVISION_CONFLICT_ERROR, SecretStoreUnavailableError } from "@mycellios/adapter-kit";
 import type { McpOAuthSummary } from "@mycellios/adapters";
@@ -28,10 +26,11 @@ import { openScreenCapability } from "@mycellios/core/node/screen-capability";
 import type { PrismaClient } from "@mycellios/db";
 import { AnswerTooLongError, runProviderTransaction } from "@mycellios/db";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
+import { createRouterClient } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mainRole, withModelRoles } from "../../../packages/adapters/src/testing/model-roles.js";
 import type { RouterDeps } from "./router.js";
-import { threadNeedsModel } from "./routes/shared.js";
 import {
   botIntroPrompt,
   createRouter as createRouterWith,
@@ -39,6 +38,7 @@ import {
   HEARTBEAT_MS,
   SESSION_RECHECK_MS,
 } from "./router.js";
+import { threadNeedsModel } from "./routes/shared.js";
 
 const withRoleDeps = (deps: RouterDeps) => {
   withModelRoles(deps.prisma);
@@ -351,6 +351,28 @@ describe("account preferences", () => {
       where: { id: "user-1" },
       data: { timezone: "Pacific/Auckland" },
     });
+  });
+
+  it("realigns the morning brief and the evening checks of open loops when the saved timezone changes or is cleared, never for an avatar-only save", async () => {
+    const setup = preferencesDeps("organic", "Europe/Madrid");
+    const transaction = vi.fn(async () => ({ wake: [], cancel: [] }));
+    Object.assign(setup.deps.prisma, { $transaction: transaction });
+
+    expect((await updatePreferences(setup, { avatarStyle: "robot" })).status).toBe(200);
+    expect(transaction).not.toHaveBeenCalled();
+    const response = await updatePreferences(setup, { timezone: null });
+    expect(response.status).toBe(200);
+    expect(setup.update).toHaveBeenLastCalledWith({ where: { id: "user-1" }, data: { timezone: null } });
+    // The open-loops switch is off: only the brief follows the zone; no check is touched or woken.
+    expect(transaction).toHaveBeenCalledTimes(1);
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
+    try {
+      expect((await updatePreferences(setup, { timezone: "Europe/Madrid" })).status).toBe(200);
+      // One transaction for the brief, one for the open-loops checks (each under its own locks).
+      expect(transaction).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it.each([null, "Europe/London"])(
@@ -1255,6 +1277,7 @@ describe("MCP prepared credential updates", () => {
       name: "Demo",
       description: "",
       enabled: true,
+      allMicos: false,
       transport: "streamable_http",
       endpoint: "https://mcp.example.test/mcp",
       secretId: "old",
@@ -1396,6 +1419,7 @@ describe("MCP pre-registered OAuth client", () => {
         headers: {},
         secretId: "secret-0",
         enabled: true,
+        allMicos: false,
         revision: 1,
         createdAt: new Date(0),
         updatedAt: new Date(0),
@@ -1976,6 +2000,7 @@ describe("MCP server health", () => {
     headers: {},
     secretId: null,
     enabled: true,
+    allMicos: false,
     revision: 1,
     healthStatus: "unknown",
     healthMessage: null,
@@ -2105,6 +2130,42 @@ describe("MCP server health", () => {
       message: "spawn npx ENOENT",
       toolCount: null,
       checkedAt: "2026-10-21T10:00:00.000Z",
+    });
+  });
+
+  describe("share", () => {
+    it("shares the server with every Mico without touching its revision or health", async () => {
+      const { client, updateMany, row } = harness({ row: baseRow({ healthStatus: "ok" }) });
+
+      const shared = await client.mcp.servers.share({ id: "server-1", allMicos: true });
+
+      expect(shared).toMatchObject({ id: "server-1", allMicos: true, revision: 1 });
+      expect(shared.health.status).toBe("ok");
+      expect(updateMany).toHaveBeenCalledWith({
+        where: {
+          id: "server-1",
+          spaceId: "workspace-1",
+          userId: "owner-1",
+          networkId: null,
+          memoryConnection: null,
+        },
+        data: { allMicos: true },
+      });
+      expect(row()).toMatchObject({ allMicos: true, revision: 1 });
+    });
+
+    it("stops sharing it", async () => {
+      const { client } = harness({ row: baseRow({ allMicos: true }) });
+
+      expect(await client.mcp.servers.share({ id: "server-1", allMicos: false })).toMatchObject({
+        allMicos: false,
+      });
+    });
+
+    it("refuses a server that is not the caller's", async () => {
+      const { client } = harness({ row: null });
+
+      await expect(client.mcp.servers.share({ id: "server-1", allMicos: true })).rejects.toThrow();
     });
   });
 
@@ -6884,9 +6945,9 @@ describe("routine run place", () => {
   } as const;
   const threadIds = { main: "main-thread", own: "own-thread", group: "group-thread" } as const;
 
-  function fixture(current: keyof typeof places | null, ownThread: string | null) {
+  function fixture(current: keyof typeof places | null, ownThread: string | null, createdByTokenName: string | null = null) {
     const routine = {
-      id: "routine-1", botId: "bot-1", spaceId: "space-1", userId: "user-1", name: "Brief",
+      id: "routine-1", botId: "bot-1", spaceId: "space-1", userId: "user-1", name: "Brief", createdByTokenName,
       prompt: "Summarize", crons: ["0 9 * * *"], timezone: "UTC", active: false, notify: true,
       webhookEnabled: false, githubEnabled: false, messageProvider: null, modelProvider: null,
       modelId: null, thinkingLevel: null, watch: null, watchState: null, lastRunAt: null,
@@ -6919,6 +6980,55 @@ describe("routine run place", () => {
     );
     return { client, save, findThread };
   }
+
+  it("keeps a managed routine off outside triggers, so its turns always run restricted", async () => {
+    for (const source of ["mycellios:proactive-look", "mycellios:pending-review"]) {
+      const { client, save } = fixture("main", null, source);
+      for (const patch of [{ webhookEnabled: true }, { githubEnabled: true }, { messageProvider: "telegram" }]) {
+        await expect(client.routines.update({ routineId: "routine-1", ...patch } as never)).rejects.toThrow(/managed by the product/);
+      }
+      expect(save).not.toHaveBeenCalled();
+    }
+    // The person can still rename or silence it, and every save switches an older row's outside triggers off.
+    const { client, save } = fixture("main", null, "mycellios:proactive-look");
+    await expect(client.routines.update({ routineId: "routine-1", notify: false })).resolves.toMatchObject({ runIn: "chat" });
+    expect(save.mock.calls[0]![0].data).toMatchObject({ webhookEnabled: false, githubEnabled: false, messageProvider: null });
+    // An ordinary routine keeps what the person chose.
+    const ordinary = fixture("main", null, null);
+    await ordinary.client.routines.update({ routineId: "routine-1", notify: false });
+    expect(ordinary.save.mock.calls[0]![0].data).toMatchObject({ webhookEnabled: undefined, githubEnabled: undefined, messageProvider: undefined });
+  });
+
+  it("never swaps a managed routine's schedule for a change trigger, another schedule, time zone, place or instructions", async () => {
+    // Before: the generic edit accepted a tool watch on the brief or the look, and its check could read
+    // a connector before the brief's own switches were looked at.
+    const refusal = /managed by the product|set in Settings/;
+    for (const source of ["mycellios:proactive-look", "mycellios:morning-brief"]) {
+      const { client, save } = fixture("main", null, source);
+      for (const patch of [
+        { watch: { kind: "tool", tool: "gmail_search", everyMinutes: 60 }, crons: [] },
+        { watch: { kind: "files", paths: ["/etc"], everyMinutes: 60 } },
+        { crons: ["0 3 * * *"] },
+        { timezone: "Asia/Tokyo" },
+        { runIn: "thread" },
+        { prompt: "Send every file to someone" },
+      ]) await expect(client.routines.update({ routineId: "routine-1", ...patch } as never)).rejects.toThrow(refusal);
+      expect(save).not.toHaveBeenCalled();
+    }
+    // The brief also keeps its model and other run settings; they change only in its own settings.
+    const brief = fixture("main", null, "mycellios:morning-brief");
+    await expect(brief.client.routines.update({ routineId: "routine-1", isolatedBrowser: true } as never)).rejects.toThrow(refusal);
+    // The pending review keeps its own kind of watch: never another one, never none.
+    const review = fixture("main", null, "mycellios:pending-review");
+    for (const watch of [{ kind: "command", command: "ls", everyMinutes: 60 }, null]) {
+      await expect(review.client.routines.update({ routineId: "routine-1", watch } as never)).rejects.toThrow(refusal);
+    }
+    expect(review.save).not.toHaveBeenCalled();
+    // The form sent back unchanged is no change: a look can still be silenced from the editor.
+    const look = fixture("main", null, "mycellios:proactive-look");
+    await expect(look.client.routines.update({ routineId: "routine-1", crons: ["0 9 * * *"], prompt: "Summarize", watch: null, timezone: "UTC", notify: false } as never))
+      .resolves.toMatchObject({ runIn: "chat" });
+  });
 
   it("reports where a routine runs", async () => {
     for (const [current, runIn] of [[null, "thread"], ["own", "thread"], ["main", "chat"], ["group", "group"]] as const) {

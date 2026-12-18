@@ -19,3 +19,11 @@ it("keeps normal session recording but never stores a temporary side question",a
   await run(false);expect((await readdir(root,{recursive:true})).some(file=>file.endsWith(".jsonl"))).toBe(true);
  } finally {await rm(root,{recursive:true,force:true});}
 });
+it("never stores a turn that carries another conversation's private text",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"mycellios-private-"));
+ try {
+  const runtime=new PiAgentRuntime({sessionRoot:root});
+  for await(const _event of runtime.run({botId:"bot",threadId:"main",runId:"check",instructions:"Be concise",prompt:"Synthetic check",history:[],tools:[],model:{provider:"test",id:"test"},privateContent:true,allowSilentEmpty:true},{spaceId:"space",userId:"user"})){/* consume */}
+  expect(await readdir(root,{recursive:true})).toEqual([]);
+ } finally {await rm(root,{recursive:true,force:true});}
+});

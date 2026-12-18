@@ -18,6 +18,17 @@ describe("appConnectPresentation", () => {
     expect(view.actionLabel).toBe("Authorize");
   });
 
+  it("sends a pending Composio card to the web or desktop app instead of a button that cannot work", () => {
+    const view = appConnectPresentation({
+      ...block,
+      connectorId: "composio-connect",
+      provider: "composio-connect",
+      name: "Composio",
+    });
+    expect(view.showAuthorize).toBe(false);
+    expect(view.description).toBe("Connect Composio from Integrations on the web or the desktop app.");
+  });
+
   it("hides authorize once connected", () => {
     const view = appConnectPresentation({ ...block, status: "connected" });
     expect(view.showAuthorize).toBe(false);

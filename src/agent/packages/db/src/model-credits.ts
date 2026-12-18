@@ -110,7 +110,49 @@ type ModelCreditAttribution = {
   model?: string;
   requestedByUserId?: string;
   desktopTool?: { botId: string; leaseOwner: string; leaseFence: number };
+  /**
+   * The worker's lease on the run this call belongs to (the evening check of open loops): the hold
+   * is made only while that worker still holds the running run, checked under the run's row lock in
+   * the same transaction that debits, so a replaced or finished attempt reserves nothing.
+   */
+  runLease?: { runId: string; leaseOwner: string; leaseFence: number };
 };
+
+/** A reservation for a run whose lease this worker no longer holds. */
+export class RunLeaseLostError extends Error {
+  constructor() {
+    super("This run is no longer held by this worker; no Credits were reserved.");
+  }
+}
+
+export type RunLease = { runId: string; leaseOwner: string; leaseFence: number };
+
+/**
+ * The one predicate for "this worker still holds this run": running, its owner and fence, and a
+ * lease that has not expired at `now`. Callers read `now` only after taking their locks, so a wait
+ * for a lock can never make an expired lease look live.
+ */
+export function liveRunLeaseWhere(lease: RunLease, now: Date) {
+  return { id: lease.runId, status: "running", leaseOwner: lease.leaseOwner, leaseFence: lease.leaseFence, leaseExpiresAt: { gt: now } };
+}
+
+/**
+ * Locks the run's row and answers whether this worker still holds a live lease on it, the clock read
+ * after the lock: inside the caller's transaction, so the write that follows commits only while the
+ * lease is held (a takeover updates the same row and waits for this transaction to end).
+ */
+export async function holdsLiveRunLease(tx: Prisma.TransactionClient, lease: RunLease): Promise<boolean> {
+  await tx.$queryRaw`SELECT id FROM runs WHERE id = ${lease.runId} FOR UPDATE`;
+  const run = await tx.run.findFirst({ where: liveRunLeaseWhere(lease, new Date()), select: { id: true } });
+  return Boolean(run);
+}
+
+async function checkRunLease(tx: Prisma.TransactionClient, attribution: ModelCreditAttribution) {
+  const lease = attribution.runLease!;
+  if (!attribution.runId || attribution.runId !== lease.runId) throw new RunLeaseLostError();
+  // The wallet lock is held by the caller (the same order as the Desktop check above).
+  if (!(await holdsLiveRunLease(tx, lease))) throw new RunLeaseLostError();
+}
 
 async function checkDesktopToolCredits(
   tx: Prisma.TransactionClient,
@@ -261,7 +303,7 @@ export async function reserveModelCredits(
   const amountMicros = BigInt(Math.ceil(maxCostUsd * MICROS_PER_DOLLAR));
   const callId = attribution?.callId ?? randomUUID();
   const source = "call:" + callId;
-  const { desktopTool, ...entryAttribution } = attribution ?? {};
+  const { desktopTool, runLease, ...entryAttribution } = attribution ?? {};
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "organizationId" FROM model_credit_accounts WHERE "organizationId"=${organizationId} FOR UPDATE`;
     const existing = await tx.modelCreditEntry.findUnique({ where: { callId } });
@@ -271,6 +313,7 @@ export async function reserveModelCredits(
       if (desktopTool || existing.desktopTool) throw new Error("Desktop tool model call already admitted");
       return existing.id;
     }
+    if (runLease && attribution) await checkRunLease(tx, attribution);
     if (desktopTool && attribution) await checkDesktopToolCredits(tx, organizationId, attribution, amountMicros, now);
     if (allowance && "kind" in allowance) {
       if (!callId.startsWith(hostedWebModelCallPrefix(allowance.siteId, allowance.userId)))

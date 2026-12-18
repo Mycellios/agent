@@ -3,6 +3,7 @@ import type { NotificationMessage } from "@mycellios/adapter-kit";
 import { ModelAccountError, SandboxRateLimitError, TransientModelError } from "@mycellios/adapter-kit";
 import type * as DbModule from "@mycellios/db";
 import { countUnreadInboxChats } from "@mycellios/db";
+import { PENDING_REVIEW_SOURCE, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
@@ -45,6 +46,8 @@ interface Scenario {
   attempts?: number;
   /** The run goes back to the queue instead of failing. */
   recovers?: boolean;
+  /** The routine's provenance (a managed routine's source, no credential behind it). */
+  routineSource?: string;
 }
 
 async function failRun(scenario: Scenario) {
@@ -102,6 +105,9 @@ async function failRun(scenario: Scenario) {
     routine: {
       findUnique: vi.fn(async () => ({
         notify: scenario.routineNotify ?? true,
+        ...(scenario.routineSource
+          ? { spaceId: "space-1", userId: "user-1", botId: "bot-1", createdByTokenName: scenario.routineSource, createdByTokenId: null }
+          : {}),
         nextRunAt:
           scenario.nextRunAt === undefined
             ? new Date(NOW.getTime() + 24 * 60 * MINUTE)
@@ -365,6 +371,17 @@ describe("retrying a routine run after a transient model failure", () => {
     );
   });
 
+  it.each([PROACTIVE_LOOK_SOURCE, PENDING_REVIEW_SOURCE])(
+    "never queues a retry for a managed routine (%s): the failure is told now, once",
+    async (source) => {
+      // Before: the retry job was queued and its consumer dropped it later, so the notice came late.
+      const { retries, send } = await failRun({ error: overloaded(), routineSource: source });
+      expect(retries).toEqual([]);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: "failure" }), expect.anything());
+    },
+  );
+
   it("does not schedule a routine retry for a chat run", async () => {
     const { retries } = await failRun({ error: overloaded(), trigger: "user" });
 
@@ -452,6 +469,9 @@ interface RetryScenario {
   enqueueFails?: boolean;
   routineNotify?: boolean;
   missingRoutine?: boolean;
+  proactiveLook?: boolean;
+  source?: string;
+  tokenId?: string;
   missingTask?: boolean;
   pausedBeforeCreate?: boolean;
   archivedBeforeCreate?: boolean;
@@ -537,6 +557,8 @@ function retryHarness(scenario: RetryScenario = {}) {
           ? null
           : {
               notify: scenario.routineNotify ?? true,
+              createdByTokenName: scenario.source ?? (scenario.proactiveLook ? "mycellios:proactive-look" : null),
+              createdByTokenId: scenario.tokenId ?? null,
               active: scenario.active ?? true,
               crons: scenario.oneShot ? ["@once"] : ["0 9 * * *"],
               nextRunAt:
@@ -574,6 +596,8 @@ describe("running a routine retry", () => {
       if (failure === "preference lookup") {
         prisma.routine.findUnique.mockResolvedValueOnce({
           notify: true,
+          createdByTokenName: null,
+          createdByTokenId: null,
           active: false,
           crons: ["0 9 * * *"],
           nextRunAt: null,
@@ -618,6 +642,30 @@ describe("running a routine retry", () => {
       );
     },
   );
+
+  it("never retries a failed proactive look on its own", async () => {
+    const { executor, prisma, send } = retryHarness({ proactiveLook: true });
+
+    await executor.retryRoutineRun("run-1");
+
+    // No retry run is created (it would skip the switch and the budget); the failure is still told.
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("never retries any managed routine on its own (pending review, brief and open loops too), but retries an older credential's routine under such a name", async () => {
+    // Before: only the look and the brief were matched, by name alone: the pending review was retried,
+    // and an outside credential's routine named like a look was treated as one.
+    for (const source of ["mycellios:pending-review", "mycellios:morning-brief", "mycellios:open-loops"]) {
+      const { executor, prisma, send } = retryHarness({ source });
+      await executor.retryRoutineRun("run-1");
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+    const legacy = retryHarness({ source: "mycellios:proactive-look", tokenId: "tok-1" });
+    await legacy.executor.retryRoutineRun("run-1");
+    expect(legacy.prisma.$transaction).toHaveBeenCalled();
+  });
 
   it("respects the routine's notification preference when a paused retry is abandoned", async () => {
     const { executor, send } = retryHarness({ active: false, routineNotify: false });

@@ -282,6 +282,7 @@ import { closeBeside, openBeside, pruneBeside, showBeside, updateBeside, useBesi
 import { micoConversationScope } from "../lib/sidebar-conversations";
 import { SidebarViewMenu } from "./shell/sidebar-view-menu";
 import { NeedsYouGroup } from "./shell/needs-you-group";
+import { NeedsYouOverview } from "../components/NeedsYouOverview";
 import { sendFirstMessage } from "../lib/new-conversation";
 import { MessagePinsContext, PinnedMessagesButton, useMessagePins } from "../components/PinnedMessages";
 import { ChatSearchButton } from "../components/ChatSearch";
@@ -5336,6 +5337,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   }}
                 />
               ) : null}
+              {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? <NeedsYouOverview rpc={rpc} mobile={isMobileSidebar}
+                openChat={path => openSpaceChat(currentSpaceId, path)} /> : null}
               {!miniSidebar && !activityMode && !showSpaceSearch ? <NeedsYouGroup groups={sidebarGroups} mobile={isMobileSidebar} openSpaceChat={openSpaceChat}
                 homeAlerts={homeAlertsQuery.data?.blocked} openMicoPc={openMicoPc} openModels={() => openSettings("models")} dismissedRunErrorIds={dismissedRunErrorIds}
                 dismissRunErrors={runIds => {

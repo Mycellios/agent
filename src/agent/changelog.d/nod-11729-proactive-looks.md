@@ -1,0 +1,3 @@
+### Added
+
+- Your Mico can now look at what it is allowed to read, on its own, and write to you only when something needs you. Turn on "Proactive look" for a Mico in Settings, pick how often it looks (hourly, every 4 hours, twice a day or daily) and, if you like, what to watch. While it looks it can only read: it cannot change anything outside its own notes. A look that finds nothing says nothing, "Run now" never uses up the daily limit, and it stops by itself after two weeks without you or when its last two messages go unanswered, until you turn it back on. Self-hosters turn this on with `MYCELLIOS_PROACTIVE_LOOKS=true` and can cap the looks per Mico a day with `MYCELLIOS_PROACTIVE_LOOKS_PER_DAY`.

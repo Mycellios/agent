@@ -12,6 +12,7 @@ import {
   parseMessagingCommand,
   promptTextForAttachments,
   sanitizeMessagingLabel,
+  unmanagedRoutineWhere,
 } from "@mycellios/core";
 import type {
   MessagingIdentityRequest,
@@ -363,6 +364,8 @@ export async function wakeMessageRoutines(
       spaceId: target.spaceId,
       active: true,
       messageProvider: event.provider,
+      // A managed routine never starts from a message, whatever an older row says.
+      AND: [unmanagedRoutineWhere()],
     },
     select: {
       id: true,

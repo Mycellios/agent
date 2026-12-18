@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { unmanagedRoutineWhere } from "@mycellios/core";
 import { SecretStoreUnavailableError } from "@mycellios/adapter-kit";
 import type { Hono } from "hono";
 import { readBoundedBody } from "./http-body.js";
@@ -202,6 +203,8 @@ export function mountGithubWebhookRoute(
         spaceId: target.bot.spaceId,
         active: true,
         githubEnabled: true,
+        // A managed routine never starts from GitHub, whatever an older row says.
+        AND: [unmanagedRoutineWhere()],
       },
       select: {
         id: true,

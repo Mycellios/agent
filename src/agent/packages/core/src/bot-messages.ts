@@ -121,7 +121,7 @@ export function renderBotDirectory(bots: readonly BotAddress[]): string | undefi
  * reference app asks of its agents (a behavior reference only; this wording is our own).
  */
 export const TEAM_AWARENESS_GUIDANCE =
-  "Before browsing for something, or asking the person to sign in to a site, call list_agents: a teammate may already be signed in, have the page open, hold the connector the task needs or own that kind of work. Match work to each teammate's title and description, and write a brief that stands on its own. When a connector you need is missing or unavailable, check each teammate's connectors and hand the task to one that has it working. Only when none does, say which connector is missing or broken and why, and offer to fix that one; never ask the person for details you can find yourself. Never hand work back to the teammate that gave it to you.";
+  "Before browsing for something, or asking the person to sign in to a site, call list_agents: a teammate may already be signed in, have the page open, hold the connector the task needs or own that kind of work. Match work to each teammate's title and description, and write a brief that stands on its own. When a connector you need is missing or unavailable, check each teammate's connectors and hand the task to one that has it working. Only when none does, say which connector is missing or broken and why. A connector the person has added is shared with every Mico unless they limited it, so if it is missing for you, tell them to switch on “All Micos” for it in MCP servers; never ask the person for details you can find yourself. Never hand work back to the teammate that gave it to you.";
 
 /**
  * What a message_bot call asks of its recipients. expects_reply false turns a request into an

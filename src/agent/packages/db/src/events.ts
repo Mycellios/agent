@@ -40,6 +40,7 @@ import {
   resolveAskChoice,
   STEERING_CONTINUATION_PROMPT,
   sanitizeJsonValue,
+  unmanagedRoutineWhere,
 } from "@mycellios/core";
 import { isSiteFetchTool, urlSite } from "@mycellios/core/egress";
 import { approvalEffectKey } from "@mycellios/core/node/approval-effect-key";
@@ -59,6 +60,7 @@ import {
   partialReplyClientNonce,
   RunHistoryWriteError,
 } from "./messages.js";
+import { isLeadflowDecisionWait, LEADFLOW_WAIT_CHECKPOINT_PREFIX } from "./mico-script-deliveries.js";
 import { deleteRunSecretsInTransaction } from "./run-secrets.js";
 import { isRunResponse, readRunTimingFields } from "./run-timing.js";
 import { RUN_TURN_CHECKPOINT_KIND } from "./run-turn-checkpoint.js";
@@ -171,6 +173,23 @@ export interface FinalizeRunResult {
    * report or a Mico-to-Mico turn); it carries the turn, so nobody is told it failed yet.
    */
   recoveryRunId?: string | null;
+  /**
+   * A private run's reply was not posted: its sources changed (or could not be read) when the
+   * publication checked them. The run ended quiet; nobody is told anything.
+   */
+  withheld?: true;
+}
+
+/**
+ * A run that holds private text from the owner's other chats (the evening check of open loops):
+ * its terminal write happens only while this worker's lease is live (the clock read after the
+ * locks), and a reply is posted only if `stillCurrent` confirms its sources, read inside the same
+ * transaction after the thread lock (it takes its own locks on those sources), so an answer that
+ * lands before the commit can never leave a stale reminder behind.
+ */
+export interface PrivateRunFinalize {
+  requireLiveLease: true;
+  stillCurrent?: (tx: Prisma.TransactionClient) => Promise<boolean>;
 }
 
 interface FinalizeRunBase {
@@ -182,7 +201,11 @@ interface FinalizeRunBase {
   attemptId: string;
   leaseOwner: string;
   leaseFence: number;
+  privateRun?: PrivateRunFinalize;
 }
+
+/** A private reply whose sources were no longer current: its transaction is rolled back. */
+class PrivatePublicationWithheld extends Error {}
 
 export type FinalizeRunInput = FinalizeRunBase &
   (
@@ -555,6 +578,8 @@ export async function sendUserMessage(
           spaceId: input.spaceId, userId: input.userId, bot: { archivedAt: null },
           ...(input.routineTestEvent && input.routineWebhookSource === "webhook" ? {} : { active: true }),
           ...(input.routineWebhookSource === "github" ? { githubEnabled: true } : { webhookEnabled: true }),
+          // Never a managed routine: it runs only on its own schedule (an older row may still say otherwise).
+          AND: [unmanagedRoutineWhere()],
         }, select: { id: true } });
         if (!routine) throw new IsolationError();
       }
@@ -695,7 +720,7 @@ export async function sendUserMessage(
           threadId, botId: run.botId, role: "bot", runId: run.id, blocks: [card],
         });
         await tx.run.update({ where: { id: run.id }, data: {
-          status: "waiting_input", checkpoint: "leadflow-wait:" + question.id,
+          status: "waiting_input", checkpoint: LEADFLOW_WAIT_CHECKPOINT_PREFIX + question.id,
         } });
         const target = { spaceId: run.spaceId, threadId, botId: run.botId, runId: run.id };
         await appendEventInTransaction(tx, { ...target, type: "thread.message.created",
@@ -911,9 +936,9 @@ async function commitAnswerRunInput(
     `${entry.question}\n${entry.values.join("; ") || QUESTION_SKIPPED}`).join("\n\n");
   const choiceAsk = !approvalAsk && !secretAsk && Boolean(pendingAsk.actions?.length);
   const selectedChoice = choiceAsk ? resolveAskChoice(input.answer, pendingAsk.actions) : undefined;
-  if (run.checkpoint?.startsWith("leadflow-wait:")) {
+  if (isLeadflowDecisionWait(run.checkpoint)) {
     if (input.script || input.autoStart || input.dismiss || run.userId !== input.answeredByUserId ||
-        run.checkpoint !== "leadflow-wait:" + message.id || !selectedChoice ||
+        run.checkpoint !== LEADFLOW_WAIT_CHECKPOINT_PREFIX + message.id || !selectedChoice ||
         !["auto", "manual", "paused"].includes(selectedChoice.id)) return null;
     const blocks = [{ ...pendingAsk, status: "answered" as const, answer: selectedChoice.id }];
     await tx.message.update({ where: { id: message.id }, data: { blocks } });
@@ -1870,7 +1895,16 @@ export async function finalizeRun(
   realtime?: RealtimeFanout,
   analytics?: ProductAnalytics,
 ): Promise<FinalizeRunResult | false> {
-  const committed = await withTransactionRetry(() => finalizeRunOnce(prisma, input));
+  let withheld = false;
+  const committed = await withTransactionRetry(() => finalizeRunOnce(prisma, input)).catch(async (error: unknown) => {
+    if (!(error instanceof PrivatePublicationWithheld) || input.outcome !== "completed") throw error;
+    // Nothing of the reply was written: end the run quiet instead (lease still required).
+    withheld = true;
+    return withTransactionRetry(() => finalizeRunOnce(prisma, {
+      ...input, blocks: [], quiet: true, nextPrompt: undefined, nextPromptPending: undefined,
+      privateRun: { requireLiveLease: true },
+    }));
+  });
   if (!committed) return false;
   await notifyRealtime(realtime, committed.threadId, committed.seq);
   if (committed.taskReport?.seq != null)
@@ -1895,6 +1929,7 @@ export async function finalizeRun(
     ...(committed.taskReport ? { taskReport: committed.taskReport } : {}),
     ...(committed.routineMarker ? { routineMarker: committed.routineMarker } : {}),
     ...(committed.recoveryRunId ? { recoveryRunId: committed.recoveryRunId } : {}),
+    ...(withheld ? { withheld: true as const } : {}),
   };
 }
 
@@ -1952,6 +1987,13 @@ async function finalizeRunOnce(
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
     }
+    // A private reply is posted only while its sources are still what it was written from; a read
+    // that fails counts as changed. Checked before anything is written, so a refusal rolls back.
+    if (input.privateRun?.stillCurrent && input.outcome === "completed" && input.blocks.length > 0) {
+      const current = await input.privateRun.stillCurrent(tx).catch(() => false);
+      if (!current) throw new PrivatePublicationWithheld();
+    }
+    // Read after the locks: a private run's lease must still be live now, not when it asked.
     const now = new Date();
     const terminal = await tx.run.updateMany({
       where: {
@@ -1963,6 +2005,7 @@ async function finalizeRunOnce(
         status: "running",
         leaseOwner: input.leaseOwner,
         leaseFence: input.leaseFence,
+        ...(input.privateRun?.requireLiveLease ? { leaseExpiresAt: { gt: now } } : {}),
       },
       data: {
         status,

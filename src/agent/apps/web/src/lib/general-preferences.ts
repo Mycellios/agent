@@ -1,3 +1,4 @@
+import { qwenVoice } from "@mycellios/contracts";
 import { UI_LOCALES } from "./ui-locale";
 import { useSyncExternalStore } from "react";
 
@@ -13,7 +14,9 @@ export const DEFAULT_GENERAL_PREFERENCES = {
   speechEngine: "local" as "local" | "provider" | "device",
   dictationEngine: "auto" as "auto" | "local" | "cohere" | "provider" | "device",
   networkSpeechAccount: "", networkAntseedSpeechAccount: "", networkTranscriptionAccount: "",
-  dictationLanguage: "auto", speechSpeed: 1, deviceVoice: "default", readReplies: false,
+  /** Set when the person chose where dictation is processed: phones default to the network until then. */
+  networkTranscriptionChosen: false,
+  dictationLanguage: "auto", speechSpeed: 1, qwenVoice: qwenVoice("default"), deviceVoice: "default", readReplies: false,
   /** Older saves included false even when nobody picked a call mode. */
   realtimeCallsChosen: false,
   realtimeCalls: false,
@@ -52,6 +55,8 @@ export function parseGeneralPreferences(raw: string | null): GeneralPreferences 
       networkAntseedSpeechAccount: typeof value.networkAntseedSpeechAccount === "string" && value.networkAntseedSpeechAccount.length <= 128
         ? value.networkAntseedSpeechAccount : "",
       networkTranscriptionAccount: typeof value.networkTranscriptionAccount === "string" && value.networkTranscriptionAccount.length <= 128 ? value.networkTranscriptionAccount : "",
+      networkTranscriptionChosen: value.networkTranscriptionChosen === true,
+      qwenVoice: qwenVoice(value.qwenVoice),
       deviceVoice: typeof value.deviceVoice === "string" && value.deviceVoice.length <= 200 ? value.deviceVoice : "default",
       readReplies: value.readReplies === true,
       realtimeCalls: value.realtimeCalls === true,
@@ -75,6 +80,7 @@ export function setGeneralPreferences(patch: Partial<GeneralPreferences>) {
   const chosen = {
     ...(patch.busyMessageMode ? { busyMessageModeChosen: true } : {}),
     ...(patch.realtimeCalls !== undefined ? { realtimeCallsChosen: true } : {}),
+    ...(patch.networkTranscriptionAccount !== undefined ? { networkTranscriptionChosen: true } : {}),
   };
   const value = parseGeneralPreferences(JSON.stringify({ ...getGeneralPreferences(), ...patch, ...chosen }));
   // A storage failure is an error, not a misleading saved switch.
@@ -113,4 +119,13 @@ export function applyGeneralPreferences(value = getGeneralPreferences(), root = 
   root.dataset.logoColor = value.logoColor === "default" ? "default" : "custom";
   if (value.chatColor === "default") root.style.removeProperty("--custom-chat-user-foreground");
   else root.style.setProperty("--custom-chat-user-foreground", colorForeground(value.chatColor));
+}
+/**
+ * Phones record and send dictation to the Mycellios network (the account's own Credits) until the
+ * person picks another place: the browser's recognizer returns nothing on many phones. A chosen
+ * engine, an unsupported language or an unchosen-but-set account keep what the person set.
+ */
+export function networkDictationByDefault(prefs: GeneralPreferences, phone: boolean): boolean {
+  return phone && !prefs.networkTranscriptionChosen && !prefs.networkTranscriptionAccount &&
+    prefs.dictationEngine === "auto" && ["auto", "es", "en"].includes(prefs.dictationLanguage);
 }

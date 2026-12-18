@@ -14,12 +14,16 @@ import * as z from "zod";
  * - `tool`: a read-only tool from a connected integration, called with fixed
  *   arguments; its result is the fingerprint.
  *
+ * - `pending`: the Mico's own open scratchpad items that nobody has touched for a day
+ *   (specs/proactive-micos, phase 1). It reads the database only, never a computer or a
+ *   model, and changes once a day while such items exist, so the routine runs only then.
+ *
  * `track` (tool and command) narrows a JSON result to its items: objects that
  * carry the first field are compared by the listed fields only, so a fetch
  * time or a snippet does not count as a change, and the note can say which
  * items are new, updated or gone.
  */
-export const ROUTINE_WATCH_KINDS = ["files", "command", "tool"] as const;
+export const ROUTINE_WATCH_KINDS = ["files", "command", "tool", "pending"] as const;
 export const ROUTINE_WATCH_DEFAULT_MINUTES = 15;
 /** Keep unattended checks from hammering computers or connected services. */
 export const ROUTINE_WATCH_MIN_MINUTES = 5;

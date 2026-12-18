@@ -3,7 +3,7 @@ import type { JobPublisher, SecretStore } from "@mycellios/adapter-kit";
 import { runContinueJob, SecretStoreUnavailableError } from "@mycellios/adapter-kit";
 import { inboundRoutineModelPin } from "@mycellios/adapters";
 import type { MessageBlock } from "@mycellios/contracts";
-import { escapePromptData, inboundRoutineBlock, messageBlockForArtifact } from "@mycellios/core";
+import { escapePromptData, inboundRoutineBlock, messageBlockForArtifact, unmanagedRoutineWhere } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { ensureRoutineThread, routineDeliveryRouting } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -387,6 +387,8 @@ export async function deliverWebhookEvent(
     ...scope, id: { in: routing.routineIds }, active: true,
     // A routine with its own secret takes only events signed for it.
     ...(input.source === "github" ? { githubEnabled: true } : { webhookEnabled: true, webhookSecrets: { none: {} } }),
+    // A managed routine never starts from an outside event, whatever an older row says.
+    AND: [unmanagedRoutineWhere()],
   }, select: { id: true, name: true, prompt: true, modelProvider: true, modelId: true, thinkingLevel: true } });
   const deliveries = [];
   for (const routineId of routing.routineIds) {

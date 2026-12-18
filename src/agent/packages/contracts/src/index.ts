@@ -65,6 +65,7 @@ export * from "./projects.js";
 export * from "./settings-scope.js";
 export * from "./terminal.js";
 export * from "./voice-errors.js";
+export * from "./qwen-voices.js";
 export * from "./contribution.js";
 export * from "./app-release-policy.js";
 
@@ -96,6 +97,7 @@ export * from "./referrals.js";
 export * from "./hosted-webs.js";
 export * from "./hosted-web-db.js";
 export * from "./mico-settings.js";
+export * from "./needs-you.js";
 export * from "./mico-transfer.js";
 export * from "./learned-skills.js";
 export * from "./desktop-diagnostics.js";

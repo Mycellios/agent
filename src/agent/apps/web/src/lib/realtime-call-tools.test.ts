@@ -161,7 +161,7 @@ describe("RealtimeCallTools", () => {
     await vi.waitFor(() =>
       expect(notify).toHaveBeenCalledWith(expect.stringContaining("The report is ready.")),
     );
-    expect(ASK_REPLY_WAIT_MS).toBe(3000);
+    expect(ASK_REPLY_WAIT_MS).toBeLessThan(1000);
   });
 
   it("sends nothing while an approval waits, and says so", async () => {

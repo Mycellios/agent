@@ -226,11 +226,25 @@ function access(overrides: Partial<MicoAccessModel> = {}): MicoAccessModel {
   return {
     micos: [{ id: "bot-1", name: "Ada" }, { id: "bot-2", name: "Bruno" }],
     isAllowed: (botId, serverId) => allowed.has(`${botId}:${serverId}`),
+    isShared: () => false, setShared: vi.fn(),
     ready: true, error: null, busyKey: null, setAllowed: vi.fn(), ...overrides,
   };
 }
 const switchOf = (botId: string, serverId: string) => host.querySelector(`[data-testid="mico-access-switch-${botId}-${serverId}"]`) as HTMLElement;
 const isDisabled = (element: HTMLElement) => element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true" || element.hasAttribute("data-disabled");
+
+it("shares the connector with every Mico from one switch and locks the individual ones", () => {
+  const model = access();
+  mount("composio-connect", server("composio-connect", { oauthStatus: "connected" }), { access: model });
+  const all = host.querySelector('[data-testid="mico-access-all-srv-composio-connect"]') as HTMLElement;
+  act(() => all.click());
+  expect(model.setShared).toHaveBeenCalledWith("srv-composio-connect", true);
+  remount();
+  const shared = access({ isShared: () => true, isAllowed: () => true });
+  mount("composio-connect", server("composio-connect", { oauthStatus: "connected" }), { access: shared });
+  expect(isDisabled(switchOf("bot-2", "srv-composio-connect"))).toBe(true);
+  expect(switchOf("bot-2", "srv-composio-connect").getAttribute("aria-checked")).toBe("true");
+});
 
 it("lists the Micos with their access and changes it one Mico at a time", () => {
   const model = access();

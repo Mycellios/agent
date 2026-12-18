@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { runContinueJob } from "@mycellios/adapter-kit";
-import { routineRunModelPin } from "@mycellios/adapters";
+import { queueManualMorningBrief, queueManualOpenLoops, routineRunModelPin, type ManualMorningBriefResult, type ManualOpenLoopsResult } from "@mycellios/adapters";
 import type { Actor } from "@mycellios/contracts";
 import {
   connectionMatchesRoutineService,
   expandSkillReferencesInPrompt,
+  managedRoutineSource,
+  openLoopsEnabled,
   parseRoutineFailureReason,
   routineTestRunNonce,
 } from "@mycellios/core";
@@ -98,6 +100,58 @@ export async function queueRoutineRun(
   }
 }
 
+/**
+ * The person's Run now of their morning brief: never queued like an ordinary test run. It goes
+ * through the brief's own daily admission (one model turn a day per person across all Spaces and
+ * Micos, both switches, the setting on, a saved time zone, something in the list), and its run
+ * carries the brief's nonce, so its limits stay with it whatever happens to the routine.
+ */
+export async function queueMorningBriefRun(
+  { deps, agentSkills }: Ctx,
+  actor: Actor,
+  routine: { id: string; botId: string; prompt: string; active: boolean },
+): Promise<{ run: QueuedRoutineRun; created: boolean } | Extract<ManualMorningBriefResult, { ok: false }>> {
+  const { id: threadId } = await ensureRoutineThread(deps.prisma, actor, routine.id);
+  const skillRecords = await agentSkills.listWithContent(actor);
+  const prompt = expandSkillReferencesInPrompt(routine.prompt, skillRecords);
+  const result = await queueManualMorningBrief(deps.prisma, {
+    person: { spaceId: actor.spaceId, userId: actor.userId },
+    routine: { id: routine.id, botId: routine.botId, active: routine.active },
+    threadId,
+    prompt,
+  });
+  if (!result.ok) return result;
+  const run = await deps.prisma.run.findFirst({ where: { id: result.runId, spaceId: actor.spaceId, userId: actor.userId }, select: RUN_SELECT });
+  if (!run) throw new IsolationError();
+  return { run, created: result.created };
+}
+
+/**
+ * The person's Run now of a Mico's evening check of open loops (phase 5): through the check's own
+ * admission (switch, setting on, Pi engine), never spending the day's scheduled check. With nothing
+ * open it starts no turn (`nothing`, no cost). Its run carries the check's nonce, so its limits stay
+ * with it whatever happens to the routine.
+ */
+export async function queueOpenLoopsRun(
+  { deps }: Ctx,
+  actor: Actor,
+  routine: { id: string; botId: string },
+): Promise<{ run: QueuedRoutineRun; created: boolean } | { nothing: true } | Extract<ManualOpenLoopsResult, { ok: false }>> {
+  // With the server switch off nothing is read or written, not even the routine's conversation.
+  if (!openLoopsEnabled()) return { ok: false, code: "off" };
+  const { id: threadId } = await ensureRoutineThread(deps.prisma, actor, routine.id);
+  // The run always gets the check's current instructions, never the routine's stored copy.
+  const result = await queueManualOpenLoops(deps.prisma, {
+    scope: { spaceId: actor.spaceId, userId: actor.userId, botId: routine.botId },
+    threadId,
+  });
+  if (!result.ok) return result;
+  if (!result.runId) return { nothing: true };
+  const run = await deps.prisma.run.findFirst({ where: { id: result.runId, spaceId: actor.spaceId, userId: actor.userId }, select: RUN_SELECT });
+  if (!run) throw new IsolationError();
+  return { run, created: result.created };
+}
+
 /** A failure that a reconnect can still fix is this recent; an older one waits for the next schedule. */
 export const RECONNECT_RERUN_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** One reconnect never wakes more routines than this. */
@@ -145,9 +199,11 @@ export async function rerunRoutinesAfterReconnect(
     if (newer) continue;
     const routine = await deps.prisma.routine.findFirst({
       where: { id: routineId, spaceId: actor.spaceId, userId: actor.userId },
-      select: { id: true, botId: true, prompt: true },
+      select: { id: true, botId: true, prompt: true, createdByTokenName: true, createdByTokenId: true },
     });
-    if (!routine) continue;
+    // The morning brief is never rerun outside its own daily admission (and it uses no connection).
+    // Managed routines (look, pending review, morning brief) are never rerun on their own.
+    if (!routine || managedRoutineSource(routine) !== null) continue;
     const { run: queued, created } = await queueRoutineRun(ctx, actor, routine, `reconnect:${run.id}`);
     if (created) {
       await deps.jobs.enqueue(runContinueJob(queued.id)).catch((error) => {

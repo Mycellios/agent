@@ -10,7 +10,7 @@ import {
   TRANSCRIPTION_FAILED,
   transcriptionPieces,
 } from "./local-transcription";
-import { getGeneralPreferences } from "./general-preferences";
+import { getGeneralPreferences, networkDictationByDefault } from "./general-preferences";
 import { playRecordingLimitStop, playRecordingLimitWarning, RECORDING_WARNING_LEAD_MS, unlockReplySound } from "./reply-sound";
 import { readBoundedResponseBytes, speechLocaleTag } from "@mycellios/core";
 import { isAndroidHost, startAndroidDictation } from "./android-host";
@@ -102,6 +102,21 @@ function electronSpeechHost(): boolean {
  * phrase and a transcript that keeps getting cut. Server transcription records silently,
  * so prefer it on mobile browsers wherever a provider can transcribe.
  */
+const NETWORK_ANSWER_REUSE_MS = 5 * 60_000;
+const networkAnswers = new Map<string, number>();
+/** Whether the network can transcribe for this account and Mico now (a free check, never paid); remembered briefly. */
+async function networkDictationAnswers(accountId: string, botId: string, spaceId: string | null): Promise<boolean> {
+  const key = JSON.stringify([accountId, botId, spaceId]);
+  const at = networkAnswers.get(key);
+  if (at !== undefined && Date.now() - at < NETWORK_ANSWER_REUSE_MS) return true;
+  const problem = await transcriptionProblem({
+    local: false, native: undefined, network: { accountId, botId }, spaceId,
+  }).catch(() => "unknown");
+  if (problem !== null) { networkAnswers.delete(key); return false; }
+  networkAnswers.set(key, Date.now());
+  return true;
+}
+
 export function prefersServerDictation(): boolean {
   if (typeof navigator === "undefined") return false;
   const agent = typeof navigator.userAgent === "string" ? navigator.userAgent : "";
@@ -248,7 +263,7 @@ export class Dictation {
   /** Whether the server's transcription may take over when the PC's own model fails. */
   private serverTranscription = false;
   private localOptions?: LocalDictationOptions;
-  private networkTarget: { accountId: string; botId: string } | null = null;
+  private networkTarget: { accountId: string; botId: string; byDefault?: boolean } | null = null;
   /** Set while this listen() streams to live transcription; the recording stays the fallback. */
   private liveTarget: { spaceId: string | null; botId: string } | null = null;
   /** Whether the recorded clip may go to the provider's transcription when live fails. */
@@ -396,6 +411,20 @@ export class Dictation {
       this.networkTarget = { accountId: networkAccount, botId: opts.botId };
       await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
       return;
+    }
+    // A phone with nothing chosen and no provider that transcribes: the network, when it answers.
+    // Anything the check refuses (no connection, no Credits, offline) keeps the device path.
+    if (!transcribe && opts.botId && !isAndroidHost() && networkDictationByDefault(getGeneralPreferences(), prefersServerDictation())) {
+      const session = await authClient.getSession({ query: { disableCookieCache: true } });
+      if (this.token !== mine) return;
+      const accountId = session.data?.user.id;
+      if (accountId && await networkDictationAnswers(accountId, opts.botId, spaceId)) {
+        if (this.token !== mine) return;
+        this.networkTarget = { accountId, botId: opts.botId, byDefault: true };
+        await this.listenRecorder(mine, opts.mode, opts.endpointMs ?? ENDPOINT_SILENCE_MS, spaceId);
+        return;
+      }
+      if (this.token !== mine) return;
     }
     const { dictationEngine: engine, dictationLanguage } = getGeneralPreferences();
     if (
@@ -1268,7 +1297,11 @@ export class Dictation {
         if (this.token !== mine) return null;
         if (session.data?.user.id !== network.accountId) throw new Error("The account changed. Record again after signing in.");
         // Network dictation may have been turned off while recording: never upload under the old consent.
-        if (getGeneralPreferences().networkTranscriptionAccount !== network.accountId) {
+        const preferences = getGeneralPreferences();
+        const stillChosen = network.byDefault
+          ? networkDictationByDefault(preferences, prefersServerDictation())
+          : preferences.networkTranscriptionAccount === network.accountId;
+        if (!stillChosen) {
           throw new Error("Select Mycellios dictation for this account in Voice settings, then open a Mico.");
         }
       }

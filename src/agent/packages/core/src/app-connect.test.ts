@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   appConnectCard,
   appConnectedInput,
+  composioAppSlug,
+  composioConnectCard,
   connectedAppBlocks,
+  isComposioConnectBlock,
   matchAppCatalog,
 } from "./app-connect.js";
 
@@ -37,5 +40,23 @@ describe("inline app cards", () => {
       connectorId: "catalog",
       provider: "googlecalendar",
     });
+  });
+});
+
+describe("composio connect card", () => {
+  it("names the app it was shown for and is recognized as the Composio card", () => {
+    const card = composioConnectCard("Google Sheets");
+    expect(isComposioConnectBlock(card)).toBe(true);
+    expect(card.forApp).toEqual({
+      name: "Google Sheets",
+      logo: "https://logos.composio.dev/api/googlesheets",
+    });
+    expect(composioConnectCard().forApp).toBeUndefined();
+    expect(isComposioConnectBlock(appConnectCard(entry))).toBe(false);
+  });
+  it("maps common names to Composio slugs", () => {
+    expect(composioAppSlug("gcal")).toBe("googlecalendar");
+    expect(composioAppSlug("gsheet")).toBe("googlesheets");
+    expect(composioAppSlug("Discord")).toBe("discord");
   });
 });

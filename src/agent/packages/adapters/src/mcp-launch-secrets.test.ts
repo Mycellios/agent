@@ -65,7 +65,10 @@ describe("MCP launch credentials", () => {
           findMany: vi.fn(async () => [assignment]),
           findFirst: vi.fn(async () => assignment),
         },
-        mcpServer: { updateMany: vi.fn(async () => ({ count: 1 })) },
+        mcpServer: {
+          findMany: vi.fn(async () => []),
+          updateMany: vi.fn(async () => ({ count: 1 })),
+        },
       };
       const log = vi.spyOn(getLogger(), "error").mockImplementation(() => {});
       const launch = vi.spyOn(McpSession.prototype, "connectStdio").mockImplementation(async () => {

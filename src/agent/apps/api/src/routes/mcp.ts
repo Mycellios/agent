@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { ORPCError } from "@orpc/server";
 import { runContinueJob } from "@mycellios/adapter-kit";
 import {
   persistPreparedSecret,
@@ -14,6 +13,7 @@ import { containsSecret } from "@mycellios/core";
 import type { Prisma } from "@mycellios/db";
 import { IsolationError } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { ORPCError } from "@orpc/server";
 import { searchIntegrationCatalog } from "../integration-catalog.js";
 import {
   queueMcpConnectedRun,
@@ -498,6 +498,29 @@ export function mcpRoutes(ctx: RouterContext) {
           if (!fresh) throw new IsolationError();
           return mcpServerDto(fresh, oauth);
         }),
+        share: authed.mcp.servers.share.handler(async ({ context, input }) => {
+          // A flag only: the revision stays, so live sessions and the last health check survive.
+          const updated = await deps.prisma.mcpServer.updateMany({
+            where: {
+              id: input.id,
+              spaceId: context.actor.spaceId,
+              userId: context.actor.userId,
+              networkId: null,
+              memoryConnection: null,
+            },
+            data: { allMicos: input.allMicos },
+          });
+          if (updated.count !== 1) throw new IsolationError();
+          const row = await deps.prisma.mcpServer.findFirst({
+            where: {
+              id: input.id,
+              spaceId: context.actor.spaceId,
+              userId: context.actor.userId,
+            },
+          });
+          if (!row) throw new IsolationError();
+          return mcpServerDto(row, await mcpOAuth.summaryFor(row, context.actor));
+        }),
         remove: authed.mcp.servers.remove.handler(async ({ context, input }) => {
           const server = await deps.prisma.mcpServer.findFirst({
             where: {
@@ -821,7 +844,7 @@ export function mcpRoutes(ctx: RouterContext) {
         return { ok: true as const };
       }),
       appConnected: authed.onboarding.appConnected.handler(async ({ context, input }) => {
-        await markAppConnected(
+        const runId = await markAppConnected(
           onboardingDeps,
           context.actor,
           input.botId,
@@ -830,6 +853,12 @@ export function mcpRoutes(ctx: RouterContext) {
           input.threadId,
           input.messageId,
         );
+        if (runId) {
+          // The queued run is durable; a missed wake is repaired by the reconciler.
+          await deps.jobs.enqueue(runContinueJob(runId)).catch((error) => {
+            getLogger().error("composio connected enqueue", error);
+          });
+        }
         return { ok: true as const };
       }),
     },

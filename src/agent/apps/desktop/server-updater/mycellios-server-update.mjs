@@ -21,6 +21,10 @@ export const MAX_TARBALL_BYTES = 200 * 1024 * 1024;
 export const IDLE_GRACE_MS = 120_000;
 export const STATUS_FRESH_MS = 60_000;
 export const HEALTH_TIMEOUT_MS = 90_000;
+/** Transient fetch failures are retried inside one run; a unit failure needs this many runs in a row. */
+export const FETCH_ATTEMPTS = 3;
+export const FETCH_RETRY_DELAYS_MS = [2_000, 10_000];
+export const FAILURES_BEFORE_ALERT = 3;
 /** A verified release that stays uninstalled this long is reported once as a failure of the unit. */
 export const STUCK_AFTER_MS = 48 * 60 * 60 * 1000;
 
@@ -236,11 +240,35 @@ async function installedVersion(p) {
   return isSemver(file?.version) ? file.version : null;
 }
 
-async function listReleases(fetchImpl) {
-  const response = await fetchImpl(RELEASES_API, {
-    headers: { accept: "application/vnd.github+json", "user-agent": "mycellios-server-updater" },
-    signal: AbortSignal.timeout(20_000),
-  });
+class TransientError extends Error {
+  transient = true;
+}
+
+const TRANSIENT_STATUSES = new Set([403, 408, 425, 429, 500, 502, 503, 504]);
+
+/** Network errors and rate-limit or server statuses are retried; anything else is final. */
+export async function fetchWithRetry(fetchImpl, url, options, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), label = "fetch" } = {}) {
+  let last;
+  for (let attempt = 0; attempt < FETCH_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) await sleep(FETCH_RETRY_DELAYS_MS[attempt - 1] ?? 10_000);
+    try {
+      const response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(options.timeoutMs) });
+      if (response.ok || !TRANSIENT_STATUSES.has(response.status)) return response;
+      last = new TransientError(`${label}_http_${response.status}`);
+    } catch {
+      last = new TransientError(`${label}_network`);
+    }
+  }
+  throw last;
+}
+
+async function listReleases(fetchImpl, sleep) {
+  const response = await fetchWithRetry(
+    fetchImpl,
+    RELEASES_API,
+    { headers: { accept: "application/vnd.github+json", "user-agent": "mycellios-server-updater" }, timeoutMs: 20_000 },
+    { sleep, label: "release_list" },
+  );
   if (!response.ok) throw new Error(`release_list_http_${response.status}`);
   const releases = await response.json();
   const found = [];
@@ -259,8 +287,8 @@ function assetUrl(release, name) {
   return url;
 }
 
-async function download(fetchImpl, url, limit) {
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(300_000), redirect: "follow" });
+async function download(fetchImpl, url, limit, sleep) {
+  const response = await fetchWithRetry(fetchImpl, url, { timeoutMs: 300_000, redirect: "follow" }, { sleep, label: "download" });
   if (!response.ok) throw new Error(`download_http_${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length > limit) throw new Error("download_too_large");
@@ -273,7 +301,28 @@ function run(command, args) {
   return result.stdout;
 }
 
-export async function stage({ env = process.env, fetchImpl = fetch, log = console.log } = {}) {
+/**
+ * One stage run. A transient failure (network, rate limit) is only a unit failure after
+ * FAILURES_BEFORE_ALERT runs in a row; a bad signature or package fails at once.
+ */
+export async function stage(options = {}) {
+  const log = options.log ?? console.log;
+  const env = options.env ?? process.env;
+  const counter = path.join(paths(env).stagingDir, "stage-failures.json");
+  try {
+    await stageOnce(options);
+    await fsp.rm(counter, { force: true });
+  } catch (error) {
+    if (!error?.transient) throw error;
+    const count = ((await readJson(counter))?.count ?? 0) + 1;
+    await fsp.mkdir(path.dirname(counter), { recursive: true, mode: 0o700 });
+    await fsp.writeFile(counter, `${JSON.stringify({ count, error: error.message })}\n`, { mode: 0o600 });
+    if (count >= FAILURES_BEFORE_ALERT) throw error;
+    log(`update-stage: transient failure ${count}/${FAILURES_BEFORE_ALERT} (${error.message}), will retry next run`);
+  }
+}
+
+async function stageOnce({ env = process.env, fetchImpl = fetch, log = console.log, sleep } = {}) {
   const p = paths(env);
   const config = parseConfig(await fsp.readFile(p.configFile, "utf8").catch(() => ""));
   const publicKey = await fsp.readFile(p.keyFile, "utf8").catch(() => null);
@@ -281,22 +330,22 @@ export async function stage({ env = process.env, fetchImpl = fetch, log = consol
   const installed = await installedVersion(p);
   const staged = await readJson(path.join(p.stagingDir, "staged.json"));
   const rejected = await readJson(path.join(p.stagingDir, "rejected.json"));
-  const decision = chooseStageTarget({ config, installed, staged, rejected, releases: await listReleases(fetchImpl) });
+  const decision = chooseStageTarget({ config, installed, staged, rejected, releases: await listReleases(fetchImpl, sleep) });
   if (decision.action === "skip") return log(`update-stage: skipped (${decision.reason})`);
 
   const release = decision.release;
   const workDir = path.join(p.stagingDir, `work-${release.version}`);
   await fsp.rm(workDir, { recursive: true, force: true });
   await fsp.mkdir(workDir, { recursive: true, mode: 0o700 });
-  const documentBytes = await download(fetchImpl, assetUrl(release, "server-release.json"), 64 * 1024);
-  const signature = (await download(fetchImpl, assetUrl(release, "server-release.json.sig"), 4 * 1024)).toString("utf8");
+  const documentBytes = await download(fetchImpl, assetUrl(release, "server-release.json"), 64 * 1024, sleep);
+  const signature = (await download(fetchImpl, assetUrl(release, "server-release.json.sig"), 4 * 1024, sleep)).toString("utf8");
   if (!verifySignature(documentBytes, signature, publicKey)) throw new Error("signature_invalid");
   const doc = parseReleaseDocument(documentBytes);
   if (doc.version !== release.version) throw new Error("release_version_mismatch");
   if (!isNewer(doc.version, installed)) throw new Error("release_not_newer");
 
   const tarball = path.join(workDir, doc.tarball.name);
-  await fsp.writeFile(tarball, await download(fetchImpl, assetUrl(release, doc.tarball.name), doc.tarball.bytes), { mode: 0o600 });
+  await fsp.writeFile(tarball, await download(fetchImpl, assetUrl(release, doc.tarball.name), doc.tarball.bytes, sleep), { mode: 0o600 });
   await verifyTarball(tarball, doc);
   checkArchiveListing(run("tar", ["--list", "--verbose", "--gzip", "--file", tarball]));
   const extracted = path.join(workDir, "tree");

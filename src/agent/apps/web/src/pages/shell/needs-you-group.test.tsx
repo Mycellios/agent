@@ -71,7 +71,7 @@ it("shows one row per PC away for a day and opens its first Mico's PC choice, ne
   } finally { await act(async () => root.unmount()); }
 });
 
-it("clears the failed turns of several Micos with one row instead of listing each error", async () => {
+it("clears the failed turns of several Micos only from its Clear all button, never from the rest of the row", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const openSpaceChat = vi.fn();
   const dismissRunErrors = vi.fn();
@@ -83,9 +83,14 @@ it("clears the failed turns of several Micos with one row instead of listing eac
     const rows = [...el.querySelectorAll("button[data-needs-you]")];
     expect(rows).toHaveLength(1);
     expect(rows[0]?.textContent).toContain("3 Micos had failed turns");
-    expect(rows[0]?.textContent).toContain("Clear all");
+    // Clicking the row opens the first affected Mico and discards nothing.
     await act(async () => (rows[0] as HTMLButtonElement).click());
+    expect(dismissRunErrors).not.toHaveBeenCalled();
+    expect(openSpaceChat).toHaveBeenCalledWith("space", "/app/Jarvis");
+    const clear = el.querySelector("button[data-needs-you-clear]") as HTMLButtonElement;
+    expect(clear.textContent).toContain("Clear all");
+    await act(async () => clear.click());
     expect(dismissRunErrors).toHaveBeenCalledWith(["run-1", "run-2", "run-3"]);
-    expect(openSpaceChat).not.toHaveBeenCalled();
+    expect(openSpaceChat).toHaveBeenCalledTimes(1);
   } finally { await act(async () => root.unmount()); }
 });

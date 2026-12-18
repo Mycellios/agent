@@ -32,6 +32,9 @@ import { fetchPairedWithDispatcher } from "./undici-fetch.js";
 /** Pi initializes absent usage to zero. Only raw numeric fields can prove reported zero. */
 export type ReportedUsageFields = Set<keyof AgentUsage>;
 const reportedRequestIds = new WeakMap<ReportedUsageFields, string>();
+/** Private turns keep only ids in a provider's own request-id format (never echoed text). */
+const privateReports = new WeakSet<ReportedUsageFields>();
+const PROVIDER_REQUEST_ID = /^(?:gen|chatcmpl|msg|resp|req|cmpl)[-_][A-Za-z0-9_-]{8,128}$/;
 const rejectedRequests = new WeakSet<ReportedUsageFields>();
 const sseObserved = new WeakSet<ReportedUsageFields>();
 const reportedCosts = new WeakMap<ReportedUsageFields, number>();
@@ -133,7 +136,8 @@ async function observeUsageEvent(
     !reportedRequestIds.has(reported) &&
     typeof id === "string" &&
     id.length > 0 &&
-    id.length <= 256
+    id.length <= 256 &&
+    (!privateReports.has(reported) || PROVIDER_REQUEST_ID.test(id))
   ) {
     reportedRequestIds.set(reported, id);
     await onRequestId?.(id);
@@ -309,10 +313,15 @@ export function observedPiStream(
     recordUsage?: (event: Extract<AgentRuntimeEvent, { type: "usage" }>) => void | Promise<void>;
     /** Provider failures only; excludes context, reservations and usage settlement. */
     onProviderError?: (message: AssistantMessage) => void;
+    /** The caller's gate before this call: first, before compaction, reservation or request. */
+    beforeModelCall?: () => Promise<void>;
+    /** A private turn: one HTTP attempt, no prompt caching, provider-format request ids only. */
+    privateContent?: boolean;
   },
 ) {
   const stream = createAssistantMessageEventStream();
   const reported: ReportedUsageFields = new Set();
+  if (hooks?.privateContent) privateReports.add(reported);
   const callId = randomUUID();
   const antseed =
     model.provider === "antseed"
@@ -388,8 +397,16 @@ export function observedPiStream(
         // A tool-budget or cancellation stop can reach Pi's next-turn hook after
         // aborting. It is not a model invocation and must not create unknown usage.
         options?.signal?.throwIfAborted();
+        // The caller may stop this call before anything is prepared, reserved or sent.
+        if (hooks?.beforeModelCall) {
+          await hooks.beforeModelCall();
+          options?.signal?.throwIfAborted();
+        }
         // Reject an unsupported declared control before reserving or making any request.
-        const cacheRetention = resolvePiCacheRetention(model, options?.cacheRetention);
+        // Private input is never cached by the provider ("none" omits every cache marker).
+        const cacheRetention = hooks?.privateContent
+          ? "none"
+          : resolvePiCacheRetention(model, options?.cacheRetention);
         const prepared = prepareModelContextBudget(
           hooks?.prepareContextAsync ? await hooks.prepareContextAsync(context, model) : context,
           model,
@@ -446,7 +463,7 @@ export function observedPiStream(
           withChatCompletionsCompatibility(model, {
             ...effectiveOptions,
             ...(cacheRetention ? { cacheRetention } : {}),
-            ...(observer ? { maxRetries: 0 } : {}),
+            ...(observer || hooks?.privateContent ? { maxRetries: 0 } : {}),
           }),
         );
         if (model.api === "anthropic-messages" && cacheRetention !== "none") {

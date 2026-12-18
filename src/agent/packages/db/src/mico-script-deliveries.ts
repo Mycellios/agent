@@ -5,7 +5,7 @@ import {
   MessageBlock,
   type MicoScriptMessageInput,
 } from "@mycellios/contracts";
-import { escapePromptData, inboundRoutineBlock, isApprovalAskBlock, isSecretAskBlock } from "@mycellios/core";
+import { escapePromptData, inboundRoutineBlock, isApprovalAskBlock, isSecretAskBlock, unmanagedRoutineWhere } from "@mycellios/core";
 import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
 import { lockOwnedMico } from "./mico-script-credentials.js";
 import { runAsSystem } from "./row-security.js";
@@ -21,7 +21,18 @@ export type MicoScriptRunInput =
   | ({ kind: "message" } & MicoScriptMessageInput)
   | { kind: "routine"; routineId: string; clientRunId?: string; payload?: unknown };
 
-function isOrdinaryMicoScriptQuestion(ask: Extract<MessageBlock, { kind: "ask" }>): boolean {
+/** An ordinary question: no approval, secret, plan, location, instruction update or site card. */
+/**
+ * A run paused on the owner's private Leadflow decision card (continue automatically, answer
+ * myself, pause automation). Its checkpoint names the card; the card's text is private to the chat.
+ */
+export const LEADFLOW_WAIT_CHECKPOINT_PREFIX = "leadflow-wait:";
+
+export function isLeadflowDecisionWait(checkpoint: string | null | undefined): boolean {
+  return typeof checkpoint === "string" && checkpoint.startsWith(LEADFLOW_WAIT_CHECKPOINT_PREFIX);
+}
+
+export function isOrdinaryMicoScriptQuestion(ask: Extract<MessageBlock, { kind: "ask" }>): boolean {
   return !isApprovalAskBlock(ask) && !isSecretAskBlock(ask) && !ask.approvalEffectId &&
     !ask.credential && !ask.purpose && !ask.plan && !ask.location && !ask.instructionUpdate && !ask.site;
 }
@@ -149,7 +160,8 @@ export async function admitMicoScriptRun(
     await tx.$queryRaw`SELECT id FROM routines WHERE id = ${input.routineId} AND "botId" = ${scope.botId}
       AND "userId" = ${scope.userId} AND "spaceId" = ${scope.spaceId} FOR UPDATE`;
     routine = await tx.routine.findFirst({
-      where: { ...scope, id: input.routineId },
+      // A credential never runs a managed routine (look, review, brief): only its own schedule does.
+      where: { ...scope, id: input.routineId, AND: [unmanagedRoutineWhere()] },
       select: { id: true, name: true, prompt: true, modelProvider: true, modelId: true, thinkingLevel: true },
     });
     if (!routine) throw new MicoScriptAdmission("unavailable");

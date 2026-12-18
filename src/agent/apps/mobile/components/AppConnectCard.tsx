@@ -107,7 +107,7 @@ export function AppConnectCard({
           >
             {view.title}
           </Text>
-          <Text style={{ color: tokens.mutedForeground, ...typeScale.secondary }} numberOfLines={1}>
+          <Text style={{ color: tokens.mutedForeground, ...typeScale.secondary }} numberOfLines={2}>
             {view.description}
           </Text>
         </View>
@@ -120,7 +120,7 @@ export function AppConnectCard({
             style={{ alignSelf: "center" }}
             onPress={() => void authorize()}
           />
-        ) : !view.showAuthorize ? (
+        ) : view.connected ? (
           <Text
             style={{ color: tokens.success, ...typeScale.secondary, fontWeight: fontWeight.medium }}
           >

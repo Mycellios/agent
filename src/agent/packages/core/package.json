@@ -40,6 +40,11 @@
       "development": "./src/approval-effect-key.ts",
       "default": "./src/approval-effect-key.ts"
     },
+    "./node/morning-brief-hash": {
+      "types": "./src/node/morning-brief-hash.ts",
+      "development": "./src/node/morning-brief-hash.ts",
+      "default": "./src/node/morning-brief-hash.ts"
+    },
     "./node/screen-proxy-response": {
       "types": "./src/node/screen-proxy-response.ts",
       "development": "./src/node/screen-proxy-response.ts",

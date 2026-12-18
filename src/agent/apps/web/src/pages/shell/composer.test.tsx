@@ -558,6 +558,17 @@ describe("Composer", () => {
     expect(send.mock.calls[0]?.[0]).toBe("Run the composer tests first.");
   });
 
+  it("still offers the suggestion while files are attached", async () => {
+    const text = "Summarize the attached file.";
+    const rpc = { threads: { suggestNextPrompt: vi.fn(async () => ({ text })) } } as unknown as RpcClient;
+    const file = new File(["x"], "notes.txt", { type: "text/plain" });
+    const field = renderComposer(vi.fn(), {
+      nextPromptRequest: promptRequest,
+      pendingAttachments: [{ id: "notes", threadKey: "bot:bot-1", file, previewUrl: "" }],
+    }, rpc);
+    await waitForSuggestion(field, text);
+  });
+
   it("dismisses the current suggestion with Escape and preserves Tab navigation and typed drafts", async () => {
     const suggestNextPrompt = vi.fn().mockResolvedValueOnce({ text: "Check the result." })
       .mockResolvedValueOnce({ text: "Review the implementation." });

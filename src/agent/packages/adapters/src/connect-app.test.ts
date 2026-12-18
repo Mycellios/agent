@@ -21,7 +21,7 @@ const entry: ConnectionCatalogItem = {
   connected: false,
   noAuth: false,
 };
-function fixture(items = [entry]) {
+function fixture(items = [entry], servers: unknown[] = []) {
   const tx = {
     $executeRaw: vi.fn(),
     message: {
@@ -33,7 +33,10 @@ function fixture(items = [entry]) {
     },
   };
   const deps = {
-    prisma: { $transaction: vi.fn(async (fn) => fn(tx)) },
+    prisma: {
+      $transaction: vi.fn(async (fn) => fn(tx)),
+      mcpServer: { findMany: vi.fn(async () => servers) },
+    },
     events: { notify: vi.fn() },
   } as unknown as Parameters<typeof connectApp>[0];
   const catalog = vi.fn(async () => items);
@@ -90,10 +93,10 @@ describe("connect_app execution", () => {
     expect(f.catalog).toHaveBeenCalledWith(f.context, "GMAIL");
     expect(f.deps.events.notify).toHaveBeenCalledWith("chat", 1, "run");
   });
-  it("does not accept model card objects or unknown apps", async () => {
+  it("does not accept model card objects or an empty name", async () => {
     const f = fixture();
     await f.call({ app: "Gmail", name: "untrusted", logo: "untrusted" });
-    expect(await f.call("unavailable")).toHaveProperty("error");
+    expect(await f.call("")).toHaveProperty("error");
     expect(stored).toHaveLength(0);
   });
   it("returns connected state without posting", async () => {
@@ -142,4 +145,82 @@ it("treats an app connected through a later provider as connected", async () => 
   const result = await connectApp(f.deps, providers, f.context, f.target, "Gmail", "effect");
   expect(result).toMatchObject({ status: "connected" });
   expect(stored).toHaveLength(0);
+});
+
+describe("apps no provider lists go through Composio", () => {
+  const composio = {
+    id: "mcp",
+    name: "Composio",
+    transport: "streamable_http",
+    endpoint: "https://connect.composio.dev/mcp",
+    allMicos: false,
+    assignments: [] as unknown[],
+  };
+  it("shows the Composio card, naming the app, when Composio is not connected", async () => {
+    const f = fixture([]);
+    const result = await f.call("discord");
+    expect(stored[0]?.blocks).toEqual([
+      expect.objectContaining({
+        kind: "app_connect",
+        connectorId: "composio-connect",
+        provider: "composio-connect",
+        name: "Composio",
+        status: "pending",
+        forApp: { name: "Discord", logo: "https://logos.composio.dev/api/discord" },
+      }),
+    ]);
+    expect(result).toMatchObject({ status: "pending" });
+    expect(JSON.stringify(result)).toContain("two steps");
+    expect(f.deps.prisma.mcpServer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          endpoint: "https://connect.composio.dev/mcp",
+          spaceId: "space",
+          userId: "user",
+        }),
+      }),
+    );
+  });
+  it("uses the real Composio slug for a nickname", async () => {
+    const f = fixture([]);
+    await f.call("gsheet");
+    expect(stored[0]?.blocks[0]).toMatchObject({
+      forApp: { name: "Gsheet", logo: "https://logos.composio.dev/api/googlesheets" },
+    });
+  });
+  it("shows the Composio card once, even for another app", async () => {
+    const f = fixture([]);
+    await f.call("discord");
+    const second = await f.call("slackbot-lite", "another");
+    expect(stored).toHaveLength(1);
+    expect(second).toMatchObject({ status: "pending" });
+  });
+  it("asks for the Mico's access when Composio exists but this Mico cannot use it", async () => {
+    const f = fixture([], [composio]);
+    await f.call("discord");
+    expect(stored[0]?.blocks).toEqual([
+      {
+        kind: "mcp_approval",
+        name: "Composio",
+        serverId: "mcp",
+        transport: "streamable_http",
+        endpoint: "https://connect.composio.dev/mcp",
+        needsOAuth: false,
+        status: "pending",
+      },
+    ]);
+  });
+  it("posts nothing when this Mico already has Composio", async () => {
+    const assigned = fixture([], [{ ...composio, assignments: [{ id: "a" }] }]);
+    expect(await assigned.call("discord")).toMatchObject({ status: "composio_connected" });
+    const shared = fixture([], [{ ...composio, allMicos: true }]);
+    expect(await shared.call("discord")).toMatchObject({ status: "composio_connected" });
+    expect(stored).toHaveLength(0);
+  });
+  it("keeps a provider's own entry ahead of Composio", async () => {
+    const f = fixture();
+    await f.call("Gmail");
+    expect(stored[0]?.blocks[0]).toMatchObject({ connectorId: "fake", provider: "gmail" });
+    expect(f.deps.prisma.mcpServer.findMany).not.toHaveBeenCalled();
+  });
 });

@@ -29,7 +29,10 @@ describe("MCP managed tailnet admission", () => {
         findMany: vi.fn(async () => [assignment]),
         findFirst: vi.fn(async () => assignment),
       },
-      mcpServer: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      mcpServer: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
     };
     const state = { failNext: false, initializations: 0 };
     const requests = vi.fn(mcpFetch(state, server.endpoint));
@@ -210,6 +213,7 @@ describe("MCP connector session cache", () => {
     );
     const assignment = { ...ASSIGNMENT, server: { ...SERVER, secretId: record.id } };
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn(async () => [assignment]),
         findFirst: vi.fn(async () => assignment),
@@ -269,6 +273,7 @@ describe("MCP connector session cache", () => {
     );
     const assignment = { ...ASSIGNMENT, server: { ...SERVER, secretId: record.id } };
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn(async () => [assignment]),
         findFirst: vi.fn(async () => assignment),
@@ -343,6 +348,7 @@ describe("MCP connector session cache", () => {
     );
     const assignment = { ...ASSIGNMENT, server: { ...SERVER, secretId: record.id } };
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn(async () => [assignment]),
         findFirst: vi.fn(async () => assignment),
@@ -398,6 +404,7 @@ describe("MCP connector session cache", () => {
     let current = { id: first.id, ciphertext: first.ciphertext };
     const assignment = () => ({ ...ASSIGNMENT, server: { ...SERVER, secretId: current.id } });
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn(async () => [assignment()]),
         findFirst: vi.fn(async () => assignment()),
@@ -450,6 +457,7 @@ describe("MCP connector session cache", () => {
     );
     const assignment = { ...ASSIGNMENT, server: { ...SERVER, secretId: record.id } };
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn(async () => [assignment]),
         findFirst: vi.fn(async () => assignment),
@@ -457,7 +465,12 @@ describe("MCP connector session cache", () => {
       secret: { findFirst: vi.fn(async () => ({ id: record.id, ciphertext: record.ref })) },
     };
     // Health writes succeed, so the only log lines are the ones this test is about.
-    Object.assign(prisma, { mcpServer: { updateMany: vi.fn(async () => ({ count: 1 })) } });
+    Object.assign(prisma, {
+      mcpServer: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+    });
     const state = { failNext: false, initializations: 0, headers: [] as Record<string, string>[] };
     vi.stubGlobal("fetch", mcpFetch(state));
     const connector = new McpConnector(prisma as never, store, { network: TEST_NETWORK });
@@ -536,6 +549,7 @@ describe("MCP connector session cache", () => {
     const row = { id: record.id, ciphertext: record.ref };
     const assignment = { ...ASSIGNMENT, server: { ...SERVER, secretId: record.id } };
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn(async () => [assignment]),
         findFirst: vi.fn(async () => assignment),
@@ -595,6 +609,7 @@ describe("MCP connector session cache", () => {
     };
     vi.stubGlobal("fetch", mcpFetch(state));
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
         findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -643,6 +658,7 @@ describe("MCP connector session cache", () => {
       vi.stubGlobal("fetch", mcpFetch(state));
       const connector = new McpConnector(
         {
+          mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
           botMcpServer: {
             findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
             findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -670,6 +686,7 @@ describe("MCP connector session cache", () => {
     vi.stubGlobal("fetch", mcpFetch({ failNext: true, initializations: 0 }));
     const append = vi.fn().mockResolvedValue(undefined);
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) },
       run: { findUnique: vi.fn().mockResolvedValue({ threadId: "thread-1" }) },
     };
@@ -718,6 +735,7 @@ describe("MCP connector session cache", () => {
     );
     const append = vi.fn().mockResolvedValue(undefined);
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: { findMany: vi.fn().mockResolvedValue([localAssignment]) },
       secret: { findFirst: vi.fn().mockResolvedValue({ id: "secret-1", ciphertext: "encrypted" }) },
       run: { findUnique: vi.fn().mockResolvedValue({ threadId: "thread-1" }) },
@@ -759,6 +777,7 @@ describe("MCP connector session cache", () => {
     );
     const append = vi.fn().mockResolvedValue(undefined);
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn().mockResolvedValue([localAssignment]),
         findFirst: vi.fn().mockResolvedValue(localAssignment),
@@ -807,6 +826,7 @@ describe("MCP connector session cache", () => {
     vi.stubGlobal("fetch", mcpFetch({ failNext: true, initializations: 0 }));
     const append = vi.fn().mockResolvedValue(undefined);
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) },
       run: { findUnique: vi.fn().mockResolvedValue({ threadId: "thread-1" }) },
     };
@@ -850,7 +870,10 @@ describe("MCP connector session cache", () => {
           botMcpServer: {
             findMany: vi.fn(async () => [{ ...ASSIGNMENT, server }]),
           },
-          mcpServer: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+          mcpServer: {
+            findMany: vi.fn().mockResolvedValue([]),
+            updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          },
         } as never,
         {} as never,
         { network },
@@ -1004,7 +1027,10 @@ describe("MCP connector session cache", () => {
     vi.stubGlobal("fetch", mcpFetch({ failNext: true, initializations: 0 }));
     const append = vi.fn().mockResolvedValue(undefined);
     const connector = new McpConnector(
-      { botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) } } as never,
+      {
+        mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
+        botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) },
+      } as never,
       {} as never,
       { network: TEST_NETWORK, events: { append } },
     );
@@ -1024,7 +1050,10 @@ describe("MCP connector session cache", () => {
 
   it("returns no tools when the MCP catalog is empty", async () => {
     const connector = new McpConnector(
-      { botMcpServer: { findMany: vi.fn().mockResolvedValue([]) } } as never,
+      {
+        mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
+        botMcpServer: { findMany: vi.fn().mockResolvedValue([]) },
+      } as never,
       {} as never,
     );
     await expect(
@@ -1056,6 +1085,7 @@ describe("MCP connector session cache", () => {
     };
     vi.stubGlobal("fetch", mcpFetch(state));
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
         findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -1215,6 +1245,7 @@ describe("MCP connector session cache", () => {
     };
     vi.stubGlobal("fetch", mcpFetch(state));
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
         findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -1276,7 +1307,10 @@ describe("MCP connector session cache", () => {
       );
       const invalidate = vi.spyOn(provider, "invalidateCredentials");
       const connector = new McpConnector(
-        { botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) } } as never,
+        {
+          mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
+          botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) },
+        } as never,
         {} as never,
         {
           network: {
@@ -1336,6 +1370,7 @@ describe("MCP connector session cache", () => {
     };
     vi.stubGlobal("fetch", mcpFetch(state, "http://localhost:8123/api/mcp"));
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: { findMany: vi.fn().mockResolvedValue([localAssignment]) },
       deploymentSettings: { findUnique: vi.fn(async () => ({ ownerUserId: "u1" })) },
     };
@@ -1362,6 +1397,7 @@ describe("MCP connector session cache", () => {
     };
     vi.stubGlobal("fetch", mcpFetch(state, "http://localhost:8123/api/mcp"));
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: { findMany: vi.fn().mockResolvedValue([localAssignment]) },
       secret: { findFirst: vi.fn().mockResolvedValue({ id: "secret-1", ciphertext: "encrypted" }) },
       deploymentSettings: { findUnique: vi.fn(async () => ({ ownerUserId: "u1" })) },
@@ -1394,6 +1430,7 @@ describe("MCP connector session cache", () => {
     const state = { failNext: false, initializations: 0 };
     vi.stubGlobal("fetch", mcpFetch(state));
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
         findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -1442,6 +1479,7 @@ describe("MCP connector session cache", () => {
     };
     vi.stubGlobal("fetch", mcpFetch(state));
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
         findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -1516,6 +1554,7 @@ describe("MCP connector session cache", () => {
     });
     const connector = new McpConnector(
       {
+        mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
         botMcpServer: {
           findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
           findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -1590,6 +1629,7 @@ describe("MCP connector session cache", () => {
     });
     const connector = new McpConnector(
       {
+        mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
         botMcpServer: {
           findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
           findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -1638,7 +1678,10 @@ describe("MCP connector session cache", () => {
   it("keeps a server's tools when discovery finds the cached session expired", async () => {
     const state = { failNext: false, initializations: 0, sessionNotFound: 0 };
     vi.stubGlobal("fetch", mcpFetch(state));
-    const prisma = { botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) } };
+    const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
+      botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) },
+    };
     const connector = new McpConnector(prisma as never, {} as never, {
       network: TEST_NETWORK,
     });
@@ -1674,7 +1717,10 @@ describe("MCP connector session cache", () => {
       sessionNotFoundResponse: { status: 400, body },
     };
     vi.stubGlobal("fetch", mcpFetch(state));
-    const prisma = { botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) } };
+    const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
+      botMcpServer: { findMany: vi.fn().mockResolvedValue([ASSIGNMENT]) },
+    };
     const connector = new McpConnector(prisma as never, {} as never, {
       network: TEST_NETWORK,
     });
@@ -1707,6 +1753,7 @@ describe("MCP connector session cache", () => {
     const state = { failNext: false, initializations: 0 };
     vi.stubGlobal("fetch", mcpFetch(state));
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn().mockResolvedValue([ASSIGNMENT]),
         findFirst: vi.fn().mockResolvedValue(ASSIGNMENT),
@@ -1730,6 +1777,124 @@ describe("MCP connector session cache", () => {
     await connector.discoverTools(contextFor("w1", "u1"));
     expect(state.initializations).toBe(3);
 
+    await connector.close();
+  });
+});
+
+describe("MCP connector shared with every Mico", () => {
+  const context = {
+    operationId: "test",
+    traceId: "test",
+    spaceId: "w1",
+    userId: "u1",
+    botId: "bot-9",
+    signal: new AbortController().signal,
+  } as never;
+  const SHARED = { ...SERVER, allMicos: true, enabled: true };
+  const tools = [
+    { name: "read", inputSchema: { type: "object" } },
+    { name: "write", inputSchema: { type: "object" } },
+  ];
+  const connectorFor = (prisma: object) =>
+    new McpConnector(prisma as never, {} as never, { network: TEST_NETWORK });
+
+  it("offers every tool of a shared connector to a Mico that has no assignment", async () => {
+    vi.stubGlobal("fetch", mcpFetch({ failNext: false, initializations: 0, tools }));
+    const findMany = vi.fn().mockResolvedValue([SHARED]);
+    const connector = connectorFor({
+      mcpServer: { findMany },
+      botMcpServer: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    });
+    const offered = await connector.discoverTools(context);
+    expect(offered.map((tool) => tool.name)).toEqual(["mcp__demo__read", "mcp__demo__write"]);
+    // Only enabled, shared connectors of this owner, never a memory connection.
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          spaceId: "w1",
+          userId: "u1",
+          enabled: true,
+          allMicos: true,
+          networkId: null,
+          memoryConnection: null,
+        }),
+      }),
+    );
+    await connector.close();
+  });
+
+  it("runs a tool of a shared connector without an assignment", async () => {
+    vi.stubGlobal("fetch", mcpFetch({ failNext: false, initializations: 0, tools }));
+    const connector = connectorFor({
+      mcpServer: { findMany: vi.fn().mockResolvedValue([SHARED]) },
+      botMcpServer: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    });
+    const [tool] = await connector.discoverTools(context);
+    const events = [];
+    for await (const event of connector.execute(
+      { tool: tool!.name, args: {}, executionId: "e1", route: tool!.route },
+      context,
+    ))
+      events.push(event);
+    expect(events).toMatchObject([{ type: "result" }]);
+    await connector.close();
+  });
+
+  it("lets a Mico's own assignment limit the tools of a shared connector", async () => {
+    vi.stubGlobal("fetch", mcpFetch({ failNext: false, initializations: 0, tools }));
+    const limited = {
+      ...ASSIGNMENT,
+      botId: "bot-9",
+      server: SHARED,
+      allowAllTools: false,
+      allowedTools: ["read"],
+    };
+    const findMany = vi.fn().mockResolvedValue([]);
+    const connector = connectorFor({
+      mcpServer: { findMany },
+      botMcpServer: {
+        findMany: vi.fn().mockResolvedValue([limited]),
+        findFirst: vi.fn().mockResolvedValue(limited),
+      },
+    });
+    const offered = await connector.discoverTools(context);
+    expect(offered.map((tool) => tool.name)).toEqual(["mcp__demo__read"]);
+    // The assigned connector is not looked up again as a shared one.
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: { notIn: ["server-1"] } }) }),
+    );
+    await connector.close();
+  });
+
+  it("offers nothing when no connector is shared or assigned", async () => {
+    const connector = connectorFor({
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
+      botMcpServer: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    });
+    expect(await connector.discoverTools(context)).toEqual([]);
+    const events = [];
+    for await (const event of connector.execute(
+      {
+        tool: "mcp__demo__read",
+        args: {},
+        executionId: "e2",
+        route: { connectorId: "mcp", resourceId: "server-1", toolName: "read" },
+      } as never,
+      context,
+    ))
+      events.push(event);
+    expect(events).toMatchObject([
+      { type: "error", message: "MCP tool is not assigned to this bot" },
+    ]);
     await connector.close();
   });
 });
@@ -1795,6 +1960,7 @@ describe("MCP connector stdio OAuth", () => {
   ) {
     const assignment = { ...ASSIGNMENT, server: STDIO_SERVER };
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn(async () => [assignment]),
         findFirst: vi.fn(async () => assignment),
@@ -2116,6 +2282,7 @@ describe("MCP connector stdio credential files", () => {
   function connectorFor(load: () => OAuthMaterial, withBroker = true, refresh = false) {
     const assignment = { ...ASSIGNMENT, server: STDIO_SERVER };
     const prisma = {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
       botMcpServer: {
         findMany: vi.fn(async () => [assignment]),
         findFirst: vi.fn(async () => assignment),
@@ -2507,6 +2674,7 @@ describe("MCP connector private endpoints", () => {
     vi.stubGlobal("fetch", fetch);
     const connector = new McpConnector(
       {
+        mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
         botMcpServer: { findMany: vi.fn().mockResolvedValue([privateAssignment]) },
         deploymentSettings: { findUnique: vi.fn(async () => ({ ownerUserId: "owner" })) },
       } as never,
@@ -2531,6 +2699,7 @@ describe("MCP connector private endpoints", () => {
       vi.stubGlobal("fetch", fetch);
       const connector = new McpConnector(
         {
+          mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
           botMcpServer: {
             findMany: vi
               .fn()
@@ -2558,6 +2727,7 @@ describe("MCP connector private endpoints", () => {
     vi.stubGlobal("fetch", mcpFetch(state, "http://10.0.0.8:3927/mcp"));
     const connector = new McpConnector(
       {
+        mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
         botMcpServer: { findMany: vi.fn().mockResolvedValue([privateAssignment]) },
         deploymentSettings: { findUnique: vi.fn(async () => ({ ownerUserId: "u1" })) },
       } as never,
@@ -2585,6 +2755,7 @@ describe("MCP connector private endpoints", () => {
     vi.stubGlobal("fetch", mcpFetch(state, "https://mcp.lan.test/mcp"));
     const connector = new McpConnector(
       {
+        mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
         botMcpServer: { findMany: vi.fn().mockResolvedValue([lanDnsAssignment]) },
         deploymentSettings: { findUnique: vi.fn(async () => ({ ownerUserId: "u1" })) },
       } as never,
@@ -2644,7 +2815,10 @@ it("preserves explicit MCP read-only annotations for unattended consumers", asyn
   };
   vi.stubGlobal("fetch", mcpFetch(state));
   const connector = new McpConnector(
-    { botMcpServer: { findMany: vi.fn(async () => [ASSIGNMENT]) } } as never,
+    {
+      mcpServer: { findMany: vi.fn().mockResolvedValue([]) },
+      botMcpServer: { findMany: vi.fn(async () => [ASSIGNMENT]) },
+    } as never,
     new EncryptedSecretStore("fake-key"),
     { network: TEST_NETWORK },
   );

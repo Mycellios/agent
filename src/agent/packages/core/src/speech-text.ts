@@ -194,7 +194,6 @@ export function narrateTool(toolName: string): string | null {
     [/^organize_bot$/, "organizing the sidebar"],
     [/^set_child_instructions$/, "rewriting a bot's instructions"],
     [/^set_child_bot_model$/, "setting a bot's model"],
-    [/^assign_child_connector$/, "giving a bot a connector"],
     [/^create_child_routine$/, "scheduling a routine"],
     [/^(archive_bot|delete_bot)$/, "archiving a bot"],
     [/^remember$/, "writing a memory"],

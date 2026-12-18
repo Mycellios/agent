@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import { routineJobKey, routineWakeupJob, runContinueJob } from "@mycellios/adapter-kit";
 import {
   cancelPcWaitingRoutineRuns,
+  lockMorningBriefPerson,
   parseRoutineWatch,
   routineRunModelPin,
   stableStringify,
@@ -14,6 +15,15 @@ import {
   expandSkillReferencesInPrompt,
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
+  PROACTIVE_LOOK_SOURCE,
+  MORNING_BRIEF_SOURCE,
+  OPEN_LOOPS_SOURCE,
+  openLoopsEnabled,
+  MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
+  managedRoutineSource,
+  morningBriefEnabled,
+  pendingReviewEnabled,
+  proactiveLooksEnabled,
   routineTestRunNonce,
 } from "@mycellios/core";
 import {
@@ -39,7 +49,23 @@ import {
   sendRoutineTestEvent,
 } from "../routine-events.js";
 import { listRoutineRuns } from "../routine-runs.js";
-import { queueRoutineRun } from "../routine-rerun.js";
+import { queueMorningBriefRun, queueOpenLoopsRun, queueRoutineRun } from "../routine-rerun.js";
+import { OPEN_LOOPS_REFUSALS } from "./open-loops.js";
+import { managedRoutineEditRefusal } from "../managed-routine-edit.js";
+import { updateBriefRoutine } from "../managed-routine-brief.js";
+import { updateOpenLoopsRoutine } from "../managed-routine-open-loops.js";
+
+/** Why the morning brief's Run now did not start a turn (nothing reached the model). */
+const MORNING_BRIEF_RUN_REFUSALS = {
+  off: ["BAD_REQUEST", "The morning brief is turned off on this server."],
+  no_timezone: ["BAD_REQUEST", "Save your time zone in your profile first."],
+  not_owner: ["FORBIDDEN", "Only the Space's owner gets a morning brief."],
+  paused: ["BAD_REQUEST", "Turn the morning brief on first."],
+  nothing: ["BAD_REQUEST", "Nothing needs you right now, so there is no brief to send."],
+  same_day: ["CONFLICT", "Today's morning brief was already sent."],
+  unreadable: ["CONFLICT", "This Mico's saved preferences could not be read."],
+  engine: ["BAD_REQUEST", "This Mico answers with a CLI engine. The morning brief needs a Mico that answers with a model on the server."],
+} as const;
 import {
   assertRoutineSchedule,
   firstWatchCheck,
@@ -169,13 +195,27 @@ export function routinesRoutes(ctx: RouterContext) {
               ? mainChatId(bot)
               : await findRoutineOwnThread(deps.prisma, existing);
         }
+        // A managed routine (look, pending review, morning brief) runs only on its own schedule: no
+        // outside trigger, no other schedule or change trigger, no other place (managed-routine-edit).
+        const managed = managedRoutineSource(existing);
+        if (managed) {
+          const refusal = managedRoutineEditRefusal(managed, existing, runIn, input);
+          if (refusal) throw new ORPCError("BAD_REQUEST", { message: refusal });
+          // The brief's on/off is the brief's own change, under the person's lock (never a second switch).
+          if (managed === MORNING_BRIEF_SOURCE) return mapRoutine(await updateBriefRoutine(ctx, context.actor, existing, bot, input));
+          // So is the evening check's: its own setting, switch and saved zone, never the generic schedule.
+          if (managed === OPEN_LOOPS_SOURCE) return mapRoutine(await updateOpenLoopsRoutine(ctx, context.actor, existing, bot, input));
+        }
         const active = input.active ?? existing.active;
         const crons = input.crons ?? existing.crons;
         const timezone = input.timezone ?? existing.timezone;
-        const webhookEnabled = input.webhookEnabled ?? existing.webhookEnabled;
-        const githubEnabled = input.githubEnabled ?? existing.githubEnabled;
-        const messageProvider =
-          input.messageProvider === undefined ? existing.messageProvider : input.messageProvider;
+        // A managed routine keeps no outside trigger: an older row loses it on this save (its outside
+        // entries refuse it anyway).
+        const webhookEnabled = managed ? false : input.webhookEnabled ?? existing.webhookEnabled;
+        const githubEnabled = managed ? false : input.githubEnabled ?? existing.githubEnabled;
+        const messageProvider = managed
+          ? null
+          : input.messageProvider === undefined ? existing.messageProvider : input.messageProvider;
         const modelProvider =
           input.modelProvider === undefined ? existing.modelProvider : input.modelProvider;
         const modelId = input.modelId === undefined ? existing.modelId : input.modelId;
@@ -224,6 +264,11 @@ export function routinesRoutes(ctx: RouterContext) {
         const watchChanged =
           input.watch !== undefined &&
           stableStringify(input.watch) !== stableStringify(parseRoutineWatch(existing.watch));
+        // Editing the pending review's interval leaves its saved state alone (the write does not
+        // touch it), so the edit can neither reset nor overwrite when it last reviewed.
+        const keepsReviewState =
+          parseRoutineWatch(existing.watch)?.kind === "pending" &&
+          (input.watch as { kind?: string } | null | undefined)?.kind === "pending";
         if (crons.length === 0 && !webhookEnabled && !githubEnabled && !messageProvider && !watch) {
           throw new ORPCError("BAD_REQUEST", {
             message: "Add a schedule, webhook, GitHub, message, or change trigger",
@@ -321,6 +366,7 @@ export function routinesRoutes(ctx: RouterContext) {
               webhookEnabled: input.webhookEnabled,
               githubEnabled: input.githubEnabled,
               messageProvider: input.messageProvider,
+              ...(managed ? MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS : {}),
               // A routine a routine API token created leaves that token's reach once the owner edits it.
               ...(existing.createdByTokenId ? { ownerEditedAt: new Date() } : {}),
               // The person chose the state now; a run's own pause no longer explains it.
@@ -331,7 +377,7 @@ export function routinesRoutes(ctx: RouterContext) {
                 ? {}
                 : {
                     watch: (input.watch as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
-                    ...(watchChanged ? { watchState: Prisma.DbNull } : {}),
+                    ...(watchChanged && !keepsReviewState ? { watchState: Prisma.DbNull } : {}),
                   }),
               ...(threadId === undefined ? {} : { threadId }),
               ...(input.webhookEventType === undefined
@@ -417,9 +463,16 @@ export function routinesRoutes(ctx: RouterContext) {
           where: { id: input.routineId, spaceId: context.actor.spaceId },
         });
         if (!existing) throw new IsolationError();
+        const brief = managedRoutineSource(existing) === MORNING_BRIEF_SOURCE;
         // Its own conversation stays readable under Archived; delete and archive commit together,
         // with the runs that still wait for the Mico's PC (specs/pc-away-work).
         const cancelled = await deps.prisma.$transaction(async (tx) => {
+          if (brief) {
+            // The brief's every writer takes the person's lock first: a move or change in flight
+            // finishes before this delete, which then finds the routine it meant or nothing.
+            await lockMorningBriefPerson(tx, existing.userId);
+            if (!(await tx.routine.findFirst({ where: { id: existing.id }, select: { id: true } }))) throw new ORPCError("NOT_FOUND");
+          }
           const events = await cancelPcWaitingRoutineRuns(tx, existing, "routine_removed");
           await archiveRoutineThreadInTransaction(tx, existing);
           await tx.routine.delete({ where: { id: existing.id } });
@@ -439,14 +492,57 @@ export function routinesRoutes(ctx: RouterContext) {
           },
         });
         if (!routine) throw new IsolationError();
+        // A test run of the pending review is still a review: not while the operator has it off.
+        if (parseRoutineWatch(routine.watch)?.kind === "pending" && !pendingReviewEnabled()) {
+          throw new ORPCError("BAD_REQUEST", { message: "The pending review is turned off on this server." });
+        }
+        // Likewise a test run of a proactive look: not while the operator has looks off.
+        if (managedRoutineSource(routine) === PROACTIVE_LOOK_SOURCE && !proactiveLooksEnabled()) {
+          throw new ORPCError("BAD_REQUEST", { message: "Proactive looks are turned off on this server." });
+        }
+        const brief = managedRoutineSource(routine) === MORNING_BRIEF_SOURCE;
+        // And of the morning brief: not while either of its switches is off.
+        if (brief && !morningBriefEnabled()) {
+          throw new ORPCError("BAD_REQUEST", { message: "The morning brief is turned off on this server." });
+        }
+        const openLoops = managedRoutineSource(routine) === OPEN_LOOPS_SOURCE;
+        // And of the evening check of open loops: not while its switch is off.
+        if (openLoops && !openLoopsEnabled()) {
+          throw new ORPCError("BAD_REQUEST", { message: OPEN_LOOPS_REFUSALS.off[1] });
+        }
         const bot = await repos.getBot(context.actor, routine.botId);
         if (!bot.thread) throw new IsolationError();
         const runReply = (row: { id: string; threadId: string; thread: { taskBotId: string | null; groupId: string | null } }) => ({
           runId: row.id,
           ...(row.thread.groupId ? { groupId: row.thread.groupId } : row.thread.taskBotId === bot.id ? { taskThreadId: row.threadId } : {}),
         });
+        // The brief's Run now obeys its own daily admission (one model turn a day per person, a time
+        // zone, something in the list); nothing that fails it reaches the model.
+        // The check's Run now obeys its own admission and never spends the day's scheduled check;
+        // with nothing open it starts no turn.
+        if (openLoops) {
+          const check = await queueOpenLoopsRun(ctx, context.actor, { id: routine.id, botId: bot.id });
+          if ("code" in check) {
+            const [code, message] = OPEN_LOOPS_REFUSALS[check.code];
+            throw new ORPCError(code, { message });
+          }
+          if ("nothing" in check) throw new ORPCError("BAD_REQUEST", { message: "Nothing is open right now, so the check did not run." });
+          if (check.created) {
+            await deps.jobs.enqueue(runContinueJob(check.run.id)).catch((error) => {
+              getLogger().error("routine testRun enqueue", error);
+            });
+          }
+          return runReply(check.run);
+        }
+        const queued = brief
+          ? await queueMorningBriefRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt, active: routine.active })
+          : await queueRoutineRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt }, input.clientNonce);
+        if ("code" in queued) {
+          const [code, message] = MORNING_BRIEF_RUN_REFUSALS[queued.code];
+          throw new ORPCError(code, { message });
+        }
         // Only a client nonce makes a retry replay the same run (see queueRoutineRun).
-        const { run, created } = await queueRoutineRun(ctx, context.actor, { id: routine.id, botId: bot.id, prompt: routine.prompt }, input.clientNonce);
+        const { run, created } = queued;
         // Keep enqueue outside the nonce-collision catch. The queued run is durable;
         // log enqueue failures and still return success — the reconciler repairs a missed wake.
         if (created) {

@@ -609,7 +609,7 @@ export const Composer = memo(function Composer({
     draft.length === 0 && selectedSkill === null && selectedMentions.length === 0;
   const canSuggest = showComposerPlaceholder && !disabled && !running && !busyMessages && !sending &&
     !onCall && !voice.state && !newConversation && !replyTarget && !runError && !sendError &&
-    pendingAttachments.length === 0 && mentionQuery === null && slashQuery === null;
+    mentionQuery === null && slashQuery === null;
   const offeredPrompt = useNextChatPrompt(rpc,
     canSuggest && nextPromptRequest && nextPromptRequest.id !== handledPromptId ? nextPromptRequest : null,
   );

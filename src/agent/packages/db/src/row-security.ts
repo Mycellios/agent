@@ -163,6 +163,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "SteeringMessage",
   "UsageRecord",
   "ScratchpadItem",
+  "NeedsYouItemState",
   "ActionApprovalRule",
   "SpaceModelRoleChoice",
   "SpaceSettingOverride",

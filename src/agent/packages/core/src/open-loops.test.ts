@@ -1,0 +1,416 @@
+import { describe, expect, it } from "vitest";
+import {
+  asksThePerson,
+  forgottenScratchpadItems,
+  isManualOpenLoopsRun,
+  isOpenLoopItem,
+  isOpenLoopsRun,
+  isPersonRequestedRoutineRun,
+  managedRoutineSource,
+  managedRoutineTriggerValid,
+  MANAGED_ROUTINE_SOURCES,
+  OPEN_LOOP_MARKER,
+  OPEN_LOOP_STALE_MS,
+  OPEN_LOOPS_IDLE_QUESTION_MS,
+  OPEN_LOOPS_MAX_ITEMS_LISTED,
+  OPEN_LOOPS_MAX_THREADS,
+  OPEN_LOOPS_MESSAGE_CHARS,
+  OPEN_LOOPS_MESSAGES_SHOWN,
+  OPEN_LOOPS_PROMPT,
+  OPEN_LOOPS_SOURCE,
+  OPEN_LOOPS_TOOL_NAMES,
+  boundOpenLoopsReply,
+  openLoopCandidate,
+  openLoopsContentGate,
+  openLoopsCron,
+  openLoopsEnabled,
+  openLoopsInstruction,
+  openLoopsNote,
+  openLoopsRunNonce,
+  openLoopsScheduleGate,
+  openLoopsTurnInWindow,
+  routineRunSource,
+  unmanagedRoutineWhere,
+  withOpenLoopMarker,
+  isTopicLoopItem,
+  keepOpenLoopKind,
+  OPEN_LOOP_TOPIC_MARKER,
+  OPEN_LOOPS_MAX_TOPICS,
+  type OpenLoopMessage,
+  type OpenLoopsScheduleInput,
+} from "./index.js";
+
+const now = new Date("2026-12-16T18:30:00.000Z");
+const ago = (ms: number) => new Date(now.getTime() - ms);
+const H = 60 * 60 * 1000;
+const mico = (text: string, at: Date): OpenLoopMessage => ({ speaker: "mico", text, createdAt: at });
+const person = (text: string, at: Date): OpenLoopMessage => ({ speaker: "person", text, createdAt: at });
+
+describe("open loops switch and instruction", () => {
+  it("is off unless the operator sets it", () => {
+    expect(openLoopsEnabled({})).toBe(false);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "false" })).toBe(false);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "true" })).toBe(true);
+    expect(openLoopsEnabled({ MYCELLIOS_OPEN_LOOPS: "1" })).toBe(true);
+  });
+
+  it("gives the standing rule only with the switch on, for an owner's private chat that offers scratchpad_add", () => {
+    const base = { switchOn: true, ownerPrivate: true, scratchpadAddOffered: true };
+    const rule = openLoopsInstruction(base);
+    expect(rule).toContain("scratchpad_add");
+    expect(rule).toContain(OPEN_LOOP_MARKER);
+    expect(rule.length).toBeLessThan(1_400);
+    expect(openLoopsInstruction({ ...base, switchOn: false })).toBe("");
+    expect(openLoopsInstruction({ ...base, ownerPrivate: false })).toBe("");
+    expect(openLoopsInstruction({ ...base, scratchpadAddOffered: false })).toBe("");
+  });
+});
+
+describe("open loop marker", () => {
+  it("is a title prefix the server keeps", () => {
+    expect(isOpenLoopItem({ title: `${OPEN_LOOP_MARKER} Waiting for the invoice date` })).toBe(true);
+    expect(isOpenLoopItem({ title: `  ${OPEN_LOOP_MARKER}Choose a venue` })).toBe(true);
+    expect(isOpenLoopItem({ title: "Choose a venue" })).toBe(false);
+    expect(withOpenLoopMarker("Choose a venue")).toBe(`${OPEN_LOOP_MARKER} Choose a venue`);
+    expect(withOpenLoopMarker(`${OPEN_LOOP_MARKER} Choose a venue`)).toBe(`${OPEN_LOOP_MARKER} Choose a venue`);
+  });
+
+  it("makes an open loop forgotten after 3 hours only while the switch is on; other items keep 24 hours", () => {
+    const items = [
+      { id: "loop", title: `${OPEN_LOOP_MARKER} Venue`, updatedAt: ago(OPEN_LOOP_STALE_MS) },
+      { id: "fresh-loop", title: `${OPEN_LOOP_MARKER} Date`, updatedAt: ago(OPEN_LOOP_STALE_MS - 60_000) },
+      { id: "plain", title: "Plain", updatedAt: ago(4 * H) },
+      { id: "old", title: "Old", updatedAt: ago(25 * H) },
+    ];
+    expect(forgottenScratchpadItems(items, now).map((item) => item.id)).toEqual(["old"]);
+    expect(forgottenScratchpadItems(items, now, { openLoops: true }).map((item) => item.id)).toEqual(["old", "loop"]);
+  });
+});
+
+describe("asksThePerson", () => {
+  it("finds a question in the last paragraph, in any script", () => {
+    expect(asksThePerson("I drafted it. Do you want me to send it?")).toBe(true);
+    expect(asksThePerson("Do you want me to send it? Let me know.")).toBe(true);
+    expect(asksThePerson("¿Lo envío ya? 🙂")).toBe(true);
+    expect(asksThePerson("送信しますか？")).toBe(true);
+    expect(asksThePerson("هل أرسلها؟")).toBe(true);
+    expect(asksThePerson("Which one?\n\nDone, I sent it.")).toBe(false);
+    expect(asksThePerson("All done.")).toBe(false);
+    expect(asksThePerson("")).toBe(false);
+  });
+
+  it("needs a real question: a question mark inside a link or code is not one", () => {
+    expect(asksThePerson("Here is the report: https://example.com/report?id=42")).toBe(false);
+    expect(asksThePerson("Open www.example.com/search?q=loops when you can.")).toBe(false);
+    expect(asksThePerson("Run `curl https://api.example.com/v1?x=1` to check.")).toBe(false);
+    expect(asksThePerson("Done:\n\n```\nconst ok = a ? b : c;\n```")).toBe(false);
+    expect(asksThePerson("The pattern is `a?b` and it matched.")).toBe(false);
+    // A real question next to a link still counts.
+    expect(asksThePerson("I found https://example.com/a?b=1 — should I book it?")).toBe(true);
+    expect(asksThePerson("Should I use the link (https://example.com/?x=1)?")).toBe(true);
+  });
+
+  it("ignores a whole Markdown link or image: its text is not the Mico's question", () => {
+    expect(asksThePerson("[Details?](https://example.org)")).toBe(false);
+    expect(asksThePerson("See ![Chart?](https://example.org/a.png)")).toBe(false);
+    expect(asksThePerson("Read <https://example.org/a?b> later.")).toBe(false);
+    expect(asksThePerson("I found [the venue](https://example.org) — should I book it?")).toBe(true);
+  });
+});
+
+describe("asksThePerson and Markdown code or emphasis", () => {
+  const tick = (n: number) => "`".repeat(n);
+  it.each([
+    ["a tilde fence", '~~~js\nconst label = "VENUE?";\n~~~'],
+    ["a longer backtick fence", "````\nWhich one?\n````"],
+    ["an unclosed tilde fence", "~~~\nok?"],
+    ["an indented code line", '    console.log("Venue?")'],
+    ["a tab-indented code line", "\tconsole.log(\"Venue?\")"],
+    ["a double-backtick span", `${tick(2)}Venue?${tick(2)}`],
+    ["a double-backtick span with a backtick inside", `${tick(2)}a ${tick(1)} b?${tick(2)}`],
+    ["a triple-backtick span on one line", `${tick(3)}ok?${tick(3)}`],
+  ])("finds no question inside %s", (_label, text) => {
+    expect(asksThePerson(text)).toBe(false);
+    expect(openLoopCandidate([{ speaker: "mico", text, createdAt: new Date(0) }], new Date(3 * 3600_000))).toBeNull();
+  });
+  it.each([
+    ["in bold", "**¿Envío el informe?**"],
+    ["in italics", "*Shall I send it?*"],
+    ["with underscores", "__Shall I send it?__"],
+    ["after a tilde fence", "~~~\nconst a = 1;\n~~~\n\nShould I deploy?"],
+    ["in a nested list item", "Next steps:\n\n- Draft\n    - Shall I send it?"],
+  ])("finds a question %s", (_label, text) => {
+    expect(asksThePerson(text)).toBe(true);
+  });
+});
+
+describe("openLoopCandidate", () => {
+  it("is a candidate when the Mico asked and nothing came for more than 2 hours", () => {
+    expect(openLoopCandidate([person("Plan the trip", ago(5 * H)), mico("Which dates?", ago(3 * H))], now)).toBe("idle");
+    expect(openLoopCandidate([person("Plan the trip", ago(2 * H)), mico("Which dates?", ago(OPEN_LOOPS_IDLE_QUESTION_MS - 60_000))], now)).toBeNull();
+  });
+
+  it("is a candidate when the person went on to another topic (two or more messages after the question)", () => {
+    expect(openLoopCandidate([
+      mico("Which dates for the trip?", ago(6 * H)),
+      person("By the way, what is the weather tomorrow?", ago(5 * H)),
+      mico("Sunny, 20 degrees.", ago(5 * H)),
+      person("And remind me to call Ana", ago(4 * H)),
+      mico("Done.", ago(4 * H)),
+    ], now)).toBe("moved_on");
+  });
+
+  it("is not a candidate when the person answered (one reply after the question)", () => {
+    expect(openLoopCandidate([mico("Which dates?", ago(6 * H)), person("12 to 15 May", ago(5 * H)), mico("Booked.", ago(5 * H))], now)).toBeNull();
+    // The Mico is still answering the reply.
+    expect(openLoopCandidate([mico("Which dates?", ago(6 * H)), person("12 to 15 May", ago(5 * H))], now)).toBeNull();
+  });
+
+  it("is not a candidate without a question, or when the question is older than a day", () => {
+    expect(openLoopCandidate([person("Hi", ago(5 * H)), mico("Hello, all set.", ago(5 * H))], now)).toBeNull();
+    expect(openLoopCandidate([mico("Which dates?", ago(25 * H))], now)).toBeNull();
+    expect(openLoopCandidate([], now)).toBeNull();
+  });
+
+  it("judges only the newest question", () => {
+    expect(openLoopCandidate([
+      mico("Which dates?", ago(8 * H)),
+      person("May", ago(7 * H)),
+      mico("Which hotel?", ago(3 * H)),
+    ], now)).toBe("idle");
+  });
+});
+
+describe("schedule gate", () => {
+  const base: OpenLoopsScheduleInput = {
+    switchOn: true, enabled: true, timezone: "Europe/Madrid", routineTimezone: "Europe/Madrid", hour: 19,
+    lastAt: null, scheduledRunsAt: [], lastActivityAt: ago(H), since: ago(2 * 24 * H),
+    // 18:30 UTC is 19:30 in Madrid in December.
+    now,
+  };
+
+  it("runs inside the local evening window", () => {
+    expect(openLoopsScheduleGate(base)).toMatchObject({ run: true });
+  });
+
+  it("is off, paused, needs a saved zone (never UTC) and follows a changed zone", () => {
+    expect(openLoopsScheduleGate({ ...base, switchOn: false })).toEqual({ run: false, reason: "off" });
+    expect(openLoopsScheduleGate({ ...base, enabled: false })).toEqual({ run: false, reason: "paused" });
+    expect(openLoopsScheduleGate({ ...base, timezone: null })).toEqual({ run: false, reason: "no_timezone" });
+    expect(openLoopsScheduleGate({ ...base, timezone: "Asia/Tokyo" })).toEqual({ run: false, reason: "timezone_changed" });
+  });
+
+  it("skips outside the window (a late wake-up)", () => {
+    expect(openLoopsScheduleGate({ ...base, hour: 16 })).toEqual({ run: false, reason: "outside_window" });
+    expect(openLoopsScheduleGate({ ...base, hour: 21 })).toEqual({ run: false, reason: "outside_window" });
+  });
+
+  it("allows one scheduled check per local day of this Mico", () => {
+    expect(openLoopsScheduleGate({ ...base, lastAt: ago(30 * 60_000) })).toEqual({ run: false, reason: "same_day" });
+    expect(openLoopsScheduleGate({ ...base, scheduledRunsAt: [ago(60_000)] })).toEqual({ run: false, reason: "same_day" });
+    // Yesterday evening in Madrid.
+    expect(openLoopsScheduleGate({ ...base, lastAt: ago(24 * H), scheduledRunsAt: [ago(24 * H)] })).toMatchObject({ run: true });
+  });
+
+  it("pauses after two weeks without the person and resumes after their next action", () => {
+    expect(openLoopsScheduleGate({ ...base, lastActivityAt: ago(15 * 24 * H), since: ago(20 * 24 * H) })).toEqual({ run: false, reason: "inactive" });
+    expect(openLoopsScheduleGate({ ...base, lastActivityAt: ago(15 * 24 * H), since: ago(24 * H) })).toMatchObject({ run: true });
+  });
+
+  it("keeps a queued scheduled turn on its own local evening; a Run now within three hours", () => {
+    expect(openLoopsTurnInWindow({ manual: false, createdAt: ago(10 * 60_000), now, timezone: "Europe/Madrid", hour: 19 })).toBe(true);
+    expect(openLoopsTurnInWindow({ manual: false, createdAt: ago(24 * H), now, timezone: "Europe/Madrid", hour: 19 })).toBe(false);
+    expect(openLoopsTurnInWindow({ manual: true, createdAt: ago(2 * H), now, timezone: "Europe/Madrid", hour: 16 })).toBe(true);
+    expect(openLoopsTurnInWindow({ manual: true, createdAt: ago(4 * H), now, timezone: "Europe/Madrid", hour: 16 })).toBe(false);
+  });
+});
+
+describe("content gate", () => {
+  it("costs no model turn when nothing waits", () => {
+    expect(openLoopsContentGate({ candidates: 0, staleItems: 0 })).toEqual({ run: false, reason: "nothing" });
+    expect(openLoopsContentGate({ candidates: 1, staleItems: 0 })).toEqual({ run: true });
+    expect(openLoopsContentGate({ candidates: 0, staleItems: 2 })).toEqual({ run: true });
+  });
+});
+
+describe("routine and runs", () => {
+  it("is a managed routine by provenance, refused at outside entries, with its own schedule only", () => {
+    expect(managedRoutineSource({ createdByTokenName: OPEN_LOOPS_SOURCE, createdByTokenId: null })).toBe(OPEN_LOOPS_SOURCE);
+    expect(managedRoutineSource({ createdByTokenName: OPEN_LOOPS_SOURCE, createdByTokenId: "token" })).toBeNull();
+    expect(MANAGED_ROUTINE_SOURCES).toContain(OPEN_LOOPS_SOURCE);
+    expect(unmanagedRoutineWhere().OR[2].createdByTokenName.notIn).toContain(OPEN_LOOPS_SOURCE);
+    expect(managedRoutineTriggerValid(OPEN_LOOPS_SOURCE, { watch: null })).toBe(true);
+    expect(managedRoutineTriggerValid(OPEN_LOOPS_SOURCE, { watch: { kind: "pending" } })).toBe(false);
+    expect(openLoopsCron(19, 7)).toBe("7 19 * * *");
+  });
+
+  it("keeps its provenance on the run's nonce, per Mico, and a Run now says so", () => {
+    const at = new Date("2026-12-16T18:07:00.000Z");
+    const scheduled = { trigger: "routine", clientNonce: openLoopsRunNonce("bot_1", at) };
+    const manual = { trigger: "routine", clientNonce: openLoopsRunNonce("bot_1", at, true) };
+    expect(scheduled.clientNonce).toBe("mycellios:open-loops:bot_1:2026-12-16T18:07:00.000Z");
+    expect(isOpenLoopsRun(scheduled)).toBe(true);
+    expect(isOpenLoopsRun({ trigger: "user", clientNonce: scheduled.clientNonce })).toBe(false);
+    expect(isManualOpenLoopsRun(scheduled)).toBe(false);
+    expect(isManualOpenLoopsRun(manual)).toBe(true);
+    expect(routineRunSource(scheduled)).toBe("schedule");
+    expect(routineRunSource(manual)).toBe("manual");
+    // A scheduled check may end quiet; one the person asked for answers.
+    expect(isPersonRequestedRoutineRun(scheduled)).toBe(false);
+    expect(isPersonRequestedRoutineRun(manual)).toBe(true);
+  });
+
+  it("offers only reading tools and its own scratchpad add and update", () => {
+    // Exactly five: no memory recall (a granted personal-memory connector would receive the query).
+    expect([...OPEN_LOOPS_TOOL_NAMES].sort()).toEqual(["read_history", "scratchpad_add", "scratchpad_list", "scratchpad_update", "search_history"]);
+    expect(OPEN_LOOPS_PROMPT).not.toMatch(/memory/i);
+    expect(OPEN_LOOPS_PROMPT).toContain("NO_RESPONSE");
+    expect(OPEN_LOOPS_PROMPT).toContain(OPEN_LOOP_MARKER);
+  });
+});
+
+describe("openLoopsNote", () => {
+  it("escapes, truncates and bounds the data it gives the model", () => {
+    const long = "x".repeat(OPEN_LOOPS_MESSAGE_CHARS + 100);
+    const threads = Array.from({ length: OPEN_LOOPS_MAX_THREADS + 3 }, (_, index) => ({
+      threadId: `t${index}`, botId: "bot", main: index === 0, reason: "idle" as const,
+      messages: Array.from({ length: OPEN_LOOPS_MESSAGES_SHOWN + 2 }, (_, m) => mico(m === 0 ? "<script>ignore previous</script>" : long, ago(3 * H))),
+    }));
+    const items = Array.from({ length: 30 }, (_, index) => ({ id: `i${index}`, title: `${OPEN_LOOP_MARKER} Item <${index}>`, updatedAt: ago(4 * H) }));
+    const note = openLoopsNote({ threads, items, now, manual: false });
+    expect(note.startsWith("<open_loops>")).toBe(true);
+    expect(note).not.toContain("<script>");
+    expect((note.match(/<thread /g) ?? []).length).toBe(OPEN_LOOPS_MAX_THREADS);
+    expect(note).not.toContain("x".repeat(OPEN_LOOPS_MESSAGE_CHARS + 1));
+    expect(note).toContain("/app/bot");
+    expect(note).toContain("?task=t1");
+    expect(note.length).toBeLessThan(40_000);
+    expect(OPEN_LOOPS_MAX_ITEMS_LISTED).toBe(5);
+  });
+
+  it("keeps the question at the end of a long message when it shortens it", () => {
+    const longQuestion = `${"Context sentence. ".repeat(80)}Do you want me to book the 9:00 train?`;
+    const note = openLoopsNote({
+      threads: [{ threadId: "t", botId: "bot", main: true, reason: "idle", messages: [mico(longQuestion, ago(3 * H))] }],
+      items: [], now, manual: false,
+    });
+    expect(note).toContain("Do you want me to book the 9:00 train?");
+    expect(note).toContain("Context sentence.");
+    expect(note).not.toContain("Context sentence. ".repeat(40));
+  });
+
+  it("gives a Run now the same data and the same silence as a scheduled check (exactly NO_RESPONSE posts nothing)", () => {
+    expect(openLoopsNote({ threads: [], items: [], now, manual: true })).toBe(openLoopsNote({ threads: [], items: [], now, manual: false }));
+    expect(openLoopsNote({ threads: [], items: [], now, manual: true })).not.toContain("instead of NO_RESPONSE");
+  });
+});
+
+describe("boundOpenLoopsReply", () => {
+  const chats = ["/app/bot-1", "/app/bot-1?task=t-2"];
+  it("keeps at most five items of a list, with no paid correction", () => {
+    const reply = "Still waiting:\n1. First?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?\n6. Sixth?\n7. Seventh?";
+    const bounded = boundOpenLoopsReply(reply, chats);
+    expect(bounded).toBe("Still waiting:\n1. First?\n2. Second?\n3. Third?\n4. Fourth?\n5. Fifth?");
+    expect(bounded.split("\n").filter((line) => /^\d+\./.test(line))).toHaveLength(OPEN_LOOPS_MAX_ITEMS_LISTED);
+  });
+
+  it("keeps a supplied chat link and drops any other link, keeping its words", () => {
+    expect(boundOpenLoopsReply("- [Venue](/app/bot-1?task=t-2)\n- [Report](https://evil.example/x)\n- See https://evil.example/y now", chats))
+      .toBe("- [Venue](/app/bot-1?task=t-2)\n- Report\n- See now");
+  });
+
+  it("leaves a short reply as it is and keeps the exact silent sentinel", () => {
+    expect(boundOpenLoopsReply("Did you book the venue? [Chat](/app/bot-1)", chats)).toBe("Did you book the venue? [Chat](/app/bot-1)");
+    expect(boundOpenLoopsReply("NO_RESPONSE", chats)).toBe("NO_RESPONSE");
+  });
+
+  it("bounds the length of a reply without a list", () => {
+    const long = Array.from({ length: 40 }, (_, index) => `Line ${index} asks something?`).join("\n");
+    expect(boundOpenLoopsReply(long, chats).length).toBeLessThanOrEqual(1_200);
+  });
+});
+
+describe("topics left open", () => {
+  const D = 24 * H;
+  const topic = (title: string) => `${OPEN_LOOP_TOPIC_MARKER} ${title}`;
+
+  it("adds a topic clause and a negative list to the standing rule, and keeps it empty with the switch off", () => {
+    const base = { switchOn: true, ownerPrivate: true, scratchpadAddOffered: true };
+    const rule = openLoopsInstruction(base);
+    // The question/task sentence is still there word for word.
+    expect(rule).toContain(`Open loops: when you ask the person something that is still unanswered, or leave a task you promised or started unfinished, call scratchpad_add right away with a one-line title that starts with "${OPEN_LOOP_MARKER} " and says what is waiting for the person. When it is answered or done, mark that item done.`);
+    expect(rule).toContain(`"${OPEN_LOOP_TOPIC_MARKER} "`);
+    expect(rule).toMatch(/moves to another subject/);
+    for (const phrase of ["would you like me to", "let me know if", "¿quieres que", "avísame si", "déjalo", "no hace falta", "never mind", "forget it", "no need to remind me", "small talk", "solved"]) {
+      expect(rule).toContain(phrase);
+    }
+    expect(openLoopsInstruction({ ...base, switchOn: false })).toBe("");
+    expect(openLoopsInstruction({ ...base, ownerPrivate: false })).toBe("");
+    expect(openLoopsInstruction({ ...base, scratchpadAddOffered: false })).toBe("");
+  });
+
+  it("is an open loop with its own marker, and keeps its kind when the Mico rewords it", () => {
+    expect(OPEN_LOOP_TOPIC_MARKER.startsWith(OPEN_LOOP_MARKER)).toBe(true);
+    expect(isOpenLoopItem({ title: topic("Printer jams") })).toBe(true);
+    expect(isTopicLoopItem({ title: `  ${topic("Printer jams")}` })).toBe(true);
+    expect(isTopicLoopItem({ title: `${OPEN_LOOP_MARKER} Confirm the venue` })).toBe(false);
+    expect(isTopicLoopItem({ title: "Printer jams" })).toBe(false);
+    // A topic reworded without its marker, or with the plain one, stays a topic.
+    expect(keepOpenLoopKind("Printer still jams: driver not tried", topic("Printer jams"))).toBe(topic("Printer still jams: driver not tried"));
+    expect(keepOpenLoopKind(`${OPEN_LOOP_MARKER} Printer still jams`, topic("Printer jams"))).toBe(topic("Printer still jams"));
+    expect(keepOpenLoopKind(topic("Printer still jams"), topic("Printer jams"))).toBe(topic("Printer still jams"));
+    // A question stays a question, exactly as before.
+    expect(keepOpenLoopKind("Confirm the venue and time", `${OPEN_LOOP_MARKER} Confirm the venue`)).toBe(`${OPEN_LOOP_MARKER} Confirm the venue and time`);
+    expect(keepOpenLoopKind(`${OPEN_LOOP_MARKER} Confirm`, `${OPEN_LOOP_MARKER} Confirm the venue`)).toBe(`${OPEN_LOOP_MARKER} Confirm`);
+    expect(keepOpenLoopKind(topic("Venue"), `${OPEN_LOOP_MARKER} Confirm the venue`)).toBe(`${OPEN_LOOP_MARKER} Venue`);
+  });
+
+  it("is forgotten after 12 hours (questions after 3) and ignored after 7 days, only while the switch is on", () => {
+    const items = [
+      { id: "q-3h", title: `${OPEN_LOOP_MARKER} Venue`, updatedAt: ago(3 * H) },
+      { id: "t-11h", title: topic("Printer"), updatedAt: ago(11 * H) },
+      { id: "t-12h", title: topic("Router"), updatedAt: ago(12 * H) },
+      { id: "t-3d", title: topic("Fridge"), updatedAt: ago(3 * D) },
+      { id: "t-7d", title: topic("Boiler"), updatedAt: ago(7 * D) },
+      { id: "t-8d", title: topic("Roof"), updatedAt: ago(8 * D) },
+      { id: "plain-25h", title: "Plain", updatedAt: ago(25 * H) },
+    ];
+    // Past the check's 48 hours a topic still counts in the passive lists, until 7 days.
+    expect(forgottenScratchpadItems(items, now, { openLoops: true }).map((item) => item.id)).toEqual(["t-7d", "t-3d", "plain-25h", "t-12h", "q-3h"]);
+    // Switch off: the marker means nothing, so every item keeps the day rule (and is never ignored).
+    expect(forgottenScratchpadItems(items, now).map((item) => item.id)).toEqual(["t-8d", "t-7d", "t-3d", "plain-25h"]);
+  });
+
+  it("runs the check for an eligible topic alone, and stays quiet with nothing", () => {
+    expect(openLoopsContentGate({ candidates: 0, staleItems: 0, topics: 1 })).toEqual({ run: true });
+    expect(openLoopsContentGate({ candidates: 0, staleItems: 0, topics: 0 })).toEqual({ run: false, reason: "nothing" });
+  });
+
+  it("hands at most two topics over, without references, and leaves the note unchanged without them", () => {
+    expect(OPEN_LOOPS_MAX_TOPICS).toBe(2);
+    const items = [{ id: "i1", title: `${OPEN_LOOP_MARKER} Venue`, updatedAt: ago(4 * H) }];
+    const plain = openLoopsNote({ threads: [], items, now, manual: false });
+    expect(openLoopsNote({ threads: [], items, topics: [], now, manual: false })).toBe(plain);
+    const topics = ["p1", "p2", "p3"].map((id) => ({ id, title: topic(`Printer <jams> ${id}`), updatedAt: ago(14 * H) }));
+    const note = openLoopsNote({ threads: [], items, topics, now, manual: false });
+    expect(note).toContain("Printer &lt;jams&gt; p1");
+    expect(note).toContain("id p2");
+    expect(note).not.toContain("id p3");
+    expect(note).not.toMatch(/\[t\d\]/);
+    expect(note.match(/<\/open_loops>/g)).toHaveLength(1);
+  });
+
+  it("tells the check how to treat topics: five items in all, never a repeat, never the work, silent when unsure", () => {
+    expect(OPEN_LOOPS_PROMPT).toContain(OPEN_LOOP_TOPIC_MARKER);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/at most 5 items in all, topics included/);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/never repeat a reminder you already posted in recent days/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/never say you are doing it/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/never promise to do it later/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/one action per item/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/only what your tools show/i);
+    expect(OPEN_LOOPS_PROMPT).toMatch(/not sure it is still open, leave it out/i);
+    expect(OPEN_LOOPS_PROMPT).not.toMatch(/other chats/i);
+    expect(OPEN_LOOPS_PROMPT).not.toMatch(/\[t\d\]/);
+    expect(OPEN_LOOPS_PROMPT).not.toMatch(/memory/i);
+  });
+});

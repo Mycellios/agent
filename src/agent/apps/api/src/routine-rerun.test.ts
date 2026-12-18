@@ -15,7 +15,7 @@ const calendar = { connectorId: "composio", provider: "googlecalendar", displayN
 
 type FailedRun = { id: string; routineId: string; error: string | null; completedAt: Date };
 
-function setup(options: { failed: FailedRun[]; newer?: boolean; routine?: boolean }) {
+function setup(options: { failed: FailedRun[]; newer?: boolean; routine?: boolean; provenance?: { createdByTokenName: string | null; createdByTokenId: string | null } }) {
   const created: Array<Record<string, unknown>> = [];
   const tx = {
     run: {
@@ -37,7 +37,7 @@ function setup(options: { failed: FailedRun[]; newer?: boolean; routine?: boolea
     },
     routine: {
       findFirst: vi.fn(async () =>
-        options.routine === false ? null : { id: "routine-1", botId: "bot-1", prompt: "Check my calendar" },
+        options.routine === false ? null : { id: "routine-1", botId: "bot-1", prompt: "Check my calendar", ...(options.provenance ?? { createdByTokenName: null, createdByTokenId: null }) },
       ),
     },
     $transaction: vi.fn(async (fn: (tx: typeof tx) => unknown) => fn(tx)),
@@ -96,6 +96,24 @@ describe("rerunRoutinesAfterReconnect", () => {
       ],
     });
     expect(await rerunRoutinesAfterReconnect(ctx, actor, calendar, NOW)).toEqual(["rerun-1"]);
+  });
+
+  it("never reruns a managed routine (look, pending review, brief) on its own, as no other path retries them", async () => {
+    for (const source of ["mycellios:proactive-look", "mycellios:pending-review", "mycellios:morning-brief"]) {
+      const { ctx, created } = setup({
+        failed: [{ id: "run-failed", routineId: "routine-1", error: CONNECT, completedAt: failedAt(30) }],
+        provenance: { createdByTokenName: source, createdByTokenId: null },
+      });
+      expect(await rerunRoutinesAfterReconnect(ctx, actor, calendar, NOW)).toEqual([]);
+      expect(created).toHaveLength(0);
+    }
+    // An older routine a credential made under such a name is ordinary: it is rerun like any other.
+    const { ctx, created } = setup({
+      failed: [{ id: "run-failed", routineId: "routine-1", error: CONNECT, completedAt: failedAt(30) }],
+      provenance: { createdByTokenName: "mycellios:proactive-look", createdByTokenId: "tok-1" },
+    });
+    expect(await rerunRoutinesAfterReconnect(ctx, actor, calendar, NOW)).toEqual(["rerun-1"]);
+    expect(created).toHaveLength(1);
   });
 
   it("does nothing when a later run already happened or the routine is gone", async () => {

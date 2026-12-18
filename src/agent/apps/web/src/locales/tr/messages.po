@@ -134,6 +134,10 @@ msgstr ""
 msgid "{count} months"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "Bir gündür dokunulmayan {count} açık öğe, örneğin: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr ""
@@ -153,6 +157,10 @@ msgstr ""
 #: src/lib/relative-time.ts
 msgid "{hours}h ago"
 msgstr "{hours} sa önce"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "Son 24 saatte {dailyLimit} bakıştan {looksToday} tanesi kullanıldı. \"Şimdi çalıştır\" sayılmaz."
 
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
@@ -328,6 +336,10 @@ msgstr "{title}, {savedAs} olarak kaydedilir"
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, other {# araç}}"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} öğe"
+
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
 msgid "@{0}"
@@ -350,6 +362,10 @@ msgstr ""
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr "Bir komutun çıktısı"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Bir Mico okumasına izin verilen şeylere bakabilir ve yalnızca bir şey sizin ilginizi gerektirdiğinde size yazar. Bakarken kendi notları dışında hiçbir şeyi değiştiremez."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1151,6 +1167,10 @@ msgstr "Bir bot seç"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "Bir bot şekli ve rengi seçin veya görüntü yükleyin"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "Bir Mico seçin"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1784,6 +1804,10 @@ msgstr "Giriş seçenekleri yüklenemedi"
 msgid "Could not load skill"
 msgstr "Beceri yüklenemedi"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "Proaktif bakış yüklenemedi."
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr ""
@@ -1831,6 +1855,14 @@ msgstr "Sunucuya ulaşılamadı"
 #: src/pages/shell/agent-import.tsx
 msgid "Could not read these files"
 msgstr "Bu dosyalar okunamadı"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "Bu liste yenilenemedi."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "Bu liste eksik: bazı öğeler yalnızca her Mico'nun sohbetinde görünür."
 
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
@@ -1924,6 +1956,10 @@ msgstr "Bu ses kaydedilemedi"
 msgid "Could not save the credential"
 msgstr ""
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "Proaktif bakış kaydedilemedi. Tekrar deneyin."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "Bu seçim kaydedilemedi"
@@ -1948,6 +1984,10 @@ msgstr "OAuth başlatılamadı"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "Bakış başlatılamadı."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2134,6 +2174,10 @@ msgstr ""
 msgid "days"
 msgstr "gün"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "Bekleyemeyecek kararlar ve sorunlar."
+
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Decline"
@@ -2262,6 +2306,10 @@ msgstr "Bir aracı devre dışı bırak"
 #: src/pages/PluginsOverlay.tsx
 msgid "Disabled"
 msgstr "Devre dışı"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "Vazgeç"
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
@@ -2490,6 +2538,10 @@ msgstr "Her"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "her {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "4 saatte bir"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2830,6 +2882,42 @@ msgstr "İçe aktar"
 msgid "Import an agent"
 msgstr "Bir agent içe aktar"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "Kendiliğinden bak"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "Bakış başladı. Bir şey sizin ilginizi gerektiriyorsa sonuç sohbette görünür."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "Gelen kutum, yanıt bekleyen müşteriler"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "Günde bir kez (08:00)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "Duraklatıldı: son iki mesaj yanıtsız kaldı. Geri istediğinizde yeniden açın."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "Duraklatıldı: iki haftadır Mycellios'u kullanmadınız. Geri istediğinizde yeniden açın."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "Proaktif bakış"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "Proaktif bakışlar bu sunucuda kapalı."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "Şimdi çalıştır"
+
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
 msgstr "Bu dosya Micos içeren bir alan dışa aktarımı değil."
@@ -2985,6 +3073,10 @@ msgstr "Modeli içe aktarmadan sonra değişti, bu yüzden kalıyor."
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "Modeli içe aktarmadan önceki haline döner."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "Proaktif bakışı senin için bir şey buldu"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -3485,7 +3577,7 @@ msgstr "Devralma bekliyor"
 #: src/lib/roster-status.ts
 #: src/pages/shell/computer-overlay.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "Sana ihtiyaç var"
 
 #: src/pages/shell/import-status.ts
 msgid "Needs: {names}"
@@ -3753,6 +3845,10 @@ msgstr "her ayın 1'inde saat {0}"
 #: src/components/ModelCredits.tsx
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
+
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "Bir gündür kimsenin dokunmadığı açık işler"
 
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
@@ -4437,6 +4533,11 @@ msgstr ""
 #: src/pages/shell/use-routine-editor.ts
 msgid "Routine"
 msgstr "Rutin"
+
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "Rutin başarısız oldu: {0}"
 
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
@@ -5181,6 +5282,10 @@ msgstr "Bu içe aktarma zaten kullanıldı. Dosyaları yeniden seç."
 msgid "this Mac"
 msgstr "bu Mac"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "Bu Mico'nun kayıtlı tercihleri okunamadı, bu yüzden değiştirilmedi."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5342,6 +5447,10 @@ msgstr "Tekrar dene"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "Testi yeniden dene."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "Günde iki kez (08:00 ve 18:00)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5648,6 +5757,14 @@ msgstr "Ne döndürülecek"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr "İzlenecek öğe"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "Neyin izleneceği (isteğe bağlı)"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "Her sohbeti açmadan Micos'larının senden neye ihtiyaç duyduğu. Her öğe onu hangi Mico'nun bildirdiğini gösterir."
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
@@ -6829,6 +6946,10 @@ msgstr "Kontrolü devralmanı bekliyor"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "Bir tur hatayla durdu"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7181,6 +7302,10 @@ msgstr "Amaç"
 msgid "What is this group for?"
 msgstr "Bu grup ne için?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "Sana ihtiyaç duyanlar"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "Lider"
@@ -7213,6 +7338,10 @@ msgstr "Geçerli tur yanıtınızı bekliyor."
 msgid "Nothing is running here now."
 msgstr "Şu anda burada çalışan bir şey yok."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "Şu anda sana ihtiyaç duyan bir şey yok."
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "Bu mesaj zaten başladı ya da kaldırıldı."
@@ -7232,6 +7361,10 @@ msgstr "Bu arada kuyruk değişti. Yenilendi; tekrar deneyin."
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "Kuyruktaki bir mesajın metni ya da dosyası olmalı."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "Bir rutin başarısız oldu"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7492,6 +7625,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "Bu listeye bir sonraki bakışına kadar bekleyebilir."
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8063,6 +8200,10 @@ msgstr "Hesabınızda kalır"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "Her şey kendi {name} hesabınızda gerçekleşir; bu yüzden kanalları, sınırları ve onayları geçerli olmaya devam eder."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "Sana ihtiyaç duyan her şey"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "Bir Mico kendi kendine gönderi paylaşır mı?"
@@ -8548,3 +8689,288 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "Bir gündür dokunulmayan açık öğe: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "Onayını bekliyor"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "{text} için işlemler"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "Yine de göster"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "Faydalı"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "Faydalı değil"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "Tamamlandı olarak işaretle"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "Bu değişiklik kaydedilemedi. Tekrar dene."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "Bu öğe siz baktıktan sonra değişti, bu yüzden liste güncellendi. Kontrol edip yeniden deneyin."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "Bekletilenler"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "O Mico'dan iki kez faydalı değil dediğin öğe türleri. Onaylar ve sorular asla bekletilmez."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "Sabah özeti yüklenemedi."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "Sabah özeti kaydedilemedi. Tekrar deneyin."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "Pazartesiden cumaya"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "Sabah özeti"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "Sabahları bir Mico, sana ihtiyaç duyan şeyleri kısa bir mesajla bildirir ve mümkünse ilk adımı taslak olarak hazırlar. Başka kimseye bir şey gönderilmez; sana ihtiyaç duyan bir şey yoksa veya hiçbir şey değişmediyse sessiz kalır."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "Sabah özeti bu sunucuda kapalı."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "Özetin senin sabahında gelmesi için profilinde saat dilimini kaydet."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "Duraklatıldı: Mycellios'u iki haftadır kullanmadın. Bir sonraki mesajından sonra yeniden başlar."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "Duraklatıldı: Bu Mico artık bir bilgisayardaki CLI ile yanıt veriyor. Sunucudaki bir modelle yanıt veren bir Mico seçin."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "Saati veya günleri değiştirmek için sunucudaki bir modelle yanıt veren bir Mico seçin."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "Sabah özeti, bilgisayardaki bir CLI ile değil, sunucudaki bir modelle yanıt veren bir Mico gerektirir."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "Sabah özeti gönder"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "Saat dilimi: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "Kayıtlı saat dilimi yok"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "Gönderen"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "Saat"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "Günler"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "Açık konuların akşam kontrolü"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "Akşam olunca Mico sana sorup cevap alamadığı soruları, açık bırakıp senin ele almadığın görevleri ve senin gündeme getirip konuşma başka konuya geçtiğinde çözümsüz kalan sorunları arar, bunları not eder ve sana tek bir kısa hatırlatma gönderir. Yalnızca okur ve not alır; asla kendisi bir işlem yapmaz ve başka kimseye yazmaz. Bir şey bulan her kontrol, Kredilerinle ödenen bir model turudur; açık bir şey yoksa sessiz kalır ve hiçbir maliyeti olmaz."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "Akşam kontrolü bu sunucuda kapalı."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "Kontrolün senin akşamında çalışması için profilinde saat dilimini kaydet."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "Akşam kontrolü, bir bilgisayardaki CLI ile değil, sunucudaki bir modelle yanıt veren bir Mico gerektirir."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "Akşamları açık konuları kontrol et"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "Akşam saati"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "Son akşam kontrolü: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "Şimdi çalıştır, akşam kontrolünü harcamaz."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "Şu anda açık bir şey yok, bu yüzden kontrol çalışmadı ve hiçbir maliyeti olmadı."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "Kontrol başladı. Hâlâ seni bekleyen bir şey varsa Mico kendi sohbetinde yazar."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "Akşam kontrolü yüklenemedi."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "Akşam kontrolü kaydedilemedi. Tekrar dene."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "Kontrol başlatılamadı."
+
+msgid "All Micos"
+msgstr ""
+
+msgid "Micos:"
+msgstr ""
+
+msgid "Every Mico can use this server. Turn it off to choose which ones."
+msgstr ""
+
+msgid "Every Mico can use it, all of its tools."
+msgstr ""
+
+msgid "Every Mico can use it. Turn it off to choose which ones."
+msgstr ""
+
+msgid "All Micos can use {accountName}"
+msgstr ""
+
+msgid "All Micos can use {name}"
+msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint}, kendi Composio hesabın üzerinden bağlanır. Composio ile bir kez oturum aç, Mico'ların onu kullanabilsin."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "Composio ile bağlan"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "Maliyetine kredi · arama başına en fazla {0} dk."
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "Yürüyüş · ekran açık kalsın"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "Sesi kapat"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. Anahtarını al"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "Composio'yu aç, Settings → Sessions & API Key bölümüne git ve ck_ ile başlayan anahtarı kopyala."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. Buraya yapıştır"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "Bu bir proje anahtarı (ak_). ck_ ile başlayan kişisel anahtarını kullan."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "Veya bunun yerine {0} ile giriş yap"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "Giriş penceresi bekleniyor… İptal"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "Composio ile uygulamalar"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "Birine tıkla, bir Mico onaylaman için sana bir bağlantı göndersin."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "Önce Composio'yu bağla, bu uygulamalar onun üzerinden çalışır."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "{app} uygulamasını Composio hesabımla bağla."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint}, Composio hesabınla çalışır. Bir Mico'dan iste, onaylaman için bir bağlantı göndersin."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "Bir Mico'dan bağlamasını iste"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "{0} uygulamanın tümünü gör"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "Daha az göster"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Composio connection"
+msgstr "Composio bağlantısı"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Connect Composio"
+msgstr "Composio'yu bağla"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "One connection for Gmail, Slack, Discord, Google Sheets and thousands more apps."
+msgstr "Gmail, Slack, Discord, Google Sheets ve binlerce uygulama için tek bağlantı."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "It is what lets me use {0} for you."
+msgstr "{0} uygulamasını senin için kullanabilmemi sağlayan şey bu."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Could not connect Composio"
+msgstr "Composio bağlanamadı"

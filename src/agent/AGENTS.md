@@ -90,6 +90,10 @@
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route
   checks; external pages receive no microphone bridge. Preserve shared reviewed voice
   and Send nonces, foreground-only capture, permission denial and Recents replay guards.
+  Live WebView calls need MODIFY_AUDIO_SETTINGS for Android communication routing.
+  A microphone prompt may pause the Activity. Complete it only after a grant and an
+  unlocked foreground return to a trusted chat. Cancel on navigation, stop or denial.
+  Check MicrophonePromptTest and NavigationPolicyTest alongside a first-use call.
   Android app lock is device-local opt-in. Use Android authentication to change it and unlock.
   Cold starts and background returns keep the WebView covered and hide it from accessibility.
   Defer notifications, Quick Tap, share and picker results until unlock. Hide new notification
@@ -117,6 +121,11 @@
   packages/auth/src/oidc.test.ts and apps/api/src/auth-origins.test.ts.
 
 # AGENTS.md
+
+- The web imports the `@mycellios/core` and `@mycellios/contracts` barrels. A server module reachable from
+  either (node builtins, pg, Prisma, the db or adapters packages) becomes a Vite browser stub that throws at
+  load or fails the production build; put server-only helpers under core `src/node/` with a `./node/*` export.
+  `packages/core/src/browser-barrel.test.ts` walks both barrels and fails on one; check the web build too.
 
 - Manual context compaction is for idle, owned Pi chats and side conversations.
   The background job checks the message sequence, summary cursor, generation and
@@ -280,6 +289,234 @@
   `work_status`; validate with `scripts/verify-autonomy-waits-db.ts` on its fresh
   disposable loopback cluster, the event-waits/work-continuation, OpenWaits and
   executor-agent-tasks tests and `node scripts/verify-mico-tasks-ui.mjs`.
+- The daily pending review (`specs/proactive-micos/spec.md`, phase 1) is off unless
+  `MYCELLIOS_PENDING_REVIEW` is set. A person-started `scratchpad_add` adds one ordinary routine,
+  "Pending review", with a `pending` watch: a database-only check (no computer, no model) every
+  12 hours that starts at most one review per 20 hours and per UTC date and settles when nothing is forgotten.
+  The `pendingReview` record in the Mico's preferences, written under a row lock, makes creation
+  atomic and a deleted routine final even after the history is cleared; the routine is identified
+  by `PENDING_REVIEW_SOURCE` in its provenance, never by name. Never create it from a routine,
+  webhook, group or member turn. Its turn gets only `PENDING_REVIEW_TOOL_NAMES`, enforced on the
+  final tool list, connector discovery and dispatch. Test runs also need the switch. A queued review whose routine was deleted or retriggered stays
+  restricted; preferences the server cannot read are never rewritten, and the Mico settings
+  update takes the same row lock. Check
+  `pending-review`, `routine-watch` and `executor` tests.
+- Proactive looks (`specs/proactive-micos/spec.md`, phase 2) are off unless `MYCELLIOS_PROACTIVE_LOOKS`
+  is set (`MYCELLIOS_PROACTIVE_LOOKS_PER_DAY`, default 24). One routine per Mico, identified by
+  `PROACTIVE_LOOK_SOURCE` in its provenance and run in its main chat, is made, edited, paused and
+  removed only by the `proactive.*` procedures (owner only) under the bot row lock, with the
+  `proactive` record in `Bot.micoPreferences`; no routine, tool or model creates it or turns it back
+  on, and a routine the owner deleted stays deleted until they turn it on again. Preferences the
+  server cannot read are never rewritten. Its turn is read-only: `PROACTIVE_LOOK_TOOL_NAMES` plus
+  connector tools that declare `readOnly: true`, enforced on the final list and at dispatch (also
+  after a catalog call is resolved); a look whose routine vanished stays under the review limits.
+  `wakeRoutine` checks `evaluateScheduledLook` before any run: switch, setting, the rolling 24 h
+  budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
+  two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
+  only logged, and the two safety stops pause the routine with the reason. Check
+  Managed routines (look, pending review, morning brief and the evening check of open loops) are classified once by provenance for every trigger
+  with one helper, `managedRoutineSource` (reserved name AND `createdByTokenId = null`; a credential's routine
+  with that name is ordinary everywhere). A webhook wired to one gets the same limits; a vanished routine fails
+  closed. Every outside entry (signed routine events, the bot's webhook, GitHub, messaging, Mico scripts and API
+  keys) selects routines with `unmanagedRoutineWhere()`, so a managed routine never starts from one even if an older
+  row still has the trigger on, and every save of one writes `MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS`. They are never
+  edited or deleted by the model's schedule tools, never auto-retried (no retry job is even queued) or rerun after a
+  reconnect, and the generic routine edit never changes their schedule, zone, place or trigger (no webhook, GitHub
+  or messaging trigger; the review keeps only its pending watch, the look and the brief no watch and no prompt
+  change; the brief changes there only name, notifications and on/off, the last through `updateMorningBrief`).
+  `wakeRoutine` pauses a managed routine whose trigger does not match its kind before any watch or check. The person's activity is
+  counted from turns they started (`user`, `call_end`, or a follow-up from a user message; never a
+  Space member's or an outside chat's), never from stored webhook or messaging messages. Check `proactive-look`, `routine-scheduling`, `executor-readonly-approval` (look turns), API
+  `proactive-look` and web `ProactiveLooksSettings` tests.
+- The merged "Needs you" list (`specs/proactive-micos/spec.md`, phase 3, first two slices) is off unless
+  `MYCELLIOS_CHIEF_OF_STAFF` is set; while off, `needsYou.list` answers `available: false` without
+  reading and the web hides it. The list read is deterministic (no model, no writes): `collectNeedsYou`
+  reads the caller's own Micos in the request's Space (owner role only), never a Space member's turn
+  (looks included), a member's conversation, an outside chat, a group chat (archived on the group and
+  not openable from the list) or anything archived, only in a Mico's main chat or its conversations.
+  Every read starts from what needs the person (joined to the caller's own non-archived Micos; names
+  read afterwards, never a bounded Mico list) and is bounded only after the query has excluded what
+  is not listed and ordered the rest by the list's priority (replaced failures, "Run now" looks,
+  answered looks and other Micos' items never take a slot); every waiting answer within its bound is opened and
+  classified before any cut (old questions never hide an approval). The ask is sealed (approvals cannot be told
+  apart in SQL), so the waiting bound is a mixed window (`waitingWindow`: half the longest waiting, half the newest,
+  ranked from both ends in one query, never overlapping): 200+ old questions never hide a recent approval nor 200+
+  new ones an old approval; past the bound the ones in between are left out and `truncated` is set; forgotten items are counted per
+  Mico and titled by one row per Mico (DISTINCT ON, id tie-break). A read past its bound sets
+  `truncated` and the panel says the list is incomplete (never the empty state). One ask per waiting run, from its own
+  thread, with a stable tie-break; the Leadflow decision card (`isLeadflowDecisionWait`, the db's
+  rule) is a question without text, and so is a sealed message that cannot be opened
+  (`isUnreadableMessageError`; read one by one, the rest still listed, a database failure still
+  fails). The core's `mergeNeedsYou` ranks it; pages use a sort-position
+  cursor, never an index (an item that changes kind between pages can be missed or met again), so
+  the web never shows a key twice and rebuilds its visible extent from the first page on every
+  refresh and "Show more". Only the newest read changes state or the timer; NOT_FOUND/FORBIDDEN/
+  UNAUTHORIZED or `available: false` on any page hide the list and stop it, other failures retry. The level comes only from
+  the kind (`NEEDS_YOU_LEVELS`): Now = approval (paid backup cards included), question, takeover,
+  failed person work; Today = failed routine run (also when the routine was deleted), unanswered
+  raised look, forgotten scratchpad items. `detail` carries only text the person already sees
+  elsewhere (an ordinary question, a routine name, a scratchpad title), never approvals, secrets,
+  the Leadflow card, errors or model output. Second slice: `needsYou.update` (same switch, owner role, checked
+  before anything is read; 30 per minute per person and Space) is the only writer of `needs_you_item_states`
+  (one additive migration, tenant RLS, listed in ROW_SECURITY_MODELS, bot FK cascade): one row per person,
+  Space, item key and `since`, with kind, Mico, `done|raised`, `useful|not_useful` and times, never content.
+  No Mico, routine or model tool reaches it. The key and `since` must name an item of the caller's own
+  freshly collected list (Mico comes from that item); the caller also sends the kind and count it was shown,
+  and another kind, a larger count, another version of a listed key (forgotten keys end in a 16-hex hash of
+  the set's sorted ids, computed in the list query, so {A,B} to {A,C} is another item; another `since`) or an
+  item hidden by done is refused as changed (CONFLICT; the web reads the list again and says so only after
+  that read succeeds). Repeating what the row already says changes nothing and is no error. A row
+  applies only to the item of its own kind (a done on an unreadable approval shown as a question never hides
+  the approval); a write takes over the other kind's row of the same key and `since` only if it read it
+  unchanged before its list, otherwise it is refused as changed. Writes run in one transaction under a per-person-and-Space advisory lock: delete rows older
+  than 60 days, then rows of items gone (only rows this write read, unchanged, before collecting its list and
+  not updated after the write's instant: a row another write made meanwhile is kept), then count the cap, then upsert the whole row; done stores the
+  exact count now. Rows untouched for 60 days are filtered out of every read before any decision. The 30 per minute limit is per API process (not shared between instances; accepted). `applyNeedsYouStates`
+  (core) leaves out a done item while `since` and kind match and its count has not grown (a done that no
+  longer holds can be raised anyway again), never hides for feedback,
+  and holds back only `raised_look`/`forgotten` (NEEDS_YOU_HOLDABLE_KINDS) of one Mico after 2 Not useful
+  in 14 days unless the newest is Useful; held items come apart in `held` (max 50) and `raise_anyway` (only
+  on a held item) shows that occurrence again. Each write deletes rows untouched for 60 days and rows of items
+  gone from an untruncated list unless their feedback is under 14 days; a person keeps at most 2,000 rows.
+  `list` says `actions: true`; older servers omit it and the web stays read-only. Check core, adapters and
+  API `needs-you`/`needs-you-state` and web `NeedsYouOverview` tests; `needs-you.postgres.test.ts` and
+  `needs-you-state.postgres.test.ts` need `VERIFY_DATABASE=1` on isolated PostgreSQL (run them also as a role
+  without superuser or BYPASSRLS, where the second asserts the policy itself).
+- The morning brief (`specs/proactive-micos/spec.md`, phase 3, third slice) is off unless both
+  `MYCELLIOS_MORNING_BRIEF` and `MYCELLIOS_CHIEF_OF_STAFF` are set; while off it can only be turned off.
+  One managed routine per person and Space, identified by `MORNING_BRIEF_SOURCE` in its provenance with
+  `createdByTokenId = null` (never by name; credential names starting with `mycellios:` are refused at issue and
+  by the routine API), runs in the main chat of the Mico the person picked; its settings are the `morningBrief`
+  record in that Mico's `Bot.micoPreferences` (no schema change), written only by the owner's `morningBrief.update`
+  and the brief's own admission and turn. Every change (`updateMorningBrief`, the routine list's edit and delete)
+  is one transaction under the person's advisory lock (across Spaces), then the Mico rows in id order (also in the
+  bulk preferences update, archiving and deleting a Mico, which re-read its runs under that lock), then routine rows.
+  The routine list's edit passes the routine it read (`routineId`, checked in the transaction) with its on/off, name and
+  notifications, all or nothing; a move keeps the routine's name and notifications: a move makes the destination's routine with the origin's record
+  (day, attempt, delivery) and removes the origin in the same transaction, so a concurrent change waits its turn and
+  is never lost (no claims, no "busy"); a refusal rolls everything back. Only Micos on the server's Pi engine send
+  it (the only engine that enforces the 4,096-token output ceiling): the screen lists only those and explains a
+  pause, the API refuses another engine (`engine`), and admission and the turn end quiet on one. The cron is the
+  chosen local hour (6..11, default 8) plus a fixed 1..14 minute per person, weekdays by default, in the person's
+  saved `User.timezone`; without one it is neither made nor sent (no UTC guess); a changed zone realigns the routine.
+  Saving or clearing the zone (`preferences.update`, `adoptTimezone`) calls `realignMorningBriefTimezone` (person's
+  lock, every Space): cleared, each brief routine stays on with no `nextRunAt` and its wake-up cancelled (status
+  `no_timezone`, no next time; a wake-up without a zone also clears it, never a run); saved, it follows the zone from now.
+  The day is judged only by instants in the zone in force (`lastDate` is display only). Runs carry their provenance
+  in `Run.clientNonce` (`mycellios:morning-brief:<userId>:<admission instant, ISO>`, `:manual` appended for Run now, so
+  its history says Run now; never a local date, which a zone change could make two days share; runs of earlier
+  releases end in a date and stay briefs); a repeat Run now returns the person's manual run of this routine whose
+  instant falls on today in the zone in force: a run whose routine was deleted stays a brief (`isMorningBriefRun`),
+  never a review. One model turn a day per person across all Spaces and Micos, scheduled or asked for:
+  `evaluateMorningBrief` (pure, in `wakeRoutine`) skips without writing; `claimMorningBriefRun` claims the
+  occurrence, re-checks and writes the run and the day in one transaction (of two wake-ups only one claims), and Run
+  now goes through `queueManualMorningBrief` under the same admission (switches, setting, engine, zone, owner,
+  non-empty list, the person's briefs of every Space). The record keeps the day's attempt (`attemptRunId`,
+  `attemptFingerprint`) apart from the last delivery (`delivered*`, an attempt whose run completed and was not
+  quiet); "unchanged" compares with the delivery only. `prepareMorningBriefTurn` runs before the model on every
+  start or resume: switches, the admitted attempt, the routine still managed and on, engine, owner, zone, the
+  [hour, hour+3h) window of the run's own local day in the zone in force (Run now: 3 h from its creation), the
+  person's first brief run of that day across Spaces (a zone change can admit two; the earlier keeps the day), a
+  non-empty list and, for scheduled runs, a list different from the last delivery; otherwise the run ends quiet
+  with no model call. Before its PC is asked, the executor ends quiet a brief (by provenance) whose engine is not Pi,
+  so it never waits for an away PC. The turn gets only `MORNING_BRIEF_TOOL_NAMES`, no connector tools, enforced on the built-in
+  selection, the final list and at dispatch, the output ceiling on the primary and every backup model, and the
+  merged list as escaped data (the same `needsYouView` as the API). A brief run never counts as the later run that
+  replaces a failure in the list or the sidebar (`COALESCE(clientNonce, '')`, so a run without a nonce still does).
+  Check core/adapters `morning-brief`, `routine-scheduling`, `executor-readonly-approval` (brief turns),
+  `executor-routine-failure`, API `morning-brief`, `router` (managed edits), `routine-rerun`, `mico-settings-unreadable`
+  and `mico-routines-http`, contracts `mico-credential-name` and web `MorningBriefSettings` tests;
+  `morning-brief.postgres.test.ts` (real concurrency, dates relative to the database's now()) needs
+  `VERIFY_DATABASE=1`, also as a role without superuser or BYPASSRLS. Known gap: deleting the Mico (or Space) that
+  sent today's brief deletes its runs and record (cascade), so a brief turned on elsewhere the same day can make a
+  second billable turn; closing it needs per-person evidence that survives that deletion, which needs a migration
+  (the suite keeps it as an expected failure). Keep both switches off in production until it is closed.
+- Open loops (`specs/proactive-micos/spec.md`, phase 5) are off unless `MYCELLIOS_OPEN_LOOPS` is set. With it on,
+  only turns the owner started themselves (`isOwnerStartedRun`: never a webhook, routine or introduction turn) in
+  their own private chats with a Mico (never a group, outside chat, Space member's or shared conversation, an
+  archived or deleting one, or a managed routine's turn), and only when the turn's final tool list offers
+  `scratchpad_add`, get `openLoopsInstruction`: write an unanswered question or unfinished task with
+  `scratchpad_add`, title prefixed by `OPEN_LOOP_MARKER` (`↺`, no schema change; `scratchpad_update` keeps it), and
+  mark it done when resolved; with the switch off the instructions are unchanged. Marked items count as forgotten
+  after 3 hours (`OPEN_LOOP_STALE_MS`, `ltrim(title) LIKE '↺%'`) in the pending review and the Needs you forgotten
+  source, same keys, fingerprints and actions. The evening check is one managed routine per Mico
+  (`OPEN_LOOPS_SOURCE`, `createdByTokenId = null`) in its main chat, opt-in per Mico through the owner-only
+  `openLoops.*` procedures; settings are the strict `openLoops` record in that Mico's `Bot.micoPreferences`
+  (hour 16..21, default 19, plus `since`, `lastAt`, `attemptRunId`), written under the Mico row lock (then the
+  routine row; no person lock). Needs a saved `User.timezone` (no UTC guess; a zone change realigns it with
+  `realignOpenLoopsTimezone`, only while the switch and that Mico's setting are on) and the Pi engine. The routine
+  editor changes only its name and notifications directly; on/off goes through `updateOpenLoops`
+  (`updateOpenLoopsRoutine`), which alone computes its schedule from the saved zone. `evaluateOpenLoops` (in `wakeRoutine`, no writes) checks switch,
+  setting, engine, zone, the [hour, hour+3h) local window, one scheduled check per local day of this Mico (record and
+  this Mico's own scheduled runs), 14 days of inactivity, then the deterministic pre-filter (`openLoopsWork`: no model,
+  zero cost): `collectOpenLoopThreads` reads at most 20 of the owner's chats with this Mico active in the last 24 h
+  (12 newest messages each of the last 24 h after `contextStartSeq`, both applied in SQL before anything is opened;
+  only the person's own and this Mico's non-managed replies, opened server-side; a chat with an unreadable or
+  malformed message is skipped; a person's reply that is only a file or picture counts as a reply) for a Mico
+  question (`asksThePerson`: a sentence-ending question mark in prose, never inside a link, a whole Markdown link or
+  image, or code, indented code included) left unanswered
+  2 h or followed by a topic change, plus marked items older than 3 h. `claimOpenLoopsRun` claims the occurrence and writes run and day in one transaction;
+  Run now (`queueManualOpenLoops`, nonce suffix `:manual`) never spends the day and starts nothing when nothing is
+  open. Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
+  and are never retried: an attempt that finds the run's `startedAt` already stamped (an earlier lease expired) ends
+  it quiet before any reservation or model call. The check runs only on the server's Pi loop (`serverLoop`, no PC
+  away check, presence or workspace; a Mico whose model is on its PC ends quiet). `prepareOpenLoopsTurn` runs before
+  the turn and returns what it handed over (chats by newest message id with their chat path, item snapshots with
+  title, status and `updatedAt`); before every model call (`AgentRunRequest.beforeModelCall`, compaction included)
+  and again right before publishing, the executor checks the run's live lease (`liveRunLeaseWhere`, expiry
+  included) and `recheckOpenLoopsTurn` (admission again, every handed chat still open and every item exactly as its
+  snapshot, which only the turn's own writes advance); a failed read counts as a failure, and once either fails the
+  turn ends quiet and posts nothing (a lost lease writes nothing). The completed `finalizeRun` carries `privateRun`:
+  the live lease in the run update and `stillCurrent` (the same recheck with `lock`: handed threads, then items, `FOR
+  SHARE` in id order after the destination thread lock) in the publication transaction; a change withholds the
+  reply (run completed quiet, `withheld`, no notice). Known limitation: a topic marked Done or Not useful in the
+  milliseconds between that final revalidation and the publication's commit can still get one reminder; nothing
+  else is affected (do not hold a Needs-you decision lock across the publication: it deadlocked Run now). Quiet and failed finalizes and lease renewals of the check
+  also require an unexpired lease. It passes at
+  most 8 chats × 6 messages (a long message keeps its start and its end) and 5 listed items as escaped data. The
+  runtime request goes through `privateTurnRequest` (`private-turn.ts`), deny by default: only its listed fields,
+  no general history, checkpoints, quota waits, backups or model switches, work plan, steering or helpers, and
+  `privateContent` (no session transcript, metadata-only telemetry); the tools sent to the provider are exactly
+  `OPEN_LOOPS_TOOL_NAMES` (exactly `read_history`, `search_history`, `scratchpad_list`/`add`/`update`; no memory
+  recall and no personal memory). The executor runs its scratchpad tools itself: validated from the request first
+  (`openLoopAddRefusal`/`openLoopUpdateRefusal`), never journaled, each write in a transaction that holds
+  `holdsLiveRunLease` (run row lock, clock read after it). Add: one-line titles that say something besides the
+  marker, always marked, no notes, status open; update: only marked items, title or open/parked, never notes or
+  done, compare-and-set on the snapshot its model saw (handed items, `scratchpad_list` or its own writes), never a
+  fresh read. Pi makes one HTTP attempt per call (`maxRetries: 0`, no transient retry, restart or length recovery;
+  tool results still get their next call), sends `cacheRetention: "none"`, gives tool events local ids and keeps a
+  response id only in a provider's own format. Its reply is bounded by `boundOpenLoopsReply` (five list items,
+  1,200 characters, links only to the chats it was given; exact `NO_RESPONSE` stays silent).
+  Topics left open (same switch and setting, no migration) are open loops titled `OPEN_LOOP_TOPIC_MARKER` (`↺~`):
+  the standing rule adds one when the person moves on from an unresolved problem (with a negative list for offers,
+  "drop it", small talk and solved problems); `keepOpenLoopKind` keeps each kind on rewording. The passive lists
+  count them forgotten after 12 hours and ignore them after 7 days (`openLoopForgotten`, the Needs-you SQL).
+  `eligibleTopicItems` hands the check at most 2 open topics, oldest first, untouched at least 12 and less than
+  48 hours (in SQL; any edit restarts the window), unless `forgottenEntrySetAside` (Done, Not useful or held on
+  this Mico's current forgotten entry, read for that Mico only under the switch passed in). The check's
+  scratchpad context, `scratchpad_list` and `scratchpad_update` see only those topics (`scratchpad_add` refuses
+  `↺~`; `scratchpad_list` leaves unhanded topics out in the read, before its bound), and its prompt keeps 5 items
+  overall, never repeats a recent reminder and never promises later work. A check never runs a saved taught skill.
+  Rewording a marked item outside the check compare-and-sets on the title it read, so a marker the person removed
+  meanwhile is never restored; a title the marker makes too long is cut between whole graphemes. Nothing is written to a topic
+  on delivery: do not reintroduce reminder records in notes or a publication hook (removed after review rounds
+  found races, forgery and length edge cases). Check runs always use `OPEN_LOOPS_PROMPT`, never the routine's
+  stored copy. Known limitation: routine history cannot open the person's other conversations, so the prompt
+  asks only to check what its tools show and to stay silent when unsure; do not widen history access for it.
+  Every failure (missing
+  model and preparation errors included: the setup catch neither logs the error nor requeues) records, logs,
+  notifies and escalates only `PRIVATE_TURN_ERROR` (no failover, automatic recovery or retry), a restart saves
+  nothing to resume, and the turn schedules no memory review. A completion notice follows the routine's `notify`
+  and carries only `OPEN_LOOPS_NOTIFICATION_BODY`. Its Credit reservations carry
+  `runLease`: `reserveModelCredits` re-reads the run's status, owner, fence and expiry under the run row lock in the
+  same transaction (account first, then run) and throws `RunLeaseLostError` otherwise. No connectors, the
+  4,096-token ceiling, and it ends quiet without Credits; `NO_RESPONSE` is consumed in Run now too. With the switch
+  off, `openLoopsStatus` answers a fixed state without any query, `openLoopsWork` reads nothing and finds nothing to
+  run, and Run now is refused before any read. `scratchpad_list` returns at most `SCRATCHPAD_TOOL_LIST_MAX` (100) items,
+  marked `truncated` beyond that; other readers of the list are unbounded as before. Check core
+  `open-loops`, adapters `open-loops`, `executor-readonly-approval` (open-loops turns), `executor-agent-tasks`
+  (standing rule), `needs-you`, `scratchpad-tools`, API `open-loops`, web `OpenLoopsSettings` tests;
+  `open-loops.postgres.test.ts` needs `VERIFY_DATABASE=1`, also as a role without superuser or BYPASSRLS.
 - Fresh routine sessions receive only a bounded, redacted historical handoff from
   their owned routine thread. Respect its first readable sequence, omit system
   messages and unrelated chats, and treat history as data rather than approval.
@@ -688,12 +925,20 @@
   say so. A checker's ask, rules, mandatory approval and existing cards or
   approvals keep asking. Verify the executor-readonly-approval Auto Review tests.
 
+- MCP servers can be shared with one switch: `McpServer.allMicos` lets every
+  Mico of the owner use the enabled server with all its tools, without a `BotMcpServer`
+  row; an assignment of a Mico still wins and can limit its tools. New servers from the
+  MCP form start shared, existing ones and marketplace apps start private. Never share a
+  memory connection or a private-network server, and keep `mcp.servers.share` a flag-only
+  write (no revision bump). Check `mcp-connector` and the MCP router and overlay tests.
+
 - Tailscale connections use the optional private Linux gateway in `infra/tailscale`.
   Each user/Space/network owns a userspace device; never enable global private
   egress or join customer routes to the API/worker host. Require both the network's
   Mico allowlist and existing MCP/tool assignments. Revalidate cached sessions,
   membership, company policy and exact MCP binding at every request. Private OAuth
-  origins require explicit per-MCP grants. Never fall back to public egress after
+  origins require explicit per-MCP grants. Never share a private-network server
+  with every Mico (`McpServer.allMicos`). Never fall back to public egress after
   a private connection fails. Verify tailscale contract/adapter, MCP connector/OAuth,
   gateway and deployment tests, `scripts/verify-tailscale-db.ts` and
   `scripts/verify-tailscale-ui.mjs`. Fixtures do not qualify real Tailscale consent.
@@ -1283,6 +1528,25 @@
   uses Stop. A turn waiting for an answer retains Send. The + menu has one Voice entry and one supported-file picker.
   Preserve recording cancellation, Space/Mico ownership and explicit Send.
 
+- Composio's connect dialog is key-first (`keyPage` on its built-in): the button opens the provider's page in the
+  system browser (password managers work), `ck_` keys connect and `ak_` project keys are refused in the dialog;
+  the in-app sign-in stays as a cancellable alternative (`connectMcpOauth` takes an AbortSignal). Integrations also
+  lists every app Composio offers (`composio-apps.json`, loaded as its own chunk and refreshed with
+  `node scripts/generate-composio-apps.mjs`; `COMPOSIO_APPS` is only the popular shortcut list): a Mico is asked to
+  connect the picked app when Composio is connected, otherwise the key dialog opens. The directory only names apps;
+  never treat it as proof that an app is connected. Verify BuiltinConnectBody, PluginsOverlay, composio-apps and
+  mcp-connect tests.
+- `connect_app` is also the proactive offer: the Mico shows the card as soon as a
+  conversation turns to an app it has no tool for. An app no managed provider lists
+  (the shared Composio account is retired) goes through the person's own Composio:
+  `connectApp` shows the Composio card (`composioConnectCard`, `forApp` names the app and
+  its logo), or the ordinary `mcp_approval` card when their Composio exists but this Mico
+  has no assignment, or only says Composio is ready. The web card (`ComposioConnectCard`)
+  reuses the key-first `BuiltinConnectBody`, then assigns the Mico and calls
+  `onboarding.appConnected`; the server paints the card only when an enabled Composio server
+  is usable by that Mico and queues one wake-up run (`queueMcpConnectedRun`) the first time.
+  Mobile has no key step and points to the web or desktop app. Verify connect-app,
+  app-connect, onboarding, ComposioConnectCard, message-cards and mobile app-connect tests.
 - Marketplace integrations include a bundled remote MCP catalog when no managed
   provider is configured. Preserve managed-provider entries and deduplicate by
   app slug. Bind creation, OAuth and health checks to the edited Space; do not
@@ -1845,10 +2109,32 @@
   wallet exclusively there. Standalone deployments can use Agent billing.
   Respect explicit voice choices and MYCELLIOS_REALTIME_CALLS=false. Authenticate
   /api/voice/realtime/qwen and check Origin and owned Mico before streaming
-  mono PCM16 at 24 kHz in 40 ms frames. Reserve up to half the balance or
+  mono PCM16 at 24 kHz in 40 ms frames from the browser. Convert microphone
+  frames to 16 kHz in the relay and live probe. Preserve 24 kHz playback.
+  Trim only leading near-silence in the first Qwen reply packet. Preserve
+  the full greeting, quiet speech onsets and all subsequent packets.
+  Retry a transient upstream handshake only once before ready within the
+  original deadline and hold. Reserve up to half the balance or
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
+  Keep the Qwen voice preference on the device. Validate aliases against the
+  shared allowlist and apply the voice only in the first session update.
+  Play bundled previews without opening a billable session.
+  Qwen can greet once with tools disabled. Reattach only an authenticated,
+  detached connection to the same user, Space, Mico and link within ten
+  seconds. Never reopen a hold, replay audio or retry a send on resume.
+  Walk mode uses a foreground wake lock where available. Keep Android capture
+  foreground-only. Let farewell audio finish unless interrupted.
+  Qwen streams ordinary conversation directly with automatic tool selection.
+  Route private data, live lookups and actions through the existing tools only
+  with fresh speech from the same turn. Disable tools while voicing a result
+  or notice and restore automatic selection on completion or interruption.
+  On Qwen hangup, save final user transcripts and completed spoken replies in
+  a separate private task thread. Link it from an extractive recap in the owned
+  Mico main chat in the same transaction. Never persist audio or tool payloads.
+  Use the existing memory review policy and budget. Check voice-call-history
+  on isolated PostgreSQL alongside voice-qwen.
   The opt-in WebRTC route (specs/realtime-mico-calls/spec.md) uses the
   person's OpenAI voice key or MYCELLIOS_REALTIME_CREDITS_API_KEY with a
   server control socket metering OpenAI usage at list price. Never another
@@ -1857,17 +2143,21 @@
   ordinary thread RPCs and the call's client nonce. A send needs new transcribed words
   since the previous send, runs once per provider call id and is never retried when
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
-  person's own last words. A failed realtime start continues on the turn-based call.
+  person's own last words. A failed WebRTC start continues on the turn-based call.
+  For Qwen in VoiceConversation, offer a manual live retry and switch to standard
+  voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
   Request audio only for the current turn after all tool outputs, or for a greeting
   or notice. Interruptions discard pending speech without retrying the work.
   For the separate paid Qwen probe only, set OPENROUTER_API_KEY and run
   `node --conditions=development --import tsx scripts/verify-qwen-live.mjs <synthetic.pcm>`
-  with a synthetic Spanish calendar question (24 kHz mono PCM16). This verifies
+  with a synthetic Spanish calendar question (24 kHz mono PCM16). For direct
+  speech use a synthetic question about the capital of France and append
+  `--direct`. This verifies
   the provider against fixture data, not an installed call transport.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
   read of saved replies, never speech from unconfirmed drafts. Live calls return
-  a still-working notice after a three-second wait and watch for completion.
+  a still-working notice after a 900 ms wait and watch for completion.
   Keep the paid live switch explicit and visible in the main Voice settings.
   Verify voice-wallet, voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
   fixtures do not qualify a real provider session, microphone or latency.
@@ -3711,7 +4001,7 @@
   one following clip. Interruption aborts the pending request and drops its audio.
   Network dictation has a separate account-scoped opt-in. Pin the account, Space
   and Mico before recording and recheck before upload; never inherit audio consent
-  across accounts. Existing device/provider dictation remains the default. Convert
+  across accounts. Computers keep device/provider dictation as the default. Phones and the PWA with nothing chosen (`networkTranscriptionChosen` false, automatic engine, auto/es/en language, no transcribing provider, not the Android app) use the network after the free `/api/voice/transcribe/check` passes (answer reused 5 minutes); a refused check keeps the device path, and any saved choice ends the default. Convert
   to bounded PCM on the device, with no paid retry or provider fallback. Verify
   network-transcription-isolation, dictation-network and transcription-audio tests.
   Verify mycellios-network-speech, voice and tts tests.

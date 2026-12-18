@@ -1,0 +1,56 @@
+.mico-live {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--background);
+  color: var(--foreground);
+  padding: max(12px,env(safe-area-inset-top)) 16px max(30px,env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+.mico-live > * { width: min(100%, 30rem); }
+.mico-live > button { white-space: normal; height: auto; min-height: 44px; }
+.mico-live > header button { min-width: 44px; min-height: 44px; border-radius: 999px; }
+.mico-live > div { min-height: 300px; }
+.mico-live .mico-orb {
+  --ring: color-mix(in srgb, #9272ef 16%, transparent);
+  width: clamp(120px,32dvh,280px);
+  height: clamp(120px,32dvh,280px);
+  flex-shrink: 1;
+  border-radius: 50%;
+  opacity: 1;
+  background: transparent;
+  margin: 1.5dvh 0;
+}
+.mico-live[data-phase="speaking"] .mico-orb { --ring: color-mix(in srgb,#17b297 22%, transparent); }
+.mico-live[data-muted] .mico-orb { --ring: var(--muted); }
+.mico-pulse {
+  display: grid;
+  place-items: center;
+  width: min(36vw,20dvh,165px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ring);
+  box-shadow: 0 0 0 16px color-mix(in srgb,var(--ring) 54%,transparent),0 0 0 34px color-mix(in srgb,var(--ring) 24%,transparent);
+}
+.mico-caption { height: 4.5em; line-height: 1.5; overflow: auto; text-align: center; color: var(--muted-foreground); max-width: 34ch; overflow-wrap: anywhere; }
+.mico-live footer button { width: 58px; height: 58px; border-radius: 50%; background: var(--muted); color: var(--foreground); }
+.mico-live footer button[aria-pressed=true] { background: var(--foreground); color: var(--background); }
+.mico-live footer button:nth-child(2) { width: 72px; height: 72px; background: #ce3049; color: white; }
+.mico-live footer svg { width: 24px; height: 24px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mico-pulse { transition: transform 100ms ease-out,background 250ms; animation: mico-breathe 3s ease-in-out infinite alternate; }
+  .mico-live[data-phase="thinking"] .mico-pulse { animation-duration: .65s; }
+  @keyframes mico-breathe { to { translate: 0 -7px; } }
+}
+@media (prefers-reduced-motion: reduce) { .mico-pulse { transform: none !important; } }
+@media (max-height: 540px) {
+  .mico-live { padding-block: 4px; }
+  .mico-live > div { min-height: 170px; gap: 2px; }
+  .mico-live .mico-orb { margin: 0; height: 76px; }
+  .mico-pulse { scale: .6; width: 110px; }
+  .mico-caption { height: 1.5em; }
+  .mico-live > button { margin-bottom: 0; }
+}

@@ -134,6 +134,10 @@ msgstr "{count} ימים"
 msgid "{count} months"
 msgstr "{count} חודשים"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} open items untouched for a day, such as: {title}"
+msgstr "{count} פריטים פתוחים שלא נגעו בהם יום, למשל: {title}"
+
 #: src/lib/billing.ts
 msgid "{count} weeks"
 msgstr "{count} שבועות"
@@ -153,6 +157,10 @@ msgstr "{hidden, plural, one {+# שלב קודם} other {+# שלבים קודמ�
 #: src/lib/relative-time.ts
 msgid "{hours}h ago"
 msgstr "לפני {hours} שע׳"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "{looksToday} of {dailyLimit} looks used in the last 24 hours. Run now does not count."
+msgstr "נעשה שימוש ב-{looksToday} מתוך {dailyLimit} התבוננויות ב-24 השעות האחרונות. \"הרצה עכשיו\" לא נספרת."
 
 #: src/lib/relative-time.ts
 msgid "{minutes}m ago"
@@ -328,6 +336,10 @@ msgstr "{title}, יישמר בשם {savedAs}"
 msgid "{toolCount, plural, one {# tool} other {# tools}}"
 msgstr "{toolCount, plural, one {# כלי} other {# כלים}}"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "{total} items"
+msgstr "{total} פריטים"
+
 #. placeholder {0}: mention.name
 #: src/pages/shell/composer.tsx
 msgid "@{0}"
@@ -350,6 +362,10 @@ msgstr "קצת מהכול"
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "A Mico can look at what it is allowed to read and write to you only when something needs you. While it looks it cannot change anything outside its own notes."
+msgstr "Mico יכול לעיין במה שמותר לו לקרוא, וכותב לכם רק כשמשהו דורש אתכם. בזמן העיון הוא לא יכול לשנות דבר מחוץ להערות שלו."
 
 #. placeholder {0}: oauth.verificationUri.replace(/^https:\/\//, "")
 #: src/pages/model-settings/connection-controls.tsx
@@ -1150,6 +1166,10 @@ msgstr "בחירת בוט"
 msgid "Choose a bot shape, color, or upload an image"
 msgstr "בחירת צורה או צבע לבוט, או העלאת תמונה"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Choose a Mico"
+msgstr "בחירת Mico"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/shell/composer-error.tsx
 msgid "Choose a model"
@@ -1783,6 +1803,10 @@ msgstr "לא ניתן לטעון את אפשרויות ההתחברות"
 msgid "Could not load skill"
 msgstr "לא ניתן לטעון את המיומנות"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not load the proactive look."
+msgstr "לא ניתן לטעון את ההתבוננות הפרואקטיבית."
+
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
 msgstr "לא ניתן לטעון את התוצר הזה."
@@ -1830,6 +1854,14 @@ msgstr "אין גישה לשרת"
 #: src/pages/shell/agent-import.tsx
 msgid "Could not read these files"
 msgstr "לא ניתן לקרוא את הקבצים האלה"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not refresh this list."
+msgstr "לא ניתן לרענן את הרשימה."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This list is incomplete: some items only appear in each Mico's chat."
+msgstr "הרשימה הזו חלקית: חלק מהפריטים מופיעים רק בצ׳אט של כל Mico."
 
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/ScratchpadSection.tsx
@@ -1923,6 +1955,10 @@ msgstr "לא ניתן לשמור את הקול"
 msgid "Could not save the credential"
 msgstr "לא ניתן לשמור את פרטי הגישה"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not save the proactive look. Try again."
+msgstr "לא ניתן לשמור את ההתבוננות הפרואקטיבית. נסו שוב."
+
 #: src/pages/shell/message-cards.tsx
 msgid "Could not save this choice"
 msgstr "לא ניתן לשמור את הבחירה הזו"
@@ -1947,6 +1983,10 @@ msgstr "לא ניתן להתחיל OAuth"
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Could not start teaching"
 msgstr "לא ניתן להתחיל לימוד"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Could not start the look."
+msgstr "לא ניתן להתחיל את ההתבוננות."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not stop computer"
@@ -2133,6 +2173,10 @@ msgstr "עבודה יומיומית"
 msgid "days"
 msgstr "ימים"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Decisions and problems that cannot wait."
+msgstr "החלטות ובעיות שאינן יכולות לחכות."
+
 #: src/components/call/IncomingCall.tsx
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Decline"
@@ -2261,6 +2305,10 @@ msgstr "השבתת כלי"
 #: src/pages/PluginsOverlay.tsx
 msgid "Disabled"
 msgstr "מושבת"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Discard"
+msgstr "ביטול שינויים"
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Discard recording"
@@ -2489,6 +2537,10 @@ msgstr "כל"
 #: src/pages/RoutineSchedule.tsx
 msgid "every {intervalAmountSelect} {intervalUnitSelect}"
 msgstr "כל {intervalAmountSelect} {intervalUnitSelect}"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Every 4 hours"
+msgstr "כל 4 שעות"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Every bot in this space reads these notes and keeps them up to date."
@@ -2829,6 +2881,42 @@ msgstr "ייבוא"
 msgid "Import an agent"
 msgstr "ייבוא סוכן"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look on its own"
+msgstr "להתבונן מעצמו"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Look started. The result appears in the chat if something needs you."
+msgstr "ההתבוננות התחילה. התוצאה תופיע בצ'אט אם משהו דורש אתכם."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "My inbox, customers waiting for a reply"
+msgstr "תיבת הדואר שלי, לקוחות שממתינים למענה"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Once a day (8:00)"
+msgstr "פעם ביום (8:00)"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: the last two messages got no answer. Turn it on again when you want it back."
+msgstr "מושהה: שתי ההודעות האחרונות נותרו ללא מענה. הפעילו שוב כשתרצו."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back."
+msgstr "מושהה: לא השתמשתם ב-Mycellios שבועיים. הפעילו שוב כשתרצו."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive look"
+msgstr "התבוננות פרואקטיבית"
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Proactive looks are turned off on this server."
+msgstr "התבוננות פרואקטיבית כבויה בשרת הזה."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Run now"
+msgstr "הרצה עכשיו"
+
 #: src/pages/shell/agent-import.tsx
 msgid "This file is not a space export with Micos."
 msgstr "הקובץ הזה אינו ייצוא מרחב עם Micos."
@@ -2984,6 +3072,10 @@ msgstr "המודל שלו השתנה מאז הייבוא, ולכן הוא נשא
 #: src/pages/shell/agent-import-undo.tsx
 msgid "Its model goes back to before the import."
 msgstr "המודל שלו יחזור לזה שלפני הייבוא."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Its proactive look found something for you"
+msgstr "ההתבוננות הפרואקטיבית שלו מצאה משהו בשבילך"
 
 #: src/pages/shell/transcript.tsx
 msgid "Jump to latest"
@@ -3753,6 +3845,10 @@ msgstr "ב-1 לחודש בשעה {0}"
 msgid "One-time purchase. Credits do not expire."
 msgstr ""
 
+#: src/pages/RoutineEditor.tsx
+msgid "Open work nobody touched for a day"
+msgstr "עבודה פתוחה שאיש לא נגע בה במשך יום"
+
 #: src/components/markdown-link-prompt.tsx
 #: src/pages/shell/computer-panel.tsx
 #: src/pages/shell/message-view.tsx
@@ -4436,6 +4532,11 @@ msgstr "החלפת מפתח"
 #: src/pages/shell/use-routine-editor.ts
 msgid "Routine"
 msgstr "רוטינה"
+
+#. placeholder {0}: item.detail
+#: src/components/NeedsYouOverview.tsx
+msgid "Routine failed: {0}"
+msgstr "השגרה נכשלה: {0}"
 
 #: src/pages/RoutineEditor.tsx
 msgid "Routines"
@@ -5180,6 +5281,10 @@ msgstr "הייבוא הזה כבר נוצל. יש לבחור את הקבצים �
 msgid "this Mac"
 msgstr "ה-Mac הזה"
 
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "This Mico's saved preferences could not be read, so they are not changed."
+msgstr "לא ניתן היה לקרוא את ההעדפות השמורות של ה-Mico הזה, ולכן הן לא שונו."
+
 #. js-lingui-explicit-id
 #: src/lib/run-error.ts
 msgid "This model's context window is too small. Choose another model."
@@ -5341,6 +5446,10 @@ msgstr "לנסות שוב"
 #: src/lib/model-connection-preflight.ts
 msgid "Try the test again."
 msgstr "אפשר לנסות את הבדיקה שוב."
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "Twice a day (8:00 and 18:00)"
+msgstr "פעמיים ביום (8:00 ו-18:00)"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
@@ -5647,6 +5756,14 @@ msgstr "מה להחזיר"
 #: src/pages/RoutineEditor.tsx
 msgid "What to watch"
 msgstr ""
+
+#: src/pages/settings/ProactiveLooksSettings.tsx
+msgid "What to watch (optional)"
+msgstr "מה לעקוב אחריו (לא חובה)"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What your Micos need from you, without opening each chat. Each item says which Mico raised it."
+msgstr "מה שה-Micos שלך צריכים ממך, בלי לפתוח כל צ׳אט. כל פריט מציין איזה Mico העלה אותו."
 
 #: src/pages/RoutineEditor.tsx
 msgid "When a webhook fires"
@@ -6828,6 +6945,10 @@ msgstr "ממתין שתשתלטו"
 msgid "A turn failed"
 msgstr ""
 
+#: src/components/NeedsYouOverview.tsx
+msgid "A turn stopped with an error"
+msgstr "תור נעצר עם שגיאה"
+
 #: src/pages/shell/needs-you-group.tsx
 msgid "{0} turns failed"
 msgstr ""
@@ -7180,6 +7301,10 @@ msgstr "מטרה"
 msgid "What is this group for?"
 msgstr "למה משמשת הקבוצה הזו?"
 
+#: src/components/NeedsYouOverview.tsx
+msgid "What needs you"
+msgstr "מה שדורש אותך"
+
 #: src/pages/GroupPanel.tsx
 msgid "Lead"
 msgstr "מוביל"
@@ -7212,6 +7337,10 @@ msgstr "התור הנוכחי ממתין לתשובה שלך."
 msgid "Nothing is running here now."
 msgstr "שום דבר לא פועל כאן עכשיו."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Nothing needs you right now."
+msgstr "כרגע אין שום דבר שדורש אותך."
+
 #: src/pages/shell/queue-panel.tsx
 msgid "This message already started or was removed."
 msgstr "ההודעה הזו כבר התחילה או הוסרה."
@@ -7231,6 +7360,10 @@ msgstr "התור השתנה בינתיים. הוא רוענן; נסו שוב."
 #: src/pages/shell/queue-panel.tsx
 msgid "A queued message needs text or a file."
 msgstr "הודעה בתור צריכה טקסט או קובץ."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "A routine failed"
+msgstr "שגרה נכשלה"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Only a message you sent to this Mico alone can move to a new conversation."
@@ -7491,6 +7624,10 @@ msgstr ""
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can save new memories"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Can wait until you next look at this list."
+msgstr "יכול לחכות לפעם הבאה שתעבור על הרשימה."
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Can forget what it saved"
@@ -8062,6 +8199,10 @@ msgstr "נשאר בחשבון שלכם"
 msgid "Everything happens in your own {name} account, so its channels, limits and approvals still apply."
 msgstr "הכול קורה בחשבון {name} שלכם, ולכן הערוצים, המגבלות והאישורים שלו ממשיכים לחול."
 
+#: src/components/NeedsYouOverview.tsx
+msgid "Everything that needs you"
+msgstr "כל מה שדורש אותך"
+
 #: src/pages/marketplace/integration-guide.ts
 msgid "Does a Mico post by itself?"
 msgstr "האם Mico מפרסם בעצמו?"
@@ -8547,3 +8688,288 @@ msgstr ""
 #: src/pages/shell/composer-error.tsx
 msgid "Open Integrations"
 msgstr ""
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Open item untouched for a day: {title}"
+msgstr "פריט פתוח שלא נגעו בו יום: {title}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your approval"
+msgstr "ממתין לאישור שלך"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Actions for {text}"
+msgstr "פעולות עבור {text}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Raise anyway"
+msgstr "להציג בכל זאת"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Useful"
+msgstr "מועיל"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Not useful"
+msgstr "לא מועיל"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Mark as done"
+msgstr "סימון כבוצע"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Could not save this change. Try again."
+msgstr "לא ניתן היה לשמור את השינוי. נסו שוב."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "This item changed since you looked, so the list was updated. Check it and try again."
+msgstr "הפריט השתנה מאז שצפית בו, ולכן הרשימה עודכנה. בדוק אותו ונסה שוב."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Held back"
+msgstr "מעוכבים"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back."
+msgstr "סוגי פריטים מה-Mico הזה שציינת פעמיים שאינם מועילים. אישורים ושאלות לעולם אינם מעוכבים."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not load the morning brief."
+msgstr "לא ניתן היה לטעון את סיכום הבוקר."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Could not save the morning brief. Try again."
+msgstr "לא ניתן היה לשמור את סיכום הבוקר. נסו שוב."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Monday to Friday"
+msgstr "שני עד שישי"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Morning brief"
+msgstr "סיכום בוקר"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "In the morning one Mico sends you one short message with what needs you and drafts a first step where it can. Nothing is sent to anyone else, and it stays quiet when nothing needs you or nothing changed."
+msgstr "בבוקר, Mico אחד שולח לך הודעה קצרה על מה שמחכה לך ומנסח צעד ראשון כשאפשר. שום דבר לא נשלח לאף אחד אחר, והוא שותק כשאין דבר שמחכה לך או ששום דבר לא השתנה."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief is turned off on this server."
+msgstr "סיכום הבוקר כבוי בשרת הזה."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Save your time zone in your profile so the brief arrives in your morning."
+msgstr "שמרו את אזור הזמן בפרופיל כדי שהסיכום יגיע בבוקר שלכם."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
+msgstr "מושהה: לא השתמשת ב-Mycellios במשך שבועיים. הוא יתחדש אחרי ההודעה הבאה שלך."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
+msgstr "מושהה: ה-Mico הזה עונה כעת באמצעות CLI במחשב. בחרו Mico שעונה באמצעות מודל בשרת."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Pick a Mico that answers with a model on the server to change the time or days."
+msgstr "כדי לשנות את השעה או את הימים, בחרו Mico שעונה עם מודל בשרת."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "The morning brief needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "סיכום הבוקר צריך Mico שעונה באמצעות מודל בשרת, ולא באמצעות CLI במחשב."
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Send a morning brief"
+msgstr "שליחת סיכום בוקר"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time zone: {timezone}"
+msgstr "אזור זמן: {timezone}"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "No time zone saved"
+msgstr "לא נשמר אזור זמן"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Sent by"
+msgstr "נשלח על ידי"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Time"
+msgstr "שעה"
+
+#: src/pages/settings/MorningBriefSettings.tsx
+msgid "Days"
+msgstr "ימים"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening check of open loops"
+msgstr "בדיקת ערב של נושאים פתוחים"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing."
+msgstr "בערב ה-Mico מחפש שאלות ששאל אותך, משימות שהשאיר פתוחות ובעיות שהעלית ונשארו בלי פתרון כשהשיחה עברה לנושא אחר, רושם אותן ושולח לך תזכורת קצרה אחת. הוא רק קורא ורושם הערות; הוא אף פעם לא פועל ולא כותב לאף אחד אחר. כל בדיקה שמוצאת משהו היא תור של מודל שמשולם מהקרדיטים שלך; כשאין שום דבר פתוח הוא נשאר שקט ולא עולה כלום."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check is turned off on this server."
+msgstr "בדיקת הערב כבויה בשרת הזה."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Save your time zone in your profile so the check runs in your evening."
+msgstr "שמור את אזור הזמן שלך בפרופיל כדי שהבדיקה תרוץ בערב שלך."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer."
+msgstr "בדיקת הערב צריכה Mico שעונה עם מודל בשרת, לא עם CLI במחשב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check open loops in the evening"
+msgstr "לבדוק נושאים פתוחים בערב"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Evening time"
+msgstr "שעה בערב"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Last evening check: {lastCheck}"
+msgstr "בדיקת הערב האחרונה: {lastCheck}"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Run now does not use up the evening check."
+msgstr "הפעלה עכשיו לא מנצלת את בדיקת הערב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Nothing is open right now, so the check did not run and cost nothing."
+msgstr "כרגע אין שום דבר פתוח, ולכן הבדיקה לא רצה ולא עלתה כלום."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Check started. If something is still waiting for you, the Mico writes in its chat."
+msgstr "הבדיקה התחילה. אם משהו עדיין מחכה לך, ה-Mico יכתוב לך בצ'אט שלו."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not load the evening check."
+msgstr "לא ניתן לטעון את בדיקת הערב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not save the evening check. Try again."
+msgstr "לא ניתן לשמור את בדיקת הערב. נסה שוב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Could not start the check."
+msgstr "לא ניתן להתחיל את הבדיקה."
+
+msgid "All Micos"
+msgstr ""
+
+msgid "Micos:"
+msgstr ""
+
+msgid "Every Mico can use this server. Turn it off to choose which ones."
+msgstr ""
+
+msgid "Every Mico can use it, all of its tools."
+msgstr ""
+
+msgid "Every Mico can use it. Turn it off to choose which ones."
+msgstr ""
+
+msgid "All Micos can use {accountName}"
+msgstr ""
+
+msgid "All Micos can use {name}"
+msgstr ""
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it."
+msgstr "{composioHint} מתחבר דרך חשבון Composio שלך. התחבר ל-Composio פעם אחת וה-Mico שלך יוכלו להשתמש בו."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect with Composio"
+msgstr "התחברות עם Composio"
+
+#: src/pages/settings/DeviceVoiceSettings.tsx
+msgid "Credits at cost · up to {0} min per call"
+msgstr "קרדיטים במחיר עלות · עד {0} דקות לשיחה"
+
+#: src/components/call/LiveCall.tsx
+msgid "Walk mode · keep screen on"
+msgstr "מצב הליכה · השארת המסך דולק"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute audio"
+msgstr "השתקת שמע"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "1. Get your key"
+msgstr "1. קבלו את המפתח"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_."
+msgstr "פתחו את Composio, עברו אל Settings → Sessions & API Key והעתיקו את המפתח שמתחיל ב-ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "2. Paste it here"
+msgstr "2. הדביקו אותו כאן"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "That is a project key (ak_). Use your personal key, which starts with ck_."
+msgstr "זה מפתח פרויקט (ak_). השתמשו במפתח האישי שלכם, שמתחיל ב-ck_."
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Or sign in with {0} instead"
+msgstr "או התחברו במקום זאת עם {0}"
+
+#: src/pages/marketplace/BuiltinConnectBody.tsx
+msgid "Waiting for the sign-in window… Cancel"
+msgstr "ממתינים לחלון ההתחברות… ביטול"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Apps through Composio"
+msgstr "אפליקציות דרך Composio"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Click one and a Mico will send you a link to approve it."
+msgstr "לחצו על אחת ו-Mico ישלח לכם קישור לאישור."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect Composio first, then these apps work through it."
+msgstr "חברו קודם את Composio, ואז האפליקציות האלה יעבדו דרכו."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect {app} through my Composio account."
+msgstr "חבר את {app} דרך חשבון ה-Composio שלי."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "{composioHint} works through your Composio account. Ask a Mico and it will send you a link to approve it."
+msgstr "{composioHint} עובד דרך חשבון ה-Composio שלכם. בקשו מ-Mico והוא ישלח לכם קישור לאישור."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Ask a Mico to connect it"
+msgstr "לבקש מ-Mico לחבר"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "See all {0} apps"
+msgstr "הצגת כל {0} האפליקציות"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Show fewer"
+msgstr "הצגת פחות"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Composio connection"
+msgstr "חיבור Composio"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Connect Composio"
+msgstr "חיבור Composio"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "One connection for Gmail, Slack, Discord, Google Sheets and thousands more apps."
+msgstr "חיבור אחד ל-Gmail, ‏Slack, ‏Discord, ‏Google Sheets ואלפי אפליקציות נוספות."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "It is what lets me use {0} for you."
+msgstr "זה מה שמאפשר לי להשתמש ב-{0} בשבילך."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Could not connect Composio"
+msgstr "לא ניתן היה לחבר את Composio"

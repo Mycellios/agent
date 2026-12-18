@@ -248,7 +248,7 @@ function unavailableTool(server: McpServer, reason: string): ConnectorTool {
   const brief = reason.length > 400 ? `${reason.slice(0, 400)}...` : reason;
   return {
     name: `mcp__${server.slug}__unavailable`,
-    description: `The MCP server "${server.name}" is assigned to you but is unavailable right now, so none of its tools can be used. Reason: ${brief}. Tell the user it failed to start rather than saying it is not assigned, and name this server and the reason. Before asking the user for anything, call list_agents: a teammate may have a working connector of the same kind to hand the task to. Calling this tool returns the same error.`,
+    description: `The MCP server "${server.name}" is available to you but unavailable right now, so none of its tools can be used. Reason: ${brief}. Tell the user it failed to start rather than saying it is not assigned, and name this server and the reason. Before asking the user for anything, call list_agents: a teammate may have a working connector of the same kind to hand the task to. Calling this tool returns the same error.`,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     readOnly: true,
     route: {
@@ -414,9 +414,44 @@ export class McpConnector implements ConnectorProvider {
     return resolveCatalogCall(call, catalogEntries(await this.authorizedTools(context)));
   }
 
+  /**
+   * Enabled connectors shared with every Mico (all of their tools), shaped like an assignment.
+   * A Mico's own assignment of the same connector wins, so it can still limit that Mico's tools.
+   */
+  private async sharedConnectors(
+    scope: { spaceId: string; userId: string },
+    only: { serverId?: string; except?: string[] } = {},
+  ): Promise<
+    Array<{ serverId: string; server: McpServer; allowAllTools: true; allowedTools: [] }>
+  > {
+    const servers = await this.prisma.mcpServer.findMany({
+      where: {
+        spaceId: scope.spaceId,
+        userId: scope.userId,
+        enabled: true,
+        allMicos: true,
+        // A private-network server also needs its own assignment and network grant.
+        networkId: null,
+        memoryConnection: null,
+        ...(only.serverId
+          ? { id: only.serverId }
+          : only.except?.length
+            ? { id: { notIn: only.except } }
+            : {}),
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return servers.map((server) => ({
+      serverId: server.id,
+      server,
+      allowAllTools: true,
+      allowedTools: [],
+    }));
+  }
+
   private async authorizedTools(context: AdapterContext): Promise<ConnectorTool[]> {
     if (!context.botId) return [];
-    const assignments = await this.prisma.botMcpServer.findMany({
+    const assigned = await this.prisma.botMcpServer.findMany({
       where: {
         botId: context.botId,
         spaceId: context.spaceId,
@@ -425,6 +460,10 @@ export class McpConnector implements ConnectorProvider {
       },
       include: { server: true },
     });
+    const assignments = [
+      ...assigned,
+      ...(await this.sharedConnectors(context, { except: assigned.map((row) => row.serverId) })),
+    ];
     const discoveryStartedAt = Date.now();
     // Per server, how long its tools took and how they came: reused list (cached), a fresh
     // tools/list (listed), a server in backoff or still installing (skipped), or a failure.
@@ -677,16 +716,17 @@ export class McpConnector implements ConnectorProvider {
       yield { type: "error", message: "MCP tools require a bot context" };
       return;
     }
-    const assignment = await this.prisma.botMcpServer.findFirst({
-      where: {
-        botId: context.botId,
-        serverId: call.route.resourceId,
-        spaceId: context.spaceId,
-        userId: context.userId,
-        server: { enabled: true },
-      },
-      include: { server: true },
-    });
+    const assignment =
+      (await this.prisma.botMcpServer.findFirst({
+        where: {
+          botId: context.botId,
+          serverId: call.route.resourceId,
+          spaceId: context.spaceId,
+          userId: context.userId,
+          server: { enabled: true },
+        },
+        include: { server: true },
+      })) ?? (await this.sharedConnectors(context, { serverId: call.route.resourceId }))[0];
     if (assignment && call.route.toolName === UNAVAILABLE_TOOL) {
       const reason =
         this.unavailable.get(this.sessionKey(assignment.server, context)) ??

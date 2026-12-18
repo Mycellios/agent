@@ -89,9 +89,19 @@ export function threadsRoutes(ctx: RouterContext) {
   // Ephemeral per-server admission and results. Reopening a chat should not spend again.
   const promptSuggestions = new Map<string, { expires: number; text: string }>();
   const suggestingPrompt = new Map<string, Promise<string | null>>();
-  const PROMPT_SUGGESTION_TTL_MS = 30 * 60_000;
+  const PROMPT_SUGGESTION_TTL_MS = 6 * 60 * 60_000;
   // Only a long-idle conversation skips the paid fallback; a background tab can finish later.
-  const PROMPT_SUGGESTION_FRESH_MS = 30 * 60_000;
+  const PROMPT_SUGGESTION_FRESH_MS = 24 * 60 * 60_000;
+  // One more try after a transient model failure; an empty or NONE answer is never retried.
+  const PROMPT_SUGGESTION_RETRY_DELAY_MS = 1_000;
+  /** Content-free reason a suggestion was not offered, to measure why it rarely appears. */
+  const promptMiss = (reason: string, detail?: string): null => {
+    getLogger().info("next_prompt.miss", {
+      "next_prompt.reason": reason,
+      ...(detail ? { "next_prompt.detail": detail } : {}),
+    });
+    return null;
+  };
   // A detached native sample reports right after the turn; OpenCode's tool-free turn is bounded at 15 s.
   const PROMPT_SUGGESTION_NATIVE_WAIT_MS = 18_000;
   const nextPromptEvent = async (threadId: string, runId: string) => {
@@ -130,20 +140,21 @@ export function threadsRoutes(ctx: RouterContext) {
       suggestNextPrompt: authed.threads.suggestNextPrompt.handler(async ({ context, input }) => {
         const { actor, signal } = context;
         const target = await resolveThreadTarget(deps.prisma, actor, input);
-        if (!deps.sideQuestions) return { text: null };
-        if (target.kind === "bot" && target.memberUserId) return { text: null };
+        if (!deps.sideQuestions) return { text: promptMiss("unavailable") };
+        if (target.kind === "bot" && target.memberUserId) return { text: promptMiss("member_thread") };
         const snapshot = await threadSnapshot(deps, target, "recent");
         const reply = snapshot.messages.findLast(message => message.role === "user" || message.role === "bot");
         if (snapshot.lastCompletedUserRunId !== input.runId || reply?.role !== "bot" ||
           reply.runId !== input.runId || reply.progress || reply.callId ||
-          !reply.blocks.some(block => block.kind === "text" && block.text.trim())) return { text: null };
+          !reply.blocks.some(block => block.kind === "text" && block.text.trim()))
+          return { text: promptMiss("stale_reply") };
         // A group answer belongs to the member that replied; any member gives a usable model.
         const botId = target.kind === "bot"
           ? target.botId
           : reply.botId && target.memberBotIds.includes(reply.botId)
             ? reply.botId
             : target.memberBotIds[0];
-        if (!botId) return { text: null };
+        if (!botId) return { text: promptMiss("no_bot") };
         const promptTarget = { botId, threadId: target.threadId };
 
         const payer = JSON.stringify([actor.userId, actor.spaceId]);
@@ -152,7 +163,7 @@ export function threadsRoutes(ctx: RouterContext) {
         const previous = promptSuggestions.get(key);
         if (previous && previous.expires > now) return { text: previous.text };
         if (previous) promptSuggestions.delete(key);
-        if (signal?.aborted) return { text: null };
+        if (signal?.aborted) return { text: promptMiss("aborted") };
 
         // One prediction per completed run, shared by every caller asking for it.
         const shared = suggestingPrompt.get(key);
@@ -176,7 +187,7 @@ export function threadsRoutes(ctx: RouterContext) {
           if (pendingNative && !early.found) {
             const deadline = Date.now() + PROMPT_SUGGESTION_NATIVE_WAIT_MS;
             while (Date.now() < deadline) {
-              if (signal?.aborted) return null;
+              if (signal?.aborted) return promptMiss("aborted");
               await new Promise(resolve => setTimeout(resolve, 250));
               const later = await nextPromptEvent(target.threadId, input.runId);
               if (later.text) return later.text;
@@ -184,14 +195,23 @@ export function threadsRoutes(ctx: RouterContext) {
             }
           }
           // Browsing a long-idle chat should not start a new paid inference.
-          if (now - Date.parse(reply.createdAt) > PROMPT_SUGGESTION_FRESH_MS) return null;
+          if (now - Date.parse(reply.createdAt) > PROMPT_SUGGESTION_FRESH_MS) return promptMiss("idle_too_long");
           const thread = await deps.prisma.thread.findFirst({
             where: { id: target.threadId, spaceId: actor.spaceId, userId: actor.userId },
             select: { contextStartSeq: true },
           });
-          if (!thread || reply.seq < thread.contextStartSeq) return null;
+          if (!thread || reply.seq < thread.contextStartSeq) return promptMiss("context_reset");
           const contextMessages = snapshot.messages.filter(message => message.seq >= thread.contextStartSeq);
-          return await predictNextPrompt(deps, actor, promptTarget, input.runId, contextMessages, signal);
+          for (let attempt = 1; ; attempt += 1) {
+            try {
+              return await predictNextPrompt(deps, actor, promptTarget, input.runId, contextMessages, signal,
+                reason => { promptMiss(reason); });
+            } catch (error) {
+              if (attempt >= 2 || signal?.aborted) throw error;
+              await new Promise(resolve => setTimeout(resolve, PROMPT_SUGGESTION_RETRY_DELAY_MS));
+              if (signal?.aborted) throw error;
+            }
+          }
         })();
         suggestingPrompt.set(key, work);
         try {
@@ -199,9 +219,9 @@ export function threadsRoutes(ctx: RouterContext) {
           // A miss is not cached: reopening the chat within the window may retry.
           if (text) promptSuggestions.set(key, { expires: Date.now() + PROMPT_SUGGESTION_TTL_MS, text });
           return { text };
-        } catch {
+        } catch (error) {
           // Missing models, insufficient Credits, timeout and disconnect are optional UI misses.
-          return { text: null };
+          return { text: promptMiss("error", error instanceof Error ? error.name : "unknown") };
         } finally {
           suggestingPrompt.delete(key);
           while (promptSuggestions.size > 1024) promptSuggestions.delete(promptSuggestions.keys().next().value!);

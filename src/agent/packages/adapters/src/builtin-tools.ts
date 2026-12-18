@@ -828,7 +828,7 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "connect_app",
     description:
-      "Show an inline card to connect an app in this chat when you need an unconnected app or the user asks to connect one. Then wait for the user instead of directing them elsewhere.",
+      "Show an inline card to connect an app in this chat. Use it when you need an unconnected app, when the user asks to connect one, and as soon as the conversation turns to doing something with a service you have no tool for (email, chat, spreadsheets, calendar, Discord and the like) even if they did not ask to connect it. Apps no provider lists are reached through the person's own Composio account, and the card then helps them connect Composio first. Show it once per app, then wait for the user instead of directing them elsewhere.",
     inputSchema: {
       type: "object",
       properties: { app: { type: "string", minLength: 1, maxLength: 100 } },
@@ -1943,20 +1943,6 @@ export const builtinAgentTools: ConnectorTool[] = [
         thinking_level: { type: "string" },
         clear: { type: "boolean", description: "Reset to the default model." },
       },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "assign_child_connector",
-    description:
-      "Give another bot in this space access to one of the owner's enabled connectors (MCP servers), by exact connector_name. Identify the bot by bot_id or bot_name (exact). Use it when a task needs a connector that list_agents shows no teammate has working: propose the teammate that fits the work. The bot gets all of that connector's tools. Needs the owner's approval; nothing is shared until they accept.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        ...fleetBotTargetProperties,
-        connector_name: { type: "string", description: "Exact name of the connector to assign." },
-      },
-      required: ["connector_name"],
       additionalProperties: false,
     },
   },

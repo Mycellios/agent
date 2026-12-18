@@ -3,6 +3,8 @@ import { appendEventInTransaction } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import { chooseFocus, markAppConnected, promptFocus } from "./onboarding.js";
 
+const queued = vi.hoisted(() => vi.fn(async (): Promise<string | null> => "run-1"));
+vi.mock("./mcp-approval.js", () => ({ queueMcpConnectedRun: queued }));
 const posted = vi.hoisted(() => [] as Array<{ blocks: unknown[]; markUnread?: boolean }>);
 vi.mock("@mycellios/db", async (original) => ({
   ...(await original<typeof db>()),
@@ -236,5 +238,85 @@ it("updates the authorized card's own message even outside the bounded scan", as
   expect(tx.message.update).toHaveBeenCalledWith({
     where: { id: "middle" },
     data: { blocks: [{ ...card, status: "connected" }] },
+  });
+});
+
+describe("Composio connected from its chat card", () => {
+  const card = {
+    kind: "app_connect",
+    connectorId: "composio-connect",
+    provider: "composio-connect",
+    name: "Composio",
+    status: "pending",
+    forApp: { name: "Discord", logo: null },
+  };
+  function composio(server: unknown) {
+    const f = fixture([]);
+    f.tx.message.findMany = vi.fn(async () => [{ id: "cards", blocks: [card] }]) as never;
+    const findFirst = vi.fn(async () => server);
+    f.deps.prisma.mcpServer = { findFirst } as never;
+    queued.mockClear();
+    return { ...f, findFirst };
+  }
+  it("paints the card and wakes the Mico once when it can use Composio", async () => {
+    const { deps, actor, tx, findFirst } = composio({ id: "server" });
+    const runId = await markAppConnected(deps, actor, "bot", "composio-connect", "composio-connect");
+    expect(runId).toBe("run-1");
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          endpoint: "https://connect.composio.dev/mcp",
+          spaceId: "space",
+          userId: "user",
+          OR: [{ allMicos: true }, { assignments: { some: { botId: "bot" } } }],
+        }),
+      }),
+    );
+    expect(tx.message.update).toHaveBeenCalledWith({
+      where: { id: "cards" },
+      data: { blocks: [{ ...card, status: "connected" }] },
+    });
+    expect(queued).toHaveBeenCalledWith(tx, actor, {
+      botId: "bot",
+      serverId: "server",
+      threadId: "thread",
+    });
+  });
+  it("does not trust a client's claim when Composio is not set up for this Mico", async () => {
+    const { deps, actor, tx } = composio(null);
+    expect(
+      await markAppConnected(deps, actor, "bot", "composio-connect", "composio-connect"),
+    ).toBeNull();
+    expect(tx.message.update).not.toHaveBeenCalled();
+    expect(queued).not.toHaveBeenCalled();
+  });
+  it("does not wake the Mico again for a card that is already connected", async () => {
+    const { deps, actor, tx } = composio({ id: "server" });
+    tx.message.findMany = vi.fn(async () => [
+      { id: "cards", blocks: [{ ...card, status: "connected" }] },
+    ]) as never;
+    expect(
+      await markAppConnected(deps, actor, "bot", "composio-connect", "composio-connect"),
+    ).toBeNull();
+    expect(queued).not.toHaveBeenCalled();
+  });
+  it("accepts the Mico's own side conversation", async () => {
+    const { deps, actor, tx } = composio({ id: "server" });
+    deps.prisma.thread = {
+      findFirst: vi.fn(async () => ({ id: "side", botId: "bot", userId: "user", groupId: null })),
+    } as never;
+    await markAppConnected(
+      deps,
+      actor,
+      "bot",
+      "composio-connect",
+      "composio-connect",
+      "side",
+    );
+    expect(queued).toHaveBeenCalledWith(tx, actor, {
+      botId: "bot",
+      serverId: "server",
+      threadId: "side",
+    });
   });
 });

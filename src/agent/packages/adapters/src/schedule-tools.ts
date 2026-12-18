@@ -6,6 +6,7 @@ import {
   cronFromPreset,
   formatCron,
   isOneShotRoutineCron,
+  managedRoutineSource,
   isOneShotRoutineCrons,
   nextCronDate,
   nextCronDateAcross,
@@ -364,7 +365,7 @@ export async function createScheduleFromTool(
     timezone?: string;
     schedule: Record<string, unknown>;
     /** Set only by the routine API, so the row is marked as created by a token from the start. */
-    provenance?: RoutineProvenance;
+    provenance?: Partial<RoutineProvenance>;
   },
 ) {
   const routineBotId = input.target?.botId ?? input.botId;
@@ -486,7 +487,7 @@ async function createWatchFromTool(
     prompt: string;
     timezone: string;
     schedule: Record<string, unknown>;
-    provenance?: RoutineProvenance;
+    provenance?: Partial<RoutineProvenance>;
   },
 ) {
   const others = Object.keys(input.schedule).filter((key) => key !== "watch");
@@ -605,6 +606,8 @@ const TIMING_FIELDS = ["cron", "every", "unit", "runAt", "delayMinutes", "delayS
  * Edit one of this bot's routines in place: name, prompt, timing (with startAt), or active.
  * Scoped like cancel, so another bot's or another thread's routine reads as not found.
  */
+const MANAGED_ROUTINE_ERROR = "This schedule is managed by the product; only the person changes it, in the Mico settings.";
+
 export async function updateScheduleFromTool(
   deps: ScheduleToolDeps,
   input: {
@@ -644,6 +647,7 @@ export async function updateScheduleFromTool(
     where: { ...scope, id: routineId, bot: { archivedAt: null } },
   });
   if (!existing) return { error: "Schedule not found." };
+  if (managedRoutineSource(existing)) return { error: MANAGED_ROUTINE_ERROR };
 
   let timezone = existing.timezone;
   if (input.timezone !== undefined) {
@@ -847,6 +851,7 @@ export async function cancelScheduleFromTool(
     where: { ...scope, ...(routineId ? { id: routineId } : { name: name! }) },
   });
   if (!existing) return { error: "Schedule not found." };
+  if (managedRoutineSource(existing)) return { error: MANAGED_ROUTINE_ERROR };
 
   // The scope is part of the delete, so the routine cannot change hands between the read and it.
   // Its own conversation is archived in the same transaction and stays readable.

@@ -1,3 +1,4 @@
+import { LiveCall } from "./LiveCall";
 import { desktopBridge } from "../../lib/desktop";
 import { getGeneralPreferences, setGeneralPreferences, useGeneralPreferences } from "../../lib/general-preferences";
 import { liveVoiceSelected, useRealtimeStatus } from "../../lib/realtime-status";
@@ -80,6 +81,8 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   // and any failure to connect, keep the turn-based conversation below.
   const live = useRef<RealtimeCallController | null>(null);
   const connecting = useRef<AbortController | null>(null);
+  const [compact, setCompact] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const [isLive, setIsLive] = useState(false);
   const [liveChosen, setLiveChosen] = useState(() => !group && getGeneralPreferences().realtimeCalls);
   // Who pays live voice here; the switch shows only when someone can.
@@ -217,14 +220,28 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   function leaveLive(reason: string) {
     live.current?.close(); live.current = null;
     setIsLive(false); setLevel(0);
-    wantsLive.current = false; setLiveChosen(false);
     if (!alive.current) return;
+    if (realtime?.qwen) {
+      // A saved standard provider may have different credentials and billing.
+      setReconnecting(false);
+      setCaption("");
+      setHint(reason);
+      setPhase("ready");
+      return;
+    }
+    wantsLive.current = false; setLiveChosen(false);
     setHint(`${reason} ${t`Continuing with standard voice.`}`);
     void startTurnBased();
   }
   /** The reason live voice could not start, in the person's language. */
   function liveFailure(failure: unknown) {
-    const message = errorText(failure, "");
+    if (failure instanceof Error && failure.message === "Managed voice funding")
+      return t`Mycellios live voice is temporarily unavailable. Your Credits were not charged.`;
+    if (failure instanceof Error && failure.message === "Managed voice busy")
+      return t`Mycellios network voice is busy. Try again later or choose local voice.`;
+    if (failure instanceof Error && failure.message === "Managed voice unavailable")
+      return t`Mycellios network voice is unavailable. Try again later or choose local voice.`;
+    const message = failure instanceof Error ? failure.message : errorText(failure, "");
     if (/microphone/i.test(message)) return t`Could not use the microphone.`;
     if (/not enabled on this server/i.test(message)) return t`Live voice is not available on this server.`;
     if (/OpenAI voice key/i.test(message)) return t`Live voice needs an OpenAI voice key in Voice settings.`;
@@ -232,7 +249,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     return t`Live voice could not connect.`;
   }
   async function startLive() {
-    setPhase("starting"); setError(null);
+    setPhase("starting"); setHint(null); setError(null); setReconnecting(false);
     const own = generation.current;
     // The call's tools act on this conversation (a side conversation keeps its thread).
     connecting.current = new AbortController();
@@ -245,15 +262,17 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
         answer: input => rpc.threads.answer({ ...input, taskThreadId }),
       },
     };
-    const explicitLanguage = preferences.dictationLanguage === "auto" ? undefined : preferences.dictationLanguage.split("-")[0];
+    const explicitLanguage = realtime?.qwen || preferences.dictationLanguage === "auto" ? undefined : preferences.dictationLanguage.split("-")[0];
     try {
       const controller = await connectRealtimeCall({
         qwen: realtime?.qwen, signal: connecting.current.signal,
         botId: bot.id, micoName: bot.name, callId: sessionCallId.current,
-        language: explicitLanguage ?? i18n.locale.split("-")[0], spaceId, rpc: liveRpc, greeting: false,
+        language: explicitLanguage ?? i18n.locale.split("-")[0], spaceId, rpc: liveRpc, greeting: Boolean(realtime?.qwen),
         hooks: {
+          reconnecting: active => { if (live.current) { setReconnecting(active); setCaption(""); setLevel(0); } },
+          outputLevel: value => { if (live.current) setLevel(value); },
           phase: next => { if (live.current) setPhase(next); },
-          user: text => { if (live.current) { heardSound(); setHint(null); setCaption(text); } },
+          user: (text, late) => { if (live.current) { heardSound(); setHint(null); if (!late) setCaption(text); } },
           bot: text => { if (live.current) setCaption(text); },
           level: value => { if (live.current) { if (!mute.current && value > HEARD_LEVEL) heardSound(); setLevel(mute.current ? 0 : value); } },
           ended: reason => { if (!live.current) return; if (reason === "hang_up") { live.current = null; setEnding(true); } else leaveLive(t`The live call was lost.`); },
@@ -549,13 +568,14 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   }
   // While live (or connecting to it) nothing on this PC is needed.
   const waitingForStatus = !group && !realtime;
-  const turnBased = !waitingForStatus && !isLive && !(wantsLive.current && phase === "starting");
+  const retryLive = liveChosen && realtime?.qwen && phase === "ready" && hint ? () => void startLive() : undefined;
+  const turnBased = !retryLive && !waitingForStatus && !isLive && !(wantsLive.current && phase === "starting");
   const needsModels = turnBased && Boolean(native && !modelsReady(model));
   const canStart = native ? modelsReady(model) : canCapture;
   const download = localReplies ? model : model?.models?.asr ?? model;
   const listening = phase === "listening" && !muted;
   const audible = listening || phase === "speaking";
-  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } if (waitingForStatus || (wantsLive.current && phase === "starting")) return; silence(); if (!mute.current) void listen(); }
+  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } if (retryLive || waitingForStatus || (wantsLive.current && phase === "starting")) return; silence(); if (!mute.current) void listen(); }
   const status = phase === "listening" ? (muted ? t`Microphone off` : t`Listening`) : phase === "speaking" ? t`Speaking` : phase === "thinking" ? t`Thinking` : phase === "preparing" ? t`Preparing local voice…` : phase === "starting" ? t`Starting voice…` : t`Voice`;
   const downloaded = download?.total ? Math.min(1, (download.downloaded ?? 0) / download.total) : 0;
   const note = needsModels && phase !== "preparing"
@@ -588,7 +608,15 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     });
     return () => { stop(); void overlay.update(null).catch(() => {}); };
   }, [overlay]);
-  return <div style={{ display: hidden ? "none" : undefined, ...(anchor ? { left: anchor.x, top: anchor.y, width: anchor.width } : {}) }} aria-hidden={hidden || undefined}
+  const immersive = liveChosen && realtime?.qwen && !group && !leaving;
+  const expanded = immersive && !compact;
+  return <>
+  {immersive && <div hidden={hidden || compact}>
+    <LiveCall retry={retryLive} bot={bot} phase={reconnecting ? "reconnecting" : phase} status={reconnecting ? t`Reconnecting` : status}
+      caption={hint ?? (caption ? overlayTail(caption, 135) : "")} level={audible ? level : 0} muted={muted}
+      controller={live.current} mute={toggleMute} minimize={() => setCompact(true)} end={end} settings={onSettings} standard={toggleLive} />
+  </div>}
+  <div style={{ display: expanded || hidden ? "none" : undefined, ...(anchor ? { left: anchor.x, top: anchor.y, width: anchor.width } : {}) }} aria-hidden={hidden || undefined}
     className={`pointer-events-none fixed z-40 px-4 [--voice-fill:color-mix(in_oklab,var(--muted),var(--foreground)_4%)] ${anchor ? "" : "inset-x-0 top-[50px]"}`}>
     <LiquidDrop open={!leaving} onClosed={onClose} fill="var(--voice-fill)" below={(caption && (phase === "listening" || phase === "speaking")) || error || hint || note ? <>
     {caption && (phase === "listening" || phase === "speaking") ? <p className="pointer-events-auto max-h-24 max-w-full overflow-y-auto rounded-2xl bg-[var(--voice-fill)] px-3.5 py-2 text-center text-sm text-muted-foreground" dir="auto">{caption}</p> : null}
@@ -603,13 +631,15 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); end(); } }}
       className="pointer-events-auto flex h-12 max-w-full items-center gap-1 rounded-full ps-1.5 pe-1.5">
       <span data-testid="voice-panel-header" className="sr-only">{group?.name ?? bot.name}</span>
-      <span className={`flex size-9 shrink-0 items-center justify-center transition-[transform,opacity] duration-150 motion-reduce:transition-none ${muted ? "opacity-50" : ""}`} style={{ transform: `scale(${1 + (audible ? level : 0) * .14})` }}>
+      {immersive ? <Button variant="ghost" size="icon" aria-label={t`Expand`} onClick={() => setCompact(false)}>
         <BotAvatar identity={voice.id} color={voice.color} size={32} />
-      </span>
+      </Button> : <span className={`flex size-9 shrink-0 items-center justify-center transition-[transform,opacity] duration-150 motion-reduce:transition-none ${muted ? "opacity-50" : ""}`} style={{ transform: `scale(${1 + (audible ? level : 0) * .14})` }}>
+        <BotAvatar identity={voice.id} color={voice.color} size={32} />
+      </span>}
       {group ? <span data-testid="voice-member" className="max-w-24 shrink truncate text-xs font-medium">{voice.name}</span> : null}
       <span aria-live="polite" className="sr-only">{status}</span>
       <div className={`flex h-8 items-center justify-center px-1.5 ${liveChosen && realtime?.qwen ? "w-[136px] min-w-0 overflow-hidden" : "w-[136px] shrink-0"}`}>
-        {needsModels
+        {retryLive ? <Button size="sm" className="h-7 w-full rounded-full px-3 text-xs" onClick={retryLive}>{t`Retry`}</Button> : needsModels
           ? phase === "preparing"
             ? <div role="progressbar" aria-label={t`Preparing local voice…`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(downloaded * 100)}
                 className="relative flex h-7 w-full items-center justify-center overflow-hidden rounded-full bg-background/60 text-[11px] tabular-nums text-muted-foreground">
@@ -638,13 +668,13 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       <IconTooltip side="bottom" label={t`End voice conversation`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`End voice conversation`} onClick={end}><X className="size-4"/></Button></IconTooltip>
     </section>
     </LiquidDrop>
-  </div>;
+  </div></>;
 }
 
 const VOICE_BARS = 16;
 /** The floating pill shows the last words, cut at a word so it reads naturally. */
 function overlayTail(text: string, max = 240) {
-  const clean = text.replace(/s+/g, " ").trim();
+  const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
   const tail = clean.slice(clean.length - (max - 1));
   const space = tail.indexOf(" ");

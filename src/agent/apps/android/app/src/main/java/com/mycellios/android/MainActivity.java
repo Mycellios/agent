@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
   private ValueCallback<Uri[]> files;
   private Uri[] pickedFiles;
   private boolean pickerReturned;
-  private PermissionRequest webPermission;
+  private final MicrophonePrompt<PermissionRequest> webPermission = new MicrophonePrompt<>();
   // One pending page request for the position, answered after Android's location permission.
   private GeolocationPermissions.Callback locationCallback;
   private String locationOrigin;
@@ -141,7 +141,7 @@ public class MainActivity extends Activity {
       }catch(JSONException ignored){}
     });
     web.setWebViewClient(new WebViewClient(){
-      @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){page=null;chatReady=false;stopSpeech();cancelFilePicker();if(share!=null)share.offered=false;}
+      @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){denyWebMicrophone();page=null;chatReady=false;stopSpeech();cancelFilePicker();if(share!=null)share.offered=false;}
       @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
         if(!request.isForMainFrame())return false;
         String url=request.getUrl().toString();
@@ -180,9 +180,10 @@ public class MainActivity extends Activity {
       @Override public void onPermissionRequest(PermissionRequest request){runOnUiThread(()->{
         if(!canInteract() || !NavigationPolicy.mayRecord(web.getUrl()) || !NavigationPolicy.trustedOrigin(request.getOrigin().toString()) || !Arrays.equals(request.getResources(),new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE})){request.deny();return;}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-        else {webPermission=request;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},2);}
+        else if(webPermission.begin(request))requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},2);
+        else request.deny();
       });}
-      @Override public void onPermissionRequestCanceled(PermissionRequest request){if(webPermission==request)webPermission=null;}
+      @Override public void onPermissionRequestCanceled(PermissionRequest request){webPermission.cancel(request);}
       @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){runOnUiThread(()->{
         if(!canInteract() || !NavigationPolicy.mayLocate(web.getUrl()) || !NavigationPolicy.trustedOrigin(origin)){callback.invoke(origin,false,false);return;}
         if(hasLocationPermission()){callback.invoke(origin,true,false);return;}
@@ -397,6 +398,7 @@ public class MainActivity extends Activity {
       web.loadUrl(NavigationPolicy.BOOTSTRAP);
     }
     web.onResume();
+    finishWebMicrophone();
     finishFilePicker();
     dispatchNotification();
     if (permissionReady) {
@@ -417,12 +419,27 @@ public class MainActivity extends Activity {
     } catch (Exception ignored) { /* The settings page may have been closed. */ }
   }
 
+  private void denyWebMicrophone() {
+    PermissionRequest request = webPermission.clear();
+    if (request != null) request.deny();
+  }
+
+  private void finishWebMicrophone() {
+    PermissionRequest request = webPermission.takeReady(canInteract());
+    if (request == null) return;
+    if (NavigationPolicy.mayRecord(web.getUrl()) && NavigationPolicy.trustedOrigin(request.getOrigin().toString())
+        && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+      request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+    else request.deny();
+  }
+
   @Override protected void onStop() {
+    denyWebMicrophone();
     if (appLock != null) appLock.background();
     super.onStop();
   }
-  @Override protected void onPause(){foreground=false;NativePush.foreground(this, false);if(!awaitingPermission)finishSpeech();if(webPermission!=null){webPermission.deny();webPermission=null;}if(web!=null){CookieManager.getInstance().flush();web.onPause();}super.onPause();}
-  @Override protected void onDestroy(){if(appLock!=null)appLock.destroy();pushRequest=null;pushExecutor.shutdownNow();shareExecutor.shutdownNow();share=null;NativePush.foreground(this, false);stopSpeech();if(web!=null){web.removeAllViews();web.destroy();}super.onDestroy();}
+  @Override protected void onPause(){foreground=false;NativePush.foreground(this, false);if(!awaitingPermission)finishSpeech();if(web!=null){CookieManager.getInstance().flush();web.onPause();}super.onPause();}
+  @Override protected void onDestroy(){denyWebMicrophone();if(appLock!=null)appLock.destroy();pushRequest=null;pushExecutor.shutdownNow();shareExecutor.shutdownNow();share=null;NativePush.foreground(this, false);stopSpeech();if(web!=null){web.removeAllViews();web.destroy();}super.onDestroy();}
   @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);web.saveState(state);}
   @Override public void onBackPressed(){if(appLock!=null && appLock.locked()){super.onBackPressed();return;}if(captureId!=null){finishSpeech();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
   private boolean hasLocationPermission(){
@@ -437,7 +454,10 @@ public class MainActivity extends Activity {
   @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==4){finishPushPermission();return;}if(request==5){finishLocationPermission();return;}awaitingPermission=false;
     boolean granted=grants.length>0 && grants[0]==PackageManager.PERMISSION_GRANTED;
     if(request==1 && captureId!=null){if(granted){if(foreground)startSpeech();else permissionReady=true;}else speechError("Microphone permission is required. Try again after allowing it.");}
-    if(request==2 && webPermission!=null){if(granted && canInteract() && NavigationPolicy.mayRecord(web.getUrl()))webPermission.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});else webPermission.deny();webPermission=null;}
+    if(request==2){
+      if(!granted) denyWebMicrophone();
+      else { webPermission.granted(); finishWebMicrophone(); }
+    }
   }
   @Override protected void onActivityResult(int request, int result, Intent intent) {
     super.onActivityResult(request, result, intent);
