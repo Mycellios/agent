@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { isSmallMicoContext, parsePairedAntseedModelId } from "@mycellios/contracts";
 import type { ChatModelChoice } from "@mycellios/core";
-import { groupModelChoices, MODEL_SEARCH_THRESHOLD } from "@mycellios/core";
+import { filterModelChoices, groupModelChoices, MODEL_SEARCH_THRESHOLD } from "@mycellios/core";
 import {
   Button,
   Command,
@@ -10,6 +10,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  OptionSelect,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -20,12 +21,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@mycellios/ui-web";
-import { Check, ChevronDownIcon, Circle, Plus } from "lucide-react";
+import { Check, ChevronDownIcon, Settings2 } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { InfoTooltip } from "../../components/InfoTooltip";
 import { SmallContextHint, SmallContextMark } from "../../components/SmallContextMark";
 import { TextOnlyMark } from "../../components/TextOnlyMark";
-import { ProviderLogo, providerLogoKey } from "../../components/ProviderLogo";
+import { providerLogoKey } from "../../components/ProviderLogo";
 
 const PROVIDER_BRANDS: Partial<Record<string, string>> = {
   openai: "ChatGPT",
@@ -45,8 +46,6 @@ export function ChatModelPicker({
   onChange,
   inline = false,
   defaultKey,
-  currentProvider,
-  heading,
   onManage,
   providerIds,
   nativeHost,
@@ -67,8 +66,6 @@ export function ChatModelPicker({
   onChange: (key: string) => void;
   inline?: boolean;
   defaultKey?: string;
-  currentProvider?: string;
-  heading?: string;
   onManage?: () => void;
   providerIds?: Readonly<Record<string, string>>;
   nativeHost?: "desktop" | "server";
@@ -87,6 +84,7 @@ export function ChatModelPicker({
   const { t } = useLingui();
   const imagesHintId = useId();
   const contextHintId = useId();
+  const defaultHintId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [olderOpen, setOlderOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -99,10 +97,6 @@ export function ChatModelPicker({
     providerIds?.[name] ?? choices.find(choice => choice.providerLabel === name)?.provider;
   const providerOrigin = (name: string) => {
     const id = providerId(name);
-    if (id === "device") {
-      const paired = choices.some(choice => choice.providerLabel === name && choice.modelId && parsePairedAntseedModelId(choice.modelId));
-      return paired ? t`Via a linked PC` : t`On your PC`;
-    }
     if (id?.startsWith("native-")) {
       if (nativeHost === "desktop") return t`On the Mico's PC`;
       if (nativeHost === "server") return t`In the cloud`;
@@ -111,11 +105,13 @@ export function ChatModelPicker({
     return t`Connection`;
   };
   const unavailableKeys = new Map(choices.filter(choice => choice.unavailable).map(choice => [choice.key, choice.unavailableLabel] as const));
-  const inheritedProvider = choices.find(choice => choice.key === defaultKey)?.providerLabel;
-  const grouped = useMemo(() => groupModelChoices(
-    inline && activeProvider ? choices.filter((choice) => choice.providerLabel ? choice.providerLabel === activeProvider : !defaultKey || !inheritedProvider || activeProvider === inheritedProvider) : choices,
-    query,
-  ), [choices, inline, activeProvider, inheritedProvider, defaultKey, query]);
+  const grouped = useMemo(() => {
+    if (!inline || !activeProvider) return groupModelChoices(choices, query);
+    const data = filterModelChoices(choices.filter(choice => choice.providerLabel === activeProvider), query);
+    return [{ key: activeProvider, heading: undefined, data: data.map(choice => ({
+      ...choice, title: choice.title ?? choice.modelLabel ?? choice.label,
+    })) }];
+  }, [choices, inline, activeProvider, query]);
   const networkHeading = t`Mycellios network`;
   const antseedHeading = "AntSeed";
   const showNetworkSection = inline && activeProvider === "Mycellios" && modelOrigins !== undefined;
@@ -139,10 +135,11 @@ export function ChatModelPicker({
   const smallContext = (choice: ChatModelChoice | undefined) => isSmallMicoContext(choice?.contextWindow);
   const contextHint = choices.some(smallContext) ? <SmallContextHint id={contextHintId} /> : null;
   const describedBy = (choice: ChatModelChoice | undefined) =>
-    [choice?.images === false ? imagesHintId : null, smallContext(choice) ? contextHintId : null]
+    [choice?.images === false ? imagesHintId : null, smallContext(choice) ? contextHintId : null,
+      inline && choice?.key && choice.key === defaultKey ? defaultHintId : null]
       .filter(Boolean).join(" ") || undefined;
 
-  if (!inline && choices.length <= MODEL_SEARCH_THRESHOLD) {
+  if (!inline && !unavailableKeys.size && choices.length <= MODEL_SEARCH_THRESHOLD) {
     return (
       <Select value={value} onValueChange={(key) => { if (key !== null) onChange(key); }}>
         {imagesHint}
@@ -177,7 +174,7 @@ export function ChatModelPicker({
   // Older models fold under one row per section; a search and the current choice show them.
   const searching = query.trim() !== "";
   const folded = (choice: ChatModelChoice) =>
-    !searching && choice.listing === "older" && choice.key !== value;
+    !searching && choice.listing === "older" && choice.key !== value && choice.key !== defaultKey;
   function olderCount(data: readonly ChatModelChoice[]) {
     return data.filter(folded).length;
   }
@@ -211,7 +208,7 @@ export function ChatModelPicker({
         </CommandEmpty> : null}
         {sections.map((section) => (
           <CommandGroup key={section.key} forceMount={keepNetworkSection && section.key === "mycellios-network"}
-            className={inline ? "p-0 pt-1" : undefined} heading={inline && section.heading === activeProvider ? undefined : section.heading}>
+            className={inline ? "p-0 pt-1" : undefined} heading={section.heading}>
             {section.key === "mycellios-network" && section.data.length === 0 && mycelliosCatalogReady ? (
               <p role="status" className="px-2.5 py-2 text-xs text-muted-foreground">{t`No chat models available right now.`}</p>
             ) : null}
@@ -225,7 +222,7 @@ export function ChatModelPicker({
                 data-checked={choice.key === value}
                 disabled={unavailableKeys.has(choice.key)}
                 className={inline
-                  ? "min-h-7 gap-2 rounded-md px-2.5 py-1 text-sm [&>svg:last-child]:hidden"
+                  ? "min-h-9 items-start gap-2 rounded-md px-2.5 py-2 text-sm [&>svg:last-child]:hidden"
                   : undefined}
                 aria-describedby={describedBy(choice)}
                 onSelect={() => {
@@ -233,20 +230,18 @@ export function ChatModelPicker({
                   openChange(false);
                 }}
               >
-                {inline ? (choice.key === value
-                  ? <Check aria-hidden className="size-3.5 shrink-0 rounded-full bg-foreground p-0.5 text-background!" />
-                  : <Circle aria-hidden className="size-3.5 shrink-0 text-muted-foreground/50" />) : null}
-                <span className={`min-w-0 truncate ${inline ? "" : "flex-1"}`}>
-                  {choice.title ?? choice.label}
+                {inline ? <Check aria-hidden className={`mt-0.5 size-4 shrink-0 ${choice.key === value ? "" : "invisible"}`} /> : null}
+                <span className="flex min-w-0 flex-1 flex-col items-start">
+                  <span className="max-w-full whitespace-normal wrap-anywhere" dir="auto">{choice.title ?? choice.label}</span>
+                  {inline && choice.key && choice.key === defaultKey ? (
+                    <span id={defaultHintId} className="text-xs text-muted-foreground">{t`Default model`}</span>
+                  ) : null}
+                  {unavailableKeys.has(choice.key) ? <span className="text-xs text-muted-foreground">{unavailableKeys.get(choice.key) ?? t`Unavailable`}</span> : null}
                 </span>
-                {inline && choice.key && choice.key === defaultKey ? (
-                  <span className="shrink-0 rounded-full bg-accent px-1.5 text-[11px] text-muted-foreground">{t`Default`}</span>
-                ) : null}
-                {choice.listing === "new" ? (
+                {!inline && choice.listing === "new" ? (
                   <span className="shrink-0 rounded-full bg-accent px-1.5 text-[11px] text-muted-foreground">{t`New`}</span>
                 ) : null}
                 {smallContext(choice) ? <SmallContextMark /> : null}
-                {unavailableKeys.has(choice.key) ? <span className="shrink-0 text-xs text-muted-foreground">{unavailableKeys.get(choice.key) ?? t`Unavailable`}</span> : null}
                 {choice.images === false ? (
                   <span className="shrink-0 text-muted-foreground">
                     <TextOnlyMark />
@@ -294,87 +289,78 @@ export function ChatModelPicker({
       if (family) family.routes.push(route);
       else families.set(key, { label: brand ?? route.name, routes: [route] });
     }
-    const activeFamily = [...families.values()].find(family => family.routes.some(route => route.name === activeProvider));
+    const activeFamilyKey = [...families].find(([, family]) => family.routes.some(route => route.name === activeProvider))?.[0];
+    const activeFamily = activeFamilyKey ? families.get(activeFamilyKey) : undefined;
     const hasAlternatives = (activeFamily?.routes.length ?? 0) > 1;
-    const origin = activeProvider ? providerOrigin(activeProvider) : undefined;
-    const showOrigin = !hasAlternatives && activeProvider && origin &&
-      activeProvider !== origin && !activeProvider.endsWith(` · ${origin}`);
+    const activeId = activeProvider ? providerId(activeProvider) : undefined;
+    const linkedPc = activeId === "device" && choices.some(choice =>
+      choice.providerLabel === activeProvider && choice.modelId && parsePairedAntseedModelId(choice.modelId));
     const browseProvider = (name: string) => {
       setProvider(name);
       onProviderChange?.(name);
       setQuery("");
     };
     return (
-      <div className="grid min-w-0 grid-cols-[min(7rem,38%)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-2 p-3">
         {imagesHint}
         {contextHint}
         {providers.length || onManage ? (
-          <div className="flex min-w-0 flex-col items-center gap-0.5 border-e border-border bg-muted/30 px-1 py-2" role="group" aria-label={t`Providers`}>
-            {[...families].map(([key, family]) => {
-              const first = family.routes[0]!;
-              const label = family.routes.length > 1 ? family.label : first.name;
-              return <Button key={key} type="button" size="sm" variant={activeFamily === family ? "secondary" : "ghost"}
-                className="h-auto min-h-9 w-full justify-start gap-1.5 rounded-md px-1.5 py-1 text-start"
-                aria-pressed={activeFamily === family} aria-label={label} title={label}
-                onClick={() => { if (activeFamily !== family) browseProvider(first.name); }}>
-                <span className="grid size-5 shrink-0 place-items-center"><ProviderLogo name={first.name} providerId={first.id} /></span>
-                <span className="line-clamp-2 min-w-0 whitespace-normal break-words text-xs leading-tight" dir="auto">{label}</span>
-              </Button>;
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            {providers.length ? (
+              <OptionSelect aria-label={t`Provider`} size="sm"
+                className="min-h-8 min-w-0 flex-1 py-1.5 data-[size=sm]:h-auto *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:wrap-anywhere"
+                value={activeFamilyKey ?? null}
+                options={[...families].map(([value, family]) => ({
+                  value, label: family.routes.length > 1 ? family.label : family.routes[0]!.name,
+                }))}
+                onValueChange={key => {
+                  const route = families.get(key)?.routes[0];
+                  if (route && key !== activeFamilyKey) browseProvider(route.name);
+                }} />
+            ) : null}
+            {hasAlternatives && activeFamily ? (
+              <InfoTooltip label={activeFamily.label} icon="info">
+                {t`Using models keeps the Mycellios engine. Running a program uses the provider configured in that program.`}
+              </InfoTooltip>
+            ) : null}
             {onManage ? (
-              <Button type="button" size="icon-sm" variant="ghost" className="h-8 w-8 rounded-md text-muted-foreground" aria-label={t`Manage providers`} title={t`Manage providers`} onClick={onManage}>
-                <Plus size={16} aria-hidden />
+              <Button type="button" size="icon-sm" variant="ghost" aria-label={t`Manage providers`} title={t`Manage providers`} onClick={onManage}>
+                <Settings2 aria-hidden />
               </Button>
             ) : null}
           </div>
         ) : null}
-        <div className="min-w-0 px-2 py-2">
-          <div className="mb-2 space-y-0.5 px-2.5">
-            <div className="flex items-center gap-2">
-              <p className="min-w-0 truncate text-sm font-semibold" dir="auto">{heading ?? (hasAlternatives ? activeFamily?.label : activeProvider) ?? t`Model`}</p>
-              {hasAlternatives && activeFamily ? (
-                <InfoTooltip label={activeFamily.label} icon="info">
-                  {t`Using models keeps the Mycellios engine. Running a program uses the provider configured in that program.`}
-                </InfoTooltip>
-              ) : null}
-            </div>
-            {showOrigin ? <p className="text-xs text-muted-foreground">{origin}</p> : null}
+        {hasAlternatives && activeFamily ? (
+          <div className="flex flex-wrap items-stretch gap-1" role="group" aria-label={activeFamily.label}>
+            {activeFamily.routes.map(({ name, id }) => {
+              const source = providerOrigin(name);
+              const runsProgram = id?.startsWith("native-") === true;
+              const program = id === "native-codex" ? "Codex" : name;
+              const providerName = name === `${activeFamily.label} · ${source}` ? source : name;
+              const title = runsProgram
+                ? t`Run ${program}`
+                : providerName;
+              return (
+                <Button key={name} type="button" size="sm" variant={name === activeProvider ? "secondary" : "ghost"}
+                  aria-pressed={name === activeProvider}
+                  className="h-auto min-h-8 min-w-0 max-w-full flex-col items-start justify-center gap-0.5 rounded-md px-2 py-1.5 text-start whitespace-normal"
+                  onClick={() => browseProvider(name)}>
+                  <span className="max-w-full wrap-anywhere text-xs leading-tight" dir="auto">{title}</span>
+                  {runsProgram ? <span className="text-xs leading-tight text-muted-foreground">{source}</span> : null}
+                </Button>
+              );
+            })}
           </div>
-          {currentProvider ? (
-            <p className="mb-1 truncate px-1 text-xs text-muted-foreground" title={currentProvider}>
-              {currentProvider === activeProvider ? t`Provider for this Mico` : t`Choose a model to use this provider`}
-            </p>
-          ) : null}
-          {heading && activeProvider ? <p className="mb-1 truncate px-1 text-xs text-muted-foreground">{activeProvider}</p> : null}
-          {hasAlternatives && activeFamily ? (
-            <div className="mb-2 grid gap-1 px-1" role="group" aria-label={activeFamily.label}>
-              {activeFamily.routes.map(({ name, id }) => {
-                const source = providerOrigin(name);
-                const runsProgram = id?.startsWith("native-") === true;
-                const program = id === "native-codex" ? "Codex" : name;
-                const providerName = name === `${activeFamily.label} · ${source}` ? activeFamily.label : name;
-                const title = runsProgram
-                  ? t`Run ${program}`
-                  : t`Use models from ${providerName}`;
-                return (
-                  <Button key={name} type="button" size="sm" variant={name === activeProvider ? "secondary" : "ghost"}
-                    aria-pressed={name === activeProvider}
-                    className="h-auto min-h-8 w-full items-start justify-center gap-0.5 rounded-md px-2 py-1.5 text-start whitespace-normal flex-col"
-                    onClick={() => browseProvider(name)}>
-                    <span className="text-xs leading-tight" dir="auto">{title}</span>
-                    {runsProgram ? <span className="text-xs leading-tight text-muted-foreground">{source}</span> : null}
-                  </Button>
-                );
-              })}
-            </div>
-          ) : null}
-          {providerContent?.(activeProvider ?? "") ?? options}
-          {activeProvider && catalogProviders?.includes(activeProvider) && onExplore ? (
-            <Button type="button" variant="ghost" size="sm" className="mt-1 w-full justify-start gap-2" onClick={() => onExplore(activeProvider)}>
-              {t`Explore catalog`}
-            </Button>
-          ) : null}
-        </div>
+        ) : null}
+        {!hasAlternatives && activeProvider && (linkedPc || activeId?.startsWith("native-")) ? (
+          <p className="px-1 text-xs text-muted-foreground">{linkedPc ? t`Via a linked PC` : providerOrigin(activeProvider)}</p>
+        ) : null}
+        {providerContent?.(activeProvider ?? "") ?? options}
+        {activeProvider && catalogProviders?.includes(activeProvider) && onExplore ? (
+          <Button type="button" variant="ghost" size="sm" className="mt-1 w-full justify-start gap-2" onClick={() => onExplore(activeProvider)}>
+            {t`Explore catalog`}
+          </Button>
+        ) : null}
       </div>
     );
   }

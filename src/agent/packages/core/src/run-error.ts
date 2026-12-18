@@ -576,7 +576,7 @@ export function normalizeRunError(
     : translate("The model provider returned an error.");
   const shortRateWindow = /\bper[ -](?:second|minute|hour)\b|\b(?:rpm|tpm)\b/i.test(signals);
   const usageQuota = !shortRateWindow &&
-    /\b(?:quota[_ -](?:exceeded|exhausted)|(?:daily|weekly|monthly|usage|request) quota)\b/i.test(signals);
+    /\b(?:quota[_ -](?:exceeded|exhausted)|(?:daily|weekly|monthly|usage|request) quota|usage limit)\b/i.test(signals);
   const financialQuota =
     /insufficient[_ ](?:quota|balance)|credits?|funds|spend|budget|billing|openrouter_key_limit/i.test(
       signals,

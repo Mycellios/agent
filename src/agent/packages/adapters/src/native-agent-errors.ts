@@ -1,6 +1,7 @@
 import { explicitQuotaReset, providerQuotaReset } from "./provider-quota-wake.js";
 
 const NATIVE_USAGE_LIMIT = "The native agent account has reached its usage limit. Check its plan or wait for the allowance to reset.";
+const NATIVE_BILLING_REFUSAL = "402: The native agent subscription could not be used. Check the provider's billing settings.";
 const RESET_MARKER = " Provider reset at ";
 
 export function isNativeUsageLimit(error: unknown): error is Error {
@@ -54,6 +55,10 @@ export function nativeAgentProtocolError(value: unknown, fallback = "Native agen
   };
   visit(value, 0);
   const details = observations.join("\n").toLowerCase();
+  if (observations.includes("402") ||
+      /\bbilling_error\b|claude code can(?:not|['’]t) use your claude subscription/.test(details)) {
+    return new Error(NATIVE_BILLING_REFUSAL);
+  }
   const message = /insufficient_quota|free-usage-exhausted|quota.{0,30}(exhaust|exceed)|usage limit|subscription.{0,30}limit|you(?:['’]ve| have) hit your limit\b/.test(details)
     ? NATIVE_USAGE_LIMIT
     : /rate.?limit|too many requests|\b429\b/.test(details)

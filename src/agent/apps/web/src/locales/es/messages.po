@@ -21054,3 +21054,20 @@ msgstr "10 min · Hasta 0,10 Créditos"
 
 msgid "Voice and screen guidance only. Audio and screenshots are processed online. Pay for usage plus a 4% fee, included in the limit."
 msgstr "Solo orientación por voz y pantalla. El audio y las capturas se procesan en línea. Pagas el consumo más un 4 % de comisión, incluido en el límite."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Add backup"
+msgstr "Añadir respaldo"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Automatic switching"
+msgstr "Cambio automático de modelo"
+
+#. placeholder {0}: modelLabel(recommended)
+#: src/pages/ModelRoleSettings.tsx
+msgid "Suggested included backup · {0}"
+msgstr "Respaldo sugerido (incluido) · {0}"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "When automatic switching is on, Micos try these models first, then your other connections."
+msgstr "Con el cambio automático activado, los Micos prueban primero estos modelos y luego tus otras conexiones."

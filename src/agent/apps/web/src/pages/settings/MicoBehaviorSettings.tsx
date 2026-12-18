@@ -126,6 +126,18 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
               void save({ kind: "defaults", patch: { planAutoStartSeconds: seconds } });
           }} />} /></SettingsGroup>}
     </> : <>
+      <SettingsGroup title={t`Backup models`}>
+        <SettingsRow label={backupSettings.automaticBackup.title} description={backupSettings.automaticBackup.description}
+          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("automaticBackup")}>
+            {t`Enabled for ${automaticCount} of ${total}`}
+            <span aria-hidden="true" className="ml-2">›</span>
+          </Button>} />
+        <SettingsRow label={backupSettings.paidBackup.title} description={backupSettings.paidBackup.description}
+          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("paidBackup")}>
+            {t`Enabled for ${paidCount} of ${total}`}
+            <span aria-hidden="true" className="ml-2">›</span>
+          </Button>} />
+      </SettingsGroup>
       <SettingsGroup title={t`Conversation`}><SettingsRow label={t`Response style`}
         description={t`Natural shares a brief first step. Classic goes straight to the result. Both keep replies short unless you ask for detail.`}
         control={<OptionSelect aria-label={t`Response style`} value={state.defaults.responseStyle ?? "natural"} disabled={saving}
@@ -137,19 +149,6 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
           const accountInstructions = instructionsDraft ?? savedInstructions;
           if (await save({ kind: "defaults", patch: { accountInstructions } })) setInstructionsDraft(current => current === accountInstructions ? null : current);
         }} />
-      <SettingsGroup>
-        <SettingsRow label={t`Switch models automatically`}
-          description={t`When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another.`}
-          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("automaticBackup")}>
-            {t`Enabled for ${automaticCount} of ${total}`}
-            <span aria-hidden="true" className="ml-2">›</span>
-          </Button>} />
-        <SettingsRow label={backupSettings.paidBackup.title} description={backupSettings.paidBackup.description}
-          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("paidBackup")}>
-            {t`Enabled for ${paidCount} of ${total}`}
-            <span aria-hidden="true" className="ml-2">›</span>
-          </Button>} />
-      </SettingsGroup>
       {desktopBridge() && <SettingsGroup title={t`Local programs`}>
         <SettingsRow label={t`AI Credits per Mico turn`}
           description={t`Allow programs your Micos launch on This PC to use their AI. This applies only in spaces where you own billing.`}

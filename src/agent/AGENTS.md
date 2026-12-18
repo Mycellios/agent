@@ -2926,10 +2926,12 @@
   > Models manages provider connections. Preserve saved account and Space model
   defaults and fallbacks. A specific choice updates only that Mico and can run
   with its own connection even if the account has no general model. The header
-  lists each actual model once and marks the effective selection; inherited
-  defaults resolve to that same row without writing an override on open. Shared
-  defaults stay in Settings > Models, not in a second header editor. Preserve
-  the inherit option in Mico settings and existing saved defaults.
+  uses one provider selector above a full-width searchable model list. Keep
+  model names readable at mobile widths. Mark the effective selection and let
+  a Mico with an override return to the general model by clearing its override.
+  Reselecting an inherited model keeps inheritance. Shared defaults and backups
+  are edited in Settings > Models. Suggest an included model from a different
+  connection when there is no backup, and save it only on explicit selection.
   If its primary slot is empty, chat may start on the first saved backup with
   an owned connection. Preserve the backup order and the existing funding checks.
   Pi's implicit reasoning default does not constrain the saved backups. Preserve
@@ -2937,8 +2939,13 @@
   An upstream concurrency refusal wrapped as a 503 authentication failure is transient.
   Show Pi's bounded retries as live activity in the current turn and preserve
   its existing checks for abandoned calls, settled tools and approved backups.
-  Automatic backup approval is an owner preference for one Mico. It uses the
-  existing ordered backups and retains the selected model for a resumed turn.
+  Owned Micos inherit automatic switching from the account unless overridden.
+  Try the ordered saved backups before other owned connections, and use the
+  separate paid-backup setting for charges on unsaved routes. Retain the
+  selected route for a resumed turn. Classify native subscription billing
+  refusals before passing them to server failover so the raw diagnostic stays
+  private. A provider usage reset belongs to the usage hold, even when the
+  refusal says “usage limit” instead of “quota”.
   A provider-confirmed quota window records the exact route and backup connection
   on the source run. New owned turns revalidate the Mico preference, settings,
   payer and capabilities before using it. With no usable backup, server Pi may

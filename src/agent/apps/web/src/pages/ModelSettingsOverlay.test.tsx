@@ -633,6 +633,28 @@ it("keeps installed CLI selection out of the account API-provider settings", asy
   }
 });
 
+it("recommends an included backup from another connection and saves it only on request", async () => {
+  const primary = { provider: "deepseek", modelId: "deepseek-chat" };
+  models.list.mockResolvedValue([deepseekEntry, openrouterEntry, anthropicKeyEntry]);
+  models.credentials.mockResolvedValue([
+    deepseekCredential,
+    { id: "cred-router", provider: "openrouter", label: "OpenRouter", authKind: "api_key" },
+    { ...anthropicKeyCredential, hasKey: false, authKind: "oauth" },
+  ]);
+  const view = await renderSettings(true, testQueryClient(), "account", true);
+  try {
+    expect(view.container.textContent).toContain("Suggested included backup · Claude fixture");
+    expect(models.setRole).not.toHaveBeenCalled();
+    await click(buttons(view.container, "Add backup")[0]);
+    expect(models.setRole).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      primary, scope: "account",
+      backups: [{ provider: "anthropic", modelId: "claude-fixture", credentialId: "cred-anthropic" }],
+    }), expect.anything());
+  } finally {
+    await view.unmount();
+  }
+});
+
 it("keeps a Space role unchanged when connecting a provider", async () => {
   vi.mocked(rpc.me).mockResolvedValue({
     ...account("deepseek", "deepseek-chat"),

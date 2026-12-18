@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, serverFailoverReason } from "./server-failover.js";
+import { nativeAgentProtocolError, withNativeQuotaReset } from "./native-agent-errors.js";
+import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, serverFailoverCause, serverFailoverReason } from "./server-failover.js";
 
 describe("serverFailoverReason", () => {
   it("fails over on provider limits, balance, outages and rejected keys", () => {
@@ -14,6 +15,21 @@ describe("serverFailoverReason", () => {
     expect(serverFailoverReason("WORK_INCOMPLETE: stopped")).toBeNull();
     expect(serverFailoverReason("This run was interrupted on your PC")).toBeNull();
     expect(serverFailoverReason("The model returned an unusable response.")).toBeNull();
+  });
+
+  it("recognizes a Claude subscription refusal as a billing failure without copying the diagnostic", () => {
+    const refusal = nativeAgentProtocolError({
+      errors: ["Claude Code can't use your Claude subscription. Pay or renew at a private billing URL."],
+    });
+    expect(refusal.message).not.toContain("private billing URL");
+    expect(serverFailoverCause(refusal.message)).toEqual({ cause: "billing", reason: "limit" });
+  });
+
+  it("keeps the provider reset when a native account runs out of usage", () => {
+    const now = Date.UTC(2026, 11, 18, 12);
+    const resetAt = now + 60_000;
+    const refusal = withNativeQuotaReset(nativeAgentProtocolError({ message: "usage limit" }), resetAt);
+    expect(serverFailoverCause(refusal.message, now)).toEqual({ cause: "usage", reason: "limit", resetAt });
   });
 });
 

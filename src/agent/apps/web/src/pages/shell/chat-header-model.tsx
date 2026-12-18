@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { AcpAgentEngine, Bot, Me, ModelCatalogEntry, ModelCredential, NativeAccountEngine, ThinkingLevel } from "@mycellios/contracts";
-import { isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
+import { compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
 import { Button, OptionSelect, Popover, PopoverContent, PopoverTrigger, Spinner, Switch } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,12 +45,15 @@ function selectedNativeProvider(provider: string): NativeProvider | undefined {
   return (Object.keys(NATIVE_PROVIDERS) as NativeProvider[]).find(engine => provider === `native-${engine}`);
 }
 
-function connectionName(connection: ModelCredential) {
+function connectionName(connection: ModelCredential, providerName?: string) {
   if (isMycelliosBaseUrl(connection.baseUrl)) return "Mycellios";
-  if (!connection.baseUrl || !/^OpenAI.compatible(?: \d+)?$/i.test(connection.label)) return connection.label;
+  const label = connection.label || connection.provider;
+  if (!connection.baseUrl || !/^OpenAI.compatible(?: \d+)?$/i.test(label)) {
+    return label === connection.provider ? providerName ?? label : label;
+  }
   try {
     const { hostname } = new URL(connection.baseUrl);
-    return hostname.split(".")[0] === "omniroute" ? "OmniRoute" : hostname;
+    return compatibleConnectionName(connection.baseUrl, hostname.split(".")[0] === "omniroute" ? "OmniRoute" : hostname);
   } catch {
     return connection.label;
   }
@@ -183,7 +186,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   const programNames = new Set<string>(nativeProviders.map(engine => NATIVE_PROVIDERS[engine]));
   const connectionLabels = new Set<string>();
   const namedCredentials = credentials.map(connection => {
-    const name = connectionName(connection);
+    const name = connectionName(connection, catalog.find(entry => entry.provider === connection.provider)?.providerName);
     const source = programNames.has(name) ? `${name} · ${t`Connection`}` : name;
     const label = connectionLabels.has(source) ? `${source} · ${connection.label}` : source;
     connectionLabels.add(source);
@@ -264,19 +267,24 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
     label: model.label, title: model.label, ...signInRequired(engine),
   })));
   const choices = [...chatModelChoices(
-    connected,
+    deviceSelected ? [...connected, {
+      key: modelOptionKey("device", bot.modelId!), provider: "device", providerLabel: onYourPc,
+      modelId: bot.modelId!, label: `${deviceName(bot.modelId!)} (${onYourPc})`, title: deviceName(bot.modelId!),
+    }] : connected,
     value || defaultKey,
     "",
   ).filter((choice) => choice.key && !selectedNativeProvider(choice.provider ?? "")).map(choice => {
     const unavailable = Boolean(mycelliosConnection && choice.provider === mycelliosConnection.provider &&
       (choice.modelId?.startsWith("mycellios/") || savedModelIds(mycelliosConnection).includes(choice.modelId ?? "")) &&
       !connected.some(entry => entry.key === choice.key));
-    return unavailable ? { ...choice, title: choice.modelId?.startsWith("mycellios/") ? choice.modelId.split("/").at(-1) : choice.modelId,
-      providerLabel: "Mycellios", unavailable: true } : choice;
-  }), ...nativeChoices, ...(deviceSelected ? [{
-    key: modelOptionKey("device", bot.modelId!), provider: "device", providerLabel: onYourPc,
-    label: `${deviceName(bot.modelId!)} (${onYourPc})`, title: deviceName(bot.modelId!),
-  }] : [])];
+    if (unavailable) return { ...choice, title: choice.modelId?.startsWith("mycellios/") ? choice.modelId.split("/").at(-1) : choice.modelId,
+      providerLabel: "Mycellios", unavailable: true };
+    if (!choice.providerLabel && choice.provider) {
+      return { ...choice, providerLabel: namedCredentials.find(connection => connection.provider === choice.provider)?.label
+        ?? catalog.find(item => item.provider === choice.provider)?.providerName ?? choice.provider };
+    }
+    return choice;
+  }), ...nativeChoices];
   const label = recovery ? t`Change model` : deviceSelected && !nativeEngine ? deviceName(bot.modelId!) : (catalogEngine ? nativeModel?.label ?? bot.nativeConfig?.modelId ?? nativeName : nativeName) ?? connected.find(choice => choice.key === (value || defaultKey))?.title ?? entry?.label ?? (model?.startsWith("mycellios/") ? model.split("/").at(-1) : model) ?? (me?.needsModel ? t`Choose a model` : t`Model`);
   const headerEffort = ThinkingLevelSchema.safeParse(catalogEngine ? bot.nativeConfig?.thinkingLevel ?? nativeModel?.defaultThinkingLevel : nativeEngine ? undefined : bot.thinkingLevel);
   const effortLabel = headerEffort.success && headerEffort.data !== "off" ? thinkingLevelLabel(headerEffort.data) : null;
@@ -314,6 +322,10 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
 
   function choose(key: string) {
     if (choices.some(choice => choice.key === key && "unavailable" in choice && choice.unavailable)) return;
+    if (!value && key === defaultKey) {
+      setOpen(false);
+      return;
+    }
     const selected = key ? parseModelOptionKey(key) : null;
     const engine = selected ? selectedNativeProvider(selected.provider) : undefined;
     void save(async () => {
@@ -362,7 +374,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
         </PopoverTrigger>
         {open ? <PopoverContent align="end" className={recovery
           ? "app-no-drag w-80 max-w-[calc(100vw-24px)] gap-3 p-3"
-          : "app-no-drag w-[440px] max-w-[calc(100vw-24px)] max-h-(--available-height) gap-0 overflow-y-auto p-0"}>
+          : "app-no-drag w-[420px] max-w-[calc(100vw-24px)] max-h-(--available-height) gap-0 overflow-y-auto p-0"}>
           {recovery ? <label htmlFor={`${id}-model`} className="text-xs font-medium">{t`Model`}</label> : null}
           {recovery ? <p className="text-xs text-muted-foreground">{t`This changes the model for this Mico. Your message stays in the chat.`}</p> : null}
           {credentialsQuery.isPending || catalogQuery.isPending ? (
@@ -371,6 +383,18 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
             </div>
           ) : queryError ? <p role="alert" className="text-xs text-destructive">{errorText(queryError)}</p> :
             <fieldset disabled={saving} className="min-w-0 [&>div]:mt-0 [&>button]:mt-0">
+              {value && general && !explorer ? (
+                <div className={recovery ? "pb-2" : "border-b border-border px-3 py-2"}>
+                  <Button type="button" variant="ghost" size="sm"
+                    className="h-auto min-h-9 w-full flex-wrap justify-start gap-x-2 gap-y-0 px-2 py-1 text-start whitespace-normal"
+                    onClick={() => choose("")}>
+                    <span>{t`Use general model`}</span>
+                    <span className="min-w-0 wrap-anywhere text-xs text-muted-foreground" dir="auto">
+                      {connected.find(choice => choice.key === defaultKey)?.title ?? general.label}
+                    </span>
+                  </Button>
+                </div>
+              ) : null}
               {explorer && me ? <ChatModelCatalog source={explorer} userId={me.userId} spaceId={me.spaceId}
                 onBack={() => { setExploring(null); setError(null); }} onPick={pickCatalog} /> : <ChatModelPicker
                 key={pickerRevision}
@@ -448,7 +472,6 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
               setLastProvider("Mycellios"); setExploring(null); setError(null);
               setPickerRevision(revision => revision + 1);
             }}>{t`Explore models with my credits`}</Button>
-            <p className="mt-1 text-xs text-muted-foreground">{t`Choose a model yourself. Switching keeps this Mico's chat and files.`}</p>
           </div> : null}
           {saving ? <Spinner aria-label={t`Saving…`} className="mx-auto my-2 text-muted-foreground" /> : null}
           {error ? <p role="alert" className="p-2 text-xs text-destructive">{error}</p> : null}

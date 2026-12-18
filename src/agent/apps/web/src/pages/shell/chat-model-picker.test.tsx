@@ -86,18 +86,23 @@ describe("ChatModelPicker", () => {
   it.each([
     ["desktop", "On the Mico's PC"],
     ["server", "In the cloud"],
-  ] as const)("distinguishes a model connection from a %s program", (nativeHost, origin) => {
+  ] as const)("distinguishes a model connection from a %s program", async (nativeHost, origin) => {
     const list = [
       { key: "openai-compatible::remote", label: "Remote model", modelId: "remote", provider: "openai-compatible", providerLabel: "OpenCode · Connection" },
       { key: "native-opencode::local", label: "Program model", modelId: "local", provider: "native-opencode", providerLabel: "OpenCode" },
       { key: "device::local", label: "Local model", modelId: "local", provider: "device", providerLabel: "On your PC" },
     ];
     act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={list[0]!.key} onChange={onChange} nativeHost={nativeHost} />));
-    const providers = [...container.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Providers"] button')];
-    expect(providers.map(button => button.textContent)).toEqual(["OpenCode", "On your PC"]);
+    const provider = container.querySelector<HTMLButtonElement>('button[aria-label="Provider"]')!;
+    expect(provider.textContent).toBe("OpenCode");
+    await act(async () => provider.click());
+    expect([...document.querySelectorAll('[data-slot="select-item"]')].map(item => item.textContent))
+      .toEqual(["OpenCode", "On your PC"]);
+    const sameProvider = [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')][0]!;
+    await act(async () => sameProvider.click());
     const routes = container.querySelector('[role="group"][aria-label="OpenCode"]');
     const buttons = [...routes!.querySelectorAll("button")];
-    expect(buttons[0]?.textContent).toContain("Use models from OpenCode");
+    expect(buttons[0]?.textContent).toBe("Connection");
     expect(buttons[1]?.textContent).toContain("Run OpenCode");
     expect(buttons[1]?.textContent).toContain(origin);
     const info = container.querySelector('button[aria-label="About OpenCode"]');
@@ -105,7 +110,8 @@ describe("ChatModelPicker", () => {
     expect(description?.textContent).toContain("Running a program uses the provider configured in that program.");
     expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true");
     act(() => buttons[1]!.click());
-    expect(options().map(option => option.getAttribute("aria-label"))).toEqual(["Program model"]);
+    expect([...container.querySelectorAll('[data-slot="command-list"] [role="option"]')]
+      .map(option => option.getAttribute("aria-label"))).toEqual(["Program model"]);
     expect(container.textContent).toContain(origin);
     expect(onChange).not.toHaveBeenCalled();
   });
