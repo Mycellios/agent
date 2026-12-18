@@ -40,7 +40,8 @@ function fixture(
     userId: "fixture-owner",
     status: "queued",
     trigger: "routine",
-    routineId: null,
+    // A routine without its source is restricted to review tools. These turns use a live routine.
+    get routineId() { return this.trigger === "routine" ? "fixture-routine" : null; },
     leaseFence: 0,
     checkpoint: null as string | null,
     modelExecution: null as unknown,
@@ -128,6 +129,13 @@ function fixture(
           Object.assign(run, data);
           return { count: 1 };
         },
+      },
+      routine: {
+        ...empty,
+        findUnique: async () => ({
+          id: run.routineId, spaceId: run.spaceId, userId: run.userId, botId: run.botId,
+          createdByTokenName: null, createdByTokenId: null,
+        }),
       },
       task: { findUniqueOrThrow: async () => task, updateMany: async () => ({ count: 1 }) },
       bot: {
