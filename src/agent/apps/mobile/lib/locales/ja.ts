@@ -790,6 +790,7 @@ export const JA_MESSAGES: Record<string, string> = {
   "The server changed while starting the request": "リクエストの開始中にサーバーが変更されました",
   "Update your server to use AI data sharing in this mobile version.":
     "このモバイル版でAIデータ共有を使うには、サーバーを更新してください。",
+  "Connect Composio from Integrations on the web or the desktop app.": "Composio は、ウェブまたはデスクトップアプリの「連携」から接続してください。",
   Authorize: "認可",
   "Waiting…": "待機中…",
   Embedded: "組み込み",

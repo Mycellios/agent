@@ -828,7 +828,7 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "connect_app",
     description:
-      "Show an inline card to connect an app in this chat when you need an unconnected app or the user asks to connect one. Then wait for the user instead of directing them elsewhere.",
+      "Show an inline card to connect an app in this chat. Use it when you need an unconnected app, when the user asks to connect one, and as soon as the conversation turns to doing something with a service you have no tool for (email, chat, spreadsheets, calendar, Discord and the like) even if they did not ask to connect it. Apps no provider lists are reached through the person's own Composio account, and the card then helps them connect Composio first. Show it once per app, then wait for the user instead of directing them elsewhere.",
     inputSchema: {
       type: "object",
       properties: { app: { type: "string", minLength: 1, maxLength: 100 } },

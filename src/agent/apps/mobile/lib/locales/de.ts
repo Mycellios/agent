@@ -835,6 +835,7 @@ export const DE_MESSAGES: Record<string, string> = {
   "Update your server to use AI data sharing in this mobile version.":
     "Aktualisiere deinen Server, um in dieser mobilen Version KI-Daten zu teilen.",
   // lib/app-connect.ts
+  "Connect Composio from Integrations on the web or the desktop app.": "Verbinde Composio unter Integrationen im Web oder in der Desktop-App.",
   Authorize: "Autorisieren",
   "Waiting…": "Warten…",
   // lib/app-version.ts

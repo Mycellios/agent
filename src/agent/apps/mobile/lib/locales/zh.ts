@@ -298,6 +298,7 @@ export const ZH_MESSAGES: Record<string, string> = {
   Asleep: "已休眠",
   Attach: "附件",
   "Attach file": "添加附件",
+  "Connect Composio from Integrations on the web or the desktop app.": "请在网页版或桌面应用的“集成”中连接 Composio。",
   Authorize: "授权",
   "Authorization code": "授权码",
   "Authorization timed out. Please try again.": "授权超时，请重试。",

@@ -1,15 +1,15 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { MessageBlock } from "@mycellios/contracts";
-import { appConnectedInput, waitForConnection } from "@mycellios/core";
+import { appConnectedInput, isComposioConnectBlock, waitForConnection } from "@mycellios/core";
 import { Button, Dialog, DialogClose, DialogContent, DialogTitle } from "@mycellios/ui-web";
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { BuiCard, SuccessPop } from "../../components/ai/primitives";
 import { QuestionOption } from "../../components/QuestionOption";
 import type { ArtifactTarget } from "../../lib/artifact-open";
 import { chartViewport } from "../../lib/chart-viewport";
 import { connectMcpOauth } from "../../lib/mcp-connect";
-import { importChunk } from "../../lib/preload-recovery";
+import { importChunk, lazyComponent } from "../../lib/preload-recovery";
 import { rpc } from "../../lib/rpc";
 import { useArtifactImage } from "../../lib/use-artifact-image";
 import { errorText } from "../../lib/user-error";
@@ -148,7 +148,28 @@ function OnboardingFocusOptionLabel({
   }
 }
 
-export function AppConnectCard({
+// Composio's key-first connection is only needed when its card appears, so it loads on demand.
+const ComposioConnectCard = lazyComponent(() =>
+  import("./ComposioConnectCard").then((module) => module.ComposioConnectCard),
+);
+
+export function AppConnectCard(props: {
+  botId: string;
+  threadId: string;
+  messageId?: string;
+  block: Extract<MessageBlock, { kind: "app_connect" }>;
+}) {
+  if (isComposioConnectBlock(props.block)) {
+    return (
+      <Suspense fallback={null}>
+        <ComposioConnectCard {...props} />
+      </Suspense>
+    );
+  }
+  return <ManagedAppConnectCard {...props} />;
+}
+
+function ManagedAppConnectCard({
   botId,
   threadId,
   messageId,

@@ -844,7 +844,7 @@ export function mcpRoutes(ctx: RouterContext) {
         return { ok: true as const };
       }),
       appConnected: authed.onboarding.appConnected.handler(async ({ context, input }) => {
-        await markAppConnected(
+        const runId = await markAppConnected(
           onboardingDeps,
           context.actor,
           input.botId,
@@ -853,6 +853,12 @@ export function mcpRoutes(ctx: RouterContext) {
           input.threadId,
           input.messageId,
         );
+        if (runId) {
+          // The queued run is durable; a missed wake is repaired by the reconciler.
+          await deps.jobs.enqueue(runContinueJob(runId)).catch((error) => {
+            getLogger().error("composio connected enqueue", error);
+          });
+        }
         return { ok: true as const };
       }),
     },

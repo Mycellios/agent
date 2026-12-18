@@ -1,5 +1,5 @@
 import type { Actor, MessageBlock } from "@mycellios/contracts";
-import { QUEUE_HOLDING_RUN_STATUSES } from "@mycellios/core";
+import { COMPOSIO_CONNECT_ENDPOINT, QUEUE_HOLDING_RUN_STATUSES } from "@mycellios/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@mycellios/db";
 import { appendEventInTransaction, IsolationError, withTransactionRetry } from "@mycellios/db";
 import { requireBotThread } from "./bot-thread.js";
@@ -269,8 +269,12 @@ export async function dismissMcpServerApprovals(
   return seqs;
 }
 
-function mcpConnectedPrompt(name: string): string {
-  return `The user just connected the MCP server ${JSON.stringify(name)} from its approval card, so its tools are available now. Carry on with what they asked for. If nothing is left to do, confirm in one short sentence.`;
+function mcpConnectedPrompt(name: string, endpoint: string | null): string {
+  const base = `The user just connected the MCP server ${JSON.stringify(name)} from its approval card, so its tools are available now. Carry on with what they asked for. If nothing is left to do, confirm in one short sentence.`;
+  // Composio only holds the app the person asked about once they authorize it, so say what comes next.
+  return endpoint === COMPOSIO_CONNECT_ENDPOINT
+    ? `${base} If they were asking about an app that is not connected yet, use Composio's tools to start its connection and give them the authorization link, in a short plain sentence.`
+    : base;
 }
 
 /** Approving a card in a chat is the user's turn: queue a hidden-prompt run (like
@@ -310,7 +314,7 @@ export async function queueMcpConnectedRun(
     }),
     tx.mcpServer.findFirst({
       where: { id: input.serverId, spaceId: actor.spaceId, userId: actor.userId },
-      select: { name: true },
+      select: { name: true, endpoint: true },
     }),
   ]);
   if (!bot || busy || !server) return null;
@@ -320,7 +324,7 @@ export async function queueMcpConnectedRun(
       botId: input.botId,
       threadId: thread.id,
       userId: actor.userId,
-      prompt: mcpConnectedPrompt(server.name),
+      prompt: mcpConnectedPrompt(server.name, server.endpoint),
       status: "queued",
     },
   });

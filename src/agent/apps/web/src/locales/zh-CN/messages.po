@@ -8954,3 +8954,23 @@ msgstr "查看全部 {0} 个应用"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "收起"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Composio connection"
+msgstr "Composio 连接"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Connect Composio"
+msgstr "连接 Composio"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "One connection for Gmail, Slack, Discord, Google Sheets and thousands more apps."
+msgstr "一次连接，即可使用 Gmail、Slack、Discord、Google Sheets 等数千款应用。"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "It is what lets me use {0} for you."
+msgstr "有了它，我就能替你使用 {0}。"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Could not connect Composio"
+msgstr "无法连接 Composio"
