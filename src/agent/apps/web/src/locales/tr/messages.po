@@ -8996,3 +8996,23 @@ msgstr "Otomatik bellek ayarlarınız nedeniyle duraklatıldı."
 
 msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans."
 msgstr "Özel ana sohbette bir dakika sessizlikten sonra Micolar mesajlarınızı inceleyebilir ve saat diliminizde günde bir kez son tarih uyarısı gönderebilir. Alan başına günde en fazla 12 inceleme, sonuç olmasa bile otomatik bellek bütçesini paylaşır. Saat dilimi yoksa sunucu saati kullanılır. Micolar varsa daha ucuz uyumlu bir model seçer veya açık planlar için yerel kurallar kullanır."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Composio connection"
+msgstr "Composio bağlantısı"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Connect Composio"
+msgstr "Composio'yu bağla"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "One connection for Gmail, Slack, Discord, Google Sheets and thousands more apps."
+msgstr "Gmail, Slack, Discord, Google Sheets ve binlerce uygulama için tek bağlantı."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "It is what lets me use {0} for you."
+msgstr "{0} uygulamasını senin için kullanabilmemi sağlayan şey bu."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Could not connect Composio"
+msgstr "Composio bağlanamadı"

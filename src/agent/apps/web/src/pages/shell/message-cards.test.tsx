@@ -116,3 +116,42 @@ it("finishes browser authorization through the server when Desktop returns no po
     host.remove();
   }
 });
+
+it("renders the key-first Composio card instead of the provider authorize button", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <AppConnectCard
+          botId="bot"
+          threadId="chat"
+          block={{
+            kind: "app_connect",
+            connectorId: "composio-connect",
+            provider: "composio-connect",
+            name: "Composio",
+            description: "",
+            logo: null,
+            status: "pending",
+            forApp: { name: "Discord", logo: null },
+          }}
+        />,
+      ),
+    );
+    // The card loads on demand; wait for its chunk.
+    for (let i = 0; i < 100 && !host.querySelector('[data-testid="composio-connect-card"]'); i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+    expect(host.querySelector('[data-testid="composio-connect-card"]')).not.toBeNull();
+    expect(host.textContent).toContain("Discord");
+    expect(host.textContent).not.toContain("Authorize");
+    expect(calls.begin).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

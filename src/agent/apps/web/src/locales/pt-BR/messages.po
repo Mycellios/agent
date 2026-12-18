@@ -8996,3 +8996,23 @@ msgstr "Pausado pelas configurações de memória automática."
 
 msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans."
 msgstr "Após um minuto de silêncio no chat principal privado, os Micos podem revisar suas mensagens e avisar sobre prazos uma vez por dia no seu fuso horário. Até 12 análises diárias por espaço compartilham o orçamento da memória automática, mesmo sem resultados. Sem fuso horário salvo, vale a hora do servidor. Os Micos escolhem um modelo compatível mais barato quando disponível ou aplicam regras locais a planos explícitos."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Composio connection"
+msgstr "Conexão do Composio"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Connect Composio"
+msgstr "Conectar o Composio"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "One connection for Gmail, Slack, Discord, Google Sheets and thousands more apps."
+msgstr "Uma única conexão para Gmail, Slack, Discord, Google Sheets e milhares de outros apps."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "It is what lets me use {0} for you."
+msgstr "É o que me permite usar {0} por você."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Could not connect Composio"
+msgstr "Não foi possível conectar o Composio"

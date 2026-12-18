@@ -1579,6 +1579,17 @@
   connect the picked app when Composio is connected, otherwise the key dialog opens. The directory only names apps;
   never treat it as proof that an app is connected. Verify BuiltinConnectBody, PluginsOverlay, composio-apps and
   mcp-connect tests.
+- `connect_app` is also the proactive offer: the Mico shows the card as soon as a
+  conversation turns to an app it has no tool for. An app no managed provider lists
+  (the shared Composio account is retired) goes through the person's own Composio:
+  `connectApp` shows the Composio card (`composioConnectCard`, `forApp` names the app and
+  its logo), or the ordinary `mcp_approval` card when their Composio exists but this Mico
+  has no assignment, or only says Composio is ready. The web card (`ComposioConnectCard`)
+  reuses the key-first `BuiltinConnectBody`, then assigns the Mico and calls
+  `onboarding.appConnected`; the server paints the card only when an enabled Composio server
+  is usable by that Mico and queues one wake-up run (`queueMcpConnectedRun`) the first time.
+  Mobile has no key step and points to the web or desktop app. Verify connect-app,
+  app-connect, onboarding, ComposioConnectCard, message-cards and mobile app-connect tests.
 - Marketplace integrations include a bundled remote MCP catalog when no managed
   provider is configured. Preserve managed-provider entries and deduplicate by
   app slug. Bind creation, OAuth and health checks to the edited Space; do not

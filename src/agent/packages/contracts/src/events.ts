@@ -234,6 +234,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     description: z.string(),
     logo: z.string().nullable(),
     status: z.enum(["pending", "connected"]),
+    /** The Composio card only: the app the person was talking about, so the card says why it is shown. */
+    forApp: z.object({ name: z.string().max(100), logo: z.string().nullable() }).optional(),
   }),
   z.object({
     kind: z.literal("connect"),

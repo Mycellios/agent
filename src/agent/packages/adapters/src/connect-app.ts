@@ -1,6 +1,13 @@
 import type { AdapterContext, ManagedConnectorProvider } from "@mycellios/adapter-kit";
 import type { MessageBlock } from "@mycellios/contracts";
-import { appConnectCard, matchAppCatalog, matchesAppConnection } from "@mycellios/core";
+import {
+  appConnectCard,
+  COMPOSIO_CONNECT_ENDPOINT,
+  composioConnectCard,
+  isComposioConnectBlock,
+  matchAppCatalog,
+  matchesAppConnection,
+} from "@mycellios/core";
 import type { PrismaClient, ThreadEvents } from "@mycellios/db";
 import { appendEventInTransaction, createThreadMessageInTransaction } from "@mycellios/db";
 
@@ -38,13 +45,17 @@ export async function connectApp(
       catalog.filter((item) => item.connected),
       app,
     ) ?? matchAppCatalog(catalog, app);
-  if (!entry) return { error: "No such app is available in the connector catalog." };
-  if (entry.connected)
+  if (entry?.connected)
     return {
       status: "connected",
       message: "This app is already connected and its tools are available.",
     };
-  const block = appConnectCard(entry);
+  const prepared = entry
+    ? { block: appConnectCard(entry), same: (candidate: MessageBlock) =>
+        matchesAppConnection(candidate, entry.connectorId, entry.slug) && candidate.status === "pending" }
+    : await composioFallback(deps, target, context, app.trim());
+  if ("result" in prepared) return prepared.result;
+  const { block, same } = prepared;
   const committed = await deps.prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR UPDATE`;
     const nonce = `connect-app:${effectId}`;
@@ -60,16 +71,7 @@ export async function connectApp(
       orderBy: { createdAt: "desc" },
       take: RECENT_MESSAGES,
     });
-    if (
-      recent.some((message) =>
-        (message.blocks as MessageBlock[]).some(
-          (candidate) =>
-            matchesAppConnection(candidate, entry.connectorId, entry.slug) &&
-            candidate.status === "pending",
-        ),
-      )
-    )
-      return null;
+    if (recent.some((message) => (message.blocks as MessageBlock[]).some(same))) return null;
     const message = await createThreadMessageInTransaction(tx, {
       threadId: target.threadId,
       botId: target.botId,
@@ -96,8 +98,73 @@ export async function connectApp(
     );
   return {
     status: "pending",
-    message: committed
-      ? "Connection card shown. Wait for the user to connect the app."
-      : "Connection card already shown. Wait for the user to connect the app.",
+    message: block.kind === "app_connect" && isComposioConnectBlock(block)
+      ? committed
+        ? "Composio is not connected yet, so a card to connect it was shown. Tell the person in one or two plain sentences that Composio is a single connection that lets you use this app and thousands of others, and that they only need to follow the two steps on the card (copy their key, paste it, press Connect). Then wait: you continue on your own once they connect it, and you then connect the app through Composio and give them its authorization link."
+        : "The Composio card is already shown. Wait for the person to connect it."
+      : committed
+        ? "Connection card shown. Wait for the user to connect the app."
+        : "Connection card already shown. Wait for the user to connect the app.",
+  };
+}
+
+type Prepared =
+  | { result: Record<string, unknown> }
+  | { block: MessageBlock; same: (candidate: MessageBlock) => boolean };
+
+/** An app no managed provider lists is reached through the person's own Composio account. */
+async function composioFallback(
+  deps: { prisma: PrismaClient },
+  target: { spaceId: string; botId: string },
+  context: AdapterContext,
+  app: string,
+): Promise<Prepared> {
+  const servers = await deps.prisma.mcpServer.findMany({
+    where: {
+      spaceId: target.spaceId,
+      userId: context.userId,
+      endpoint: COMPOSIO_CONNECT_ENDPOINT,
+      enabled: true,
+      memoryConnection: null,
+    },
+    select: {
+      id: true,
+      name: true,
+      transport: true,
+      endpoint: true,
+      allMicos: true,
+      assignments: { where: { botId: target.botId }, select: { id: true } },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  if (servers.some((server) => server.allMicos || server.assignments.length > 0)) {
+    return {
+      result: {
+        status: "composio_connected",
+        message: `Composio is already connected and its tools are available. Use them to connect ${app} (or to do what the person asked with it) and give them the authorization link if it needs one. Do not show another card.`,
+      },
+    };
+  }
+  const idle = servers[0];
+  if (idle) {
+    return {
+      block: {
+        kind: "mcp_approval",
+        name: idle.name,
+        serverId: idle.id,
+        transport: idle.transport as "streamable_http",
+        endpoint: idle.endpoint,
+        needsOAuth: false,
+        status: "pending",
+      },
+      same: (candidate) =>
+        candidate.kind === "mcp_approval" &&
+        candidate.serverId === idle.id &&
+        candidate.status === "pending",
+    };
+  }
+  return {
+    block: composioConnectCard(app),
+    same: (candidate) => isComposioConnectBlock(candidate) && candidate.status === "pending",
   };
 }

@@ -800,6 +800,7 @@ export const NL_MESSAGES: Record<string, string> = {
     "De server is gewijzigd tijdens het starten van het verzoek",
   "Update your server to use AI data sharing in this mobile version.":
     "Werk je server bij om AI-gegevensdeling in deze mobiele versie te gebruiken.",
+  "Connect Composio from Integrations on the web or the desktop app.": "Verbind Composio via Integraties op het web of in de desktop-app.",
   Authorize: "Autoriseren",
   "Waiting…": "Wachten…",
   Embedded: "Ingesloten",
