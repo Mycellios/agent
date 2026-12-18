@@ -422,6 +422,33 @@ async function insertWithinRoutineLimit(
   }));
 }
 
+/** The owner's refusal when a new active routine would pass MAX_ACTIVE_ROUTINES_PER_BOT. */
+export const OWNER_ROUTINE_LIMIT_MESSAGE =
+  `This Mico already has ${MAX_ACTIVE_ROUTINES_PER_BOT} active routines. Pause or delete one before adding another.`;
+
+/**
+ * The owner's own creation in the app, under the same locks and limit as every other creator
+ * (lockRoutineWriters: the chat the row points at, then the Mico's row, then its routine rows): the
+ * active routines are counted and the row inserted in one transaction, so it can never be the 51st
+ * after a managed setup (the evening check, the pending review) or a tool took the last slot at the
+ * same moment. Only an active new row is refused; a paused one takes no slot. Its name is free, as
+ * before. Database only, retried on a serialization failure or deadlock.
+ */
+export async function insertOwnerRoutineWithinLimit<T>(
+  prisma: PrismaClient,
+  target: { spaceId: string; botId: string; threadId: string | null; active: boolean },
+  insert: (tx: Tx) => Promise<T>,
+): Promise<{ row: T } | { error: string }> {
+  return withTransactionRetry(() => prisma.$transaction(async (tx) => {
+    await lockRoutineWriters(tx, { threadId: target.threadId, botId: target.botId });
+    if (target.active) {
+      const active = await tx.routine.count({ where: { spaceId: target.spaceId, botId: target.botId, active: true } });
+      if (active >= MAX_ACTIVE_ROUTINES_PER_BOT) return { error: OWNER_ROUTINE_LIMIT_MESSAGE };
+    }
+    return { row: await insert(tx) };
+  }));
+}
+
 /**
  * Persist and enqueue a bot routine. It runs in its own conversation unless the main chat is
  * asked for; one created in a group runs in that group, and an explicit target keeps its thread.

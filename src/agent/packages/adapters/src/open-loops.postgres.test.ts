@@ -16,6 +16,7 @@ import {
   openLoopsStatus,
   prepareOpenLoopsTurn,
   openLoopsWork,
+  OPEN_LOOPS_MANUAL_OVERLAP_MS,
   queueManualOpenLoops,
   recheckOpenLoopsTurn,
   realignOpenLoopsTimezone,
@@ -592,6 +593,76 @@ describePostgres("Open loops (PostgreSQL)", () => {
       await system.run.update({ where: { id: asked.ok ? asked.runId! : "" }, data: { status: "completed" } });
       expect(await manual(owner, again)).toMatchObject({ ok: true, created: true });
       expect((await checkRuns(owner.botId)).filter((row) => !row.clientNonce!.endsWith(":manual"))).toHaveLength(1);
+    }
+  });
+
+  it("returns the Run now a press overlaps, also one that ended just before or while the press was read, and never a cancelled one", async () => {
+    const owner = await provision();
+    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+    await openQuestion(owner);
+    const asked = await manual(owner);
+    if (!asked.ok || !asked.runId) throw new Error("no Run now");
+    expect(asked.created).toBe(true);
+    // It ends two seconds later, stamped by the worker (its publication commits after that stamp).
+    const ended = new Date(now.getTime() + 2_000);
+    await system.run.update({ where: { id: asked.runId }, data: { status: "completed", completedAt: ended } });
+    const same = { ok: true, runId: asked.runId, created: false, nothing: false };
+    // Pressed before it ended, read after: the same turn.
+    expect(await manual(owner, new Date(now.getTime() + 1_000))).toEqual(same);
+    // Pressed just after it ended (a second click, the worker's clock a little behind): the same turn.
+    expect(await manual(owner, new Date(ended.getTime() + OPEN_LOOPS_MANUAL_OVERLAP_MS - 1_000))).toEqual(same);
+    // Pressed well after it ended: a new check.
+    const later = new Date(ended.getTime() + OPEN_LOOPS_MANUAL_OVERLAP_MS + 1_000);
+    const next = await manual(owner, later);
+    expect(next).toMatchObject({ ok: true, created: true });
+    if (!next.ok || !next.runId) throw new Error("no second Run now");
+    // The person cancels it and presses again at once: another check, never the cancelled run.
+    await system.run.update({ where: { id: next.runId }, data: { status: "cancelled", completedAt: later } });
+    const again = await manual(owner, new Date(later.getTime() + 1_000));
+    expect(again).toMatchObject({ ok: true, created: true });
+    expect(again.ok && again.runId).not.toBe(next.runId);
+  });
+
+  it("makes one turn of a press made while the Run now it overlaps is being published, even when its first read comes after that commit (five times)", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const owner = await provision();
+      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+      // A topic left open five hours ago (real time: the press below uses the real clock).
+      await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA Return the call", status: "open", notes: "", updatedAt: new Date(Date.now() - 5 * HOUR) } });
+      const first = await runAsTenant(tenant(owner), () => queueManualOpenLoops(db.prisma, { scope: scopeOf(owner), threadId: owner.threadId, env: on }));
+      if (!first.ok || !first.runId) throw new Error("no Run now");
+      expect(first.created).toBe(true);
+      const check = await system.run.update({ where: { id: first.runId }, data: {
+        status: "running", startedAt: new Date(), leaseOwner: "worker-1", leaseFence: 1, leaseExpiresAt: new Date(Date.now() + 5 * MINUTE),
+      } });
+      const attempt = await system.attempt.create({ data: { runId: check.id, fence: 1, status: "running" } });
+      // The second press starts during the publication; its first run read is held until that has committed.
+      let pressed: Promise<Awaited<ReturnType<typeof queueManualOpenLoops>>> | undefined;
+      let reading!: () => void;
+      let release!: () => void;
+      const reached = new Promise<void>((resolve) => { reading = resolve; });
+      const committed = new Promise<void>((resolve) => { release = resolve; });
+      const delayed = new Proxy(db.prisma, { get(client, key) {
+        if (key !== "run") return Reflect.get(client, key);
+        return { ...client.run, findFirst: async (query: Parameters<PrismaClient["run"]["findFirst"]>[0]) => {
+          reading();
+          await committed;
+          return client.run.findFirst(query);
+        } };
+      } });
+      const finished = await runAsTenant(tenant(owner), () => finalizeRun(db.prisma, {
+        spaceId: owner.spaceId, threadId: check.threadId, botId: owner.botId, runId: check.id, taskId: check.taskId, attemptId: attempt.id,
+        leaseOwner: "worker-1", leaseFence: 1, outcome: "completed", blocks: [{ kind: "text", text: "Call back?" }],
+        privateRun: { requireLiveLease: true, stillCurrent: async () => {
+          pressed = runAsTenant(tenant(owner), () => queueManualOpenLoops(delayed as PrismaClient, { scope: scopeOf(owner), threadId: owner.threadId, env: on }));
+          await reached;
+          return true;
+        } },
+      }));
+      release();
+      expect(finished).toBeTruthy();
+      expect(await pressed).toEqual({ ok: true, runId: first.runId, created: false, nothing: false });
+      expect(await checkRuns(owner.botId)).toHaveLength(1);
     }
   });
 

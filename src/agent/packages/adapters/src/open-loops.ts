@@ -752,13 +752,27 @@ export type ManualOpenLoopsResult =
   | { ok: true; runId: string | null; created: boolean; nothing: boolean }
   | { ok: false; code: "off" | "paused" | "engine" | "unreadable" | "not_found" };
 
-/** The latest Run now of this Mico's check that is still unfinished, if any. */
-function unfinishedManualRun(db: Db, scope: BotScope, routineId: string) {
+/**
+ * How long before a press a Run now may have ended and still count as overlapping it: its end is
+ * stamped inside its publication's transaction, before that commits, and by the worker's clock.
+ */
+export const OPEN_LOOPS_MANUAL_OVERLAP_MS = 10_000;
+
+/**
+ * The latest Run now of this Mico's check that overlaps a press made at `pressedAt`: still unfinished,
+ * or completed (or failed) at most OPEN_LOOPS_MANUAL_OVERLAP_MS before the press (it finished while the
+ * press was being read or decided, or the two presses came together), if any.
+ */
+function overlappingManualRun(db: Db, scope: BotScope, routineId: string, pressedAt: Date) {
   return db.run.findFirst({
     where: {
       spaceId: scope.spaceId, botId: scope.botId, routineId, trigger: "routine",
       clientNonce: { startsWith: `${OPEN_LOOPS_RUN_NONCE_PREFIX}${scope.botId}:`, endsWith: OPEN_LOOPS_MANUAL_NONCE_SUFFIX },
-      status: { in: UNFINISHED_RUN_STATUSES },
+      OR: [
+        { status: { in: UNFINISHED_RUN_STATUSES } },
+        // A run the person cancelled is never returned: pressing again then means another check.
+        { status: { in: ["completed", "failed"] }, completedAt: { gte: new Date(pressedAt.getTime() - OPEN_LOOPS_MANUAL_OVERLAP_MS) } },
+      ],
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { id: true },
@@ -767,11 +781,13 @@ function unfinishedManualRun(db: Db, scope: BotScope, routineId: string) {
 
 /**
  * The person's Run now of a Mico's check. It never spends the day's scheduled check (it writes no
- * record and its nonce says so). With nothing open it starts no turn and costs nothing. A press while
- * an earlier Run now of this Mico is still unfinished returns that run: first read without any lock,
- * so a press while that run's reply is being published (which holds the main chat) returns it at once
- * instead of waiting and starting a second turn; then, if none, decided again and written under the
- * main chat's and the Mico's locks.
+ * record and its nonce says so). With nothing open it starts no turn and costs nothing. A press that
+ * overlaps an earlier Run now of this Mico (still unfinished, or ended just before or while this press
+ * was read) returns that run: first read without any lock, so a press while that run's reply is being
+ * published (which holds the main chat) returns it at once instead of waiting and starting a second
+ * turn; then, if none, decided again and written under the main chat's and the Mico's locks. Both
+ * reads use the press's own start, so a run that finished between them (or before a delayed first
+ * read) is still the one returned: two presses together make one turn.
  */
 export async function queueManualOpenLoops(
   prisma: PrismaClient,
@@ -789,7 +805,7 @@ export async function queueManualOpenLoops(
   const seenPreferences = seen ? parsePreferences(seen.micoPreferences) : null;
   if (seen && seenPreferences?.success && effectiveOpenLoopsSetting(seenPreferences.data.openLoops).enabled && openLoopsMicoAllowed(seen)) {
     const routine = await openLoopsRoutine(prisma, scope);
-    const pending = routine?.active ? await unfinishedManualRun(prisma, scope, routine.id) : null;
+    const pending = routine?.active ? await overlappingManualRun(prisma, scope, routine.id, now) : null;
     if (pending) return { ok: true, runId: pending.id, created: false, nothing: false };
   }
   return withTransactionRetry(() => prisma.$transaction(async (tx): Promise<ManualOpenLoopsResult> => {
@@ -798,7 +814,7 @@ export async function queueManualOpenLoops(
       const routine = await openLoopsRoutine(tx, scope);
       if (!routine?.active) return { result: { ok: false, code: "paused" } };
       if (!openLoopsMicoAllowed(bot)) return { result: { ok: false, code: "engine" } };
-      const pending = await unfinishedManualRun(tx, scope, routine.id);
+      const pending = await overlappingManualRun(tx, scope, routine.id, now);
       if (pending) return { result: { ok: true, runId: pending.id, created: false, nothing: false } };
       if (!work.gate.run) return { result: { ok: true, runId: null, created: false, nothing: true } };
       const model = await tx.routine.findUnique({ where: { id: routine.id }, select: { modelProvider: true, modelId: true, thinkingLevel: true } });

@@ -3074,9 +3074,38 @@ describe("pending review turns", () => {
     f.prisma.event.findFirst.mockResolvedValue({ id: "event-tool" });
     await f.run();
     expect(f.runtimeRun).toHaveBeenCalledOnce();
+    // Only the review's own turn is looked for: never the person's queued messages (role "user").
     expect(f.prisma.event.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: { runId: "run-1", type: { notIn: ["run.started", "routine.fired"] } },
+      where: {
+        runId: "run-1",
+        OR: [
+          { type: { in: expect.arrayContaining(["agent.tool.called", "agent.tool.completed", "effect.recorded"]) } },
+          { type: "thread.message.created", payload: { path: ["role"], equals: "bot" } },
+        ],
+      },
     }));
+    const where = (f.prisma.event.findFirst.mock.calls.at(-1)?.[0] as { where: { OR: Array<{ type: unknown }> } }).where;
+    const ownTypes = (where.OR[0]!.type as { in: string[] }).in;
+    for (const notOwn of ["thread.message.created", "run.steering.claimed", "run.started", "routine.fired", "computer.takeover.requested"]) {
+      expect(ownTypes).not.toContain(notOwn);
+    }
+  });
+
+  it("ends quiet with no model call when only the person's message queued behind a start that never reached its turn", async () => {
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date(Date.now() - 60_000) } });
+    // The thread holds only the person's queued follow-up under this run's id.
+    const recorded = [{ id: "event-user", type: "thread.message.created", payload: { role: "user" } }];
+    type TypeFilter = string | { in?: string[]; notIn?: string[] };
+    type Filter = { type?: TypeFilter; payload?: { equals: string } };
+    const matches = (event: (typeof recorded)[number], filter: Filter) =>
+      (filter.type === undefined || (typeof filter.type === "string" ? filter.type === event.type
+        : (!filter.type.in || filter.type.in.includes(event.type)) && !filter.type.notIn?.includes(event.type))) &&
+      (!filter.payload || filter.payload.equals === event.payload.role);
+    f.prisma.event.findFirst.mockImplementation((async (query: { where: Filter & { OR?: Filter[] } }) =>
+      recorded.find((event) => matches(event, query.where) && (!query.where.OR || query.where.OR.some((option) => matches(event, option)))) ?? null) as never);
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
   });
 
   it("keeps a review resumed from its checkpoint even with nothing forgotten", async () => {
@@ -3140,6 +3169,31 @@ describe("pending review turns", () => {
       where: { id: "routine-look", watchState: { equals: claim } },
       data: { watchState: { checkedAt: createdAt.toISOString(), outcome: "unchanged", fingerprint: "pending:none", detail: null, entries: { lastReview: "2026-12-15T19:00:00.000Z" } } },
     });
+  });
+
+  it("gives its claim back only after its quiet end committed, never when that end did not commit", async () => {
+    for (const committed of [true, false]) {
+      const createdAt = new Date("2026-12-17T19:00:00.000Z");
+      const f = fixture({ trigger: "routine", routineRow: review, runFields: { createdAt } });
+      const claim = pendingReviewClaimState(
+        { checkedAt: createdAt.toISOString(), outcome: "changed", fingerprint: "x", detail: "1 item" },
+        null,
+        createdAt,
+      );
+      f.prisma.routine.findUnique.mockImplementation((async (query: { select?: Record<string, unknown> }) =>
+        query?.select && "watchState" in query.select ? { watchState: claim } : { spaceId: "space-1", userId: "user-1", botId: "bot-1", ...review }) as never);
+      // A lost lease: the quiet end commits nothing and the run stays to be recovered.
+      if (!committed) f.finalizeRun.mockResolvedValueOnce(null as never);
+      await f.run(true, false);
+      expect(f.runtimeRun).not.toHaveBeenCalled();
+      expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", quiet: true }));
+      if (committed) {
+        expect(f.prisma.routine.updateMany).toHaveBeenCalledOnce();
+        expect(f.finalizeRun.mock.invocationCallOrder[0]!).toBeLessThan(f.prisma.routine.updateMany.mock.invocationCallOrder[0]!);
+      } else {
+        expect(f.prisma.routine.updateMany).not.toHaveBeenCalled();
+      }
+    }
   });
 
   it.each([

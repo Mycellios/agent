@@ -45,6 +45,15 @@ const withRoleDeps = (deps: RouterDeps) => {
   return deps;
 };
 const createRouter = (deps: RouterDeps) => createRouterWith(withRoleDeps(deps));
+/**
+ * A Prisma double that runs the owner's routine creation as the API does: one transaction (here the
+ * same client) taking the routine-writer row locks (`$queryRaw`, answered with no rows).
+ */
+function withRoutineWriterLocks<T extends Record<string, unknown>>(prisma: T): T {
+  const client: Record<string, unknown> = { $queryRaw: vi.fn(async () => []), ...prisma };
+  client.$transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(client));
+  return client as T;
+}
 const enqueueBotIntroRun = (deps: RouterDeps, ...rest: [Actor, Bot]) =>
   enqueueBotIntroRunWith(withRoleDeps(deps), ...rest);
 
@@ -6635,9 +6644,9 @@ describe("routine live Codex model validation", () => {
       ]);
       const client = createRouterClient(
         createRouter({
-          prisma: {
+          prisma: withRoutineWriterLocks({
             bot: { findFirst: vi.fn(async () => ({ id: "bot-1", computer: null })) },
-            routine: { findFirst: vi.fn(async () => row), create: save, update: save },
+            routine: { findFirst: vi.fn(async () => row), create: save, update: save, count: vi.fn(async () => 0) },
             userModelPreference: { findMany: vi.fn(async () => []) },
             userModelCredential: {
               findMany: vi.fn(async () => [
@@ -6653,7 +6662,7 @@ describe("routine live Codex model validation", () => {
             secret: {
               findFirst: vi.fn(async () => ({ id: "secret-1", ciphertext: "fake-cipher" })),
             },
-          },
+          }),
           secrets: {
             load: vi.fn(async () =>
               JSON.stringify({
@@ -6966,21 +6975,24 @@ describe("routine run place", () => {
       return { ...routine, ...written, threadId, thread: place ? places[place] : null };
     });
     const findThread = vi.fn(async () => (ownThread ? { id: ownThread } : null));
+    const activeRoutines = vi.fn(async () => 0);
+    const lockQuery = vi.fn(async (strings: TemplateStringsArray) => (void strings, []));
     const client = createRouterClient(
       createRouter({
-        prisma: {
-          routine: { findFirst: vi.fn(async () => routine), create: save, update: save },
+        prisma: withRoutineWriterLocks({
+          routine: { findFirst: vi.fn(async () => routine), create: save, update: save, count: activeRoutines },
           thread: { findFirst: findThread },
           bot: { findFirst: vi.fn(async () => ({ id: "bot-1", thread: { id: threadIds.main }, computer: null })) },
           $executeRaw: vi.fn(async () => 1),
-        },
+          $queryRaw: lockQuery,
+        }),
         env: { sandboxProvider: "fake" },
         events: { append: vi.fn(async () => undefined) },
         jobs: { enqueue: vi.fn(async () => undefined), cancel: vi.fn(async () => undefined) },
       } as unknown as RouterDeps),
       { context: { actor } as never },
     );
-    return { client, save, findThread };
+    return { client, save, findThread, activeRoutines, lockQuery };
   }
 
   it("keeps a managed routine off outside triggers, so its turns always run restricted", async () => {
@@ -7046,6 +7058,25 @@ describe("routine run place", () => {
     expect(save.mock.calls[0]![0].data).toMatchObject({ threadId: null });
     await expect(client.routines.create({ ...input, runIn: "chat" })).resolves.toMatchObject({ runIn: "chat" });
     expect(save.mock.calls[1]![0].data).toMatchObject({ threadId: threadIds.main });
+  });
+
+  it("creates the owner's routine under the routine-writer locks and refuses an active one past the limit", async () => {
+    const { client, save, activeRoutines, lockQuery } = fixture(null, null);
+    const input = { botId: "bot-1", name: "Brief", prompt: "Summarize", crons: ["0 9 * * *"], active: true, runIn: "chat" as const };
+    await expect(client.routines.create(input)).resolves.toMatchObject({ runIn: "chat" });
+    // The chat it points at first, then the Mico's row, then the count, in one transaction.
+    expect(lockQuery.mock.calls.map(([strings]) => strings.join("?"))).toEqual([
+      "SELECT id FROM threads WHERE id = ? FOR KEY SHARE",
+      "SELECT id FROM bots WHERE id = ? FOR UPDATE",
+    ]);
+    expect(activeRoutines).toHaveBeenCalledWith({ where: { spaceId: actor.spaceId, botId: "bot-1", active: true } });
+    expect(save).toHaveBeenCalledOnce();
+    activeRoutines.mockResolvedValue(adapters.MAX_ACTIVE_ROUTINES_PER_BOT);
+    await expect(client.routines.create(input)).rejects.toMatchObject({ code: "BAD_REQUEST", message: adapters.OWNER_ROUTINE_LIMIT_MESSAGE });
+    expect(save).toHaveBeenCalledOnce();
+    // A paused one takes no slot.
+    await expect(client.routines.create({ ...input, active: false })).resolves.toMatchObject({ active: false });
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it("moves a main-chat routine back to its earlier conversation", async () => {

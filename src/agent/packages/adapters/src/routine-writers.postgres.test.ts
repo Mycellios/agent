@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { OPEN_LOOPS_SOURCE, PENDING_REVIEW_SOURCE } from "@mycellios/core";
 import type { Prisma, PrismaClient } from "@mycellios/db";
-import { asSystem, createDb, createThreadEvents, finalizeRun, provisionMessagingIdentity, runAsSystem, runAsTenant } from "@mycellios/db";
+import { asSystem, createDb, createThreadEvents, finalizeRun, provisionMessagingIdentity, runAsSystem, runAsTenant, sendUserMessage } from "@mycellios/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createRunExecutor } from "./executor.js";
+import { createRunExecutor, reviewRunHasPriorWork } from "./executor.js";
 import { ensureOpenLoopsRoutine, openLoopsStatus, queueManualOpenLoops } from "./open-loops.js";
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { checkRoutineWatch, readForgottenReviewItems } from "./routine-watch.js";
@@ -257,5 +257,103 @@ describePostgres("Routine writers (PostgreSQL)", () => {
     const next = after.nextRunAt!;
     expect(await runAsTenant(tenant(owner), () => readForgottenReviewItems(db.prisma, scopeOf(owner), next))).toHaveLength(1);
     expect((await runAsTenant(tenant(owner), () => checkRoutineWatch(deps() as never, after as never, next))).changed).toBe(true);
+  });
+
+  it.each(["lost", "error"] as const)("keeps a scheduled pending review's claim while its quiet end has not committed (%s), and gives it back once it has", async (failure) => {
+    vi.stubEnv("MYCELLIOS_PENDING_REVIEW", "true");
+    const owner = await provision();
+    const events = createThreadEvents(db.prisma);
+    let failNext = true;
+    const worker = createRunExecutor({
+      prisma: db.prisma, jobs: deps().jobs, secrets: [], sandbox: {},
+      events: {
+        ...events,
+        // The first quiet end never commits: its lease was lost, or the worker stopped before commit.
+        finalizeRun: (input: Parameters<typeof events.finalizeRun>[0]) => {
+          if (!failNext) return events.finalizeRun(input);
+          failNext = false;
+          return failure === "lost" ? Promise.resolve(null) : Promise.reject(new Error("interrupted before commit"));
+        },
+      },
+      runtime: { describe: () => ({ capabilities: { scripted: false } }), run() { throw new Error("No model call is expected"); } },
+    } as never);
+    expect(await runAsTenant(tenant(owner), () => ensurePendingReviewRoutine(deps() as never, { ...scopeOf(owner), threadId: owner.threadId }, {}))).toBe("created");
+    const routine = await system.routine.findFirstOrThrow({ where: { botId: owner.botId, createdByTokenName: PENDING_REVIEW_SOURCE } });
+    const earlier = new Date(Date.now() - 2 * DAY).toISOString();
+    const item = await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA Send the invoice", status: "open", notes: "", updatedAt: new Date(Date.now() - 5 * HOUR) } });
+    const scheduledAt = new Date(Date.now() - 1_000);
+    await system.routine.update({ where: { id: routine.id }, data: {
+      nextRunAt: scheduledAt,
+      watchState: { checkedAt: earlier, outcome: "unchanged", fingerprint: "pending:none", detail: null, entries: { lastReview: earlier } },
+    } });
+    await runAsTenant(tenant(owner), () => worker.wakeRoutine(routine.id, scheduledAt.toISOString()));
+    const queued = await system.run.findFirstOrThrow({ where: { routineId: routine.id } });
+    const claim = (await system.routine.findUniqueOrThrow({ where: { id: routine.id } })).watchState;
+    expect(claim).toMatchObject({ entries: { lastReview: queued.createdAt.toISOString(), previousReview: earlier } });
+    // Nothing is forgotten by the time it starts: it ends quiet, but that end does not commit.
+    await system.scratchpadItem.update({ where: { id: item.id }, data: { status: "done" } });
+    const attempt = runAsTenant(tenant(owner), () => worker.continueRun(queued.id, "review-worker"));
+    if (failure === "error") await expect(attempt).rejects.toThrow("interrupted before commit");
+    else await attempt;
+    expect(await system.run.findUniqueOrThrow({ where: { id: queued.id }, select: { status: true } })).toEqual({ status: "running" });
+    // The claim is still held: the run will be recovered, and the next scheduled review stays held off
+    // (something forgotten again, 12 hours later, admits no second review).
+    const held = await system.routine.findUniqueOrThrow({ where: { id: routine.id } });
+    expect(held.watchState).toEqual(claim);
+    await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA Book the flight", status: "open", notes: "", updatedAt: new Date(Date.now() - 2 * DAY) } });
+    const later = new Date(queued.createdAt.getTime() + 12 * HOUR);
+    expect((await runAsTenant(tenant(owner), () => checkRoutineWatch(deps() as never, held as never, later))).changed).toBe(false);
+    // Recovered with nothing forgotten (its lease expired and another attempt claims it): it ends quiet,
+    // that end commits, and only then is the claim given back.
+    await system.scratchpadItem.updateMany({ where: { botId: owner.botId }, data: { status: "done" } });
+    await system.run.update({ where: { id: queued.id }, data: { leaseExpiresAt: new Date(Date.now() - 1_000) } });
+    await runAsTenant(tenant(owner), () => worker.continueRun(queued.id, "review-worker"));
+    expect(await system.run.findUniqueOrThrow({ where: { id: queued.id }, select: { status: true, quiet: true } })).toEqual({ status: "completed", quiet: true });
+    expect((await system.routine.findUniqueOrThrow({ where: { id: routine.id } })).watchState).toMatchObject({ fingerprint: "pending:none", entries: { lastReview: earlier } });
+  });
+
+  it("counts only a pending review's own work as prior work: an owner message queued behind it never does", async () => {
+    vi.stubEnv("MYCELLIOS_PENDING_REVIEW", "true");
+    const owner = await provision();
+    const events = createThreadEvents(db.prisma);
+    const worker = createRunExecutor({
+      prisma: db.prisma, jobs: deps().jobs, events, secrets: [], sandbox: {},
+      runtime: { describe: () => ({ capabilities: { scripted: false } }), run() { throw new Error("No model call is expected"); } },
+    } as never);
+    expect(await runAsTenant(tenant(owner), () => ensurePendingReviewRoutine(deps() as never, { ...scopeOf(owner), threadId: owner.threadId }, {}))).toBe("created");
+    const routine = await system.routine.findFirstOrThrow({ where: { botId: owner.botId, createdByTokenName: PENDING_REVIEW_SOURCE } });
+    /** A run of the review whose earlier attempt stamped its start and never reached its turn. */
+    const startedReview = async () => {
+      const task = await system.task.create({ data: { ...scopeOf(owner), threadId: owner.threadId, prompt: "fixture", status: "queued" } });
+      return system.run.create({ data: {
+        ...scopeOf(owner), threadId: owner.threadId, taskId: task.id, trigger: "routine", routineId: routine.id,
+        status: "queued", startedAt: new Date(Date.now() - MINUTE), retryOfRunId: null,
+      } });
+    };
+    const worked = (run: { id: string; startedAt: Date | null }) => runAsTenant(tenant(owner), () => reviewRunHasPriorWork(db.prisma, run, false));
+
+    const run = await startedReview();
+    // The person writes meanwhile: the message queues behind the busy review, recorded under its id.
+    const reply = await runAsTenant(tenant(owner), () => sendUserMessage(db.prisma, {
+      spaceId: owner.spaceId, threadId: owner.threadId, botId: owner.botId, userId: owner.userId,
+      trigger: "follow_up", prompt: "another topic", blocks: [{ kind: "text", text: "another topic" }],
+    }));
+    expect(reply.runId).toBe(run.id);
+    expect(await system.event.findMany({ where: { runId: run.id }, select: { type: true } })).toEqual([{ type: "thread.message.created" }]);
+    expect(await worked(run)).toBe(false);
+    // With nothing forgotten it ends quiet, with no model call, as if the person had not written.
+    await runAsTenant(tenant(owner), () => worker.continueRun(run.id, "review-worker"));
+    expect(await system.run.findUniqueOrThrow({ where: { id: run.id }, select: { status: true, quiet: true } })).toEqual({ status: "completed", quiet: true });
+
+    // Its own turn counts: a tool call, a message of its own.
+    for (const own of [
+      { type: "agent.tool.called" as const, payload: { name: "scratchpad_list", executionId: "call-1", label: "Reading the list" } },
+      { type: "thread.message.created" as const, payload: { messageId: randomUUID(), role: "bot", blocks: [{ kind: "text", text: "Done." }] } },
+    ]) {
+      const ownRun = await startedReview();
+      await runAsTenant(tenant(owner), () => events.append({ spaceId: owner.spaceId, threadId: owner.threadId, botId: owner.botId, runId: ownRun.id, ...own } as never));
+      expect(await worked(ownRun)).toBe(true);
+      await system.run.update({ where: { id: ownRun.id }, data: { status: "cancelled" } });
+    }
   });
 });

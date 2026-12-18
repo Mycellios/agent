@@ -4373,13 +4373,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             data: { waitingForDevice: null },
           });
           if (claimed.count !== 1) return;
-          // No review happened: a scheduled run gives its claim back (never a Run now or a retry run).
-          if (!priorWork && !current.clientNonce && !current.retryOfRunId) {
-            await releasePendingReviewClaim(deps.prisma, run.routineId!, current.createdAt).catch(() => false);
-          }
           const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
           getLogger().info("pending_review.quiet_before_model", { "run.id": runId, reason: reviewQuietReason });
-          await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
+          const endedQuiet = await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
+          // No review happened: a scheduled run gives its claim back (never a Run now or a retry run),
+          // and only once its quiet end has committed. A completion that failed or lost its lease
+          // leaves the run to be recovered, still holding its claim, so a recovered review and the
+          // next scheduled one can never both be admitted.
+          if (endedQuiet && !priorWork && !current.clientNonce && !current.retryOfRunId) {
+            await releasePendingReviewClaim(deps.prisma, run.routineId!, current.createdAt).catch(() => false);
+          }
           return;
         }
       }
@@ -13767,20 +13770,49 @@ const RUN_SETUP_RETRY_ERROR = "Run setup failed; retrying";
  * setup_failed attempts without an error; they neither count nor break the streak.
  */
 /**
- * Whether an earlier attempt of this pending review already did something its next attempt must
- * continue from: a checkpoint or takeover to resume, or anything of its turn recorded in the thread
- * (a tool call, a message). Never true before the run's first start, nor after a setup failure or a
- * restart that never reached its turn (only the start and the routine's own firing are recorded then).
+ * The events only a run's own turn records under its id (its tool calls and their results, effects,
+ * commands, helpers, cards, checkpoints and progress), besides its own messages (role "bot").
  */
-async function reviewRunHasPriorWork(
-  prisma: PrismaClient,
+const REVIEW_OWN_TURN_EVENT_TYPES = [
+  "agent.tool.called",
+  "agent.tool.completed",
+  "effect.recorded",
+  "computer.command",
+  "memory.revised",
+  "thread.subagent",
+  "thread.artifact",
+  "thread.ask",
+  "thread.choice",
+  "thread.computer",
+  "thread.progress",
+  "run.checkpointed",
+  "run.waiting_input",
+];
+
+/**
+ * Whether an earlier attempt of this pending review already did something of its own that its next
+ * attempt must continue from: its own checkpoint or takeover to resume, or its own turn recorded in
+ * the thread (a tool call or its result, an effect, a message of its own). Only the review's own work
+ * counts: an owner message queued behind the busy run (recorded under its id with role "user"), a
+ * claimed steering message, its start and the routine's firing never do. So never true before the
+ * run's first start, nor after a setup failure or a restart that never reached its turn, whatever the
+ * person sent meanwhile.
+ */
+export async function reviewRunHasPriorWork(
+  prisma: Pick<PrismaClient, "event">,
   run: { id: string; startedAt: Date | null },
   resuming: boolean,
 ): Promise<boolean> {
   if (resuming) return true;
   if (!run.startedAt) return false;
   const turn = await prisma.event.findFirst({
-    where: { runId: run.id, type: { notIn: ["run.started", "routine.fired"] } },
+    where: {
+      runId: run.id,
+      OR: [
+        { type: { in: REVIEW_OWN_TURN_EVENT_TYPES } },
+        { type: "thread.message.created", payload: { path: ["role"], equals: "bot" } },
+      ],
+    },
     select: { id: true },
   });
   return turn !== null;
