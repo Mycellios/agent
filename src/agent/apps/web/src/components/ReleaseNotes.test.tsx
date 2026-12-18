@@ -13,6 +13,8 @@ vi.mock('../lib/call-session',()=>({getSnapshot:()=>mock.call}));
 vi.mock('../lib/continuous-voice-owner',()=>({hasContinuousVoice:()=>mock.continuous}));
 vi.mock('../lib/dictation',()=>({dictation:{get state(){return {status:mock.recording};}}}));
 vi.mock('./DesktopUpdates',()=>({useDesktopUpdateSettings:()=>null}));
+// Historical upgrades must still work after these versions leave the bounded app bundle.
+vi.mock('virtual:agent-changelog', () => import('../../../../CHANGELOG.md?raw'));
 vi.mock('../lib/release-notes', async (original) => {
   const actual = await original<typeof import('../lib/release-notes')>();
   return {
