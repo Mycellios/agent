@@ -42,6 +42,7 @@ export function openLoopsRoutes(ctx: RouterContext) {
         return status(context.actor, botId);
       }),
       runNow: authed.openLoops.runNow.handler(async ({ context, input }) => {
+        const pressedAt = new Date();
         // A press from a page opened before the switch went off reads nothing at all.
         if (!openLoopsEnabled()) throw new ORPCError(OPEN_LOOPS_REFUSALS.off[0], { message: OPEN_LOOPS_REFUSALS.off[1] });
         // A Mico whose check could never run (a CLI engine, or a model on its PC) gets no routine and
@@ -75,7 +76,7 @@ export function openLoopsRoutes(ctx: RouterContext) {
           routine = await findRoutine();
         }
         if (!routine) throw new ORPCError("BAD_REQUEST", { message: OPEN_LOOPS_REFUSALS.paused[1] });
-        const queued = await queueOpenLoopsRun(ctx, context.actor, routine);
+        const queued = await queueOpenLoopsRun(ctx, context.actor, { id: routine.id, botId: routine.botId, pressedAt });
         if ("code" in queued) {
           const [code, message] = OPEN_LOOPS_REFUSALS[queued.code];
           throw new ORPCError(code, { message });

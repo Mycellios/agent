@@ -444,6 +444,7 @@ function fixture({
         id: "event-1",
         ...data,
       })),
+      findMany: vi.fn(async (_query?: unknown): Promise<{ payload: { role: string } }[]> => []),
       // What an earlier attempt of this run recorded of its turn (none unless a test says so).
       findFirst: vi.fn(async (_query?: unknown): Promise<{ id: string } | null> => null),
     },
@@ -3068,6 +3069,17 @@ describe("pending review turns", () => {
     expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
   });
 
+  it("continues an earlier bot reply even when encrypted event JSON cannot match its role", async () => {
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date() } });
+    f.prisma.event.findMany.mockResolvedValueOnce(Array(16).fill({ payload: { role: "user" } }))
+      .mockResolvedValueOnce([{ payload: { role: "bot" } }]);
+    await f.run();
+    expect(f.prisma.event.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { runId: "run-1", type: "thread.message.created" }, skip: 16,
+    }));
+    expect(f.runtimeRun).toHaveBeenCalledOnce();
+  });
+
   it("keeps a review that an earlier attempt already started (its own writes may have emptied the list)", async () => {
     const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date(Date.now() - 60_000) } });
     // The earlier attempt's turn called a tool (recorded in the thread) before the worker stopped.
@@ -3078,14 +3090,10 @@ describe("pending review turns", () => {
     expect(f.prisma.event.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: {
         runId: "run-1",
-        OR: [
-          { type: { in: expect.arrayContaining(["agent.tool.called", "agent.tool.completed", "effect.recorded"]) } },
-          { type: "thread.message.created", payload: { path: ["role"], equals: "bot" } },
-        ],
+        type: { in: expect.arrayContaining(["agent.tool.called", "agent.tool.completed", "effect.recorded"]) },
       },
     }));
-    const where = (f.prisma.event.findFirst.mock.calls.at(-1)?.[0] as { where: { OR: Array<{ type: unknown }> } }).where;
-    const ownTypes = (where.OR[0]!.type as { in: string[] }).in;
+    const ownTypes = (f.prisma.event.findFirst.mock.calls.at(-1)?.[0] as { where: { type: { in: string[] } } }).where.type.in;
     for (const notOwn of ["thread.message.created", "run.steering.claimed", "run.started", "routine.fired", "computer.takeover.requested"]) {
       expect(ownTypes).not.toContain(notOwn);
     }
@@ -3094,15 +3102,7 @@ describe("pending review turns", () => {
   it("ends quiet with no model call when only the person's message queued behind a start that never reached its turn", async () => {
     const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date(Date.now() - 60_000) } });
     // The thread holds only the person's queued follow-up under this run's id.
-    const recorded = [{ id: "event-user", type: "thread.message.created", payload: { role: "user" } }];
-    type TypeFilter = string | { in?: string[]; notIn?: string[] };
-    type Filter = { type?: TypeFilter; payload?: { equals: string } };
-    const matches = (event: (typeof recorded)[number], filter: Filter) =>
-      (filter.type === undefined || (typeof filter.type === "string" ? filter.type === event.type
-        : (!filter.type.in || filter.type.in.includes(event.type)) && !filter.type.notIn?.includes(event.type))) &&
-      (!filter.payload || filter.payload.equals === event.payload.role);
-    f.prisma.event.findFirst.mockImplementation((async (query: { where: Filter & { OR?: Filter[] } }) =>
-      recorded.find((event) => matches(event, query.where) && (!query.where.OR || query.where.OR.some((option) => matches(event, option)))) ?? null) as never);
+    f.prisma.event.findMany.mockResolvedValueOnce([{ payload: { role: "user" } }]);
     await f.run(false, false);
     expect(f.runtimeRun).not.toHaveBeenCalled();
     expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));

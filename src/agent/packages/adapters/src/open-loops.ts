@@ -791,10 +791,12 @@ function overlappingManualRun(db: Db, scope: BotScope, routineId: string, presse
  */
 export async function queueManualOpenLoops(
   prisma: PrismaClient,
-  input: { scope: BotScope; threadId: string; env?: Env; now?: Date },
+  input: { scope: BotScope; threadId: string; pressedAt?: Date; env?: Env; now?: Date },
 ): Promise<ManualOpenLoopsResult> {
   const env = input.env ?? process.env;
   const now = input.now ?? new Date();
+  // Setup can outlast the overlap window. Only deduplication uses the API arrival time.
+  const pressedAt = input.pressedAt ?? now;
   const { scope } = input;
   if (!openLoopsEnabled(env)) return { ok: false, code: "off" };
   const work = await openLoopsWork(prisma, scope, now, env);
@@ -805,7 +807,7 @@ export async function queueManualOpenLoops(
   const seenPreferences = seen ? parsePreferences(seen.micoPreferences) : null;
   if (seen && seenPreferences?.success && effectiveOpenLoopsSetting(seenPreferences.data.openLoops).enabled && openLoopsMicoAllowed(seen)) {
     const routine = await openLoopsRoutine(prisma, scope);
-    const pending = routine?.active ? await overlappingManualRun(prisma, scope, routine.id, now) : null;
+    const pending = routine?.active ? await overlappingManualRun(prisma, scope, routine.id, pressedAt) : null;
     if (pending) return { ok: true, runId: pending.id, created: false, nothing: false };
   }
   return withTransactionRetry(() => prisma.$transaction(async (tx): Promise<ManualOpenLoopsResult> => {
@@ -814,7 +816,7 @@ export async function queueManualOpenLoops(
       const routine = await openLoopsRoutine(tx, scope);
       if (!routine?.active) return { result: { ok: false, code: "paused" } };
       if (!openLoopsMicoAllowed(bot)) return { result: { ok: false, code: "engine" } };
-      const pending = await overlappingManualRun(tx, scope, routine.id, now);
+      const pending = await overlappingManualRun(tx, scope, routine.id, pressedAt);
       if (pending) return { result: { ok: true, runId: pending.id, created: false, nothing: false } };
       if (!work.gate.run) return { result: { ok: true, runId: null, created: false, nothing: true } };
       const model = await tx.routine.findUnique({ where: { id: routine.id }, select: { modelProvider: true, modelId: true, thinkingLevel: true } });

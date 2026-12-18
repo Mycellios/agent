@@ -146,6 +146,32 @@ describe("open loops API", () => {
     expect(queued.queueOpenLoopsRun).toHaveBeenCalledTimes(4);
   });
 
+  it("dates a press before slow setup from either Run now entry point", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = new Date();
+      const f = fixture();
+      f.prisma.routine.findFirst.mockResolvedValueOnce(null as never);
+      adapters.ensureOpenLoopsRoutine.mockImplementationOnce(async () => {
+        vi.setSystemTime(start.getTime() + 11_000);
+        return { ok: true };
+      });
+      queued.queueOpenLoopsRun.mockResolvedValueOnce({ nothing: true });
+      await f.client.openLoops.runNow({ botId: "bot1" });
+      expect(queued.queueOpenLoopsRun.mock.calls[0]?.[2].pressedAt).toEqual(start);
+      const again = new Date();
+      f.prisma.routine.findFirst.mockImplementationOnce(async () => {
+        vi.setSystemTime(again.getTime() + 11_000);
+        return ROUTINE as never;
+      });
+      queued.queueOpenLoopsRun.mockResolvedValueOnce({ code: "paused" });
+      await expect(f.client.routines.testRun({ routineId: "r1" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(queued.queueOpenLoopsRun.mock.calls[1]?.[2].pressedAt).toEqual(again);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("makes the default check of a Mico with nothing saved on Run now (switch unset), then runs it through its admission", async () => {
     vi.stubEnv("MYCELLIOS_OPEN_LOOPS", undefined);
     const f = fixture();

@@ -301,13 +301,16 @@
   final tool list, connector discovery and dispatch. Test runs also need the switch. On every attempt of a run of the review
   routine (scheduled or Run now) the executor ends it quiet, before any PC wait, computer, Credit reservation or model call, when
   the switch is off; and, while the run has no prior work of its own (`reviewRunHasPriorWork`: no checkpoint or takeover to
-  resume, no event of its own turn such as a tool call, effect or `role: "bot"` message; an owner message queued behind it,
+  resume, no event of its own turn such as a tool call, effect or `role: "bot"` message. Read message roles through
+  the decrypting client in batches because encrypted event JSON cannot be filtered by role in SQL. An owner message queued behind it,
   claimed steering, `run.started` and `routine.fired` never count: first attempt, setup retry, restart that never reached its
   turn), when the forgotten items re-read with `readForgottenReviewItems` are none. A scheduled claim is provisional
   (`pendingReviewClaimState`: `lastReview` is the run's `createdAt`, `previousReview` the review before it); such a quiet run
   without prior work gives exactly that claim back (`releasePendingReviewClaim`, compare-and-set; never a Run now, retry or newer
   review), only after its quiet completion committed: a completion that failed or lost its lease keeps the claim for the
-  recovered run. Every routine creator (tools, API and the owner's Create, which `insertOwnerRoutineWithinLimit` limits for active
+  recovered run. Quiet pending ticks preserve both review timestamps and the day fingerprint, comparing the state before
+  writing so a release cannot be undone. Release rechecks once if a tick refreshed the state concurrently.
+  Every routine creator (tools, API and the owner's Create, which `insertOwnerRoutineWithinLimit` limits for active
   rows only, fleet, pending review, evening check, its claim and Run now) takes `lockRoutineWriters` (schedule-tools): the chat the new row
   points at FOR KEY SHARE, then the Mico row FOR UPDATE, then routine rows, the order finalizeRun uses (thread first, bot last),
   in a `withTransactionRetry` transaction with wake-ups and events after commit; the limit (`MAX_ACTIVE_ROUTINES_PER_BOT`) and
@@ -464,7 +467,8 @@
   `openLoops.*` procedures turn it off, back on or change its hour; settings are the strict `openLoops` record in that Mico's `Bot.micoPreferences`
   (hour 16..21, default 19, plus `since`, `lastAt`, `attemptRunId`), written under `lockRoutineWriters` (main chat, Mico row,
   then the routine row; no person lock). Run now first returns an overlapping Run now read without locks (its reply may be
-  publishing), then decides again under the locks; both reads use the press's own start and count as overlapping a Run now still
+  publishing), then decides again under the locks; both reads use the server time at entry to either API handler, before lazy
+  routine and thread creation, and count as overlapping a Run now still
   unfinished or completed/failed at most `OPEN_LOOPS_MANUAL_OVERLAP_MS` (10 s) before it (never a cancelled one), so two presses
   together make one turn. Needs a saved `User.timezone` (no UTC guess; a zone change realigns it with
   `realignOpenLoopsTimezone`, only while the switch and that Mico's setting are on) and the Pi engine with a model the

@@ -136,6 +136,16 @@ describe("pending review claims", () => {
     expect(written.data.watchState).not.toHaveProperty("entries");
   });
 
+  it("rechecks the claim after a concurrent quiet tick", async () => {
+    const claim = pendingReviewClaimState(changed, null, claimedAt);
+    const { prisma, updateMany } = fake(claim);
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    const refreshed = { ...claim, checkedAt: "2026-12-18T07:00:00.000Z", outcome: "unchanged", detail: null };
+    prisma.routine.findUnique.mockResolvedValueOnce({ watchState: claim }).mockResolvedValueOnce({ watchState: refreshed });
+    expect(await releasePendingReviewClaim(prisma as never, "routine-1", claimedAt)).toBe(true);
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: "routine-1", watchState: { equals: refreshed } } }));
+  });
+
   it("leaves a newer or an earlier review, another day's fingerprint and an unreadable state alone", async () => {
     const claim = pendingReviewClaimState(changed, null, claimedAt);
     for (const state of [
@@ -231,6 +241,22 @@ describe("tickRoutineWatch", () => {
     };
     return { deps, routine, updateMany, messages };
   }
+
+  it("advances an empty pending tick without overwriting a parked review or restoring a concurrent release", async () => {
+    const { deps, routine, updateMany } = setup({});
+    Object.assign(deps.prisma, { scratchpadItem: { findMany: async () => [] } });
+    const watchState = pendingReviewClaimState({
+      checkedAt: scheduledAt.toISOString(), outcome: "changed", fingerprint: "tick", detail: null,
+    }, null, scheduledAt);
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    await tickRoutineWatch(deps, { ...routine, watch: { kind: "pending", everyMinutes: 720, loud: false }, watchState }, target, scheduledAt);
+    expect(updateMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      where: expect.objectContaining({ watchState: { equals: watchState } }),
+      data: { nextRunAt: expect.any(Date), watchState: { ...watchState, checkedAt: expect.any(String), outcome: "unchanged" } },
+    }));
+    expect(updateMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ data: { nextRunAt: expect.any(Date) } }));
+    expect(deps.jobs.enqueue).toHaveBeenCalledOnce();
+  });
 
   it("records a quiet no-change check without a message and schedules the next", async () => {
     const { deps, routine, updateMany, messages } = setup({ data: { changes: [] } });

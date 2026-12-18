@@ -13806,16 +13806,23 @@ export async function reviewRunHasPriorWork(
   if (resuming) return true;
   if (!run.startedAt) return false;
   const turn = await prisma.event.findFirst({
-    where: {
-      runId: run.id,
-      OR: [
-        { type: { in: REVIEW_OWN_TURN_EVENT_TYPES } },
-        { type: "thread.message.created", payload: { path: ["role"], equals: "bot" } },
-      ],
-    },
+    where: { runId: run.id, type: { in: REVIEW_OWN_TURN_EVENT_TYPES } },
     select: { id: true },
   });
-  return turn !== null;
+  if (turn) return true;
+  // The database cannot filter encrypted JSON by role. Read only this run's message
+  // events through the decrypting client, in batches in case owner messages piled up.
+  const batch = 16;
+  for (let skip = 0; ; skip += batch) {
+    const messages = await prisma.event.findMany({
+      where: { runId: run.id, type: "thread.message.created" },
+      orderBy: { seq: "asc" },
+      select: { payload: true },
+      skip, take: batch,
+    });
+    if (messages.some(({ payload }) => payload && typeof payload === "object" && !Array.isArray(payload) && payload.role === "bot")) return true;
+    if (messages.length < batch) return false;
+  }
 }
 
 async function setupFailureStreak(prisma: PrismaClient, runId: string): Promise<number> {

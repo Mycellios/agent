@@ -233,30 +233,33 @@ export function pendingReviewClaimState(
  * review happened, so the next check may run one (still at least PENDING_REVIEW_MIN_GAP_MS after the
  * review before it). Only while the routine still holds exactly this claim (its `lastReview` is the
  * run's `createdAt` and its day fingerprint that day's): a newer or an earlier actual review, or any
- * other state, is left as it is. One compare-and-set on the state read; false when nothing changed.
+ * other state, is left as it is. Recheck once if a quiet tick refreshed the state during release.
  */
 export async function releasePendingReviewClaim(
   prisma: Pick<PrismaClient, "routine">,
   routineId: string,
   claimedAt: Date,
 ): Promise<boolean> {
-  const row = await prisma.routine.findUnique({ where: { id: routineId }, select: { watchState: true } });
-  const state = parseRoutineWatchState(row?.watchState);
-  if (!row || !state) return false;
-  if (state.entries?.lastReview !== claimedAt.toISOString() || state.fingerprint !== pendingDayFingerprint(claimedAt)) return false;
-  const earlier = state.entries.previousReview;
-  const released: RoutineWatchState = {
-    checkedAt: state.checkedAt,
-    outcome: "unchanged",
-    fingerprint: PENDING_NONE,
-    detail: null,
-    ...(earlier ? { entries: { lastReview: earlier } } : {}),
-  };
-  const updated = await prisma.routine.updateMany({
-    where: { id: routineId, watchState: { equals: row.watchState as Prisma.InputJsonValue } },
-    data: { watchState: released },
-  });
-  return updated.count === 1;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const row = await prisma.routine.findUnique({ where: { id: routineId }, select: { watchState: true } });
+    const state = parseRoutineWatchState(row?.watchState);
+    if (!row || !state) return false;
+    if (state.entries?.lastReview !== claimedAt.toISOString() || state.fingerprint !== pendingDayFingerprint(claimedAt)) return false;
+    const earlier = state.entries.previousReview;
+    const released: RoutineWatchState = {
+      checkedAt: state.checkedAt,
+      outcome: "unchanged",
+      fingerprint: PENDING_NONE,
+      detail: null,
+      ...(earlier ? { entries: { lastReview: earlier } } : {}),
+    };
+    const updated = await prisma.routine.updateMany({
+      where: { id: routineId, watchState: { equals: row.watchState as Prisma.InputJsonValue } },
+      data: { watchState: released },
+    });
+    if (updated.count === 1) return true;
+  }
+  return false;
 }
 
 type Reading = {
@@ -811,10 +814,22 @@ export async function tickRoutineWatch(
       note: `${ROUTINE_WATCH_NOTE_START}${describeRoutineWatch(watch)}).\nWhat changed since the last check:\n${outcome.state.detail ?? "(no detail)"}`,
     };
   }
-  const claimed = await deps.prisma.routine.updateMany({
-    where: { id: routine.id, active: true, nextRunAt: scheduledAt },
-    data: { nextRunAt, watchState: outcome.state },
+  const due = { id: routine.id, active: true, nextRunAt: scheduledAt };
+  // Refresh the visible check time without discarding a parked review's claim.
+  // If the review released it concurrently, advance only the schedule.
+  const preserve = watch.kind === "pending" && previous?.entries?.lastReview;
+  let claimed = await deps.prisma.routine.updateMany({
+    where: preserve ? { ...due, watchState: { equals: routine.watchState as Prisma.InputJsonValue } } : due,
+    data: {
+      nextRunAt,
+      watchState: preserve
+        ? { ...outcome.state, fingerprint: previous.fingerprint, entries: previous.entries }
+        : outcome.state,
+    },
   });
+  if (preserve && !claimed.count) {
+    claimed = await deps.prisma.routine.updateMany({ where: due, data: { nextRunAt } });
+  }
   if (claimed.count !== 1) return { run: false };
   // The review says nothing on a quiet check; its own message is the only line it writes.
   if (watch.loud && watch.kind !== "pending") {

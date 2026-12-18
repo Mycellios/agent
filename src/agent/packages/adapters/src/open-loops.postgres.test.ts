@@ -613,6 +613,10 @@ describePostgres("Open loops (PostgreSQL)", () => {
     expect(await manual(owner, new Date(ended.getTime() + OPEN_LOOPS_MANUAL_OVERLAP_MS - 1_000))).toEqual(same);
     // Pressed well after it ended: a new check.
     const later = new Date(ended.getTime() + OPEN_LOOPS_MANUAL_OVERLAP_MS + 1_000);
+    // Setup took longer than the window, but the request arrived before completion.
+    expect(await runAsTenant(tenant(owner), () => queueManualOpenLoops(db.prisma, {
+      scope: scopeOf(owner), threadId: owner.threadId, env: on, pressedAt: now, now: later,
+    }))).toEqual(same);
     const next = await manual(owner, later);
     expect(next).toMatchObject({ ok: true, created: true });
     if (!next.ok || !next.runId) throw new Error("no second Run now");
