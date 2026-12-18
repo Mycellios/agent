@@ -114,6 +114,7 @@ export class DiveSession {
   private approval?: AbortController;
   private calls = new Map<string, string>();
   private retriedTurn = 0;
+  private recoveredTurn = -1;
   private pendingView?: () => void;
   private responseTurn = 0;
   private namedCalls = new Set<string>();
@@ -375,7 +376,7 @@ export class DiveSession {
     void this.resolveActions(calls, received).catch(() => this.close(4003));
   }
 
-  private freshScreen(signal: AbortSignal, arrowSequence: boolean) {
+  private freshScreen(signal: AbortSignal, arrowSequence: boolean, named = false) {
     return new Promise<boolean>(resolve => {
       const finish = (ok: boolean) => {
         clearTimeout(this.check?.timer);
@@ -393,7 +394,7 @@ export class DiveSession {
         this.check.timer = setTimeout(cancel, 2500);
         this.pending = ++this.nextFrame;
         this.peer.send("frame:" + this.pending);
-      }, arrowSequence ? 190 : 550) };
+      }, arrowSequence ? 190 : named ? 280 : 550) };
     });
   }
 
@@ -466,7 +467,13 @@ export class DiveSession {
       this.peer.send("action:pending");
       try {
         result = await this.control(request, controller.signal);
-        if (result === "sent" && this.observe && !controller.signal.aborted && turn === this.turn && this.controlEnabled) {
+        // A missing label never performed an action. Allow one new visual
+        // decision per order, never replay a click or retry a denied operation.
+        const recover = this.hybrid && result === "missing" && "label" in request && this.recoveredTurn !== turn;
+        if (recover) this.recoveredTurn = turn;
+        else if (result === "missing") result = "denied";
+        const localLabel = this.hybrid && "label" in request && !request.inspect && !recover;
+        if ((result === "sent" || recover) && this.observe && !controller.signal.aborted && turn === this.turn && this.controlEnabled) {
           this.peer.send("action:checking");
           const before = this.snapshot;
           // Start synthesizing the first follow-up while the browser paints.
@@ -479,9 +486,9 @@ export class DiveSession {
             this.directionAudioOpen = true;
             this.send("input_audio_buffer.append",{audio:this.direction.audio});
           }
-          const captured = await this.freshScreen(controller.signal, sequence);
+          const captured = await this.freshScreen(controller.signal, sequence, localLabel);
           if (captured && !controller.signal.aborted) {
-            const controls = sequence ? [] : await this.observe(controller.signal);
+            const controls = sequence || localLabel ? [] : await this.observe(controller.signal);
             if (renderDirection && moves > 1 && !controller.signal.aborted) {
               let audio = this.direction?.audio;
               if (!audio) {
@@ -493,7 +500,7 @@ export class DiveSession {
               this.direction = {remaining:moves-1, audio, answer:"", token:randomBytes(6).toString("hex")};
             }
             const changed = this.snapshot !== before;
-            if (!changed && "label" in request) {
+            if (!changed && !recover && "label" in request) {
               result = "unverified";
               this.afterImage = "";
             }
@@ -504,14 +511,17 @@ export class DiveSession {
               this.afterImage = "";
               this.uploaded = undefined;
             }
-            if ((!renderDirection || moves > 1) && !controller.signal.aborted && (changed || arrow || request.action === "copy" || request.action === "move" || request.action === "point")) {
+            if ((!renderDirection || moves > 1) && !controller.signal.aborted && (changed || recover || arrow || request.action === "copy" || request.action === "move" || request.action === "point")) {
               this.step = { token: this.direction?.token ?? randomBytes(6).toString("hex"), controls };
               this.awaitingStep = true;
             }
             // A direction is bound locally to the frame. Publishing a second
             // continuation token can elicit both a word and a duplicate tool call.
             feedback = sequence ? { changed } : { changed, ...(request.action==="open_image" && {imageTabSelected:true}), next: this.step?.token, controls: controls.map(({name}, target) => ({target,name})) };
-          } else feedback = { captured: false };
+          } else {
+            feedback = { captured: false };
+            if (recover) result = "denied";
+          }
         }
       }
       catch { result = "failed"; }
@@ -526,7 +536,7 @@ export class DiveSession {
     // A named step is resolved again locally, so a changed frame and the
     // one-use receipt suffice for another explicitly named control. Do not
     // queue an extra silent turn or imply that Qwen saw the new image.
-    const named = this.hybrid && request && "label" in request && this.step && result === "sent";
+    const named = this.hybrid && request && "label" in request && !request.inspect && this.step && result === "sent";
     if (named && this.step) {
       this.afterImage = "";
       this.step.namedOnly=true;
@@ -542,12 +552,12 @@ export class DiveSession {
         JSON.stringify({resume:token}) + " in the next desktop call. Stop if done. Do not describe unseen results."}});
     }
     // Disable tools before publishing a result that needs another image.
-    const drain = this.hybrid && calls.size && this.afterImage && this.step && result === "sent";
+    const drain = this.hybrid && calls.size && this.afterImage && this.step && (result === "sent" || result === "missing");
     if (drain) {
       this.pendingView = () => this.continueAfterAction(sequence,turn,result,attempted);
       this.directPending = true;
       this.send("session.update", {session:{tools:[],modalities:["text"],
-        instructions:"Internal acknowledgement. Reply with just OK. Wait for the screen."}});
+        instructions:"Only acknowledge receipt with OK. This is an internal pause. Do not take any action until the new screen arrives."}});
     }
     for (const call_id of calls.keys()) {
       this.send("conversation.item.create", { item: {
@@ -606,12 +616,19 @@ export class DiveSession {
         } else if (this.step && this.afterImage) {
           // Keep the exact continuation visible with the new observation. The
           // model can otherwise answer the preceding turn or omit the receipt.
-          this.send("session.update", {session:{tools:[desktopTool], modalities:["text","audio"], instructions:this.turnInstructions +
+          const parameters=desktopTool.function.parameters;
+          this.send("session.update", {session:{tools:[{...desktopTool,function:{...desktopTool.function,
+            parameters:{...parameters,required:["action","resume"],properties:{...parameters.properties,
+              resume:{type:"string",enum:[this.step.token]}}}}}], modalities:["text","audio"], instructions:this.turnInstructions +
+            (result==="missing" ? " The requested control was not found. Nothing happened. Use the new screen to correct the label once or ask for clarification. " : "") +
             " Check the new image against the original request. Do not repeat completed steps. If any requested step remains, " +
             "call desktop with the next action and include this exact field: " +
             JSON.stringify({resume:this.step.token}) + ". Stop when the request is complete."}});
         }
-        if (this.afterImage) this.commitImage(this.afterImage);
+        if (this.afterImage) {
+          if (result==="missing") this.uploaded=undefined;
+          this.commitImage(this.afterImage);
+        }
         this.afterImage = "";
         this.directPending = true;
       }

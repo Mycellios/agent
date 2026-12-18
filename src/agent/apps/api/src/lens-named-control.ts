@@ -73,7 +73,7 @@ export const macNamedControl = String.raw`
       if (queue.length+Number(children.count)>1600) return "denied";
       for(let j=0;j<children.count;j++) queue.push({e:children.objectAtIndex(j),content});
     }
-    if (!found) return "denied";
+    if (!found) return "missing";
     if (!sameWindow() || !showCursor() || interrupted() || !sameWindow()) return "interrupted";
     // Give WindowServer time to retire the cursor panel before the hit test.
     if (browser) delay(0.06);

@@ -896,6 +896,37 @@ it.each(["stale again","stop","revoke","expired screen"])(
     } finally { f.session.close(); vi.useRealTimers(); }
   });
 
+it.each(["inspect","missing","denied"])("checks a new view for named actions only when appropriate (%s)",async mode=>{
+  vi.useFakeTimers();
+  const f=hybridSession();
+  try {
+    const respond=(id:string,args:object)=>{
+      f.emit("response.created",{id});
+      f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
+        response_id:id,call_id:id,arguments:JSON.stringify(args)}));
+      f.emit("response.done",{id,status:"completed",usage});
+    };
+    f.run.mockResolvedValue(mode==="inspect"?"sent":mode==="missing"?"missing":"denied");
+    f.voice(6); f.voice(10,0); f.session.receive("1:./9j/AAAA");
+    respond("first",{action:"activate",label:"Panel",inspect:mode==="inspect"});
+    await vi.advanceTimersByTimeAsync(600);
+    if (mode==="denied") {
+      expect(f.peer.send).not.toHaveBeenCalledWith("frame:41");
+      return;
+    }
+    f.session.receive(mode==="missing"?"41:./9j/AAAA":"41:./9j/BBBB");
+    await vi.advanceTimersByTimeAsync(1);
+    const resume=JSON.parse(f.events().find(e=>e.item?.call_id==="first").item.output).next;
+    expect(resume).toBeTruthy();
+    acknowledge(f);
+    expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(2);
+    respond("next",{action:"activate",label:"Detalles",resume});
+    await vi.advanceTimersByTimeAsync(600);
+    expect(f.run).toHaveBeenCalledTimes(2);
+    if(mode==="missing") expect(f.peer.send).not.toHaveBeenCalledWith("frame:42");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
 it.each([["search",false],["search",true],["open_image",false],["open_image",true]] as const)(
   "checks %s locally and commits a second image only for inspection=%s",async (action,inspect)=>{
   vi.useFakeTimers();

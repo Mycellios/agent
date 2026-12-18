@@ -1,5 +1,7 @@
 ### Added
 
+- Mac Lens can inspect newly revealed options and look again once when it cannot find a named control.
+
 - Lens Dev on Mac can use visible controls by name and fill empty fields in supported apps.
 
 - Lens Dev captures once when you finish speaking and skips identical screen uploads for up to 15 seconds. Compact video and local checks after every action stay enabled.

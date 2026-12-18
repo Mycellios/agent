@@ -629,6 +629,7 @@ export const controlDesktop = async (request: DiveAction, signal: AbortSignal, s
         });
       }
       const answer = (await prompt).stdout.trim();
+      if (answer === "missing" && mac && "label" in request) return "missing";
       if (answer === "failed" || answer === "interrupted") return answer;
       if (signal.aborted || answer !== "approved") return "denied";
       return "sent";

@@ -1825,6 +1825,9 @@
   a listed navigation button/link reidentified after animation via AX or UI Automation.
   Mac activate/fill resolve unique visible labels locally in supported apps,
   recheck the window and target after animation and fill blank fields only.
+  Named steps use local verification for known labels. Request inspect for new
+  visual decisions. Allow one new view for a missing label per spoken order,
+  never automatically replay an action or retry a denial.
   On Mac Chrome, open_image rechecks the same AXImage in web content, uses only
   the native Open Image in New Tab menu item and selects the sole new tab.
   Never press the image's surrounding link or accept a URL from the model.
