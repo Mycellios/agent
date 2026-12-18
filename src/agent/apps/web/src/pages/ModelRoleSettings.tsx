@@ -35,7 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@mycellios/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, GripVertical, MoreHorizontal, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ChevronsUpDown, Coins, GripVertical, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ProviderLogo } from "../components/ProviderLogo";
@@ -104,7 +104,7 @@ function AutomaticBackup({ userId, spaceId }: {
   const cache = useQueryClient();
   const dailyLabel = (credits: number) => {
     const amount = credits.toLocaleString(i18n.locale || "en", { maximumFractionDigits: 6 });
-    return t`${amount} Credits/day`;
+    return credits === 1 ? t`1 Credit/day` : t`${amount} Credits/day`;
   };
   const queryKey = ["automatic-backup", userId, spaceId] as const;
   const read = useQuery({
@@ -134,22 +134,25 @@ function AutomaticBackup({ userId, spaceId }: {
           disabled={read.isFetching || read.isError || write.isPending}
           onCheckedChange={enabled => write.mutate({ revision: read.data.revision, patch: { automaticBackup: enabled } })} /> : null}
       </div>
-      {read.data?.enabled && <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
+      {read.data?.enabled && <div className="flex w-full flex-wrap items-center justify-between gap-x-2 rounded-xl bg-muted/50 px-3 py-1.5 text-[13px] text-muted-foreground">
         <span className="flex items-center gap-1">
+          <Coins aria-hidden className="me-1 size-4" />
           {t`If a charge is pending`}
           <InfoTooltip label={t`If a charge is pending`} icon="info">
             {t`All Micos share this daily limit for another model. Both requests may be charged. Each maximum counts until midnight UTC.`}
           </InfoTooltip>
         </span>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={read.isFetching || read.isError || write.isPending} />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="gap-1 px-1.5 text-[13px] tabular-nums text-foreground" disabled={read.isFetching || read.isError || write.isPending} />}>
             {read.data.limit ? dailyLabel(read.data.limit / 1_000_000) : t`Included only`}
-            <ChevronsUpDown className="size-3" />
+            <ChevronDown className="size-3.5 text-muted-foreground" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="min-w-[13rem] tabular-nums">
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">{t`Shared by all Micos`}</div>
             <DropdownMenuRadioGroup value={String(read.data.limit)} onValueChange={value =>
               write.mutate({ revision: read.data.revision, patch: { pendingBackupDailyMicros: Number(value) } })}>
               <DropdownMenuRadioItem value="0">{t`Included only`}</DropdownMenuRadioItem>
+              <DropdownMenuSeparator />
               {[0.25, 0.5, 1, 2, 5, 10].map(amount =>
                 <DropdownMenuRadioItem key={amount} value={String(amount * 1_000_000)}>{dailyLabel(amount)}</DropdownMenuRadioItem>)}
             </DropdownMenuRadioGroup>
@@ -397,9 +400,9 @@ export function ModelRoleSettings({
   const canAdd = backups.length < MAX_MODEL_BACKUPS;
   // Order only means something once there is more than one row.
   const ordered = compactPrimary ? backups.length > 1 : rows.length + (primary ? 0 : 1) > 1;
-  const rowClass = `flex min-h-[52px] items-center gap-2.5 py-2 pe-2 ${ordered ? "ps-2" : "ps-3"}`;
+  const rowClass = compactPrimary ? "@container group flex min-h-16 items-center gap-2 px-3 py-2 hover:bg-muted/50" : `flex min-h-[52px] items-center gap-2.5 py-2 pe-2 ${ordered ? "ps-2" : "ps-3"}`;
   const number = (index: number) => (
-    <span className="grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[12px] text-muted-foreground">
+    <span className={compactPrimary ? "grid size-4 shrink-0 place-items-center text-xs tabular-nums text-muted-foreground group-hover:hidden" : "grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[12px] text-muted-foreground"}>
       {index + 1}
     </span>
   );
@@ -439,7 +442,7 @@ export function ModelRoleSettings({
           reopen={reopenFor("primary")}
           onReopened={() => setReopen(null)}
         />
-        <div className="mt-5 mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-6 mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
           <div className="flex items-center gap-1.5">
             <h3 className="text-sm font-medium">{t`Backup models`}</h3>
             <InfoTooltip label={t`Backup models`} icon="info">
@@ -472,7 +475,7 @@ export function ModelRoleSettings({
           <Trans>Use main model</Trans>
         </Button>
       )}
-      <ol className="divide-y divide-border rounded-xl border border-border">
+      <ol className={compactPrimary ? "divide-y divide-border/60 overflow-hidden rounded-xl border border-border" : "divide-y divide-border rounded-xl border border-border"}>
         {recommended ? (
           <li className="flex items-center gap-3 px-3 py-2.5">
             <ProviderLogo name={providerName(recommended)} providerId={recommended.provider} />
@@ -539,14 +542,32 @@ export function ModelRoleSettings({
                 <>
                   <GripVertical
                     aria-hidden
-                    className={`${compactPrimary ? "hidden sm:block" : ""} size-3.5 shrink-0 text-muted-foreground/60 ${rows.length > 1 ? "cursor-grab" : "invisible"}`}
+                    className={`${compactPrimary ? "hidden group-hover:block group-hover:size-4" : ""} size-3.5 shrink-0 text-muted-foreground/60 ${rows.length > 1 ? "cursor-grab" : "invisible"}`}
                   />
                   {number(index + offset)}
                 </>
               ) : null}
               <RoleModelPicker
                 {...catalogProps}
-                trigger={pickerTrigger(name, providerName(choice))}
+                trigger={compactPrimary ? (
+                  <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-3 px-1 py-1 text-start whitespace-normal hover:bg-transparent">
+                    <ProviderLogo name={providerName(choice)} providerId={choice.provider} />
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground @sm:grid @sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <span className="w-full wrap-anywhere text-sm font-medium text-foreground">{name}</span>
+                      <span className="wrap-anywhere @sm:row-start-2">{providerName(choice)}</span>
+                      {role === "main" && <>
+                        <span aria-hidden className="@sm:hidden">·</span>
+                        <span
+                          className={`inline-flex items-center gap-1 @sm:col-start-2 @sm:row-span-2 @sm:row-start-1 ${costClass === "included" ? "text-success" : ""}`}
+                          data-testid={`model-role-cost-${costClass}`}
+                        >
+                          {costClass === "included" && <Check aria-hidden className="size-3.5" />}
+                          {costClassLabel(costClass)}
+                        </span>
+                      </>}
+                    </span>
+                  </Button>
+                ) : pickerTrigger(name, providerName(choice))}
                 label={t`Change ${name}`}
                 options={options}
                 defaultOption={
@@ -565,7 +586,7 @@ export function ModelRoleSettings({
                 reopen={reopenFor(isPrimary ? "primary" : index)}
                 onReopened={() => setReopen(null)}
               />
-              {role === "main" && (ordered || compactPrimary) ? (
+              {role === "main" && ordered && !compactPrimary ? (
                 <span
                   className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
                   data-testid={`model-role-cost-${costClass}`}
@@ -657,7 +678,7 @@ export function ModelRoleSettings({
               trigger={
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-start text-[14px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className={compactPrimary ? "flex w-full items-center justify-center gap-1.5 py-3 text-sm font-medium hover:bg-muted/50" : "flex w-full items-center gap-2 rounded-xl px-3 py-3 text-start text-[14px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"}
                 >
                   <Plus className="size-4" aria-hidden />
                   {addLabel}
@@ -678,8 +699,8 @@ export function ModelRoleSettings({
         ) : null}
       </ol>
       {compactPrimary && scope === "account" && onBackupSettings ? (
-        <Button variant="link" size="sm" className="mt-1 px-0 text-xs text-muted-foreground" onClick={onBackupSettings}>
-          {t`Customize by Mico`} <span aria-hidden>›</span>
+        <Button variant="ghost" size="sm" className="mt-2 w-full justify-start gap-2 px-2 text-[13px] font-normal text-muted-foreground" onClick={onBackupSettings}>
+          <SlidersHorizontal aria-hidden className="size-3.5" /> {t`Customize by Mico`} <ChevronRight aria-hidden className="ms-auto size-3.5" />
         </Button>
       ) : null}
       {!compactPrimary && suggestionDiffers ? (

@@ -21099,3 +21099,11 @@ msgstr "Solo incluidos"
 #: src/pages/ModelRoleSettings.tsx
 msgid "{amount} Credits/day"
 msgstr "{amount} Créditos/día"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Shared by all Micos"
+msgstr "Para todos los Micos"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "1 Credit/day"
+msgstr "1 Crédito/día"

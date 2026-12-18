@@ -20761,3 +20761,11 @@ msgstr "Included only"
 #: src/pages/ModelRoleSettings.tsx
 msgid "{amount} Credits/day"
 msgstr "{amount} Credits/day"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Shared by all Micos"
+msgstr "Shared by all Micos"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "1 Credit/day"
+msgstr "1 Credit/day"
