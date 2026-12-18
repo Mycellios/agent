@@ -1,3 +1,4 @@
+import { macNamedControl } from "./lens-named-control.js";
 import { macKeys } from "./dive-keys.js";
 import { macObserve, parseTargets } from "./dive-observe.js";
 import { runInNewContext } from "node:vm";
@@ -311,3 +312,56 @@ it.each(["move","conflict","different","changed","parent","script","nested","can
       }
     } finally { await rm(home,{recursive:true,force:true}); }
   });
+
+
+function namedMac(mode:string, fill=false) {
+  const label=mode==="payment"?"Pagar ahora":mode==="send"?"Enviar mensaje":fill?"Destino":"Mostrar rutas";
+  const req=fill?{action:"fill",label,text:"Granada"}:{action:"activate",label};
+  const list=(...items:unknown[])=>({count:items.length,objectAtIndex:(n:number)=>items[n]});
+  const win={AXSubrole:"AXStandardWindow",AXRole:"AXWindow",AXChildren:list()};
+  const field={AXRole:fill?"AXTextField":"AXButton",AXTitle:label,AXSubrole:mode==="password"?"AXSecureTextField":"",
+    AXWindow:win,AXEnabled:true,AXValue:mode==="existing"?"otra cosa":"",AXPosition:true,AXSize:true};
+  const second={...field,AXPosition:2};
+  let left=20;
+  const web={AXRole:mode==="toolbar"?"AXToolbar":"AXWebArea",AXChildren:mode==="duplicate"?list(field,second):list(field)};
+  win.AXChildren=list(web);
+  const app={AXFocusedWindow:win,AXFocusedUIElement:field};
+  const front={processIdentifier:5,bundleIdentifier:mode==="terminal"?"com.apple.Terminal":"com.google.Chrome"};
+  const press=vi.fn(()=>0),write=vi.fn((e:Record<string,unknown>,k:string,v:unknown)=>{e[k]=v;return 0;});
+  let after=false;
+  const api=Object.assign((x:string)=>x,{
+    NSWorkspace:{sharedWorkspace:{frontmostApplication:front}},AXUIElementCreateApplication:()=>app,
+    CFEqual:Object.is,AXUIElementCreateSystemWide:()=>({}),NSMutableData:{dataWithLength:()=>({})},
+    AXValueGetValue:(p:unknown,k:number)=>{if(k===1)left=p===2?80:20;return true;},NSValue:{valueWithBytesObjCType:()=>({pointValue:{x:left,y:10},sizeValue:{width:40,height:20}})},
+    AXUIElementCopyElementAtPosition:(_:unknown,x:number,y:number,out:unknown[])=>{
+      out[0]={value:x===100?second:after && mode==="replaced"?{...field}:field};return 0;
+    },
+    CGPointMake:(x:number,y:number)=>({x,y}),CGDisplayBounds:()=>({size:{width:900,height:800}}),
+    CGMainDisplayID:()=>1,NSScreen:{screens:{count:1}},AXUIElementPerformAction:press,AXUIElementSetAttributeValue:write,
+  });
+  const mouse=vi.fn();
+  const result=runInNewContext("(function(){let point,origin;"+macNamedControl+"})()",{
+    req,mouse,delay:()=>{},$:api,Ref:()=>[],ObjC:{castRefToObject,unwrap:(x:unknown)=>x},size:{width:900,height:800},
+    interrupted:()=>false,attribute:(o:Record<string,unknown>,k:string)=>o[k]??null,
+    showCursor:()=>{after=true;if(mode==="rename")field.AXTitle="Eliminar";if(mode==="switch")front.processIdentifier++;return true;},
+  });
+  return {result,press,write,field,mouse};
+}
+
+it.each(["payment","send","password","existing","toolbar","terminal","duplicate","replaced","rename","switch"])(
+  "rejects unsafe or ambiguous named Mac controls (%s)",mode=>{
+    const f=namedMac(mode,mode==="password"||mode==="existing");
+    expect(f.result).not.toBe("approved");
+    expect(f.press).not.toHaveBeenCalled();
+    expect(f.write).not.toHaveBeenCalled();
+    expect(f.mouse).not.toHaveBeenCalled();
+  });
+it("activates a newly named visible button and fills a blank field without submitting",()=>{
+  const button=namedMac("ok"), input=namedMac("ok",true);
+  expect(button.result).toBe("approved");
+  expect(button.mouse.mock.calls).toEqual([[1],[2]]);
+  expect(input.mouse.mock.calls).toEqual([[1],[2]]);
+  expect(input.result).toBe("approved");
+  expect(input.field.AXValue).toBe("Granada");
+  expect(input.press).not.toHaveBeenCalled();
+});

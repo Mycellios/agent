@@ -1823,6 +1823,8 @@
   Bind each action and its arguments to a single response ID. Late captures
   never enter a closed audio buffer or authorize pointer actions. Click only
   a listed navigation button/link reidentified after animation via AX or UI Automation.
+  Mac activate/fill resolve unique visible labels locally in supported apps,
+  recheck the window and target after animation and fill blank fields only.
   On Mac Chrome, open_image rechecks the same AXImage in web content, uses only
   the native Open Image in New Tab menu item and selects the sole new tab.
   Never press the image's surrounding link or accept a URL from the model.

@@ -1,3 +1,4 @@
+import { macNamedControl } from "./lens-named-control.js";
 import { runShortcut } from "./dive-keys.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -46,14 +47,14 @@ ObjC.import("CoreGraphics");
 function run() {
   const req = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(
     $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, $.NSUTF8StringEncoding)));
-  const origin = $.NSEvent.mouseLocation;
+  let origin = $.NSEvent.mouseLocation;
   function interrupted() {
     const now = $.NSEvent.mouseLocation;
     return Math.abs(now.x-origin.x)>3 || Math.abs(now.y-origin.y)>3 ||
       $.CGEventSourceKeyState(1,53) || Number($.NSEvent.pressedMouseButtons) !== 0;
   }
   const size = $.CGDisplayBounds($.CGMainDisplayID()).size;
-  const point = $.CGPointMake(Math.round((size.width-1)*req.x/1000),Math.round((size.height-1)*req.y/1000));
+  let point = $.CGPointMake(Math.round((size.width-1)*req.x/1000),Math.round((size.height-1)*req.y/1000));
   function mouse(type) { $.CGEventPost(0,$.CGEventCreateMouseEvent(null,type,point,0)); }
   if (req.pointer && (Number($.NSScreen.screens.count) !== 1 || !$.AXIsProcessTrusted())) return "failed";
   function showCursor() {
@@ -151,6 +152,7 @@ function run() {
     const value = Ref();
     return $.AXUIElementCopyAttributeValue(element, $(key), value) === 0 ? ObjC.castRefToObject(value[0]) : null;
   }
+${macNamedControl}
   function target() {
     const hit = Ref();
     if ($.AXUIElementCopyElementAtPosition($.AXUIElementCreateSystemWide(),point.x,point.y,hit) !== 0) return null;
@@ -587,15 +589,16 @@ public static class DiveMouse {
 export function describeAction(request: DiveAction, speed = "normal") {
   const { action } = request;
   const scroll = action.startsWith("scroll_");
-  const pointer = "x" in request || scroll || "text" in request;
-  return { action, pin: "pin" in request && request.pin === true, interval:speed==="fast"?9:speed==="slow"?30:16, note:"note" in request ? request.note : undefined, ...("text" in request ? {text:request.text, replace:"replace" in request ? request.replace : undefined} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && !("text" in request) ? lensCursor(scroll, action === "click" || action === "open_image" || action === "point") : undefined,
+  const named = "label" in request;
+  const pointer = named || "x" in request || scroll || "text" in request;
+  return { action, ...(named ? {label:request.label} : {}), pin: "pin" in request && request.pin === true, interval:speed==="fast"?9:speed==="slow"?30:16, note:"note" in request ? request.note : undefined, ...("text" in request ? {text:request.text, replace:"replace" in request ? request.replace : undefined} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && (named || !("text" in request)) ? lensCursor(scroll, named || action === "click" || action === "open_image" || action === "point") : undefined,
     x: "x" in request ? request.x : 0, y: "y" in request ? request.y : 0 };
 }
 
 export const controlDesktop = async (request: DiveAction, signal: AbortSignal, speed = "normal", mark?: (clear: (() => void) | undefined) => void): ReturnType<DiveControl> => {
   if (signal.aborted || !["darwin","win32"].includes(process.platform)) return "denied";
   const mac = process.platform === "darwin";
-  if (!mac && request.action === "open_image") return "denied";
+  if (!mac && ("label" in request || request.action === "open_image")) return "denied";
   const details = describeAction(request, speed);
   try {
     if (request.action === "clear_note") return "sent";

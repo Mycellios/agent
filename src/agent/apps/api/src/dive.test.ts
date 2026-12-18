@@ -633,6 +633,12 @@ it("pairs exact typed requests with local speech and uses silence only after an 
 });
 
 it.each([
+  [{action:"activate",label:"Ver ficha"},true],
+  [{action:"activate",label:"Ver ficha",url:"https://example.com"},false],
+  [{action:"activate",label:"  "},false],
+  [{action:"fill",label:"Destino",text:"Madrid"},true],
+  [{action:"fill",label:"Destino",text:"Madrid",submit:true},false],
+  [{action:"fill",label:"Destino",text:"Madrid\n"},false],
   [{action:"open_image",x:500,y:480},true],
   [{action:"open_image",x:1001,y:100},false],
   [{action:"open_image",x:100,y:200,url:"https://example.com"},false],

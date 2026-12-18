@@ -449,7 +449,7 @@ export class DiveSession {
     let feedback: object = {};
     let result = "denied";
     let attempted = false;
-    const visual = request && (request.action === "file_drop" || request.action === "shortcut" || "x" in request || "text" in request || request.action.startsWith("scroll_"));
+    const visual = request && ("label" in request || request.action === "file_drop" || request.action === "shortcut" || "x" in request || "text" in request || request.action.startsWith("scroll_"));
     const remaining = 15_000 - (Date.now() - this.frameAt);
     if (received && (!visual || this.frameTurn === turn) && this.control && this.controlEnabled &&
         !this.approval && request && calls.size === (direction ? 0 : 1) && this.responseTurn === turn && !cycle && !repeated && remaining > 0) {
@@ -572,7 +572,7 @@ export class DiveSession {
           // Keep the exact continuation visible with the new observation. The
           // model can otherwise answer the preceding turn or omit the receipt.
           this.send("session.update", {session:{tools:[desktopTool], modalities:["text","audio"], instructions:this.turnInstructions +
-            " The image now shows the result of the last action. If the user requested more steps, " +
+            " Check the new image against the original request. Do not repeat completed steps. If any requested step remains, " +
             "call desktop with the next action and include this exact field: " +
             JSON.stringify({resume:this.step.token}) + ". Stop when the request is complete."}});
         }
