@@ -368,10 +368,17 @@ describe("the standing rule to write open loops down (phase 5)", () => {
     }
   });
 
-  it("is absent with the switch off, leaving the instructions exactly as before", async () => {
+  it("is given by default, with the switch unset", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", undefined);
+    const { offered } = await turn({ ...MAIN, userId: "user-1" });
+    expect(offered.instructions).toContain(RULE);
+  });
+
+  it("is absent with the switch turned off, leaving the instructions exactly as before", async () => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
     const off = await turn({ ...MAIN, userId: "user-1" });
     expect(off.offered.instructions).not.toContain("Open loops:");
-    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "0");
     const disabled = await turn({ ...MAIN, userId: "user-1" });
     expect(disabled.offered.instructions).toBe(off.offered.instructions);
   });

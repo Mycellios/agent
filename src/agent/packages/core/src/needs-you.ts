@@ -1,5 +1,6 @@
 import type { NeedsYouItem, NeedsYouKind, NeedsYouLevel } from "@mycellios/contracts";
 import { NEEDS_YOU_DETAIL_MAX, NEEDS_YOU_PAGE_DEFAULT, NEEDS_YOU_PAGE_MAX } from "@mycellios/contracts";
+import { killSwitchOn } from "./operator-switch.js";
 
 /**
  * The merged "Needs you" list (specs/proactive-micos, phase 3, first slice). The sources already
@@ -7,12 +8,11 @@ import { NEEDS_YOU_DETAIL_MAX, NEEDS_YOU_PAGE_DEFAULT, NEEDS_YOU_PAGE_MAX } from
  * only merges and ranks them, deterministically and without any model call.
  */
 
-/** Operator switch. Off unless set to 1 or true. */
+/** Operator kill switch. On unless set to 0, false or off. */
 export const CHIEF_OF_STAFF_ENV = "MYCELLIOS_CHIEF_OF_STAFF";
 
 export function chiefOfStaffEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const value = env[CHIEF_OF_STAFF_ENV]?.trim().toLowerCase();
-  return value === "1" || value === "true";
+  return killSwitchOn(env[CHIEF_OF_STAFF_ENV]);
 }
 
 /**

@@ -625,7 +625,7 @@ export const appContract = {
   },
   /**
    * The merged "Needs you" list (specs/proactive-micos, phase 3): read-only, the caller's own Micos
-   * only, ranked Now and Today. `available` is false while MYCELLIOS_CHIEF_OF_STAFF is off.
+   * only, ranked Now and Today. `available` is false only when MYCELLIOS_CHIEF_OF_STAFF is 0, false or off.
    */
   needsYou: {
     list: oc.input(NeedsYouListInput).output(NeedsYouList),
@@ -646,8 +646,8 @@ export const appContract = {
   },
   /**
    * A Mico's evening check of open loops (specs/proactive-micos, phase 5): once a local day it reads
-   * back what it asked the person in their private chats and they did not pick up. Owner only; off
-   * unless MYCELLIOS_OPEN_LOOPS is set.
+   * back what it asked the person in their private chats and they did not pick up. Owner only; on by
+   * default (a Mico with nothing saved), unless MYCELLIOS_OPEN_LOOPS is 0, false or off.
    */
   openLoops: {
     status: oc.input(z.object({ botId: Id })).output(OpenLoopsState),

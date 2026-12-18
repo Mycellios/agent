@@ -105,6 +105,7 @@ export * from "./work-resources.js";
 export * from "./thread-lifecycle.js";
 export * from "./agent-tasks.js";
 export * from "./event-waits.js";
+export * from "./operator-switch.js";
 export * from "./pending-review.js";
 export * from "./proactive-look.js";
 export * from "./needs-you.js";

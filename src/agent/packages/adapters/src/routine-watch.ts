@@ -20,7 +20,7 @@ import {
   pendingReviewEnabled,
   watchToolRefusal,
 } from "@mycellios/core";
-import type { ComputerMode, PrismaClient, ThreadEvents } from "@mycellios/db";
+import type { ComputerMode, Prisma, PrismaClient, ThreadEvents } from "@mycellios/db";
 import {
   appendEventInTransaction,
   createThreadMessageInTransaction,
@@ -125,6 +125,30 @@ export async function checkRoutineWatch(
   return compareReading(previous, reading, now);
 }
 
+/**
+ * The Mico's open or parked scratchpad items that count as forgotten now, oldest first: what the
+ * pending review is about. Database only. Phase 5: an open loop (marked title) is forgotten after
+ * 3 hours while its switch is on. The watch and the executor (right before a review turn) read the
+ * same thing, so a review never starts a model turn once nothing is forgotten any more.
+ */
+export async function readForgottenReviewItems(
+  prisma: Pick<RoutineWatchDeps["prisma"], "scratchpadItem">,
+  scope: { spaceId: string; botId: string; userId: string },
+  now: Date,
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ id: string; title: string; updatedAt: Date }[]> {
+  const rows = await prisma.scratchpadItem.findMany({
+    where: {
+      spaceId: scope.spaceId,
+      botId: scope.botId,
+      userId: scope.userId,
+      status: { in: ["open", "parked"] },
+    },
+    select: { id: true, title: true, updatedAt: true },
+  });
+  return forgottenScratchpadItems(rows, now, { openLoops: openLoopsEnabled(env) });
+}
+
 /** Fingerprint while no open item has been forgotten. */
 const PENDING_NONE = "pending:none";
 
@@ -149,27 +173,15 @@ async function checkPending(
     state: { checkedAt: now.toISOString(), outcome, fingerprint, detail: null, ...carried },
   });
   if (!pendingReviewEnabled()) return settle(previous?.fingerprint ?? PENDING_NONE, "unchanged");
-  let rows: { id: string; title: string; updatedAt: Date }[];
+  let forgotten: { id: string; title: string; updatedAt: Date }[];
   try {
-    rows = await deps.prisma.scratchpadItem.findMany({
-      where: {
-        spaceId: routine.spaceId,
-        botId: routine.botId,
-        userId: routine.userId,
-        status: { in: ["open", "parked"] },
-      },
-      select: { id: true, title: true, updatedAt: true },
-    });
+    forgotten = await readForgottenReviewItems(deps.prisma, routine, now);
   } catch {
     // A busy or briefly unreachable database must not switch the review off for good.
     throw new RoutineWatchRetry("The open work could not be read just now.");
   }
-  // Phase 5: an open loop (marked title) is forgotten after 3 hours while its switch is on.
-  const forgotten = forgottenScratchpadItems(rows, now, { openLoops: openLoopsEnabled() });
   if (forgotten.length === 0) return settle(PENDING_NONE, previous ? "unchanged" : "baseline");
-  const fingerprint = createHash("sha256")
-    .update(now.toISOString().slice(0, 10))
-    .digest("hex");
+  const fingerprint = pendingDayFingerprint(now);
   const reviewedAt = lastReview ? Date.parse(lastReview) : Number.NaN;
   // One review per UTC day and never closer than 20 hours, so nothing that appears, vanishes and
   // reappears, and no short interval, can start a second one.
@@ -190,6 +202,64 @@ async function checkPending(
       entries: { lastReview: now.toISOString() },
     },
   };
+}
+
+/** The pending review's fingerprint for one UTC day (one review a day at most). */
+function pendingDayFingerprint(at: Date): string {
+  return createHash("sha256").update(at.toISOString().slice(0, 10)).digest("hex");
+}
+
+/**
+ * The state a scheduled pending review records when its run is made. Provisional: `lastReview` is the
+ * instant the run was made (the run's own `createdAt`, so its turn can name it), the day fingerprint is
+ * that instant's, and `previousReview` keeps the review before it. A run that then ends quiet before
+ * any model turn gives exactly this claim back (releasePendingReviewClaim).
+ */
+export function pendingReviewClaimState(
+  state: RoutineWatchState,
+  previous: RoutineWatchState | null,
+  claimedAt: Date,
+): RoutineWatchState {
+  const earlier = previous?.entries?.lastReview;
+  return {
+    ...state,
+    fingerprint: pendingDayFingerprint(claimedAt),
+    entries: { lastReview: claimedAt.toISOString(), ...(earlier ? { previousReview: earlier } : {}) },
+  };
+}
+
+/**
+ * Gives back the claim of a scheduled pending review whose run ended quiet before any model turn: no
+ * review happened, so the next check may run one (still at least PENDING_REVIEW_MIN_GAP_MS after the
+ * review before it). Only while the routine still holds exactly this claim (its `lastReview` is the
+ * run's `createdAt` and its day fingerprint that day's): a newer or an earlier actual review, or any
+ * other state, is left as it is. Recheck once if a quiet tick refreshed the state during release.
+ */
+export async function releasePendingReviewClaim(
+  prisma: Pick<PrismaClient, "routine">,
+  routineId: string,
+  claimedAt: Date,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const row = await prisma.routine.findUnique({ where: { id: routineId }, select: { watchState: true } });
+    const state = parseRoutineWatchState(row?.watchState);
+    if (!row || !state) return false;
+    if (state.entries?.lastReview !== claimedAt.toISOString() || state.fingerprint !== pendingDayFingerprint(claimedAt)) return false;
+    const earlier = state.entries.previousReview;
+    const released: RoutineWatchState = {
+      checkedAt: state.checkedAt,
+      outcome: "unchanged",
+      fingerprint: PENDING_NONE,
+      detail: null,
+      ...(earlier ? { entries: { lastReview: earlier } } : {}),
+    };
+    const updated = await prisma.routine.updateMany({
+      where: { id: routineId, watchState: { equals: row.watchState as Prisma.InputJsonValue } },
+      data: { watchState: released },
+    });
+    if (updated.count === 1) return true;
+  }
+  return false;
 }
 
 type Reading = {
@@ -744,10 +814,22 @@ export async function tickRoutineWatch(
       note: `${ROUTINE_WATCH_NOTE_START}${describeRoutineWatch(watch)}).\nWhat changed since the last check:\n${outcome.state.detail ?? "(no detail)"}`,
     };
   }
-  const claimed = await deps.prisma.routine.updateMany({
-    where: { id: routine.id, active: true, nextRunAt: scheduledAt },
-    data: { nextRunAt, watchState: outcome.state },
+  const due = { id: routine.id, active: true, nextRunAt: scheduledAt };
+  // Refresh the visible check time without discarding a parked review's claim.
+  // If the review released it concurrently, advance only the schedule.
+  const preserve = watch.kind === "pending" && previous?.entries?.lastReview;
+  let claimed = await deps.prisma.routine.updateMany({
+    where: preserve ? { ...due, watchState: { equals: routine.watchState as Prisma.InputJsonValue } } : due,
+    data: {
+      nextRunAt,
+      watchState: preserve
+        ? { ...outcome.state, fingerprint: previous.fingerprint, entries: previous.entries }
+        : outcome.state,
+    },
   });
+  if (preserve && !claimed.count) {
+    claimed = await deps.prisma.routine.updateMany({ where: due, data: { nextRunAt } });
+  }
   if (claimed.count !== 1) return { run: false };
   // The review says nothing on a quiet check; its own message is the only line it writes.
   if (watch.loud && watch.kind !== "pending") {

@@ -1,3 +1,6 @@
+import { followUpJob } from "@mycellios/adapter-kit";
+import { followUpContext, followUpsOn } from "./follow-ups.js";
+import { IDLE as FOLLOW_UP_IDLE } from "./follow-up-policy.js";
 import { planShellSearch } from "./shell-command-budget.js";
 import { boundFollowUpContext } from "./follow-up-prompt.js";
 import { dockerAdaptiveSearchCommand } from "./docker-search-budget.js";
@@ -8,7 +11,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopItem, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_SOURCE, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -533,7 +536,14 @@ import {
 import { findPendingRoutineTick, foldIntoLimitWait, foldIntoPcPause, routineTimerNonce } from "./routine-coalescing.js";
 import { lateRoutineRunInstruction } from "./routine-lateness.js";
 import { routineLimitChoice, settleRoutineAtLimit } from "./routine-limit.js";
-import { routineTaskInstructions, tickRoutineWatch } from "./routine-watch.js";
+import {
+  parseRoutineWatchState,
+  pendingReviewClaimState,
+  readForgottenReviewItems,
+  releasePendingReviewClaim,
+  routineTaskInstructions,
+  tickRoutineWatch,
+} from "./routine-watch.js";
 import { renderRoutineHandoff } from "./routine-context.js";
 import { lazyRunComputer } from "./run-computer.js";
 import { escalateFailureToPrincipal } from "./principal-help.js";
@@ -585,7 +595,7 @@ import {
 import { ensurePendingReviewRoutine } from "./pending-review.js";
 import { classifyManagedRoutineRun, evaluateScheduledLook, pauseProactiveLook } from "./proactive-look.js";
 import { claimMorningBriefRun, evaluateMorningBrief, prepareMorningBriefTurn } from "./morning-brief.js";
-import { claimOpenLoopsRun, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
+import { claimOpenLoopsRun, ensureOpenLoopsRoutine, evaluateOpenLoops, openLoopsCreditsAvailable, type OpenLoopItemSnapshot, type OpenLoopsGiven, prepareOpenLoopsTurn, recheckOpenLoopsTurn } from "./open-loops.js";
 import { PRIVATE_TURN_ERROR, PRIVATE_TURN_FAILURE_CODE, privateTurnRequest } from "./private-turn.js";
 import { inferScript } from "./scripted-runtime.js";
 import {
@@ -3825,6 +3835,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }
         admittedBriefRun = check.run;
       }
+      // A scheduled pending review's claim is provisional: it names the instant its run is made (also
+      // the run's createdAt), so a run that ends quiet before any model turn can give exactly this
+      // claim back (releasePendingReviewClaim) instead of holding off the next real review.
+      const reviewClaimedAt = watchTick?.run && managedSource === PENDING_REVIEW_SOURCE ? new Date() : null;
+      const claimedWatchState = watchTick?.run
+        ? reviewClaimedAt
+          ? pendingReviewClaimState(watchTick.state, parseRoutineWatchState(routine.watchState), reviewClaimedAt)
+          : watchTick.state
+        : undefined;
       const claimGeneric = () => deps.prisma.$transaction(async (tx) => {
         const updated = await tx.routine.updateMany({
           where: {
@@ -3837,7 +3856,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             lastRunAt: new Date(),
             nextRunAt,
             ...(nextRunAt ? {} : { active: false }),
-            ...(watchTick?.run ? { watchState: watchTick.state } : {}),
+            ...(claimedWatchState ? { watchState: claimedWatchState } : {}),
           },
         });
         if (updated.count !== 1) return null;
@@ -3930,6 +3949,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             routineId: routine.id,
             ...(timerTick ? { clientNonce: routineTimerNonce(routine.id, scheduledFor) } : {}),
             ...(offline > 0 ? { missedRuns: offline, missedReason: "offline" } : {}),
+            ...(reviewClaimedAt ? { createdAt: reviewClaimedAt } : {}),
             ...routineRunModelPin(currentModel),
           },
         });
@@ -4194,6 +4214,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         ? run.checkpoint : null;
       let { resumeCheckpoint, heldForTakeover, resumeHeldLease, takeoverResume } =
         takeoverContinuePlan(run);
+      // What an earlier attempt left to continue from, read before the claim below clears it.
+      const checkpointAtClaim = run.checkpoint;
 
       const fence = nextFence(run.leaseFence);
       const now = new Date();
@@ -4330,6 +4352,42 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: loopsQuietReason });
         await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence, live: loopsTurn });
         return;
+      }
+      // A pending review (scheduled or Run now) reaches the model only while the operator switch is on
+      // (checked on every attempt) and, before it has done anything, while something is still
+      // forgotten: the last item may have been finished since the watch saw it, or Run now was asked
+      // with nothing open. Read again here, on the first attempt, after a setup failure and after a
+      // restart with no prior work, before any PC wait, computer, Credit reservation or model call;
+      // otherwise it ends quiet (nothing posted). A run that already worked (a checkpoint to resume, a
+      // tool call or message of its own) continues: its own edits may have emptied the list. Only a
+      // run of the review routine itself (by its provenance): a queued run whose routine was deleted
+      // keeps the review's limits as before.
+      const reviewRoutine = managedRoutineKind === "review" && run.routineId
+        ? await deps.prisma.routine.findUnique({ where: { id: run.routineId }, select: { createdByTokenName: true, createdByTokenId: true } })
+        : null;
+      if (reviewRoutine && managedRoutineSource(reviewRoutine) === PENDING_REVIEW_SOURCE) {
+        const priorWork = await reviewRunHasPriorWork(deps.prisma, current, Boolean(checkpointAtClaim || resumeCheckpoint || heldForTakeover || takeoverResume));
+        const reviewQuietReason = !pendingReviewEnabled() ? "off"
+          : !priorWork && (await readForgottenReviewItems(deps.prisma, run, new Date())).length === 0 ? "nothing_forgotten"
+          : null;
+        if (reviewQuietReason) {
+          const claimed = await deps.prisma.run.updateMany({
+            where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
+            data: { waitingForDevice: null },
+          });
+          if (claimed.count !== 1) return;
+          const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
+          getLogger().info("pending_review.quiet_before_model", { "run.id": runId, reason: reviewQuietReason });
+          const endedQuiet = await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
+          // No review happened: a scheduled run gives its claim back (never a Run now or a retry run),
+          // and only once its quiet end has committed. A completion that failed or lost its lease
+          // leaves the run to be recovered, still holding its claim, so a recovered review and the
+          // next scheduled one can never both be admitted.
+          if (endedQuiet && !priorWork && !current.clientNonce && !current.retryOfRunId) {
+            await releasePendingReviewClaim(deps.prisma, run.routineId!, current.createdAt).catch(() => false);
+          }
+          return;
+        }
       }
       // Unattended work of a This PC Mico waits for its home PC while it is away, before any
       // attempt, workspace or engine (specs/pc-away-work). Member turns never use the PC.
@@ -5670,6 +5728,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // A follow-up can be queued by a bot (group handoffs); only the user's own counts. A
         // member's words are never the owner's: their turn starts as outside content.
         const ownerStartedRun = !memberRun && isOwnerStartedRun(run.trigger, sourceMessage?.role === "user");
+        // Phase 5: a turn the owner started themselves (no webhook, routine, introduction or other
+        // unattended turn) in their own private chat with this Mico (never a group, outside chat,
+        // member or shared conversation, an archived one or one waiting to be deleted).
+        const ownerPrivateChat = ownerStartedRun && !memberRun && !messagingChannelRun && !thread.groupId && !thread.externalConversationId &&
+          !thread.memberUserId && !isSharedChannelThread(thread) && thread.userId === run.userId && managedRoutineRun === null &&
+          !thread.archivedAt && !thread.deleteAfter;
         const canCreateWebhookRoutine = run.trigger === "user" && ownerStartedRun &&
           sourceMessage?.threadId === thread.id && thread.botId === bot.id && !thread.groupId &&
           run.userId === bot.userId;
@@ -9104,6 +9168,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 threadId: thread.id,
                 inGroup: Boolean(thread.groupId),
               }).catch((error) => getLogger().warn("pending_review.ensure_failed", { error: error instanceof Error ? error.name : "unknown" }));
+            // Phase 5: the first open loop written down in the owner's own private chat makes this
+            // Mico's evening check, on by default, unless a setting is already saved (an explicit
+            // off always wins) or a check routine already exists. No model, no cost.
+            if ("item" in created && created.item && ownerPrivateChat && openLoopsEnabled() && isOpenLoopItem(created.item))
+              await ensureOpenLoopsRoutine(deps, { spaceId: run.spaceId, botId: bot.id, userId: run.userId })
+                .catch((error) => getLogger().warn("open_loops.ensure_failed", { error: error instanceof Error ? error.name : "unknown" }));
             return finish(created);
           }
           if (name === "scratchpad_update") {
@@ -10886,7 +10956,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // Local memory and tickets are also chosen for this message, so they come with it too:
         // in the instructions they changed the system prompt on every turn and broke the cache
         // at its very start.
+        const followUpNote = thread.botId === bot.id && (ownerPrivateChat || lookRun) && !restrictedRun && followUpsOn()
+          ? await followUpContext(deps.prisma, thread.id, lookRun).catch(() => "")
+          : "";
         const prompt = [
+          followUpNote ? redactSecrets(followUpNote, runSecrets) : undefined,
           memoryContext ? redactSecrets(memoryContext, runSecrets) : undefined,
           ticketContext ? redactSecrets(ticketContext, runSecrets) : undefined,
           recalledMemory ? redactSecrets(recalledMemory, runSecrets) : undefined,
@@ -11292,16 +11366,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const runInstructions = [
             ...userTurnInstructions({
               botInstructions: [runIdentityInstruction(bot, run.trigger), micoBehaviorInstructions(micoOwner.micoDefaults, bot.micoPreferences),
-                // Phase 5: the standing rule to write open loops down, only in a turn the owner started
-                // themselves (no webhook, routine, introduction or other unattended turn) in their own
-                // private chat with this Mico (never a group, outside chat, member or shared
-                // conversation, an archived one or one waiting to be deleted), and only when this turn
-                // is really offered scratchpad_add. Empty with the switch off: instructions unchanged.
+                // Phase 5: the standing rule to write open loops down, only in the owner's own private
+                // chat with this Mico (ownerPrivateChat), and only when this turn is really offered
+                // scratchpad_add. Empty with the switch off: instructions unchanged.
                 openLoopsInstruction({
                   switchOn: openLoopsEnabled(),
-                  ownerPrivate: ownerStartedRun && !memberRun && !messagingChannelRun && !thread.groupId && !thread.externalConversationId &&
-                    !thread.memberUserId && !isSharedChannelThread(thread) && thread.userId === run.userId && managedRoutineRun === null &&
-                    !thread.archivedAt && !thread.deleteAfter,
+                  ownerPrivate: ownerPrivateChat,
                   scratchpadAddOffered: tools.some((tool) => tool.name === "scratchpad_add"),
                 }),
                 thread.contextStartSeq > 0 ? `Conversation context begins at sequence ${thread.contextStartSeq}. Earlier chat messages are outside this conversation; persistent memories and workspace files remain available.` : "",
@@ -12723,6 +12793,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           } catch (error) {
             getLogger().error("history.compact enqueue failed", error);
           }
+          if (ownerPrivateChat && thread.botId === bot.id && followUpsOn()) {
+            await deps.jobs.enqueue(followUpJob(thread.id, "review", new Date(Date.now() + FOLLOW_UP_IDLE)))
+              .catch(() => getLogger().warn("follow_up.enqueue_failed"));
+          }
           // The evening check of open loops reads private excerpts: nothing of its turn feeds memory.
           if(!restrictedRun && !loopsRun)await scheduleLocalMemoryReview({prisma:deps.prisma,jobs:deps.jobs},thread.id).catch(error=>getLogger().error("memory.review enqueue failed",error));
         } catch (caughtError) {
@@ -13706,6 +13780,62 @@ const RUN_SETUP_RETRY_ERROR = "Run setup failed; retrying";
  * Setup failures in a row before the current attempt. Busy-computer and database waits are
  * setup_failed attempts without an error; they neither count nor break the streak.
  */
+/**
+ * The events only a run's own turn records under its id (its tool calls and their results, effects,
+ * commands, helpers, cards, checkpoints and progress), besides its own messages (role "bot").
+ */
+const REVIEW_OWN_TURN_EVENT_TYPES = [
+  "agent.tool.called",
+  "agent.tool.completed",
+  "effect.recorded",
+  "computer.command",
+  "memory.revised",
+  "thread.subagent",
+  "thread.artifact",
+  "thread.ask",
+  "thread.choice",
+  "thread.computer",
+  "thread.progress",
+  "run.checkpointed",
+  "run.waiting_input",
+];
+
+/**
+ * Whether an earlier attempt of this pending review already did something of its own that its next
+ * attempt must continue from: its own checkpoint or takeover to resume, or its own turn recorded in
+ * the thread (a tool call or its result, an effect, a message of its own). Only the review's own work
+ * counts: an owner message queued behind the busy run (recorded under its id with role "user"), a
+ * claimed steering message, its start and the routine's firing never do. So never true before the
+ * run's first start, nor after a setup failure or a restart that never reached its turn, whatever the
+ * person sent meanwhile.
+ */
+export async function reviewRunHasPriorWork(
+  prisma: Pick<PrismaClient, "event">,
+  run: { id: string; startedAt: Date | null },
+  resuming: boolean,
+): Promise<boolean> {
+  if (resuming) return true;
+  if (!run.startedAt) return false;
+  const turn = await prisma.event.findFirst({
+    where: { runId: run.id, type: { in: REVIEW_OWN_TURN_EVENT_TYPES } },
+    select: { id: true },
+  });
+  if (turn) return true;
+  // The database cannot filter encrypted JSON by role. Read only this run's message
+  // events through the decrypting client, in batches in case owner messages piled up.
+  const batch = 16;
+  for (let skip = 0; ; skip += batch) {
+    const messages = await prisma.event.findMany({
+      where: { runId: run.id, type: "thread.message.created" },
+      orderBy: { seq: "asc" },
+      select: { payload: true },
+      skip, take: batch,
+    });
+    if (messages.some(({ payload }) => payload && typeof payload === "object" && !Array.isArray(payload) && payload.role === "bot")) return true;
+    if (messages.length < batch) return false;
+  }
+}
+
 async function setupFailureStreak(prisma: PrismaClient, runId: string): Promise<number> {
   const recent = await prisma.attempt.findMany({
     where: {

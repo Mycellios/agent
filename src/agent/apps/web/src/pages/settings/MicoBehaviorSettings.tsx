@@ -1,7 +1,7 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
-import { DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, type Bot, type MicoBackupKey, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
+import { DEFAULT_FOLLOW_UP_SETTINGS, type FollowUpSettings, DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, type Bot, type MicoBackupKey, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
 import { BotAvatar, Button, Input, OptionSelect, Switch, Textarea } from "@mycellios/ui-web";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
@@ -67,6 +67,16 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
       return false;
     } finally { lock.current = false; setSaving(false); }
   }
+  const checks = state?.defaults.followUps ?? DEFAULT_FOLLOW_UP_SETTINGS;
+  const review = state?.defaults.memoryReview ?? DEFAULT_MEMORY_REVIEW_POLICY;
+  const canReview = review.enabled && review.dailyLimitMicrounits > 0;
+  function saveChecks(change: Partial<FollowUpSettings>) {
+    void save({ kind: "defaults", patch: { followUps: { ...checks, ...change } } });
+  }
+  const topics = [
+    ["commitment", t`Deadlines`], ["waiting", t`Replies you owe`],
+    ["goal", t`Next steps`], ["idea", t`Ideas to revisit`],
+  ] as const;
   const chosen = settings.find(item => item.key === view);
   return <div className="space-y-6" data-testid="mico-behavior-settings">
     {error && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p>{!state && <Button variant="outline" size="sm" onClick={() => setRetry(n => n + 1)}>{t`Retry`}</Button>}</div>}
@@ -180,6 +190,24 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
       })}</SettingsGroup>
       <ProactiveLooksSettings bots={rows} />
       <MorningBriefSettings bots={rows} />
+      <SettingsGroup title={t`Conversation follow-ups`}>
+        <SettingsRow label={t`Follow up across all Micos`}
+          description={t`After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans.`}
+          control={<Switch aria-label={t`Follow up across all Micos`} checked={checks.enabled && canReview} disabled={saving || !canReview}
+            onCheckedChange={enabled => saveChecks({ enabled })} />} />
+        {!canReview && <p className="px-4 py-2 text-sm text-muted-foreground">{t`Paused by your automatic memory settings.`}</p>}
+        {checks.enabled && canReview && <>
+          {topics.map(([key, label]) => <SettingsRow key={key} label={label}
+            control={<Switch aria-label={label} checked={checks[key]} disabled={saving}
+              onCheckedChange={value => saveChecks({ [key]: value })} />} />)}
+          {([["startHour", t`Alerts from`], ["endHour", t`Alerts until`]] as const).map(([key, label]) =>
+            <SettingsRow key={key} label={label} control={<OptionSelect aria-label={label} disabled={saving} value={String(checks[key])}
+              options={Array.from({ length: 25 }, (_, hour) => hour)
+                .filter(hour => key === "startHour" ? hour < checks.endHour : hour > checks.startHour)
+                .map(hour => ({ value: String(hour), label: String(hour).padStart(2, "0") + ":00" }))}
+              onValueChange={value => saveChecks({ [key]: Number(value) })} />} />)}
+        </>}
+      </SettingsGroup>
       <OpenLoopsSettings bots={rows} />
       <SettingsGroup title={t`Git commits`}><SettingsRow label={t`Mention Mycellios in commits`} description={t`When you authorize a commit, ask the Mico to add Mycellios as a co-author. You remain the author.`}
         control={<Switch aria-label={t`Mention Mycellios in commits`} checked={state.defaults.gitCoauthor} disabled={saving} onCheckedChange={gitCoauthor => void save({ kind: "defaults", patch: { gitCoauthor } })} />} /></SettingsGroup>

@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import { routineJobKey, routineWakeupJob, runContinueJob } from "@mycellios/adapter-kit";
 import {
   cancelPcWaitingRoutineRuns,
+  insertOwnerRoutineWithinLimit,
   lockMorningBriefPerson,
   parseRoutineWatch,
   routineRunModelPin,
@@ -162,10 +163,18 @@ export function routinesRoutes(ctx: RouterContext) {
         await assertRoutineModel(deps, context.actor, input, codexCatalog);
         // Without a place the first run creates the routine's own conversation.
         const threadId = input.runIn === "chat" ? mainChatId(bot) : null;
-        const row = await deps.prisma.routine.create({
-          data: { ...routineRowData(context.actor, input, routineNextRunAt(input)), threadId, isolatedBrowser: input.isolatedBrowser },
-          include: routineDtoInclude,
-        });
+        // Under the shared routine-writer locks and limit: never the 51st active routine, even when
+        // a managed setup (the evening check) takes the last slot at the same moment.
+        const inserted = await insertOwnerRoutineWithinLimit(
+          deps.prisma,
+          { spaceId: context.actor.spaceId, botId: bot.id, threadId, active: input.active === true },
+          (tx) => tx.routine.create({
+            data: { ...routineRowData(context.actor, input, routineNextRunAt(input)), threadId, isolatedBrowser: input.isolatedBrowser },
+            include: routineDtoInclude,
+          }),
+        );
+        if ("error" in inserted) throw new ORPCError("BAD_REQUEST", { message: inserted.error });
+        const row = inserted.row;
         await announceRoutine(context.actor, bot, row);
         return mapRoutine(row);
       }),
@@ -484,6 +493,7 @@ export function routinesRoutes(ctx: RouterContext) {
         return { ok: true as const };
       }),
       testRun: authed.routines.testRun.handler(async ({ context, input }) => {
+        const pressedAt = new Date();
         const routine = await deps.prisma.routine.findFirst({
           where: {
             id: input.routineId,
@@ -521,7 +531,7 @@ export function routinesRoutes(ctx: RouterContext) {
         // The check's Run now obeys its own admission and never spends the day's scheduled check;
         // with nothing open it starts no turn.
         if (openLoops) {
-          const check = await queueOpenLoopsRun(ctx, context.actor, { id: routine.id, botId: bot.id });
+          const check = await queueOpenLoopsRun(ctx, context.actor, { id: routine.id, botId: bot.id, pressedAt });
           if ("code" in check) {
             const [code, message] = OPEN_LOOPS_REFUSALS[check.code];
             throw new ORPCError(code, { message });

@@ -178,7 +178,7 @@ beforeEach(() => {
 describe("evaluateMorningBrief", () => {
   it("does nothing and reads nothing while a switch is off", async () => {
     const w = world({ bots: { b1: { morningBrief: setting() } }, routines: [{}] });
-    for (const env of [{}, { MYCELLIOS_MORNING_BRIEF: "true" }, { MYCELLIOS_CHIEF_OF_STAFF: "true" }]) {
+    for (const env of [{}, { MYCELLIOS_CHIEF_OF_STAFF: "true" }, { MYCELLIOS_MORNING_BRIEF: "true", MYCELLIOS_CHIEF_OF_STAFF: "false" }, { MYCELLIOS_MORNING_BRIEF: "yes" }]) {
       expect(await evaluateMorningBrief(w.prisma as never, routineOf(w), w.db.bots.get("b1"), env, NOW)).toEqual({ run: false, reason: "off" });
     }
     expect(w.prisma.user.findUnique).not.toHaveBeenCalled();

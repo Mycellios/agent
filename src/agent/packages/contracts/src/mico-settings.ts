@@ -103,6 +103,14 @@ export const MicoOverrides = z.object({
 }).strict();
 export type MicoOverrides = z.infer<typeof MicoOverrides>;
 export const ResponseStyle = z.enum(["natural", "classic"]);
+export const FollowUpSettings = z.object({
+  enabled: z.boolean(), commitment: z.boolean(), waiting: z.boolean(), goal: z.boolean(), idea: z.boolean(),
+  startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24),
+}).strict().refine(value => value.startHour < value.endHour);
+export type FollowUpSettings = z.infer<typeof FollowUpSettings>;
+export const DEFAULT_FOLLOW_UP_SETTINGS: FollowUpSettings = {
+  enabled: true, commitment: true, waiting: true, goal: true, idea: false, startHour: 9, endHour: 19,
+};
 export const LocalMemoryReviewPolicy = z.object({
   enabled: z.boolean(), interval: z.union([z.literal(10), z.literal(20), z.literal(40)]),
   dailyLimitMicrounits: z.number().int().min(0).max(100_000),
@@ -137,7 +145,7 @@ export const MicoDefaults = z.object({
   paidBackup: z.boolean().default(false),
   gitCoauthor: z.boolean().default(true),
   responseStyle: ResponseStyle.optional(),
-  memoryReview: LocalMemoryReviewPolicy.optional(),
+  followUps: FollowUpSettings.optional(), memoryReview: LocalMemoryReviewPolicy.optional(),
   /** Unset means DEFAULT_SKILL_LEARNING_MODE; it rides on memoryReview and stops with it. */
   skillLearning: SkillLearningMode.optional(),
   planAutoStartSeconds: PlanAutoStartSeconds.optional(),
@@ -163,7 +171,7 @@ export const MicoSettingsState = z.object({
 });
 export type MicoSettingsState = z.infer<typeof MicoSettingsState>;
 export const MicoSettingsUpdate = z.object({ revision: z.number().int().nonnegative() }).and(z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ pendingReview: true, proactive: true, morningBrief: true, openLoops: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
+  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ pendingReview: true, proactive: true, morningBrief: true, openLoops: true }).extend({ desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), followUps: FollowUpSettings.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
   z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
   z.object({ kind: z.literal("all"), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
 ]));
@@ -233,7 +241,7 @@ export const MorningBriefUpdate = z.object({
 export type MorningBriefUpdate = z.infer<typeof MorningBriefUpdate>;
 
 /** Why the evening check of open loops is not running right now, although it is on. */
-export const OpenLoopsPausedReason = z.enum(["inactive", "no_timezone", "engine"]);
+export const OpenLoopsPausedReason = z.enum(["inactive", "no_timezone", "engine", "routine_limit", "name_taken"]);
 export type OpenLoopsPausedReason = z.infer<typeof OpenLoopsPausedReason>;
 /** What the settings screen shows about one Mico's evening check of open loops. */
 export const OpenLoopsState = z.object({
@@ -245,7 +253,10 @@ export const OpenLoopsState = z.object({
   timezone: z.string().nullable(),
   /**
    * Not running although on: two weeks without the person or no time zone (it resumes on its own),
-   * or the Mico now answers with a CLI engine, which cannot hold the check's limits.
+   * the Mico now answers with a CLI engine or a model on its PC, which cannot hold the check's
+   * limits, or it is on by default but not made yet and could not be made now: the Mico has no free
+   * routine slot (`routine_limit`) or another active routine already has its name (`name_taken`).
+   * Older clients that do not know a reason show none.
    */
   pausedReason: OpenLoopsPausedReason.nullable(),
   routineId: z.string().nullable(),

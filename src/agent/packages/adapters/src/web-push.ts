@@ -115,6 +115,7 @@ const REQUEST_KINDS = new Set<NotificationKind>(["help", "takeover"]);
 /** Outbox rows of a `pc_away` notice carry this in place of a run id (specs/pc-away-work). */
 const PC_AWAY_RUN = "pc-away:";
 /** Outbox rows of a delegated task that has not started carry this in place of a run id (specs/mico-progress). */
+const FOLLOW_UP_RUN = "follow-up:";
 const WORK_NOT_STARTED_RUN = "work-not-started:";
 /** Kinds whose run ended failed; the later ones only refine why. */
 const FAILED_RUN_KINDS = new Set<NotificationKind>(["failure", "not_started", "usage_limit", "sign_in"]);
@@ -265,7 +266,8 @@ export class WebPushService {
   async enqueue(message: NotificationMessage, context: AdapterContext) {
     const pcAway = message.kind === "pc_away" ? message.pcAway : undefined;
     const notStarted = message.kind === "not_started" ? message.workNotStarted : undefined;
-    const runId = message.taskReminder ? `task-reminder:${message.taskReminder.id}`
+    const followUp = message.kind === "completion" ? message.followUpMessageId : undefined;
+    const runId = followUp ? FOLLOW_UP_RUN + followUp : message.taskReminder ? `task-reminder:${message.taskReminder.id}`
       : pcAway ? `${PC_AWAY_RUN}${pcAway.noticeId}`
       : notStarted ? `${WORK_NOT_STARTED_RUN}${notStarted.taskId}`
       : message.kind === "pc_away" ? undefined : context.runId;
@@ -285,7 +287,10 @@ export class WebPushService {
       const waiting = notStarted ? await this.openNotStartedWork(notStarted.taskId, {
         userId: context.userId, spaceId: context.spaceId, botId: message.botId,
       }) : null;
-      const run = message.taskReminder ? reminder : pcAway ? away : notStarted ? waiting : await this.db.run.findFirst({
+      const follow = followUp ? await this.unreadFollowUp(followUp, {
+        userId: context.userId, spaceId: context.spaceId, botId: message.botId, threadId: message.threadId,
+      }) : null;
+      const run = followUp ? follow : message.taskReminder ? reminder : pcAway ? away : notStarted ? waiting : await this.db.run.findFirst({
         where: {
           id: runId,
           userId: context.userId,
@@ -299,7 +304,7 @@ export class WebPushService {
         },
       });
       if (!run) return 0;
-      const event = message.taskReminder ? {id:message.taskReminder.at,createdAt:new Date()}
+      const event = follow ? { id: FOLLOW_UP_RUN + follow.id, createdAt: follow.createdAt } : message.taskReminder ? {id:message.taskReminder.at,createdAt:new Date()}
         : pcAway ? { id: pcAway.noticeId, createdAt: new Date() }
         : notStarted ? { id: notStarted.taskId, createdAt: new Date() }
         : await this.notificationEvent(runId, message.kind);
@@ -368,6 +373,19 @@ export class WebPushService {
       select: { name: true, color: true },
     });
     return bot ? { bot, thread: { group: null } } : null;
+  }
+
+  private async unreadFollowUp(id: string, target: { userId: string; spaceId: string; botId: string; threadId?: string }) {
+    const { userId, spaceId, botId } = target;
+    const message = await this.db.message.findFirst({
+      where: { id, threadId: target.threadId, role: "bot", botId, clientNonce: { startsWith: FOLLOW_UP_RUN },
+        thread: { userId, spaceId, botId, unread: true, archivedAt: null, deleteAfter: null, groupId: null,
+          externalConversationId: null, memberUserId: null, channelMembers: { none: {} },
+          bot: { userId, spaceId, archivedAt: null }, space: { memberships: { some: { userId } } } } },
+      select: { id: true, seq: true, createdAt: true, thread: { select: { lastReadSeq: true, bot: { select: { name: true, color: true } } } } },
+    });
+    if (!message?.thread.bot || message.thread.lastReadSeq >= message.seq) return null;
+    return { id, createdAt: message.createdAt, bot: message.thread.bot, thread: { group: null } };
   }
 
   /** Delegated work still not started, whose notice opens a live Mico of a Space the person belongs to. */
@@ -648,6 +666,12 @@ export class WebPushService {
         thread:{archivedAt:null,deleteAfter:null},remindAt:new Date(row.eventId),bot:{archivedAt:null},
         space:{memberships:{some:{userId:device.userId}}},
       },select:{id:true}}));
+    }
+    if (row.runId.startsWith(FOLLOW_UP_RUN)) {
+      if (row.kind !== "completion" || row.eventId !== row.runId || !notificationAllowed(await this.settings(device.userId), row.botId, row.kind)) return false;
+      return Boolean(await this.unreadFollowUp(row.runId.slice(FOLLOW_UP_RUN.length), {
+        userId: device.userId, spaceId: row.spaceId, botId: row.botId,
+      }));
     }
     if (row.runId.startsWith(WORK_NOT_STARTED_RUN)) {
       if (!notificationAllowed(await this.settings(device.userId), row.botId, row.kind)) return false;

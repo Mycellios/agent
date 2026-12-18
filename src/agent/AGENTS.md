@@ -289,20 +289,40 @@
   `work_status`; validate with `scripts/verify-autonomy-waits-db.ts` on its fresh
   disposable loopback cluster, the event-waits/work-continuation, OpenWaits and
   executor-agent-tasks tests and `node scripts/verify-mico-tasks-ui.mjs`.
-- The daily pending review (`specs/proactive-micos/spec.md`, phase 1) is off unless
-  `MYCELLIOS_PENDING_REVIEW` is set. A person-started `scratchpad_add` adds one ordinary routine,
+- The daily pending review (`specs/proactive-micos/spec.md`, phase 1) is on unless
+  `MYCELLIOS_PENDING_REVIEW` is `0`, `false` or `off` (`killSwitchOn` in core `operator-switch.ts`, shared by
+  the pending review, proactive looks, Needs you and open loops switches). A person-started `scratchpad_add` adds one ordinary routine,
   "Pending review", with a `pending` watch: a database-only check (no computer, no model) every
   12 hours that starts at most one review per 20 hours and per UTC date and settles when nothing is forgotten.
   The `pendingReview` record in the Mico's preferences, written under a row lock, makes creation
   atomic and a deleted routine final even after the history is cleared; the routine is identified
   by `PENDING_REVIEW_SOURCE` in its provenance, never by name. Never create it from a routine,
   webhook, group or member turn. Its turn gets only `PENDING_REVIEW_TOOL_NAMES`, enforced on the
-  final tool list, connector discovery and dispatch. Test runs also need the switch. A queued review whose routine was deleted or retriggered stays
+  final tool list, connector discovery and dispatch. Test runs also need the switch. On every attempt of a run of the review
+  routine (scheduled or Run now) the executor ends it quiet, before any PC wait, computer, Credit reservation or model call, when
+  the switch is off; and, while the run has no prior work of its own (`reviewRunHasPriorWork`: no checkpoint or takeover to
+  resume, no event of its own turn such as a tool call, effect or `role: "bot"` message. Read message roles through
+  the decrypting client in batches because encrypted event JSON cannot be filtered by role in SQL. An owner message queued behind it,
+  claimed steering, `run.started` and `routine.fired` never count: first attempt, setup retry, restart that never reached its
+  turn), when the forgotten items re-read with `readForgottenReviewItems` are none. A scheduled claim is provisional
+  (`pendingReviewClaimState`: `lastReview` is the run's `createdAt`, `previousReview` the review before it); such a quiet run
+  without prior work gives exactly that claim back (`releasePendingReviewClaim`, compare-and-set; never a Run now, retry or newer
+  review), only after its quiet completion committed: a completion that failed or lost its lease keeps the claim for the
+  recovered run. Quiet pending ticks preserve both review timestamps and the day fingerprint, comparing the state before
+  writing so a release cannot be undone. Release rechecks once if a tick refreshed the state concurrently.
+  Every routine creator (tools, API and the owner's Create, which `insertOwnerRoutineWithinLimit` limits for active
+  rows only, fleet, pending review, evening check, its claim and Run now) takes `lockRoutineWriters` (schedule-tools): the chat the new row
+  points at FOR KEY SHARE, then the Mico row FOR UPDATE, then routine rows, the order finalizeRun uses (thread first, bot last),
+  in a `withTransactionRetry` transaction with wake-ups and events after commit; the limit (`MAX_ACTIVE_ROUTINES_PER_BOT`) and
+  name are checked again with every insert (no Needs-you lock). A queued review whose routine was deleted or retriggered stays
   restricted; preferences the server cannot read are never rewritten, and the Mico settings
   update takes the same row lock. Check
-  `pending-review`, `routine-watch` and `executor` tests.
-- Proactive looks (`specs/proactive-micos/spec.md`, phase 2) are off unless `MYCELLIOS_PROACTIVE_LOOKS`
-  is set (`MYCELLIOS_PROACTIVE_LOOKS_PER_DAY`, default 24). One routine per Mico, identified by
+  `pending-review`, `routine-watch` and `executor` tests, and `routine-writers.postgres.test.ts` and API
+  `routine-owner-limit.postgres.test.ts` (`VERIFY_DATABASE=1`, one file at a time, also as a role without superuser or
+  BYPASSRLS) for lock order, the limit, prior work and the claim release.
+- Proactive looks (`specs/proactive-micos/spec.md`, phase 2) are available unless `MYCELLIOS_PROACTIVE_LOOKS`
+  is `0`, `false` or `off`; each Mico's look stays off until the person turns it on
+  (`MYCELLIOS_PROACTIVE_LOOKS_PER_DAY`, default 24). One routine per Mico, identified by
   `PROACTIVE_LOOK_SOURCE` in its provenance and run in its main chat, is made, edited, paused and
   removed only by the `proactive.*` procedures (owner only) under the bot row lock, with the
   `proactive` record in `Bot.micoPreferences`; no routine, tool or model creates it or turns it back
@@ -328,8 +348,8 @@
   counted from turns they started (`user`, `call_end`, or a follow-up from a user message; never a
   Space member's or an outside chat's), never from stored webhook or messaging messages. Check `proactive-look`, `routine-scheduling`, `executor-readonly-approval` (look turns), API
   `proactive-look` and web `ProactiveLooksSettings` tests.
-- The merged "Needs you" list (`specs/proactive-micos/spec.md`, phase 3, first two slices) is off unless
-  `MYCELLIOS_CHIEF_OF_STAFF` is set; while off, `needsYou.list` answers `available: false` without
+- The merged "Needs you" list (`specs/proactive-micos/spec.md`, phase 3, first two slices) is on unless
+  `MYCELLIOS_CHIEF_OF_STAFF` is `0`, `false` or `off`; while off, `needsYou.list` answers `available: false` without
   reading and the web hides it. The list read is deterministic (no model, no writes): `collectNeedsYou`
   reads the caller's own Micos in the request's Space (owner role only), never a Space member's turn
   (looks included), a member's conversation, an outside chat, a group chat (archived on the group and
@@ -382,8 +402,8 @@
   API `needs-you`/`needs-you-state` and web `NeedsYouOverview` tests; `needs-you.postgres.test.ts` and
   `needs-you-state.postgres.test.ts` need `VERIFY_DATABASE=1` on isolated PostgreSQL (run them also as a role
   without superuser or BYPASSRLS, where the second asserts the policy itself).
-- The morning brief (`specs/proactive-micos/spec.md`, phase 3, third slice) is off unless both
-  `MYCELLIOS_MORNING_BRIEF` and `MYCELLIOS_CHIEF_OF_STAFF` are set; while off it can only be turned off.
+- The morning brief (`specs/proactive-micos/spec.md`, phase 3, third slice) is off unless
+  `MYCELLIOS_MORNING_BRIEF` is `1` or `true` (`optInSwitchOn`) and `MYCELLIOS_CHIEF_OF_STAFF` is on; while off it can only be turned off.
   One managed routine per person and Space, identified by `MORNING_BRIEF_SOURCE` in its provenance with
   `createdByTokenId = null` (never by name; credential names starting with `mycellios:` are refused at issue and
   by the routine API), runs in the main chat of the Mico the person picked; its settings are the `morningBrief`
@@ -430,8 +450,8 @@
   `VERIFY_DATABASE=1`, also as a role without superuser or BYPASSRLS. Known gap: deleting the Mico (or Space) that
   sent today's brief deletes its runs and record (cascade), so a brief turned on elsewhere the same day can make a
   second billable turn; closing it needs per-person evidence that survives that deletion, which needs a migration
-  (the suite keeps it as an expected failure). Keep both switches off in production until it is closed.
-- Open loops (`specs/proactive-micos/spec.md`, phase 5) are off unless `MYCELLIOS_OPEN_LOOPS` is set. With it on,
+  (the suite keeps it as an expected failure). Keep `MYCELLIOS_MORNING_BRIEF` unset in production until it is closed.
+- Open loops (`specs/proactive-micos/spec.md`, phase 5) are on unless `MYCELLIOS_OPEN_LOOPS` is `0`, `false` or `off`. With it on,
   only turns the owner started themselves (`isOwnerStartedRun`: never a webhook, routine or introduction turn) in
   their own private chats with a Mico (never a group, outside chat, Space member's or shared conversation, an
   archived or deleting one, or a managed routine's turn), and only when the turn's final tool list offers
@@ -440,11 +460,22 @@
   mark it done when resolved; with the switch off the instructions are unchanged. Marked items count as forgotten
   after 3 hours (`OPEN_LOOP_STALE_MS`, `ltrim(title) LIKE '↺%'`) in the pending review and the Needs you forgotten
   source, same keys, fingerprints and actions. The evening check is one managed routine per Mico
-  (`OPEN_LOOPS_SOURCE`, `createdByTokenId = null`) in its main chat, opt-in per Mico through the owner-only
-  `openLoops.*` procedures; settings are the strict `openLoops` record in that Mico's `Bot.micoPreferences`
-  (hour 16..21, default 19, plus `since`, `lastAt`, `attemptRunId`), written under the Mico row lock (then the
-  routine row; no person lock). Needs a saved `User.timezone` (no UTC guess; a zone change realigns it with
-  `realignOpenLoopsTimezone`, only while the switch and that Mico's setting are on) and the Pi engine. The routine
+  (`OPEN_LOOPS_SOURCE`, `createdByTokenId = null`) in its main chat, on by default per Mico: with no saved
+  `openLoops` record every reader applies `effectiveOpenLoopsSetting` (on, default hour) and the routine is made by
+  `ensureOpenLoopsRoutine` when the owner-private turn first writes a `↺` item (or on Run now), only while there is
+  no record and no check routine; a saved record (an explicit off included) always wins and the owner-only
+  `openLoops.*` procedures turn it off, back on or change its hour; settings are the strict `openLoops` record in that Mico's `Bot.micoPreferences`
+  (hour 16..21, default 19, plus `since`, `lastAt`, `attemptRunId`), written under `lockRoutineWriters` (main chat, Mico row,
+  then the routine row; no person lock). Run now first returns an overlapping Run now read without locks (its reply may be
+  publishing), then decides again under the locks; both reads use the server time at entry to either API handler, before lazy
+  routine and thread creation, and count as overlapping a Run now still
+  unfinished or completed/failed at most `OPEN_LOOPS_MANUAL_OVERLAP_MS` (10 s) before it (never a cancelled one), so two presses
+  together make one turn. Needs a saved `User.timezone` (no UTC guess; a zone change realigns it with
+  `realignOpenLoopsTimezone`, only while the switch and that Mico's setting are on) and the Pi engine with a model the
+  server calls (`openLoopsMicoAllowed`: a device model on the Mico's PC is refused as `engine` in status, setup, admission
+  and Run now, which the API refuses before making a routine or queueing; the settings screen offers turning it back on only
+  where `openLoopsMicoAllowed` holds). Status reports `routine_limit` (no free routine slot) or `name_taken` (another active
+  routine outside a group has its name) while the check is on by default but not made yet, from the same check creation uses. The routine
   editor changes only its name and notifications directly; on/off goes through `updateOpenLoops`
   (`updateOpenLoopsRoutine`), which alone computes its schedule from the saved zone. `evaluateOpenLoops` (in `wakeRoutine`, no writes) checks switch,
   setting, engine, zone, the [hour, hour+3h) local window, one scheduled check per local day of this Mico (record and
@@ -620,6 +651,18 @@
   Unscoped `discord:` threads and plain addresses stay with the deployment bot; never
   connect its token as an owner's bot. Verify discord-messaging and discord/ tests
   (discord-phase2) against DiscordEmulator; never call Discord.
+- Private follow-ups use separate memory.review jobs after one idle minute
+  in the owner's main chat. Keep negative review generations separate from
+  memory and skill cursors. Share the automatic memory budget and encrypted
+  journal. Limit each owner/Space to 12 batches of up to 12 messages and one
+  private alert per local day. Carry pending batches over to the next local
+  day for up to seven days. Use the server zone until the device supplies one.
+  Respect pauses, notification preferences and MYCELLIOS_FOLLOW_UPS=false.
+  Before quoting, a cheaper AntSeed text sibling may be selected within the same
+  vendor and connection. Never reroute a submitted request. Use local rules for
+  explicit plans if a paid review is unavailable. Only authorized proactive looks
+  can cross-check connected mail and up to five owner-linked GitHub PRs. Verify follow-up-policy.test.ts and
+  follow-ups.postgres.test.ts on isolated PostgreSQL with owner RLS enabled.
 - memory.review runs outside the answering turn after 20 turns or 15 idle minutes
   with at least three new user messages (configurable/off). Archiving an owned
   conversation makes an otherwise eligible review due immediately with the same

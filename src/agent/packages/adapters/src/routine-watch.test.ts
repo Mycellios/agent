@@ -12,6 +12,8 @@ import {
   describeEntryChanges,
   FILES_SCRIPT,
   parseRoutineWatch,
+  pendingReviewClaimState,
+  releasePendingReviewClaim,
   RoutineWatchRetry,
   readItems,
   resolveWatchPath,
@@ -105,6 +107,62 @@ describe("compareReading", () => {
   });
 });
 
+describe("pending review claims", () => {
+  const claimedAt = new Date("2026-12-17T19:00:00.123Z");
+  const changed = { checkedAt: "2026-12-17T19:00:00.100Z", outcome: "changed" as const, fingerprint: "tick", detail: "1 item", entries: { lastReview: "2026-12-17T19:00:00.100Z" } };
+  const fake = (watchState: unknown) => {
+    const updateMany = vi.fn(async (_query: unknown) => ({ count: 1 }));
+    return { prisma: { routine: { findUnique: vi.fn(async () => ({ watchState })), updateMany } }, updateMany };
+  };
+
+  it("names the instant its run was made and keeps the review before it", () => {
+    const claim = pendingReviewClaimState(changed, { ...changed, outcome: "unchanged", entries: { lastReview: "2026-12-15T19:00:00.000Z" } }, claimedAt);
+    expect(claim.entries).toEqual({ lastReview: claimedAt.toISOString(), previousReview: "2026-12-15T19:00:00.000Z" });
+    expect(pendingReviewClaimState(changed, null, claimedAt).entries).toEqual({ lastReview: claimedAt.toISOString() });
+  });
+
+  it("gives back only that exact claim, with one compare-and-set", async () => {
+    const claim = pendingReviewClaimState(changed, { ...changed, entries: { lastReview: "2026-12-15T19:00:00.000Z" } }, claimedAt);
+    const { prisma, updateMany } = fake(claim);
+    expect(await releasePendingReviewClaim(prisma as never, "routine-1", claimedAt)).toBe(true);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "routine-1", watchState: { equals: claim } },
+      data: { watchState: { checkedAt: claim.checkedAt, outcome: "unchanged", fingerprint: "pending:none", detail: null, entries: { lastReview: "2026-12-15T19:00:00.000Z" } } },
+    });
+    // Without a review before it, none is invented.
+    const first = fake(pendingReviewClaimState(changed, null, claimedAt));
+    expect(await releasePendingReviewClaim(first.prisma as never, "routine-1", claimedAt)).toBe(true);
+    const written = first.updateMany.mock.calls[0]![0] as { data: { watchState: Record<string, unknown> } };
+    expect(written.data.watchState).not.toHaveProperty("entries");
+  });
+
+  it("rechecks the claim after a concurrent quiet tick", async () => {
+    const claim = pendingReviewClaimState(changed, null, claimedAt);
+    const { prisma, updateMany } = fake(claim);
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    const refreshed = { ...claim, checkedAt: "2026-12-18T07:00:00.000Z", outcome: "unchanged", detail: null };
+    prisma.routine.findUnique.mockResolvedValueOnce({ watchState: claim }).mockResolvedValueOnce({ watchState: refreshed });
+    expect(await releasePendingReviewClaim(prisma as never, "routine-1", claimedAt)).toBe(true);
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: "routine-1", watchState: { equals: refreshed } } }));
+  });
+
+  it("leaves a newer or an earlier review, another day's fingerprint and an unreadable state alone", async () => {
+    const claim = pendingReviewClaimState(changed, null, claimedAt);
+    for (const state of [
+      pendingReviewClaimState(changed, null, new Date(claimedAt.getTime() + 86_400_000)),
+      pendingReviewClaimState(changed, null, new Date(claimedAt.getTime() - 86_400_000)),
+      { ...claim, fingerprint: "pending:none" },
+      { ...claim, entries: undefined },
+      { not: "a watch state" },
+      null,
+    ]) {
+      const { prisma, updateMany } = fake(state);
+      expect(await releasePendingReviewClaim(prisma as never, "routine-1", claimedAt)).toBe(false);
+      expect(updateMany).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe("describeEntryChanges", () => {
   it("names what was added, edited and removed", () => {
     const text = describeEntryChanges(
@@ -183,6 +241,22 @@ describe("tickRoutineWatch", () => {
     };
     return { deps, routine, updateMany, messages };
   }
+
+  it("advances an empty pending tick without overwriting a parked review or restoring a concurrent release", async () => {
+    const { deps, routine, updateMany } = setup({});
+    Object.assign(deps.prisma, { scratchpadItem: { findMany: async () => [] } });
+    const watchState = pendingReviewClaimState({
+      checkedAt: scheduledAt.toISOString(), outcome: "changed", fingerprint: "tick", detail: null,
+    }, null, scheduledAt);
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    await tickRoutineWatch(deps, { ...routine, watch: { kind: "pending", everyMinutes: 720, loud: false }, watchState }, target, scheduledAt);
+    expect(updateMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      where: expect.objectContaining({ watchState: { equals: watchState } }),
+      data: { nextRunAt: expect.any(Date), watchState: { ...watchState, checkedAt: expect.any(String), outcome: "unchanged" } },
+    }));
+    expect(updateMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ data: { nextRunAt: expect.any(Date) } }));
+    expect(deps.jobs.enqueue).toHaveBeenCalledOnce();
+  });
 
   it("records a quiet no-change check without a message and schedules the next", async () => {
     const { deps, routine, updateMany, messages } = setup({ data: { changes: [] } });
@@ -1148,7 +1222,7 @@ describe("pending watch", () => {
   });
 
   it("stays quiet and reads nothing while the operator switch is off", async () => {
-    delete process.env.MYCELLIOS_PENDING_REVIEW;
+    process.env.MYCELLIOS_PENDING_REVIEW = "false";
     const { deps, findMany } = depsWith([old("a", 3, NOW)]);
     const outcome = await checkRoutineWatch(deps, target, NOW);
     expect(outcome.changed).toBe(false);

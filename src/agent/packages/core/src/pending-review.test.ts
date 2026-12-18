@@ -12,11 +12,15 @@ const NOW = new Date("2026-12-15T09:00:00.000Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
 
 describe("pendingReviewEnabled", () => {
-  it("is off unless the operator opts in", () => {
-    expect(pendingReviewEnabled({})).toBe(false);
+  it("is on unless the operator turns it off with 0, false or off", () => {
+    expect(pendingReviewEnabled({})).toBe(true);
+    expect(pendingReviewEnabled({ MYCELLIOS_PENDING_REVIEW: "" })).toBe(true);
     expect(pendingReviewEnabled({ MYCELLIOS_PENDING_REVIEW: "0" })).toBe(false);
+    expect(pendingReviewEnabled({ MYCELLIOS_PENDING_REVIEW: " FALSE " })).toBe(false);
+    expect(pendingReviewEnabled({ MYCELLIOS_PENDING_REVIEW: "off" })).toBe(false);
     expect(pendingReviewEnabled({ MYCELLIOS_PENDING_REVIEW: "1" })).toBe(true);
     expect(pendingReviewEnabled({ MYCELLIOS_PENDING_REVIEW: " TRUE " })).toBe(true);
+    expect(pendingReviewEnabled({ MYCELLIOS_PENDING_REVIEW: "yes" })).toBe(true);
   });
 });
 

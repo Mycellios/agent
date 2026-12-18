@@ -8767,6 +8767,14 @@ msgstr "अपनी प्रोफ़ाइल में अपना सम�
 msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
 msgstr "रुका हुआ: आपने दो हफ़्तों से Mycellios का उपयोग नहीं किया है। आपके अगले संदेश के बाद यह फिर शुरू होगा।"
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
+msgstr "अभी सेट नहीं हुई: यह Mico सक्रिय रूटीन्स की अपनी सीमा तक पहुँच गया है। शाम की जाँच के लिए जगह बनाने हेतु इसके किसी रूटीन को रोकें या हटाएँ।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: another active routine of this Mico is already called \"Open loops\". Rename, pause or delete it to make room for the evening check."
+msgstr "अभी सेट नहीं हुई: इस Mico के एक अन्य सक्रिय रूटीन का नाम पहले से \"Open loops\" है। शाम की जाँच के लिए जगह बनाने हेतु उसका नाम बदलें, उसे रोकें या हटाएँ।"
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "रुका हुआ: यह Mico अब कंप्यूटर पर CLI से जवाब देता है। ऐसा Mico चुनें जो सर्वर पर मॉडल से जवाब देता हो।"
@@ -8814,6 +8822,10 @@ msgstr "शाम को Mico उन सवालों को खोजता �
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "The evening check is turned off on this server."
 msgstr "इस सर्वर पर शाम की जाँच बंद है।"
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "On by default for every Mico. Turn it off here whenever you want."
+msgstr "हर Mico के लिए डिफ़ॉल्ट रूप से चालू। जब चाहें इसे यहाँ बंद करें।"
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Save your time zone in your profile so the check runs in your evening."
@@ -8955,6 +8967,36 @@ msgstr "सभी {0} ऐप्स देखें"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "कम दिखाएँ"
+
+msgid "Conversation follow-ups"
+msgstr "बातचीत का फ़ॉलो-अप"
+
+msgid "Follow up across all Micos"
+msgstr "सभी Micos के लिए फ़ॉलो-अप"
+
+msgid "Deadlines"
+msgstr "समय सीमाएँ"
+
+msgid "Replies you owe"
+msgstr "बाकी जवाब"
+
+msgid "Next steps"
+msgstr "अगले कदम"
+
+msgid "Ideas to revisit"
+msgstr "फिर से देखने के विचार"
+
+msgid "Alerts from"
+msgstr "अलर्ट शुरू"
+
+msgid "Alerts until"
+msgstr "अलर्ट समाप्त"
+
+msgid "Paused by your automatic memory settings."
+msgstr "अपने आप याद रखने की सेटिंग के कारण रुका है।"
+
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans."
+msgstr "निजी मुख्य चैट में एक मिनट की चुप्पी के बाद Micos आपके संदेश जाँचकर आपके समय क्षेत्र के अनुसार दिन में एक बार समय सीमा का अलर्ट भेज सकते हैं। हर स्पेस में रोज़ अधिकतम 12 जाँचें स्वचालित मेमोरी का बजट साझा करती हैं, भले ही कुछ न मिले। समय क्षेत्र न होने पर सर्वर का समय लागू होता है। Micos उपलब्ध होने पर सस्ता संगत मॉडल चुनते हैं या स्पष्ट योजनाओं के लिए स्थानीय नियम अपनाते हैं।"
 
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Composio connection"

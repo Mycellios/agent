@@ -85,6 +85,9 @@ const row = (id: string, patch: Partial<Raw> = {}): Raw =>
     routineName: null, threadBotId: "b1", threadTaskBotId: null, ...patch });
 
 describe("merged Needs you list", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it("merges every source into one ranked list that names the Mico and the chat", async () => {
     const f = fake({
       waiting: [
@@ -192,9 +195,16 @@ describe("merged Needs you list", () => {
     };
 
     it("leaves the forgotten read exactly as before with the switch off", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
       const query = await forgottenQuery();
       expect(query.text).not.toContain("ltrim");
       expect(query.text).toContain(`s.status IN ('open', 'parked') AND s."updatedAt" <= ?`);
+    });
+
+    it("counts a marked open loop as forgotten after three hours by default, with the switch unset", async () => {
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", undefined);
+      const query = await forgottenQuery();
+      expect(query.text).toContain(`(s."updatedAt" <= ? OR (ltrim(s.title) LIKE ? AND s."updatedAt" <= ?))`);
     });
 
     it("counts a marked open loop as forgotten after three hours with the switch on, still the caller's own", async () => {
@@ -350,6 +360,8 @@ describe("merged Needs you list", () => {
   });
 
   it("counts forgotten items per Mico in the query and titles each Mico by one row of its own", async () => {
+    // The plain forgotten read (open loops turned off); the open-loop read has its own tests above.
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
     const f = fake({
       bots: [
         { id: "b1", name: "Ana", color: "green" },

@@ -206,7 +206,10 @@ async function failRun(scenario: Scenario) {
     agentSecret: { findMany: vi.fn(async () => []) },
     botSecret: { findMany: vi.fn(async () => []) },
     agentSkill: { findMany: vi.fn(async () => []) },
-    scratchpadItem: { findMany: vi.fn(async () => []) },
+    // A pending review starts its turn only while an item is still forgotten: give it one (two days untouched).
+    scratchpadItem: { findMany: vi.fn(async () => scenario.routineSource === PENDING_REVIEW_SOURCE
+      ? [{ id: "item-1", botId: "bot-1", title: "Send the invoice", status: "open", notes: "", createdAt: new Date(NOW.getTime() - 2 * 24 * 60 * MINUTE), updatedAt: new Date(NOW.getTime() - 2 * 24 * 60 * MINUTE) }]
+      : []) },
     externalEffect: { findMany: vi.fn(async () => []) },
     artifact: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(async (work?: (tx: unknown) => unknown) => (scenario.recovers && work ? work(prisma) : null)),

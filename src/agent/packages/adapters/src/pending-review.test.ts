@@ -86,10 +86,19 @@ describe("ensurePendingReviewRoutine", () => {
 
   it("does nothing while the operator switch is off, in groups, or for a missing Mico", async () => {
     const m = mico();
-    expect(await ensurePendingReviewRoutine(m.deps, input, {}, NOW)).toBe("off");
+    expect(await ensurePendingReviewRoutine(m.deps, input, { MYCELLIOS_PENDING_REVIEW: "false" }, NOW)).toBe("off");
+    expect(await ensurePendingReviewRoutine(m.deps, input, { MYCELLIOS_PENDING_REVIEW: "0" }, NOW)).toBe("off");
     expect(await ensurePendingReviewRoutine(m.deps, { ...input, inGroup: true }, on, NOW)).toBe("skipped");
     expect(await ensurePendingReviewRoutine(mico({ botMissing: true }).deps, input, on, NOW)).toBe("skipped");
     expect(createScheduleFromTool).not.toHaveBeenCalled();
+  });
+
+  it("sets the review up by default, with the switch unset", async () => {
+    const m = mico();
+    routineMade(m.db);
+    expect(await ensurePendingReviewRoutine(m.deps, input, {}, NOW)).toBe("created");
+    expect(createScheduleFromTool).toHaveBeenCalledTimes(1);
+    expect(m.db.prefs).toEqual({ pendingReview: { state: "created", at: NOW.toISOString() } });
   });
 
   it("leaves preferences it cannot read untouched and sets nothing up", async () => {

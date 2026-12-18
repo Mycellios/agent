@@ -37,8 +37,8 @@ export function resetNeedsYouRateLimit(): void {
  * The merged "Needs you" list (specs/proactive-micos, phase 3). `list` reads only; `update` is the
  * person's own action on one item (done, Useful / Not useful, raise anyway) and the only writer of
  * those choices: no Mico, routine or model tool calls it. Scoped to the caller's own Micos in the
- * request's Space, owner role only. While MYCELLIOS_CHIEF_OF_STAFF is off both answer "not
- * available" and touch nothing.
+ * request's Space, owner role only. While MYCELLIOS_CHIEF_OF_STAFF is turned off (0, false or off)
+ * both answer "not available" and touch nothing.
  */
 export function needsYouRoutes(ctx: RouterContext) {
   const { deps, authed } = ctx;
