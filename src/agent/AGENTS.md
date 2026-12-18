@@ -1792,7 +1792,8 @@
   uses manual turns for both voice and typed requests. Render typed turns with
   local speech and retain exact spelling. Never submit silence for a new request.
   Stream voice only during
-  local speech detection. Hybrid captures once at the speech pause and checks
+  local speech detection. Treat sustained low, fluctuating background noise
+  after speech as a pause and recalibrate before the next order. Hybrid captures once at the speech pause and checks
   a fresh local screen after each action. Plain searches return the local tool
   result without a second audio commit. Use inspect for visual follow-ups.
   Otherwise skip uploads only for an exact match

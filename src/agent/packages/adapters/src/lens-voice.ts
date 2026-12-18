@@ -7,13 +7,14 @@ export class LensVoice {
   private quiet = 0;
   private length = 0;
   private peak = 0;
+  private lowFrames = 0;
   private tail: number[] = [];
   private steadyFrames = 0;
   get active() { return this.length > 0; }
 
   reset() {
     this.lead = [];
-    this.peak = 0;
+    this.peak = this.lowFrames = 0;
     this.tail = [];
     this.steadyFrames = 0;
     this.onset = this.quiet = this.length = 0;
@@ -39,6 +40,9 @@ export class LensVoice {
     // A fan or microphone gain adjustment can raise the noise floor mid-turn.
     // Accept a stable, quieter tail even when it never reaches absolute silence.
     this.peak = Math.max(level, this.peak * 0.985);
+    // A fluctuating background can keep resetting both silence and steady
+    // noise detection. Require 800 ms below half the recent speech peak.
+    this.lowFrames = level < Math.min(900, this.peak * 0.5) ? this.lowFrames + 1 : 0;
     this.tail.push(level);
     if (this.tail.length > 12) this.tail.shift();
     this.quiet = voiced ? 0 : this.quiet+1;
@@ -46,8 +50,8 @@ export class LensVoice {
       const mean = this.tail.reduce((sum, x) => sum + x, 0) / this.tail.length;
       const steady = this.tail.every(x => Math.abs(x - mean) <= mean * 0.32);
       this.steadyFrames = steady ? this.steadyFrames + 1 : 0;
-      if (steady && mean < 900 && (mean < this.peak * 0.36 ||
-          (this.steadyFrames >= 9 && mean < this.peak * 0.65))) {
+      if (this.lowFrames >= 20 || (steady && mean < 900 &&
+          (mean < this.peak * 0.36 || (this.steadyFrames >= 9 && mean < this.peak * 0.65)))) {
         this.floor = Math.min(650, mean);
         this.quiet = 10;
       } else if (this.steadyFrames >= 30 && mean < 900) {

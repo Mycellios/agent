@@ -747,6 +747,29 @@ it("recalibrates after continuous microphone noise without submitting a turn", (
   } finally { f.session.close(); vi.useRealTimers(); }
 });
 
+it("ends speech over fluctuating noise without interrupting the reply or losing the next order", () => {
+  vi.useFakeTimers();
+  const f=hybridSession();
+  const noise=(pairs:number)=>{
+    for(let i=0;i<pairs;i++){ f.voice(1,280); f.voice(1,710); }
+  };
+  try {
+    f.voice(20,2100);
+    noise(7);
+    expect(f.peer.send).not.toHaveBeenCalledWith("frame:1");
+    f.voice(6,2000);
+    noise(12);
+    expect(f.peer.send).toHaveBeenCalledWith("frame:1");
+    f.session.receive("1:./9j/AAAA");
+    expect(f.events().filter(e=>e.type==="response.create")).toHaveLength(1);
+    noise(30);
+    expect(f.peer.send).not.toHaveBeenCalledWith("frame:2");
+    f.voice(10,2100);
+    noise(12);
+    expect(f.peer.send).toHaveBeenCalledWith("frame:2");
+  } finally { f.session.close(); vi.useRealTimers(); }
+});
+
 it("commits a command over fan noise and does not interrupt it with the same noise", () => {
   vi.useFakeTimers();
   const f=hybridSession();
