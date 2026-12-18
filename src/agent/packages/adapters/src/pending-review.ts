@@ -8,7 +8,7 @@ import {
   PENDING_REVIEW_SOURCE,
   pendingReviewEnabled,
 } from "@mycellios/core";
-import type { PrismaClient } from "@mycellios/db";
+import { type PrismaClient, withTransactionRetry } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { createScheduleFromTool, type ScheduleToolDeps } from "./schedule-tools.js";
 
@@ -25,7 +25,7 @@ async function withReviewRecord<T>(
   scope: { spaceId: string; botId: string; userId: string },
   decide: (current: PendingReviewState, tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0]) => Promise<{ next?: PendingReviewState; result: T }>,
 ): Promise<T | undefined> {
-  return prisma.$transaction(async (tx) => {
+  return withTransactionRetry(() => prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM bots WHERE id = ${scope.botId} FOR UPDATE`;
     const bot = await tx.bot.findFirst({
       where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
@@ -46,7 +46,7 @@ async function withReviewRecord<T>(
       });
     }
     return result;
-  });
+  }));
 }
 
 /**
@@ -56,7 +56,7 @@ async function withReviewRecord<T>(
  * marked in its provenance, so it is recognised after a rename. Its owner sees, pauses or
  * deletes it, and a record in the Mico's preferences, written under a row lock, makes two
  * simultaneous calls make one routine and a deleted one final. A claim abandoned by a crash is
- * retried after PENDING_REVIEW_CLAIM_TTL_MS. Off unless MYCELLIOS_PENDING_REVIEW is set.
+ * retried after PENDING_REVIEW_CLAIM_TTL_MS. On unless MYCELLIOS_PENDING_REVIEW is 0, false or off.
  */
 export async function ensurePendingReviewRoutine(
   deps: ScheduleToolDeps,
@@ -95,6 +95,7 @@ export async function ensurePendingReviewRoutine(
     name: PENDING_REVIEW_ROUTINE_NAME,
     prompt: PENDING_REVIEW_PROMPT,
     schedule: { watch: { kind: "pending", everyMinutes: PENDING_REVIEW_EVERY_MINUTES } },
+    // Counted and inserted under the main chat's and then the Mico's lock, like every other creator.
     provenance: { createdByTokenName: PENDING_REVIEW_SOURCE },
   })).catch((error: unknown) => ({ error: error instanceof Error ? error.name : "failed" }));
 

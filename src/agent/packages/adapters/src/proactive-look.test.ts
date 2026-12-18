@@ -159,9 +159,9 @@ describe("updateProactiveLook", () => {
 
   it("refuses to turn a look on while the operator switch is off, but lets the person turn one off", async () => {
     const m = mico({ prefs: { proactive: proactive() }, routines: [lookRow()] });
-    expect(await updateProactiveLook(m.deps, scope, { enabled: true }, {}, NOW)).toEqual({ ok: false, code: "off" });
+    expect(await updateProactiveLook(m.deps, scope, { enabled: true }, { MYCELLIOS_PROACTIVE_LOOKS: "false" }, NOW)).toEqual({ ok: false, code: "off" });
     expect(createScheduleFromTool).not.toHaveBeenCalled();
-    expect(await updateProactiveLook(m.deps, scope, { enabled: false }, {}, NOW)).toEqual({ ok: true });
+    expect(await updateProactiveLook(m.deps, scope, { enabled: false }, { MYCELLIOS_PROACTIVE_LOOKS: "false" }, NOW)).toEqual({ ok: true });
     expect(m.db.routines[0]!.active).toBe(false);
     expect(m.jobs.cancel).toHaveBeenCalled();
   });
@@ -280,8 +280,14 @@ describe("proactiveLookStatus", () => {
   it("reports unavailable while the switch is off, and unreadable preferences without touching them", async () => {
     const odd = { aFutureKey: 1 };
     const m = mico({ prefs: odd });
-    expect(await proactiveLookStatus(m.prisma as never, scope, {}, NOW)).toMatchObject({ available: false, enabled: false, unreadable: true });
+    expect(await proactiveLookStatus(m.prisma as never, scope, { MYCELLIOS_PROACTIVE_LOOKS: "false" }, NOW)).toMatchObject({ available: false, enabled: false, unreadable: true });
     expect(m.db.prefs).toEqual(odd);
+  });
+
+  it("is available by default with the switch unset, while a Mico's own look stays off until turned on", async () => {
+    const m = mico();
+    expect(await proactiveLookStatus(m.prisma as never, scope, {}, NOW)).toMatchObject({ available: true, enabled: false, unreadable: false });
+    expect(await evaluateScheduledLook(m.prisma as never, { id: "r1", spaceId: "s1", userId: "u1", botId: "b1", threadId: "t1" }, null, {}, NOW)).toMatchObject({ run: false, reason: "paused" });
   });
 
   it("counts only scheduled looks of the last 24 hours, never a Run now", async () => {
@@ -312,7 +318,8 @@ describe("evaluateScheduledLook", () => {
 
   it("does nothing while the switch is off or the setting is off, paused or unreadable", async () => {
     const m = mico({ messages: [userSaid(HOUR)] });
-    expect(await evaluate(m, { proactive: proactive() }, {})).toMatchObject({ run: false, reason: "off" });
+    expect(await evaluate(m, { proactive: proactive() }, { MYCELLIOS_PROACTIVE_LOOKS: "false" })).toMatchObject({ run: false, reason: "off" });
+    expect(await evaluate(m, { proactive: proactive() }, { MYCELLIOS_PROACTIVE_LOOKS: "0" })).toMatchObject({ run: false, reason: "off" });
     expect(await evaluate(m, null)).toMatchObject({ run: false, reason: "paused" });
     expect(await evaluate(m, { proactive: proactive({ enabled: false }) })).toMatchObject({ run: false, reason: "paused" });
     expect(await evaluate(m, { proactive: proactive({ pausedReason: "inactive" }) })).toMatchObject({ run: false, reason: "paused" });

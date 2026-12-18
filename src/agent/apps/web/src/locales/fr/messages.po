@@ -8767,6 +8767,14 @@ msgstr "Enregistrez votre fuseau horaire dans votre profil pour que le point arr
 msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
 msgstr "En pause : vous n’avez pas utilisé Mycellios depuis deux semaines. Il reprend après votre prochain message."
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
+msgstr "Pas encore configurée : ce Mico a atteint sa limite de routines actives. Mettez en pause ou supprimez l’une de ses routines pour faire de la place à la vérification du soir."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: another active routine of this Mico is already called \"Open loops\". Rename, pause or delete it to make room for the evening check."
+msgstr "Pas encore configurée : une autre routine active de ce Mico s’appelle déjà \"Open loops\". Renommez-la, mettez-la en pause ou supprimez-la pour faire de la place à la vérification du soir."
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "En pause : ce Mico répond désormais avec une CLI sur un ordinateur. Choisissez un Mico qui répond avec un modèle sur le serveur."
@@ -8814,6 +8822,10 @@ msgstr "Le soir, le Mico cherche les questions qu’il vous a posées, les tâch
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "The evening check is turned off on this server."
 msgstr "La vérification du soir est désactivée sur ce serveur."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "On by default for every Mico. Turn it off here whenever you want."
+msgstr "Activée par défaut pour chaque Mico. Désactivez-la ici quand vous le souhaitez."
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Save your time zone in your profile so the check runs in your evening."
@@ -8955,6 +8967,36 @@ msgstr "Voir les {0} apps"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Afficher moins"
+
+msgid "Conversation follow-ups"
+msgstr "Suivi des conversations"
+
+msgid "Follow up across all Micos"
+msgstr "Activer le suivi pour tous les Micos"
+
+msgid "Deadlines"
+msgstr "Échéances"
+
+msgid "Replies you owe"
+msgstr "Réponses en attente"
+
+msgid "Next steps"
+msgstr "Prochaines étapes"
+
+msgid "Ideas to revisit"
+msgstr "Idées à reprendre"
+
+msgid "Alerts from"
+msgstr "Alertes à partir de"
+
+msgid "Alerts until"
+msgstr "Alertes jusqu’à"
+
+msgid "Paused by your automatic memory settings."
+msgstr "En pause selon vos réglages de mémoire automatique."
+
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans."
+msgstr "Après une minute de silence dans le chat principal privé, les Micos peuvent relire vos messages et signaler les échéances une fois par jour dans votre fuseau horaire. Jusqu’à 12 analyses par espace et par jour partagent le budget de mémoire automatique, même sans résultat. Sans fuseau enregistré, l’heure du serveur s’applique. Les Micos choisissent si possible un modèle compatible moins cher ou appliquent des règles locales aux projets explicites."
 
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Composio connection"

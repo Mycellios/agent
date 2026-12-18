@@ -8765,6 +8765,14 @@ msgstr "שמרו את אזור הזמן בפרופיל כדי שהסיכום י�
 msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
 msgstr "מושהה: לא השתמשת ב-Mycellios במשך שבועיים. הוא יתחדש אחרי ההודעה הבאה שלך."
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
+msgstr "עדיין לא הוגדרה: Mico הזה הגיע למגבלת הרוטינות הפעילות שלו. השהו או מחקו אחת מהרוטינות שלו כדי לפנות מקום לבדיקת הערב."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: another active routine of this Mico is already called \"Open loops\". Rename, pause or delete it to make room for the evening check."
+msgstr "עדיין לא הוגדרה: רוטינה פעילה אחרת של Mico הזה כבר נקראת \"Open loops\". שנו את שמה, השהו או מחקו אותה כדי לפנות מקום לבדיקת הערב."
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "מושהה: ה-Mico הזה עונה כעת באמצעות CLI במחשב. בחרו Mico שעונה באמצעות מודל בשרת."
@@ -8812,6 +8820,10 @@ msgstr "בערב ה-Mico מחפש שאלות ששאל אותך, משימות ש�
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "The evening check is turned off on this server."
 msgstr "בדיקת הערב כבויה בשרת הזה."
+
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "On by default for every Mico. Turn it off here whenever you want."
+msgstr "מופעלת כברירת מחדל לכל Mico. אפשר לכבות אותה כאן מתי שתרצה."
 
 #: src/pages/settings/OpenLoopsSettings.tsx
 msgid "Save your time zone in your profile so the check runs in your evening."
@@ -8953,6 +8965,36 @@ msgstr "הצגת כל {0} האפליקציות"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "הצגת פחות"
+
+msgid "Conversation follow-ups"
+msgstr "מעקב אחר שיחות"
+
+msgid "Follow up across all Micos"
+msgstr "מעקב בכל המיקוס"
+
+msgid "Deadlines"
+msgstr "מועדי יעד"
+
+msgid "Replies you owe"
+msgstr "תשובות שצריך לשלוח"
+
+msgid "Next steps"
+msgstr "הצעדים הבאים"
+
+msgid "Ideas to revisit"
+msgstr "רעיונות להמשך"
+
+msgid "Alerts from"
+msgstr "התראות משעה"
+
+msgid "Alerts until"
+msgstr "התראות עד שעה"
+
+msgid "Paused by your automatic memory settings."
+msgstr "מושהה לפי הגדרות הזיכרון האוטומטי."
+
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans."
+msgstr "אחרי דקת שקט בצ׳אט הראשי הפרטי, המיקוס יכולים לבדוק הודעות ולהתריע על מועדי יעד פעם ביום לפי אזור הזמן שלך. עד 12 בדיקות ביום לכל מרחב חולקות את תקציב הזיכרון האוטומטי גם ללא תוצאות. אם לא נשמר אזור זמן, נעשה שימוש בזמן השרת. המיקוס בוחרים מודל תואם זול יותר כשהוא זמין או משתמשים בכללים מקומיים לתוכניות מפורשות."
 
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Composio connection"

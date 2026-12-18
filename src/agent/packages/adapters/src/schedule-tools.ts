@@ -21,6 +21,7 @@ import {
   findRoutineOwnThread,
   followRoutineRenameInTransaction,
   routineRunIn,
+  withTransactionRetry,
 } from "@mycellios/db";
 
 import { localDateTime } from "./current-time.js";
@@ -344,6 +345,110 @@ export function minimumRepeatMinutes(
 /** Each routine is an unattended model run, so a looping bot must not stack them. */
 export const MAX_ACTIVE_ROUTINES_PER_BOT = 50;
 
+type RoutineLimitScope = {
+  spaceId: string;
+  botId: string;
+  /** Made in a group: a same-name match is looked for only in that group's thread. */
+  grouped: boolean;
+  threadId: string | null;
+  name: string;
+};
+
+type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+
+/**
+ * The one lock order of every transaction that writes a Mico's routines or the runs of its managed
+ * routines (creation by any tool, API or managed setup, the evening check's claim and Run now):
+ *
+ *   1. the chat thread the new row points at, FOR KEY SHARE (the lock its foreign key takes anyway),
+ *      taken first because publication (finalizeRun) and every other chat write lock that thread
+ *      FOR UPDATE first and the Mico's row last (it touches `bots.updatedAt` at the end);
+ *   2. the Mico's row, FOR UPDATE: two creators of one Mico take turns, so the count of active
+ *      routines and the insert are one step and MAX_ACTIVE_ROUTINES_PER_BOT holds for all of them;
+ *   3. its routine rows.
+ *
+ * Taking the Mico first and reaching the thread through the insert's foreign key deadlocked against a
+ * publication in that chat (40P01). Nothing else is locked (no Needs-you lock) and nothing outside
+ * the database is awaited inside; wake-ups and thread events are sent after the commit. The morning
+ * brief, off by default, still takes the person's lock and then the Mico's row before its insert.
+ */
+export async function lockRoutineWriters(tx: Tx, target: { threadId: string | null; botId: string }) {
+  if (target.threadId) await tx.$queryRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR KEY SHARE`;
+  await tx.$queryRaw`SELECT id FROM bots WHERE id = ${target.botId} FOR UPDATE`;
+}
+
+/** Why this routine may not be added now (an active one of the same name, or the limit), if so. */
+async function routineLimitRefusal(
+  db: Pick<PrismaClient, "routine">,
+  scope: RoutineLimitScope,
+): Promise<string | null> {
+  const active = await db.routine.findMany({
+    where: { spaceId: scope.spaceId, botId: scope.botId, active: true },
+    select: { id: true, name: true, threadId: true, thread: { select: { groupId: true } } },
+  });
+  // schedule_update in a group reaches only that thread's routines, so a group matches its own;
+  // elsewhere it reaches every routine outside a group, wherever it runs.
+  const sameName = active.find(
+    (row) =>
+      (scope.grouped ? row.threadId === scope.threadId : !row.thread?.groupId) &&
+      row.name.trim().toLowerCase() === scope.name.toLowerCase(),
+  );
+  if (sameName) {
+    return `An active routine named "${sameName.name}" already exists (${sameName.id}). Update or cancel it instead.`;
+  }
+  if (active.length >= MAX_ACTIVE_ROUTINES_PER_BOT) {
+    return `This bot already has ${MAX_ACTIVE_ROUTINES_PER_BOT} active routines. Cancel one before adding another.`;
+  }
+  return null;
+}
+
+/**
+ * Inserts the routine for every creator: the limit and the name are checked again and the row
+ * inserted in one transaction under lockRoutineWriters (its thread, then the Mico's row), so two
+ * creations at the same moment (a tool, the API, the pending review, the evening check) take turns
+ * and never pass MAX_ACTIVE_ROUTINES_PER_BOT. Database only, retried on a serialization failure or
+ * deadlock; the caller enqueues the wake-up and announces the routine after it returns.
+ */
+async function insertWithinRoutineLimit(
+  prisma: PrismaClient,
+  scope: RoutineLimitScope,
+  data: Prisma.RoutineUncheckedCreateInput,
+): Promise<{ row: Awaited<ReturnType<PrismaClient["routine"]["create"]>> } | { error: string }> {
+  return withTransactionRetry(() => prisma.$transaction(async (tx) => {
+    await lockRoutineWriters(tx, { threadId: scope.threadId, botId: scope.botId });
+    const refused = await routineLimitRefusal(tx, scope);
+    if (refused) return { error: refused };
+    return { row: await tx.routine.create({ data }) };
+  }));
+}
+
+/** The owner's refusal when a new active routine would pass MAX_ACTIVE_ROUTINES_PER_BOT. */
+export const OWNER_ROUTINE_LIMIT_MESSAGE =
+  `This Mico already has ${MAX_ACTIVE_ROUTINES_PER_BOT} active routines. Pause or delete one before adding another.`;
+
+/**
+ * The owner's own creation in the app, under the same locks and limit as every other creator
+ * (lockRoutineWriters: the chat the row points at, then the Mico's row, then its routine rows): the
+ * active routines are counted and the row inserted in one transaction, so it can never be the 51st
+ * after a managed setup (the evening check, the pending review) or a tool took the last slot at the
+ * same moment. Only an active new row is refused; a paused one takes no slot. Its name is free, as
+ * before. Database only, retried on a serialization failure or deadlock.
+ */
+export async function insertOwnerRoutineWithinLimit<T>(
+  prisma: PrismaClient,
+  target: { spaceId: string; botId: string; threadId: string | null; active: boolean },
+  insert: (tx: Tx) => Promise<T>,
+): Promise<{ row: T } | { error: string }> {
+  return withTransactionRetry(() => prisma.$transaction(async (tx) => {
+    await lockRoutineWriters(tx, { threadId: target.threadId, botId: target.botId });
+    if (target.active) {
+      const active = await tx.routine.count({ where: { spaceId: target.spaceId, botId: target.botId, active: true } });
+      if (active >= MAX_ACTIVE_ROUTINES_PER_BOT) return { error: OWNER_ROUTINE_LIMIT_MESSAGE };
+    }
+    return { row: await insert(tx) };
+  }));
+}
+
 /**
  * Persist and enqueue a bot routine. It runs in its own conversation unless the main chat is
  * asked for; one created in a group runs in that group, and an explicit target keeps its thread.
@@ -383,27 +488,9 @@ export async function createScheduleFromTool(
   const routineThreadId = input.target?.threadId ?? ownThreadId;
   const grouped = !input.target && input.inGroup;
 
-  const active = await deps.prisma.routine.findMany({
-    where: { spaceId: input.spaceId, botId: routineBotId, active: true },
-    select: { id: true, name: true, threadId: true, thread: { select: { groupId: true } } },
-  });
-  // schedule_update in a group reaches only that thread's routines, so a group matches its own;
-  // elsewhere it reaches every routine outside a group, wherever it runs.
-  const sameName = active.find(
-    (row) =>
-      (grouped ? row.threadId === routineThreadId : !row.thread?.groupId) &&
-      row.name.trim().toLowerCase() === name.toLowerCase(),
-  );
-  if (sameName) {
-    return {
-      error: `An active routine named "${sameName.name}" already exists (${sameName.id}). Update or cancel it instead.`,
-    };
-  }
-  if (active.length >= MAX_ACTIVE_ROUTINES_PER_BOT) {
-    return {
-      error: `This bot already has ${MAX_ACTIVE_ROUTINES_PER_BOT} active routines. Cancel one before adding another.`,
-    };
-  }
+  const limit = { spaceId: input.spaceId, botId: routineBotId, grouped: Boolean(grouped), threadId: routineThreadId, name };
+  const refused = await routineLimitRefusal(deps.prisma, limit);
+  if (refused) return { error: refused };
 
   const parsedTimezone = TimeZoneSchema.safeParse(
     input.timezone ?? (await userTimeZone(deps.prisma, input.userId)),
@@ -413,27 +500,27 @@ export async function createScheduleFromTool(
   }
   const timezone = parsedTimezone.data;
   if (input.schedule.watch !== undefined) {
-    return createWatchFromTool(deps, { ...input, routineThreadId: ownThreadId, name, prompt, timezone });
+    return createWatchFromTool(deps, { ...input, routineThreadId: ownThreadId, name, prompt, timezone, limit });
   }
   const resolved = resolveScheduleTiming(input.schedule, timezone);
   if (!resolved.ok) return { error: resolved.error };
 
-  const row = await deps.prisma.routine.create({
-    data: {
-      spaceId: input.spaceId,
-      botId: routineBotId,
-      userId: input.userId,
-      threadId: routineThreadId,
-      name,
-      prompt,
-      crons: [resolved.cron],
-      timezone,
-      notify: true,
-      active: true,
-      nextRunAt: resolved.nextRunAt,
-      ...input.provenance,
-    },
+  const inserted = await insertWithinRoutineLimit(deps.prisma, limit, {
+    spaceId: input.spaceId,
+    botId: routineBotId,
+    userId: input.userId,
+    threadId: routineThreadId,
+    name,
+    prompt,
+    crons: [resolved.cron],
+    timezone,
+    notify: true,
+    active: true,
+    nextRunAt: resolved.nextRunAt,
+    ...input.provenance,
   });
+  if ("error" in inserted) return { error: inserted.error };
+  const row = inserted.row;
 
   try {
     await deps.jobs.enqueue(routineWakeupJob(row.id, resolved.nextRunAt));
@@ -488,6 +575,8 @@ async function createWatchFromTool(
     timezone: string;
     schedule: Record<string, unknown>;
     provenance?: Partial<RoutineProvenance>;
+    /** The limit createScheduleFromTool checked; checked again with the insert, under the locks. */
+    limit: RoutineLimitScope;
   },
 ) {
   const others = Object.keys(input.schedule).filter((key) => key !== "watch");
@@ -519,23 +608,23 @@ async function createWatchFromTool(
     return { error: error instanceof Error ? error.message : "Invalid change trigger." };
   }
   const nextRunAt = new Date(Date.now() + 2_000);
-  const row = await deps.prisma.routine.create({
-    data: {
-      spaceId: input.spaceId,
-      botId: input.botId,
-      userId: input.userId,
-      threadId: input.routineThreadId,
-      name: input.name,
-      prompt: input.prompt,
-      crons: [],
-      timezone: input.timezone,
-      notify: true,
-      active: true,
-      ...input.provenance,
-      watch: parsed.data as Prisma.InputJsonValue,
-      nextRunAt,
-    },
+  const inserted = await insertWithinRoutineLimit(deps.prisma, input.limit, {
+    spaceId: input.spaceId,
+    botId: input.botId,
+    userId: input.userId,
+    threadId: input.routineThreadId,
+    name: input.name,
+    prompt: input.prompt,
+    crons: [],
+    timezone: input.timezone,
+    notify: true,
+    active: true,
+    ...input.provenance,
+    watch: parsed.data as Prisma.InputJsonValue,
+    nextRunAt,
   });
+  if ("error" in inserted) return { error: inserted.error };
+  const row = inserted.row;
   try {
     await deps.jobs.enqueue(routineWakeupJob(row.id, nextRunAt));
   } catch {

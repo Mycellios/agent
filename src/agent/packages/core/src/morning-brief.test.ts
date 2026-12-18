@@ -63,9 +63,12 @@ const item = (patch: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
 });
 
 describe("switches", () => {
-  it("needs both the Chief of Staff switch and its own", () => {
+  it("needs both the Chief of Staff switch and its own, which stays off unless set to 1 or true", () => {
+    // Unset: Chief of Staff is on by default, the brief is still off.
     expect(morningBriefEnabled({})).toBe(false);
-    expect(morningBriefEnabled({ MYCELLIOS_MORNING_BRIEF: "true" })).toBe(false);
+    expect(morningBriefEnabled({ MYCELLIOS_MORNING_BRIEF: "yes" })).toBe(false);
+    expect(morningBriefEnabled({ MYCELLIOS_MORNING_BRIEF: "true" })).toBe(true);
+    expect(morningBriefEnabled({ MYCELLIOS_MORNING_BRIEF: "true", MYCELLIOS_CHIEF_OF_STAFF: "false" })).toBe(false);
     expect(morningBriefEnabled({ MYCELLIOS_CHIEF_OF_STAFF: "true" })).toBe(false);
     expect(morningBriefEnabled({ MYCELLIOS_CHIEF_OF_STAFF: "true", MYCELLIOS_MORNING_BRIEF: "1" })).toBe(true);
   });

@@ -42,7 +42,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("needsYou.list", () => {
   it("answers not available and reads nothing while the operator switch is off", async () => {
-    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "");
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "false");
     expect(await fixture().needsYou.list({})).toEqual({ available: false, items: [], counts: { now: 0, today: 0 }, nextCursor: null, truncated: false });
     expect(adapters.collectNeedsYou).not.toHaveBeenCalled();
   });
@@ -105,7 +105,7 @@ describe("needsYou.update", () => {
   const input = { key: "run:abc", since: "2026-12-15T08:00:00.000Z", action: "done" as const, kind: "question" as const, count: 1 };
 
   it("answers not available and touches nothing while the operator switch is off", async () => {
-    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "");
+    vi.stubEnv("MYCELLIOS_CHIEF_OF_STAFF", "0");
     const prisma = emptyDatabase();
     expect(await fixture(prisma).needsYou.update(input)).toEqual({ available: false, changed: false });
     expect(prisma.$queryRaw).not.toHaveBeenCalled();

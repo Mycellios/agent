@@ -8,6 +8,7 @@ import {
 } from "@mycellios/contracts";
 import {
   ACTIVE_RUN_STATUSES,
+  effectiveOpenLoopsSetting,
   isManualOpenLoopsRun,
   isOpenLoopsRun,
   localClock,
@@ -36,7 +37,7 @@ import {
   openLoopsContentGate,
   openLoopsCron,
   openLoopsEnabled,
-  openLoopsEngineAllowed,
+  openLoopsMicoAllowed,
   openLoopsIdle,
   openLoopsNote,
   openLoopsRunNonce,
@@ -49,27 +50,34 @@ import {
   isOpenLoopItem,
 } from "@mycellios/core";
 import { morningBriefJitterMinute } from "@mycellios/core/node/morning-brief-hash";
-import { organizationForMember, Prisma, type PrismaClient } from "@mycellios/db";
+import { organizationForMember, Prisma, type PrismaClient, withTransactionRetry } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { routineRunModelPin } from "./model-selection.js";
 import { morningBriefTimeZone } from "./morning-brief.js";
 import { isUnreadableMessageError } from "./needs-you.js";
 import { forgottenEntrySetAside } from "./needs-you-state.js";
 import { ownerStartedTurns } from "./proactive-look.js";
-import { MAX_ACTIVE_ROUTINES_PER_BOT, type ScheduleToolDeps } from "./schedule-tools.js";
+import { lockRoutineWriters, MAX_ACTIVE_ROUTINES_PER_BOT, type ScheduleToolDeps } from "./schedule-tools.js";
 
 /**
  * A Mico's evening check of open loops (specs/proactive-micos, phase 5). One managed routine per
  * Mico, recognised by OPEN_LOOPS_SOURCE in its provenance (and no credential behind it), runs in the
  * Mico's main chat once a local evening. Its settings (`openLoops`) live in that Mico's preferences,
- * written only here. Preferences the server cannot read are never rewritten.
+ * written only here. Preferences the server cannot read are never rewritten. A Mico with no stored
+ * setting behaves as on at the default hour (effectiveOpenLoopsSetting): its routine is made the first
+ * time it writes an open loop down in the owner's private chat (ensureOpenLoopsRoutine), and an
+ * explicit off the person saved always wins.
  *
  * Everything is per Mico, never per person: the day's slot is this Mico's record and this Mico's own
  * check runs (their nonce names the Mico). Deleting a Mico deletes its routine, record and runs, and
  * with them the only thing that could ever run on its behalf; another Mico's slot never depends on
  * it, so a deletion can neither free nor spend someone else's day.
  *
- * Locks, always in this order: the Mico's row, then its routine row.
+ * Locks, always in the order of lockRoutineWriters (schedule-tools): the chat the new row points at
+ * (FOR KEY SHARE), then the Mico's row, then its routine row; publication locks that chat first and
+ * the Mico's row last, so a check made, claimed or run now while it publishes waits instead of
+ * deadlocking. Each of these database-only transactions is retried on a deadlock or serialization
+ * failure; wake-ups and thread events follow the commit.
  */
 
 type BotScope = { spaceId: string; userId: string; botId: string };
@@ -96,19 +104,21 @@ function lockBot(tx: Tx, botId: string) {
 }
 
 /**
- * Reads and writes one Mico's `openLoops` record under a lock on its row. `decide` returns the new
+ * Reads and writes one Mico's `openLoops` record under a lock on its row, taken after the chat
+ * `threadId` the transaction will point a new row at (lockRoutineWriters). `decide` returns the new
  * record (undefined keeps it, null removes it) and the answer. Only the owner's own, non-archived
  * Mico is found. Unreadable preferences are never rewritten: the caller gets "unreadable".
  */
 async function withOpenLoopsRecord<T>(
   tx: Tx,
   scope: BotScope,
-  decide: (current: OpenLoopsSetting | null, bot: { agentEngine: string | null }) => Promise<{ next?: OpenLoopsSetting | null; result: T }> | { next?: OpenLoopsSetting | null; result: T },
+  threadId: string | null,
+  decide: (current: OpenLoopsSetting | null, bot: { agentEngine: string | null; modelProvider: string | null }) => Promise<{ next?: OpenLoopsSetting | null; result: T }> | { next?: OpenLoopsSetting | null; result: T },
 ): Promise<{ result: T } | "missing" | "unreadable"> {
-  await lockBot(tx, scope.botId);
+  await lockRoutineWriters(tx, { threadId, botId: scope.botId });
   const bot = await tx.bot.findFirst({
     where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
-    select: { micoPreferences: true, agentEngine: true },
+    select: { micoPreferences: true, agentEngine: true, modelProvider: true },
   });
   if (!bot) return "missing";
   const parsed = parsePreferences(bot.micoPreferences);
@@ -128,6 +138,26 @@ function openLoopsRoutine(db: Db, scope: BotScope) {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { id: true, active: true, nextRunAt: true, timezone: true, crons: true },
   });
+}
+
+type OpenLoopsCreationBlock = { reason: "name_taken" | "routine_limit"; message: string };
+
+/**
+ * Why this Mico's check routine cannot be made now, if so: another active routine outside a group
+ * already has its name (schedule tools find routines by name), or the Mico has no free routine slot.
+ * One check for the status (what the settings screen explains) and for creation (under the locks).
+ */
+async function openLoopsCreationBlock(db: Db, scope: BotScope): Promise<OpenLoopsCreationBlock | null> {
+  const active = await db.routine.findMany({
+    where: { spaceId: scope.spaceId, botId: scope.botId, active: true },
+    select: { name: true, thread: { select: { groupId: true } } },
+  });
+  const sameName = active.find((row) => !row.thread?.groupId && row.name.trim().toLowerCase() === OPEN_LOOPS_ROUTINE_NAME.toLowerCase());
+  if (sameName) return { reason: "name_taken", message: `An active routine named "${sameName.name}" already exists.` };
+  if (active.length >= MAX_ACTIVE_ROUTINES_PER_BOT) {
+    return { reason: "routine_limit", message: `This Mico already has ${MAX_ACTIVE_ROUTINES_PER_BOT} active routines.` };
+  }
+  return null;
 }
 
 /** The latest turn the person started in this Space (never a member's, a webhook's or an outside chat's). */
@@ -369,17 +399,24 @@ export async function openLoopsStatus(
   }
   const bot = await prisma.bot.findFirst({
     where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
-    select: { micoPreferences: true, agentEngine: true },
+    select: { micoPreferences: true, agentEngine: true, modelProvider: true },
   });
   if (!bot) return null;
   const parsed = parsePreferences(bot.micoPreferences);
-  const setting = parsed.success ? parsed.data.openLoops : undefined;
+  const stored = parsed.success ? parsed.data.openLoops : undefined;
+  const setting = parsed.success ? effectiveOpenLoopsSetting(stored) : undefined;
   const [routine, timezone] = await Promise.all([openLoopsRoutine(prisma, scope), morningBriefTimeZone(prisma, scope.userId)]);
-  // On only while its routine exists and runs: deleting the routine stays final until turned on again.
-  const enabled = Boolean(setting?.enabled && routine?.active);
+  // A saved setting is on only while its routine exists and runs: deleting the routine stays final
+  // until turned on again. With nothing saved the check is on by default (its routine is made with the
+  // Mico's first open loop), unless a routine exists and its owner paused it.
+  const enabled = stored ? Boolean(stored.enabled && routine?.active) : Boolean(setting?.enabled && (routine ? routine.active : true));
+  // On by default but not made yet, and making it would be refused (the same check as creation): another
+  // active routine already has its name, or the Mico has no free routine slot.
+  const blocked = enabled && !routine ? await openLoopsCreationBlock(prisma, scope) : null;
   let pausedReason: OpenLoopsState["pausedReason"] = null;
-  if (enabled && !openLoopsEngineAllowed(bot.agentEngine)) pausedReason = "engine";
+  if (enabled && !openLoopsMicoAllowed(bot)) pausedReason = "engine";
   else if (enabled && !timezone) pausedReason = "no_timezone";
+  else if (blocked) pausedReason = blocked.reason;
   else if (enabled && openLoopsIdle(await lastOwnerActivity(prisma, scope), validDate(setting?.since), now)) pausedReason = "inactive";
   return {
     available: true,
@@ -410,11 +447,16 @@ class UpdateRefusal extends Error {
 
 /**
  * The person's own change to a Mico's evening check: turn it on or off, or pick the local hour. The
- * only way the check is made or turned back on: no routine, tool or model reaches it. Turning it on
- * needs a time zone saved in the person's profile (never UTC by default) and a Mico on the server's
- * Pi loop. One transaction under the Mico's row lock, then the routine row: two simultaneous
- * turn-ons make one routine; a refusal (a routine of the same name, the active-routine limit, no
- * main chat) rolls everything back. Off unless MYCELLIOS_OPEN_LOOPS is set (turning off always works).
+ * only way the check is turned back on after a saved off: no routine, tool or model reaches that.
+ * With nothing saved yet the check is on by default, so picking an hour then also makes it. Turning
+ * it on needs a time zone saved in the person's profile (never UTC by default) and a Mico on the
+ * server's Pi loop. One transaction under the Mico's row lock, then the routine row: two
+ * simultaneous turn-ons make one routine; a refusal (a routine of the same name, the active-routine
+ * limit, no main chat) rolls everything back. On unless MYCELLIOS_OPEN_LOOPS is 0, false or off
+ * (turning off always works).
+ *
+ * `onlyIfUnset` (ensureOpenLoopsRoutine): act only while this Mico has no saved setting and no check
+ * routine; otherwise change nothing.
  */
 export async function updateOpenLoops(
   deps: ScheduleToolDeps,
@@ -422,16 +464,23 @@ export async function updateOpenLoops(
   patch: { enabled?: boolean; hour?: number },
   env: Env = process.env,
   now: Date = new Date(),
+  options: { onlyIfUnset?: boolean } = {},
 ): Promise<OpenLoopsUpdateResult> {
   if (!openLoopsEnabled(env) && patch.enabled !== false) return { ok: false, code: "off" };
-  const outcome = await deps.prisma.$transaction(async (tx): Promise<UpdateOutcome> => {
-    const written = await withOpenLoopsRecord<UpdateOutcome>(tx, scope, async (current, bot) => {
+  const unchanged: UpdateOutcome = { ok: true, wake: null, cancel: null, created: null };
+  const outcome = await withTransactionRetry(() => deps.prisma.$transaction(async (tx): Promise<UpdateOutcome> => {
+    // The main chat, which a new check routine points at: locked before the Mico (lockRoutineWriters).
+    const main = await tx.thread.findFirst({ where: { botId: scope.botId, spaceId: scope.spaceId, userId: scope.userId }, select: { id: true } });
+    const written = await withOpenLoopsRecord<UpdateOutcome>(tx, scope, main?.id ?? null, async (current, bot) => {
+      if (options.onlyIfUnset && (current || await openLoopsRoutine(tx, scope))) return { result: unchanged };
       const timezone = await morningBriefTimeZone(tx, scope.userId);
-      const setting: OpenLoopsSetting = { ...(current ?? { enabled: false, hour: OPEN_LOOPS_DEFAULT_HOUR }) };
+      const setting: OpenLoopsSetting = { ...effectiveOpenLoopsSetting(current) };
       if (patch.hour !== undefined) setting.hour = patch.hour;
-      if (patch.enabled === true) {
+      // Nothing saved yet means on by default: any change that does not turn it off turns it on.
+      const turnOn = patch.enabled === true || (patch.enabled === undefined && !current);
+      if (turnOn) {
         if (!timezone) return { result: { ok: false, code: "no_timezone" } };
-        if (!openLoopsEngineAllowed(bot.agentEngine)) return { result: { ok: false, code: "engine" } };
+        if (!openLoopsMicoAllowed(bot)) return { result: { ok: false, code: "engine" } };
         setting.enabled = true;
         setting.since = now.toISOString();
       } else if (patch.enabled === false) {
@@ -441,18 +490,10 @@ export async function updateOpenLoops(
       const cron = openLoopsCron(setting.hour, morningBriefJitterMinute(scope.userId, scope.botId));
       if (!routine) {
         // Nothing exists yet and the check is not being turned on: only the record keeps the choice.
-        if (patch.enabled !== true) return { next: setting, result: { ok: true, wake: null, cancel: null, created: null } };
-        const main = await tx.thread.findFirst({ where: { botId: scope.botId, spaceId: scope.spaceId, userId: scope.userId }, select: { id: true } });
+        if (!turnOn) return { next: setting, result: { ok: true, wake: null, cancel: null, created: null } };
         if (!main) throw new UpdateRefusal({ ok: false, code: "failed", message: "This Mico has no main chat." });
-        const active = await tx.routine.findMany({
-          where: { spaceId: scope.spaceId, botId: scope.botId, active: true },
-          select: { name: true, thread: { select: { groupId: true } } },
-        });
-        const sameName = active.find((row) => !row.thread?.groupId && row.name.trim().toLowerCase() === OPEN_LOOPS_ROUTINE_NAME.toLowerCase());
-        if (sameName) throw new UpdateRefusal({ ok: false, code: "failed", message: `An active routine named "${sameName.name}" already exists.` });
-        if (active.length >= MAX_ACTIVE_ROUTINES_PER_BOT) {
-          throw new UpdateRefusal({ ok: false, code: "failed", message: `This Mico already has ${MAX_ACTIVE_ROUTINES_PER_BOT} active routines.` });
-        }
+        const blocked = await openLoopsCreationBlock(tx, scope);
+        if (blocked) throw new UpdateRefusal({ ok: false, code: "failed", message: blocked.message });
         const nextRunAt = nextCronDate(cron, now, timezone!);
         const row = await tx.routine.create({
           data: {
@@ -470,6 +511,7 @@ export async function updateOpenLoops(
       }
       // The routine exists: bring it in line with the record (and the saved zone, when there is one).
       const active = patch.enabled === undefined ? routine.active : patch.enabled;
+      if (patch.enabled === undefined && !current) setting.enabled = routine.active;
       const zone = timezone ?? routine.timezone;
       const nextRunAt = active && timezone ? nextCronDate(cron, now, zone) : null;
       await tx.routine.update({
@@ -489,7 +531,7 @@ export async function updateOpenLoops(
     if (written === "missing") return { ok: false, code: "not_found" };
     if (written === "unreadable") return { ok: false, code: "unreadable" };
     return written.result;
-  }).catch((error: unknown) => {
+  })).catch((error: unknown) => {
     if (error instanceof UpdateRefusal) return error.outcome;
     throw error;
   });
@@ -510,10 +552,31 @@ export async function updateOpenLoops(
 }
 
 /**
+ * Makes the evening check of a Mico that has none yet, on by default at the default hour
+ * (specs/proactive-micos, phase 5): called when the Mico writes an open loop down in a turn its
+ * owner started in their own private chat. It acts only while the Mico has no saved setting and no
+ * check routine, so an explicit off, a routine the owner paused or deleted, or an hour they chose is
+ * never touched. It needs what turning it on needs (switch, time zone, a Mico on the server's Pi
+ * loop, a main chat, a free routine slot); without one of them nothing is written and a later open
+ * loop tries again. It runs no model and costs nothing: each evening the deterministic pre-filter
+ * still ends quiet before any model turn when nothing is open.
+ */
+export async function ensureOpenLoopsRoutine(
+  deps: ScheduleToolDeps,
+  scope: BotScope,
+  env: Env = process.env,
+  now: Date = new Date(),
+): Promise<OpenLoopsUpdateResult> {
+  if (!openLoopsEnabled(env)) return { ok: false, code: "off" };
+  return updateOpenLoops(deps, scope, { enabled: true }, env, now, { onlyIfUnset: true });
+}
+
+/**
  * After the person's saved time zone changed or was cleared: every check routine of theirs that is
  * on follows it, under each Mico's row lock (in id order, then the routine row). Without a zone it
  * stays on but holds no next time (never a UTC guess); with one, it is realigned from now. Only while
- * the server switch is on, and only for a Mico whose own setting is on: otherwise nothing is written
+ * the server switch is on, and only for a Mico whose own setting is on (or unset, which is on):
+ * otherwise nothing is written
  * or woken (a check turned back on later is realigned by its own wake-up or its settings).
  */
 export async function realignOpenLoopsTimezone(
@@ -539,7 +602,7 @@ export async function realignOpenLoopsTimezone(
       select: { id: true, micoPreferences: true },
     })).filter((bot) => {
       const parsed = parsePreferences(bot.micoPreferences);
-      return parsed.success && parsed.data.openLoops?.enabled === true;
+      return parsed.success && effectiveOpenLoopsSetting(parsed.data.openLoops).enabled;
     }).map((bot) => bot.id));
     const wake: Array<{ routineId: string; at: Date }> = [];
     const cancel: string[] = [];
@@ -591,12 +654,12 @@ export async function evaluateOpenLoops(
   const switchOn = openLoopsEnabled(env);
   if (!switchOn) return { run: false, reason: "off" };
   const parsed = parsePreferences(micoPreferences);
-  const setting = parsed.success ? parsed.data.openLoops : undefined;
+  const setting = parsed.success ? effectiveOpenLoopsSetting(parsed.data.openLoops) : undefined;
   if (!setting?.enabled) return { run: false, reason: "paused" };
   const scope = { spaceId: routine.spaceId, userId: routine.userId, botId: routine.botId };
-  const bot = await prisma.bot.findFirst({ where: { id: routine.botId, spaceId: routine.spaceId, userId: routine.userId, archivedAt: null }, select: { agentEngine: true } });
+  const bot = await prisma.bot.findFirst({ where: { id: routine.botId, spaceId: routine.spaceId, userId: routine.userId, archivedAt: null }, select: { agentEngine: true, modelProvider: true } });
   if (!bot) return { run: false, reason: "not_owner" };
-  if (!openLoopsEngineAllowed(bot.agentEngine)) return { run: false, reason: "engine" };
+  if (!openLoopsMicoAllowed(bot)) return { run: false, reason: "engine" };
   const [timezone, lastActivityAt, scheduledRunsAt] = await Promise.all([
     morningBriefTimeZone(prisma, routine.userId),
     lastOwnerActivity(prisma, scope),
@@ -639,16 +702,17 @@ export async function claimOpenLoopsRun(
   const { routine } = input;
   const scope = { spaceId: routine.spaceId, userId: routine.userId, botId: routine.botId };
   try {
-    return await prisma.$transaction(async (tx): Promise<OpenLoopsClaim> => {
-      const outcome = await withOpenLoopsRecord<OpenLoopsClaim>(tx, scope, async (current, bot) => {
+    return await withTransactionRetry(() => prisma.$transaction(async (tx): Promise<OpenLoopsClaim> => {
+      const outcome = await withOpenLoopsRecord<OpenLoopsClaim>(tx, scope, input.threadId, async (stored, bot) => {
+        const current = effectiveOpenLoopsSetting(stored);
         const claimed = await tx.routine.updateMany({
           where: { id: routine.id, active: true, nextRunAt: input.scheduledAt, createdByTokenName: OPEN_LOOPS_SOURCE, createdByTokenId: null, bot: { archivedAt: null } },
           data: { lastRunAt: now, nextRunAt: input.nextRunAt, ...(input.nextRunAt ? {} : { active: false }) },
         });
         if (claimed.count !== 1) return { result: null };
         if (!openLoopsEnabled(env)) return { result: { skipped: "off", advanced: true } };
-        if (!current?.enabled) return { result: { skipped: "paused", advanced: true } };
-        if (!openLoopsEngineAllowed(bot.agentEngine)) return { result: { skipped: "engine", advanced: true } };
+        if (!current.enabled) return { result: { skipped: "paused", advanced: true } };
+        if (!openLoopsMicoAllowed(bot)) return { result: { skipped: "engine", advanced: true } };
         const timezone = await morningBriefTimeZone(tx, routine.userId);
         if (!timezone) return { result: { skipped: "no_timezone", advanced: true } };
         if (timezone !== routine.timezone) return { result: { skipped: "timezone_changed", advanced: true } };
@@ -676,7 +740,7 @@ export async function claimOpenLoopsRun(
       });
       if (outcome === "missing" || outcome === "unreadable") return { skipped: "paused", advanced: false };
       return outcome.result;
-    });
+    }));
   } catch (error) {
     // The same instant's nonce already exists (a duplicate delivery): nothing committed.
     if ((error as { code?: unknown })?.code === "P2002") return { skipped: "same_day", advanced: false };
@@ -689,34 +753,70 @@ export type ManualOpenLoopsResult =
   | { ok: false; code: "off" | "paused" | "engine" | "unreadable" | "not_found" };
 
 /**
+ * How long before a press a Run now may have ended and still count as overlapping it: its end is
+ * stamped inside its publication's transaction, before that commits, and by the worker's clock.
+ */
+export const OPEN_LOOPS_MANUAL_OVERLAP_MS = 10_000;
+
+/**
+ * The latest Run now of this Mico's check that overlaps a press made at `pressedAt`: still unfinished,
+ * or completed (or failed) at most OPEN_LOOPS_MANUAL_OVERLAP_MS before the press (it finished while the
+ * press was being read or decided, or the two presses came together), if any.
+ */
+function overlappingManualRun(db: Db, scope: BotScope, routineId: string, pressedAt: Date) {
+  return db.run.findFirst({
+    where: {
+      spaceId: scope.spaceId, botId: scope.botId, routineId, trigger: "routine",
+      clientNonce: { startsWith: `${OPEN_LOOPS_RUN_NONCE_PREFIX}${scope.botId}:`, endsWith: OPEN_LOOPS_MANUAL_NONCE_SUFFIX },
+      OR: [
+        { status: { in: UNFINISHED_RUN_STATUSES } },
+        // A run the person cancelled is never returned: pressing again then means another check.
+        { status: { in: ["completed", "failed"] }, completedAt: { gte: new Date(pressedAt.getTime() - OPEN_LOOPS_MANUAL_OVERLAP_MS) } },
+      ],
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+  });
+}
+
+/**
  * The person's Run now of a Mico's check. It never spends the day's scheduled check (it writes no
- * record and its nonce says so). With nothing open it starts no turn and costs nothing. A press while
- * an earlier Run now of this Mico is still unfinished returns that run. Written under the Mico's lock.
+ * record and its nonce says so). With nothing open it starts no turn and costs nothing. A press that
+ * overlaps an earlier Run now of this Mico (still unfinished, or ended just before or while this press
+ * was read) returns that run: first read without any lock, so a press while that run's reply is being
+ * published (which holds the main chat) returns it at once instead of waiting and starting a second
+ * turn; then, if none, decided again and written under the main chat's and the Mico's locks. Both
+ * reads use the press's own start, so a run that finished between them (or before a delayed first
+ * read) is still the one returned: two presses together make one turn.
  */
 export async function queueManualOpenLoops(
   prisma: PrismaClient,
-  input: { scope: BotScope; threadId: string; env?: Env; now?: Date },
+  input: { scope: BotScope; threadId: string; pressedAt?: Date; env?: Env; now?: Date },
 ): Promise<ManualOpenLoopsResult> {
   const env = input.env ?? process.env;
   const now = input.now ?? new Date();
+  // Setup can outlast the overlap window. Only deduplication uses the API arrival time.
+  const pressedAt = input.pressedAt ?? now;
   const { scope } = input;
   if (!openLoopsEnabled(env)) return { ok: false, code: "off" };
   const work = await openLoopsWork(prisma, scope, now, env);
-  return prisma.$transaction(async (tx): Promise<ManualOpenLoopsResult> => {
-    const outcome = await withOpenLoopsRecord<ManualOpenLoopsResult>(tx, scope, async (current, bot) => {
-      if (!current?.enabled) return { result: { ok: false, code: "paused" } };
+  const seen = await prisma.bot.findFirst({
+    where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
+    select: { micoPreferences: true, agentEngine: true, modelProvider: true },
+  });
+  const seenPreferences = seen ? parsePreferences(seen.micoPreferences) : null;
+  if (seen && seenPreferences?.success && effectiveOpenLoopsSetting(seenPreferences.data.openLoops).enabled && openLoopsMicoAllowed(seen)) {
+    const routine = await openLoopsRoutine(prisma, scope);
+    const pending = routine?.active ? await overlappingManualRun(prisma, scope, routine.id, pressedAt) : null;
+    if (pending) return { ok: true, runId: pending.id, created: false, nothing: false };
+  }
+  return withTransactionRetry(() => prisma.$transaction(async (tx): Promise<ManualOpenLoopsResult> => {
+    const outcome = await withOpenLoopsRecord<ManualOpenLoopsResult>(tx, scope, input.threadId, async (current, bot) => {
+      if (!effectiveOpenLoopsSetting(current).enabled) return { result: { ok: false, code: "paused" } };
       const routine = await openLoopsRoutine(tx, scope);
       if (!routine?.active) return { result: { ok: false, code: "paused" } };
-      if (!openLoopsEngineAllowed(bot.agentEngine)) return { result: { ok: false, code: "engine" } };
-      const pending = await tx.run.findFirst({
-        where: {
-          spaceId: scope.spaceId, botId: scope.botId, routineId: routine.id, trigger: "routine",
-          clientNonce: { startsWith: `${OPEN_LOOPS_RUN_NONCE_PREFIX}${scope.botId}:`, endsWith: OPEN_LOOPS_MANUAL_NONCE_SUFFIX },
-          status: { in: UNFINISHED_RUN_STATUSES },
-        },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { id: true },
-      });
+      if (!openLoopsMicoAllowed(bot)) return { result: { ok: false, code: "engine" } };
+      const pending = await overlappingManualRun(tx, scope, routine.id, pressedAt);
       if (pending) return { result: { ok: true, runId: pending.id, created: false, nothing: false } };
       if (!work.gate.run) return { result: { ok: true, runId: null, created: false, nothing: true } };
       const model = await tx.routine.findUnique({ where: { id: routine.id }, select: { modelProvider: true, modelId: true, thinkingLevel: true } });
@@ -738,7 +838,7 @@ export async function queueManualOpenLoops(
     if (outcome === "missing") return { ok: false, code: "not_found" };
     if (outcome === "unreadable") return { ok: false, code: "unreadable" };
     return outcome.result;
-  });
+  }));
 }
 
 /**
@@ -793,14 +893,14 @@ async function admitOpenLoopsTurn(prisma: PrismaClient, run: CheckRun, env: Env,
   if (!routine.active) return { ok: false, reason: "paused" };
   const bot = await prisma.bot.findFirst({
     where: { id: run.botId, spaceId: run.spaceId, userId: run.userId, archivedAt: null },
-    select: { micoPreferences: true, agentEngine: true },
+    select: { micoPreferences: true, agentEngine: true, modelProvider: true },
   });
   if (!bot) return { ok: false, reason: "not_owner" };
   const parsed = parsePreferences(bot.micoPreferences);
-  const setting = parsed.success ? parsed.data.openLoops : undefined;
+  const setting = parsed.success ? effectiveOpenLoopsSetting(parsed.data.openLoops) : undefined;
   if (!setting?.enabled) return { ok: false, reason: "paused" };
   if (!manual && setting.attemptRunId !== run.id) return { ok: false, reason: "not_admitted" };
-  if (!openLoopsEngineAllowed(bot.agentEngine)) return { ok: false, reason: "engine" };
+  if (!openLoopsMicoAllowed(bot)) return { ok: false, reason: "engine" };
   let timezone: string | null = null;
   if (!manual) {
     timezone = await morningBriefTimeZone(prisma, run.userId);

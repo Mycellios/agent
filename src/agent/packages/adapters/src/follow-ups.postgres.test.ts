@@ -1,0 +1,447 @@
+import webpush from "web-push";
+import { WebPushService } from "./web-push.js";
+import { createBackgroundJobHandlers } from "./background-job-handlers.js";
+import { dispatchBackgroundJob, followUpJob } from "@mycellios/adapter-kit";
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { asSystem, createDb, runAsTenant, type PrismaClient } from "@mycellios/db";
+import { DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
+import { handleFollowUp, followUpContext } from "./follow-ups.js";
+
+const url = process.env.TEST_DATABASE_URL;
+(url ? describe : describe.skip)("Private follow-ups on encrypted PostgreSQL", () => {
+  let db: ReturnType<typeof createDb>,
+    system: PrismaClient,
+    scope: { userId: string; spaceId: string; botId: string },
+    threadId: string;
+  const text = "Tengo que enviar la propuesta hoy a las 15:00";
+  const now = new Date("2026-12-18T12:00:00Z");
+  const run = (deps: ReturnType<typeof fixture>, kind: "review" | "alert" = "review") =>
+    runAsTenant(scope, () => handleFollowUp(deps, threadId, kind));
+  async function send(value: string, at: Date) {
+    const row = await system.thread.update({
+      where: { id: threadId },
+      data: { nextMessageSeq: { increment: 1 } },
+    });
+    return system.message.create({
+      data: {
+        threadId,
+        role: "user",
+        seq: row.nextMessageSeq - 1,
+        blocks: [{ kind: "text", text: value }],
+        createdAt: at,
+      },
+    });
+  }
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    db = createDb(url!, { encryptContent: true });
+    system = asSystem(db.prisma);
+    scope = { spaceId: randomUUID(), userId: randomUUID(), botId: randomUUID() };
+    const { spaceId, userId, botId } = scope;
+    threadId = randomUUID();
+    await system.user.create({
+      data: { id: userId, name: "Example", email: userId + "@example.invalid", timezone: "UTC" },
+    });
+    await system.organization.create({
+      data: {
+        id: spaceId,
+        name: "Test",
+        slug: spaceId,
+        createdAt: now,
+        spaces: { create: { id: spaceId, name: "Test" } },
+      },
+    });
+    await system.member.create({
+      data: { id: randomUUID(), userId, organizationId: spaceId, role: "owner", createdAt: now },
+    });
+    await system.spaceMember.create({
+      data: { id: randomUUID(), userId, spaceId, organizationId: spaceId, role: "owner", createdAt: now },
+    });
+    await system.bot.create({ data: { id: botId, userId, spaceId, name: "Mico", color: "ink" } });
+    await system.thread.create({ data: { id: threadId, ...scope } });
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    try {
+      await system.organization.deleteMany({ where: { id: scope.spaceId } });
+      await system.user.deleteMany({ where: { id: scope.userId } });
+    } finally {
+      await db.prisma.$disconnect();
+      await db.pool.end();
+    }
+  });
+  function fixture() {
+    const jobs = { enqueue: vi.fn(async () => {}), cancel: vi.fn(async () => {}), close: vi.fn(async () => {}) };
+    const resolveModel = vi.fn(async () => ({
+      provider: "openai-compatible",
+      id: "mycellios/managed/test",
+      apiKey: "test-owned-key",
+      baseUrl: "https://mycellios.com/v1",
+    }));
+    const transport = vi.fn(async (input: unknown, init?: RequestInit) => {
+      if (String(input).endsWith("/quote")) return Response.json({ token: "quote", maximumMicrounits: 500 });
+      const request = JSON.parse(String(init?.body)).request;
+      const data = JSON.parse(request.messages[1].content);
+      const answer = {
+        items: [
+          {
+            topic: "commitment",
+            due: "2026-12-18T15:00",
+            title: "¿Revisamos la propuesta?",
+            source: data.messages[0].id,
+            quote: "enviar la propuesta",
+          },
+        ],
+        resolved: [],
+      };
+      return Response.json({
+        status: "completed",
+        response: {
+          choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }],
+          mycellios: { creditsMicrounits: 200 },
+        },
+      });
+    });
+    const notifications = {
+      send: vi.fn(async () => {}),
+      describe: () => ({
+        id: "test",
+        contractVersion: "1",
+        adapterVersion: "1",
+        capabilities: { push: true, email: false },
+      }),
+    };
+    return { jobs, resolveModel, transport, prisma: db.prisma, notifications };
+  }
+  const past = new Date("2026-12-18T08:00:00Z");
+  it("reviews a single owner's message once, shares the budget and publishes one private alert across retries", async () => {
+    await send(text, past);
+    const deps = fixture();
+    await run(deps);
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { threadId, followUp: "alert" } }),
+    );
+    expect(await runAsTenant(scope, () => followUpContext(db.prisma, threadId, false))).toContain("propuesta");
+    const raw = await system.$queryRaw<
+      { result: string }[]
+    >`SELECT result::text FROM local_memory_reviews WHERE "threadId"=${threadId}`;
+    expect(raw[0]?.result).not.toContain("propuesta");
+    await Promise.all([run(deps, "alert"), run(deps, "alert")]);
+    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(1);
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    expect(JSON.stringify(deps.notifications.send.mock.calls)).not.toContain("propuesta");
+    expect(await system.event.count({ where: { threadId, type: "thread.message.created" } })).toBe(1);
+  });
+  it("does not interrupt chat or post a deadline after a new cancellation", async () => {
+    const deps = fixture();
+    await send(text, past);
+    await run(deps);
+    await send("Ya la envié", now);
+    await run(deps, "alert");
+    vi.setSystemTime(now.getTime() + 120000);
+    await run(deps, "alert");
+    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(0);
+  });
+  it("honors pauses, recent activity and acknowledgements without a quote", async () => {
+    const deps = fixture();
+    await send("OK, gracias!", past);
+    await run(deps);
+    await send(text, now);
+    await run(deps);
+    vi.setSystemTime(now.getTime() + 120000);
+    await system.user.update({
+      where: { id: scope.userId },
+      data: { micoDefaults: { followUps: { ...DEFAULT_FOLLOW_UP_SETTINGS, enabled: false } } },
+    });
+    await run(deps);
+    expect(deps.transport).not.toHaveBeenCalled();
+  });
+  it("uses local rules for a device model without reading its key or making a purchase", async () => {
+    const deps = fixture();
+    await system.bot.update({ where: { id: scope.botId }, data: { agentEngine: "codex" } });
+    for (let i = 0; i < 12; i++) await send("ok", past);
+    await send(text, past);
+    await run(deps);
+    await run(deps, "alert");
+    expect(deps.resolveModel).not.toHaveBeenCalled();
+    expect(deps.transport).not.toHaveBeenCalled();
+    expect(await system.message.count({ where: { threadId, role: "bot" } })).toBe(1);
+  });
+  it("delivers only the committed unread private message through the actual job and web push boundaries", async () => {
+    const deps = fixture();
+    await send(text, past);
+    await run(deps);
+    const handlers = createBackgroundJobHandlers({
+      ...deps,
+      executor: { resolveModel: deps.resolveModel },
+      followUpNotifications: deps.notifications,
+    } as never);
+    const job = followUpJob(threadId, "alert", now);
+    await dispatchBackgroundJob(handlers, job.name, job.payload);
+    const row = await system.message.findFirstOrThrow({ where: { threadId, role: "bot" } });
+    vi.useRealTimers();
+    await system.message.update({ where: { id: row.id }, data: { createdAt: new Date() } });
+    const pair = webpush.generateVAPIDKeys();
+    const sender = vi.fn(async () => {});
+    const web = new WebPushService(
+      db.prisma,
+      "follow-up-test",
+      deps.jobs,
+      { ...pair, subject: "mailto:test@example.invalid" },
+      sender,
+    );
+    const sessionId = randomUUID();
+    await system.session.create({
+      data: { id: sessionId, userId: scope.userId, token: randomUUID(), expiresAt: new Date(Date.now() + 60000) },
+    });
+    await web.register(scope.userId, sessionId, randomUUID(), {
+      endpoint: "https://fcm.googleapis.com/fcm/send/" + randomUUID(),
+      keys: { p256dh: pair.publicKey, auth: Buffer.alloc(16).toString("base64url") },
+    });
+    const context = { ...scope, operationId: "test", traceId: "test", signal: AbortSignal.timeout(5000) };
+    const notice = {
+      kind: "completion" as const,
+      title: "Mycellios",
+      body: "Follow up",
+      threadId,
+      botId: scope.botId,
+      followUpMessageId: row.id,
+    };
+    expect(await web.enqueue({ ...notice, threadId: "other" }, context)).toBe(0);
+    expect(await web.enqueue(notice, context)).toBe(1);
+    const queued = await system.$queryRaw<
+      { id: string }[]
+    >`UPDATE web_push_deliveries SET "dueAt"=now() WHERE "botId"=${scope.botId} RETURNING id`;
+    await system.thread.update({ where: { id: threadId }, data: { unread: false, lastReadSeq: row.seq } });
+    await web.deliver(queued[0]!.id);
+    expect(sender).not.toHaveBeenCalled();
+    web.stop();
+  });
+  it("limits GitHub references to explicit owner links in an authorized look", async () => {
+    await send("Mira https://github.com/example/project/pull/42", past);
+    expect(await runAsTenant(scope, () => followUpContext(db.prisma, threadId, true))).toContain(
+      "example/project#42",
+    );
+    expect(await runAsTenant(scope, () => followUpContext(db.prisma, threadId, false))).toBe("");
+  });
+  it("does not pay after a context reset", async () => {
+    const deps = fixture();
+    await send(text, past);
+    const original = deps.transport.getMockImplementation()!;
+    deps.transport.mockImplementation(async (input, init) => {
+      const result = await original(input, init);
+      await system.thread.update({
+        where: { id: threadId },
+        data: { contextStartSeq: 1, historyCompactionGeneration: 1 },
+      });
+      return result;
+    });
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(1);
+    expect(await system.localMemoryReview.count({ where: { threadId } })).toBe(0);
+  });
+  it("enforces the daily review count across a Space even on zero-cost analyses", async () => {
+    const deps = fixture();
+    await send(text, past);
+    for (let i = 0; i < 12; i++)
+      await system.localMemoryReview.create({
+        data: {
+          ...scope,
+          id: randomUUID(),
+          threadId,
+          lastSeq: 0,
+          generation: -2 - i,
+          status: "completed",
+          createdAt: now,
+          connectionDigest: "fixture",
+          idempotencyKey: randomUUID(),
+        },
+      });
+    await run(deps);
+    expect(deps.transport).not.toHaveBeenCalled();
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: { threadId, followUp: "review" },
+        availableAt: new Date("2026-12-19T00:00:00Z"),
+      }),
+    );
+  });
+  it("respects the existing shared Credit ceiling", async () => {
+    const deps = fixture();
+    await send(text, past);
+    await system.localMemoryReview.create({
+      data: {
+        ...scope,
+        id: randomUUID(),
+        threadId,
+        lastSeq: 0,
+        generation: 0,
+        status: "completed",
+        createdAt: now,
+        connectionDigest: "fixture",
+        idempotencyKey: randomUUID(),
+        maximumMicrounits: 9900,
+      },
+    });
+    await run(deps);
+    expect(deps.transport.mock.calls.some(([input]) => String(input).endsWith("/execute"))).toBe(false);
+  });
+  it("uses UTC before the first device has supplied a timezone and rechecks a deferred alert", async () => {
+    const deps = fixture();
+    await system.user.update({ where: { id: scope.userId }, data: { timezone: null } });
+    await send(text, past);
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+    deps.jobs.enqueue.mockClear();
+    await send("Ya la envié", new Date(now.getTime() - 120000));
+    await run(deps, "alert");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { threadId, followUp: "review" } }),
+    );
+  });
+  it("uses local deadlines when the managed quote exceeds the remaining allowance", async () => {
+    const deps = fixture();
+    await send(text, past);
+    deps.transport.mockImplementation(async () => Response.json({ token: "expensive", maximumMicrounits: 3000 }));
+    await run(deps);
+    await run(deps, "alert");
+    expect(deps.transport).toHaveBeenCalledTimes(1);
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+  });
+  it("does not deliver an alert after its source has been deleted", async () => {
+    const deps = fixture();
+    const source = await send(text, past);
+    await run(deps);
+    await system.message.delete({ where: { id: source.id } });
+    await run(deps, "alert");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+  });
+  it("quotes and executes a cheaper same-family model using the configured connection", async () => {
+    const deps = fixture();
+    const prefix = "mycellios/managed/antseed/";
+    const main = await deps.resolveModel();
+    deps.resolveModel.mockResolvedValue({ ...main, id: prefix + "deepseek-v4-pro" });
+    const original = deps.transport.getMockImplementation()!;
+    const entry = (id: string, price: string) => ({
+      id: prefix + id,
+      modality: "text",
+      processing: "external",
+      available: true,
+      pricing: { unit: "token", currency: "credits", input: price, output: price, serviceFeeBasisPoints: 400 },
+    });
+    deps.transport.mockImplementation(async (url, init) =>
+      String(url).endsWith("/models")
+        ? Response.json({
+            data: [
+              entry("deepseek-v4-pro", "0.002"),
+              entry("deepseek-v4-flash", "0.0001"),
+              entry("gpt-4o-mini", "0.00001"),
+            ],
+          })
+        : original(url, init),
+    );
+    await send(text, past);
+    await run(deps);
+    const calls = deps.transport.mock.calls;
+    expect(calls.map(([u]) => String(u).split("/").pop())).toEqual(["models", "quote", "execute"]);
+    const quote = JSON.parse(String(calls[1]![1]!.body));
+    expect(quote.model).toBe(prefix + "deepseek-v4-flash");
+    expect(JSON.parse(String(calls[2]![1]!.body)).request).toEqual(quote);
+  });
+  it("rechecks an unrelated new message before delivering the original deadline", async () => {
+    const deps = fixture();
+    await send(text, past);
+    await run(deps);
+    await send("Voy a preparar otra reunión", new Date(now.getTime() - 120000));
+    await run(deps, "alert");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    await run(deps);
+    await run(deps, "alert");
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+  });
+  it("checks mail on authorized looks even with no chat plans and bounds recent PRs", async () => {
+    const look = () => runAsTenant(scope, () => followUpContext(db.prisma, threadId, true));
+    expect(await look()).toContain("incoming mail");
+    await send("https://github.com/team/project/pull/1", new Date(now.getTime() - 3 * 86400000));
+    for (let i = 0; i < 15; i++) await send("otro texto", past);
+    expect(await look()).toContain("team/project#1");
+    for (let i = 2; i < 7; i++) await send("https://github.com/team/project/pull/" + i, past);
+    const note = await look();
+    expect(note).toContain("team/project#6");
+    expect(note).not.toContain("team/project#1");
+    expect(await runAsTenant(scope, () => followUpContext(db.prisma, threadId, false))).toBe("");
+  });
+  it.each(["released", "invalid"])("recovers deadlines after a %s result without paying twice", async (status) => {
+    const deps = fixture();
+    await send(text, past);
+    const original = deps.transport.getMockImplementation()!;
+    deps.transport.mockImplementation(async (url, init) =>
+      String(url).endsWith("/quote")
+        ? original(url, init)
+        : Response.json(
+            status === "released"
+              ? { status }
+              : { status: "completed", response: { choices: [], mycellios: { creditsMicrounits: 200 } } },
+          ),
+    );
+    await run(deps);
+    await run(deps);
+    await run(deps, "alert");
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+  });
+  it("restores an alert after queue failure without repeating the model call", async () => {
+    const deps = fixture();
+    await send(text, past);
+    deps.jobs.enqueue.mockRejectedValueOnce(new Error("queue unavailable"));
+    await expect(run(deps)).rejects.toThrow("queue unavailable");
+    deps.jobs.enqueue.mockClear();
+    await run(deps);
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { threadId, followUp: "alert" } }),
+    );
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+  });
+  it("recovers a stale reservation that was never submitted", async () => {
+    const deps = fixture();
+    const source = await send(text, past);
+    await system.localMemoryReview.create({
+      data: {
+        ...scope,
+        id: randomUUID(),
+        threadId,
+        lastSeq: source.seq,
+        generation: -1,
+        status: "reserved",
+        createdAt: past,
+        connectionDigest: "fixture",
+        idempotencyKey: randomUUID(),
+        maximumMicrounits: 500,
+      },
+    });
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+    await run(deps, "alert");
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+  });
+  it("never replays an uncertain purchase", async () => {
+    const deps = fixture();
+    await send(text, past);
+    const original = deps.transport.getMockImplementation()!;
+    deps.transport.mockImplementation(async (input, init) =>
+      String(input).endsWith("/quote") ? original(input, init) : Response.json({ status: "pending" }),
+    );
+    await run(deps);
+    await run(deps);
+    expect(deps.transport.mock.calls.map(([input]) => String(input).split("/").at(-1))).toEqual([
+      "quote",
+      "execute",
+      "reconcile",
+    ]);
+  });
+});

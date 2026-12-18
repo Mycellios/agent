@@ -1553,8 +1553,17 @@ describe("createChildRoutine", () => {
     expect(prisma.routine.create).not.toHaveBeenCalled();
   });
 
+  /** Creation counts and inserts in one transaction under its locks: run it on the fake itself. */
+  const transactional = <T extends { $transaction: ReturnType<typeof vi.fn> }>(prisma: T) => {
+    const locks = vi.fn(async (..._args: unknown[]) => []);
+    prisma.$transaction.mockImplementation(async (work: (tx: unknown) => unknown) => work(prisma));
+    Object.assign(prisma, { $queryRaw: locks });
+    return locks;
+  };
+
   it("creates the routine in the child's thread and rolls it back if enqueueing fails", async () => {
     const { prisma } = fakeFleet(fleet);
+    const locks = transactional(prisma);
     const deps = writeDeps(prisma);
     deps.enqueue.mockRejectedValueOnce(new Error("queue down"));
     const result = await createChildRoutine(deps, run, canonical);
@@ -1568,10 +1577,16 @@ describe("createChildRoutine", () => {
     });
     expect(prisma.routine.delete).toHaveBeenCalledWith({ where: { id: "routine-new" } });
     expect(deps.append).not.toHaveBeenCalled();
+    // The child's chat first, then the child's row (the order publication takes them in).
+    expect(locks.mock.calls.map(([sql, value]) => [(sql as TemplateStringsArray).join("?").trim(), value])).toEqual([
+      ["SELECT id FROM threads WHERE id = ? FOR KEY SHARE", "thread-bot-writer"],
+      ["SELECT id FROM bots WHERE id = ? FOR UPDATE", "bot-writer"],
+    ]);
   });
 
   it("keeps the routine name on one line in the routine, its result and its notification", async () => {
     const { prisma } = fakeFleet(fleet);
+    transactional(prisma);
     const deps = writeDeps(prisma);
     const result = await createChildRoutine(deps, run, { ...canonical, name: "Daily\nbrief" });
     expect(result).toMatchObject({ ok: true, name: "Daily brief", botName: "Writer" });

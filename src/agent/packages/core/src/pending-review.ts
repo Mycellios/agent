@@ -1,4 +1,5 @@
 import { openLoopForgotten } from "./open-loops.js";
+import { killSwitchOn } from "./operator-switch.js";
 import { escapePromptData } from "./prompt-data.js";
 
 /**
@@ -8,7 +9,7 @@ import { escapePromptData } from "./prompt-data.js";
  * that reads them back to the person.
  */
 
-/** Operator switch. Off unless set to 1 or true. */
+/** Operator kill switch. On unless set to 0, false or off. */
 export const PENDING_REVIEW_ENV = "MYCELLIOS_PENDING_REVIEW";
 
 /** An open item counts as forgotten once it has sat untouched this long. */
@@ -69,8 +70,7 @@ export const PENDING_REVIEW_PROMPT = [
 ].join(" ");
 
 export function pendingReviewEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const value = env[PENDING_REVIEW_ENV]?.trim().toLowerCase();
-  return value === "1" || value === "true";
+  return killSwitchOn(env[PENDING_REVIEW_ENV]);
 }
 
 export type PendingReviewItem = { id: string; title: string; updatedAt: Date };

@@ -19,6 +19,16 @@ import {
 } from "./schedule-tools.js";
 
 const noRoutines = async () => [];
+/**
+ * Every routine creation counts and inserts in one transaction under its locks (lockRoutineWriters):
+ * the fake client runs that transaction on itself and records the lock statements.
+ */
+const transactional = {
+  $queryRaw: vi.fn(async (..._args: unknown[]) => []),
+  async $transaction<T>(this: unknown, work: (tx: unknown) => Promise<T>): Promise<T> {
+    return work(this);
+  },
+};
 
 describe("resolveScheduleTiming", () => {
   beforeEach(() => vi.useFakeTimers({ now: new Date("2026-10-20T00:11:59.999Z") }));
@@ -317,7 +327,7 @@ describe("schedule tool persistence", () => {
       }));
       const enqueue = vi.fn(async () => undefined);
       const deps = {
-        prisma: {
+        prisma: { ...transactional,
           routine: { create, findMany: noRoutines },
           bot: { findFirst: vi.fn(async () => ({ computer: null })) },
         },
@@ -350,7 +360,7 @@ describe("schedule tool persistence", () => {
       ...args.data,
     }));
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: noTimezone,
         routine: {
           create,
@@ -404,7 +414,7 @@ describe("schedule tool persistence", () => {
   it("refuses a new routine once the bot has the maximum active", async () => {
     const create = vi.fn();
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: noTimezone,
         routine: {
           create,
@@ -446,7 +456,7 @@ describe("schedule tool persistence", () => {
       nextRunAt: args.data.nextRunAt,
     }));
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: noTimezone,
         bot: { findFirst: vi.fn(async () => ({ computer: null })) },
         routine: { create, findMany: noRoutines },
@@ -493,7 +503,7 @@ describe("schedule tool persistence", () => {
       const create = vi.fn(async (args: { data: Record<string, unknown> }) => ({ id: "routine-1", ...args.data }));
       const findThread = vi.fn(async () => ({ id: "main-thread-1" }));
       const deps = {
-        prisma: {
+        prisma: { ...transactional,
           user: noTimezone,
           bot: { findFirst: vi.fn(async () => ({ computer: null })) },
           routine: { create, findMany: noRoutines },
@@ -538,6 +548,20 @@ describe("schedule tool persistence", () => {
       expect(create).not.toHaveBeenCalled();
     });
 
+    it("counts and inserts every creation under its chat's lock and then the Mico's (the order publication takes them in)", async () => {
+      const lockStatements = () => transactional.$queryRaw.mock.calls.map(([sql, value]) => [(sql as TemplateStringsArray).join("?").trim(), value]);
+      for (const [extra, expected] of [
+        [{ runIn: "chat" as const }, [["SELECT id FROM threads WHERE id = ? FOR KEY SHARE", "main-thread-1"], ["SELECT id FROM bots WHERE id = ? FOR UPDATE", "bot-1"]]],
+        // Its own conversation does not exist yet: only the Mico's row.
+        [{}, [["SELECT id FROM bots WHERE id = ? FOR UPDATE", "bot-1"]]],
+      ] as const) {
+        transactional.$queryRaw.mockClear();
+        const { deps } = placeDeps();
+        await expect(createScheduleFromTool(deps, { ...base, ...extra })).resolves.toMatchObject({ ok: true });
+        expect(lockStatements()).toEqual(expected);
+      }
+    });
+
     it("reads the place from tool input", () => {
       expect(runInFromTool(undefined)).toEqual({});
       expect(runInFromTool(null)).toEqual({});
@@ -556,7 +580,7 @@ describe("schedule tool persistence", () => {
       ...args.data,
     }));
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: { findUnique: vi.fn(async () => ({ timezone: saved })) },
         routine: { create, findMany: noRoutines },
       },
@@ -593,7 +617,7 @@ describe("schedule tool persistence", () => {
       ...args.data,
     }));
     const deps = {
-      prisma: { user: noTimezone, routine: { create, findMany: noRoutines } },
+      prisma: { ...transactional, user: noTimezone, routine: { create, findMany: noRoutines } },
       events: { append },
       jobs: { enqueue, cancel: vi.fn(async () => undefined) },
     } as unknown as Parameters<typeof createScheduleFromTool>[0];
@@ -629,7 +653,7 @@ describe("schedule tool persistence", () => {
     const cancel = vi.fn(async () => undefined);
     const remove = vi.fn(async () => undefined);
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: noTimezone,
         routine: {
           findMany: noRoutines,
@@ -668,7 +692,7 @@ describe("schedule tool persistence", () => {
   it("rolls back routine when enqueue fails", async () => {
     const remove = vi.fn(async () => undefined);
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: noTimezone,
         routine: {
           findMany: noRoutines,
@@ -707,7 +731,7 @@ describe("schedule tool persistence", () => {
   it("deactivates when enqueue fails and delete also fails", async () => {
     const update = vi.fn(async () => undefined);
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: noTimezone,
         routine: {
           findMany: noRoutines,
@@ -751,7 +775,7 @@ describe("schedule tool persistence", () => {
 
   it("propagates when enqueue rollback cannot deactivate", async () => {
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: noTimezone,
         routine: {
           findMany: noRoutines,
@@ -806,7 +830,7 @@ describe("schedule tool persistence", () => {
       githubEnabled: false,
       messageProvider: "slack",
     }]);
-    const deps = { prisma: { routine: { findMany } } } as unknown as Parameters<typeof listSchedulesFromTool>[0];
+    const deps = { prisma: { ...transactional, routine: { findMany } } } as unknown as Parameters<typeof listSchedulesFromTool>[0];
     const { routines } = await listSchedulesFromTool(deps, {
       spaceId: "ws-1", botId: "bot-1", userId: "user-1",
     });
@@ -823,7 +847,7 @@ describe("schedule tool persistence", () => {
     const findMany = vi.fn(async () => []);
     const findFirst = vi.fn(async () => null);
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         user: noTimezone,
         routine: { findMany, findFirst, deleteMany: vi.fn(async () => ({ count: 1 })) },
       },
@@ -902,7 +926,7 @@ describe("schedule_create with a watch", () => {
       create,
       enqueue,
       deps: {
-        prisma: {
+        prisma: { ...transactional,
           user: { findUnique: vi.fn(async () => null) },
           connection: { findMany: vi.fn(async () => []) },
           bot: { findFirst: vi.fn(async () => ({ computer: null })) },
@@ -1010,7 +1034,7 @@ describe("cancelScheduleFromTool", () => {
   it("never lets the model delete a routine the product manages", async () => {
     const deleteMany = vi.fn(async () => ({ count: 1 }));
     const deps = {
-      prisma: { routine: { findFirst: vi.fn(async () => ({ id: "r1", name: "Proactive look", createdByTokenName: "mycellios:proactive-look" })), deleteMany }, $transaction: vi.fn() },
+      prisma: { ...transactional, routine: { findFirst: vi.fn(async () => ({ id: "r1", name: "Proactive look", createdByTokenName: "mycellios:proactive-look" })), deleteMany }, $transaction: vi.fn() },
       events: { append: vi.fn() },
       jobs: { cancel: vi.fn() },
     } as unknown as Parameters<typeof cancelScheduleFromTool>[0];
@@ -1033,7 +1057,7 @@ describe("cancelScheduleFromTool", () => {
     const cancel = vi.fn(async () => undefined);
     const tx = { routine: { deleteMany }, $executeRaw: executeRaw };
     const deps = {
-      prisma: {
+      prisma: { ...transactional,
         routine: { findFirst, deleteMany },
         $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)),
       },
@@ -1114,7 +1138,7 @@ describe("updateScheduleFromTool", () => {
     const append = vi.fn(async () => undefined);
     const executeRaw = vi.fn(async () => 1);
     const deps = {
-      prisma: { routine: { findFirst, updateMany }, $executeRaw: executeRaw },
+      prisma: { ...transactional, routine: { findFirst, updateMany }, $executeRaw: executeRaw },
       events: { append },
       jobs: { enqueue, cancel },
     } as unknown as Parameters<typeof updateScheduleFromTool>[0];
@@ -1339,7 +1363,7 @@ describe("updateScheduleFromTool", () => {
       );
       const executeRaw = vi.fn(async () => 1);
       const deps = {
-        prisma: {
+        prisma: { ...transactional,
           routine: { findFirst: vi.fn(async () => weekly), updateMany },
           thread: { findFirst: findThread },
           $executeRaw: executeRaw,

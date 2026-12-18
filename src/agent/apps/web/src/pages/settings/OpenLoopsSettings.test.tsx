@@ -62,6 +62,37 @@ it("runs a check now and says when nothing was open (no run, no cost)", async ()
   expect(el.textContent).toContain("Check started.");
 });
 
+it("shows the check on by default before it is made, offers Run now and lets the person turn it off", async () => {
+  // Nothing saved yet: the server answers on, with no routine until the first open loop or Run now.
+  let current = state({ enabled: true, routineId: null });
+  const update = vi.fn(async (input: { botId: string; enabled?: boolean }) => (current = { ...current, enabled: input.enabled ?? current.enabled }));
+  const runNow = vi.fn(async () => ({ runId: null, nothing: true }));
+  mocked.client = { openLoops: { status: vi.fn(async () => current), update, runNow } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("On by default for every Mico. Turn it off here whenever you want.");
+  expect(control(SWITCH).getAttribute("aria-checked")).toBe("true");
+  expect((control("Evening time") as HTMLSelectElement).disabled).toBe(false);
+  expect(button("Run now").disabled).toBe(false);
+  await act(async () => button("Run now").click());
+  expect(runNow).toHaveBeenCalledWith({ botId: "one" });
+  await act(async () => control(SWITCH).click());
+  expect(update).toHaveBeenCalledWith({ botId: "one", enabled: false });
+  expect(control(SWITCH).getAttribute("aria-checked")).toBe("false");
+  expect(button("Run now").disabled).toBe(true);
+});
+
+it("needs a time zone before the default check can be made: the hour and Run now wait, turning it off still works", async () => {
+  const update = vi.fn(async () => state({ enabled: false, timezone: null }));
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ enabled: true, routineId: null, timezone: null, pausedReason: "no_timezone" })), update, runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("Save your time zone in your profile");
+  expect((control("Evening time") as HTMLSelectElement).disabled).toBe(true);
+  expect(button("Run now").disabled).toBe(true);
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(false);
+  await act(async () => control(SWITCH).click());
+  expect(update).toHaveBeenCalledWith({ botId: "one", enabled: false });
+});
+
 it("keeps Run now off until the check is on", async () => {
   mocked.client = { openLoops: { status: vi.fn(async () => state()), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
   await render();
@@ -107,6 +138,25 @@ it("explains a pause for inactivity", async () => {
   expect(el.textContent).toContain("Paused: you have not used Mycellios for two weeks.");
 });
 
+it("says the check cannot be set up yet when the Mico has no free routine slot, and offers no hour or Run now", async () => {
+  const runNow = vi.fn();
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ enabled: true, routineId: null, pausedReason: "routine_limit" })), update: vi.fn(), runNow } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("Not set up yet: this Mico has reached its limit of active routines.");
+  expect((control("Evening time") as HTMLSelectElement).disabled).toBe(true);
+  expect((button("Run now") as HTMLButtonElement).disabled).toBe(true);
+  // Turning it off still works.
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("offers no hour or Run now for a Pi Mico whose model lives on its PC (the server reports the engine pause)", async () => {
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ enabled: true, routineId: null, pausedReason: "engine" })), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("needs a Mico that answers with a model on the server");
+  expect((control("Evening time") as HTMLSelectElement).disabled).toBe(true);
+  expect((button("Run now") as HTMLButtonElement).disabled).toBe(true);
+});
+
 it("refuses a Mico that answers with a CLI on a computer", async () => {
   const status = vi.fn(async () => state());
   mocked.client = { openLoops: { status, update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
@@ -136,4 +186,36 @@ it("shows a load error otherwise", async () => {
   mocked.client = { openLoops: { status: vi.fn(async () => Promise.reject(new Error("down"))), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
   await render();
   expect(el.textContent).toContain("Could not load the evening check.");
+});
+
+it("offers turning off, but never back on, for a Pi Mico whose model lives on its PC", async () => {
+  // The server refuses to turn it on for such a Mico; after off it reports no pause reason.
+  let current = state({ enabled: true, pausedReason: "engine" });
+  const update = vi.fn(async (input: { botId: string; enabled?: boolean }) => {
+    if (input.enabled) throw new Error("engine");
+    current = state({ enabled: false, pausedReason: null });
+    return current;
+  });
+  mocked.client = { openLoops: { status: vi.fn(async () => current), update, runNow: vi.fn() } } as unknown as RpcClient;
+  await render([{ ...bots[0]!, agentEngine: "pi", modelProvider: "device", modelId: "device-test" } as Bot]);
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(false);
+  await act(async () => control(SWITCH).click());
+  expect(update).toHaveBeenCalledWith({ botId: "one", enabled: false });
+  expect(control(SWITCH).getAttribute("aria-checked")).toBe("false");
+  // Off now: the switch is not offered back and the reason stays visible.
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(true);
+  expect(el.textContent).toContain("needs a Mico that answers with a model on the server");
+  await act(async () => control(SWITCH).click());
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(el.querySelector("[role=alert]")).toBeNull();
+});
+
+it("explains that another routine already has the check's name and offers no hour or Run now", async () => {
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ enabled: true, routineId: null, pausedReason: "name_taken" })), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain('another active routine of this Mico is already called "Open loops"');
+  expect((control("Evening time") as HTMLSelectElement).disabled).toBe(true);
+  expect((button("Run now") as HTMLButtonElement).disabled).toBe(true);
+  // Turning it off still works.
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(false);
 });

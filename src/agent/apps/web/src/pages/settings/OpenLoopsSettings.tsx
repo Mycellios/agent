@@ -7,19 +7,21 @@ import {
   type Bot,
   type OpenLoopsState,
 } from "@mycellios/contracts";
+import { openLoopsMicoAllowed } from "@mycellios/core";
 import { Button, OptionSelect, Switch } from "@mycellios/ui-web";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import type { RpcClient } from "../../lib/rpc";
-import { morningBriefBotAllowed, morningBriefMissing } from "./MorningBriefSettings";
+import { morningBriefMissing } from "./MorningBriefSettings";
 
 const HOURS = Array.from({ length: OPEN_LOOPS_HOUR_MAX - OPEN_LOOPS_HOUR_MIN + 1 }, (_, index) => OPEN_LOOPS_HOUR_MIN + index);
 
 /**
  * A Mico's evening check of open loops (specs/proactive-micos, phase 5): once an evening it brings
- * back the questions and tasks it left open that the person did not pick up. Off by default, one
- * Mico at a time; only this screen turns it on, changes its hour or runs it now. Each check that
- * finds something is a model turn paid with the owner's Credits; with nothing open it costs nothing.
+ * back the questions and tasks it left open that the person did not pick up. On by default for every
+ * Mico (made with its first open loop); this screen turns it off or back on, one Mico at a time,
+ * changes its hour or runs it now. Each check that finds something is a model turn paid with the
+ * owner's Credits; with nothing open it costs nothing.
  */
 export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   const { t } = useLingui(), client = useSpaceRpc();
@@ -47,7 +49,9 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   }, [client, selected]);
   if (!loops || bots.length === 0 || missing === client) return null;
   const bot = bots.find((item) => item.id === selected);
-  const onServer = bot ? morningBriefBotAllowed(bot) : false;
+  // The server's own rule (Pi loop, and not a model that lives on the Mico's PC): a check that is off
+  // is offered back only where it could run; turning it off stays possible while it is on.
+  const onServer = bot ? openLoopsMicoAllowed({ agentEngine: bot.agentEngine, modelProvider: bot.modelProvider }) : false;
   const available = state?.available ?? false;
   const timezone = state?.timezone ?? null;
   async function change(patch: { enabled?: boolean; hour?: number }) {
@@ -75,11 +79,18 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   // (available and enabled both false), so nothing here can be changed or run.
   const canSwitch = Boolean(state) && !saving && !state!.unreadable &&
     (state!.enabled || (available && Boolean(timezone) && onServer));
-  const locked = !state || saving || !available || state.unreadable || !onServer;
+  // On by default but not made yet (no saved setting, no routine): choosing an hour or Run now makes
+  // it, which needs a time zone first.
+  const notMadeYet = Boolean(state?.enabled && !state.routineId);
+  // The server says it cannot run here (a model on the Mico's PC) or cannot be made yet (no free
+  // routine slot, or another routine has its name): choosing an hour or Run now would only be refused.
+  const blocked = state?.pausedReason === "engine" || state?.pausedReason === "routine_limit" || state?.pausedReason === "name_taken";
+  const locked = !state || saving || !available || state.unreadable || !onServer || blocked || (notMadeYet && !timezone);
   const lastCheck = state?.lastCheckAt ? new Date(state.lastCheckAt).toLocaleString() : null;
   return <SettingsGroup title={t`Evening check of open loops`}>
     <div className="space-y-3 px-4 py-3" data-testid="open-loops-settings">
       <p className="text-sm text-muted-foreground">{t`In the evening the Mico looks for questions it asked you, tasks it left open and problems you raised that were left unresolved when the conversation moved on, writes them down and sends you one short reminder. It only reads and takes notes; it never acts or writes to anyone else. Each check that finds something is a model turn paid with your Credits; when nothing is open it stays quiet and costs nothing.`}</p>
+      <p className="text-sm text-muted-foreground">{t`On by default for every Mico. Turn it off here whenever you want.`}</p>
       {bots.length > 1 && <OptionSelect aria-label={t`Choose a Mico`} value={selected} disabled={saving}
         options={bots.map((item) => ({ value: item.id, label: item.name }))} onValueChange={(value) => setBotId(value)} />}
       {state && !available && <p role="status" className="text-sm text-muted-foreground">{t`The evening check is turned off on this server.`}</p>}
@@ -87,6 +98,8 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
       {state && available && !timezone && <p role="status" className="text-sm">{t`Save your time zone in your profile so the check runs in your evening.`}</p>}
       {state && available && (!onServer || state.pausedReason === "engine") && <p role="status" className="text-sm">{t`The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer.`}</p>}
       {state?.pausedReason === "inactive" && <p role="status" className="text-sm">{t`Paused: you have not used Mycellios for two weeks. It starts again after your next message.`}</p>}
+      {state?.pausedReason === "routine_limit" && <p role="status" className="text-sm">{t`Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check.`}</p>}
+      {state?.pausedReason === "name_taken" && <p role="status" className="text-sm">{t`Not set up yet: another active routine of this Mico is already called "Open loops". Rename, pause or delete it to make room for the evening check.`}</p>}
     </div>
     <SettingsRow label={t`Check open loops in the evening`}
       description={state && available ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
@@ -99,7 +112,7 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
     <div className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{lastCheck ? t`Last evening check: ${lastCheck}` : t`Run now does not use up the evening check.`}</p>
-        <Button size="sm" disabled={saving || !state?.enabled || !state.routineId || !available || !onServer} onClick={() => void runNow()}>{t`Run now`}</Button>
+        <Button size="sm" disabled={saving || !state?.enabled || (!state.routineId && !timezone) || !available || !onServer || blocked} onClick={() => void runNow()}>{t`Run now`}</Button>
       </div>
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

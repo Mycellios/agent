@@ -10,11 +10,13 @@ import {
   claimOpenLoopsRun,
   collectOpenLoopThreads,
   eligibleTopicItems,
+  ensureOpenLoopsRoutine,
   evaluateOpenLoops,
   openLoopsCreditsAvailable,
   openLoopsStatus,
   prepareOpenLoopsTurn,
   openLoopsWork,
+  OPEN_LOOPS_MANUAL_OVERLAP_MS,
   queueManualOpenLoops,
   recheckOpenLoopsTurn,
   realignOpenLoopsTimezone,
@@ -22,6 +24,8 @@ import {
   updateOpenLoops,
   type OpenLoopsGiven,
 } from "./open-loops.js";
+import { ensurePendingReviewRoutine } from "./pending-review.js";
+import { MAX_ACTIVE_ROUTINES_PER_BOT } from "./schedule-tools.js";
 import { listScratchpadItemsFromTool, updateScratchpadItemFromTool } from "./scratchpad-tools.js";
 import { classifyManagedRoutineRun } from "./proactive-look.js";
 
@@ -30,6 +34,8 @@ const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe.s
 
 type Identity = { userId: string; spaceId: string; botId: string; threadId: string };
 const on = { MYCELLIOS_OPEN_LOOPS: "true" };
+/** The operator turned the feature off (unset is on by default). */
+const switchedOff = { MYCELLIOS_OPEN_LOOPS: "false" };
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -339,7 +345,7 @@ describePostgres("Open loops (PostgreSQL)", () => {
       return runAsTenant(tenant(owner), () => realignOpenLoopsTimezone({ prisma: db.prisma, jobs } as never, owner.userId, now, env)).then((outcome) => ({ outcome, jobs }));
     };
     // Switch off: nothing is realigned and nothing is woken.
-    const off = await realign({});
+    const off = await realign(switchedOff);
     expect(off.outcome).toEqual({ wake: [], cancel: [] });
     expect(off.jobs.enqueue).not.toHaveBeenCalled();
     expect((await routineOf(owner)).timezone).toBe("Europe/Madrid");
@@ -363,6 +369,7 @@ describePostgres("Open loops (PostgreSQL)", () => {
     const list = async () => (await runAsTenant(tenant(owner), () => collectNeedsYou(db.prisma, tenant(owner), now))).items.filter((item) => item.kind === "forgotten");
 
     // Switch off: a day as before, so nothing here is forgotten yet.
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
     expect(await list()).toEqual([]);
 
     vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "true");
@@ -388,7 +395,7 @@ describePostgres("Open loops (PostgreSQL)", () => {
 
   it("is turned on only by its owner with a time zone, never rewrites unreadable preferences, and reports each state", async () => {
     const owner = await provision();
-    expect(await update(owner, { enabled: true }, {})).toEqual({ ok: false, code: "off" });
+    expect(await update(owner, { enabled: true }, switchedOff)).toEqual({ ok: false, code: "off" });
 
     // No time zone: refused, nothing written, and never a UTC schedule.
     const nowhere = await provision(null);
@@ -424,9 +431,128 @@ describePostgres("Open loops (PostgreSQL)", () => {
     await system.bot.update({ where: { id: owner.botId }, data: { micoPreferences: { openLoops: { enabled: true, hour: 20, since: ago(20 * DAY).toISOString() } } } });
     expect(await status(owner)).toMatchObject({ pausedReason: "inactive" });
     // Off keeps the record and stops the routine; with the switch off it still turns off.
-    expect(await update(owner, { enabled: false }, {})).toEqual({ ok: true });
+    expect(await update(owner, { enabled: false }, switchedOff)).toEqual({ ok: true });
     expect((await routineOf(owner)).active).toBe(false);
-    expect(await status(owner, {})).toMatchObject({ available: false, enabled: false });
+    expect(await status(owner, switchedOff)).toMatchObject({ available: false, enabled: false });
+  });
+
+  it("is on by default for a Mico with nothing saved: made with its first open loop, quiet and free with nothing open, and a saved off always wins", async () => {
+    const unset = {};
+    const owner = await provision();
+    const ensure = (who: Identity) => runAsTenant(tenant(who), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(who), unset, now));
+    // Nothing saved, switch unset: on at the default hour, not made yet.
+    expect((await prefsOf(owner.botId))?.openLoops).toBeUndefined();
+    expect(await status(owner, unset)).toMatchObject({ available: true, enabled: true, hour: 19, timezone: "Europe/Madrid", pausedReason: null, routineId: null, nextRunAt: null });
+    // The first open loop makes it (twice at once: one routine), with the default hour and its record.
+    await Promise.all([ensure(owner), ensure(owner)]);
+    const routine = await routineOf(owner);
+    expect(await system.routine.count({ where: { botId: owner.botId, createdByTokenName: OPEN_LOOPS_SOURCE } })).toBe(1);
+    expect(routine).toMatchObject({ threadId: owner.threadId, timezone: "Europe/Madrid", active: true, createdByTokenId: null });
+    expect(routine.crons).toEqual([expect.stringMatching(/^\d{1,2} 19 \* \* \*$/)]);
+    expect((await prefsOf(owner.botId))?.openLoops).toEqual({ enabled: true, hour: 19, since: now.toISOString() });
+    expect(await status(owner, unset)).toMatchObject({ enabled: true, routineId: routine.id });
+    // Nothing open: the evening gate and Run now end before any model turn, and nothing is queued.
+    const evaluateUnset = () => runAsTenant(tenant(owner), async () => {
+      const bot = await db.prisma.bot.findUniqueOrThrow({ where: { id: owner.botId }, select: { micoPreferences: true } });
+      return evaluateOpenLoops(db.prisma, { id: routine.id, spaceId: owner.spaceId, userId: owner.userId, botId: owner.botId, timezone: routine.timezone }, bot.micoPreferences, unset, now);
+    });
+    expect(await evaluateUnset()).toEqual({ run: false, reason: "nothing" });
+    expect(await runAsTenant(tenant(owner), () => queueManualOpenLoops(db.prisma, { scope: scopeOf(owner), threadId: owner.threadId, env: unset, now })))
+      .toEqual({ ok: true, runId: null, created: false, nothing: true });
+    expect(await checkRuns(owner.botId)).toEqual([]);
+    // Something open: the same default check runs.
+    await openQuestion(owner);
+    expect(await evaluateUnset()).toEqual({ run: true });
+
+    // A routine the owner deleted stays deleted: the record exists, so nothing is made again.
+    await system.routine.delete({ where: { id: routine.id } });
+    expect(await ensure(owner)).toEqual({ ok: true });
+    expect(await system.routine.count({ where: { botId: owner.botId, createdByTokenName: OPEN_LOOPS_SOURCE } })).toBe(0);
+    expect(await status(owner, unset)).toMatchObject({ enabled: false });
+
+    // A saved off always wins: the first open loop makes nothing.
+    const leo = await mico(owner);
+    expect(await update(leo, { enabled: false }, unset)).toEqual({ ok: true });
+    expect((await prefsOf(leo.botId))?.openLoops).toEqual({ enabled: false, hour: 19 });
+    expect(await status(leo, unset)).toMatchObject({ enabled: false, routineId: null });
+    expect(await ensure(leo)).toEqual({ ok: true });
+    expect(await system.routine.count({ where: { botId: leo.botId } })).toBe(0);
+    expect((await prefsOf(leo.botId))?.openLoops).toEqual({ enabled: false, hour: 19 });
+
+    // Choosing an hour on a Mico with nothing saved makes it at that hour.
+    const ana = await mico(owner);
+    expect(await update(ana, { hour: 21 }, unset)).toEqual({ ok: true });
+    expect((await routineOf(ana)).crons).toEqual([expect.stringMatching(/^\d{1,2} 21 \* \* \*$/)]);
+    expect((await prefsOf(ana.botId))?.openLoops).toEqual({ enabled: true, hour: 21, since: now.toISOString() });
+
+    // Without a time zone or with a CLI engine: shown on but paused, and nothing is written or made.
+    const nowhere = await provision(null);
+    expect(await status(nowhere, unset)).toMatchObject({ enabled: true, pausedReason: "no_timezone", nextRunAt: null });
+    expect(await ensure(nowhere)).toEqual({ ok: false, code: "no_timezone" });
+    expect((await prefsOf(nowhere.botId))?.openLoops).toBeUndefined();
+    expect(await system.routine.count({ where: { botId: nowhere.botId } })).toBe(0);
+    const cli = await mico(owner);
+    await system.bot.update({ where: { id: cli.botId }, data: { agentEngine: "claude" } });
+    expect(await status(cli, unset)).toMatchObject({ enabled: true, pausedReason: "engine" });
+    expect(await ensure(cli)).toEqual({ ok: false, code: "engine" });
+    expect(await system.routine.count({ where: { botId: cli.botId } })).toBe(0);
+
+    // The operator turned it off: nothing is made.
+    const late = await mico(owner);
+    expect(await runAsTenant(tenant(late), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(late), switchedOff, now))).toEqual({ ok: false, code: "off" });
+    expect(await system.routine.count({ where: { botId: late.botId } })).toBe(0);
+  });
+
+  it("never passes the per-Mico routine limit when its pending review and its evening check are made at the same time (five times)", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const owner = await provision();
+      // One free slot left: 49 active ordinary routines.
+      await system.routine.createMany({ data: Array.from({ length: MAX_ACTIVE_ROUTINES_PER_BOT - 1 }, (_, index) => ({
+        spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId, threadId: owner.threadId,
+        name: `Routine ${index}`, prompt: "fixture", crons: ["0 9 * * *"], timezone: "Europe/Madrid", active: true,
+      })) });
+      const [review, loops] = await Promise.all([
+        runAsTenant(tenant(owner), () => ensurePendingReviewRoutine(deps() as never, { ...scopeOf(owner), threadId: owner.threadId }, {}, now)),
+        runAsTenant(tenant(owner), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(owner), {}, now)),
+      ]);
+      expect(await system.routine.count({ where: { botId: owner.botId, active: true } })).toBe(MAX_ACTIVE_ROUTINES_PER_BOT);
+      // Exactly one of the two took the last slot; the other was refused without leaving a row.
+      const made = [review === "created", loops.ok && await system.routine.count({ where: { botId: owner.botId, createdByTokenName: OPEN_LOOPS_SOURCE } }) === 1];
+      expect(made.filter(Boolean)).toHaveLength(1);
+      expect(await system.routine.count({ where: { botId: owner.botId } })).toBe(MAX_ACTIVE_ROUTINES_PER_BOT);
+    }
+  });
+
+  it("reports a check it cannot make yet (no free routine slot) as paused, and refuses a Mico whose model lives on its PC before making or queueing anything", async () => {
+    const unset = {};
+    const owner = await provision();
+    await system.routine.createMany({ data: Array.from({ length: MAX_ACTIVE_ROUTINES_PER_BOT }, (_, index) => ({
+      spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId, threadId: owner.threadId,
+      name: `Routine ${index}`, prompt: "fixture", crons: ["0 9 * * *"], timezone: "Europe/Madrid", active: true,
+    })) });
+    // On by default, but the routine cannot be made: the screen says so instead of on and running.
+    expect(await status(owner, unset)).toMatchObject({ enabled: true, pausedReason: "routine_limit", routineId: null, nextRunAt: null });
+    expect(await runAsTenant(tenant(owner), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(owner), unset, now))).toMatchObject({ ok: false, code: "failed" });
+    expect(await system.routine.count({ where: { botId: owner.botId, createdByTokenName: OPEN_LOOPS_SOURCE } })).toBe(0);
+    // A slot frees up: no longer paused.
+    const one = await system.routine.findFirstOrThrow({ where: { botId: owner.botId } });
+    await system.routine.update({ where: { id: one.id }, data: { active: false } });
+    expect(await status(owner, unset)).toMatchObject({ enabled: true, pausedReason: null });
+
+    // A Pi Mico whose model lives on its PC: shown paused for its engine, never made, never queued.
+    const local = await mico(owner);
+    await system.bot.update({ where: { id: local.botId }, data: { modelProvider: "device", modelId: "qwen3-4b" } });
+    expect(await status(local, unset)).toMatchObject({ enabled: true, pausedReason: "engine" });
+    expect(await runAsTenant(tenant(local), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(local), unset, now))).toEqual({ ok: false, code: "engine" });
+    expect(await update(local, { hour: 20 }, unset)).toEqual({ ok: false, code: "engine" });
+    expect(await system.routine.count({ where: { botId: local.botId } })).toBe(0);
+    // Its routine made earlier (before the model moved to the PC): Run now queues nothing.
+    await system.bot.update({ where: { id: local.botId }, data: { modelProvider: null, modelId: null } });
+    expect(await update(local, { enabled: true }, unset)).toEqual({ ok: true });
+    await system.bot.update({ where: { id: local.botId }, data: { modelProvider: "device", modelId: "qwen3-4b" } });
+    await openQuestion(local);
+    expect(await manual(local)).toEqual({ ok: false, code: "engine" });
+    expect(await checkRuns(local.botId)).toEqual([]);
   });
 
   it("claims one scheduled check a day per Mico, even with ten wake-ups at once (five times), and Run now never spends it", async () => {
@@ -467,6 +593,80 @@ describePostgres("Open loops (PostgreSQL)", () => {
       await system.run.update({ where: { id: asked.ok ? asked.runId! : "" }, data: { status: "completed" } });
       expect(await manual(owner, again)).toMatchObject({ ok: true, created: true });
       expect((await checkRuns(owner.botId)).filter((row) => !row.clientNonce!.endsWith(":manual"))).toHaveLength(1);
+    }
+  });
+
+  it("returns the Run now a press overlaps, also one that ended just before or while the press was read, and never a cancelled one", async () => {
+    const owner = await provision();
+    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+    await openQuestion(owner);
+    const asked = await manual(owner);
+    if (!asked.ok || !asked.runId) throw new Error("no Run now");
+    expect(asked.created).toBe(true);
+    // It ends two seconds later, stamped by the worker (its publication commits after that stamp).
+    const ended = new Date(now.getTime() + 2_000);
+    await system.run.update({ where: { id: asked.runId }, data: { status: "completed", completedAt: ended } });
+    const same = { ok: true, runId: asked.runId, created: false, nothing: false };
+    // Pressed before it ended, read after: the same turn.
+    expect(await manual(owner, new Date(now.getTime() + 1_000))).toEqual(same);
+    // Pressed just after it ended (a second click, the worker's clock a little behind): the same turn.
+    expect(await manual(owner, new Date(ended.getTime() + OPEN_LOOPS_MANUAL_OVERLAP_MS - 1_000))).toEqual(same);
+    // Pressed well after it ended: a new check.
+    const later = new Date(ended.getTime() + OPEN_LOOPS_MANUAL_OVERLAP_MS + 1_000);
+    // Setup took longer than the window, but the request arrived before completion.
+    expect(await runAsTenant(tenant(owner), () => queueManualOpenLoops(db.prisma, {
+      scope: scopeOf(owner), threadId: owner.threadId, env: on, pressedAt: now, now: later,
+    }))).toEqual(same);
+    const next = await manual(owner, later);
+    expect(next).toMatchObject({ ok: true, created: true });
+    if (!next.ok || !next.runId) throw new Error("no second Run now");
+    // The person cancels it and presses again at once: another check, never the cancelled run.
+    await system.run.update({ where: { id: next.runId }, data: { status: "cancelled", completedAt: later } });
+    const again = await manual(owner, new Date(later.getTime() + 1_000));
+    expect(again).toMatchObject({ ok: true, created: true });
+    expect(again.ok && again.runId).not.toBe(next.runId);
+  });
+
+  it("makes one turn of a press made while the Run now it overlaps is being published, even when its first read comes after that commit (five times)", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const owner = await provision();
+      expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+      // A topic left open five hours ago (real time: the press below uses the real clock).
+      await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: "\u21BA Return the call", status: "open", notes: "", updatedAt: new Date(Date.now() - 5 * HOUR) } });
+      const first = await runAsTenant(tenant(owner), () => queueManualOpenLoops(db.prisma, { scope: scopeOf(owner), threadId: owner.threadId, env: on }));
+      if (!first.ok || !first.runId) throw new Error("no Run now");
+      expect(first.created).toBe(true);
+      const check = await system.run.update({ where: { id: first.runId }, data: {
+        status: "running", startedAt: new Date(), leaseOwner: "worker-1", leaseFence: 1, leaseExpiresAt: new Date(Date.now() + 5 * MINUTE),
+      } });
+      const attempt = await system.attempt.create({ data: { runId: check.id, fence: 1, status: "running" } });
+      // The second press starts during the publication; its first run read is held until that has committed.
+      let pressed: Promise<Awaited<ReturnType<typeof queueManualOpenLoops>>> | undefined;
+      let reading!: () => void;
+      let release!: () => void;
+      const reached = new Promise<void>((resolve) => { reading = resolve; });
+      const committed = new Promise<void>((resolve) => { release = resolve; });
+      const delayed = new Proxy(db.prisma, { get(client, key) {
+        if (key !== "run") return Reflect.get(client, key);
+        return { ...client.run, findFirst: async (query: Parameters<PrismaClient["run"]["findFirst"]>[0]) => {
+          reading();
+          await committed;
+          return client.run.findFirst(query);
+        } };
+      } });
+      const finished = await runAsTenant(tenant(owner), () => finalizeRun(db.prisma, {
+        spaceId: owner.spaceId, threadId: check.threadId, botId: owner.botId, runId: check.id, taskId: check.taskId, attemptId: attempt.id,
+        leaseOwner: "worker-1", leaseFence: 1, outcome: "completed", blocks: [{ kind: "text", text: "Call back?" }],
+        privateRun: { requireLiveLease: true, stillCurrent: async () => {
+          pressed = runAsTenant(tenant(owner), () => queueManualOpenLoops(delayed as PrismaClient, { scope: scopeOf(owner), threadId: owner.threadId, env: on }));
+          await reached;
+          return true;
+        } },
+      }));
+      release();
+      expect(finished).toBeTruthy();
+      expect(await pressed).toEqual({ ok: true, runId: first.runId, created: false, nothing: false });
+      expect(await checkRuns(owner.botId)).toHaveLength(1);
     }
   });
 
@@ -540,7 +740,7 @@ describePostgres("Open loops (PostgreSQL)", () => {
       .toHaveProperty("error");
     expect((await system.scratchpadItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe("done");
     // The switch turned off in between: never another model call.
-    expect(await runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, fresh.given, {}, when))).toEqual({ ok: false, reason: "off" });
+    expect(await runAsTenant(tenant(owner), () => recheckOpenLoopsTurn(db.prisma, check, fresh.given, switchedOff, when))).toEqual({ ok: false, reason: "off" });
   });
 
   /** A claimed check turned into a running run held by worker-1 under fence 1, with its attempt. */
@@ -721,6 +921,7 @@ describePostgres("Open loops (PostgreSQL)", () => {
         .filter((entry) => entry.kind === "forgotten").map((entry) => [entry.botId, entry.count, entry.detail]).sort();
 
       // Switch off: the markers mean nothing, a day as for any item (and the old topics count).
+      vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
       expect(await list()).toEqual([
         [leo.botId, 1, "\u21BA~ Boiler noise: plumber not called"],
         [owner.botId, 1, "\u21BA~ Roof leak: no quote yet"],
@@ -1001,8 +1202,8 @@ describePostgres("Open loops (PostgreSQL)", () => {
     it("finds nothing and reads no topic with the switch off", async () => {
       const owner = await provision();
       await system.scratchpadItem.create({ data: { ...scopeOf(owner), title: topicTitle, status: "open", notes: "", updatedAt: ago(13 * HOUR) } });
-      expect(await runAsTenant(tenant(owner), () => eligibleTopicItems(db.prisma, scopeOf(owner), now, {}))).toEqual([]);
-      expect((await runAsTenant(tenant(owner), () => openLoopsWork(db.prisma, scopeOf(owner), now, {}))).topics).toEqual([]);
+      expect(await runAsTenant(tenant(owner), () => eligibleTopicItems(db.prisma, scopeOf(owner), now, switchedOff))).toEqual([]);
+      expect((await runAsTenant(tenant(owner), () => openLoopsWork(db.prisma, scopeOf(owner), now, switchedOff))).topics).toEqual([]);
     });
   });
 });

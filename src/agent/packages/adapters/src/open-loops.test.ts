@@ -31,7 +31,7 @@ const scope = { spaceId: "space-1", userId: "user-1", botId: "bot-1" };
 describe("open loops status with the switch off", () => {
   it("reads nothing at all: the settings answer without a single query", async () => {
     const { prisma, reads } = countingPrisma();
-    const state = await openLoopsStatus(prisma, scope, {});
+    const state = await openLoopsStatus(prisma, scope, { MYCELLIOS_OPEN_LOOPS: "false" });
     expect(reads).toEqual([]);
     expect(state).toEqual({
       available: false, enabled: false, hour: OPEN_LOOPS_DEFAULT_HOUR, timezone: null, pausedReason: null,
@@ -43,7 +43,7 @@ describe("open loops status with the switch off", () => {
 describe("the pre-filter with the switch off", () => {
   it("reads nothing and finds nothing to run", async () => {
     const { prisma, reads } = countingPrisma({ threads: [{ id: "t1", threadBotId: "bot-1", last: new Date() }] });
-    const work = await openLoopsWork(prisma, scope, new Date("2026-12-16T19:15:00.000Z"), {});
+    const work = await openLoopsWork(prisma, scope, new Date("2026-12-16T19:15:00.000Z"), { MYCELLIOS_OPEN_LOOPS: "0" });
     expect(reads).toEqual([]);
     expect(work).toEqual({ threads: [], items: [], topics: [], gate: { run: false, reason: "nothing" } });
   });
