@@ -2038,10 +2038,10 @@
 - Hosted Lens guidance requires MYCELLIOS_LENS_ENABLED=true, MYCELLIOS_LENS_SERVICE_KEY,
   MYCELLIOS_VOICE_WALLET_SECRET and the signed /managed/lens wallet route. Require
   explicit credits-v1 consent and one session per authenticated account per process.
-  Keep native control local. The separate private pilot uses only the configured
+  Keep native control local. For the separate private pilot, only the configured
   MYCELLIOS_DIVE_USER_ID can open /api/dive/live with an owned Mico and
   MYCELLIOS_DIVE_API_KEY on the server. Use a free-quota-only Singapore key.
-  Separate from calls, Credits, chat history and human-only PC sharing. Use
+  Keep the private pilot separate from calls, Credits, chat history and human-only PC sharing. Use
   browser-selected display capture and 16 kHz PCM. Hosted sessions request a JPEG at speech
   start and refresh during active voice control at most once every 1.1 seconds
   (256,000 base64 characters max, in messages below 64 KiB). Stop at 10 minutes, 40 turns or USD 0.10 reported
