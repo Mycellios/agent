@@ -4,7 +4,7 @@ import type { RouterDeps } from "./router.js";
 import { reserveVoiceWallet } from "./voice-wallet.js";
 import { ownedMycelliosConnection } from "./mycellios-owned-connection.js";
 import { upgradeWebSocket } from "@hono/node-server";
-import { openQwenVoice, QWEN_LIVE_MODEL } from "@mycellios/adapters";
+import { diveCost, openDive, openQwenVoice, QWEN_LIVE_MODEL } from "@mycellios/adapters";
 import { qwenVoice, type QwenVoice, type Actor } from "@mycellios/contracts";
 import { recordModelCreditReceipt, recordUsage, runAsSystem, runAsTenant } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -65,6 +65,22 @@ export function qwenSession(micoName: string, selected: QwenVoice = "default") {
   };
 }
 
+export function omniSession(name: string, selected: QwenVoice) {
+  const { tools, instructions } = qwenSession(name);
+  const voice = { default: "Tina", brisa: "Katerina", albor: "Ryan" }[qwenVoice(selected)];
+  return {
+    instructions: instructions + "\nUse facts shared during this call directly. Only confirm a save if the tool explicitly confirms it. If a tool returns unrelated data, say the request could not be verified.",
+    tools, tool_choice: "auto", modalities: ["text", "audio"],
+    input_audio_transcription: { model: "qwen3-asr-flash-realtime" },
+    turn_detection: { type: "server_vad", threshold: 0.35, prefix_padding_ms: 500, silence_duration_ms: 740 },
+    audio: {
+      input: { format: { type: "pcm", sample_rate: 16000, sample_format: "s16le", channels: 1,
+        packing: "interleaved", channel_layout: "mono" } },
+      output: { voice, format: { type: "pcm", sample_rate: 24000 } },
+    },
+  };
+}
+
 const maxSessions = 64;
 const maxDuration = 15 * 60_000;
 type Peer = { send(data: string | ArrayBuffer): void; close(code?: number): void };
@@ -118,6 +134,8 @@ export class QwenCall {
   private interrupted = false;
   private capturing = false;
   private pending?: string;
+  private sentToolId?: string;
+  private rejectedTool = false;
   private cost?: number;
   private reports = 0;
   private sessionId?: string;
@@ -143,6 +161,7 @@ export class QwenCall {
     private transcript = new CallTranscript(),
     selectedVoice: QwenVoice = "default",
     reopen?: () => Socket,
+    private readonly omni = false,
   ) {
     this.timer = setTimeout(() => this.close(1011), 14_000);
     // Retry a transient handshake once, inside the original hold and startup
@@ -174,12 +193,38 @@ export class QwenCall {
         if (!retired && !this.closed) handle(raw.toString());
       });
     };
+    const metered = new Set<string>();
+    let units = 0;
     const handle = (raw: string) => {
       try {
         const event = JSON.parse(raw);
         if (this.draining && event.type === "conversation.item.input_audio_transcription.completed") {
           this.transcript.final(event.item_id, "user", event.transcript);
           return;
+        }
+        // Omni reports per-response usage, including history. Meter even late
+        // responses to interrupted turns, before filtering playback by id.
+        if (omni && event.type === "response.done") {
+          const response = event.response;
+          if (!response?.id) return this.close(1011);
+          if (metered.has(response.id)) return;
+          metered.add(response.id);
+          if (response.usage) {
+            // Greetings can have text-only input. Accept an absent audio
+            // count only when text accounts for the entire input.
+            const input = response.usage.input_tokens_details;
+            if (input && input.audio_tokens === undefined && input.text_tokens === response.usage.input_tokens)
+              input.audio_tokens = 0;
+            units += diveCost(response.usage);
+            this.cost = units / 100_000_000;
+            this.reports++;
+          } else if (response.status !== "cancelled") return this.close(1011);
+          if (response.id === this.responseId) {
+            clearTimeout(this.costTimer);
+            this.costTimer = undefined;
+            if (this.draining) return this.close();
+          }
+          if ((this.cost ?? 0) >= limit) return this.close(4008);
         }
         if (this.draining && event.type !== "openrouter.session.cost") return;
         // A cancelled response can finish after the next utterance has started.
@@ -192,7 +237,7 @@ export class QwenCall {
             break;
           case "session.created":
             if (typeof event.session?.id === "string") this.sessionId = event.session.id;
-            this.send("session.update", { session: qwenSession(name, selectedVoice) });
+            this.send("session.update", { session: omni ? omniSession(name, selectedVoice) : qwenSession(name, selectedVoice) });
             break;
           case "session.updated":
             if (this.ready) break;
@@ -234,6 +279,7 @@ export class QwenCall {
           case "response.output_item.added":
             if (event.item?.type === "function_call") this.callingTool = true;
             break;
+          case "response.audio.delta":
           case "response.output_audio.delta":
             if (this.mode !== "idle" && !this.callingTool && !this.interrupted) {
               const raw = Buffer.from(event.delta, "base64");
@@ -245,6 +291,7 @@ export class QwenCall {
                 this.peer.send(Uint8Array.from(pcm.subarray(i, i + 48_000)).buffer);
             }
             break;
+          case "response.audio_transcript.done":
           case "response.output_audio_transcript.done":
             if (this.mode !== "idle" && !this.callingTool && !this.interrupted) {
               this.spoken = { id: event.item_id, text: event.transcript };
@@ -253,7 +300,7 @@ export class QwenCall {
             break;
           case "response.done": {
             // Do not continue a paid conversation when metering stops.
-            this.costTimer ??= setTimeout(() => this.close(1011), 3000);
+            if (!omni) this.costTimer ??= setTimeout(() => this.close(1011), 3000);
             const response = event.response;
             if (response?.id && response.id !== this.responseId) break;
             this.responseId = undefined;
@@ -287,6 +334,7 @@ export class QwenCall {
             break;
           }
           case "openrouter.session.cost": {
+            if (omni) break;
             // OpenRouter reports the running total, including earlier turns.
             const amount = event.cost_dollars;
             if (!Number.isFinite(amount) || amount < 0) return this.close(1011);
@@ -298,7 +346,26 @@ export class QwenCall {
             if (this.cost >= limit) this.close(4008);
             break;
           }
-          case "error": this.close(1011);
+          case "error": {
+            // A barge-in can invalidate a tool while its result is in flight.
+            // Discard just that exchange. Never resubmit the underlying action.
+            const message = event.error?.message;
+            if (omni && this.sentToolId && message === "Unknown function call id: " + this.sentToolId) {
+              this.sentToolId = undefined;
+              this.rejectedTool = true;
+              if (this.mode === "report") {
+                this.listen();
+                this.busy = false;
+              }
+              break;
+            }
+            if (omni && this.rejectedTool && typeof message === "string" &&
+                message.startsWith("Cannot create response after rejected function_call_output")) {
+              this.rejectedTool = false;
+              break;
+            }
+            this.close(1011);
+          }
         }
       } catch { this.close(1011); }
     };
@@ -307,7 +374,7 @@ export class QwenCall {
 
   private send(type: string, payload: object = {}) {
     if (this.socket.bufferedAmount > 192_000) throw new Error("Voice upstream stalled");
-    this.socket.send(JSON.stringify({ type, ...payload }));
+    this.socket.send(JSON.stringify({ ...(this.omni ? { event_id: randomUUID() } : {}), type, ...payload }));
   }
 
   private emit(message: object) { this.peer.send(JSON.stringify(message)); }
@@ -332,7 +399,7 @@ export class QwenCall {
   private listen() {
     this.farewell = false;
     this.greeting = false;
-    if (this.mode === "report") this.send("session.update", { session: conversation });
+    if (this.mode === "report") this.send("session.update", { session: this.omni ? { tool_choice: "auto" } : conversation });
     this.mode = "idle";
     this.callingTool = false;
   }
@@ -360,11 +427,12 @@ export class QwenCall {
     this.mode = "report";
     this.callingTool = false;
     // A result or notice cannot initiate another action.
-    this.send("session.update", { session: { output_modalities: ["audio"], tool_choice: "none" } });
+    this.send("session.update", { session: this.omni ? { tool_choice: "none" } : { ...conversation, tool_choice: "none" } });
     this.send("response.create");
   }
 
   private result(output: string) {
+    if (this.omni) this.sentToolId = this.pending;
     this.send("conversation.item.create", { item: {
       type: "function_call_output", call_id: this.pending, output: output.slice(0, 8000),
     } });
@@ -415,6 +483,8 @@ export class QwenCall {
 
   close(code = 1000) {
     if (this.closed) return;
+    if (code === 1000 && this.omni && this.responseId && !this.draining)
+      this.costTimer ??= setTimeout(() => this.close(1011), 3000);
     if (code === 1000 && this.costTimer) {
       clearTimeout(this.transcriptTimer);
       this.draining = true;
@@ -426,8 +496,10 @@ export class QwenCall {
     clearTimeout(this.timer);
     this.socket.terminate();
     try { this.peer.close(code); } catch { /* already closed */ }
-    // An earlier cumulative total cannot settle a later unreported response.
-    const total = this.costTimer ? undefined : this.cost ?? (this.hasTurn ? undefined : 0);
+    // Settle only validated Omni usage. A cancelled response can have no
+    // usage at all. An earlier cumulative OpenRouter total is not final.
+    const total = this.omni ? (this.cost ?? (this.hasTurn && code === 1011 ? undefined : 0))
+      : this.costTimer ? undefined : this.cost ?? (this.hasTurn ? undefined : 0);
     this.finish(total, this.reports, this.sessionId);
   }
 }
@@ -462,7 +534,10 @@ export function mountQwenCalls(
     accountToken?: (headers: Headers, userId: string) => Promise<string | null>;
   }, authenticate: (request: Request) => Promise<Actor | null>,
 ) {
-  const key = deps.env?.realtimeCalls?.qwenKey;
+  const config = deps.env?.realtimeCalls;
+  const omni = Boolean(config?.omniKey && config.walletSecret);
+  const key = omni ? config?.omniKey : config?.qwenKey;
+  const open = omni ? openDive : openQwenVoice;
   const sessions = new Map<string, () => void>();
   const links = new Map<string, { link: CallLink; call: QwenCall }>();
   const histories = new Set<Promise<void>>();
@@ -510,12 +585,12 @@ export function mountQwenCalls(
       let saved!: () => void;
       const history = new Promise<void>(resolve => { saved = resolve; });
       const link = new CallLink(peer, scope, close);
-      const live = new QwenCall(openQwenVoice(key), link, bot.name, limit, (...args) => {
+      const live = new QwenCall(open(key), link, bot.name, limit, (...args) => {
         void saveCallHistory(deps, actor, botId, transcript.lines(), es)
           .catch(() => getLogger().error("Failed to save voice history"))
           .finally(() => { histories.delete(history); saved(); });
         finish(...args);
-      }, transcript, selectedVoice, () => openQwenVoice(key));
+      }, transcript, selectedVoice, () => open(key), omni);
       links.set(actor.userId, { link, call: live });
       histories.add(history);
       return live;
@@ -546,7 +621,7 @@ export function mountQwenCalls(
               await runAsTenant(actor, async () => (await ownedMycelliosConnection(deps, actor.userId))?.saved.apiKey);
             if (gone) return;
             if (!token) throw new Error("No Mycellios wallet");
-            const reservation = await reserveVoiceWallet(secret, token);
+            const reservation = await reserveVoiceWallet(secret, token, fetch, omni ? "omni" : false);
             if (!reservation) {
               close();
               ws.close(4002);

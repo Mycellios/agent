@@ -12,7 +12,8 @@ const waves = {
   albor: [4, 6, 15, 22, 13, 19, 11, 6, 8, 14, 23, 26, 17, 10, 13, 7, 4],
 };
 
-export function QwenVoicePicker({ value, onChange, onPlaying }: {
+export function QwenVoicePicker({ omni, value, onChange, onPlaying }: {
+  omni?: boolean;
   value: QwenVoice;
   onChange: (voice: QwenVoice) => void;
   onPlaying: (active: boolean) => void;
@@ -28,6 +29,7 @@ export function QwenVoicePicker({ value, onChange, onPlaying }: {
     onPlaying(false);
   }, [onPlaying]);
 
+  const voices = omni ? { default: "Tina", brisa: "Katerina", albor: "Ryan" } : undefined;
   function listen(id: QwenVoice) {
     const previous = audio.current;
     audio.current = null;
@@ -38,7 +40,7 @@ export function QwenVoicePicker({ value, onChange, onPlaying }: {
       onPlaying(false);
       return;
     }
-    const sample = new Audio(appPath(`/audio/qwen/${id}.mp3`));
+    const sample = new Audio(appPath(`/audio/qwen/${voices?.[id] ?? id}.mp3`));
     audio.current = sample;
     setPlaying(id);
     onPlaying(true);
@@ -61,7 +63,7 @@ export function QwenVoicePicker({ value, onChange, onPlaying }: {
       {QWEN_VOICES.map(id => {
         const selected = value === id;
         const active = playing === id;
-        const name = id === "default" ? "Anqian" : id === "brisa" ? "Brisa" : "Albor";
+        const name = voices ? voices[id] : id === "default" ? "Anqian" : id === "brisa" ? "Brisa" : "Albor";
         return <div key={id} className="qwen-voice" data-voice={id} data-selected={selected} data-playing={active}>
           <Button type="button" variant="ghost" className="qwen-choice" aria-pressed={selected}
             onClick={() => onChange(id)}>
