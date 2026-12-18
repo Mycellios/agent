@@ -75,6 +75,8 @@ export const macNamedControl = String.raw`
     }
     if (!found) return "denied";
     if (!sameWindow() || !showCursor() || interrupted() || !sameWindow()) return "interrupted";
+    // Give WindowServer time to retire the cursor panel before the hit test.
+    if (browser) delay(0.06);
     const next=center(found), current=$.CGDisplayBounds($.CGMainDisplayID()).size;
     const owner=attribute(found,"AXWindow");
     if (!owner || !$.CFEqual(owner,win) || !next || next.x!==point.x || next.y!==point.y ||
@@ -84,7 +86,7 @@ export const macNamedControl = String.raw`
     // Chromium can acknowledge AXPress/AXFocused without dispatching an event.
     // Only click the center just hit-tested against the exact same AX element.
     if (browser) {
-      mouse(1); mouse(2);
+      mouse(1); try { delay(0.045); } finally { mouse(2); }
       if (!fill) return "approved";
       origin={x:point.x,y:size.height-point.y};
       delay(0.12);

@@ -101,7 +101,7 @@ export class DiveSession {
   private snapshot = "";
   private nextFrame = 40;
   private check?: { timer: NodeJS.Timeout; finish: (ok: boolean) => void };
-  private step?: { token: string; controls: DiveTarget[] };
+  private step?: { token: string; controls: DiveTarget[]; namedOnly?: boolean };
   private awaitingStep = false;
   private speechEnded = false;
   private audioResponse?: string;
@@ -402,6 +402,10 @@ export class DiveSession {
     const parsed = parseDiveAction(direction ? JSON.stringify({
       action:"shortcut",command:"arrow_"+direction,resume:this.direction?.token,
     }) : calls.values().next().value, this.step);
+    if (this.step?.namedOnly && parsed && !("label" in parsed)) {
+      this.stopTask();
+      return this.peer.send("action:retry");
+    }
     const request = parsed && "moves" in parsed ? {action:parsed.action, command:parsed.command} : parsed;
     // Reject stale continuations, including ones copied from the previous
     // conversation turn. Only a separately billed, freshly validated response
@@ -489,6 +493,10 @@ export class DiveSession {
               this.direction = {remaining:moves-1, audio, answer:"", token:randomBytes(6).toString("hex")};
             }
             const changed = this.snapshot !== before;
+            if (!changed && "label" in request) {
+              result = "unverified";
+              this.afterImage = "";
+            }
             // A plain search or verified image opening needs one tool result. Committing an extra silent
             // user turn before response.create can fill the provider turn queue.
             // Keep the local frame check and send pixels for visual follow-ups.
@@ -512,26 +520,26 @@ export class DiveSession {
       if (result === "interrupted" && turn === this.turn && !this.stopped) return this.receive("control:off");
       if (controller.signal.aborted) result = "cancelled";
       if (this.stopped || turn !== this.turn || !this.controlEnabled) return;
-      if (!this.step) this.peer.send("action:" + (result === "cancelled" ? "retry" : result));
+      if (!this.step) this.peer.send("action:" + (result === "cancelled" || result === "unverified" ? "retry" : result));
     } else this.peer.send("action:retry");
     this.pendingTool = undefined;
-    // Qwen can decide on a tool as soon as it receives the output. Disable
-    // tools BEFORE publishing the result, while the new image is still local.
     // A named step is resolved again locally, so a changed frame and the
     // one-use receipt suffice for another explicitly named control. Do not
     // queue an extra silent turn or imply that Qwen saw the new image.
     const named = this.hybrid && request && "label" in request && this.step && result === "sent";
     if (named && this.step) {
       this.afterImage = "";
+      this.step.namedOnly=true;
       const token=this.step.token;
       const parameters=desktopTool.function.parameters;
       this.send("session.update", {session:{tools:[{...desktopTool,function:{
         ...desktopTool.function, parameters:{...parameters,required:["action","resume"],
-          properties:{...parameters.properties,resume:{type:"string",enum:[token]}}}
+          properties:{...parameters.properties,action:{type:"string",enum:["fill","activate"]},resume:{type:"string",enum:[token]}}}
       }}],instructions:this.turnInstructions +
         " The screen changed locally. Continue only explicit remaining steps by exact control label. Include " +
         JSON.stringify({resume:token}) + " in the next desktop call. Stop if done. Do not describe unseen results."}});
     }
+    // Disable tools before publishing a result that needs another image.
     const drain = this.hybrid && calls.size && this.afterImage && this.step && result === "sent";
     if (drain) {
       this.pendingView = () => this.continueAfterAction(sequence,turn,result,attempted);
@@ -541,7 +549,7 @@ export class DiveSession {
     }
     for (const call_id of calls.keys()) {
       this.send("conversation.item.create", { item: {
-        type: "function_call_output", call_id, output: JSON.stringify({ result, ...feedback }),
+        type: "function_call_output", call_id, output: JSON.stringify({ result, ...feedback, ...(result==="unverified" && {reason:"No visible change. Tell the user you could not verify the action. Do not retry."}) }),
       } });
     }
     // A tool output and a committed image are two separate provider turns.

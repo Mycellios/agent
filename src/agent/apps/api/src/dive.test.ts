@@ -807,7 +807,7 @@ it("enables compact video before hybrid audio and keeps hosted sessions unchange
   hosted.session.close();
 });
 
-it("chains explicit named voice steps with a single-use receipt and fresh local views",async()=>{
+it.each(["stale","unrelated","unchanged"])("checks local named voice continuations (%s)",async mode=>{
   vi.useFakeTimers();
   const f=hybridSession();
   try {
@@ -829,9 +829,11 @@ it("chains explicit named voice steps with a single-use receipt and fresh local 
     respond("b",{action:"activate",label:"Montaña",resume:token});
     expect(f.run).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(600);
-    f.session.receive("42:./9j/CCCC");
+    f.session.receive(mode==="unchanged"?"42:./9j/BBBB":"42:./9j/CCCC");
     await vi.advanceTimersByTimeAsync(1);
-    respond("c",{action:"activate",label:"Otra",resume:token});
+    const second=JSON.parse(f.events().find(e=>e.item?.call_id==="b").item.output);
+    if(mode==="unchanged") expect(second.result).toBe("unverified");
+    else respond("c",mode==="stale"?{action:"activate",label:"Otra",resume:token}:{action:"browser",resume:second.next});
     expect(f.run).toHaveBeenCalledTimes(2);
   } finally { f.session.close(); vi.useRealTimers(); }
 });
