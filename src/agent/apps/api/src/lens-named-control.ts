@@ -6,7 +6,8 @@ export const macNamedControl = String.raw`
     const front = ws.frontmostApplication;
     if (!front) return "denied";
     const bundle = ObjC.unwrap(front.bundleIdentifier);
-    const browser = ["com.google.Chrome","com.apple.Safari","com.microsoft.edgemac","org.mozilla.firefox"].includes(bundle);
+    const browser = ["com.google.Chrome","com.apple.Safari","com.microsoft.edgemac","org.mozilla.firefox",
+      "com.brave.Browser","com.vivaldi.Vivaldi","com.operasoftware.Opera","company.thebrowser.Browser"].includes(bundle);
     const native = ["com.apple.calculator","com.apple.TextEdit","com.apple.finder","com.apple.Preview",
       "com.apple.Photos","com.apple.Maps","com.apple.iCal","com.apple.Notes"].includes(bundle);
     if (!browser && !native) return "denied";
@@ -24,16 +25,24 @@ export const macNamedControl = String.raw`
     if (!wanted || sensitive.test(wanted)) return "denied";
     const roles=fill ? ["AXTextField","AXTextArea","AXComboBox"] :
       ["AXButton","AXLink","AXRadioButton","AXCheckBox","AXDisclosureTriangle","AXTab"];
+    let blocked=false;
     function matches(e) {
-      if (!roles.includes(val(e,"AXRole")) || !val(e,"AXEnabled") || val(e,"AXSubrole")==="AXSecureTextField") return false;
-      const names=["AXTitle","AXDescription","AXPlaceholderValue","AXHelp"].map(k=>val(e,k))
+      const title=attribute(e,"AXTitleUIElement");
+      const linked=title && val(title,"AXRole")==="AXStaticText" ? val(title,"AXValue") : null;
+      const names=[val(e,"AXTitle"),val(e,"AXDescription"),linked,val(e,"AXPlaceholderValue"),val(e,"AXHelp")]
         .filter(s=>typeof s==="string" && s.trim()).map(normalize);
-      if (!names.length || names[0]!==wanted || names.some(s=>sensitive.test(s) || /[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s))) return false;
+      if (!names.length || names[0]!==wanted) return false;
+      // Distinguish a missing name from a forbidden or unavailable target.
+      blocked=true;
+      if (!roles.includes(val(e,"AXRole")) || !val(e,"AXEnabled") || val(e,"AXSubrole")==="AXSecureTextField") return false;
+      if (names.some(s=>sensitive.test(s) || /[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s))) return false;
       if (val(e,"AXRole")==="AXLink") {
         const url=attribute(e,"AXURL");
         if (!url || !/^https?:$/i.test(String(ObjC.unwrap(url.scheme))+":")) return false;
       }
-      return !fill || val(e,"AXValue")==="";
+      if (fill && val(e,"AXValue")!=="") return false;
+      blocked=false;
+      return true;
     }
     function center(e) {
       const p=attribute(e,"AXPosition"), b=attribute(e,"AXSize");
@@ -68,6 +77,7 @@ export const macNamedControl = String.raw`
           point=location;
         }
       }
+      if (blocked) return "denied";
       const children=attribute(e,"AXVisibleChildren") || attribute(e,"AXChildren");
       if (!children) continue;
       if (queue.length+Number(children.count)>1600) return "denied";

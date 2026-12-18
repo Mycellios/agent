@@ -10,7 +10,7 @@ const castRefToObject = (ref: {value: unknown}) => ref.value;
 
 it.each(["stable","secure","switch","modifier","mouse","terminal"])("Mac shortcut checks native focus before dispatch (%s)",mode=>{
   const post=vi.fn(), field={}, app={};
-  const front={processIdentifier:23,bundleIdentifier:mode==="terminal"?"com.apple.Terminal":"com.google.Chrome"};
+  const front={processIdentifier:23,bundleIdentifier:mode==="terminal"?"com.apple.Terminal":mode==="brave"?"com.brave.Browser":"com.google.Chrome"};
   let reads=0;
   const api=Object.assign((s:string)=>s,{
     NSString:{alloc:{initWithDataEncoding:()=>JSON.stringify({scope:"browser",code:123,flags:0})}},
@@ -321,6 +321,10 @@ function namedMac(mode:string, fill=false) {
   const win={AXSubrole:"AXStandardWindow",AXRole:"AXWindow",AXChildren:list()};
   const field={AXRole:fill?"AXTextField":"AXButton",AXTitle:label,AXSubrole:mode==="password"?"AXSecureTextField":"",
     AXWindow:win,AXEnabled:true,AXValue:mode==="existing"?"otra cosa":"",AXPosition:true,AXSize:true};
+  if (mode==="linked" || mode==="sensitiveLinked") {
+    if(mode==="linked")field.AXTitle="";
+    Object.assign(field,{AXTitleUIElement:{AXRole:"AXStaticText",AXValue:mode==="linked"?label:"Contraseña"}});
+  }
   const second={...field,AXPosition:2};
   let left=20;
   const web={AXRole:mode==="toolbar"?"AXToolbar":"AXWebArea",AXChildren:mode==="duplicate"?list(field,second):list(field)};
@@ -356,6 +360,14 @@ it.each(["payment","send","password","existing","toolbar","terminal","duplicate"
     expect(f.write).not.toHaveBeenCalled();
     expect(f.mouse).not.toHaveBeenCalled();
   });
+it("uses linked labels locally and distinguishes blocked fields from missing ones",()=>{
+  expect(namedMac("linked",true).result).toBe("approved");
+  expect(namedMac("brave").result).toBe("approved");
+  for(const mode of ["sensitiveLinked","existing","password"]) {
+    expect(namedMac(mode,true).result).toBe("denied");
+  }
+  expect(namedMac("toolbar").result).toBe("missing");
+});
 it("activates a newly named visible button and fills a blank field without submitting",()=>{
   const button=namedMac("ok"), input=namedMac("ok",true);
   expect(button.result).toBe("approved");
