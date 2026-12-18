@@ -653,7 +653,9 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
               : <Button size="sm" className="h-7 w-full rounded-full px-3 text-xs" onClick={onSettings}>{t`Choose a voice`}</Button>
             : <VoiceLevels level={audible ? level : 0} thinking={phase === "thinking" || phase === "starting"} speaking={phase === "speaking"} />}
       </div>
-      {!group && realtime?.enabled && (realtime.payer || liveChosen) ? <IconTooltip side="bottom" label={realtime.payer === "credits"
+      {!group && realtime?.enabled && (realtime.payer || liveChosen) ? <IconTooltip side="bottom" label={realtime.omni
+        ? t`Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee`
+        : realtime.payer === "credits"
         ? t`Live voice answers as you speak. Uses your Credits at cost, up to ${realtime.maxMinutes ?? 15} minutes per call.`
         : t`Live voice answers as you speak. Uses your OpenAI voice key.`}>
         <Button className={`h-8 gap-1 rounded-full px-2.5 text-xs font-medium ${liveChosen ? "bg-foreground text-background hover:bg-foreground/90 hover:text-background" : "text-muted-foreground hover:text-foreground"}`}

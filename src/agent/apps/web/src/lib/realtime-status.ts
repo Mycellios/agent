@@ -9,6 +9,7 @@ export type RealtimeStatus = {
   payer: "own_key" | "credits" | null;
   maxMinutes?: number;
   qwen?: boolean;
+  omni?: boolean;
 };
 
 export function liveVoiceSelected(
@@ -41,7 +42,7 @@ export async function readRealtimeStatus(
       typeof body.maxMinutes === "number" && Number.isFinite(body.maxMinutes) ? body.maxMinutes : undefined;
     return {
       enabled: body.enabled === true, payer,
-      ...(body.enabled === true && payer === "credits" && body.qwen === true ? { qwen: true } : {}),
+      ...(body.enabled === true && payer === "credits" && body.qwen === true ? { qwen: true, ...(body.omni === true ? { omni: true } : {}) } : {}),
       ...(maxMinutes ? { maxMinutes } : {}),
     };
   } catch {

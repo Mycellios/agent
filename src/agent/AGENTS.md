@@ -2150,7 +2150,16 @@
   Mac Dev shows a click-through status panel during hybrid full-screen control.
   Pass only state codes to the panel and stop it on revocation or disconnect.
   Check dive*.test.ts on API/web and the Qwen call regressions.
-- Direct Mico calls default to Qwen Audio 3.1 Realtime Flash in Credits Spaces
+- Hosted Mico calls prefer Qwen 3.8 Omni Flash Realtime when the API has
+  MYCELLIOS_OMNI_VOICE_API_KEY (dedicated DashScope Singapore) and the native
+  wallet secret. Do not reuse Lens credentials. Use /v1/managed/omni and
+  omni-v1 signatures, half the available balance and at most 0.20 Credits
+  including the standard 4% fee. Set MYCELLIOS_OMNI_CALL_LIMIT_MICROUNITS
+  on the coordinator for a separate operator ceiling. Count each validated
+  response usage once, including history. Never estimate missing tokens from
+  time or bill unreported cancelled output. Keep Tina, Katerina and Ryan
+  samples aligned with device preference slots.
+  Without Omni, Mico calls use Qwen Audio 3.1 Realtime Flash in Credits Spaces
   when MYCELLIOS_QWEN_VOICE_API_KEY supplies a dedicated server OpenRouter key.
   Hosted calls use MYCELLIOS_VOICE_WALLET_SECRET shared only by the API and
   coordinator to sign /v1/managed/voice with the user account. Use the native
@@ -2162,7 +2171,7 @@
   Trim only leading near-silence in the first Qwen reply packet. Preserve
   the full greeting, quiet speech onsets and all subsequent packets.
   Retry a transient upstream handshake only once before ready within the
-  original deadline and hold. Reserve up to half the balance or
+  original deadline and hold. For OpenRouter reserve up to half the balance or
   0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.

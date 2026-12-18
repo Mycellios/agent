@@ -21119,3 +21119,6 @@ msgstr "{0} Micos con errores"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Ocultar estos avisos"
+
+msgid "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · 15 min · Hasta 0,20 créditos con el 4 % de comisión incluido"

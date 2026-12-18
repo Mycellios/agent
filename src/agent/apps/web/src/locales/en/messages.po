@@ -20781,3 +20781,6 @@ msgstr "{0} Micos with errors"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Hide these alerts"
+
+msgid "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"

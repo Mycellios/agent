@@ -193,7 +193,9 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
       </SettingsRow>
       {!confirmNetwork && (value.realtimeCalls || (realtime?.enabled && realtime.payer)) && (
       <SettingsRow layout="inline" label={<Label htmlFor={`${id}-realtime`}>{t`Live voice`}</Label>}
-        description={qwenLive && realtime?.payer === "credits"
+        description={qwenLive && realtime?.omni
+          ? t`Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee`
+          : qwenLive && realtime?.payer === "credits"
           ? t`Credits at cost · up to ${realtime.maxMinutes ?? 15} min per call`
           : realtime?.payer === "credits"
           ? t`Calls and voice conversations answer as you speak and you can interrupt. Uses your Credits at cost, up to ${realtime.maxMinutes ?? 15} minutes per call. You can also switch it from the voice conversation.`
@@ -205,7 +207,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
         control={<Switch id={`${id}-realtime`} checked={value.realtimeCalls} onCheckedChange={realtimeCalls => save({ realtimeCalls })} />} />
       )}
       {!confirmNetwork && <>
-      {qwenLive ? <QwenVoicePicker key={JSON.stringify([accountId, spaceId])} value={value.qwenVoice}
+      {qwenLive ? <QwenVoicePicker omni={realtime?.omni} key={JSON.stringify([accountId, spaceId])} value={value.qwenVoice}
         onChange={qwenVoice => save({ qwenVoice })} onPlaying={setSampling} /> :
       <SettingsRow label={t`Language`} description={value.realtimeCalls ? undefined : cohereSelected ? t`Choose a language for Cohere or let it detect the language automatically.` : localDictation ? t`Parakeet detects the spoken language automatically. Choose a connected service to fix a language.` : undefined}
         control={<OptionSelect aria-label={t`Language`} value={!value.realtimeCalls && (localDictation || (cohereSelected && !cohereLocaleAvailable)) ? "auto" : value.dictationLanguage} disabled={!value.realtimeCalls && localDictation} className="w-48 max-w-full"

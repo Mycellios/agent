@@ -38,3 +38,17 @@ it.each([
   await wallet!.settle(cost);
   expect(transport).toHaveBeenCalledTimes(2);
 });
+
+it("binds Omni to its own signed endpoint and caps the final amount including the fee", async () => {
+  const transport = vi.fn(async (url: unknown, init?: RequestInit) => {
+    expect(String(url)).toMatch(/\/managed\/omni$/);
+    expect(new Headers(init?.headers).get("x-voice-signature")).toBe(createHmac("sha256","server")
+      .update("omni-v1\nBearer fixture\n"+init?.body).digest("hex"));
+    const { usd } = JSON.parse(String(init?.body));
+    if (usd) expect(usd).toBe("0.192307");
+    return Response.json({micros:usd ? 200000 : 192307});
+  });
+  const wallet = await reserveVoiceWallet("server","fixture",transport,"omni");
+  await wallet!.settle(1);
+  expect(transport).toHaveBeenCalledTimes(2);
+});
