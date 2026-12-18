@@ -910,7 +910,7 @@ it.each(["stale again","stop","revoke","expired screen"])(
     } finally { f.session.close(); vi.useRealTimers(); }
   });
 
-it.each(["inspect","default","missing","denied"])("checks a new view for named actions only when appropriate (%s)",async mode=>{
+it.each(["inspect","default","missing","abandoned","denied"])("checks a new view for named actions only when appropriate (%s)",async mode=>{
   vi.useFakeTimers();
   const f=hybridSession();
   try {
@@ -920,7 +920,7 @@ it.each(["inspect","default","missing","denied"])("checks a new view for named a
         response_id:id,call_id:id,arguments:JSON.stringify(args)}));
       f.emit("response.done",{id,status:"completed",usage});
     };
-    f.run.mockResolvedValue(mode==="inspect"||mode==="default"?"sent":mode==="missing"?"missing":"denied");
+    f.run.mockResolvedValue(mode==="inspect"||mode==="default"?"sent":mode==="denied"?"denied":"missing");
     f.voice(6); f.voice(10,0); f.session.receive("1:./9j/AAAA");
     respond("first",{action:"activate",label:"Panel",inspect:mode==="default"?undefined:mode==="inspect"});
     await vi.advanceTimersByTimeAsync(600);
@@ -935,6 +935,13 @@ it.each(["inspect","default","missing","denied"])("checks a new view for named a
     const resume=f.events().filter(e=>e.type==="session.update").at(-1).session.tools[0].function.parameters.properties.resume.enum[0];
     expect(resume).toBeTruthy();
     expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(2);
+    if(mode==="abandoned") {
+      f.emit("response.created",{id:"abandoned"});
+      f.emit("response.done",{id:"abandoned",status:"completed",usage});
+      expect(f.peer.send).toHaveBeenCalledWith("action:retry");
+      expect(f.peer.send).not.toHaveBeenCalledWith("action:sent");
+      return;
+    }
     respond("next",{action:"activate",label:"Detalles",resume});
     await vi.advanceTimersByTimeAsync(600);
     expect(f.run).toHaveBeenCalledTimes(2);

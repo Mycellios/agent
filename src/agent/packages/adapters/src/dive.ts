@@ -101,7 +101,7 @@ export class DiveSession {
   private snapshot = "";
   private nextFrame = 40;
   private check?: { timer: NodeJS.Timeout; finish: (ok: boolean) => void };
-  private step?: { token: string; controls: DiveTarget[]; namedOnly?: boolean };
+  private step?: { token: string; controls: DiveTarget[]; namedOnly?: boolean; missing?: boolean };
   private awaitingStep = false;
   private speechEnded = false;
   private audioResponse?: string;
@@ -324,7 +324,7 @@ export class DiveSession {
                 return;
               }
               if (!calls.size) {
-                if (this.step) peer.send("action:sent");
+                if (this.step) peer.send(this.step.missing ? "action:retry" : "action:sent");
                 this.step = undefined;
                 return;
               }
@@ -515,7 +515,7 @@ export class DiveSession {
               this.uploaded = undefined;
             }
             if ((!renderDirection || moves > 1) && !controller.signal.aborted && (changed || recover || arrow || request.action === "copy" || request.action === "move" || request.action === "point")) {
-              this.step = { token: this.direction?.token ?? randomBytes(6).toString("hex"), controls };
+              this.step = { token: this.direction?.token ?? randomBytes(6).toString("hex"), controls, missing:recover };
               this.awaitingStep = true;
             }
             // A direction is bound locally to the frame. Publishing a second
@@ -626,7 +626,7 @@ export class DiveSession {
             parameters:{...parameters,required:["action","resume"],properties:{...parameters.properties,
               resume:{type:"string",enum:[this.step.token]}}}}}], modalities:["text","audio"], instructions:this.turnInstructions +
             (result==="sent" ? " The previous action was dispatched. The new screen is now ready. " : "") +
-            (result==="missing" ? " The requested control was not found. Nothing happened. Use the new screen to correct the label once or ask for clarification. " : "") +
+            (result==="missing" ? " The requested control was not found. Nothing happened. Correct the label once using the current screen or clearly say you could not find the control. Never announce work in progress. " : "") +
             " Check the new image against the original request. Do not repeat completed steps. If any requested step remains, " +
             "call desktop with the next action and include this exact field: " +
             JSON.stringify({resume:this.step.token}) + ". Stop when the request is complete."}});
