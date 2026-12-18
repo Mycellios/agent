@@ -2943,6 +2943,12 @@
   An upstream concurrency refusal wrapped as a 503 authentication failure is transient.
   Show Pi's bounded retries as live activity in the current turn and preserve
   its existing checks for abandoned calls, settled tools and approved backups.
+  For managed_pending_reconciliation, rest the affected model. Before any
+  response or effect, only server failover to an included route may continue
+  the same turn. Carry pendingCharge across attempts, recheck the payer before
+  dispatch and keep the notice. Never reissue the paid request. Verify
+  executor-turn-checkpoint (server-side failover), pi-runtime-fallback and
+  retry-thread-run in API and web.
   Owned Micos inherit automatic switching from the account unless overridden.
   Try the ordered saved backups before other owned connections, and use the
   separate paid-backup setting for charges on unsaved routes. Retain the

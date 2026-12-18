@@ -560,7 +560,7 @@ import {
 } from "./run-secret.js";
 import { interruptedTurnCheckpoint, restoreTurnCheckpoint, unresolvedTurnCheckpointCalls } from "./turn-checkpoint.js";
 import { capturesTurnModel, readTurnModelSelection } from "./turn-model-selection.js";
-import { failoverCandidates, isBackupApprovalMessage, movesWithoutChoice, serverFailoverCause } from "./server-failover.js";
+import { failoverCandidates, isBackupApprovalMessage, movesWithoutChoice, permitsPendingChargeBackup, serverFailoverCause } from "./server-failover.js";
 
 export { selectRunConnections } from "./connection-context.js";
 
@@ -11107,8 +11107,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * the caller then ends this execution. Each route is tried once per run, routes at rest are
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
-        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean }): Promise<boolean> => {
+        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean }): Promise<boolean> => {
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
+          const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge;
           const tried = new Set(turnModel?.failover?.tried ?? []);
           tried.add(fallbackKey(runModelProvider, runModelId, credential?.id));
           tried.add(fallbackKey(activeModel["model.provider"], activeModel["model.id"], null));
@@ -11137,6 +11138,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               authKind: route?.oauth ? "oauth" : "api_key",
               managed: route ? !route.ownCredential : false,
             });
+            if (!permitsPendingChargeBackup(costClass, pendingCharge)) continue;
             if (!movesWithoutChoice(candidate, configuredBackups, costClass, allowPaidBackup)) {
               // Only a route that costs money and that the person never chose: ask before using it,
               // and only when no free or chosen route is left.
@@ -11161,7 +11163,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     provider: candidate.provider, modelId: candidate.modelId,
                     credentialId: servedBy ?? candidate.credentialId ?? null,
                     thinkingLevel: candidate.thinkingLevel ?? null,
-                    failover: { tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass },
+                    failover: { tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, ...(pendingCharge ? { pendingCharge: true } : {}) },
                   },
                 },
               });
@@ -11251,6 +11253,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             toModel: redactSecrets(`${runModelProvider}/${runModelId}`, runSecrets),
             reason: turnModel.failover.reason,
             costClass: turnModel.failover.costClass,
+            ...(turnModel.failover.pendingCharge ? { pendingCharge: true } : {}),
           });
         }
         const fallbackModelIds = new Set(
@@ -11321,6 +11324,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
 
         try {
           if (checkpointLoadError) throw checkpointLoadError;
+          // A credential can change between enqueue and dispatch. Recheck the actual payer.
+          if (turnModel?.failover?.pendingCharge && !permitsPendingChargeBackup(routeCostClass({
+            provider: runModelProvider, modelId: runModelId, managed: !resolved.ownCredential,
+            authKind: resolved.oauth ? "oauth" : "api_key",
+          }), true)) {
+            throw new ModelAccountError("The provider result or charge is still being checked. Do not submit a new paid request.");
+          }
           // The primary route is resting after a recent provider failure: start on a healthy backup
           // instead of failing first. With none healthy, the turn runs on the primary as a probe.
           if (automaticBackup && backupListKnown && fallbackModels.length > 0 && !turnModel && !run.modelPinned &&
@@ -11580,7 +11590,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     }
                   : undefined,
               },
-              fallbackModels: fallbackModels.map(({ provider, modelId, credentialId }) => ({
+              // Keep further switches on the server where the pending-charge fence is enforced.
+              fallbackModels: turnModel?.failover?.pendingCharge ? [] : fallbackModels.map(({ provider, modelId, credentialId }) => ({
                 provider,
                 id: modelId,
                 ...(credentialId ? { connectionId: credentialId } : {}),
@@ -12988,7 +12999,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (automaticBackup && backupListKnown && !run.modelPinned &&
                 leaseValid && !deps.shutdownSignal?.aborted && (!nativeEngine || !turnStarted) && !assembled.trim() &&
                 !run.checkpoint && !checkpointLoadError && !turnCheckpoint && !runningHelpers.size &&
-                await moveToBackup({ reason: failure.reason, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true, mayAsk: true })) {
+                await moveToBackup({ reason: failure.reason, pendingCharge: failure.pendingCharge, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true, mayAsk: true })) {
               return;
             }
           }

@@ -2,6 +2,7 @@
 
 - The chat model picker opens on the current provider. Switch providers with the icon bar, or choose All providers to search across connections. A Mico with a custom model can go back to following the general model from the same menu.
 - Settings → Models shows the default model, ordered backups and automatic switching together. It can suggest a backup from another connection that is already included.
+- When a charge is under review, an eligible Mico can continue on an included backup before any reply or action. A small notice shows the switch and the pending charge.
 
 ## Fixed
 

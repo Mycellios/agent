@@ -20737,3 +20737,11 @@ msgstr "When automatic switching is on, Micos try these models first, then your 
 #: src/pages/ModelRoleSettings.tsx
 msgid "Choose another model"
 msgstr "Choose another model"
+
+#: src/lib/run-error.ts
+msgid "Charge under review. No new paid request was sent."
+msgstr "Charge under review. No new paid request was sent."
+
+#: src/pages/shell/message-view.tsx
+msgid "Charge under review."
+msgstr "Charge under review."

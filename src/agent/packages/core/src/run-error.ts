@@ -1,4 +1,4 @@
-import { COMPUTER_RATE_LIMIT_ERROR, desktopDiagnosticRunId, parseDesktopDiagnostic } from "@mycellios/contracts";
+import { pendingManagedCharge, COMPUTER_RATE_LIMIT_ERROR, desktopDiagnosticRunId, parseDesktopDiagnostic } from "@mycellios/contracts";
 import { stuckWorkStatusMessages } from "./stuck-work.js";
 import { parseRoutineFailureReason, ROUTINE_FAILURE_TEXT } from "./routine-failure-reason.js";
 import { isTechnicalErrorMessage } from "./user-error.js";
@@ -171,10 +171,9 @@ export function parseModelFallbackFailure(
   return { primaryError: record.primaryError, backups: record.backups as ModelBackupOutcome[] };
 }
 
-/**
- * Known causes of failed runs, including failures outside the model provider.
- */
+/** Known causes of failed runs, including failures outside the model provider. */
 export type RunErrorKind =
+  | "pending-charge"
   | "key"
   | "credit"
   | "spending"
@@ -374,6 +373,9 @@ export function normalizeRunError(
     details = HOSTED_MODEL_CREDITS_REQUIRED_ERROR;
   }
   const trimmed = details.trim();
+  if (pendingManagedCharge(trimmed)) {
+    return { kind: "pending-charge", details, summary: translate("Charge under review. No new paid request was sent.") };
+  }
   const routineFailure = parseRoutineFailureReason(trimmed);
   if (routineFailure) {
     const { cause, service } = routineFailure;

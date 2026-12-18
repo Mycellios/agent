@@ -4,7 +4,7 @@ import type { MessageReaction, ThreadMessage } from "@mycellios/contracts";
 import type { ChildBotBlock } from "@mycellios/core";
 import { isPeerReceiptBlocks, isSecretAskBlock, isToolActivityBlock } from "@mycellios/core";
 import { BotAvatar, Button, cn, resolvePersonaColorDef } from "@mycellios/ui-web";
-import { UserRound } from "lucide-react";
+import { ArrowRightLeft, UserRound } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { ArtifactFileCard } from "../../components/ArtifactFileCard";
 import { AskCard, isPersonAnsweredAsk } from "../../components/AskCard";
@@ -596,7 +596,7 @@ export const MessageView = memo(function MessageView({
           }
           if (block.kind === "model_switch") {
             const from = block.fromModel;
-            const to = block.toModel;
+            const to = block.toModel.split("/").at(-1) || block.toModel;
             const why = block.reason === "limit" ? t`${from} reached its limit.` : t`${from} was not available.`;
             const cost = block.costClass === "metered"
               ? t`It bills per use on your own key or balance.`
@@ -605,8 +605,11 @@ export const MessageView = memo(function MessageView({
                 : "";
             return (
               <div key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground" data-testid="model-switch-notice">
-                <span>{[t`Continued with ${to}.`, why, cost].filter(Boolean).join(" ")}</span>
-                {onOpenModels ? <Button variant="ghost" size="sm" onClick={onOpenModels}><Trans>Set my backups</Trans></Button> : null}
+                <ArrowRightLeft aria-hidden className="size-3.5 shrink-0" />
+                <span className="min-w-0 wrap-anywhere" title={why}>{t`Continued with ${to}.`}</span>
+                {block.pendingCharge ? <span>{t`Charge under review.`}</span> : null}
+                {cost ? <span>{cost}</span> : null}
+                {onOpenModels ? <Button variant="ghost" size="icon-xs" aria-label={t`Set my backups`} title={t`Set my backups`} onClick={onOpenModels}>⋯</Button> : null}
               </div>
             );
           }

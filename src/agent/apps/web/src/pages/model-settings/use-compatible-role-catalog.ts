@@ -40,7 +40,17 @@ export function useCompatibleRoleCatalog(
     staleTime: 60_000,
     retry: (count: number, error: unknown) => count < 1 && classifyModelConnectionFailure(error).outcome === "timeout",
   })) });
+  const networkLabels = new Map<string, string>();
+  compatible.forEach((connection, index) => {
+    if (!isMycelliosBaseUrl(connection.baseUrl)) return;
+    const data = queries[index]?.data;
+    if (!data || !("entries" in data)) return;
+    for (const entry of data.entries) {
+      if (entry.label) networkLabels.set(entry.id, entry.label);
+    }
+  });
   return {
+    networkLabels,
     credentials: credentials.flatMap(connection => {
       const index = compatible.findIndex(entry => entry.id === connection.id);
       const models = index < 0 ? undefined : queries[index]?.data?.models;

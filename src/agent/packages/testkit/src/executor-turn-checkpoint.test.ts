@@ -209,7 +209,7 @@ function fixture(
       },
       secret: {
         ...empty,
-        findFirst: async () => ({ id: "fixture-key", ciphertext: "fixture-ciphertext" }),
+        findFirst: async ({ where }: { where: { id: string } }) => ({ id: where.id, ciphertext: "fixture-ciphertext" }),
       },
       $queryRaw: async () => [],
       $transaction: async (action: (tx: unknown) => Promise<unknown>) => action(prisma),
@@ -300,8 +300,11 @@ function fixture(
     mcpAllowPrivateEndpoint: true,
     deploymentModelKey: "fixture-key",
     secretStore: {
-      load: async () =>
-        JSON.stringify({
+      load: async (_ciphertext: string, id: string) =>
+        id === "fixture-included" ? JSON.stringify({
+          kind: "oauth",
+          credential: { type: "oauth", access: "fixture-access", refresh: "fixture-refresh", expires: Date.now() + 3600_000 },
+        }) : JSON.stringify({
           kind: "openai_compatible",
           apiKey: "local",
           baseUrl: model.baseUrl,
@@ -1308,14 +1311,14 @@ it("refuses a new mutation while a restarted run still has an uncertain command 
 describe("server-side failover", () => {
   const providerLimit = '402: {"type":"invalid_request_error","message":"Your OpenCode Go limit is used up. Use balance is on, but the workspace balance is empty."}';
 
-  async function setup(throwsOnce = true) {
+  async function setup(throwsOnce = true, refusal = providerLimit) {
     const model = await startModelEmulator({ steps: [] });
     const runtime = new PiAgentRuntime();
     let first = true;
     const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request) {
       if (throwsOnce && first) {
         first = false;
-        throw new ModelAccountError(providerLimit);
+        throw new ModelAccountError(refusal);
       }
       yield { type: "done", text: `Answered on ${request.model.id}.` };
     });
@@ -1326,6 +1329,39 @@ describe("server-side failover", () => {
     state.savedBackups.push({ provider: model.model.provider, modelId: "backup-model", position: 1, credentialId: "backup-credential", thinkingLevel: null });
     return { model, state, calls };
   }
+
+  it.each([false, true])("restricts a pending charge to an included backup (payer changed: %s)", async (changed) => {
+    const { model, state, calls } = await setup(true, "The provider result or charge is still being checked. Do not submit a new paid request.");
+    try {
+      state.extraConnections.push({ ...state.credentialFixture, provider: "anthropic", id: "included", secretId: "fixture-included" });
+      state.savedBackups.push({ provider: "anthropic", modelId: "claude-sonnet-4-6", position: 2, credentialId: "included", thinkingLevel: null });
+      await state.executor.continueRun(state.run.id, "worker");
+      expect(state.run.modelExecution).toMatchObject({ credentialId: "included", failover: { pendingCharge: true, costClass: "included" } });
+      if (changed) state.extraConnections.at(-1)!.secretId = "fixture-key";
+      await state.executor.continueRun(state.run.id, "worker");
+      if (changed) {
+        expect(state.run.status).toBe("failed");
+        expect(calls).toHaveBeenCalledTimes(1);
+        return;
+      }
+      expect(state.run.status).toBe("completed");
+      expect(calls.mock.calls.at(-1)![0].fallbackModels).toEqual([]);
+      expect(state.finalizeRun.mock.calls.at(-1)![0].blocks.at(-1)).toMatchObject({ kind: "model_switch", pendingCharge: true });
+    } finally { await model.close(); }
+  });
+
+  it("rests a pending model without charging the saved paid backup until a separate turn", async () => {
+    const { model, state, calls } = await setup(true, "The provider result or charge is still being checked. Do not submit a new paid request.");
+    try {
+      await state.executor.continueRun(state.run.id, "worker");
+      expect(state.run.status).toBe("failed");
+      expect(state.routeHolds[0]).toMatchObject({ cause: "unavailable", modelId: model.model.id });
+      Object.assign(state.run, { id: "next-turn", status: "queued", modelExecution: null });
+      await state.executor.continueRun(state.run.id, "worker");
+      expect(calls).toHaveBeenCalledTimes(1);
+      expect(state.run.modelExecution).toMatchObject({ modelId: "backup-model", failover: { reason: "unavailable" } });
+    } finally { await model.close(); }
+  });
 
   it("requeues a turn that produced nothing on the next backup and keeps each route once", async () => {
     const { model, state, calls } = await setup();

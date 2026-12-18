@@ -21075,3 +21075,11 @@ msgstr "Si el modelo falla, el cambio automático prueba esta lista en orden y d
 #: src/pages/ModelRoleSettings.tsx
 msgid "Choose another model"
 msgstr "Elegir otro modelo"
+
+#: src/lib/run-error.ts
+msgid "Charge under review. No new paid request was sent."
+msgstr "Cobro en revisión. No se ha enviado otra solicitud de pago."
+
+#: src/pages/shell/message-view.tsx
+msgid "Charge under review."
+msgstr "Cobro en revisión."

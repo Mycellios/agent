@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nativeAgentProtocolError, withNativeQuotaReset } from "./native-agent-errors.js";
-import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, serverFailoverCause, serverFailoverReason } from "./server-failover.js";
+import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, permitsPendingChargeBackup, serverFailoverCause, serverFailoverReason } from "./server-failover.js";
 
 describe("serverFailoverReason", () => {
   it("fails over on provider limits, balance, outages and rejected keys", () => {
@@ -9,6 +9,15 @@ describe("serverFailoverReason", () => {
     expect(serverFailoverReason("503: Service Unavailable")).toBe("unavailable");
     expect(serverFailoverReason("socket hang up")).toBe("unavailable");
     expect(serverFailoverReason("401: invalid api key")).toBe("unavailable");
+  });
+
+  it("restricts pending settlements to included backups even under a 503 wrapper", () => {
+    const message = '503: {"code":"managed_pending_reconciliation"}';
+    expect(serverFailoverCause(message)).toEqual({ cause: "unavailable", reason: "unavailable", pendingCharge: true });
+    expect(serverFailoverReason(message)).toBeNull();
+    expect(permitsPendingChargeBackup("included", true)).toBe(true);
+    expect(permitsPendingChargeBackup("metered", true)).toBe(false);
+    expect(permitsPendingChargeBackup("credits", true)).toBe(false);
   });
 
   it("keeps every other error", () => {

@@ -159,7 +159,7 @@ export function ChatModelPicker({
         {contextHint}
         <SelectTrigger
           id={id}
-          className="mt-2 w-full"
+          className="mt-2 w-full min-h-8 py-1.5 data-[size=default]:h-auto *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:wrap-anywhere"
           aria-describedby={describedBy(selected)}
         >
           <SelectValue>{selected?.label}</SelectValue>
@@ -419,9 +419,9 @@ export function ChatModelPicker({
       <PopoverTrigger
         id={id}
         aria-describedby={describedBy(selected)}
-        className="mt-2 flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent pr-2.5 pl-2.5 text-start text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
+        className="mt-2 flex min-h-8 py-1.5 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent pr-2.5 pl-2.5 text-start text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
       >
-        <span className="min-w-0 truncate">{selected?.label}</span>
+        <span className="min-w-0 whitespace-normal wrap-anywhere">{selected?.label}</span>
         <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
           {smallContext(selected) ? <SmallContextMark /> : null}
           {textOnly ? <TextOnlyMark /> : null}

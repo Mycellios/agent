@@ -111,6 +111,15 @@ function renderMessage(
   return { mention, onShowBot };
 }
 
+it("shows a compact notice after a pending charge without exposing model paths", () => {
+  renderMessage([{ kind: "model_switch", fromModel: "mycellios/managed/antseed/flash",
+    toModel: "anthropic/sonnet", reason: "unavailable", costClass: "included", pendingCharge: true }], missingBot);
+  const notice = container.querySelector('[data-testid="model-switch-notice"]');
+  expect(notice?.textContent).toContain("Continued with sonnet.");
+  expect(notice?.textContent).toContain("Charge under review.");
+  expect(notice?.textContent).not.toContain("managed/");
+});
+
 it("keeps the question disclosure and shows a composer answer only in its own message", () => {
   const ask = { kind: "ask", status: "answered", text: "Which hours?", answer: "10 and 19" } as const;
   const question: ThreadMessage = {

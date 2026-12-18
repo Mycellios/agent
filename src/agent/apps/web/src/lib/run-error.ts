@@ -4,6 +4,8 @@ import type { RunErrorTranslator } from "@mycellios/core";
 /** Static descriptors keep shared run-error messages in Lingui extraction. */
 export const translateRunError: RunErrorTranslator = (message, values) => {
   switch (message) {
+    case "Charge under review. No new paid request was sent.":
+      return i18n._({ id: "Charge under review. No new paid request was sent.", message: "Charge under review. No new paid request was sent.", values });
     case "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue.":
       return i18n._({ id: "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue.", message: "The PC assigned to this Mico is offline. Open Mycellios Desktop on that PC and reconnect to continue.", values });
     case "This server cannot run this Mico's native agent for your account. Connect your Desktop or review the Mico settings.":

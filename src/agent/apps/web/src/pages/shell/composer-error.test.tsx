@@ -19,7 +19,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-async function mount(copy?: ReturnType<typeof vi.fn>, onReviewRunMessage?: () => void) {
+async function mount(copy?: ReturnType<typeof vi.fn>, onReviewRunMessage?: () => void, message?: string) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   i18n.load("en", {});
   i18n.activate("en");
@@ -33,7 +33,7 @@ async function mount(copy?: ReturnType<typeof vi.fn>, onReviewRunMessage?: () =>
     root!.render(
       <ComposerError
         sendError={null}
-        runError={desktopDiagnosticMessage({
+        runError={message ?? desktopDiagnosticMessage({
           code: "desktop_disconnected",
           phase: "run",
           stage: "poll",
@@ -52,6 +52,12 @@ async function mount(copy?: ReturnType<typeof vi.fn>, onReviewRunMessage?: () =>
   );
   return retry;
 }
+it("shows an unsettled charge without offering a paid replay", async () => {
+  await mount(undefined, undefined, "The provider result or charge is still being checked. Do not submit a new paid request.");
+  expect(container!.textContent).toContain("Charge under review");
+  expect(container!.querySelector('[data-testid="composer-error-retry"]')).toBeNull();
+});
+
 it("copies the code and execution ID without retrying uncertain work", async () => {
   const copy = vi.fn().mockResolvedValue(undefined),
     retry = await mount(copy);

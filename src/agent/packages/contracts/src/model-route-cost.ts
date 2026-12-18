@@ -9,6 +9,11 @@ import { canonicalPiProviderId } from "./model-provider.js";
  */
 export type RouteCostClass = "included" | "metered" | "credits";
 
+/** The coordinator accepted a managed request but cannot yet confirm its outcome. */
+export function pendingManagedCharge(message: string): boolean {
+  return /\bmanaged_pending_reconciliation\b|The provider result or charge is still being checked\. Do not submit a new paid request\./i.test(message);
+}
+
 /** Model id of the exact-zero managed route; it never spends Credits. */
 export const MANAGED_FREE_MODEL_ID = "mycellios/managed/free";
 

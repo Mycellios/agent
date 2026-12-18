@@ -1,3 +1,4 @@
+import { pendingManagedCharge } from "@mycellios/contracts";
 import { TransientModelError } from "@mycellios/adapter-kit";
 
 /**
@@ -25,6 +26,7 @@ export function mayAutoRecover(trigger: string, error: unknown, message: string)
  * limit, a missing PC or a choice of model need the person, so they are never retried silently.
  */
 export function isSelfClearingRunFailure(error: unknown, message: string): boolean {
+  if (pendingManagedCharge(message)) return false;
   if (error instanceof TransientModelError) return true;
   return /^Native agent exited before completion\b/.test(message) ||
     /^sandbox provision failed: 5\d\d\b/.test(message) ||

@@ -2,7 +2,7 @@ import { i18n } from "@lingui/core";
 import { useLingui } from "@lingui/react/macro";
 import { MISSING_MODEL_RUN_ERROR, desktopRunDiagnosticText, isModelRequiredSendError, normalizeRunError } from "@mycellios/core";
 import { Button } from "@mycellios/ui-web/components/ui/button";
-import { X } from "lucide-react";
+import { Clock3, X } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { translateRunError } from "../../lib/run-error";
@@ -110,7 +110,8 @@ export function ComposerError({
   const routineFailure = !sendError && runErrorFromRoutine ? normalizedRunError?.routineFailure : undefined;
   const routineOutcome = !sendError && runErrorFromRoutine && (Boolean(routineFailure) || (readableReason &&
     !normalizedRunError.kind && !recovery));
-  const neutral = maintenance || incomplete || routineOutcome;
+  const pendingCharge = !sendError && normalizedRunError?.kind === "pending-charge";
+  const neutral = pendingCharge || maintenance || incomplete || routineOutcome;
   const modelAction = missingModel || recovery === "model" || (!sendError && normalizedRunError?.kind === "context")
     ? runErrorModelAction
     : null;
@@ -150,6 +151,7 @@ export function ComposerError({
           : "border-destructive/40 bg-destructive/10 text-destructive"
       }`}
     >
+      {pendingCharge ? <Clock3 aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : null}
       <div className="min-w-0 flex-1">
         {routineOutcome ? <p className="font-medium">{t`Routine incomplete`}</p> : null}
         {isModelRequiredSendError(sendError) ? (
@@ -205,7 +207,7 @@ export function ComposerError({
             {t`Draft a continuation`}
           </button>
         ) : null}
-        {!interrupted && !incomplete && !routineOutcome && !(recovery === "computer" && recoveryAction) && !sendError && runError && runErrorId && onRetryError ? (
+        {!pendingCharge && !interrupted && !incomplete && !routineOutcome && !(recovery === "computer" && recoveryAction) && !sendError && runError && runErrorId && onRetryError ? (
           <button
             type="button"
             data-testid="composer-error-retry"
@@ -217,7 +219,7 @@ export function ComposerError({
             {retrying ? t`Retrying…` : t`Retry`}
           </button>
         ) : null}
-        {!sendError && runError && !missingModel && (!readableReason || diagnostic) ? (
+        {!pendingCharge && !sendError && runError && !missingModel && (!readableReason || diagnostic) ? (
           <details key={runError} className="mt-1">
             <summary data-guest-allowed className="w-fit cursor-pointer">{t`Details`}</summary>
             <pre className="mt-2 whitespace-pre-wrap break-words text-xs">
