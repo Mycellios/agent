@@ -215,6 +215,130 @@ function run() {
     if ($.AXUIElementSetAttributeValue(field,$("AXValue"),$(next)) !== 0) return "failed";
     return ObjC.unwrap(attribute(field,"AXValue")) === next ? "approved" : "failed";
   }
+  function openImage() {
+    const workspace = $.NSWorkspace.sharedWorkspace;
+    const front = workspace.frontmostApplication;
+    if (!front || ObjC.unwrap(front.bundleIdentifier) !== "com.google.Chrome") return "denied";
+    const app = $.AXUIElementCreateApplication(front.processIdentifier);
+    const win = attribute(app,"AXFocusedWindow");
+    const value = (e,k) => { const v = attribute(e,k); return v ? ObjC.unwrap(v) : null; };
+    function focused() {
+      const current = workspace.frontmostApplication;
+      const w = attribute(app,"AXFocusedWindow");
+      return current && current.processIdentifier === front.processIdentifier && w && $.CFEqual(win,w);
+    }
+    function hit(x,y) {
+      const out = Ref();
+      return $.AXUIElementCopyElementAtPosition($.AXUIElementCreateSystemWide(),x,y,out) === 0 ?
+        ObjC.castRefToObject(out[0]) : null;
+    }
+    function imageAtPoint() {
+      const image = hit(point.x,point.y);
+      if (!image || value(image,"AXRole") !== "AXImage") return null;
+      const w = attribute(image,"AXWindow");
+      if (!w || !$.CFEqual(w,win)) return null;
+      let parent = image;
+      for (let i=0; i<24 && parent; i++) {
+        if (value(parent,"AXRole")==="AXWebArea") return image;
+        parent = attribute(parent,"AXParent");
+      }
+      return null;
+    }
+    const image = win && imageAtPoint();
+    if (!image) return "denied";
+    // Stay outside page content when locating the browser's own tab strip.
+    const queue = [win];
+    let group;
+    for (let i=0;i<queue.length && i<240;i++) {
+      const el=queue[i], role=value(el,"AXRole");
+      if (role==="AXWebArea") continue;
+      if (role==="AXTabGroup") { group=el; break; }
+      const children=attribute(el,"AXChildren");
+      if (children) for(let j=0;j<children.count && queue.length<240;j++) queue.push(children.objectAtIndex(j));
+    }
+    const tabs = group && attribute(group,"AXChildren");
+    if (!tabs || !Number(tabs.count) || tabs.count>200) return "failed";
+    if (!showCursor() || interrupted() || !focused()) return "interrupted";
+    const again=imageAtPoint();
+    if (!again || !$.CFEqual(image,again)) return "failed";
+    // Chrome places its native context menu at the image centre, which
+    // need not coincide with the model's point inside the image.
+    function pair(key,type,encoding) {
+      const v=attribute(image,key), data=$.NSMutableData.dataWithLength(16);
+      return v && $.AXValueGetValue(v,type,data.mutableBytes) ?
+        $.NSValue.valueWithBytesObjCType(data.bytes,encoding) : null;
+    }
+    const pos=pair("AXPosition",1,"{CGPoint=dd}"), box=pair("AXSize",2,"{CGSize=dd}");
+    if (!pos || !box) return "failed";
+    const x=pos.pointValue.x+box.sizeValue.width/2, y=pos.pointValue.y+box.sizeValue.height/2;
+    const center=hit(x,y);
+    if (!center || !$.CFEqual(center,image) || interrupted() || !focused()) return "failed";
+    if ($.AXUIElementPerformAction(image,$("AXShowMenu"))!==0) return "failed";
+    // Page-authored ARIA menus can copy browser labels. Require native
+    // Chrome ownership and reject any menu inside a web content subtree.
+    function nativeMenu(parent) {
+      const pid=Ref();
+      if ($.AXUIElementGetPid(parent,pid)!==0 || Number(pid[0])!==Number(front.processIdentifier)) return false;
+      for(let i=0;i<24 && parent;i++) {
+        const role=value(parent,"AXRole");
+        if (role==="AXWebArea") return false;
+        if (role==="AXApplication") {
+          // Chrome exposes a separate AX application reference for its menu.
+          const owner=Ref();
+          return $.AXUIElementGetPid(parent,owner)===0 && Number(owner[0])===Number(front.processIdentifier);
+        }
+        parent=attribute(parent,"AXParent");
+      }
+      return false;
+    }
+    let menu;
+    for (let i=0;i<10 && !menu;i++) {
+      delay(.05);
+      for (const dx of [20,-20]) for (const dy of [24,-24,60,-60]) {
+        if (menu) break;
+        const item=hit(x+dx,y+dy);
+        if (!item || value(item,"AXRole")!=="AXMenuItem") continue;
+        const parent=attribute(item,"AXParent");
+        if (parent && value(parent,"AXRole")==="AXMenu" && nativeMenu(parent)) menu=parent;
+      }
+    }
+    if (!menu) return "failed";
+    let sent=false;
+    try {
+      const items=attribute(menu,"AXChildren");
+      if (!items) return "failed";
+      for(let i=0;i<items.count;i++) {
+        const item=items.objectAtIndex(i);
+        if (value(item,"AXRole")!=="AXMenuItem" || !value(item,"AXEnabled")) continue;
+        if (!["Abrir imagen en una pestaña nueva","Abrir imagen en otra pestaña","Open Image in New Tab","Open image in new tab"].includes(value(item,"AXTitle"))) continue;
+        if (!focused() || interrupted()) return "interrupted";
+        sent=$.AXUIElementPerformAction(item,$("AXPress"))===0;
+        break;
+      }
+    } finally { if (!sent) $.AXUIElementPerformAction(menu,$("AXCancel")); }
+    if (!sent) return "failed";
+    for(let i=0;i<15;i++) {
+      delay(.06);
+      if (!focused() || interrupted()) return "interrupted";
+      const now=attribute(group,"AXChildren");
+      if (!now || now.count===tabs.count) continue;
+      if (Number(now.count)!==Number(tabs.count)+1) return "failed";
+      let index=0, added;
+      for (let j=0;j<now.count;j++) {
+        const tab=now.objectAtIndex(j);
+        if (index<tabs.count && $.CFEqual(tab,tabs.objectAtIndex(index))) index++;
+        else if (added) return "failed";
+        else added=tab;
+      }
+      if (!added || value(added,"AXRole")!=="AXRadioButton") return "failed";
+      if (interrupted() || !focused()) return "interrupted";
+      if (!value(added,"AXSelected") && $.AXUIElementPerformAction(added,$("AXPress"))!==0) return "failed";
+      delay(.1);
+      return value(added,"AXSelected") ? "approved" : "failed";
+    }
+    return "failed";
+  }
+  if (req.action === "open_image") return openImage();
   const before = click ? target() : null;
   if (click && (!before || typeof before.name !== "string" || !before.name.trim() ||
       before.name.length > 100 || /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(before.name))) return "failed";
@@ -464,13 +588,14 @@ export function describeAction(request: DiveAction, speed = "normal") {
   const { action } = request;
   const scroll = action.startsWith("scroll_");
   const pointer = "x" in request || scroll || "text" in request;
-  return { action, pin: "pin" in request && request.pin === true, interval:speed==="fast"?9:speed==="slow"?30:16, note:"note" in request ? request.note : undefined, ...("text" in request ? {text:request.text, replace:"replace" in request ? request.replace : undefined} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && !("text" in request) ? lensCursor(scroll, action === "click" || action === "point") : undefined,
+  return { action, pin: "pin" in request && request.pin === true, interval:speed==="fast"?9:speed==="slow"?30:16, note:"note" in request ? request.note : undefined, ...("text" in request ? {text:request.text, replace:"replace" in request ? request.replace : undefined} : {}), pointer, navigation, expectedName: request.expectedName, cursor: pointer && !("text" in request) ? lensCursor(scroll, action === "click" || action === "open_image" || action === "point") : undefined,
     x: "x" in request ? request.x : 0, y: "y" in request ? request.y : 0 };
 }
 
 export const controlDesktop = async (request: DiveAction, signal: AbortSignal, speed = "normal", mark?: (clear: (() => void) | undefined) => void): ReturnType<DiveControl> => {
   if (signal.aborted || !["darwin","win32"].includes(process.platform)) return "denied";
   const mac = process.platform === "darwin";
+  if (!mac && request.action === "open_image") return "denied";
   const details = describeAction(request, speed);
   try {
     if (request.action === "clear_note") return "sent";

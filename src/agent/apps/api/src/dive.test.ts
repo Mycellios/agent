@@ -633,6 +633,9 @@ it("pairs exact typed requests with local speech and uses silence only after an 
 });
 
 it.each([
+  [{action:"open_image",x:500,y:480},true],
+  [{action:"open_image",x:1001,y:100},false],
+  [{action:"open_image",x:100,y:200,url:"https://example.com"},false],
   [{action:"select",text:"Daniel"},true],
   [{action:"copy",text:"Daniel"},true],
   [{action:"copy",text:"Daniel",keys:"enter"},false],

@@ -39,8 +39,10 @@ it.each(["stable","secure","switch","modifier","mouse","terminal"])("Mac shortcu
 });
 
 // Run the shipped JXA program with a fake Accessibility tree, no OS events.
-function mac(change: string, action: "move" | "point" | "click" = "click") {
+function mac(change: string, action: "move" | "point" | "click" | "open_image" = "click") {
   const initial = { AXRole:"AXButton", AXTitle:change==="sensitive" ? "Enviar" : "Buscar", AXEnabled:true, AXWindow:{} };
+  const web={AXRole:"AXWebArea"};
+  if (action==="open_image" && change!=="button") Object.assign(initial,{AXRole:"AXImage",AXParent:web});
   const element = change === "replaced" ? {...initial} : initial;
   const press = vi.fn(() => 0), post = vi.fn();
   let second = false;
@@ -69,13 +71,21 @@ function mac(change: string, action: "move" | "point" | "click" = "click") {
     NSApplication:{sharedApplication:{}}, CATransaction:{get flush(){flush();return true;}},
     NSPanel: {alloc:{initWithContentRectStyleMaskBackingDefer:()=>panel}},
     NSImageView: {alloc:{initWithFrame:()=>({})}}, NSImage:{alloc:{initWithSize:()=>({})}},
-    NSWorkspace: {sharedWorkspace:{accessibilityDisplayShouldReduceMotion:change==="reduced"}},
+    NSWorkspace: {sharedWorkspace:{accessibilityDisplayShouldReduceMotion:change==="reduced",
+      frontmostApplication:{processIdentifier:1,bundleIdentifier:change==="other"?"com.apple.finder":"com.google.Chrome"}}},
+    AXUIElementCreateApplication:()=>({
+      AXFocusedWindow:Object.assign(initial.AXWindow,{AXChildren:{
+        count:1,objectAtIndex:()=>({AXRole:"AXTabGroup",AXChildren:{count:1}}),
+      }}),
+    }),
+
     NSColor: {colorWithSRGBRedGreenBlueAlpha:()=>({}),whiteColor:{},blackColor:{}},
     NSBezierPath: {bezierPath:{moveToPoint:vi.fn(),lineToPoint:vi.fn()},bezierPathWithOvalInRect:()=>({})},
     CGEventCreateMouseEvent: (_: unknown,type:number) => type,
     AXUIElementCreateSystemWide:()=>({}),
     AXUIElementCopyElementAtPosition:(_:unknown,x:number,y:number,out:unknown[])=>{
-      out[0]=second ? element : initial;
+      const current=second ? element : initial;
+      out[0]=action==="open_image"?{value:current}:current;
       return change==="gone" && second ? 1 : 0;
     },
     AXUIElementCopyAttributeValue:(e:Record<string,unknown>,k:string,out:unknown[])=>{
@@ -97,6 +107,12 @@ it.each(["replaced","renamed","window","disabled","gone","during","takeover","es
     expect(press).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
   });
+it.each(["button","other","permissions","multi","replaced","window","gone","takeover","escape"])("never presses an image link or a substitute control (%s)",change=>{
+  const {result,press,post}=mac(change,"open_image");
+  expect(result).not.toBe("approved");
+  expect(press).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+});
 it("invokes a navigation button automatically once without a coordinate click", () => {
   const {result,press,prompt,post,initial}=mac("stable");
   expect(result).toBe("approved");

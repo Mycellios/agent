@@ -17,6 +17,8 @@
 
 ### Fixed
 
+- Lens can open a visible image in its own tab in Chrome on macOS.
+
 - Lens asks for a fresh decision if a new spoken command refers to a button from a previous page.
 
 - Lens can finish a spoken command when background noise fluctuates after speech.
