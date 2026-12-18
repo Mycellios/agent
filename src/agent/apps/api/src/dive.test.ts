@@ -827,7 +827,7 @@ it.each(["stale","unrelated","unchanged"])("checks local named voice continuatio
     expect(f.events().at(-3).session.instructions).toContain(JSON.stringify({action:"fill",label:"Destino"}));
     expect(f.events().at(-3).session.tools[0].function.parameters.properties.resume.enum).toEqual([token]);
     expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(1);
-    respond("b",{action:"activate",label:"Montaña",resume:token});
+    respond("b",{action:"activate",label:"Montaña",resume:token,inspect:false});
     expect(f.run).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(600);
     f.session.receive(mode==="unchanged"?"42:./9j/BBBB":"42:./9j/CCCC");
@@ -916,9 +916,10 @@ it.each(["inspect","missing","denied"])("checks a new view for named actions onl
     }
     f.session.receive(mode==="missing"?"41:./9j/AAAA":"41:./9j/BBBB");
     await vi.advanceTimersByTimeAsync(1);
-    const resume=JSON.parse(f.events().find(e=>e.item?.call_id==="first").item.output).next;
-    expect(resume).toBeTruthy();
+    expect(JSON.parse(f.events().find(e=>e.item?.call_id==="first").item.output).next).toBeUndefined();
     acknowledge(f);
+    const resume=f.events().filter(e=>e.type==="session.update").at(-1).session.tools[0].function.parameters.properties.resume.enum[0];
+    expect(resume).toBeTruthy();
     expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(2);
     respond("next",{action:"activate",label:"Detalles",resume});
     await vi.advanceTimersByTimeAsync(600);

@@ -472,7 +472,8 @@ export class DiveSession {
         const recover = this.hybrid && result === "missing" && "label" in request && this.recoveredTurn !== turn;
         if (recover) this.recoveredTurn = turn;
         else if (result === "missing") result = "denied";
-        const localLabel = this.hybrid && "label" in request && !request.inspect && !recover;
+        const localLabel = this.hybrid && "label" in request &&
+          (request.inspect === false || (request.action === "fill" && !request.inspect)) && !recover;
         if ((result === "sent" || recover) && this.observe && !controller.signal.aborted && turn === this.turn && this.controlEnabled) {
           this.peer.send("action:checking");
           const before = this.snapshot;
@@ -536,7 +537,8 @@ export class DiveSession {
     // A named step is resolved again locally, so a changed frame and the
     // one-use receipt suffice for another explicitly named control. Do not
     // queue an extra silent turn or imply that Qwen saw the new image.
-    const named = this.hybrid && request && "label" in request && !request.inspect && this.step && result === "sent";
+    const named = this.hybrid && request && "label" in request &&
+      (request.inspect === false || (request.action==="fill" && !request.inspect)) && this.step && result === "sent";
     if (named && this.step) {
       this.afterImage = "";
       this.step.namedOnly=true;
@@ -561,7 +563,9 @@ export class DiveSession {
     }
     for (const call_id of calls.keys()) {
       this.send("conversation.item.create", { item: {
-        type: "function_call_output", call_id, output: JSON.stringify({ result, ...feedback, ...(result==="unverified" && {reason:"No visible change. Tell the user you could not verify the action. Do not retry."}) }),
+        type: "function_call_output", call_id, output: JSON.stringify(drain && request && "label" in request
+          ? {result:"waiting",reason:"Screen refresh pending. No action is possible until it arrives. Reply only OK."}
+          : { result, ...feedback, ...(result==="unverified" && {reason:"No visible change. Tell the user you could not verify the action. Do not retry."}) }),
       } });
     }
     // A tool output and a committed image are two separate provider turns.
@@ -620,6 +624,7 @@ export class DiveSession {
           this.send("session.update", {session:{tools:[{...desktopTool,function:{...desktopTool.function,
             parameters:{...parameters,required:["action","resume"],properties:{...parameters.properties,
               resume:{type:"string",enum:[this.step.token]}}}}}], modalities:["text","audio"], instructions:this.turnInstructions +
+            (result==="sent" ? " The previous action was dispatched. The new screen is now ready. " : "") +
             (result==="missing" ? " The requested control was not found. Nothing happened. Use the new screen to correct the label once or ask for clarification. " : "") +
             " Check the new image against the original request. Do not repeat completed steps. If any requested step remains, " +
             "call desktop with the next action and include this exact field: " +
