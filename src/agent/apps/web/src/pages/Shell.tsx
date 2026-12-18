@@ -13,6 +13,7 @@ import { clearLocalConversationText, LocalConversationText, recentConversationTe
   useLocalConversationText } from "./shell/local-conversation-text";
 import { DesktopCompanions } from "../components/DesktopCompanions";
 import { FloatingChatButton } from "../components/FloatingChatButton";
+import { Dive } from "../components/Dive";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
 import { getGeneralPreferences } from "../lib/general-preferences";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
@@ -4960,6 +4961,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         };
   const renderHeaderActions = (close?: () => void) => (
     <>
+    {active && currentSpaceId && !inGroup && !taskScope && !call && !voiceConversation && !desktopBridge() ?
+      <Dive key={JSON.stringify([userId, currentSpaceId, active.id])} bot={active} space={currentSpaceId} /> : null}
     {active && !inGroup ? <NewChatControl key={`context-actions:${active.id}`} botId={active.id} name={active.name} color={active.color}
       canCompact={canCompactActive} request={contextRequest} onRequestHandled={clearContextRequest}
       onStarted={() => { closeAside(); void refreshThread(active.id).catch(() => undefined); }} /> : null}

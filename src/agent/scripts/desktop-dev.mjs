@@ -185,7 +185,13 @@ try {
     await prepareDesktop();console.log('MYCELLIOS_DEV_PREPARED');await stop(0);
   }
   reportPhase('starting');
-  const backend=launch(process.execPath,['scripts/project-local.mjs','backend'],{stdio:['ignore','inherit','inherit','ipc']});
+  const dive = action === '--headless' && process.argv.includes('--dive-stdin');
+  if (dive && (process.stdin.isTTY || !await lstat(path.join(profile,'preview.json')).then(s => s.isFile(), () => false)))
+    throw Error('Mycellios Lens needs a seeded Dev profile and a piped API key. Start --headless once first.');
+  // Only the isolated API reads this descriptor. Never pass keys via the worker or Vite environment.
+  const backend = dive
+    ? launch(process.execPath, ['--import','tsx','scripts/project-local-backend.ts','--dive-stdin'], {stdio:['inherit','inherit','inherit','ipc']})
+    : launch(process.execPath,['scripts/project-local.mjs','backend'],{stdio:['ignore','inherit','inherit','ipc']});
   const web=launch(process.execPath,['scripts/project-local.mjs','web'],{stdio:['ignore','inherit','inherit','ipc']});
   for(const [role,child] of [['backend',backend],['web',web]]) {
     child.once('error',error=>{console.error(`Dev ${role} launch failed: ${error.message}`);void stop(1);});
