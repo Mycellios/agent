@@ -117,3 +117,64 @@ it.each(["shortcut","workspace","guided","assist","sequence","auto","1","off"])(
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+it.each(["paid","empty","aborted","no-token"])("gates hosted Lens and settles only its owner's usage (%s)", async mode=>{
+  const app=new Hono();
+  let origin="";
+  const deps={prisma:{bot:{findFirst:async()=>({name:"Mico"})}} as never,trustedOrigin:(o:string)=>o===origin};
+  const provider=Object.assign(new EventEmitter(),{readyState:1,bufferedAmount:0,send:vi.fn(),terminate:vi.fn()});
+  fake.open.mockClear().mockReturnValue(provider);
+  const bills:{id:string;usd?:string}[]=[];
+  let resume!:()=>void;
+  const pending=new Promise<void>(resolve=>{resume=resolve;});
+  vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{
+    expect(url.endsWith("/managed/lens")).toBe(true);
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer alice-token");
+    const bill=JSON.parse(String(init.body));
+    bills.push(bill);
+    if(mode==="empty")return new Response(null,{status:402});
+    if(mode==="aborted")await pending;
+    return Response.json({micros:bill.usd===undefined?1000:bill.usd==="0"?0:1040});
+  });
+  const api=mountDive(app,deps,async()=>({userId:"alice",spaceId:"personal"} as never),{},undefined,
+    {key:"service",walletSecret:"s".repeat(32),accountToken:async(_,id)=>id==="alice"&&mode!=="no-token"?"alice-token":null});
+  const server=serve({fetch:app.fetch,port:0,hostname:"127.0.0.1",websocket:{server:createNoServerWebSocketServer()}});
+  await once(server,"listening");
+  origin="http://127.0.0.1:"+(server.address() as AddressInfo).port;
+  const path="/api/dive/live?v=1&bot=mico";
+  let ws:WebSocket|undefined;
+  try {
+    expect(await (await app.request("/api/dive/status")).json()).toEqual({enabled:true,credits:true,limited:false});
+    for(const arg of ["","&billing=credits-v1&control=workspace","&billing=credits-v1&shortcut=1"]){
+      expect((await app.request(path+arg,{headers:{origin,upgrade:"websocket",connection:"Upgrade"}})).status).toBe(404);
+    }
+    const connect=()=>new WebSocket(origin.replace("http:","ws:")+path+"&billing=credits-v1",{origin});
+    ws=connect();
+    const closed=once(ws,"close");
+    if(mode==="empty"||mode==="no-token"){
+      expect((await closed)[0]).toBe(4002);
+      expect(fake.open).not.toHaveBeenCalled();
+      expect(bills).toHaveLength(mode==="empty"?1:0);
+      return;
+    }
+    await vi.waitFor(()=>expect(bills).toHaveLength(1));
+    if(mode==="aborted"){
+      ws.close();await closed;await new Promise(r=>setTimeout(r,30));resume();
+      await vi.waitFor(()=>expect(bills[1]?.usd).toBe("0"));
+      expect(fake.open).not.toHaveBeenCalled();
+      return;
+    }
+    await vi.waitFor(()=>expect(fake.open).toHaveBeenCalledOnce());
+    expect((await once(connect(),"close"))[0]).toBe(4001);
+    provider.emit("message",JSON.stringify({type:"session.created",session:{model:"qwen3.8-omni-flash-realtime"}}));
+    expect(JSON.parse(provider.send.mock.calls[0]![0]).session.tools).toBeUndefined();
+    const receipt=JSON.stringify({type:"response.done",response:{id:"one",usage:{
+      input_tokens_details:{text_tokens:5000,audio_tokens:0,video_tokens:0},input_tokens:5000,
+      output_tokens_details:{text_tokens:1,audio_tokens:0},output_tokens:1,total_tokens:5001}}});
+    provider.emit("message",receipt);
+    provider.emit("message",receipt);
+    expect((await closed)[0]).toBe(4001);
+    expect(bills.map(b=>b.usd)).toEqual([undefined,"0.001"]);
+    expect(bills[0]?.id).toBe(bills[1]?.id);
+  }finally{resume();ws?.terminate();api.closeAll();server.close();vi.unstubAllGlobals();}
+});

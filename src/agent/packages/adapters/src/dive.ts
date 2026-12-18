@@ -119,8 +119,8 @@ export class DiveSession {
   private responseTurn = 0;
   private namedCalls = new Set<string>();
 
-  constructor(private socket: WebSocket, private peer: Peer, name: string, private release: () => void, private control?: DiveControl, private observe?: DiveObserve,
-    private speech?: (text: string, signal: AbortSignal) => Promise<Buffer>, private direct = false, private hybrid = false, compactVideo = hybrid) {
+  constructor(private socket: WebSocket, private peer: Peer, name: string, private release: (cost:number) => void, private control?: DiveControl, private observe?: DiveObserve,
+    private speech?: (text: string, signal: AbortSignal) => Promise<Buffer>, private direct = false, private hybrid = false, compactVideo = hybrid, private costLimit = 10_000_000) {
     socket.on("error", () => this.close(4003));
     socket.on("close", () => this.close(4003));
     socket.on("message", data => {
@@ -263,6 +263,7 @@ export class DiveSession {
             return peer.send(Uint8Array.from(pcm).buffer);
           }
           case "response.done":
+            if (this.costLimit < 10_000_000 && !event.response?.id) return this.close(4004);
             if (typeof event.response?.id === "string" && event.response.id) {
               if (this.billed.has(event.response.id)) return;
               if (this.billed.size >= 160 || event.response.id.length > 200) return this.close(4001);
@@ -282,7 +283,7 @@ export class DiveSession {
             try { this.cost += diveCost(event.response?.usage); }
             catch { return this.close(4004); }
             peer.send("cost:" + this.cost);
-            if (this.cost >= 10_000_000) return this.close(4001);
+            if (this.cost >= this.costLimit) return this.close(4001);
             if (this.pendingView && !this.directPending) {
               const resume = this.pendingView;
               this.pendingView = undefined;
@@ -923,8 +924,7 @@ export class DiveSession {
     clearTimeout(this.soundTimer);
     this.voice.reset();
     clearTimeout(this.handshake);
-    this.socket.terminate();
-    this.peer.close(code);
-    this.release();
+    try { this.socket.terminate(); this.peer.close(code); }
+    finally { this.release(Math.min(this.cost,this.costLimit)); }
   }
 }

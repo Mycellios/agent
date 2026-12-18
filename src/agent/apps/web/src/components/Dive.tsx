@@ -29,6 +29,7 @@ export function Dive({ bot, space }: {
   const [dock, setDock] = useState<"left" | "center" | "right">("right");
   const drag = useRef<number | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [credits,setCredits]=useState(false);
   const [available, setAvailable] = useState(false);
   const [control, setControl] = useState(false);
   const [status, setStatus] = useState<DiveActionStatus>("off");
@@ -68,6 +69,7 @@ export function Dive({ bot, space }: {
     }).then(r => r.ok ? r.json() : null).then(value => {
       if (controller.signal.aborted) return;
       setAvailable(value?.control === true);
+      setCredits(value?.credits===true);
       setPhase(value?.enabled !== true ? "failed" : value.limited ? "limit" : "intro");
     }).catch(() => { if (!controller.signal.aborted) setPhase("failed"); });
     return () => { clearTimeout(timer); controller.abort(); };
@@ -195,8 +197,9 @@ export function Dive({ bot, space }: {
     permission: available && keyboard ? t`Allow screen sharing to start Lens.` : t`Allow screen sharing and microphone access to start Lens.`,
     failed: t`Lens disconnected. Check your connection and try again.`,
     ended: t`Lens ended`,
-    quota: t`Lens free quota exhausted.`,
-    limit: t`Lens is busy or a trial limit was reached.`,
+    funds: t`Credits unavailable. Check your balance.`,
+    quota: credits ? t`Lens could not continue. Try again.` : t`Lens free quota exhausted.`,
+    limit: credits ? t`Lens is busy or the session limit was reached.` : t`Lens is busy or a trial limit was reached.`,
   };
   function start() {
     setSeconds(0);
@@ -211,7 +214,7 @@ export function Dive({ bot, space }: {
     setInputState("ready");
     setStatus("off");
     session.current = startDive(bot.id, space, setPhase, setUsd, available && control ? setStatus : undefined,
-      available && keyboard ? setInputState : undefined, speed, available ? setInputState : undefined, files, setNote);
+      available && keyboard ? setInputState : undefined, speed, available ? setInputState : undefined, files, setNote, credits);
   }
   function begin() {
     setDraft("");
@@ -265,7 +268,8 @@ export function Dive({ bot, space }: {
             }}>
             <strong className="block truncate text-base font-semibold" title={bot.name}>{bot.name}</strong>
             <div className="flex flex-wrap items-center gap-x-1.5 text-xs tabular-nums text-muted-foreground">
-              {intro || busy ? t`10 min · $0.10 limit` : <>{time} · ≈ ${usd.toFixed(5)}</>}
+              {credits ? (intro || busy ? t`10 min · Up to 0.10 Credits` : <>{time} · {usd.toFixed(6)} {t`Credits`}</>)
+                : intro || busy ? t`10 min · $0.10 limit` : <>{time} · ≈ ${usd.toFixed(5)}</>}
             </div>
           </div>
           {live && working && <Button size="icon" variant="destructive" title={t`Stop task`} aria-label={t`Stop task`}
@@ -283,6 +287,9 @@ export function Dive({ bot, space }: {
         </div>
         {!(compact && live) && <>
         {intro ? <>
+          {credits && <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            {t`Voice and screen guidance only. Audio and screenshots are processed online. Pay for usage plus a 4% fee, included in the limit.`}
+          </p>}
           {textMode && <p className="mt-2 text-xs text-muted-foreground">{t`Text mode · Microphone off`}</p>}
           {details && <p className="lens-reveal mt-2 text-xs leading-5 text-muted-foreground">
             {textMode ? t`Typed requests, locally generated speech and screenshots are processed online. Hide sensitive data. Charges may be delayed.` : t`Your microphone audio and screen snapshots are processed online. Hide sensitive data. Usage charges may be delayed.`}

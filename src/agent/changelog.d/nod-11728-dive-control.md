@@ -1,5 +1,7 @@
 ### Added
 
+- Operators can enable Lens voice and screen guidance for authenticated accounts with Credits. The session cap includes the 4% service fee.
+
 - Mac Lens can inspect newly revealed options and look again once when it cannot find a named control.
 
 - Lens Dev on Mac can use visible controls by name and fill empty fields in supported apps.

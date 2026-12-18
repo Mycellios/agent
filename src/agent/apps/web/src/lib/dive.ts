@@ -1,11 +1,11 @@
 import { appPath } from "./app-path";
 
-export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" | "failed" | "permission" | "receipt" | "tool" | "provider" | "quota";
+export type DiveState = "connecting" | "live" | "speaking" | "ended" | "limit" | "failed" | "permission" | "receipt" | "tool" | "provider" | "quota" | "funds";
 
 export type DiveActionStatus = "active" | "checking" | "retry" | "revoking" | "off" | "pending" | "sent" | "denied" | "failed";
 export function startDive(bot: string, space: string | undefined, state: (value: DiveState) => void,
   cost: (usd: number) => void, control?: (status: DiveActionStatus) => void,
-  textStatus?: (value: "reading" | "ready" | "error") => void, speed = "normal", hybridStatus?: typeof textStatus, files = false, onNote?: (visible:boolean)=>void) {
+  textStatus?: (value: "reading" | "ready" | "error") => void, speed = "normal", hybridStatus?: typeof textStatus, files = false, onNote?: (visible:boolean)=>void, credits=false) {
   const status = hybridStatus ?? textStatus;
   let keyboard = !!textStatus;
   let switching = false;
@@ -110,6 +110,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("v", "1");
     url.searchParams.set("bot", bot);
+    if (credits) url.searchParams.set("billing","credits-v1");
     if (controlling && !sameDisplay()) revoke();
     if (controlling) url.searchParams.set("control", "workspace");
     if (controlling && files) url.searchParams.set("files","selected");
@@ -120,7 +121,7 @@ export function startDive(bot: string, space: string | undefined, state: (value:
     const ws = socket = new WebSocket(url);
     handshake = setTimeout(() => stop("failed"), 20_000);
     ws.binaryType = "arraybuffer";
-    const reasons: Record<number, DiveState> = { 4001: "limit", 4004: "receipt", 4005: "tool", 4006: "provider", 4007: "quota" };
+    const reasons: Record<number, DiveState> = { 4001: "limit", 4002:"funds", 4004: "receipt", 4005: "tool", 4006: "provider", 4007: "quota" };
     ws.onclose = event => stop(reasons[event.code] ?? "failed");
     ws.onerror = () => {
       if (closed) return;

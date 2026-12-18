@@ -2035,7 +2035,10 @@
   stays unknown. Workflow condition branches retain the existing worker semantics.
   Verify scripts/verify-workspace-sync-db.ts and verify-workspace-sync-ui.mjs;
   the browser fixture uses synthetic RPCs and does not qualify real agent execution.
-- Mycellios Lens is an independent web pilot. Only the configured
+- Hosted Lens guidance requires MYCELLIOS_LENS_ENABLED=true, MYCELLIOS_LENS_SERVICE_KEY,
+  MYCELLIOS_VOICE_WALLET_SECRET and the signed /managed/lens wallet route. Require
+  explicit credits-v1 consent and one session per authenticated account per process.
+  Keep native control local. The separate private pilot uses only the configured
   MYCELLIOS_DIVE_USER_ID can open /api/dive/live with an owned Mico and
   MYCELLIOS_DIVE_API_KEY on the server. Use a free-quota-only Singapore key.
   Separate from calls, Credits, chat history and human-only PC sharing. Use

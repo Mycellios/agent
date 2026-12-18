@@ -21000,3 +21000,15 @@ msgstr "Es lo que me permite usar {0} por ti."
 #: src/pages/shell/ComposioConnectCard.tsx
 msgid "Could not connect Composio"
 msgstr "No se pudo conectar Composio"
+
+msgid "Credits unavailable. Check your balance."
+msgstr "Créditos no disponibles. Revisa tu saldo."
+
+msgid "Lens is busy or the session limit was reached."
+msgstr "Lens está ocupado o se alcanzó el límite de la sesión."
+
+msgid "10 min · Up to 0.10 Credits"
+msgstr "10 min · Hasta 0,10 Créditos"
+
+msgid "Voice and screen guidance only. Audio and screenshots are processed online. Pay for usage plus a 4% fee, included in the limit."
+msgstr "Solo orientación por voz y pantalla. El audio y las capturas se procesan en línea. Pagas el consumo más un 4 % de comisión, incluido en el límite."
