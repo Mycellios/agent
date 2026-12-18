@@ -8966,3 +8966,33 @@ msgstr "앱 {0}개 모두 보기"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "간략히 보기"
+
+msgid "Conversation follow-ups"
+msgstr "대화 후속 확인"
+
+msgid "Follow up across all Micos"
+msgstr "모든 Mico에서 후속 확인"
+
+msgid "Deadlines"
+msgstr "마감일"
+
+msgid "Replies you owe"
+msgstr "답장할 내용"
+
+msgid "Next steps"
+msgstr "다음 단계"
+
+msgid "Ideas to revisit"
+msgstr "다시 살펴볼 아이디어"
+
+msgid "Alerts from"
+msgstr "알림 시작"
+
+msgid "Alerts until"
+msgstr "알림 종료"
+
+msgid "Paused by your automatic memory settings."
+msgstr "자동 메모리 설정으로 인해 일시 중지되었습니다."
+
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Save your time zone. Supported managed models analyze plans. Other Micos use local rules for explicit deadlines only."
+msgstr "비공개 기본 채팅이 1분간 조용하면 Mico가 메시지를 검토하고 현지 시간 기준 하루 한 번 마감 알림을 보낼 수 있습니다. 공간당 하루 최대 12회 검토하며 결과가 없어도 자동 메모리 예산을 공유합니다. 시간대를 저장하세요. 지원되는 관리형 모델은 계획을 분석하며 다른 Mico는 로컬 규칙으로 명시적인 마감만 감지합니다."

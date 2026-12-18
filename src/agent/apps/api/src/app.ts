@@ -743,6 +743,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     events,
     workerId: "api",
     runtime,
+    followUpNotifications: notifications,
     notifications: nativeNotifications instanceof ExpoPushProvider ? nativeNotifications : undefined,
     webPush,
     secretStore: secrets,

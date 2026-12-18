@@ -4158,3 +4158,14 @@ describe("proactive look turns", () => {
     expect(f.offeredTools()).not.toContain("shell");
   });
 });
+
+it("debounces a private main-chat follow-up independently of ordinary memory", async () => {
+  const f = fixture({ trigger: "user", sourceRole: "user" });
+  f.prisma.thread.findUniqueOrThrow.mockResolvedValue({ id: "thread-1", groupId: null, botId: "bot-1", userId: "user-1" } as never);
+  const before = Date.now();
+  await f.run();
+  const job = f.enqueue.mock.calls.map(([entry]) => entry as { replaceKey?: string; availableAt: Date })
+    .find(entry => entry.replaceKey === "follow-up:review:thread-1");
+  expect(job?.availableAt.getTime()).toBeGreaterThanOrEqual(before + 60_000);
+  expect(job).toMatchObject({ payload: { threadId: "thread-1", followUp: "review" } });
+});

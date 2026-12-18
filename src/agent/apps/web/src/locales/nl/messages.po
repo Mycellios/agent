@@ -8966,3 +8966,33 @@ msgstr "Alle {0} apps bekijken"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Minder tonen"
+
+msgid "Conversation follow-ups"
+msgstr "Gesprekken opvolgen"
+
+msgid "Follow up across all Micos"
+msgstr "Opvolging voor alle Mico’s"
+
+msgid "Deadlines"
+msgstr "Deadlines"
+
+msgid "Replies you owe"
+msgstr "Nog te beantwoorden berichten"
+
+msgid "Next steps"
+msgstr "Volgende stappen"
+
+msgid "Ideas to revisit"
+msgstr "Ideeën voor later"
+
+msgid "Alerts from"
+msgstr "Meldingen vanaf"
+
+msgid "Alerts until"
+msgstr "Meldingen tot"
+
+msgid "Paused by your automatic memory settings."
+msgstr "Gepauzeerd door je instellingen voor automatisch geheugen."
+
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Save your time zone. Supported managed models analyze plans. Other Micos use local rules for explicit deadlines only."
+msgstr "Na een minuut stilte in de privéhoofdchat kunnen Mico’s je berichten bekijken en eenmaal per dag in je tijdzone een deadline melden. Maximaal 12 controles per ruimte per dag delen het budget voor automatisch geheugen, ook zonder resultaat. Sla je tijdzone op. Ondersteunde beheerde modellen analyseren plannen. Andere Mico’s herkennen alleen expliciete deadlines met lokale regels."

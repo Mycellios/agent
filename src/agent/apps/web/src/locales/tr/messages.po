@@ -8966,3 +8966,33 @@ msgstr "{0} uygulamanın tümünü gör"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Daha az göster"
+
+msgid "Conversation follow-ups"
+msgstr "Konuşma takibi"
+
+msgid "Follow up across all Micos"
+msgstr "Tüm Micolarda takip"
+
+msgid "Deadlines"
+msgstr "Son tarihler"
+
+msgid "Replies you owe"
+msgstr "Yanıt bekleyenler"
+
+msgid "Next steps"
+msgstr "Sonraki adımlar"
+
+msgid "Ideas to revisit"
+msgstr "Tekrar ele alınacak fikirler"
+
+msgid "Alerts from"
+msgstr "Bildirim başlangıcı"
+
+msgid "Alerts until"
+msgstr "Bildirim bitişi"
+
+msgid "Paused by your automatic memory settings."
+msgstr "Otomatik bellek ayarlarınız nedeniyle duraklatıldı."
+
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Save your time zone. Supported managed models analyze plans. Other Micos use local rules for explicit deadlines only."
+msgstr "Özel ana sohbette bir dakika sessizlikten sonra Micolar mesajlarınızı inceleyebilir ve saat diliminizde günde bir kez son tarih uyarısı gönderebilir. Alan başına günde en fazla 12 inceleme, sonuç olmasa bile otomatik bellek bütçesini paylaşır. Saat diliminizi kaydedin. Desteklenen yönetilen modeller planları analiz eder. Diğer Micolar yerel kurallarla yalnızca açıkça belirtilen son tarihleri algılar."

@@ -1,3 +1,4 @@
+import { handleFollowUp } from "./follow-ups.js";
 import { reviewLocalMemory } from "./local-memory-review.js";
 import type { MemoryStore } from "@mycellios/adapter-kit";
 import type { WebPushService } from "./web-push.js";
@@ -78,6 +79,7 @@ export function createBackgroundJobHandlers(deps: {
   messaging?: MessagingSurface;
   cloudAgent?: CloudAgentConnection | null;
   notifications?: ExpoPushProvider;
+  followUpNotifications?: import("@mycellios/adapter-kit").NotificationProvider;
   webPush?: WebPushService;
   /** Pi transcripts and native engine sessions of deleted conversations live here. */
   dataDir?: string;
@@ -231,6 +233,9 @@ export function createBackgroundJobHandlers(deps: {
       if (result === "busy") getLogger().warn("conversation delete waits for its last run", { threadId: payload.threadId });
     }),
     "memory.review": asOwner(thread, async (payload) => {
+      if (payload.followUp && deps.executor.resolveModel) {
+        return handleFollowUp({ notifications: deps.followUpNotifications, prisma: deps.prisma, jobs: deps.jobs, events: deps.events, resolveModel: deps.executor.resolveModel }, payload.threadId, payload.followUp);
+      }
       if(deps.memory && deps.executor.resolveModel)await reviewLocalMemory({prisma:deps.prisma,memory:deps.memory,jobs:deps.jobs,events:deps.events,resolveModel:deps.executor.resolveModel},payload.threadId);
     }),
     "history.compact": asOwner(thread, async (payload) => {

@@ -1,3 +1,6 @@
+import { followUpJob } from "@mycellios/adapter-kit";
+import { followUpContext, followUpsOn } from "./follow-ups.js";
+import { IDLE as FOLLOW_UP_IDLE } from "./follow-up-policy.js";
 import { planShellSearch } from "./shell-command-budget.js";
 import { boundFollowUpContext } from "./follow-up-prompt.js";
 import { dockerAdaptiveSearchCommand } from "./docker-search-budget.js";
@@ -10953,7 +10956,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // Local memory and tickets are also chosen for this message, so they come with it too:
         // in the instructions they changed the system prompt on every turn and broke the cache
         // at its very start.
+        const followUpNote = thread.botId === bot.id && (ownerPrivateChat || lookRun) && !restrictedRun && followUpsOn()
+          ? await followUpContext(deps.prisma, thread.id, lookRun).catch(() => "")
+          : "";
         const prompt = [
+          followUpNote ? redactSecrets(followUpNote, runSecrets) : undefined,
           memoryContext ? redactSecrets(memoryContext, runSecrets) : undefined,
           ticketContext ? redactSecrets(ticketContext, runSecrets) : undefined,
           recalledMemory ? redactSecrets(recalledMemory, runSecrets) : undefined,
@@ -12785,6 +12792,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             }
           } catch (error) {
             getLogger().error("history.compact enqueue failed", error);
+          }
+          if (ownerPrivateChat && thread.botId === bot.id && followUpsOn()) {
+            await deps.jobs.enqueue(followUpJob(thread.id, "review", new Date(Date.now() + FOLLOW_UP_IDLE)))
+              .catch(() => getLogger().warn("follow_up.enqueue_failed"));
           }
           // The evening check of open loops reads private excerpts: nothing of its turn feeds memory.
           if(!restrictedRun && !loopsRun)await scheduleLocalMemoryReview({prisma:deps.prisma,jobs:deps.jobs},thread.id).catch(error=>getLogger().error("memory.review enqueue failed",error));

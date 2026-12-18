@@ -651,6 +651,14 @@
   Unscoped `discord:` threads and plain addresses stay with the deployment bot; never
   connect its token as an owner's bot. Verify discord-messaging and discord/ tests
   (discord-phase2) against DiscordEmulator; never call Discord.
+- Private follow-ups use separate memory.review jobs after one idle minute
+  in the owner's main chat. Keep negative review generations separate from
+  memory and skill cursors. Share the automatic memory budget and encrypted
+  journal. Limit each owner/Space to 12 batches of up to 12 messages and one
+  private alert per local day. Respect saved time zone, pauses, notification
+  preferences and MYCELLIOS_FOLLOW_UPS=false. Only authorized proactive looks
+  can cross-check connected sources. Verify follow-up-policy.test.ts and
+  follow-ups.postgres.test.ts on isolated PostgreSQL with owner RLS enabled.
 - memory.review runs outside the answering turn after 20 turns or 15 idle minutes
   with at least three new user messages (configurable/off). Archiving an owned
   conversation makes an otherwise eligible review due immediately with the same

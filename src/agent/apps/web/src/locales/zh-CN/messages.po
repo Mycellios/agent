@@ -8966,3 +8966,33 @@ msgstr "查看全部 {0} 个应用"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "收起"
+
+msgid "Conversation follow-ups"
+msgstr "对话跟进"
+
+msgid "Follow up across all Micos"
+msgstr "为所有 Mico 启用跟进"
+
+msgid "Deadlines"
+msgstr "截止时间"
+
+msgid "Replies you owe"
+msgstr "待回复的消息"
+
+msgid "Next steps"
+msgstr "后续步骤"
+
+msgid "Ideas to revisit"
+msgstr "待回顾的想法"
+
+msgid "Alerts from"
+msgstr "提醒开始时间"
+
+msgid "Alerts until"
+msgstr "提醒结束时间"
+
+msgid "Paused by your automatic memory settings."
+msgstr "已根据自动记忆设置暂停。"
+
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Save your time zone. Supported managed models analyze plans. Other Micos use local rules for explicit deadlines only."
+msgstr "私人主聊天静默一分钟后，Mico 可查看你的消息，并按你的时区每天发送一次截止提醒。每个空间每天最多检查 12 次，与自动记忆共用预算，即使没有结果也会计费。请保存时区。支持的托管模型可分析计划。其他 Mico 仅使用本地规则识别明确的截止时间。"

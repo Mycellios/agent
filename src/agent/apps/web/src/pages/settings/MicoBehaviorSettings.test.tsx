@@ -192,3 +192,18 @@ it("starts a plan right away unless the owner picks a wait, and can go back to r
   expect(updateMicos).toHaveBeenLastCalledWith({ kind: "defaults", revision: 2, patch: { planAutoStartSeconds: 0 } });
   expect(wait().value).toBe("0");
 });
+
+it("defaults to three follow-up topics and saves a global pause with the current revision", async () => {
+  const state = initial();
+  const updateMicos = vi.fn(async input => ({ ...state, defaults: { ...state.defaults, ...input.patch } }));
+  mocked.client = { preferences: { micos: vi.fn(async () => state), updateMicos } } as unknown as RpcClient;
+  await render();
+  const toggle = (name: string) => el.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
+  expect(toggle("Ideas to revisit").getAttribute("aria-checked")).toBe("false");
+  expect(toggle("Deadlines").getAttribute("aria-checked")).toBe("true");
+  await act(async () => toggle("Follow up across all Micos").click());
+  expect(updateMicos).toHaveBeenCalledWith({ kind: "defaults", revision: 1, patch: { followUps: {
+    enabled: false, commitment: true, waiting: true, goal: true, idea: false, startHour: 9, endHour: 19,
+  } } });
+  expect(toggle("Deadlines")).toBeNull();
+});

@@ -20470,3 +20470,33 @@ msgstr "See all {0} apps"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "Show fewer"
+
+msgid "Conversation follow-ups"
+msgstr "Conversation follow-ups"
+
+msgid "Follow up across all Micos"
+msgstr "Follow up across all Micos"
+
+msgid "Deadlines"
+msgstr "Deadlines"
+
+msgid "Replies you owe"
+msgstr "Replies you owe"
+
+msgid "Next steps"
+msgstr "Next steps"
+
+msgid "Ideas to revisit"
+msgstr "Ideas to revisit"
+
+msgid "Alerts from"
+msgstr "Alerts from"
+
+msgid "Alerts until"
+msgstr "Alerts until"
+
+msgid "Paused by your automatic memory settings."
+msgstr "Paused by your automatic memory settings."
+
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Save your time zone. Supported managed models analyze plans. Other Micos use local rules for explicit deadlines only."
+msgstr "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Save your time zone. Supported managed models analyze plans. Other Micos use local rules for explicit deadlines only."

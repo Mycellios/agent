@@ -921,7 +921,7 @@ export interface BackgroundJobPayloads {
      */
     idle?: boolean;
   };
-  "memory.review": { threadId: string };
+  "memory.review": { threadId: string; followUp?: "review" | "alert" };
   /** Finish a conversation delete whose undo window has passed; a restored one is left alone. */
   "thread.delete": { threadId: string };
   "messaging.deliver": { runId?: string };
@@ -992,6 +992,8 @@ export interface ArtifactPut {
 }
 
 export interface NotificationMessage {
+  /** A committed private follow-up message, never a synthetic model run. */
+  followUpMessageId?: string;
   /** Explicit scheduled follow-up, independent of model execution. */
   taskReminder?: { id: string; at: string };
   /**

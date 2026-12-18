@@ -401,6 +401,7 @@ async function main() {
     deploymentModelConfigured,
     messaging,
     cloudAgent,
+    followUpNotifications: notifications,
     notifications: nativeNotifications,
     webPush,
     dataDir,
