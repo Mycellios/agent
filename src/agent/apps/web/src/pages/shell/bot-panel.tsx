@@ -414,13 +414,20 @@ export function BotSettings({
     : "";
 
   const general = generalChatModel(me, catalog);
+  const displayName = (id: string) => networkModels.networkLabels.get(id) ??
+    (id.startsWith("mycellios/") ? id.split("/").at(-1)!.replace(/[-_]+/g, " ") : id);
   const inheritLabel = t`Use general model`;
   const modelChoices = chatModelChoices(
     connectedOptions,
     selectedModelKey,
-    general ? `${inheritLabel} · ${general.label}` : inheritLabel,
+    general ? `${inheritLabel} · ${displayName(general.label)}` : inheritLabel,
     general?.entry?.images,
-  );
+  ).map(choice => {
+    const id = choice.modelId;
+    if (!id || (!id.startsWith("mycellios/") && choice.providerLabel !== "Mycellios")) return choice;
+    const name = displayName(id);
+    return { ...choice, modelLabel: name, title: name, label: name, providerLabel: "Mycellios" };
+  });
 
   const effectiveProvider = selectedModel?.provider ?? general?.provider ?? null;
   const effectiveModelId = selectedModel?.modelId ?? general?.modelId ?? null;
@@ -760,11 +767,6 @@ export function BotSettings({
                 </Button>
               ) : null}
             </div>
-            <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
-              <Trans>
-                Only affects this agent. Choose the space default to use the general model.
-              </Trans>
-            </p>
             <div className="rounded-xl bg-muted/50 p-4 space-y-3">
               <div className="flex min-h-11 items-center justify-between gap-3">
                 <label htmlFor={`${ids}-model`} className="sr-only">

@@ -1442,7 +1442,9 @@
   as Read uses threads.markAllRead({botId}) (main chat and open conversations, never archived or
   deleting); Mark as Unread makes the newest reply unread; the view menu's Mark all as read calls
   markAllRead per Space. "Needs you" sits above the roster only while something waits and leaves
-  rows in their folders. Its rows show the roster's waitingSince and, for an ordinary question
+  rows in their folders. Show the combined Now/Today count inside the overview only.
+  Grouped errors expand to the affected Micos and their original chats. Only the
+  explicit hide action dismisses their sidebar alerts. Its rows show the roster's waitingSince and, for an ordinary question
   only (currentMicoScriptQuestion), waitingQuestion; other cards keep their text in the chat.
   Stuck-work reconciliation reminds an ordinary question once and never cancels it, so a late
   answer continues the run; approvals, secrets, other cards, takeovers and queued runs still
@@ -2935,10 +2937,16 @@
   > Models manages provider connections. Preserve saved account and Space model
   defaults and fallbacks. A specific choice updates only that Mico and can run
   with its own connection even if the account has no general model. The header
-  lists each actual model once and marks the effective selection; inherited
-  defaults resolve to that same row without writing an override on open. Shared
-  defaults stay in Settings > Models, not in a second header editor. Preserve
-  the inherit option in Mico settings and existing saved defaults.
+  opens the current connection in a provider toolbar (horizontal on narrow
+  screens). All providers searches across connections. Preserve the
+  Mycellios network, free and external ordering within its group. Keep
+  model names readable at mobile widths. Mark the effective selection and let
+  a Mico with an override return to the general model by clearing its override.
+  Reselecting an inherited model keeps inheritance. Shared defaults and backups
+  are edited in Settings > Models. Its automatic switch updates only the account
+  automaticBackup default with the current revision. Keep individual overrides
+  and paid permissions separate. Suggest an included model from a different
+  connection when there is no backup, and save it only on explicit selection.
   If its primary slot is empty, chat may start on the first saved backup with
   an owned connection. Preserve the backup order and the existing funding checks.
   Pi's implicit reasoning default does not constrain the saved backups. Preserve
@@ -2946,8 +2954,23 @@
   An upstream concurrency refusal wrapped as a 503 authentication failure is transient.
   Show Pi's bounded retries as live activity in the current turn and preserve
   its existing checks for abandoned calls, settled tools and approved backups.
-  Automatic backup approval is an owner preference for one Mico. It uses the
-  existing ordered backups and retains the selected model for a resumed turn.
+  For managed_pending_reconciliation, rest the affected model. Before any
+  response or effect, allow included routes or one distinct managed Credit model
+  explicitly authorized by the account pendingBackupDailyMicros limit. Recheck
+  the payer at dispatch. Quote each managed call, atomically count its maximum
+  against the shared UTC day and bind that ceiling to the coordinator request.
+  Apply 20261218193000_pending_backup_budget and run verify-desktop-tool-credits-db.
+  Carry pendingCharge across attempts and keep the notice. Never reissue the
+  original paid request. Verify
+  executor-turn-checkpoint (server-side failover), pi-runtime-fallback and
+  retry-thread-run in API and web.
+  Owned Micos inherit automatic switching from the account unless overridden.
+  Try the ordered saved backups before other owned connections, and use the
+  separate paid-backup setting for charges on unsaved routes. Retain the
+  selected route for a resumed turn. Classify native subscription billing
+  refusals before passing them to server failover so the raw diagnostic stays
+  private. A provider usage reset belongs to the usage hold, even when the
+  refusal says “usage limit” instead of “quota”.
   A provider-confirmed quota window records the exact route and backup connection
   on the source run. New owned turns revalidate the Mico preference, settings,
   payer and capabilities before using it. With no usable backup, server Pi may
@@ -2964,8 +2987,8 @@
   models directly, without a separate quick-list filter or catalog screen.
   Mycellios reads its live account catalog rather than saved enabled IDs; retain
   an absent saved selection as unavailable without silently replacing it. Exclude
-  catalog services explicitly lacking tool support from Mico selection. The +
-  manages providers. Enable a newly selected compatible model with the owned
+  catalog services explicitly lacking tool support from Mico selection. Manage models
+  opens the shared settings. Enable a newly selected compatible model with the owned
   connection before saving the Mico, preserving shared defaults and limits.
   Order live Mycellios network chat models before AntSeed and label both groups;
   keep the network group visible above AntSeed when it has no compatible chat

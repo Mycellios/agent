@@ -20717,5 +20717,70 @@ msgstr "10 min · Up to 0.10 Credits"
 msgid "Voice and screen guidance only. Audio and screenshots are processed online. Pay for usage plus a 4% fee, included in the limit."
 msgstr "Voice and screen guidance only. Audio and screenshots are processed online. Pay for usage plus a 4% fee, included in the limit."
 
+#: src/pages/ModelRoleSettings.tsx
+msgid "Add backup"
+msgstr "Add backup"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Automatic switching"
+msgstr "Automatic switching"
+
+#. placeholder {0}: modelLabel(recommended)
+#: src/pages/ModelRoleSettings.tsx
+msgid "Suggested included backup · {0}"
+msgstr "Suggested included backup · {0}"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "When automatic switching is on, Micos try these models first, then your other connections."
+msgstr "When automatic switching is on, Micos try these models first, then your other connections."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Choose another model"
+msgstr "Choose another model"
+
+#: src/lib/run-error.ts
+msgid "Charge under review. No new paid request was sent."
+msgstr "Charge under review. No new paid request was sent."
+
+#: src/pages/shell/message-view.tsx
+msgid "Charge under review."
+msgstr "Charge under review."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "If a charge is pending"
+msgstr "If a charge is pending"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "All Micos share this daily limit for another model. Both requests may be charged. Each maximum counts until midnight UTC."
+msgstr "All Micos share this daily limit for another model. Both requests may be charged. Each maximum counts until midnight UTC."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Included only"
+msgstr "Included only"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "{amount} Credits/day"
+msgstr "{amount} Credits/day"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Shared by all Micos"
+msgstr "Shared by all Micos"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "1 Credit/day"
+msgstr "1 Credit/day"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "View all pending items"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "{0} Micos with errors"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "Hide these alerts"
+
 msgid "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"
 msgstr "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"

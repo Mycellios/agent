@@ -1,3 +1,5 @@
+import { pendingManagedCharge } from "@mycellios/contracts";
+
 /** A model call failed for a reason that should clear on its own, such as an overloaded provider. */
 export class TransientModelError extends Error {
   constructor(message: string) {
@@ -79,6 +81,7 @@ export function isProviderTimeout(error: unknown): boolean {
 /** Only provider availability failures may advance the user's explicit chain. */
 export function isRetryableProviderUnavailable(error: unknown): boolean {
   const { text, statuses } = errorFacts(error);
+  if (pendingManagedCharge(text)) return false;
   // The OpenCode Go gateway reports its own malformed upstream reply as a 400.
   // That is a transport failure before any effect, not the caller's request, and
   // it can clear on the next attempt. Keep every other 400 permanent.

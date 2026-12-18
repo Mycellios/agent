@@ -14,6 +14,7 @@ interface MycelliosCatalogRead {
   limits: Map<string, MycelliosModelLimits>;
   /** Every id the account catalog lists, with or without published limits. */
   ids: Set<string>;
+  backupIds: string[];
 }
 const cache = new Map<string, { expiresAt: number; limits: Promise<MycelliosCatalogRead> }>();
 /** The coordinator can answer slowly under load; a run keeps the last good read instead. */
@@ -92,6 +93,15 @@ export async function mycelliosCatalogServes(
   }
 }
 
+/** Compare catalog identities, including AntSeed aliases, before choosing another model. */
+export async function managedBackupIds(baseUrl: string, apiKey: string, current: string,
+  options: { fetch?: typeof fetch } = {}) {
+  let catalog = await readMycelliosCatalog(baseUrl, apiKey, options);
+  if (!catalog.backupIds.length) catalog = await readMycelliosCatalog(baseUrl, apiKey, options, true);
+  const active = catalog.limits.get(current);
+  return catalog.backupIds.filter(id => id !== current && catalog.limits.get(id) !== active);
+}
+
 function readMycelliosCatalog(
   baseUrl: string,
   apiKey: string,
@@ -149,7 +159,10 @@ function readMycelliosCatalog(
       );
       const limits = parseMycelliosModelLimits(body);
       for (const id of limits.keys()) ids.add(id);
-      const read = { limits, ids };
+      const backupIds = (Array.isArray(data) ? data : []).flatMap(row =>
+        row?.available !== false && typeof row?.id === "string" && row.id.startsWith("mycellios/managed/") &&
+        row.id !== "mycellios/managed/free" && limits.has(row.id) ? [row.id as string] : []);
+      const read = { limits, ids, backupIds };
       lastGood.set(key, { at: Date.now(), read });
       return read;
     })();

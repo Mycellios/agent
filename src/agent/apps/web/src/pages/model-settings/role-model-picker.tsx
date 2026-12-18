@@ -142,7 +142,7 @@ export function RoleModelPicker({
         align="start"
         sideOffset={6}
         initialFocus={searchRef}
-        className="w-[min(360px,var(--available-width))] gap-0 overflow-hidden p-0 motion-reduce:animate-none"
+        className="w-[min(420px,var(--available-width))] gap-0 overflow-hidden p-0 motion-reduce:animate-none"
       >
         <Command
           ref={(command) => {
@@ -182,7 +182,7 @@ export function RoleModelPicker({
                     close();
                   }}
                 >
-                  <span className="min-w-0 truncate">{defaultOption}</span>
+                  <span className="min-w-0 wrap-anywhere">{defaultOption}</span>
                   <CommandShortcut className="text-[13px] tracking-normal">
                     <Trans>Default</Trans>
                   </CommandShortcut>
@@ -200,7 +200,7 @@ export function RoleModelPicker({
                       close();
                     }}
                   >
-                    <span className="min-w-0 truncate">{option.label}</span>
+                    <span className="min-w-0 wrap-anywhere">{option.label}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -227,7 +227,7 @@ export function RoleModelPicker({
                       onConnect(provider);
                     }}
                   >
-                    <span className="min-w-0 truncate">{provider.name}</span>
+                    <span className="min-w-0 wrap-anywhere">{provider.name}</span>
                     <CommandShortcut className="text-[13px] tracking-normal">
                       <Trans>Connect</Trans>
                     </CommandShortcut>

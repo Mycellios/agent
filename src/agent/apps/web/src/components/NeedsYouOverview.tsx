@@ -4,7 +4,7 @@ import {
 } from "@mycellios/contracts";
 import { BotAvatar, Button, Disclosure } from "@mycellios/ui-web";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@mycellios/ui-web/components/ui/sheet";
-import { Check, ListTodo, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { Check, ChevronRight, ListTodo, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { formatRelativeTime } from "../lib/relative-time";
 import type { RpcClient } from "../lib/rpc";
@@ -297,14 +297,16 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
       className={`w-full justify-start gap-2 px-1.5 ${mobile ? "min-h-11 text-[13px]" : "min-h-7 text-xs"}`}
       onClick={() => setOpen(true)}>
       <ListTodo aria-hidden="true" size={14} />
-      <span className="min-w-0 truncate">{t`Everything that needs you`}</span>
-      {total > 0 ? <span className="ms-auto rounded-full bg-muted px-1.5 text-[10.5px] font-medium leading-4 tabular-nums" aria-label={t`${total} items`}>{total}</span> : null}
+      <span className="min-w-0 truncate">{t`View all pending items`}</span>
+      <ChevronRight aria-hidden className="ms-auto size-3.5 text-muted-foreground" />
     </Button>
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent side={mobile ? "bottom" : "right"} showCloseButton={false}
         className={`gap-0 overflow-hidden motion-reduce:transition-none ${mobile ? "max-h-[85dvh] rounded-t-2xl" : ""}`}>
         <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-          <SheetTitle>{t`Needs you`}</SheetTitle>
+          <SheetTitle className="flex items-center gap-2">{t`Needs you`}
+            {total > 0 ? <span className="rounded-full bg-muted px-1.5 text-[10.5px] font-medium leading-4 tabular-nums" aria-label={t`${total} items`}>{total}</span> : null}
+          </SheetTitle>
           <SheetClose render={<Button variant="ghost" size="icon" className="size-11" aria-label={t`Close`} />}>
             <X aria-hidden="true" />
           </SheetClose>

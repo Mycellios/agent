@@ -15,6 +15,7 @@ vi.mock("../lib/auth-capabilities", () => ({
 
 /** Provider rows end with their "Connect" action; models show their name alone. */
 const optionName = (entry: Element) => entry.textContent?.replace(/Connect$/, "");
+const preferences = vi.hoisted(() => ({ micos: vi.fn(), updateMicos: vi.fn() }));
 const models = vi.hoisted(() => ({
   list: vi.fn(),
   role: vi.fn(),
@@ -38,6 +39,7 @@ const engines = vi.hoisted(() => ({ list: vi.fn(async () => [{ id: "pi", name: "
 vi.mock("../lib/rpc", () => {
   const rpc = {
     models,
+    preferences,
     engines,
     bots: { list: vi.fn(async () => []), update: vi.fn() },
     me: vi.fn(),
@@ -61,7 +63,7 @@ vi.mock("@lingui/react/macro", () => {
       "",
     );
   return {
-    useLingui: () => ({ t }),
+    useLingui: () => ({ t, i18n }),
     Trans: ({ children }: { children?: ReactNode }) => children,
     Plural: ({ one, other, value }: { one: string; other: string; value: number }) =>
       value === 1 ? one : other,
@@ -302,6 +304,7 @@ async function renderSettings(
   queryClient = testQueryClient(),
   scope: "account" | "space" = "account",
   providersOnly = false,
+  onBackupSettings?: () => void,
 ) {
   const container = document.createElement("div");
   document.body.append(container);
@@ -309,7 +312,7 @@ async function renderSettings(
   await act(async () => {
     root.render(
       <QueryClientProvider client={queryClient}>
-        <ModelSettingsOverlay embedded={embedded} providersOnly={providersOnly} scope={scope} onClose={() => undefined} />
+        <ModelSettingsOverlay onBackupSettings={onBackupSettings} embedded={embedded} providersOnly={providersOnly} scope={scope} onClose={() => undefined} />
       </QueryClientProvider>,
     );
   });
@@ -628,6 +631,62 @@ it("keeps installed CLI selection out of the account API-provider settings", asy
     expect(view.container.querySelector('[data-testid="default-provider"]')).not.toBeNull();
     expect(view.container.textContent).toContain("DeepSeek");
     expect(models.setRole).not.toHaveBeenCalled();
+  } finally {
+    await view.unmount();
+  }
+});
+
+it("switches only the account backup default, preserving paid and individual preferences", async () => {
+  preferences.micos.mockResolvedValue({ revision: 7, defaults: { automaticBackup: true, paidBackup: false } });
+  preferences.updateMicos.mockResolvedValue({ revision: 8, defaults: { automaticBackup: false, paidBackup: false } });
+  const view = await renderSettings(true, testQueryClient(), "account", true, vi.fn());
+  try {
+    const toggle = () => view.container.querySelector('[aria-label="Switch models automatically"]');
+    await vi.waitFor(() => expect(toggle()?.getAttribute("aria-checked")).toBe("true"));
+    await click(toggle());
+    expect(preferences.updateMicos).toHaveBeenCalledExactlyOnceWith({
+      kind: "defaults", revision: 7, patch: { automaticBackup: false },
+    });
+    await vi.waitFor(() => expect(toggle()?.getAttribute("aria-checked")).toBe("false"));
+    expect(models.setRole).not.toHaveBeenCalled();
+  } finally { await view.unmount(); }
+});
+
+it("sets one daily pending-charge budget without changing individual models", async () => {
+  preferences.micos.mockResolvedValue({ revision: 7, defaults: { automaticBackup: true } });
+  preferences.updateMicos.mockResolvedValue({ revision: 8, defaults: { automaticBackup: true, pendingBackupDailyMicros: 500000 } });
+  const view = await renderSettings(true, testQueryClient(), "account", true, vi.fn());
+  try {
+    await vi.waitFor(() => expect(buttons(view.container, "Included only")).toHaveLength(1));
+    await click(buttons(view.container, "Included only")[0]);
+    const option = () => Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent === "0.5 Credits/day");
+    await vi.waitFor(() => expect(option()).toBeTruthy());
+    await click(option());
+    expect(preferences.updateMicos).toHaveBeenCalledExactlyOnceWith({
+      kind: "defaults", revision: 7, patch: { pendingBackupDailyMicros: 500000 },
+    });
+    expect(models.setRole).not.toHaveBeenCalled();
+  } finally { await view.unmount(); }
+});
+
+it("recommends an included backup from another connection and saves it only on request", async () => {
+  const primary = { provider: "deepseek", modelId: "deepseek-chat" };
+  models.list.mockResolvedValue([deepseekEntry, openrouterEntry, anthropicKeyEntry]);
+  models.credentials.mockResolvedValue([
+    deepseekCredential,
+    { id: "cred-router", provider: "openrouter", label: "OpenRouter", authKind: "api_key" },
+    { ...anthropicKeyCredential, hasKey: false, authKind: "oauth" },
+  ]);
+  const view = await renderSettings(true, testQueryClient(), "account", true);
+  try {
+    expect(view.container.textContent).toContain("Claude fixture");
+    expect(view.container.textContent).toContain("Included");
+    expect(models.setRole).not.toHaveBeenCalled();
+    await click(buttons(view.container, "Add backup")[0]);
+    expect(models.setRole).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      primary, scope: "account",
+      backups: [{ provider: "anthropic", modelId: "claude-fixture", credentialId: "cred-anthropic" }],
+    }), expect.anything());
   } finally {
     await view.unmount();
   }

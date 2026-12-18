@@ -59,6 +59,7 @@ export function ModelSettingsOverlay({
   scope,
   onFormStateChange,
   onRequestLeave,
+  onBackupSettings,
 }: {
   onClose: () => void;
   /** Render the content only, inside the shared Settings shell's scroller. */
@@ -71,6 +72,7 @@ export function ModelSettingsOverlay({
   scope: SettingsScope;
   onFormStateChange?: (state: { busy: boolean; dirty: boolean }) => void;
   onRequestLeave?: (next: () => void) => void;
+  onBackupSettings?: () => void;
 }) {
   const { t } = useLingui();
   const model = useModelSettings(onClose, scope);
@@ -443,7 +445,7 @@ export function ModelSettingsOverlay({
             compactPrimary={providersOnly}
             refreshToken={model.reloadToken}
             externalLoadError={Boolean(model.loadError) || model.reloading}
-            title={providersOnly ? t`Default provider` : t`Main model`}
+            title={providersOnly ? t`Default model` : t`Main model`}
             defaultLabel={t`Choose a model`}
             providers={providers}
             providerLabel={providerLabel}
@@ -454,6 +456,7 @@ export function ModelSettingsOverlay({
             panel={connectionAt === "main" ? panelFor(true) : null}
             thinking
             onChanged={() => void refresh()}
+            onBackupSettings={onBackupSettings}
           />
           {providersOnly || me.needsModel ? null : (
             <SpaceBotsModelNotice

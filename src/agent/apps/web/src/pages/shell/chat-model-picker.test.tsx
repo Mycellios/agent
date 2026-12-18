@@ -83,21 +83,48 @@ describe("ChatModelPicker", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
+  it("opens the current connection and offers a shared search without changing the model", async () => {
+    const list = [
+      { key: "google::gemini", provider: "google", providerLabel: "Google", label: "Gemini" },
+      ...choices(3).slice(1),
+    ];
+    const current = list[3]!.key;
+    act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={current} defaultKey={current} onChange={onChange} />));
+    expect(options()[0]?.getAttribute("data-checked")).toBe("true");
+    expect(options()[0]?.textContent).toContain("Default model");
+    expect(options()).toHaveLength(3);
+    const active = container.querySelector<HTMLButtonElement>('button[aria-label="OpenRouter"]')!;
+    expect(active.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => {
+      active.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label="Google"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="All providers"]')!.click());
+    expect([...container.querySelectorAll("[cmdk-group-heading]")].map(node => node.textContent)).toEqual(["OpenRouter", "Google"]);
+    search("Gemini");
+    expect(options()).toHaveLength(1);
+    await act(async () => (options()[0] as HTMLElement).click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("google::gemini");
+  });
+
   it.each([
     ["desktop", "On the Mico's PC"],
     ["server", "In the cloud"],
-  ] as const)("distinguishes a model connection from a %s program", (nativeHost, origin) => {
+  ] as const)("distinguishes a model connection from a %s program", async (nativeHost, origin) => {
     const list = [
       { key: "openai-compatible::remote", label: "Remote model", modelId: "remote", provider: "openai-compatible", providerLabel: "OpenCode · Connection" },
       { key: "native-opencode::local", label: "Program model", modelId: "local", provider: "native-opencode", providerLabel: "OpenCode" },
       { key: "device::local", label: "Local model", modelId: "local", provider: "device", providerLabel: "On your PC" },
     ];
     act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={list[0]!.key} onChange={onChange} nativeHost={nativeHost} />));
-    const providers = [...container.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Providers"] button')];
-    expect(providers.map(button => button.textContent)).toEqual(["OpenCode", "On your PC"]);
+    const rail = container.querySelector('[role="toolbar"]')!;
+    expect([...rail.querySelectorAll("button")].map(item => item.getAttribute("aria-label")))
+      .toEqual(["All providers", "OpenCode", "On your PC"]);
+    expect(rail.querySelector('[aria-pressed="true"]')?.getAttribute("aria-label")).toBe("OpenCode");
     const routes = container.querySelector('[role="group"][aria-label="OpenCode"]');
     const buttons = [...routes!.querySelectorAll("button")];
-    expect(buttons[0]?.textContent).toContain("Use models from OpenCode");
+    expect(buttons[0]?.textContent).toBe("Connection");
     expect(buttons[1]?.textContent).toContain("Run OpenCode");
     expect(buttons[1]?.textContent).toContain(origin);
     const info = container.querySelector('button[aria-label="About OpenCode"]');
@@ -105,7 +132,8 @@ describe("ChatModelPicker", () => {
     expect(description?.textContent).toContain("Running a program uses the provider configured in that program.");
     expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true");
     act(() => buttons[1]!.click());
-    expect(options().map(option => option.getAttribute("aria-label"))).toEqual(["Program model"]);
+    expect([...container.querySelectorAll('[data-slot="command-list"] [role="option"]')]
+      .map(option => option.getAttribute("aria-label"))).toEqual(["Program model"]);
     expect(container.textContent).toContain(origin);
     expect(onChange).not.toHaveBeenCalled();
   });

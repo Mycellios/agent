@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import type { Actor } from "@mycellios/contracts";
+import { pendingManagedCharge, type Actor } from "@mycellios/contracts";
 import { isUncertainDesktopRun, QUEUE_HOLDING_RUN_STATUSES } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { withSerializableRetry } from "./serializable-retry.js";
@@ -26,6 +26,9 @@ export async function retryThreadRun(
     if (["queued", "running"].includes(run.status)) return;
     if (run.status !== "failed" || !run.sourceMessageId) {
       throw new ORPCError("CONFLICT", { message: "Only failed message requests can be retried." });
+    }
+    if (pendingManagedCharge(run.error ?? "")) {
+      throw new ORPCError("CONFLICT", { message: "Charge under review. No new paid request was sent." });
     }
     // Terminal cleanup may have removed a checkpoint. Restarting such a turn could replay
     // completed actions; do not guess that an effect was harmless or idempotent.

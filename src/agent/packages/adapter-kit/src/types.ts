@@ -584,6 +584,7 @@ export interface AgentRunModel {
   gatewayId?: string;
   baseUrl?: string;
   headers?: Record<string, string>;
+  reservePendingBackup?: (micros: number) => Promise<boolean>;
   /** The connection owner may reach a private or loopback `baseUrl`; absent means deny. */
   allowPrivateEndpoint?: boolean;
   /** Whether this custom connection accepts standard reasoning_effort. */

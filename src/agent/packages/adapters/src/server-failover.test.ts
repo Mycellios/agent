@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, serverFailoverReason } from "./server-failover.js";
+import { nativeAgentProtocolError, withNativeQuotaReset } from "./native-agent-errors.js";
+import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, permitsPendingChargeBackup, serverFailoverCause, serverFailoverReason } from "./server-failover.js";
 
 describe("serverFailoverReason", () => {
   it("fails over on provider limits, balance, outages and rejected keys", () => {
@@ -10,10 +11,37 @@ describe("serverFailoverReason", () => {
     expect(serverFailoverReason("401: invalid api key")).toBe("unavailable");
   });
 
+  it("restricts pending settlements to included backups even under a 503 wrapper", () => {
+    const message = '503: {"code":"managed_pending_reconciliation"}';
+    expect(serverFailoverCause(message)).toEqual({ cause: "unavailable", reason: "unavailable", pendingCharge: true });
+    expect(serverFailoverReason(message)).toBeNull();
+    expect(permitsPendingChargeBackup("included", true)).toBe(true);
+    expect(permitsPendingChargeBackup("metered", true)).toBe(false);
+    expect(permitsPendingChargeBackup("credits", true)).toBe(false);
+    expect(permitsPendingChargeBackup("credits", true, true)).toBe(true);
+    expect(permitsPendingChargeBackup("metered", true, true)).toBe(false);
+    expect(serverFailoverCause("Mycellios is checking the previous paid request. Do not start another paid request.")?.pendingCharge).toBe(true);
+  });
+
   it("keeps every other error", () => {
     expect(serverFailoverReason("WORK_INCOMPLETE: stopped")).toBeNull();
     expect(serverFailoverReason("This run was interrupted on your PC")).toBeNull();
     expect(serverFailoverReason("The model returned an unusable response.")).toBeNull();
+  });
+
+  it("recognizes a Claude subscription refusal as a billing failure without copying the diagnostic", () => {
+    const refusal = nativeAgentProtocolError({
+      errors: ["Claude Code can't use your Claude subscription. Pay or renew at a private billing URL."],
+    });
+    expect(refusal.message).not.toContain("private billing URL");
+    expect(serverFailoverCause(refusal.message)).toEqual({ cause: "billing", reason: "limit" });
+  });
+
+  it("keeps the provider reset when a native account runs out of usage", () => {
+    const now = Date.UTC(2026, 11, 18, 12);
+    const resetAt = now + 60_000;
+    const refusal = withNativeQuotaReset(nativeAgentProtocolError({ message: "usage limit" }), resetAt);
+    expect(serverFailoverCause(refusal.message, now)).toEqual({ cause: "usage", reason: "limit", resetAt });
   });
 });
 

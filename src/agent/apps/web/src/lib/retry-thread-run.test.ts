@@ -30,9 +30,12 @@ it("refreshes before retrying the same original turn, without creating a message
   expect(f.retry).toHaveBeenCalledTimes(1);
   expect(f.refresh.mock.invocationCallOrder[0]).toBeLessThan(f.retry.mock.invocationCallOrder[0]!);
 });
-it("does not post a retry after an unconfirmed Desktop dispatch", async () => {
+it.each([
+  "Desktop execution interrupted; check existing results before retrying",
+  "The provider result or charge is still being checked. Do not submit a new paid request.",
+])("does not post a retry for an uncertain result: %s", async error => {
   const value = snapshot();
-  value.run!.error = "Desktop execution interrupted; check existing results before retrying";
+  value.run!.error = error;
   const f = fixture(value);
   expect(canRetryThreadRun(value)).toBe(false);
   await expect(retryOriginalThreadRun(f)).resolves.toBe("changed");

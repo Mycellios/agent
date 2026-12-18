@@ -40,6 +40,7 @@ describe("retry original failed turn", () => {
   it.each([
     { status: "completed" }, { status: "cancelled" }, { sourceMessageId: null },
     { _count: { effects: 1 } }, { firstResponseAt: new Date() },
+    { error: "managed_pending_reconciliation" },
     { error: "Desktop execution interrupted; check existing results before retrying" },
     { error: desktopDiagnosticMessage({code:"response_disconnected",phase:"run",stage:"native_stream",operationId:"12345678-1234-4321-8765-123456789abc"}) },
   ])("refuses unsafe or terminal replay: %j", async (state) => {

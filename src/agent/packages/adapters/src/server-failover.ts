@@ -12,6 +12,7 @@ export const FailoverRecordSchema = z.object({
   from: z.string().max(200),
   reason: z.enum(["limit", "unavailable"]),
   costClass: z.enum(["included", "metered", "credits"]),
+  pendingCharge: z.literal(true).optional(),
   /**
    * Set while the person is asked to pay for this route (sha256 of its key). The run waits for
    * their answer and starts on this route only once the approval is recorded on it.
@@ -32,8 +33,11 @@ export function failoverRouteKey(provider: string, modelId: string, credentialId
 export function serverFailoverCause(
   message: string,
   now = Date.now(),
-): { cause: RouteHoldCause; reason: "limit" | "unavailable"; resetAt?: number } | null {
+): { cause: RouteHoldCause; reason: "limit" | "unavailable"; resetAt?: number; pendingCharge?: true } | null {
   const failure = normalizeRunError(message, undefined, "en-US", now);
+  if (failure.kind === "pending-charge") {
+    return { cause: "unavailable", reason: "unavailable", pendingCharge: true };
+  }
   if (!failure.providerFailure) return null;
   const cause: RouteHoldCause = failure.kind === "credit" || failure.kind === "spending" || failure.kind === "key"
     ? "billing"
@@ -49,7 +53,13 @@ export function serverFailoverCause(
 }
 
 export function serverFailoverReason(message: string): "limit" | "unavailable" | null {
-  return serverFailoverCause(message)?.reason ?? null;
+  const failure = serverFailoverCause(message);
+  return failure?.pendingCharge ? null : failure?.reason ?? null;
+}
+
+/** A saved route alone cannot authorize a new charge. Only an independently capped Credit route qualifies. */
+export function permitsPendingChargeBackup(cost: RouteCostClass, pendingCharge?: boolean, capped = false): boolean {
+  return !pendingCharge || cost === "included" || (cost === "credits" && capped);
 }
 
 /** Backups to try, in the person's order, each route once. */

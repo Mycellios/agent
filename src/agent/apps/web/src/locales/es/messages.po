@@ -6031,7 +6031,7 @@ msgstr "Coste IA no disponible"
 
 #: src/pages/model-settings/provider-list.tsx
 msgid "All providers"
-msgstr ""
+msgstr "Todos los proveedores"
 
 #. placeholder {0}: rule.matchValue
 #: src/components/ApprovalRulesSettings.tsx
@@ -10010,7 +10010,7 @@ msgid "Default provider"
 msgstr "Proveedor predeterminado"
 
 msgid "Used by new Micos and Micos that follow the general model."
-msgstr "Lo usan los Micos nuevos y los que siguen el modelo general."
+msgstr "Para los Micos nuevos y los que usan el modelo general."
 
 msgid "Available on this server"
 msgstr "Disponible en este servidor"
@@ -21054,6 +21054,71 @@ msgstr "10 min · Hasta 0,10 Créditos"
 
 msgid "Voice and screen guidance only. Audio and screenshots are processed online. Pay for usage plus a 4% fee, included in the limit."
 msgstr "Solo orientación por voz y pantalla. El audio y las capturas se procesan en línea. Pagas el consumo más un 4 % de comisión, incluido en el límite."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Add backup"
+msgstr "Añadir respaldo"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Automatic switching"
+msgstr "Cambio automático de modelo"
+
+#. placeholder {0}: modelLabel(recommended)
+#: src/pages/ModelRoleSettings.tsx
+msgid "Suggested included backup · {0}"
+msgstr "Respaldo sugerido (incluido) · {0}"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "When automatic switching is on, Micos try these models first, then your other connections."
+msgstr "Si el modelo falla, el cambio automático prueba esta lista en orden y después tus otras conexiones."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Choose another model"
+msgstr "Elegir otro modelo"
+
+#: src/lib/run-error.ts
+msgid "Charge under review. No new paid request was sent."
+msgstr "Cobro en revisión. No se ha enviado otra solicitud de pago."
+
+#: src/pages/shell/message-view.tsx
+msgid "Charge under review."
+msgstr "Cobro en revisión."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "If a charge is pending"
+msgstr "Si hay un cobro pendiente"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "All Micos share this daily limit for another model. Both requests may be charged. Each maximum counts until midnight UTC."
+msgstr "Todos los Micos comparten este límite para usar otro modelo. Pueden cobrarse ambas solicitudes. Cada importe máximo cuenta hasta las 00:00 UTC."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Included only"
+msgstr "Solo incluidos"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "{amount} Credits/day"
+msgstr "{amount} Créditos/día"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Shared by all Micos"
+msgstr "Para todos los Micos"
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "1 Credit/day"
+msgstr "1 Crédito/día"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "View all pending items"
+msgstr "Ver todos los pendientes"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "{0} Micos with errors"
+msgstr "{0} Micos con errores"
+
+#: src/pages/shell/needs-you-group.tsx
+msgid "Hide these alerts"
+msgstr "Ocultar estos avisos"
 
 msgid "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"
 msgstr "Qwen Omni · 15 min · Hasta 0,20 créditos con el 4 % de comisión incluido"

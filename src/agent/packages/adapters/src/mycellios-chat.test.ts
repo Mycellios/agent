@@ -38,9 +38,12 @@ const envelope = (args = { path: "notes.txt" }) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("Mycellios tool compatibility", () => {
-  it("runs a managed Pi tool batch one call at a time on request", async () => {
+  it.each([false, true])("runs a managed Pi tool batch one call at a time (capped: %s)", async capped => {
+    const reserve = vi.fn(async () => true);
     const received: Array<Record<string, unknown>> = [];
     const transport: typeof fetch = vi.fn(async (_input, init) => {
+      if (String(_input).endsWith("/managed/quote")) return Response.json({ maximumMicrounits: 12000 });
+      if (capped) expect(new Headers(init?.headers).get("x-mycellios-max-credit-microunits")).toBe("12000");
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>; received.push(body);
       const first = received.length === 1;
       if (received.length > 2) throw new Error("Unexpected extra paid-model request");
@@ -63,10 +66,12 @@ describe("Mycellios tool compatibility", () => {
     });
     const run: AgentRunRequest = { runId: "managed-sdk-run", botId: "fixture-bot", threadId: "fixture-thread", prompt: "Read notes.txt and other.txt one at a time",
       instructions: "Use the available tools.", history: [], model: { provider: "openai-compatible", id: "mycellios/managed/vendor/text",
+        ...(capped ? { reservePendingBackup: reserve } : {}),
         baseUrl: "https://www.mycellios.com/v1", apiKey: "fixture-key", contextWindow: 8192, maxTokens: 256 },
       tools: [{ name: tool.function.name, description: tool.function.description, inputSchema: tool.function.parameters }], executeTool };
     const events: AgentRuntimeEvent[] = [];
     for await (const event of new PiAgentRuntime({ modelFetch: transport }).run(run)) events.push(event);
+    expect(reserve).toHaveBeenCalledTimes(capped ? 2 : 0);
     expect(received).toHaveLength(2);
     expect(executeTool).toHaveBeenCalledTimes(2);
     expect(peak).toBe(1);
@@ -78,6 +83,17 @@ describe("Mycellios tool compatibility", () => {
     expect(JSON.stringify(received)).not.toContain("<tool_response>");
     expect(events.some(e => e.type === "done")).toBe(true);
   });
+  it("never dispatches a backup when its maximum does not fit", async () => {
+    const transport = vi.fn<typeof fetch>(async () => Response.json({ maximumMicrounits: 50000 }));
+    const reservePendingBackup = vi.fn(async () => false);
+    await expect(createMycelliosChatFetch(transport, { reservePendingBackup })(endpoint, {
+      method: "POST", body: JSON.stringify({ ...request, model: "mycellios/managed/vendor/text" }),
+    })).rejects.toThrow("Daily backup Credit limit reached");
+    expect(reservePendingBackup).toHaveBeenCalledWith(50000);
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(String(transport.mock.calls[0]![0])).toBe("https://www.mycellios.com/v1/managed/quote");
+  });
+
   it("keeps managed tools and SSE native to the external API, with a stable per-conversation purchase key", async () => {
     const transport = vi.fn<typeof globalThis.fetch>(async () => new Response('data: [DONE]\n\n', { headers: { "content-type": "text/event-stream" } }));
     const fetch = createMycelliosChatFetch(transport, { requestNamespace: "conversation-a" });

@@ -8,6 +8,8 @@ it("retries failures that clear by themselves, waiting longer each time and then
   const delays = [1, 2, 3, 4, 5].map(attempts => autoRecoveryDelayMs({ error: new Error(crash), message: crash, trigger: "delegated_task", attempts }));
   expect(delays).toEqual([...AUTO_RECOVERY_DELAYS_MS, undefined]);
   expect(AUTO_RECOVERY_DELAYS_MS).toEqual([...AUTO_RECOVERY_DELAYS_MS].sort((a, b) => a - b));
+  const pending = new TransientModelError("503: managed_pending_reconciliation");
+  expect(isSelfClearingRunFailure(pending, pending.message)).toBe(false);
   const outage = new TransientModelError("overloaded");
   expect(autoRecoveryDelayMs({ error: outage, message: "The model provider is busy.", trigger: "user", attempts: 1 })).toBe(AUTO_RECOVERY_DELAYS_MS[0]);
 });

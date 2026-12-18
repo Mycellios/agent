@@ -102,7 +102,7 @@ export function openAiCompatibleModel(
 
 function openAiCompatibleProvider(
   models: Model<"openai-completions">[],
-  policy: { allowPrivate?: boolean; headers?: Record<string, string>; providerId?: string } = {},
+  policy: { reservePendingBackup?: (micros: number) => Promise<boolean>; allowPrivate?: boolean; headers?: Record<string, string>; providerId?: string } = {},
 ): Provider {
   const api = openAICompletionsApi();
   // Guard the fetch the caller supplied (the runtime's seam for tests) or the
@@ -113,7 +113,7 @@ function openAiCompatibleProvider(
         ...options,
         fetch: createMycelliosChatFetch(
           createOpenAiCompatibleFetch(options?.fetch, undefined, policy),
-          { contextWindow: model.contextWindow, requestNamespace: options?.sessionId },
+          { contextWindow: model.contextWindow, requestNamespace: options?.sessionId, reservePendingBackup: policy.reservePendingBackup },
         ),
       }),
     streamSimple: (model, context, options) =>
@@ -127,7 +127,7 @@ function openAiCompatibleProvider(
         ...options,
         fetch: createMycelliosChatFetch(
           createOpenAiCompatibleFetch(options?.fetch, undefined, policy),
-          { contextWindow: model.contextWindow, requestNamespace: options?.sessionId },
+          { contextWindow: model.contextWindow, requestNamespace: options?.sessionId, reservePendingBackup: policy.reservePendingBackup },
         ),
       }),
   };
@@ -374,6 +374,7 @@ export function registerOpenAiCompatibleRuntime(
     providerId?: string;
     modelId: string;
     baseUrl: string;
+    reservePendingBackup?: (micros: number) => Promise<boolean>;
     headers?: Record<string, string>;
     reasoning?: boolean;
     acceptsImages?: boolean;
@@ -399,7 +400,7 @@ export function registerOpenAiCompatibleRuntime(
           opts.providerId,
         ),
       ],
-      { allowPrivate: opts.allowPrivate, headers: opts.headers, providerId: opts.providerId },
+      { allowPrivate: opts.allowPrivate, headers: opts.headers, providerId: opts.providerId, reservePendingBackup: opts.reservePendingBackup },
     ),
   );
   return guardToolCallNames(models, opts.providerId ?? OPENAI_COMPATIBLE_PROVIDER_ID);

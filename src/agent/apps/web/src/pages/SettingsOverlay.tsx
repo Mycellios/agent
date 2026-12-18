@@ -765,6 +765,7 @@ export function SettingsOverlay({
                     onClose={requestClose}
                     onFormStateChange={setFormState}
                     onRequestLeave={leaveSettings}
+                    onBackupSettings={() => leaveSettings(() => changeSection("agents"))}
                   />
                 ) : null}
                 {section === "memory" && otherSpace && otherMemoryError ? (

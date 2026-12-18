@@ -143,6 +143,7 @@ export const MessageBlock = z.discriminatedUnion("kind", [
      * answer (specs/model-failover/spec.md). `costClass` tells the person what the backup can cost.
      */
     kind: z.literal("model_switch"),
+    pendingCharge: z.literal(true).optional(),
     fromModel: z.string().max(200),
     toModel: z.string().max(200),
     reason: z.enum(["limit", "unavailable"]),

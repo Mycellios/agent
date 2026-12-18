@@ -136,12 +136,23 @@ it("selects the default model only for this Mico instead of changing the shared 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-choice="opencode-go::gpt-6-luna"]')!.click());
   expect(save).toHaveBeenCalledExactlyOnceWith({ agentEngine: "pi", nativeConfig: null, modelProvider: "opencode-go", modelId: "gpt-6-luna", thinkingLevel: null });
 });
+it("returns a Mico with a specific model to following the general model", async () => {
+  await render("codex");
+  const inherit = [...container.querySelectorAll("button")].find(button =>
+    button.textContent?.startsWith("Use general model"));
+  expect(inherit?.textContent).toContain("GPT-6 Luna");
+  await act(async () => inherit!.click());
+  expect(save).toHaveBeenCalledExactlyOnceWith({
+    agentEngine: "pi", nativeConfig: null, modelProvider: null, modelId: null, thinkingLevel: null,
+  });
+});
 it("shows the effective inherited model once without a separate inherit row or shared-default editor", async () => {
   await render("pi");
   expect(container.querySelector('[data-choice=""]')).toBeNull();
   expect(container.querySelectorAll('[data-choice="opencode-go::gpt-6-luna"]')).toHaveLength(1);
   expect(container.querySelector('[data-choice="opencode-go::gpt-6-luna"]')?.getAttribute("data-selected")).toBe("true");
   expect(container.textContent).not.toMatch(/Use general model|Change general model|For Micos using/);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-choice="opencode-go::gpt-6-luna"]')!.click());
   expect(save).not.toHaveBeenCalled();
 });
 it("lists every model granted by the connected provider without a catalog detour", async () => {

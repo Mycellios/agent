@@ -48,7 +48,7 @@ try {
   const { warning } = await provisionRuntimeRole(databaseUrl, runtimeUrl);
   if (warning) throw new Error(warning);
   execute(["node_modules/vitest/vitest.mjs", "run", "--maxWorkers", "1",
-    "packages/db/src/model-credits.postgres.test.ts"]);
+    "packages/db/src/model-credits.postgres.test.ts", "packages/db/src/pending-backup.postgres.test.ts"]);
 } finally {
   if (started) await postgres.stop();
   await rm(directory, { recursive: true, force: true, maxRetries: 5 });

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readBoundedResponseBytes } from "@mycellios/core";
+import { readBoundedJsonResponse, readBoundedResponseBytes } from "@mycellios/core";
 import { z } from "zod";
 import { mycelliosApiBaseUrl } from "./mycellios-api.js";
 import { managedResponseRefusalCode, managedRefusalText } from "./managed-refusal.js";
@@ -273,7 +273,7 @@ export function budgetMycelliosChat(request: Record<string, unknown>, contextWin
 /** Keep translation inside the provider adapter; transport still owns URL and DNS guards. */
 export function createMycelliosChatFetch(
   transport: typeof globalThis.fetch,
-  options: { contextWindow?: number; requestNamespace?: string | undefined } = {},
+  options: { reservePendingBackup?: ((micros: number) => Promise<boolean>) | undefined; contextWindow?: number; requestNamespace?: string | undefined } = {},
 ): typeof globalThis.fetch {
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -311,6 +311,23 @@ export function createMycelliosChatFetch(
       headers.set("content-type", "application/json");
       if (!headers.has("idempotency-key")) headers.set("idempotency-key", "managed-" + createHash("sha256")
         .update(JSON.stringify([options.requestNamespace ?? "", managed])).digest("hex"));
+      if (options.reservePendingBackup) {
+        const quoteHeaders = new Headers(headers);
+        quoteHeaders.delete("idempotency-key");
+        const signal = AbortSignal.any([AbortSignal.timeout(15_000), ...(init?.signal ? [init.signal] : [])]);
+        const quote = await transport(new URL("/v1/managed/quote", url), {
+          method: "POST", headers: quoteHeaders, body: payload, signal,
+        });
+        if (!quote.ok) {
+          await quote.body?.cancel();
+          throw new Error("Could not verify the backup price.");
+        }
+        const { maximumMicrounits } = z.object({ maximumMicrounits: z.number().int().positive() })
+          .parse(await readBoundedJsonResponse(quote, 65536, signal));
+        if (!await options.reservePendingBackup(maximumMicrounits))
+          throw new Error("Daily backup Credit limit reached.");
+        headers.set("x-mycellios-max-credit-microunits", String(maximumMicrounits));
+      }
       const response = await transport(input, { ...init, headers, body: payload });
       if (response.status === 202) {
         await response.body?.cancel();

@@ -402,6 +402,7 @@ describe("Pi runtime transient model retries", () => {
   );
 
   it.each([
+    "HTTP 503 unavailable: managed_pending_reconciliation",
     "HTTP 401; servers are overloaded",
     "invalid api key; terminated",
     "context_length_exceeded; 503 overloaded",

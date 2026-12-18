@@ -302,6 +302,8 @@ model User {
   createdAt                   DateTime                     @default(now())
   updatedAt                   DateTime                     @updatedAt
   avatarStyle                 String                       @default("organic")
+  pendingBackupDay            DateTime?                    @db.Date
+  pendingBackupMicros         Int                          @default(0)
   micoDefaults                Json                         @default("{}")
   micoSettingsVersion         Int                          @default(0)
   /// IANA timezone such as "Pacific/Auckland". Null until set; bots then get UTC only.

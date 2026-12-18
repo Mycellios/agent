@@ -252,6 +252,20 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
+it("shows a managed model by its catalog name instead of a routing path", async () => {
+  const modelId = "mycellios/managed/antseed/deepseek-v4-flash";
+  vi.mocked(rpc.me).mockResolvedValueOnce({ userId: "user-1", spaceId: "space-1" } as never);
+  vi.mocked(rpc.models.credentials).mockResolvedValueOnce([{
+    id: "network-key", provider: "openai-compatible", label: "Mycellios", hasKey: true,
+    isDefault: false, baseUrl: "https://www.mycellios.com/v1", modelId, enabledModelIds: [modelId],
+  }]);
+  vi.mocked(rpc.models.mycelliosModels).mockResolvedValueOnce([{
+    provider: "openai-compatible", providerName: "Mycellios", id: modelId, label: "DeepSeek V4 Flash", billing: "Credits",
+  }]);
+  await render("Billing", { modelProvider: "openai-compatible", modelId });
+  await vi.waitFor(() => expect(container.querySelector('button[id$="-model"]')?.textContent).toBe("DeepSeek V4 Flash"));
+});
+
 it("offers current network models for one Mico and enables its choice without changing the main model", async () => {
   vi.mocked(rpc.me).mockResolvedValueOnce({ userId: "user-1", spaceId: "space-1" } as never);
   vi.mocked(rpc.models.credentials).mockResolvedValueOnce([{
