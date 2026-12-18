@@ -1,5 +1,9 @@
 import type { ConnectionCatalogItem, MessageBlock } from "@mycellios/contracts";
-import { featuredConnectorProvidersMatch } from "./featured-connectors.js";
+import {
+  FEATURED_CONNECTOR_LABELS,
+  featuredConnectorProvidersMatch,
+  matchFeaturedConnectorId,
+} from "./featured-connectors.js";
 
 export type AppConnectBlock = Extract<MessageBlock, { kind: "app_connect" }>;
 
@@ -75,4 +79,59 @@ export function appConnectedInput(
     connectorId: block.connectorId,
     provider: block.provider,
   };
+}
+
+/** The built-in Composio Connect integration: one personal key, then every Composio app through it. */
+export const COMPOSIO_CONNECT_ID = "composio-connect";
+export const COMPOSIO_CONNECT_ENDPOINT = "https://connect.composio.dev/mcp";
+
+const COMPOSIO_LOGO = "https://composio.dev/favicon.ico";
+const COMPOSIO_APP_ALIASES: Record<string, string> = {
+  gsheet: "googlesheets",
+  gsheets: "googlesheets",
+  googlesheet: "googlesheets",
+  gdoc: "googledocs",
+  gdocs: "googledocs",
+  googledoc: "googledocs",
+  x: "twitter",
+};
+
+/** The slug Composio uses for an app the person named, as far as the name alone tells. */
+export function composioAppSlug(app: string): string {
+  const featured = matchFeaturedConnectorId(app);
+  const key = (featured ?? app).toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return COMPOSIO_APP_ALIASES[key] ?? key;
+}
+
+function composioAppName(app: string): string {
+  const featured = matchFeaturedConnectorId(app);
+  if (featured) return FEATURED_CONNECTOR_LABELS[featured];
+  const trimmed = app.trim().replace(/\s+/g, " ");
+  return trimmed ? `${trimmed[0]!.toUpperCase()}${trimmed.slice(1)}` : trimmed;
+}
+
+/** The card that connects Composio, optionally naming the app that made it necessary. */
+export function composioConnectCard(forApp?: string): AppConnectBlock {
+  const slug = forApp ? composioAppSlug(forApp) : "";
+  return {
+    kind: "app_connect",
+    connectorId: COMPOSIO_CONNECT_ID,
+    provider: COMPOSIO_CONNECT_ID,
+    name: "Composio",
+    description: "One connection for Gmail, Slack, Discord, Google Sheets and thousands more apps.",
+    logo: COMPOSIO_LOGO,
+    status: "pending",
+    ...(forApp && slug
+      ? {
+          forApp: {
+            name: composioAppName(forApp),
+            logo: `https://logos.composio.dev/api/${slug}`,
+          },
+        }
+      : {}),
+  };
+}
+
+export function isComposioConnectBlock(block: MessageBlock): block is AppConnectBlock {
+  return block.kind === "app_connect" && block.connectorId === COMPOSIO_CONNECT_ID;
 }

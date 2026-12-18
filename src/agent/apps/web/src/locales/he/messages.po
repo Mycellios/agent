@@ -8953,3 +8953,23 @@ msgstr "הצגת כל {0} האפליקציות"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "הצגת פחות"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Composio connection"
+msgstr "חיבור Composio"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Connect Composio"
+msgstr "חיבור Composio"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "One connection for Gmail, Slack, Discord, Google Sheets and thousands more apps."
+msgstr "חיבור אחד ל-Gmail, ‏Slack, ‏Discord, ‏Google Sheets ואלפי אפליקציות נוספות."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "It is what lets me use {0} for you."
+msgstr "זה מה שמאפשר לי להשתמש ב-{0} בשבילך."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Could not connect Composio"
+msgstr "לא ניתן היה לחבר את Composio"

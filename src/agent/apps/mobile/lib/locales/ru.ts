@@ -322,6 +322,7 @@ export const RU_MESSAGES: Record<string, string> = {
   Asleep: "Спит",
   Attach: "Вложение",
   "Attach file": "Прикрепить файл",
+  "Connect Composio from Integrations on the web or the desktop app.": "Подключите Composio в разделе «Интеграции» в веб-версии или настольном приложении.",
   Authorize: "Авторизовать",
   "Authorization code": "Код авторизации",
   "Authorization timed out. Please try again.":

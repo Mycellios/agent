@@ -14261,7 +14261,7 @@ function toolUsageLine(parts: {
     ...secretGuidance(disabled),
     builtinOffered(disabled, "shell") ? LOCAL_TOOL_MODEL_CLAUSE : undefined,
     builtinOffered(disabled, "connect_app")
-      ? "Use connect_app when an app needs connecting or the user asks to connect one, then wait for them."
+      ? "Use connect_app when an app needs connecting, when the user asks to connect one, and when they start talking about doing something with an app you cannot reach yet (Gmail, Slack, Discord, Google Sheets and the like): say in one plain sentence what it would let you do, show the card once, then wait for them. If the card is for Composio, explain simply that Composio is one connection that unlocks all their apps and that two steps on the card are enough; never ask them to configure anything elsewhere."
       : undefined,
     builtinOffered(disabled, "remember") ? "Use remember for durable facts." : undefined,
     scratchpadClause(disabled),

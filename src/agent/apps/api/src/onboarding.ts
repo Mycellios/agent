@@ -2,6 +2,8 @@ import type { ConnectorRegistry } from "@mycellios/adapters";
 import type { Actor, MessageBlock } from "@mycellios/contracts";
 import {
   appConnectCard,
+  COMPOSIO_CONNECT_ENDPOINT,
+  COMPOSIO_CONNECT_ID,
   connectedAppBlocks,
   matchAppCatalog,
   matchesAppConnection,
@@ -13,6 +15,7 @@ import {
   IsolationError,
 } from "@mycellios/db";
 import { requireBotThread } from "./bot-thread.js";
+import { queueMcpConnectedRun } from "./mcp-approval.js";
 import { resolveThreadTarget } from "./thread-target.js";
 
 /**
@@ -318,20 +321,28 @@ export async function markAppConnected(
   connectorId = "composio",
   threadId?: string,
   messageId?: string,
-): Promise<void> {
+): Promise<string | null> {
   const { bot, thread: ownThread } = await requireBotThread(deps, actor, botId);
   let thread = ownThread;
   if (threadId && threadId !== ownThread.id) {
     const candidate = await deps.prisma.thread.findFirst({
       where: { id: threadId, spaceId: actor.spaceId },
     });
-    if (!candidate?.groupId) throw new IsolationError();
+    if (candidate && candidate.botId === bot.id && candidate.userId === actor.userId) {
+      // One of the Mico's own side conversations.
+      thread = { ...ownThread, id: candidate.id };
+    } else if (!candidate?.groupId) throw new IsolationError();
+    else {
     const target = await resolveThreadTarget(deps.prisma, actor, { groupId: candidate.groupId });
     if (target.kind !== "group" || !target.memberBotIds.includes(botId)) throw new IsolationError();
     thread = { ...ownThread, id: target.threadId };
+    }
+  }
+  if (connectorId === COMPOSIO_CONNECT_ID) {
+    return markComposioConnected(deps, actor, { botId: bot.id, threadId: thread.id, messageId });
   }
   const providerAdapter = deps.connectors.managed(connectorId);
-  if (!providerAdapter) return;
+  if (!providerAdapter) return null;
   const catalog = await providerAdapter.catalog(
     {
       operationId: "onboarding.appConnected",
@@ -347,9 +358,26 @@ export async function markAppConnected(
     catalog.filter((item) => item.connectorId === connectorId),
     provider,
   );
-  if (!entry?.connected) return;
+  if (!entry?.connected) return null;
   const target = { spaceId: actor.spaceId, botId: bot.id, threadId: thread.id };
-  const updates = await deps.prisma.$transaction(async (tx) => {
+  const updates = await flipConnectedCards(deps, target, connectorId, entry.slug, messageId);
+  for (const event of updates) await deps.events.notify(thread.id, event.seq);
+  return null;
+}
+
+type CardTarget = { spaceId: string; botId: string; threadId: string };
+
+/** Paint every open card of one app as connected, in the cards' own messages. */
+async function flipConnectedCards(
+  deps: OnboardingDeps,
+  target: CardTarget,
+  connectorId: string,
+  provider: string,
+  messageId?: string,
+  after?: (tx: Prisma.TransactionClient, flipped: number) => Promise<void>,
+) {
+  const thread = { id: target.threadId };
+  return deps.prisma.$transaction(async (tx) => {
     // Two authorizations may finish together on an onboarding message with multiple cards.
     await tx.$executeRaw`SELECT id FROM threads WHERE id = ${thread.id} FOR UPDATE`;
     // Onboarding cards sit at the start of the chat and inline cards near the end;
@@ -377,11 +405,11 @@ export async function markAppConnected(
       if (
         !blocks.some(
           (block) =>
-            matchesAppConnection(block, connectorId, entry.slug) && block.status !== "connected",
+            matchesAppConnection(block, connectorId, provider) && block.status !== "connected",
         )
       )
         continue;
-      const next = connectedAppBlocks(blocks, connectorId, entry.slug);
+      const next = connectedAppBlocks(blocks, connectorId, provider);
       await tx.message.update({ where: { id: message.id }, data: { blocks: next } });
       events.push(
         await appendEventInTransaction(tx, {
@@ -391,9 +419,51 @@ export async function markAppConnected(
         }),
       );
     }
+    await after?.(tx, events.length);
     return events;
   });
-  for (const event of updates) await deps.events.notify(thread.id, event.seq);
+}
+
+/**
+ * Composio is a built-in MCP integration the person just connected from its chat card. Paint the card
+ * only when its server exists and this Mico can use it, then wake the Mico once so it carries on.
+ */
+async function markComposioConnected(
+  deps: OnboardingDeps,
+  actor: Actor,
+  input: { botId: string; threadId: string; messageId?: string },
+): Promise<string | null> {
+  const server = await deps.prisma.mcpServer.findFirst({
+    where: {
+      spaceId: actor.spaceId,
+      userId: actor.userId,
+      endpoint: COMPOSIO_CONNECT_ENDPOINT,
+      enabled: true,
+      memoryConnection: null,
+      OR: [{ allMicos: true }, { assignments: { some: { botId: input.botId } } }],
+    },
+    select: { id: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  if (!server) return null;
+  let runId: string | null = null;
+  const events = await flipConnectedCards(
+    deps,
+    { spaceId: actor.spaceId, botId: input.botId, threadId: input.threadId },
+    COMPOSIO_CONNECT_ID,
+    COMPOSIO_CONNECT_ID,
+    input.messageId,
+    async (tx, flipped) => {
+      if (flipped === 0) return;
+      runId = await queueMcpConnectedRun(tx, actor, {
+        botId: input.botId,
+        serverId: server.id,
+        threadId: input.threadId,
+      });
+    },
+  );
+  for (const event of events) await deps.events.notify(input.threadId, event.seq);
+  return runId;
 }
 
 function capitalize(value: string): string {

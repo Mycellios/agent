@@ -8954,3 +8954,23 @@ msgstr "앱 {0}개 모두 보기"
 #: src/pages/PluginsOverlay.tsx
 msgid "Show fewer"
 msgstr "간략히 보기"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Composio connection"
+msgstr "Composio 연결"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Connect Composio"
+msgstr "Composio 연결하기"
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "One connection for Gmail, Slack, Discord, Google Sheets and thousands more apps."
+msgstr "Gmail, Slack, Discord, Google Sheets를 비롯한 수천 개의 앱을 하나의 연결로."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "It is what lets me use {0} for you."
+msgstr "이 연결이 있어야 제가 {0}을(를) 대신 사용할 수 있어요."
+
+#: src/pages/shell/ComposioConnectCard.tsx
+msgid "Could not connect Composio"
+msgstr "Composio를 연결하지 못했습니다"
