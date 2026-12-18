@@ -209,3 +209,11 @@ it("previews one local Qwen sample at a time, saves only explicit choices and st
   expect(div.textContent).toContain("Could not play the sound");
   expect(speech.speak).not.toHaveBeenCalled();
 });
+
+it("shows only Omni voices and the new limit when the relay supports Omni", async () => {
+  localStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true, omni: true })));
+  const { div } = await mount(preview);
+  expect(div.textContent).toContain("0.20");
+  expect([...div.querySelectorAll(".qwen-choice")].map(x=>x.textContent)).toEqual(["Tina","Katerina","Ryan"]);
+});

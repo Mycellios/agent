@@ -5,14 +5,14 @@ import { realtimeCallsFromEnv } from "./env.js";
 import { callRecap, CallTranscript } from "./voice-call-history.js";
 import { CallLink, mountQwenCalls, QwenCall, qwenInputPcm } from "./voice-qwen.js";
 
-function fixture(voice?: "default" | "brisa" | "albor") {
+function fixture(voice?: "default" | "brisa" | "albor", omni = false) {
   const upstream = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, terminate: vi.fn(), send: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const finish = vi.fn();
   const transcript = new CallTranscript();
-  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript, voice);
+  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript, voice, undefined, omni);
   const emit = (type: string, data: object = {}) => upstream.emit("message", JSON.stringify({ type, ...data }));
   emit("session.created", { session: { id: "origin" } });
   emit("session.updated");
@@ -452,4 +452,77 @@ it("retains the greeting's startup buffer while the audio stream warms up", () =
   const data = peer.send.mock.calls.find(([frame]) => frame instanceof ArrayBuffer)![0];
   expect(Buffer.from(data)).toEqual(raw);
   call.close();
+});
+
+describe("Omni calls", () => {
+  const usage = { total_tokens: 15, input_tokens: 10, output_tokens: 5,
+    input_tokens_details: { text_tokens: 10 }, output_tokens_details: { text_tokens: 2, audio_tokens: 3 } };
+  it("requires dedicated credentials and native billing, independent of Lens", () => {
+    const env = { MYCELLIOS_OMNI_VOICE_API_KEY: "voice", MYCELLIOS_LENS_SERVICE_KEY: "lens" };
+    expect(realtimeCallsFromEnv(env)).toBeUndefined();
+    const hosted = { ...env, MYCELLIOS_VOICE_WALLET_SECRET: "s".repeat(32) };
+    expect(realtimeCallsFromEnv(hosted)?.omniKey).toBe("voice");
+    expect(realtimeCallsFromEnv({ ...hosted, MYCELLIOS_REALTIME_CALLS: "false" })).toBeUndefined();
+  });
+  it("handles text-only greeting input, cancellation, duplicate receipts and draining on hangup", () => {
+    const { call, emit, finish, upstream, cost } = fixture("albor", true);
+    expect(JSON.parse(upstream.send.mock.calls[0]![0]).session).toMatchObject({
+      audio: { output: { voice: "Ryan" } }, turn_detection: { silence_duration_ms: 740 },
+    });
+    cost(1);
+    const done = (id: string) => emit("response.done", { response: { id, status: "completed", usage } });
+    emit("response.created", { response: { id: "a" } });
+    done("a");
+    done("a");
+    emit("response.done", { response: { id: "old", status: "cancelled" } });
+    emit("response.created", { response: { id: "b" } });
+    call.close();
+    expect(finish).not.toHaveBeenCalled();
+    done("b");
+    expect(finish).toHaveBeenCalledExactlyOnceWith(2 * (230 + 140 + 561) / 1e8, 2, "origin");
+  });
+  it("delivers Omni audio and saves both sides of the conversation", () => {
+    const { call, emit, transcript, peer } = fixture("default", true);
+    emit("input_audio_buffer.committed", { item_id: "q" });
+    emit("conversation.item.input_audio_transcription.completed", { item_id: "q", transcript: "Hola" });
+    emit("response.created", { response: { id: "reply" } });
+    emit("response.audio.delta", { delta: "AQI=" });
+    emit("response.audio_transcript.done", { item_id: "a", transcript: "Buenas" });
+    emit("response.done", { response: { id: "reply", status: "completed", usage } });
+    expect(peer.send).toHaveBeenCalledWith(expect.any(ArrayBuffer));
+    expect(transcript.lines().map(x => x.text)).toEqual(["Hola","Buenas"]);
+    call.close();
+  });
+});
+
+it("keeps Omni connected on a raced tool result and never resends it", () => {
+  const {call,emit,peer,upstream} = fixture("brisa",true);
+  emit("input_audio_buffer.committed",{item_id:"turn"});
+  emit("conversation.item.input_audio_transcription.completed",{item_id:"turn",transcript:"Revisa la agenda"});
+  emit("response.created",{response:{id:"r"}});
+  emit("response.done",{response:{id:"r",status:"completed",output:[
+    {type:"function_call",name:"ask_mico",call_id:"ask",arguments:"{}"},
+  ], usage:{total_tokens:3,input_tokens:2,output_tokens:1,
+    input_tokens_details:{text_tokens:1,audio_tokens:1},output_tokens_details:{text_tokens:1}}}});
+  call.receive(JSON.stringify({type:"result",id:"ask",output:"Cita a las diez"}));
+  emit("input_audio_buffer.speech_started");
+  emit("error",{error:{message:"Unknown function call id: ask"}});
+  emit("error",{error:{message:"Cannot create response after rejected function_call_output; submit valid input or retry for the current input"}});
+  expect(peer.close).not.toHaveBeenCalled();
+  expect(upstream.send.mock.calls.filter(([msg])=>msg.includes("function_call_output"))).toHaveLength(1);
+  emit("error",{error:{message:"Unknown function call id: another"}});
+  expect(peer.close).toHaveBeenCalledWith(1011);
+});
+
+it("stops Omni when reported costs exhaust the budget and rejects mismatched totals", () => {
+  const usage = {total_tokens:200001, input_tokens:1, output_tokens:200000,
+    input_tokens_details:{text_tokens:0,audio_tokens:1},output_tokens_details:{text_tokens:0,audio_tokens:200000}};
+  for (const valid of [true,false]) {
+    const {call,emit,peer,finish} = fixture("default",true);
+    call.receive(JSON.stringify({type:"greet",language:"es"}));
+    emit("response.created",{response:{id:"test"}});
+    emit("response.done",{response:{id:"test",status:"completed",usage:valid ? usage : {...usage,total_tokens:1}}});
+    expect(peer.close).toHaveBeenCalledWith(valid ? 4008 : 1011);
+    expect(finish).toHaveBeenCalledWith(valid ? 0.37400093 : undefined,valid ? 1 : 0,"origin");
+  }
 });

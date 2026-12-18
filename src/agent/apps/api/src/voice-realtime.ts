@@ -279,9 +279,10 @@ const REALTIME_CREDITS_NEEDED = "Not enough Credits for a live call. Add Credits
 export async function realtimeCallStatus(
   deps: VoiceDeps,
   actor: Actor,
-): Promise<{ enabled: boolean; payer: RealtimeCallPayer | null; maxMinutes?: number; qwen?: boolean }> {
+): Promise<{ enabled: boolean; payer: RealtimeCallPayer | null; maxMinutes?: number; qwen?: boolean; omni?: boolean }> {
   const config = deps.env?.realtimeCalls;
   if (!config) return { enabled: false, payer: null };
+  if (config.omniKey && config.walletSecret) return { enabled: true, payer: "credits", maxMinutes: 15, qwen: true, omni: true };
   if (config.qwenKey && (config.walletSecret || await realtimeCreditsPayer(deps.prisma, actor))) {
     return { enabled: true, payer: "credits", maxMinutes: 15, qwen: true };
   }

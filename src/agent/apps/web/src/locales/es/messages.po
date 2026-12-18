@@ -21054,3 +21054,6 @@ msgstr "10 min · Hasta 0,10 Créditos"
 
 msgid "Voice and screen guidance only. Audio and screenshots are processed online. Pay for usage plus a 4% fee, included in the limit."
 msgstr "Solo orientación por voz y pantalla. El audio y las capturas se procesan en línea. Pagas el consumo más un 4 % de comisión, incluido en el límite."
+
+msgid "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · 15 min · Hasta 0,20 créditos con el 4 % de comisión incluido"
