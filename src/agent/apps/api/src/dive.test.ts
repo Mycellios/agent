@@ -854,19 +854,24 @@ it.each(["stale again","stop","revoke","expired screen"])(
     } finally { f.session.close(); vi.useRealTimers(); }
   });
 
-it.each([false,true])("checks a search locally and commits a second image only for inspection=%s",async inspect=>{
+it.each([["search",false],["search",true],["open_image",false],["open_image",true]] as const)(
+  "checks %s locally and commits a second image only for inspection=%s",async (action,inspect)=>{
   vi.useFakeTimers();
   const f=hybridSession();
   try {
     f.voice(6); f.voice(10,0); f.session.receive("1:./9j/AAAA");
     f.emit("response.created",{id:"search"});
     f.socket.emit("message",JSON.stringify({type:"response.function_call_arguments.done",name:"desktop",
-      response_id:"search",call_id:"find",arguments:JSON.stringify({action:"search",query:"Lisboa",...(inspect&&{inspect})})}));
+      response_id:"search",call_id:"find",arguments:JSON.stringify({action,...(action==="search"?{query:"Lisboa"}:{x:500,y:500}),...(inspect&&{inspect})})}));
     f.emit("response.done",{id:"search",status:"completed",usage});
     await vi.advanceTimersByTimeAsync(600);
     expect(f.peer.send).toHaveBeenCalledWith("frame:41");
     f.session.receive("41:./9j/BBBB");
     await vi.advanceTimersByTimeAsync(1);
+    if (action==="open_image") {
+      const output=f.events().find(e=>e.type==="conversation.item.create").item.output;
+      expect(JSON.parse(output).imageTabSelected).toBe(true);
+    }
     if (inspect) acknowledge(f);
     expect(f.events().filter(e=>e.type==="input_audio_buffer.commit")).toHaveLength(inspect?2:1);
     expect(f.events().filter(e=>e.type==="input_image_buffer.append")).toHaveLength(inspect?2:1);

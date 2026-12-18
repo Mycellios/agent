@@ -489,10 +489,10 @@ export class DiveSession {
               this.direction = {remaining:moves-1, audio, answer:"", token:randomBytes(6).toString("hex")};
             }
             const changed = this.snapshot !== before;
-            // A plain search needs one tool result. Committing an extra silent
+            // A plain search or verified image opening needs one tool result. Committing an extra silent
             // user turn before response.create can fill the provider turn queue.
             // Keep the local frame check and send pixels for visual follow-ups.
-            if (this.hybrid && request.action === "search" && !request.inspect) {
+            if (this.hybrid && (request.action === "search" || request.action === "open_image") && !request.inspect) {
               this.afterImage = "";
               this.uploaded = undefined;
             }
@@ -502,7 +502,7 @@ export class DiveSession {
             }
             // A direction is bound locally to the frame. Publishing a second
             // continuation token can elicit both a word and a duplicate tool call.
-            feedback = sequence ? { changed } : { changed, next: this.step?.token, controls: controls.map(({name}, target) => ({target,name})) };
+            feedback = sequence ? { changed } : { changed, ...(request.action==="open_image" && {imageTabSelected:true}), next: this.step?.token, controls: controls.map(({name}, target) => ({target,name})) };
           } else feedback = { captured: false };
         }
       }
@@ -566,7 +566,7 @@ export class DiveSession {
       if (this.direct) {
         if (this.step && !this.afterImage) {
           this.send("session.update", {session:{tools:[desktopTool], instructions:this.turnInstructions +
-            " Search dispatched. Only the local display change and listed controls were checked. Do not describe unseen results. Stop when done. For a requested next step use " +
+            " If imageTabSelected is true, briefly confirm that the image was opened in a new tab. Otherwise a search was dispatched. Only the local display change and listed controls were checked. Do not describe unseen results. Stop when done. For a requested next step use " +
             JSON.stringify({resume:this.step.token})}});
         } else if (this.step && this.afterImage) {
           // Keep the exact continuation visible with the new observation. The
