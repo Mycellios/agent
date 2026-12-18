@@ -10010,7 +10010,7 @@ msgid "Default provider"
 msgstr "Proveedor predeterminado"
 
 msgid "Used by new Micos and Micos that follow the general model."
-msgstr "Lo usan los Micos nuevos y los que siguen el modelo general."
+msgstr "Para los Micos nuevos y los que usan el modelo general."
 
 msgid "Available on this server"
 msgstr "Disponible en este servidor"
@@ -21070,4 +21070,8 @@ msgstr "Respaldo sugerido (incluido) · {0}"
 
 #: src/pages/ModelRoleSettings.tsx
 msgid "When automatic switching is on, Micos try these models first, then your other connections."
-msgstr "Con el cambio automático activado, los Micos prueban primero estos modelos y luego tus otras conexiones."
+msgstr "Si el modelo falla, el cambio automático prueba esta lista en orden y después tus otras conexiones."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Choose another model"
+msgstr "Elegir otro modelo"

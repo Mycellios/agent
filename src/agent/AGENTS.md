@@ -2932,7 +2932,9 @@
   model names readable at mobile widths. Mark the effective selection and let
   a Mico with an override return to the general model by clearing its override.
   Reselecting an inherited model keeps inheritance. Shared defaults and backups
-  are edited in Settings > Models. Suggest an included model from a different
+  are edited in Settings > Models. Its automatic switch updates only the account
+  automaticBackup default with the current revision. Keep individual overrides
+  and paid permissions separate. Suggest an included model from a different
   connection when there is no backup, and save it only on explicit selection.
   If its primary slot is empty, chat may start on the first saved backup with
   an owned connection. Preserve the backup order and the existing funding checks.

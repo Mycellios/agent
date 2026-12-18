@@ -20733,3 +20733,7 @@ msgstr "Suggested included backup · {0}"
 #: src/pages/ModelRoleSettings.tsx
 msgid "When automatic switching is on, Micos try these models first, then your other connections."
 msgstr "When automatic switching is on, Micos try these models first, then your other connections."
+
+#: src/pages/ModelRoleSettings.tsx
+msgid "Choose another model"
+msgstr "Choose another model"
