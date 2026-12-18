@@ -228,19 +228,19 @@ it.each([
   ["select","Hola","Hola"],
   ["select","Hola Hola",null],
   ["copy","otro",null],
-  ["append","Hola","Hola Daniel"],
-  ["replace","Hola mundo","Hola Daniel"],
+  ["append","Hola","Hola planeta"],
+  ["replace","Hola mundo","Hola planeta"],
   ["replace","mundo mundo",null],
   ["focus","Hola",null],
   ["secure","",null],
   ["otherApp","",null],
-  ["search",""," Daniel"],
+  ["search",""," planeta"],
   ["search","ocupado",null],
 ] as const)("checks the native field before editing (%s, %s)", (mode,old,expected) => {
   const search = mode === "search";
   const field = {AXRole:search?"AXTextField":"AXTextArea", AXEnabled:true, AXValue:old,
     AXSubrole:search?"AXSearchField":mode==="secure"?"AXSecureTextField":null};
-  const request = describeAction(mode==="copy" || mode==="select" ? {action:mode,text:"Hola"} : {action:"type", text:mode==="replace"?"Daniel":" Daniel",
+  const request = describeAction(mode==="copy" || mode==="select" ? {action:mode,text:"Hola"} : {action:"type", text:mode==="replace"?"planeta":" planeta",
     replace:mode==="replace"?"mundo":undefined});
   const copied = vi.fn(()=>true);
   const write = vi.fn((_field:unknown,key:string,value:string) => { if (key==="AXValue") field.AXValue=value; return 0; });
