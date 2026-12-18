@@ -43,7 +43,7 @@ describePostgres("Owner routine creation within the limit (PostgreSQL)", () => {
     events: { append: vi.fn(async () => ({ seq: 1 })), notify: vi.fn(async () => undefined) },
   });
   const client = (who: Identity) => createRouterClient(
-    createRouter({ ...deps(), env: { sandboxProvider: "fake" }, dataDir: "/tmp/rakazo-routine-owner-limit-test" } as unknown as RouterDeps),
+    createRouter({ ...deps(), env: { sandboxProvider: "fake" }, dataDir: "/tmp/mycellios-routine-owner-limit-test" } as unknown as RouterDeps),
     { context: { actor: { spaceId: who.spaceId, userId: who.userId, email: "owner@mycellios.test" } as Actor } as never },
   );
   const fill = (who: Identity, count: number) => system.routine.createMany({ data: Array.from({ length: count }, (_, index) => ({
